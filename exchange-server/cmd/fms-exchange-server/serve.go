@@ -13,12 +13,14 @@ import (
 
 	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/admin"
+	"fms/exchange-server/internal/circle"
 	"fms/exchange-server/internal/config"
 	"fms/exchange-server/internal/deploy"
 	"fms/exchange-server/internal/directory"
 	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
+	"fms/exchange-server/internal/marks"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/ports"
 	"fms/exchange-server/internal/rendezvous"
@@ -112,6 +114,10 @@ func openFiles(dir string, l config.Limits) (*files.Store, error) {
 		TotalBytes: l.FileBytesTotal})
 }
 
+func openCircle(dir string) (*circle.Store, error) {
+	return circle.Open(dir, nil, circle.Options{})
+}
+
 // serveCore is the server itself. console is true for a console run: only then does it refuse to
 // start beside the service (133 section 6.1) and listen for the stop event. It refuses to start
 // with no account (Q161-1), never regenerates a TLS identity, and holds the data directory's lock for
@@ -176,6 +182,13 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		printf(stderr, "cannot open the notes: %v\n", err)
 		return exitConfig
 	}
+	// the stream marks (STREAM-MARKS-SYNC section 8): marks.json, created at the first accepted put. The feature
+	// is listed by serveFeatures (DEVICE-EXCHANGE 1.42 items IM to IQ).
+	markStore, err := marks.Open(paths.Dir, nil)
+	if err != nil {
+		printf(stderr, "cannot open the stream marks: %v\n", err)
+		return exitConfig
+	}
 	// the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389): <data dir>/tickets, created at the first
 	// accepted put, so opening it in a fresh data directory writes nothing. Opened exactly where the notes are, so
 	// the feature is listed in the same cases (the engine lists `tickets` only together with `sealed`).
@@ -187,6 +200,11 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	fileStore, err := openFiles(paths.Dir, cfg.Limits)
 	if err != nil {
 		printf(stderr, "cannot open the file transfers: %v\n", err)
+		return exitConfig
+	}
+	circleStore, err := openCircle(paths.Dir)
+	if err != nil {
+		printf(stderr, "cannot open the circle box store: %v\n", err)
 		return exitConfig
 	}
 
@@ -241,6 +259,8 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	logger.Info("tickets-open", logx.Int("records", ticketStore.Records()), logx.Int("stored", heldPackets), logx.Int("bytes", int(heldBytes)))
 	heldFiles, heldFileBytes := fileStore.Held()
 	logger.Info("files-open", logx.Int("records", fileStore.Records()), logx.Int("stored", heldFiles), logx.Int("bytes", int(heldFileBytes)))
+	heldCircle, heldCircleBytes := circleStore.Held()
+	logger.Info("circle-open", logx.Int("stored", heldCircle), logx.Int("bytes", int(heldCircleBytes)))
 	if cfg.ObsoletePasswordHash {
 		logger.Warn("obsolete", logx.Text("member", "the server-wide credential of the superseded design is ignored; it is removed when the config is next saved"))
 	}
@@ -249,7 +269,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	var infos []directory.DeviceInfo
 	for _, d := range store.AllDevices() {
 		infos = append(infos, directory.DeviceInfo{ID: d.ID, Account: d.Account, Name: d.Name, Product: d.Product,
-			ProductVersion: d.ProductVersion, Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey})
+			ProductVersion: d.ProductVersion, Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey, Circle: d.Circle})
 	}
 	l := cfg.Limits
 	dir := directory.New(directory.Options{Dir: paths.Dir,
@@ -286,8 +306,10 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 	params.CastPerAccount = l.CastPendingPerAccount
 	params.MaxAccounts, params.ClipboardBytes = l.MaxAccounts, l.ClipboardBytes
 	params.NotesPerAccount, params.NotesMaxBytes = l.NotesPerAccount, l.NotesMaxBytes
+	params.MarksMaxBytes = l.MarksBytesPerAccount
 	params.TicketBytes, params.TicketsPerAccount, params.TicketBytesPerAccount = l.TicketBytes, l.TicketsPerAccount, l.TicketBytesPerAccount
 	params.FileBytes, params.FilesPerAccount, params.FileBytesPerAccount = l.FileBytes, l.FilesPerAccount, l.FileBytesPerAccount
+	params.CircleBoxesPerAccount, params.CircleBytesPerAccount = l.CircleBoxesPerAccount, l.CircleBytesPerAccount
 
 	// the relay of ticket 165: it shares the engine's per-address limiter and the directory
 	relayHandler := rendezvous.NewRelay(rendezvous.RelayConfig{Dir: dir, Log: logger, Limiter: limiter,
@@ -298,7 +320,7 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 		Verifier: limits.NewVerifier(nil, l.VerifierConcurrency, 2*time.Second),
 		Limiter:  limiter, LoginLimiter: loginLimiter, Log: logger, Audit: audit,
 		PublicEndpoint: cfg.PublicEndpoint, ServerVersion: version,
-		Features: serveFeatures(), Relay: relayHandler, Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore,
+		Features: serveFeatures(), Relay: relayHandler, Settings: standards, Notes: noteStore, Marks: markStore, Tickets: ticketStore, Files: fileStore, Circle: circleStore,
 	})
 	if err := engine.Ops().ResumeAccountRemovals(); err != nil {
 		printf(stderr, "cannot finish account removal: %v\n", err)
@@ -402,5 +424,5 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 }
 
 func serveFeatures() rendezvous.Features {
-	return rendezvous.Features{Cast: true, Sealed: true, Schedule: true, Command: true}
+	return rendezvous.Features{Cast: true, Sealed: true, Schedule: true, Command: true, StreamMarks: true}
 }

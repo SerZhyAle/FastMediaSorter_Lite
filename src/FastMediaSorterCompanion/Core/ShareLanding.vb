@@ -41,13 +41,14 @@ Friend Enum LandingSource
     ColdStart
 End Enum
 
-''' <summary>W1 <c>share-main</c>, W2 <c>scheduled-manager</c>, W3 <c>exchange-server</c>, W4 <c>external-control</c>.</summary>
+''' <summary>W1 <c>share-main</c>, W2 <c>scheduled-manager</c>, W3 <c>exchange-server</c>, W4 <c>external-control</c>, W5 <c>offered-screen</c>.</summary>
 Friend Enum LandingWindow
     None
     W1
     W2
     W3
     W4
+    W5
 End Enum
 
 ''' <summary>The one dialog a landing may post over its page (R6).</summary>
@@ -158,6 +159,7 @@ Friend NotInheritable Class Landing
                 Case LandingWindow.W2 : Return If(NodeId = "scheduled-history", "scheduled-history", "scheduled-manager")
                 Case LandingWindow.W3 : Return "exchange-server"
                 Case LandingWindow.W4 : Return "external-control"
+                Case LandingWindow.W5 : Return "offered-screen"
                 Case Else : Return ""
             End Select
         End Get
@@ -193,21 +195,22 @@ Friend Module ShareLanding
         "exchange-remote-admin"}
     Private Const W3RemotePage As String = "remote-exchange"
     Private ReadOnly W4Pages As String() = {"external-control"}
+    Private ReadOnly W5Pages As String() = {"offered-screen"}
     Private ReadOnly JumpIds As String() = {"jump-scheduled", "jump-exchange", "jump-main"}
     ''' <summary>The pages the tray's «Настройки менеджера» may restore (8.2 row 13).</summary>
     Private ReadOnly SettingsPages As String() = {"startup", "network", "hosting", "help"}
 
-    ''' <summary>The 28 spellings in the order of the command table (structure 8.3 b). Written out, not composed from
-    ''' the groups above: <c>external-control</c> sits among the W1 pages in the table and in the account section of
-    ''' the tree, not after <c>help</c>.</summary>
+    ''' <summary>The 29 spellings in the order of the command table (structure 8.3 b). Written out, not composed from
+    ''' the groups above: <c>external-control</c> and <c>offered-screen</c> sit among the W1 pages in the table,
+    ''' not after <c>help</c>.</summary>
     Private ReadOnly _pageIds As ReadOnlyCollection(Of String) = Array.AsReadOnly({
         "overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
-        "exchange-clipboard", "external-control", "drive", "live", "broadcasts", "startup", "network",
+        "exchange-clipboard", "external-control", "offered-screen", "drive", "live", "broadcasts", "startup", "network",
         "hosting", "help", "scheduled", "scheduled-history", "exchange", "exchange-network",
         "exchange-accounts", "exchange-devices", "exchange-invitations", "exchange-remote-admin",
         "remote-exchange", "jump-scheduled", "jump-exchange", "jump-main"})
 
-    ''' <summary>The 28 spellings <c>show --page</c> accepts (structure 8.3 b), in the table's order.</summary>
+    ''' <summary>The 29 spellings <c>show --page</c> accepts (structure 8.3 b), in the table's order.</summary>
     Friend ReadOnly Property PageIds As IReadOnlyList(Of String)
         Get
             Return _pageIds
@@ -220,6 +223,7 @@ Friend Module ShareLanding
         If Array.IndexOf(W2Pages, pageId) >= 0 Then Return LandingWindow.W2
         If Array.IndexOf(W3LocalPages, pageId) >= 0 OrElse pageId = W3RemotePage Then Return LandingWindow.W3
         If Array.IndexOf(W4Pages, pageId) >= 0 Then Return LandingWindow.W4
+        If Array.IndexOf(W5Pages, pageId) >= 0 Then Return LandingWindow.W5
         Return LandingWindow.None
     End Function
 
@@ -229,7 +233,7 @@ Friend Module ShareLanding
         Select Case pageId
             Case "overview", "live", "startup", "help"
                 Return True
-            Case "folders", "phone", "internet", "network", "broadcasts"
+            Case "folders", "phone", "internet", "network", "broadcasts", "offered-screen"
                 Return Has(facts, PartSharing)
             Case "disks"
                 Return Has(facts, PartSharing) AndAlso Has(facts, PartFileDo)
@@ -259,6 +263,9 @@ Friend Module ShareLanding
                 Return facts.SignedIn OrElse facts.DriveSignedIn
             Case "external-control"
                 ' WINDOW.md 0.21 section 2 items 6 and 9: External control always opens even when signed out, showing T1 guidance and T5 log.
+                Return True
+            Case "offered-screen"
+                ' WINDOW.md 0.29 section 4b (FMSWIN-1438): local-only offered-folders screen opens even when signed out or with the sharing gate shut.
                 Return True
             Case "live"
                 Return facts.LiveOffered
@@ -416,7 +423,7 @@ Friend Module ShareLanding
                 If facts.LocalServer Then Return Substitute(New Landing With {.Window = LandingWindow.W3, .NodeId = "exchange", .Answer = LandingAnswer.NotDrawn})
                 If facts.RemoteGate Then Return Substitute(New Landing With {.Window = LandingWindow.W3, .NodeId = W3RemotePage, .Answer = LandingAnswer.NotDrawn})
                 Return OnOverview(LandingAnswer.NotInstalled)
-            Case LandingWindow.W4
+            Case LandingWindow.W4, LandingWindow.W5
                 Return OnOverview(LandingAnswer.NotInstalled)
             Case Else
                 Return OnOverview(LandingAnswer.NotDrawn)

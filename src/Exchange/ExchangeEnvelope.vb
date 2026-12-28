@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Text.Json
@@ -33,6 +33,8 @@ Friend Enum ExchangeMemberKind
     Removals
     ''' <summary>A JSON object or array kept verbatim (admin-reply data).</summary>
     AnyRecord
+    ''' <summary>One JSON object kept verbatim, or JSON null (`circle-record-put.circle`).</summary>
+    NullableRecord
 End Enum
 
 ''' <summary>When a member is written.</summary>
@@ -292,6 +294,10 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Return New ExchangeMemberSpec(name, ExchangeMemberKind.AnyRecord, required, omit)
     End Function
 
+    Private Shared Function NR(name As String, Optional required As Boolean = False, Optional omit As ExchangeOmit = ExchangeOmit.Never) As ExchangeMemberSpec
+        Return New ExchangeMemberSpec(name, ExchangeMemberKind.NullableRecord, required, omit)
+    End Function
+
     Private Shared Function RL(name As String, Optional omit As ExchangeOmit = ExchangeOmit.Never) As ExchangeMemberSpec
         Return New ExchangeMemberSpec(name, ExchangeMemberKind.RecordList, False, omit)
     End Function
@@ -307,15 +313,18 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Row("enroll", T("login", True), T("password", omit:=WhenEmpty), T("pairingCode", omit:=WhenEmpty),
             T("deviceId", True), T("deviceName", True), T("product", True), T("productVersion", omit:=WhenEmpty),
             T("platform", omit:=WhenEmpty), L("roles", WhenEmpty), L("capabilities", WhenEmpty),
-            R("receiver", omit:=WhenEmpty), N("keepaliveSeconds", WhenEmpty), R("e2eKey", omit:=WhenEmpty))
+            R("receiver", omit:=WhenEmpty), N("keepaliveSeconds", WhenEmpty), R("e2eKey", omit:=WhenEmpty),
+            R("circle", omit:=WhenEmpty))
         Row("enrolled", T("deviceToken", True), T("account"), T("accountKind", omit:=WhenEmpty), T("publicEndpoint"), N("keepaliveSeconds"),
             L("features"), T("serverVersion"), N("fileBytes", ExchangeOmit.WhenUnset), N("filesPerAccount", ExchangeOmit.WhenUnset),
-            N("fileBytesPerAccount", ExchangeOmit.WhenUnset))
+            N("fileBytesPerAccount", ExchangeOmit.WhenUnset), N("circleBoxesPerAccount", ExchangeOmit.WhenUnset),
+            N("circleBytesPerAccount", ExchangeOmit.WhenUnset))
         Row("hello", T("deviceId", True), T("deviceToken", True), T("productVersion", omit:=WhenEmpty),
             N("keepaliveSeconds", WhenEmpty))
         Row("welcome", T("account"), T("accountKind", omit:=WhenEmpty), T("publicEndpoint"), N("keepaliveSeconds"), L("features"),
             T("serverVersion"), N("fileBytes", ExchangeOmit.WhenUnset), N("filesPerAccount", ExchangeOmit.WhenUnset),
-            N("fileBytesPerAccount", ExchangeOmit.WhenUnset))
+            N("fileBytesPerAccount", ExchangeOmit.WhenUnset), N("circleBoxesPerAccount", ExchangeOmit.WhenUnset),
+            N("circleBytesPerAccount", ExchangeOmit.WhenUnset))
         ' `current` is the stored note of a `note-conflict` (DEVICE-EXCHANGE 1.13 item FJ); every other refusal omits it.
         Row("refused", T("reason", True), R("current", omit:=WhenEmpty))
         ' --- the control stream (7.3, 7.4) ---
@@ -377,8 +386,8 @@ Friend NotInheritable Class ExchangeEnvelopeTable
             T("login", True), T("password", True), T("deviceId", True), T("deviceName", True),
             T("product", True), T("productVersion", omit:=WhenEmpty), T("platform", omit:=WhenEmpty),
             L("roles", WhenEmpty), L("capabilities", WhenEmpty), R("receiver", omit:=WhenEmpty),
-            N("keepaliveSeconds", WhenEmpty), R("e2eKey", omit:=WhenEmpty))
-        Row("password-change", T("oldPassword", True), T("newPassword", True))
+            N("keepaliveSeconds", WhenEmpty), R("e2eKey", omit:=WhenEmpty), R("circle", omit:=WhenEmpty))
+        Row("password-change", T("oldPassword", True), T("newPassword", True), F("keepDevices", WhenEmpty))
         Row("password-changed", T("deviceToken", True))
         Row("account-delete", T("password", True))
         Row("account-deleted")
@@ -467,13 +476,26 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Row("file-queue", RL("records"), New ExchangeMemberSpec("more", ExchangeMemberKind.Flag, False, ExchangeOmit.Never))
         Row("file-outgoing", N("since"))
         Row("file-outgoing-list", RL("records"), New ExchangeMemberSpec("more", ExchangeMemberKind.Flag, False, ExchangeOmit.Never))
-        Row("file-get", T("transferId", True))
-        Row("file-data", T("transferId", True), N("size"), R("box", True))
+        Row("file-get", T("transferId", True), N("offset", ExchangeOmit.WhenUnset))
+        Row("file-data", T("transferId", True), N("size"), N("offset", ExchangeOmit.WhenUnset), R("box", True))
         Row("file-ack", T("transferId", True))
         Row("file-cancel", T("transferId", True))
         Row("file-ok", T("transferId", True), T("storedAt"))
         Row("file-state", L("transferIds"))
         Row("file-states", RL("records"))
+        ' --- FMSWIN-1288 / DEVICE-EXCHANGE 1.43 section 67 items IS-IY: personal access circle ---
+        Row("circle-record-put", NR("circle", True))
+        Row("circle-join-request", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", True), T("linkId", True), T("proof", True))
+        Row("circle-sas-start", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", True), T("sessionId", True), T("commit", True))
+        Row("circle-sas-accept", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", True), T("sessionId", True), T("nonce", True))
+        Row("circle-sas-reveal", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", True), T("sessionId", True), T("nonce", True))
+        Row("circle-sas-abort", T("fromDeviceId", omit:=WhenEmpty), T("toDeviceId", True), T("sessionId", True), T("reason", True))
+        Row("circle-box-put", T("boxId", True), T("kind", True), T("contextRef", True), N("epoch", WhenUnset), L("toDeviceIds"), R("box", True))
+        Row("circle-box-arrived", N("count"))
+        Row("circle-box-list", N("since"))
+        Row("circle-box-queue", RL("records"), F("more"))
+        Row("circle-box-ack", T("boxId", True))
+        Row("circle-ok", T("boxId", omit:=WhenEmpty), T("storedAt", omit:=WhenEmpty))
     End Sub
 
     ''' <summary>The members of a type in wire order, or Nothing for a type this wire does not define.</summary>
@@ -545,6 +567,7 @@ Friend NotInheritable Class ExchangeEnvelopeCodec
                 w.Name(s.Name)
                 w.Number(If(v.HasValue, v.Value, 0L))
             Case ExchangeMemberKind.Flag
+                If s.Omit = ExchangeOmit.WhenEmpty AndAlso Not env.Flag(s.Name) Then Return
                 ' WhenUnset: a flag the writer never set stays absent (a Go `omitempty` boolean, e.g. the
                 ' `full` of a `notes_list`); a flag the row declares Never is always written, false included.
                 If s.Omit = ExchangeOmit.WhenUnset AndAlso Not env.Has(s.Name) Then Return
@@ -571,6 +594,18 @@ Friend NotInheritable Class ExchangeEnvelopeCodec
                     Return
                 End If
                 If Not ExchangeJson.IsObjectOrArray(raw) Then Throw New ExchangeWireException(ExchangeWireError.BadMessage, s.Name & " is not an object or array")
+                w.Name(s.Name)
+                w.Raw(ExchangeJson.Compact(raw))
+            Case ExchangeMemberKind.NullableRecord
+                Dim raw As String = env.Record(s.Name)
+                If raw.Length = 0 OrElse String.Equals(raw.Trim(), "null", StringComparison.Ordinal) Then
+                    If s.Omit = ExchangeOmit.WhenEmpty Then Return
+                    If s.Omit = ExchangeOmit.WhenUnset AndAlso Not env.Has(s.Name) Then Return
+                    w.Name(s.Name)
+                    w.Raw("null")
+                    Return
+                End If
+                If Not ExchangeJson.IsObject(raw) Then Throw New ExchangeWireException(ExchangeWireError.BadMessage, s.Name & " is not an object or null")
                 w.Name(s.Name)
                 w.Raw(ExchangeJson.Compact(raw))
             Case ExchangeMemberKind.RecordList
@@ -686,6 +721,14 @@ Friend NotInheritable Class ExchangeEnvelopeCodec
             Case ExchangeMemberKind.AnyRecord
                 If el.ValueKind <> JsonValueKind.Object AndAlso el.ValueKind <> JsonValueKind.Array Then Throw Bad(s)
                 env.SetRecord(s.Name, ExchangeJson.Compact(el.GetRawText()))
+            Case ExchangeMemberKind.NullableRecord
+                If el.ValueKind = JsonValueKind.Null Then
+                    env.SetRecord(s.Name, "null")
+                ElseIf el.ValueKind = JsonValueKind.Object Then
+                    env.SetRecord(s.Name, ExchangeJson.Compact(el.GetRawText()))
+                Else
+                    Throw Bad(s)
+                End If
             Case ExchangeMemberKind.RecordList
                 env.SetRecords(s.Name, ReadRecordArray(el, s))
             Case ExchangeMemberKind.Upserts

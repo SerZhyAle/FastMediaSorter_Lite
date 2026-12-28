@@ -486,7 +486,7 @@ Friend NotInheritable Class MainFormSettingsHost
     End Function
 
     Public Function LocalShareCount() As Integer Implements ISettingsViewerHost.LocalShareCount
-        Return WorkerShares.Catalog().Count
+        Return WorkerShares.Load().Count
     End Function
 
     Public Function CameraPresent() As Boolean Implements ISettingsViewerHost.CameraPresent
@@ -509,8 +509,9 @@ Friend NotInheritable Class MainFormSettingsHost
         Main_Form.ActivateExchangeServerEntryPoint()
     End Sub
 
-    Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing) Implements ISettingsViewerHost.ConnectAndEnterResource
-        Main_Form.ConnectAndEnterResource(descriptor, String.Empty, notifyFailure)
+    Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing,
+                                       Optional onOpened As Action = Nothing) Implements ISettingsViewerHost.ConnectAndEnterResource
+        Main_Form.ConnectAndEnterResource(descriptor, String.Empty, notifyFailure, onOpened:=onOpened)
     End Sub
 
     Public Sub ApplyResourceChanges(removedIds As IReadOnlyList(Of String)) Implements ISettingsViewerHost.ApplyResourceChanges
@@ -560,6 +561,11 @@ Friend NotInheritable Class MainFormSettingsHost
 
     Public Sub OpenExternalControlWindow(openedFromSwitchOn As Boolean) Implements ISettingsViewerHost.OpenExternalControlWindow
         OpenExternalControl(openedFromSwitchOn)
+    End Sub
+
+    Public Sub OpenExternalControlForDevice(deviceId As String) Implements ISettingsViewerHost.OpenExternalControlForDevice
+        ExternalControlViewerHost.SelectDeviceForControl(deviceId)
+        OpenExternalControl(openedFromSwitchOn:=False)
     End Sub
 
     Public Sub OpenDevicesSettings() Implements ISettingsViewerHost.OpenDevicesSettings

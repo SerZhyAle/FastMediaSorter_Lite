@@ -418,6 +418,44 @@ Public Class OpenCoordinationTests
         Assert.True(sleeps <= 1) ' it did not run its eight retries
     End Sub
 
+    <Fact>
+    Public Sub Invalid_path_exceptions_stop_immediately_with_Invalid_flag_and_no_retries()
+        For Each ex As Exception In {CType(New PathTooLongException("too long"), Exception),
+                                     New IOException("invalid name", &H8007007B)}
+            Dim sleeps As Integer = 0
+            Dim fs As New ThrowingFs(ex, Sub() Interlocked.Increment(sleeps))
+            Dim result As ArgumentProbe = ArgumentProbing.Probe("x", Function() False, fs)
+            Assert.True(result.Invalid)
+            Assert.False(result.Exists)
+            Assert.False(result.Missing)
+            Assert.False(result.Denied)
+            Assert.Equal(0, sleeps)
+        Next
+    End Sub
+
+    Private NotInheritable Class ThrowingFs
+        Implements IArgumentFileSystem
+
+        Private ReadOnly failure As Exception
+        Private ReadOnly onSleep As Action
+        Friend Sub New(failure As Exception, onSleep As Action)
+            Me.failure = failure
+            Me.onSleep = onSleep
+        End Sub
+        Public Function DirectoryExists(path As String) As Boolean Implements IArgumentFileSystem.DirectoryExists
+            Return False
+        End Function
+        Public Function FileExists(path As String) As Boolean Implements IArgumentFileSystem.FileExists
+            Return False
+        End Function
+        Public Sub GetAttributes(path As String) Implements IArgumentFileSystem.GetAttributes
+            Throw failure
+        End Sub
+        Public Sub Sleep(milliseconds As Integer) Implements IArgumentFileSystem.Sleep
+            onSleep()
+        End Sub
+    End Class
+
     Private NotInheritable Class CountingFs
         Implements IArgumentFileSystem
 

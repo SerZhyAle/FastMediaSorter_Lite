@@ -42,7 +42,7 @@ Friend NotInheritable Class FilePanelView
         If pane Is Nothing Then Throw New ArgumentNullException(NameOf(pane))
         Dim panel As FilePanelController = pane.Controller
 
-        Dim mode As New ChoiceSetting("view.mode", Localization.T("Вид")) With {
+        Dim mode As New ChoiceSetting("view.mode", Localization.T("Режим отображения")) With {
             .Description = Localization.T("Как показывать файлы в этой панели"),
             .Key = If(String.Equals(pane.Id, "b", StringComparison.Ordinal), "FilesPaneModeB", "FilesPaneModeA"),
             .Style = ChoiceStyle.Radio,
@@ -55,7 +55,7 @@ Friend NotInheritable Class FilePanelView
             .DefaultValue = Function() Details}
 
         Dim thumbSize As New ChoiceSetting("view.thumb_size", Localization.T("Размер миниатюр")) With {
-            .Description = Localization.T("Размер карточек в панели предварительного просмотра."),
+            .Description = Localization.T("Размер карточек в панели предварительного просмотра"),
             .Key = "PanelThumbnailSize",
             .Style = ChoiceStyle.Radio,
             .Choices = Function() ModernViewerPreferences.PanelThumbnailTiers.Select(

@@ -14,6 +14,7 @@ Imports Xunit
 ''' FMSWIN-0726 (REMOTE-CONTROL 0.15): unit tests for Share Manager remote observation/management helpers,
 ''' plain-language first-sign-in dialog copy (rule 8), and controller localization of all remote verbs (rule 25).
 ''' </summary>
+<Collection(UiLanguageCollection.Name)>
 Public Class ShareManagerExchangeRemoteTests
 
     <Fact>

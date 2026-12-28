@@ -13,8 +13,9 @@ Imports fmsl.AppCommands
 ' and the picture of the window. Each calls the ONE implementation the key or the button already uses -
 ' ReadShowMediaFile / JumpTo, SetSlideShow / SetRandomSlideShow, SlideShowStop - so a command and a keypress
 ' can never disagree about what a move is. What is new is only the answer: the arithmetic of the listing is
-' the pure ViewerNavigation.Plan, and a call the window silently refused (the 40 ms throttle, a folder being
-' read, a dialog) is told from one it took by the display generation moving on.
+' the pure ViewerNavigation.Plan, and a call the window refused (a folder being read, a dialog) is told
+' from one it took by the display generation moving on; explicit CLI steps bypass the 40 ms key-repeat
+' throttle (FMSWIN-1061) while keeping all modal and busy-window guards intact.
 Partial Public Class Main_Form
 
     ''' <summary>The completion bound of a move less what the sender keeps for itself.</summary>
@@ -140,9 +141,11 @@ Partial Public Class Main_Form
         ManualNavigationStopsShow()
         Select Case move
             Case NavigationMove.StepForward
-                ReadShowMediaFile(Mode_Next)
+                ' FMSWIN-1061: explicit CLI steps bypass the 40 ms held-key-repeat throttle (matching JumpTo),
+                ' so an audio/video EndReached auto-advance right before `file next` never causes a false exit 11.
+                ReadShowMediaFile(Mode_Next, bypass_Throttle:=True)
             Case NavigationMove.StepBack
-                ReadShowMediaFile(Mode_Prev)
+                ReadShowMediaFile(Mode_Prev, bypass_Throttle:=True)
             Case NavigationMove.ToFirst
                 JumpTo(plan.Target, "первый файл")
             Case NavigationMove.ToLast
@@ -165,7 +168,7 @@ Partial Public Class Main_Form
     End Function
 
     ''' <summary>The window took the move when its display generation moved on; otherwise the call was refused or replaced
-    ''' (the 40 ms throttle, a dialog) and nothing changed on screen.</summary>
+    ''' (a dialog, a blocking edit/scan guard) and nothing changed on screen.</summary>
     Private Function AppDriveLanded(requestId As String, generation As Integer, withKind As Boolean) As CommandResponse
         If media_Generation = generation Then Return DriveBusyAnswer(requestId)
         Return AppNavigationFacts(requestId, False, withKind)

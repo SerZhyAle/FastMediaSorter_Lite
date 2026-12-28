@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Net.Http
@@ -144,7 +144,11 @@ Public Class DefaultOutsideVisibilityProbe
         Catch ex As OperationCanceledException
             Return CouldNotCheck(If(ct.IsCancellationRequested, "cancelled", "the request timed out"))
         Catch ex As HttpRequestException
+#If NETFRAMEWORK Then
+            Return CouldNotCheck("network: " & ex.Message)
+#Else
             Return CouldNotCheck("network: " & ex.HttpRequestError.ToString())
+#End If
         Catch ex As Exception
             Return CouldNotCheck("unexpected " & ex.GetType().Name)
         End Try

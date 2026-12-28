@@ -62,6 +62,7 @@ $ErrorActionPreference = 'Stop'
 $toolsDir = $PSScriptRoot
 $repoRoot = Split-Path $toolsDir -Parent
 . (Join-Path $toolsDir 'lib\Verdict.ps1')
+. (Join-Path $toolsDir 'lib\FileDoCli.ps1')
 $check = 'Get-ProductMentions'
 
 if (-not $RootsFile) { $RootsFile = Join-Path $toolsDir 'product-mention-roots.local.json' }
@@ -71,7 +72,7 @@ if (-not $PacketDir) { $PacketDir = Split-Path $OutFile -Parent }
 Write-Subject $check "sibling repositories of scripts/product-mention-roots.local.json against scripts/site-facts.json; this repository: $(Get-TreeLabel $repoRoot)"
 
 # ---------------------------------------------------------------- inputs
-if (-not (Test-Path -LiteralPath $RootsFile)) {
+if (-not (Test-FileDoPath -Path $RootsFile -PathType Leaf)) {
     Exit-Verdict $check 2 'scripts/product-mention-roots.local.json not found - an untracked file listing the sibling repositories (shape: see the script help)'
 }
 function Get-Prop($o, [string]$name, $default = $null) {
@@ -80,7 +81,7 @@ function Get-Prop($o, [string]$name, $default = $null) {
     if ($p -and $null -ne $p.Value) { return $p.Value }
     return $default
 }
-try { $rootsDoc = Get-Content -LiteralPath $RootsFile -Raw -Encoding UTF8 | ConvertFrom-Json }
+try { $rootsDoc = Read-FileDoText -Path $RootsFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json }
 catch { Exit-Verdict $check 2 "the roots file is not valid JSON: $($_.Exception.Message)" }
 $roots = @(Get-Prop $rootsDoc 'roots' @())
 if ($roots.Count -eq 0) { Exit-Verdict $check 2 'the roots file lists no repository' }
@@ -88,8 +89,8 @@ if ($Repo) { $roots = @($roots | Where-Object { $Repo -contains (Get-Prop $_ 'na
 if ($roots.Count -eq 0) { Exit-Verdict $check 2 'no configured repository matches -Repo' }
 
 $factsPath = Join-Path $toolsDir 'site-facts.json'
-if (-not (Test-Path -LiteralPath $factsPath)) { Exit-Verdict $check 2 'scripts/site-facts.json not found' }
-try { $facts = Get-Content -LiteralPath $factsPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+if (-not (Test-FileDoPath -Path $factsPath -PathType Leaf)) { Exit-Verdict $check 2 'scripts/site-facts.json not found' }
+try { $facts = Read-FileDoText -Path $factsPath -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json }
 catch { Exit-Verdict $check 2 "scripts/site-facts.json is not valid JSON: $($_.Exception.Message)" }
 $blurb = @{}
 $blurbObj = $facts.positioning.blurb
@@ -171,8 +172,9 @@ $dataExt = [System.Collections.Generic.HashSet[string]]::new([string[]]@('.json'
 $maxBytes = 3MB
 $testPathRx = [regex]::new('(?i)(?:^|/)(?:tests?|__tests__|testdata|test-data|fixtures?|vectors|androidTest|test-resources|testResources)(?:/|$)|\.tests?(?:/|$)|/src/test/')
 
-function Get-FileText([System.IO.FileInfo]$fi) {
-    $bytes = [System.IO.File]::ReadAllBytes($fi.FullName)
+function Get-FileText([string]$fullPath) {
+    # native: hot multi-repo file scan requiring raw binary NUL-byte sniffing and UTF-16/UTF-8 decoding
+    $bytes = [System.IO.File]::ReadAllBytes($fullPath)
     if ($bytes.Length -eq 0) { return $null }
     if ($bytes.Length -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF))) {
         return [System.Text.Encoding]::Unicode.GetString($bytes)
@@ -261,16 +263,24 @@ function Get-ClaimProblems([string]$text) {
     return , $r
 }
 
+$script:TargetExistsCache = @{}
 function Get-TargetProblem([string]$url) {
     if ($url -notmatch '(?i)serzhyale\.github\.io/FastMediaSorter_Lite(/[^?#\s]*)?') { return '' }
     $path = $Matches[1]
     if ([string]::IsNullOrEmpty($path) -or $path -eq '/') { return '' }
+    if ($script:TargetExistsCache.ContainsKey($path)) { return $script:TargetExistsCache[$path] }
     $rel = $path.TrimStart('/')
     $rel = [System.Uri]::UnescapeDataString($rel)
     $candidates = @($rel)
     if ($rel.EndsWith('/')) { $candidates = @($rel + 'index.html') } elseif ($rel -notmatch '\.[A-Za-z0-9]+$') { $candidates = @($rel + '.html', $rel + '/index.html') }
-    foreach ($c in $candidates) { if (Test-Path -LiteralPath (Join-Path $repoRoot ($c -replace '/', '\'))) { return '' } }
-    return "link target '$path' is not a file of this repository (AC-11)"
+    $fullCandidates = @($candidates | ForEach-Object { Join-Path $repoRoot ($_ -replace '/', '\') })
+    $check = Test-FileDoPaths -Path $fullCandidates
+    $problem = "link target '$path' is not a file of this repository (AC-11)"
+    foreach ($entry in $check.paths) {
+        if ($entry.exists) { $problem = ''; break }
+    }
+    $script:TargetExistsCache[$path] = $problem
+    return $problem
 }
 
 function Test-RootLink([string]$href) {
@@ -556,32 +566,36 @@ foreach ($root in $roots) {
     $name = [string](Get-Prop $root 'name' '')
     $path = [string](Get-Prop $root 'path' '')
     if (-not $name -or -not $path) { $missingRoots.Add("(unnamed root: name and path are required)"); continue }
-    if (-not (Test-Path -LiteralPath $path -PathType Container)) { $missingRoots.Add("$name ($path)"); continue }
+    if (-not (Test-FileDoPath -Path $path -PathType Container)) { $missingRoots.Add("$name ($path)"); continue }
     $genRules = @(Get-Prop $root 'generated' @())
     $extraExclude = @(Get-Prop $root 'exclude' @() | ForEach-Object { [regex]::new([string]$_, 'IgnoreCase') })
     $rootLen = ([System.IO.Path]::GetFullPath($path)).TrimEnd('\').Length
     $before = $hits.Count
     $files = 0; $matched = 0
-    $stack = New-Object 'System.Collections.Generic.Stack[System.IO.DirectoryInfo]'
-    $stack.Push([System.IO.DirectoryInfo]::new($path))
+    $stack = New-Object 'System.Collections.Generic.Stack[string]'
+    $stack.Push($path)
     while ($stack.Count -gt 0) {
         $d = $stack.Pop()
         try {
-            foreach ($sd in $d.EnumerateDirectories()) {
-                if ($excludeDirs.Contains($sd.Name)) { continue }
-                if ($sd.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
-                $stack.Push($sd)
+            foreach ($sd in @(Get-FileDoDirectories -Path $d -Depth 1)) {
+                if ($excludeDirs.Contains($sd.name)) { continue }
+                try {
+                    # native: reparse-point attribute check to prevent symlink recursion cycles
+                    if ([IO.File]::GetAttributes($sd.fullPath) -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+                } catch { continue }
+                $stack.Push($sd.fullPath)
             }
-            $fileList = @($d.EnumerateFiles())
+            $fileList = @(Get-FileDoFiles -Path $d -Depth 1)
         }
         catch { continue }
-        foreach ($fi in $fileList) {
-            if ($skipExt.Contains($fi.Extension) -or $fi.Length -gt $maxBytes -or $fi.Name -match '\.min\.(?:js|css)$' -or $fi.Name -eq 'package-lock.json') { continue }
-            $rel = $fi.FullName.Substring($rootLen).TrimStart('\').Replace('\', '/')
+        foreach ($fe in $fileList) {
+            $ext = [IO.Path]::GetExtension($fe.name)
+            if ($skipExt.Contains($ext) -or [int64]$fe.sizeBytes -gt $maxBytes -or $fe.name -match '\.min\.(?:js|css)$' -or $fe.name -eq 'package-lock.json') { continue }
+            $rel = $fe.fullPath.Substring($rootLen).TrimStart('\').Replace('\', '/')
             if ($extraExclude | Where-Object { $_.IsMatch($rel) }) { continue }
             $files++
             $nameHit = [regex]::IsMatch($rel, '(?i)fms[-_]lite')
-            try { $text = Get-FileText $fi } catch { continue }
+            try { $text = Get-FileText $fe.fullPath } catch { continue }
             if ($null -eq $text) { continue }
             if (-not $combined.IsMatch($text) -and -not $nameHit) { continue }
             $matched++
@@ -593,7 +607,7 @@ foreach ($root in $roots) {
                 if ($head -match '(?i)auto-?generated|@generated|do not edit|generated (?:by|from|file)|this file is generated') { $gen = 'the generator named in the file header (not identified by the scan)' }
             }
             $script:ctx = @{
-                Repo = $name; Rel = $rel; Ext = $fi.Extension.ToLowerInvariant(); Gen = $gen
+                Repo = $name; Rel = $rel; Ext = $ext.ToLowerInvariant(); Gen = $gen
                 Hint = (Get-HintLang $rel); IsTest = $testPathRx.IsMatch($rel)
             }
             if ($nameHit) { Add-Hit 0 'technical' $rel 'n/a' 'info' 'a file name that carries an old alias (fms-lite)' 'file-name' 'en' }
@@ -614,7 +628,7 @@ $gating = @($mismatches | Where-Object { ($_.class -in $judged) -or ($_.class -e
 
 if (-not $NoWrite) {
     $dir = Split-Path $OutFile -Parent
-    if ($dir -and -not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir) }
+    if ($dir -and -not (Test-FileDoPath -Path $dir -PathType Container)) { New-FileDoDirectory -Path $dir | Out-Null }
     $jopt = [System.Text.Json.JsonSerializerOptions]::new()
     $jopt.Encoder = [System.Text.Encodings.Web.JavaScriptEncoder]::UnsafeRelaxedJsonEscaping
     $out = foreach ($h in $ordered) {
@@ -622,7 +636,7 @@ if (-not $NoWrite) {
         foreach ($k in 'repo', 'file', 'line', 'class', 'innerClass', 'form', 'lang', 'text', 'expected', 'verdict', 'reason', 'editThrough') { $dict[$k] = $h.$k }
         [System.Text.Json.JsonSerializer]::Serialize($dict, $jopt)
     }
-    [System.IO.File]::WriteAllText($OutFile, ((@($out) -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $OutFile -Text ((@($out) -join "`n") + "`n") -Replace -Encoding 'utf-8')
 }
 
 function ConvertTo-Cell([string]$s) { return ($s -replace '\|', '\|' -replace '\r?\n', ' ').Trim() }
@@ -688,11 +702,11 @@ function Write-Packet($repoName, $repoHits, $rootObj) {
     if ($okc -gt 0) { $L.Add("- $okc hit(s) already say what the register says (verdict ok).") }
     foreach ($g in $infoGroups) { $L.Add("- $($g.Count) x $($g.Name)") }
     $L.Add('')
-    [System.IO.File]::WriteAllText((Join-Path $PacketDir "$repoName.md"), (($L -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path (Join-Path $PacketDir "$repoName.md") -Text (($L -join "`n") + "`n") -Replace -Encoding 'utf-8')
 }
 
 if (-not $NoWrite -and -not $NoPackets) {
-    if (-not (Test-Path -LiteralPath $PacketDir)) { [void](New-Item -ItemType Directory -Path $PacketDir) }
+    if (-not (Test-FileDoPath -Path $PacketDir -PathType Container)) { New-FileDoDirectory -Path $PacketDir | Out-Null }
     foreach ($g in ($ordered | Group-Object repo)) {
         $rootObj = $roots | Where-Object { (Get-Prop $_ 'name' '') -eq $g.Name } | Select-Object -First 1
         Write-Packet $g.Name @($g.Group) $rootObj

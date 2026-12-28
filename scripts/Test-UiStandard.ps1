@@ -51,6 +51,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -61,7 +62,7 @@ $Root = [IO.Path]::GetFullPath($Root)
 if (-not $AllowList) { $AllowList = Join-Path $Root 'scripts\ui-standard-allow.jsonl' }
 Write-Subject 'Test-UiStandard' "UI standard W2/W3/W8 source scan over src/Ui and src/FastMediaSorterCompanion/Ui; $(Get-TreeLabel $Root)"
 
-if (-not (Test-Path -LiteralPath $AllowList -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $AllowList -PathType Leaf)) {
     Exit-Verdict 'Test-UiStandard' 2 "allow-list not found: $AllowList"
 }
 
@@ -79,7 +80,7 @@ $allowByKey = @{}
 $allowAll = [Collections.Generic.List[object]]::new()
 $seenAllow = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $lineNo = 0
-foreach ($raw in [IO.File]::ReadAllLines($AllowList)) {
+foreach ($raw in (Read-FileDoLines -Path $AllowList)) {
     $lineNo++
     $trimmed = $raw.Trim()
     if (-not $trimmed -or $trimmed.StartsWith('#')) { continue }
@@ -169,7 +170,7 @@ $scanRoots = @('src/Ui', 'src/FastMediaSorterCompanion/Ui')
 $existingRoots = @()
 foreach ($sr in $scanRoots) {
     $abs = Join-Path $Root $sr
-    if (Test-Path -LiteralPath $abs -PathType Container) { $existingRoots += $abs }
+    if (Test-FileDoPath -Path $abs -PathType Container) { $existingRoots += $abs }
 }
 if ($existingRoots.Count -eq 0) {
     Exit-Verdict 'Test-UiStandard' 2 'none of src/Ui or src/FastMediaSorterCompanion/Ui exists'
@@ -180,7 +181,8 @@ $vbFiles = [Collections.Generic.List[object]]::new()
 $xamlFiles = [Collections.Generic.List[string]]::new()
 
 foreach ($absRoot in $existingRoots) {
-    foreach ($f in [IO.Directory]::EnumerateFiles($absRoot, '*', [IO.SearchOption]::AllDirectories)) {
+    foreach ($entry in (Get-FileDoFiles -Path $absRoot)) {
+        $f = $entry.fullPath
         $rel = $f.Substring($rootPrefixLen).Replace('\', '/')
         if ($rel -match '(?i)(^|/)(bin|obj)/') { continue }
         $ext = [IO.Path]::GetExtension($f)
@@ -324,8 +326,9 @@ function Get-VbActiveText([string]$line) {
 }
 
 # --- Scan VB files ----------------------------------------------------------------------------
+$vbTexts = Read-FileDoTexts -Path @($vbFiles | ForEach-Object { $_.Full }) -MaxBytes '8MB'
 foreach ($item in $vbFiles) {
-    $text = [IO.File]::ReadAllText($item.Full)
+    $text = $vbTexts[[IO.Path]::GetFullPath($item.Full)]
     if (-not $preFilterRx.IsMatch($text)) { continue }
 
     $lines = $text -split "`r?`n"

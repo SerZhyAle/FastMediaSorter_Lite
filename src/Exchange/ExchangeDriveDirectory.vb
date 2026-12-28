@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Diagnostics
@@ -70,6 +70,8 @@ Friend NotInheritable Class ExchangeDriveDirectory
     Private ReadOnly _cache As New Dictionary(Of String, CachedRecord)(StringComparer.Ordinal)
     Private ReadOnly _gate As New SemaphoreSlim(1, 1)
     Private _revision As Long
+    Private _ownDeviceNameChecked As Boolean
+    Private _observedOwnDeviceName As String = ""
 
     ''' <param name="utcNow">The clock `writtenAt` is taken from (informational only).</param>
     ''' <param name="monotonicMs">The clock the rewrite schedule runs on; a test moves it by hand.</param>
@@ -88,6 +90,64 @@ Friend NotInheritable Class ExchangeDriveDirectory
             Return _standing.Count
         End Get
     End Property
+
+    ''' <summary>True once a Drive listing (and any matching own device record download) succeeded for this directory instance.</summary>
+    Public ReadOnly Property HasCheckedOwnDeviceName As Boolean
+        Get
+            Return Volatile.Read(_ownDeviceNameChecked)
+        End Get
+    End Property
+
+    ''' <summary>Reads this device's existing name from its own root Drive device record (`fmsx-device-&lt;ownDeviceId&gt;.json`),
+    ''' caching the result once checked. Transient Drive failures throw instead of being cached as absence so upgrades never
+    ''' silently rename an existing PC (DEVICE-EXCHANGE 1.44 item JA, DN-5/DN-6).</summary>
+    Public Async Function ReadOwnDeviceNameAsync(cancellation As CancellationToken) As Task(Of String)
+        Await _gate.WaitAsync(cancellation).ConfigureAwait(False)
+        Try
+            If _ownDeviceNameChecked Then Return _observedOwnDeviceName
+            Dim listing As ExchangeDriveListing = Await _client.ListAllAsync(cancellation).ConfigureAwait(False)
+            Dim folderIds As HashSet(Of String) = FolderIdsOf(listing)
+            Dim ownFileName As String = ExchangeDriveRecords.FileName(ExchangeDriveRecordKind.Device, _ownDeviceId)
+            Dim ownFile As ExchangeDriveFile = Nothing
+            For Each file As ExchangeDriveFile In listing.Files
+                If file.IsFolder OrElse Not IsRootFile(file, folderIds) Then Continue For
+                If Not String.Equals(file.Name, ownFileName, StringComparison.Ordinal) Then Continue For
+                If ownFile Is Nothing OrElse String.CompareOrdinal(file.ModifiedTime, ownFile.ModifiedTime) > 0 Then
+                    ownFile = file
+                End If
+            Next
+            If ownFile Is Nothing Then
+                _observedOwnDeviceName = ""
+                Volatile.Write(_ownDeviceNameChecked, True)
+                Return ""
+            End If
+            _fileIds(ownFileName) = ownFile.Id
+            Dim existing As String = Await ReadOwnDeviceRecordNameLockedAsync(ownFile, cancellation).ConfigureAwait(False)
+            _observedOwnDeviceName = existing
+            Volatile.Write(_ownDeviceNameChecked, True)
+            Return existing
+        Finally
+            _gate.Release()
+        End Try
+    End Function
+
+    ''' <summary>Caller must hold <c>_gate</c>. Returns the verified own deviceName, or "" when gone/unreadable/mismatched;
+    ''' propagates transient <see cref="ExchangeDriveException"/> failures other than <see cref="ExchangeDriveFailure.NotFound"/>.</summary>
+    Private Async Function ReadOwnDeviceRecordNameLockedAsync(file As ExchangeDriveFile, cancellation As CancellationToken) As Task(Of String)
+        Dim body As Byte()
+        Try
+            body = Await _client.DownloadBytesAsync(file.Id, MaxRecordFileBytes, cancellation).ConfigureAwait(False)
+        Catch ex As ExchangeDriveException When ex.Failure = ExchangeDriveFailure.NotFound
+            Return ""
+        End Try
+        Dim decoded As ExchangeDriveRecordFile = Nothing
+        Dim refusal As ExchangeDriveRecordRefusal
+        If Not ExchangeDriveRecords.TryDecode(body, ExchangeDriveRecordKind.Device, decoded, refusal) Then Return ""
+        Dim record As ExchangeDeviceRecord = Nothing
+        If Not ExchangeRecordReader.TryReadDevice(decoded.RecordJson, record) Then Return ""
+        If Not String.Equals(record.DeviceId, _ownDeviceId, StringComparison.Ordinal) Then Return ""
+        Return ExchangeDeviceDescription.Clip(record.DeviceName, ExchangeDeviceDescription.MaxDeviceNameLength)
+    End Function
 
     Private Shared Function KeyOf(kind As ExchangeDriveRecordKind, id As String) As String
         Return ExchangeDriveRecords.KindName(kind) & ":" & id
@@ -223,6 +283,8 @@ Friend NotInheritable Class ExchangeDriveDirectory
                 deleted += 1
             Next
             _fileIds.Clear()
+            _observedOwnDeviceName = ""
+            Volatile.Write(_ownDeviceNameChecked, False)
             SyncLock _cache
                 _cache.Clear()
             End SyncLock
@@ -247,6 +309,17 @@ Friend NotInheritable Class ExchangeDriveDirectory
                 ' Judged with the kind's ttl: this device wrote it, so the default it wrote is the ttl it stands for.
                 If ExchangeDriveRecords.Judge(file.ModifiedTime, listing.ServerDate, ExchangeDriveRecords.DefaultTtlSeconds(kind)) = ExchangeDriveRecordState.Expired Then
                     If _standing.ContainsKey(KeyOf(kind, id)) Then Continue For
+                    If kind = ExchangeDriveRecordKind.Device AndAlso String.Equals(id, _ownDeviceId, StringComparison.Ordinal) AndAlso
+                       (Not _ownDeviceNameChecked OrElse _observedOwnDeviceName.Length = 0) Then
+                        Try
+                            Dim existing As String = Await ReadOwnDeviceRecordNameLockedAsync(file, cancellation).ConfigureAwait(False)
+                            If existing.Length > 0 Then _observedOwnDeviceName = existing
+                            Volatile.Write(_ownDeviceNameChecked, True)
+                        Catch ex As ExchangeDriveException When ex.Failure <> ExchangeDriveFailure.SignedOut
+                            ' Do not delete an expired own device record before its pre-upgrade name could be read.
+                            Continue For
+                        End Try
+                    End If
                     Await _client.DeleteAsync(file.Id, cancellation).ConfigureAwait(False)
                     _fileIds.Remove(file.Name)
                     deleted += 1

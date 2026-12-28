@@ -71,6 +71,7 @@ $WorkDir = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
 if ($Exe) { $Exe = [IO.Path]::GetFullPath($Exe, $callerPwd) }
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 $check = 'SettingsTimingScenes'
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check.
@@ -239,8 +240,8 @@ function Write-RunHeader([string]$ExePath) {
     Write-Host 'Reference configuration (SETTINGS-NAVIGATION 2.0 section 5 rule 4):'
     $build = 'not given (the log files were written by whichever build produced them)'
     if ($ExePath) {
-        if (Test-Path -LiteralPath $ExePath) {
-            $item = Get-Item -LiteralPath $ExePath
+        if (Test-FileDoPath -Path $ExePath) {
+            $item = Get-Item -LiteralPath $ExePath # Native: PE FileVersion metadata not in Get-FileDoInfo
             $build = '{0} | file version {1} | written {2}' -f $item.FullName, $item.VersionInfo.FileVersion, $item.LastWriteTime.ToString('yyyy-MM-dd HH:mm')
         } else { $build = "$ExePath (not found)" }
     }
@@ -253,7 +254,7 @@ function Write-RunHeader([string]$ExePath) {
     $dpi = $null
     foreach ($probe in @(@('HKCU:\Control Panel\Desktop\WindowMetrics', 'AppliedDPI'), @('HKCU:\Control Panel\Desktop', 'LogPixels'))) {
         if ($null -eq $dpi) {
-            try { $value = (Get-ItemProperty -LiteralPath $probe[0] -Name $probe[1] -ErrorAction Stop).($probe[1]); if ($value) { $dpi = [int]$value } } catch { }
+            try { $value = Get-FileDoRegistryValue -Key $probe[0] -Name $probe[1]; if ($value) { $dpi = [int]$value } } catch { }
         }
     }
     $scale = if ($null -ne $dpi) { '{0} DPI ({1} % of 96)' -f $dpi, [math]::Round($dpi / 96.0 * 100) } else { $unknown }
@@ -263,9 +264,7 @@ function Write-RunHeader([string]$ExePath) {
         $cpuName = if ($sys -and $sys.PSObject.Properties['processorName'] -and $sys.processorName) { ([string]$sys.processorName).Trim() } else { '' }
         $logical = if ($sys -and $sys.PSObject.Properties['logicalProcessors'] -and $sys.logicalProcessors) { [int]$sys.logicalProcessors } else { [Environment]::ProcessorCount }
         if (-not $cpuName) {
-            $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
-            $cpuName = $cpu.Name.Trim()
-            $logical = $cpu.NumberOfLogicalProcessors
+            $cpuName = (Get-FileDoCpu).processorName
         }
         $ramGb = if ($sys -and $sys.totalPhysicalBytes -gt 0) { [math]::Round($sys.totalPhysicalBytes / 1GB) } else { [math]::Round((Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB) }
         '{0} | {1} logical processors | {2} GB RAM' -f $cpuName, $logical, $ramGb
@@ -343,8 +342,8 @@ if ($StatsFromLog.Count -gt 0) {
     Write-Subject $check ("sample statistics from $($StatsFromLog.Count) log file(s); nothing is started or measured")
     $fromLogs = New-Object System.Collections.Generic.List[object]
     foreach ($path in $StatsFromLog) {
-        if (-not (Test-Path -LiteralPath $path)) { Exit-Verdict $check 2 "log not found: $path" }
-        foreach ($text in (Get-Content -LiteralPath $path -Encoding UTF8)) {
+        if (-not (Test-FileDoPath -Path $path)) { Exit-Verdict $check 2 "log not found: $path" }
+        foreach ($text in (Read-FileDoLines -Path $path -Encoding 'utf-8')) {
             $record = ConvertFrom-TimingLine ([string]$text)
             if ($null -ne $record) { $fromLogs.Add($record) }
         }
@@ -364,7 +363,7 @@ if ($StatsFromLog.Count -gt 0) {
 # --- the subject --------------------------------------------------------------------------------------------
 
 if ($SkipLayout -and $SkipViewer) { Exit-NotApplicable $check 'both scenes were switched off' }
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+New-FileDoDirectory -Path $WorkDir | Out-Null
 $scenes = @()
 if (-not $SkipLayout) { $scenes += 'layout (in process, scratch hive)' }
 if (-not $SkipViewer) { $scenes += 'viewer (the built exe, FMS_UI_TIMING=1)' }
@@ -447,19 +446,19 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
         $candidates = @(
             (Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'),
             (Join-Path $repoRoot 'src\Modern\bin\Release\net10.0-windows\win-x64\FastMediaSorter_LITE.exe')
-        ) | Where-Object { Test-Path -LiteralPath $_ }
-        $exe = $candidates | Sort-Object { (Get-Item -LiteralPath $_).LastWriteTime } -Descending | Select-Object -First 1
+        ) | Where-Object { Test-FileDoPath -Path $_ }
+        $exe = $candidates | Sort-Object { [DateTime]::Parse((Get-FileDoInfo -Path $_).modTime) } -Descending | Select-Object -First 1
     }
-    if (-not $exe -or -not (Test-Path -LiteralPath $exe)) {
+    if (-not $exe -or -not (Test-FileDoPath -Path $exe)) {
         return @{ Code = 2; Detail = 'no modern viewer built - run build.ps1 or dotnet build src\Modern\FastMediaSorter.Modern.vbproj -c Release -r win-x64' }
     }
     $exeDir = Split-Path -Parent $exe
-    $exeInfo = Get-Item -LiteralPath $exe
-    Write-Host "Viewer scene: $exe (built $($exeInfo.LastWriteTime.ToString('yyyy-MM-dd HH:mm')))"
+    $exeInfo = Get-FileDoInfo -Path $exe
+    Write-Host "Viewer scene: $exe (built $([DateTime]::Parse($exeInfo.modTime).ToString('yyyy-MM-dd HH:mm')))"
 
     # -- the desktop and the viewer are this run's alone ---------------------------------------------------
-    $session = (Get-Process -Id $PID).SessionId
-    if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session }) {
+    $session = (Get-Process -Id $PID).SessionId # Native: SessionId not exposed by Get-FileDoProcesses
+    if (@(Get-FileDoProcessDetails -Name 'LogonUI' | Where-Object { $_.sessionId -eq $session }).Count -gt 0) {
         return @{ Code = 2; Detail = 'the workstation is locked - the windows cannot be reached' }
     }
     $running = @(@(Get-FileDoProcesses -Name 'FastMediaSorter_LITE') + @(Get-FileDoProcesses -Name 'FastMediaSorter_x86'))
@@ -474,7 +473,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
 
     # -- a picture to open, so the viewer never goes looking for the owner's last folder ----------------------
     $sceneDir = Join-Path $WorkDir 'pictures'
-    New-Item -ItemType Directory -Force -Path $sceneDir | Out-Null
+    New-FileDoDirectory -Path $sceneDir | Out-Null
     $picture = Join-Path $sceneDir 'timing-1.png'
     foreach ($index in 1, 2) {
         $bmp = New-Object System.Drawing.Bitmap 640, 400
@@ -487,19 +486,19 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
 
     # -- the settings hive: exported whole, restored whole --------------------------------------------------
     $regBackup = Join-Path $WorkDir 'hive-before.reg'
-    $regExisted = Test-Path $regPath
-    if (Test-Path -LiteralPath $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
+    $regExisted = Test-Path $regPath # Native: registry provider (HKCU:)
+    if (Test-FileDoPath -Path $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
     if ($regExisted) {
         & reg.exe export $regKey $regBackup /y | Out-Null
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regBackup) -or (Get-Item -LiteralPath $regBackup).Length -lt 10) {
+        if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $regBackup) -or (Get-FileDoInfo -Path $regBackup).sizeBytes -lt 10) {
             return @{ Code = 2; Detail = 'the viewer settings could not be exported, so they cannot be restored - nothing was started' }
         }
     }
     function Restore-Hive {
         if ($regExisted) {
-            if (Test-Path $regPath) { & reg.exe delete $regKey /f | Out-Null }
+            if (Test-Path $regPath) { & reg.exe delete $regKey /f | Out-Null } # Native: registry provider (HKCU:)
             & reg.exe import $regBackup | Out-Null
-        } elseif (Test-Path $regPath) {
+        } elseif (Test-Path $regPath) { # Native: registry provider (HKCU:)
             & reg.exe delete $regKey /f | Out-Null
         }
     }
@@ -555,27 +554,17 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
         $deadline = (Get-Date).AddSeconds($Seconds)
         while ((Get-Date) -lt $deadline) {
             if (& $Condition) { return $true }
-            Start-Sleep -Milliseconds 100
+            Start-Sleep -Milliseconds 100 # Native: sub-second UI settle / poll loop
         }
         return $false
     }
 
     # -- the log: only what this run wrote --------------------------------------------------------------------
-    $logPath = Join-Path $exeDir 'current.log'
-    function Read-LogLines {
-        if (-not (Test-Path -LiteralPath $logPath)) { return @() }
-        $stream = [System.IO.File]::Open($logPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
-        try {
-            $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
-            $text = $reader.ReadToEnd()
-        } finally { $stream.Dispose() }
-        @($text -split "`r?`n")
-    }
-    $logMark = @(Read-LogLines).Count
+    $logSnap = Get-ViewerLogSnapshot -Directory $exeDir
     function Get-NewTimings {
-        $lines = @(Read-LogLines)
-        if ($lines.Count -le $logMark) { return @() }
-        @($lines[$logMark..($lines.Count - 1)] | ForEach-Object { ConvertFrom-TimingLine $_ } | Where-Object { $null -ne $_ })
+        $text = Read-ViewerLogNewText -Snapshot $logSnap -FastNative
+        if (-not $text) { return @() }
+        @($text -split "`r?`n" | ForEach-Object { ConvertFrom-TimingLine $_ } | Where-Object { $null -ne $_ })
     }
     function Wait-Timings([int]$Count, [int]$Seconds) {
         Wait-True $Seconds { @(Get-NewTimings).Count -ge $Count } | Out-Null
@@ -606,7 +595,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
         $mainHandle = [IntPtr]$main.Current.NativeWindowHandle
         # Start-up still holds the thread for a few seconds (the first picture, the destination slots' background probes):
         # the timing is of Settings after the viewer has settled, not of the viewer starting.
-        Start-Sleep -Seconds 8
+        $null = Wait-FileDoDuration '8s'
 
         function Open-Settings {
             # F2, posted to the viewer's own window - the settings key (Main_Form.KeyboardInput.vb).
@@ -624,7 +613,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
         foreach ($warm in 1, 2) {
             Send-Close $proc.Id $settings
             if (-not (Wait-True 10 { $null -eq (Find-WindowById $proc.Id 'Table_Form') })) { throw 'the settings window did not close' }
-            Start-Sleep -Milliseconds 600
+            Start-Sleep -Milliseconds 600 # Native: sub-second UI settle / poll loop
             Write-Host "Viewer scene: settings window, warm open $warm.."
             $before = @(Get-NewTimings).Count
             $settings = Open-Settings
@@ -641,7 +630,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
                 Send-ButtonClick $button
                 $after = Wait-Timings ($before + 1) 6
                 if ($after -le $before) { Write-Host "  no measurement for $($pageIdsByNav[$i]) in pass $pass" }
-                Start-Sleep -Milliseconds 150
+                Start-Sleep -Milliseconds 150 # Native: sub-second UI settle / poll loop
             }
         }
 
@@ -652,7 +641,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
             if ($rowId -eq 'settingsToolSearch') { $target = Find-ById $settings $rowId }
             else {
                 Send-ButtonClick (Find-ById $settings 'settingsNavFiles')
-                Start-Sleep -Milliseconds 500
+                Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / poll loop
                 $row = Find-ById $settings $rowId
                 $target = $null
                 if ($row) {
@@ -676,7 +665,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
                 Wait-Timings ($before + 1) 6 | Out-Null
                 [FmsTiming.Native]::PostMessage([IntPtr]$script:opened, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null   # WM_CLOSE
                 Wait-True 8 { -not [FmsTiming.Native]::IsWindow([IntPtr]$script:opened) } | Out-Null
-                Start-Sleep -Milliseconds 400
+                Start-Sleep -Milliseconds 400 # Native: sub-second UI settle / poll loop
             } else {
                 Write-Host "  no window opened for $rowId"
             }
@@ -700,7 +689,7 @@ public static System.Collections.Generic.List<string> VisibleWindows(int process
         if ($proc -and -not $proc.HasExited) {
             # only the process this run started: ask it to close, and kill it only if it will not
             try { $null = $proc.CloseMainWindow() } catch { }
-            if (-not $proc.WaitForExit(8000)) { try { $proc.Kill() } catch { } }
+            if (-not $proc.WaitForExit(8000)) { try { $null = Stop-FileDoProcess -ProcessId $proc.Id -Force } catch { } }
         }
         Restore-Hive
     }

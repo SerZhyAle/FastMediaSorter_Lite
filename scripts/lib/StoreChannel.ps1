@@ -18,23 +18,28 @@
 # $env:SZA_STORE_CREDENTIAL_EXPIRY (an optional date, never a secret) is the owner's recorded expiry of the
 # channel's credential; the preflight answers "manual" once it has passed (WINDOWS-STORE 0.4 section D, rule 21).
 
+if (-not (Get-Command Get-FileDoDirectories -ErrorAction SilentlyContinue) -or -not (Get-Command Get-FileDoProcesses -ErrorAction SilentlyContinue) -or -not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue) -or -not (Get-Command Add-FileDoDataRecord -ErrorAction SilentlyContinue)) {
+    $fileDoHelper = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper } # native: bootstrap guard before loading FileDoCli.ps1
+}
+
 function Find-StorePreflight {
     if ($env:SZA_STORE_PREFLIGHT) {
-        if (Test-Path -LiteralPath $env:SZA_STORE_PREFLIGHT) { return $env:SZA_STORE_PREFLIGHT }
+        if (Test-FileDoPath -Path $env:SZA_STORE_PREFLIGHT -PathType Leaf) { return $env:SZA_STORE_PREFLIGHT }
         return $null
     }
     $home_ = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
     if (-not $home_) { return $null }
     $cache = Join-Path $home_ '.claude/plugins/cache/sza-unified-rules/sza'
-    if (-not (Test-Path -LiteralPath $cache)) { return $null }
-    $versions = Get-ChildItem -LiteralPath $cache -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+    if (-not (Test-FileDoPath -Path $cache -PathType Container)) { return $null }
+    $versions = @(Get-FileDoDirectories -Path $cache -Depth 1) | ForEach-Object {
         $v = $null
-        $isVersion = [version]::TryParse($_.Name, [ref]$v)
-        [pscustomobject]@{ Dir = $_.FullName; IsVersion = $isVersion; Version = $v }
+        $isVersion = [version]::TryParse($_.name, [ref]$v)
+        [pscustomobject]@{ Dir = $_.fullPath; IsVersion = $isVersion; Version = $v }
     } | Sort-Object -Property @{ Expression = 'IsVersion'; Descending = $true }, @{ Expression = 'Version'; Descending = $true }
     foreach ($entry in $versions) {
         $candidate = Join-Path $entry.Dir 'tools/Store-Preflight.ps1'
-        if (Test-Path -LiteralPath $candidate) { return $candidate }
+        if (Test-FileDoPath -Path $candidate -PathType Leaf) { return $candidate }
     }
     return $null
 }
@@ -72,9 +77,9 @@ function Invoke-StoreChannelCheck {
     }
     try {
         $msixVersion = ConvertTo-StoreMsixVersion $Version
-        if (Test-Path -LiteralPath $identityFile) {
+        if (Test-FileDoPath -Path $identityFile -PathType Leaf) {
             try {
-                $identity = Get-Content -LiteralPath $identityFile -Raw | ConvertFrom-Json -ErrorAction Stop
+                $identity = Read-FileDoText -Path $identityFile -Encoding 'utf-8' | ConvertFrom-Json -ErrorAction Stop
                 if ($identity.IdentityName -cmatch '^[A-Za-z][A-Za-z0-9 ._-]{0,79}$') { $name = [string]$identity.IdentityName }
                 if ($identity.StoreId -cmatch '^[A-Za-z0-9]{12}$') { $storeId = [string]$identity.StoreId }
             } catch { }   # the preflight names the unreadable file itself
@@ -88,7 +93,9 @@ function Invoke-StoreChannelCheck {
 
         $arguments = @('-ProductName', $name, '-PackageVersion', $msixVersion, '-IdentityFile', $identityFile)
         if ($env:SZA_STORE_CREDENTIAL_EXPIRY) { $arguments += @('-CredentialExpiry', $env:SZA_STORE_CREDENTIAL_EXPIRY) }
-        $pwsh = (Get-Process -Id $PID).Path
+        $selfProc = Get-FileDoProcesses | Where-Object { [int]$_.pid -eq $PID } | Select-Object -First 1
+        # native: fallback in-memory self-process path for current PID
+        $pwsh = if ($selfProc -and $selfProc.path) { [string]$selfProc.path } else { (Get-Process -Id $PID).Path }
         $prevEap = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'   # a child's stderr line is output here, not an error
         try {
@@ -123,6 +130,5 @@ function Invoke-StoreChannelCheck {
 function Add-StoreChannelEvidence([string]$Path, [string]$Tag, $Evidence) {
     $record = [ordered]@{ tag = $Tag }
     foreach ($key in $Evidence.Keys) { $record[$key] = $Evidence[$key] }
-    $line = ConvertTo-Json $record -Compress
-    [System.IO.File]::AppendAllText($Path, $line + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+    [void](Add-FileDoDataRecord -Path $Path -Record $record)
 }

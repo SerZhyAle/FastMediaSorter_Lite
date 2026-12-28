@@ -195,4 +195,57 @@ Public Class DriveDeviceIdTests
         Assert.Throws(Of ArgumentException)(Function() New DriveDeviceId("  "))
     End Sub
 
+    ' --- Sza.AtomicFile migration (FMSWIN-1407) ---
+
+    <Fact>
+    Public Sub PreChangeFixture_ReadsUnchanged_AndWritesExactAsciiBytesWithoutBomOrTmp()
+        Dim folder As String = Path.Combine(NewFolder(), "exchange")
+        Directory.CreateDirectory(folder)
+        Dim account As New ServerAccount With {.Id = ""}
+        Dim ids As New DriveDeviceId(folder, AddressOf account.Read, Function() IdOther)
+        Dim fixture As Byte() = Encoding.ASCII.GetBytes(IdServer)
+        File.WriteAllBytes(ids.FilePath, fixture)
+
+        Assert.Equal(IdServer, ids.Peek())
+        Assert.Equal(fixture, File.ReadAllBytes(ids.FilePath))
+
+        account.Id = IdOther
+        Assert.Equal(IdOther, ids.Resolve())
+        Assert.Equal(Encoding.ASCII.GetBytes(IdOther), File.ReadAllBytes(ids.FilePath))
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Resolve_RetriesTransientLock_AndReturnsEmptyOnPersistentLockWithoutTmpLeak()
+        Dim folder As String = Path.Combine(NewFolder(), "exchange")
+        Directory.CreateDirectory(folder)
+        Dim ids As New DriveDeviceId(folder, Function() "", Function() IdOther)
+        Dim badBytes As Byte() = Encoding.ASCII.GetBytes("not-an-id")
+        File.WriteAllBytes(ids.FilePath, badBytes)
+
+        Using ready As New System.Threading.ManualResetEventSlim(False),
+              release As New System.Threading.ManualResetEventSlim(False)
+            Dim holder As System.Threading.Tasks.Task = System.Threading.Tasks.Task.Run(
+                Sub()
+                    Using lockStream As New FileStream(ids.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        ready.Set()
+                        release.Wait(100)
+                    End Using
+                End Sub)
+            Assert.True(ready.Wait(5000))
+            Assert.Equal(IdOther, ids.Resolve())
+            holder.GetAwaiter().GetResult()
+        End Using
+        Assert.Equal(Encoding.ASCII.GetBytes(IdOther), File.ReadAllBytes(ids.FilePath))
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+
+        Dim stillBad As Byte() = Encoding.ASCII.GetBytes("still-bad")
+        File.WriteAllBytes(ids.FilePath, stillBad)
+        Using lockStream As New FileStream(ids.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Assert.Equal("", ids.Resolve())
+        End Using
+        Assert.Equal(stillBad, File.ReadAllBytes(ids.FilePath))
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+    End Sub
+
 End Class

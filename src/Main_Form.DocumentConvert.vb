@@ -373,7 +373,9 @@ Partial Public Class Main_Form
                                    request.SourceLength = written.Length
                                End If
                                Directory.CreateDirectory(job.JobRoot)
-                               DocHtmlJobCache.WriteTicket(job.JobRoot, request)
+                               If Not DocHtmlJobCache.WriteTicket(job.JobRoot, request) Then
+                                   AppFileLogger.LogMessage("doc-html-translate document job ticket not written")
+                               End If
                            End Sub).ConfigureAwait(True)
         Catch ex As Exception
             AbandonDocumentJob(job)

@@ -35,12 +35,12 @@ function Resolve-MsBuild {
         -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe 2>$null |
         Select-Object -First 1
 
-    if ($fromVsWhere -and (Test-Path $fromVsWhere)) {
+    if ($fromVsWhere -and (Test-FileDoPath -Path $fromVsWhere)) {
         return $fromVsWhere
     }
 
     $fallback = "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe"
-    if (Test-Path $fallback) {
+    if (Test-FileDoPath -Path $fallback) {
         return $fallback
     }
 
@@ -60,7 +60,7 @@ function Resolve-Iscc {
     )
 
     foreach ($candidate in $candidates) {
-        if (Test-Path $candidate) {
+        if (Test-FileDoPath -Path $candidate) {
             return $candidate
         }
     }
@@ -76,8 +76,8 @@ function Get-RelativePath {
         [string]$TargetPath
     )
 
-    $baseResolved = (Resolve-Path $BasePath).Path.TrimEnd('\') + '\'
-    $targetResolved = (Resolve-Path $TargetPath).Path
+    $baseResolved = (Resolve-FileDoPath -Path $BasePath).TrimEnd('\') + '\'
+    $targetResolved = (Resolve-FileDoPath -Path $TargetPath)
     $baseUri = New-Object System.Uri($baseResolved)
     $targetUri = New-Object System.Uri($targetResolved)
     return [System.Uri]::UnescapeDataString($baseUri.MakeRelativeUri($targetUri).ToString().Replace('/', '\'))
@@ -106,8 +106,8 @@ Install it, then re-run:
 # -IncludeExchange, the pre-flight would prove a package the release does not build - stop instead
 # of passing silently.
 $workflowFile = Join-Path $solutionDir ".github\workflows\release.yml"
-if ((-not $IncludeExchange) -and (Test-Path $workflowFile) -and
-    ((Get-Content $workflowFile -Raw) -match "(?m)^\s*INCLUDE_EXCHANGE:\s*'true'")) {
+if ((-not $IncludeExchange) -and (Test-FileDoPath -Path $workflowFile) -and
+    ((Read-FileDoText -Path $workflowFile) -match "(?m)^\s*INCLUDE_EXCHANGE:\s*'true'")) {
     throw "release.yml has INCLUDE_EXCHANGE: 'true' but -IncludeExchange was not given: this pre-flight would build a different package than the release. Pass -IncludeExchange (and make scripts\Release.ps1 pass it) or shut the gate in release.yml."
 }
 
@@ -137,7 +137,7 @@ if ($LASTEXITCODE -ne 0) {
 # The viewer ships as two exes (see CLAUDE.md "Project identity"): msbuild yields
 # the net48 FastMediaSorter_x86.exe here; the .NET 10 mainline
 # FastMediaSorter_LITE.exe comes from the dotnet publish staged further down.
-if (-not (Test-Path (Join-Path $releaseDir "FastMediaSorter_x86.exe"))) {
+if (-not (Test-FileDoPath -Path (Join-Path $releaseDir "FastMediaSorter_x86.exe"))) {
     throw "Release executable not found in $releaseDir"
 }
 
@@ -159,30 +159,32 @@ if ($IncludeExchange) {
 Remove-FileDoItem -Path $stageDir -Permanent -IgnoreErrors
 # The record of an earlier run of this version must not outlive the stage it described.
 Remove-FileDoItem -Path (Get-InstallerPayloadManifestPath -Stage $stageDir) -Permanent -IgnoreErrors
-New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+[void](New-FileDoDirectory -Path @($stageDir, $distDir))
 
 # Exclude local runtime logs, including the Share Manager's rotated companion.log.old.
 # The same goes for <name>.previous-<stamp>.exe, the rollback copy build.ps1 keeps of each exe it
 # replaces: Build-Installer.ps1 already left it out, this copy shipped every one into the ZIP and
 # both setups - old programs, and with them the ImageSharp specification 270 removed.
-Get-ChildItem $releaseDir -Recurse -File |
-    Where-Object { $_.Extension -notin '.pdb', '.xml', '.log' -and $_.Name -notlike '*.log.old' -and $_.Name -notlike '*.previous-*.exe' } |
+$stageCreatedDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+Get-FileDoFiles -Path $releaseDir -ExcludeHidden |
+    Where-Object { [IO.Path]::GetExtension($_.name) -notin '.pdb', '.xml', '.log' -and $_.name -notlike '*.log.old' -and $_.name -notlike '*.previous-*.exe' } |
     ForEach-Object {
-        $relative = Get-RelativePath -BasePath $releaseDir -TargetPath $_.FullName
+        $relative = Get-RelativePath -BasePath $releaseDir -TargetPath $_.fullPath
         # The exchange server (specification 133) is never taken from this wildcard copy: a
         # development copy that build.ps1 deployed into bin\Release must not ride into the ZIP or
         # a setup.exe by luck. With the gate open the tree is staged below by
         # scripts\Stage-ExchangePayload.ps1; with it shut there is no exchange\ in the stage at all.
         if ($relative -like 'exchange\*') { return }
+        if (Test-ExcludedLibVlcStagePath -RelativePath $relative) { return }
         $destination = Join-Path $stageDir $relative
-        New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
-        Copy-FileDoItem -Source $_.FullName -Destination $destination -Replace -Permanent
+        $destParent = Split-Path $destination -Parent
+        if ($stageCreatedDirs.Add($destParent)) { [void](New-FileDoDirectory -Path $destParent) }
+        Copy-FileDoItem -Source $_.fullPath -Destination $destination -Replace -Permanent
     }
 
 foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
     $source = Join-Path $solutionDir $extra
-    if (Test-Path $source) {
+    if (Test-FileDoPath -Path $source) {
         Copy-FileDoItem -Source $source -Destination $stageDir -Replace -Permanent
     }
 }
@@ -203,17 +205,24 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish (modern viewer) failed with exit code $LASTEXITCODE."
 }
 $modernExe = Join-Path $modernOut "FastMediaSorter_LITE.exe"
-if (-not (Test-Path $modernExe)) {
+if (-not (Test-FileDoPath -Path $modernExe)) {
     throw "Modern viewer exe not found at $modernExe after publish."
 }
-Get-ChildItem $modernOut -File |
-    Where-Object { $_.Extension -notin ".pdb", ".xml" } |
-    ForEach-Object { Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $stageDir $_.Name) -Replace -Permanent }
+Get-FileDoFiles -Path $modernOut -Depth 1 -ExcludeHidden |
+    Where-Object { [IO.Path]::GetExtension($_.name) -notin ".pdb", ".xml" } |
+    ForEach-Object { Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $stageDir $_.name) -Replace -Permanent }
 # Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
 $loader = Join-Path $modernOut "webview2\win-x64\WebView2Loader.dll"
-if (-not (Test-Path -LiteralPath $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
-New-Item -ItemType Directory -Path (Join-Path $stageDir "webview2\win-x64") -Force | Out-Null
+if (-not (Test-FileDoPath -Path $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
+[void](New-FileDoDirectory -Path (Join-Path $stageDir "webview2\win-x64"))
 Copy-FileDoItem -Source $loader -Destination (Join-Path $stageDir "webview2\win-x64") -Replace -Permanent
+# FMSWIN-1266: keep LGPL LibVLCSharp bindings as separate loose files under lib\net10\.
+[void](New-FileDoDirectory -Path (Join-Path $stageDir "lib\net10"))
+foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
+    $bindingSrc = Join-Path $modernOut "lib\net10\$binding"
+    if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The modern publish output has no lib\net10\$binding." }
+    Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $stageDir "lib\net10\$binding") -Replace -Permanent
+}
 Remove-FileDoItem -Path $modernOut -Permanent -IgnoreErrors
 
 # Android Folder Share payload (mirror of release.yml): publish the Companion app
@@ -228,7 +237,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish (Companion) failed with exit code $LASTEXITCODE."
 }
 $companionExe = Join-Path $companionOut "FastMediaSorterCompanion.exe"
-if (-not (Test-Path $companionExe)) {
+if (-not (Test-FileDoPath -Path $companionExe)) {
     throw "Companion exe not found at $companionExe after publish."
 }
 Copy-FileDoItem -Source $companionExe -Destination $stageDir -Replace -Permanent
@@ -236,23 +245,24 @@ Remove-FileDoItem -Path $companionOut -Permanent -IgnoreErrors
 
 $workerSrc = Join-Path $solutionDir "payload\companion"
 $worker    = Join-Path $workerSrc "fms-share-worker.exe"
-if (-not (Test-Path $worker)) {
+if (-not (Test-FileDoPath -Path $worker)) {
     throw "SFTP worker not found at $worker (should be committed in the repo)."
 }
 $stageCompanion = Join-Path $stageDir "companion"
-New-Item -ItemType Directory -Path $stageCompanion -Force | Out-Null
+[void](New-FileDoDirectory -Path $stageCompanion)
 Copy-FileDoItem -Source $workerSrc -Destination $stageCompanion -Replace -Permanent
 & (Join-Path $PSScriptRoot "Stage-FileDoPayload.ps1") -Destination $stageDir
 & (Join-Path $PSScriptRoot "Prepare-OcrOfflinePayload.ps1") -StageDir $stageDir -IncludeBest
+& (Join-Path $PSScriptRoot "Remove-ExcludedLibVlcPlugins.ps1") -RootDir $stageDir -Quiet
 
 # The exchange tree rides in the portable ZIP like every other support tree (Q141-1: it is the
 # full package, nothing runs it until asked) and in both setups - only when the gate is open.
 if ($IncludeExchange) {
     & (Join-Path $PSScriptRoot "Stage-ExchangePayload.ps1") -Source $exchangePublish -Destination $stageDir
-    if (-not (Test-Path (Join-Path $stageDir "exchange\fms-exchange-server.exe"))) {
+    if (-not (Test-FileDoPath -Path (Join-Path $stageDir "exchange\fms-exchange-server.exe"))) {
         throw "-IncludeExchange was given but the stage has no exchange\fms-exchange-server.exe."
     }
-} elseif (Test-Path (Join-Path $stageDir "exchange")) {
+} elseif (Test-FileDoPath -Path (Join-Path $stageDir "exchange")) {
     throw "The stage carries an exchange\ folder but the shipping gate is shut (-IncludeExchange not given)."
 }
 # Judge and record the stage (L0307): the release carries the best OCR models, the VLC codecs and
@@ -265,13 +275,13 @@ $zipName = "FastMediaSorter-$Version-windows-x64.zip"
 $zipPath = Join-Path $distDir $zipName
 New-FileDoZip -Source $stageDir -Destination $zipPath
 $zipHash = Get-FileDoSha256 -Path $zipPath -Upper
-"$zipHash  $zipName" | Out-File -FilePath ($zipPath + ".sha256") -Encoding ascii
+[void](Write-FileDoText -Path ($zipPath + ".sha256") -Text ("$zipHash  $zipName" + [Environment]::NewLine) -Encoding 'ascii' -Replace)
 Write-Host "ZIP:    $zipPath"
 Write-Host "SHA256: $zipHash"
 
 # ISCC was resolved (or the script stopped) at the top - see the note there.
-$stageAbs = (Resolve-Path $stageDir).Path
-$distAbs = (Resolve-Path $distDir).Path
+$stageAbs = (Resolve-FileDoPath -Path $stageDir)
+$distAbs = (Resolve-FileDoPath -Path $distDir)
 & $iscc "/DVersion=$Version" "/DSourceDir=$stageAbs" "/O$distAbs" @isccDefines (Join-Path $solutionDir "publishing\installer\FastMediaSorter.iss")
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup failed with exit code $LASTEXITCODE."
@@ -280,7 +290,7 @@ if ($LASTEXITCODE -ne 0) {
 $setupName = "FastMediaSorter-$Version-windows-x64-setup.exe"
 $setupPath = Join-Path $distDir $setupName
 $setupHash = Get-FileDoSha256 -Path $setupPath -Upper
-"$setupHash  $setupName" | Out-File -FilePath ($setupPath + ".sha256") -Encoding ascii
+[void](Write-FileDoText -Path ($setupPath + ".sha256") -Text ("$setupHash  $setupName" + [Environment]::NewLine) -Encoding 'ascii' -Replace)
 Write-Host "SETUP:  $setupPath"
 Write-Host "SHA256: $setupHash"
 
@@ -300,11 +310,11 @@ Write-Host "SHA256: $setupHash"
 # payload manifest, so the two setups of one build offer the same set.
 $serverStage = Join-Path $solutionDir "temp\build\stage\FastMediaSorter-$Version-windows-x64-server"
 Remove-FileDoItem -Path $serverStage -Permanent
-New-Item -ItemType Directory -Path $serverStage -Force | Out-Null
+[void](New-FileDoDirectory -Path $serverStage)
 
 foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
     $source = Join-Path $solutionDir $extra
-    if (Test-Path $source) {
+    if (Test-FileDoPath -Path $source) {
         Copy-FileDoItem -Source $source -Destination $serverStage -Replace -Permanent
     }
 }
@@ -320,7 +330,7 @@ if ($IncludeExchange) {
     & (Join-Path $PSScriptRoot "Stage-ExchangePayload.ps1") -Source (Join-Path $stageDir "exchange") -Destination $serverStage -Server
 }
 
-$serverStageAbs = (Resolve-Path $serverStage).Path
+$serverStageAbs = (Resolve-FileDoPath -Path $serverStage)
 & $iscc "/DVersion=$Version" "/DSourceDir=$serverStageAbs" "/O$distAbs" @isccDefines (Join-Path $solutionDir "publishing\installer\FastMediaSorterServer.iss")
 if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup (Server edition) failed with exit code $LASTEXITCODE."
@@ -328,11 +338,11 @@ if ($LASTEXITCODE -ne 0) {
 
 $serverName = "FastMediaSorter-$Version-windows-x64-server-setup.exe"
 $serverPath = Join-Path $distDir $serverName
-if (-not (Test-Path $serverPath)) {
+if (-not (Test-FileDoPath -Path $serverPath)) {
     throw "Server installer not produced at $serverPath."
 }
 $serverHash = Get-FileDoSha256 -Path $serverPath -Upper
-"$serverHash  $serverName" | Out-File -FilePath ($serverPath + ".sha256") -Encoding ascii
+[void](Write-FileDoText -Path ($serverPath + ".sha256") -Text ("$serverHash  $serverName" + [Environment]::NewLine) -Encoding 'ascii' -Replace)
 Write-Host "SERVER: $serverPath"
 Write-Host "SHA256: $serverHash"
 

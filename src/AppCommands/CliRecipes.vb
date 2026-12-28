@@ -83,7 +83,8 @@ Namespace AppCommands
             Block(sb, viewer, "screenshot window", "powershell")
 
             sb.Append(Lf).Append("## Inspect, resize, combine and compare pictures without opening the viewer").Append(Lf).Append(Lf)
-            sb.Append("The `picture` commands run directly in the started process (`oneshot`, never forwarded) and leave every original untouched. ")
+            sb.Append("The `picture` commands run directly in the started process (`oneshot`, `forward: never`) and leave every original untouched. ")
+            sb.Append("Because they never forward to a running viewer, the **").Append(ViewerCommandTable.SettingLabelEnglish).Append("** setting does not hold them (contract `APP-COMMANDS` item C.4). ")
             sb.Append("Existing output files stay untouched unless `--overwrite` is given.").Append(Lf)
             Block(sb, viewer, "picture info", "powershell")
             Block(sb, viewer, "picture crop", "powershell")

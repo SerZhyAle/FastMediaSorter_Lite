@@ -214,6 +214,17 @@ Friend Module BackupRemoteSet
         Return False
     End Function
 
+    ''' <summary>First free dated archive name for <paramref name="stamp"/> in <paramref name="entries"/>:
+    ''' unsuffixed (seq 1), then `-2`..`-999` (CLI-EVENT-STREAM 0.25 item Z.3). Returns "" when all 1..999 slots are occupied.</summary>
+    Friend Function NextFreeDatedName(entries As IReadOnlyList(Of ResourceEntry), stem As String, stamp As DateTime,
+                                      sealedBackup As Boolean) As String
+        For seq As Integer = 1 To BackupCommandLine.MaxDatedCollisionSequence
+            Dim candidate As String = BackupCommandLine.DatedArchiveName(stem, stamp, sealedBackup, seq)
+            If Not NameOccupied(entries, candidate) Then Return candidate
+        Next
+        Return ""
+    End Function
+
     Friend NotInheritable Class DatedSelection
         Friend ReadOnly Property Retire As New List(Of ResourceEntry)()
         Friend Property KeptCount As Integer
@@ -224,18 +235,21 @@ Friend Module BackupRemoteSet
         Friend ReadOnly Entry As ResourceEntry
         Friend ReadOnly Name As String
         Friend ReadOnly Stamp As DateTime
-        Friend Sub New(entry As ResourceEntry, name As String, stamp As DateTime)
+        Friend ReadOnly Sequence As Integer
+        Friend Sub New(entry As ResourceEntry, name As String, stamp As DateTime, sequence As Integer)
             Me.Entry = entry
             Me.Name = name
             Me.Stamp = stamp
+            Me.Sequence = sequence
         End Sub
     End Class
 
     ''' <summary>
-    ''' Dated retention selection matching FileDO's `backupKeepSelect` (CLI-EVENT-STREAM 0.18 items I.1-I.2):
-    ''' dates parsed solely from filenames (`&lt;stem&gt;-&lt;yyMMddHHmm&gt;&lt;ext&gt;`), earliest per calendar month kept when
-    ''' <paramref name="keepMonthly"/> is true (including <paramref name="protectName"/>), files older than
-    ''' <paramref name="keepDays"/> retired except monthly-first and <paramref name="protectName"/>.
+    ''' Dated retention selection matching FileDO's `backupKeepSelect` (CLI-EVENT-STREAM 0.25 items I.1-I.2, Z.2):
+    ''' dates and collision sequences parsed solely from filenames (`&lt;stem&gt;-&lt;yyMMddHHmm&gt;[-&lt;K&gt;]&lt;ext&gt;`),
+    ''' ordered by `(stamp, seq, lower(name))` ascending so earliest per calendar month keeps unsuffixed seq 1 ahead of `-2`
+    ''' when <paramref name="keepMonthly"/> is true (including <paramref name="protectName"/>); files older than
+    ''' <paramref name="keepDays"/> are retired except monthly-first and <paramref name="protectName"/>.
     ''' </summary>
     Friend Function SelectDated(entries As IReadOnlyList(Of ResourceEntry), stem As String, extension As String,
                                 keepDays As Integer, keepMonthly As Boolean, nowLocal As DateTime,
@@ -246,22 +260,26 @@ Friend Module BackupRemoteSet
             For Each entry As ResourceEntry In entries
                 If entry.IsDirectory OrElse entry.IsLink Then Continue For
                 Dim stamp As DateTime
-                If Not BackupCommandLine.TryParseDatedArchiveStamp(entry.Name, stem, extension, stamp) Then Continue For
+                Dim seq As Integer
+                If Not BackupCommandLine.TryParseDatedArchiveStamp(entry.Name, stem, extension, stamp, seq) Then Continue For
                 If Not String.IsNullOrEmpty(protectName) AndAlso
                    String.Equals(entry.Name, protectName, StringComparison.OrdinalIgnoreCase) Then
                     seenProtect = True
                 End If
-                candidates.Add(New DatedCandidate(entry, entry.Name, stamp))
+                candidates.Add(New DatedCandidate(entry, entry.Name, stamp, seq))
             Next
         End If
         If Not seenProtect AndAlso Not String.IsNullOrEmpty(protectName) Then
             Dim protectStamp As DateTime
-            If BackupCommandLine.TryParseDatedArchiveStamp(protectName, stem, extension, protectStamp) Then
-                candidates.Add(New DatedCandidate(Nothing, protectName, protectStamp))
+            Dim protectSeq As Integer
+            If BackupCommandLine.TryParseDatedArchiveStamp(protectName, stem, extension, protectStamp, protectSeq) Then
+                candidates.Add(New DatedCandidate(Nothing, protectName, protectStamp, protectSeq))
             End If
         End If
         candidates.Sort(Function(a As DatedCandidate, b As DatedCandidate) As Integer
                             Dim cmp As Integer = DateTime.Compare(a.Stamp, b.Stamp)
+                            If cmp <> 0 Then Return cmp
+                            cmp = a.Sequence.CompareTo(b.Sequence)
                             If cmp <> 0 Then Return cmp
                             Return StringComparer.Ordinal.Compare(a.Name.ToLowerInvariant(), b.Name.ToLowerInvariant())
                         End Function)
@@ -291,6 +309,43 @@ Friend Module BackupRemoteSet
         Next
         sel.KeptCount = candidates.Count - sel.Retire.Count
         Return sel
+    End Function
+
+    ''' <summary>Partials of the dated set left by earlier runs: regular files named
+    ''' `&lt;stem&gt;-&lt;yyMMddHHmm&gt;[-&lt;K&gt;]&lt;ext&gt;.fms-part` whose stamp is strictly earlier than
+    ''' <paramref name="publishedStamp"/> (CLI-EVENT-STREAM 0.25 item Z.5).</summary>
+    Friend Function StaleDatedPartials(entries As IReadOnlyList(Of ResourceEntry), stem As String, extension As String,
+                                       publishedStamp As DateTime) As List(Of ResourceEntry)
+        Dim stale As New List(Of ResourceEntry)()
+        If entries Is Nothing Then Return stale
+        For Each entry As ResourceEntry In entries
+            If entry.IsDirectory OrElse entry.IsLink Then Continue For
+            Dim stamp As DateTime
+            If BackupCommandLine.TryParseDatedArchiveStamp(PartialBaseName(entry.Name), stem, extension, stamp) AndAlso
+               stamp < publishedStamp Then stale.Add(entry)
+        Next
+        Return stale
+    End Function
+
+    ''' <summary>Partials of the numbered set left by earlier runs: regular files named
+    ''' `&lt;stem&gt;_&lt;NNN&gt;&lt;ext&gt;.fms-part`, NNN in 001..999 (a slot beyond today's keep-count included), except
+    ''' <paramref name="currentPartialName"/>.</summary>
+    Friend Function StaleGenerationPartials(entries As IReadOnlyList(Of ResourceEntry), stem As String,
+                                            extension As String, currentPartialName As String) As List(Of ResourceEntry)
+        Dim stale As New List(Of ResourceEntry)()
+        If entries Is Nothing Then Return stale
+        For Each entry As ResourceEntry In entries
+            If entry.IsDirectory OrElse entry.IsLink Then Continue For
+            If String.Equals(entry.Name, currentPartialName, StringComparison.OrdinalIgnoreCase) Then Continue For
+            If SlotNumberOf(PartialBaseName(entry.Name), stem, extension, 999) > 0 Then stale.Add(entry)
+        Next
+        Return stale
+    End Function
+
+    ''' <summary>The name under a partial's suffix, "" when <paramref name="name"/> is not a partial.</summary>
+    Private Function PartialBaseName(name As String) As String
+        If name Is Nothing OrElse Not name.EndsWith(PartialSuffix, StringComparison.OrdinalIgnoreCase) Then Return ""
+        Return name.Substring(0, name.Length - PartialSuffix.Length)
     End Function
 
 End Module
@@ -364,94 +419,6 @@ Friend Module BackupStagingFolders
             left.Add(folder)
         End Try
         Return left
-    End Function
-
-    ''' <summary>Does any entry of the listing hold this exact name (any regular file, folder, or link)?</summary>
-    Friend Function NameOccupied(entries As IReadOnlyList(Of ResourceEntry), name As String) As Boolean
-        If entries Is Nothing Then Return False
-        For Each entry As ResourceEntry In entries
-            If String.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase) Then Return True
-        Next
-        Return False
-    End Function
-
-    Friend NotInheritable Class DatedSelection
-        Friend ReadOnly Property Retire As New List(Of ResourceEntry)()
-        Friend Property KeptCount As Integer
-        Friend Property MonthlyKept As Integer
-    End Class
-
-    Private NotInheritable Class DatedCandidate
-        Friend ReadOnly Entry As ResourceEntry
-        Friend ReadOnly Name As String
-        Friend ReadOnly Stamp As DateTime
-        Friend Sub New(entry As ResourceEntry, name As String, stamp As DateTime)
-            Me.Entry = entry
-            Me.Name = name
-            Me.Stamp = stamp
-        End Sub
-    End Class
-
-    ''' <summary>
-    ''' Dated retention selection matching FileDO's `backupKeepSelect` (CLI-EVENT-STREAM 0.18 items I.1-I.2):
-    ''' dates parsed solely from filenames (`&lt;stem&gt;-&lt;yyMMddHHmm&gt;&lt;ext&gt;`), earliest per calendar month kept when
-    ''' <paramref name="keepMonthly"/> is true (including <paramref name="protectName"/>), files older than
-    ''' <paramref name="keepDays"/> retired except monthly-first and <paramref name="protectName"/>.
-    ''' </summary>
-    Friend Function SelectDated(entries As IReadOnlyList(Of ResourceEntry), stem As String, extension As String,
-                                keepDays As Integer, keepMonthly As Boolean, nowLocal As DateTime,
-                                protectName As String) As DatedSelection
-        Dim candidates As New List(Of DatedCandidate)()
-        Dim seenProtect As Boolean = False
-        If entries IsNot Nothing Then
-            For Each entry As ResourceEntry In entries
-                If entry.IsDirectory OrElse entry.IsLink Then Continue For
-                Dim stamp As DateTime
-                If Not BackupCommandLine.TryParseDatedArchiveStamp(entry.Name, stem, extension, stamp) Then Continue For
-                If Not String.IsNullOrEmpty(protectName) AndAlso
-                   String.Equals(entry.Name, protectName, StringComparison.OrdinalIgnoreCase) Then
-                    seenProtect = True
-                End If
-                candidates.Add(New DatedCandidate(entry, entry.Name, stamp))
-            Next
-        End If
-        If Not seenProtect AndAlso Not String.IsNullOrEmpty(protectName) Then
-            Dim protectStamp As DateTime
-            If BackupCommandLine.TryParseDatedArchiveStamp(protectName, stem, extension, protectStamp) Then
-                candidates.Add(New DatedCandidate(Nothing, protectName, protectStamp))
-            End If
-        End If
-        candidates.Sort(Function(a As DatedCandidate, b As DatedCandidate) As Integer
-                            Dim cmp As Integer = DateTime.Compare(a.Stamp, b.Stamp)
-                            If cmp <> 0 Then Return cmp
-                            Return StringComparer.Ordinal.Compare(a.Name.ToLowerInvariant(), b.Name.ToLowerInvariant())
-                        End Function)
-
-        Dim monthlyFirst As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
-        If keepMonthly Then
-            Dim seenMonth As New HashSet(Of String)(StringComparer.Ordinal)
-            For Each c As DatedCandidate In candidates
-                Dim ym As String = c.Stamp.Year.ToString(CultureInfo.InvariantCulture) & "-" & c.Stamp.Month.ToString("00", CultureInfo.InvariantCulture)
-                If seenMonth.Add(ym) Then monthlyFirst.Add(c.Name)
-            Next
-        End If
-
-        Dim cutoff As DateTime = nowLocal.AddDays(-keepDays)
-        Dim sel As New DatedSelection()
-        For Each c As DatedCandidate In candidates
-            If Not String.IsNullOrEmpty(protectName) AndAlso
-               String.Equals(c.Name, protectName, StringComparison.OrdinalIgnoreCase) Then
-                Continue For
-            End If
-            If c.Stamp >= cutoff Then Continue For
-            If keepMonthly AndAlso monthlyFirst.Contains(c.Name) Then
-                sel.MonthlyKept += 1
-                Continue For
-            End If
-            If c.Entry IsNot Nothing Then sel.Retire.Add(c.Entry)
-        Next
-        sel.KeptCount = candidates.Count - sel.Retire.Count
-        Return sel
     End Function
 
 End Module
@@ -746,6 +713,10 @@ Friend NotInheritable Class BackupPublishResult
     Friend ReadOnly Property RetiredNames As List(Of String)
     Friend ReadOnly Property KeptCount As Integer
     Friend ReadOnly Property MonthlyKept As Integer
+    ''' <summary>Names of earlier runs' partials removed after publish.</summary>
+    Friend ReadOnly Property ClearedPartials As New List(Of String)()
+    ''' <summary>Names of earlier runs' partials the server would not remove.</summary>
+    Friend ReadOnly Property LeftoverPartials As New List(Of String)()
 
     Friend Shared Function Published(artifact As String, number As Integer, retired As Integer) As BackupPublishResult
         Return New BackupPublishResult(True, artifact, number, retired, "")
@@ -892,7 +863,11 @@ Friend NotInheritable Class BackupRemotePublish
             If Not provider.TryStat(finalPath, placed) OrElse placed Is Nothing Then
                 Return BackupPublishResult.Refused("backup-remote-transport|" & finalName)
             End If
-            Return BackupPublishResult.Published(side.Combine(finalName), number, If(occupied, number, 0))
+            Dim result As BackupPublishResult =
+                BackupPublishResult.Published(side.Combine(finalName), number, If(occupied, number, 0))
+            RemoveStalePartials(provider, BackupRemoteSet.StaleGenerationPartials(
+                second.Entries, stem, extension, partialName(finalName)), result)
+            Return result
         Catch ex As OperationCanceledException
             Throw
         Catch ex As Exception
@@ -952,8 +927,9 @@ Friend NotInheritable Class BackupRemotePublish
         Try
             Dim first As DirectoryListing = ListComplete(manager, root, ct)
             If first Is Nothing Then Return BackupPublishResult.Refused("backup-remote-listing|" & side.Describe())
-            If BackupRemoteSet.NameOccupied(first.Entries, finalName) Then
-                Return BackupPublishResult.Refused("backup-remote-place|" & finalName)
+            finalName = BackupRemoteSet.NextFreeDatedName(first.Entries, stem, parsedStamp, sealedBackup)
+            If finalName.Length = 0 Then
+                Return BackupPublishResult.Refused("backup-remote-place|" & Path.GetFileName(artifactLocal))
             End If
             Dim snapshot As List(Of ResourceEntry) = BackupRemoteSet.RelevantEntries(first.Entries, stem, dated:=True)
             Dim finalPath As String = BackupRemoteSet.PathOf(root, finalName)
@@ -1017,8 +993,11 @@ Friend NotInheritable Class BackupRemotePublish
                 End Try
             Next
 
-            Return BackupPublishResult.PublishedDated(side.Combine(finalName), retiredNames,
-                                                      selection.KeptCount + failedRemove, selection.MonthlyKept)
+            Dim result As BackupPublishResult = BackupPublishResult.PublishedDated(
+                side.Combine(finalName), retiredNames, selection.KeptCount + failedRemove, selection.MonthlyKept)
+            RemoveStalePartials(provider, BackupRemoteSet.StaleDatedPartials(
+                second.Entries, stem, extension, parsedStamp), result)
+            Return result
         Catch ex As OperationCanceledException
             Throw
         Catch ex As Exception
@@ -1037,6 +1016,23 @@ Friend NotInheritable Class BackupRemotePublish
             End Try
         End Try
     End Function
+
+    ''' <summary>Removes earlier runs' partials once the new generation stands, still under the set's lock. A refused
+    ''' removal is logged and reported, never a failure of the published backup.</summary>
+    Private Shared Sub RemoveStalePartials(provider As IFileSystemProvider, stale As List(Of ResourceEntry),
+                                           result As BackupPublishResult)
+        For Each leftover As ResourceEntry In stale
+            Try
+                provider.DeleteFile(leftover.FullPath)
+                result.ClearedPartials.Add(leftover.Name)
+            Catch ex As OperationCanceledException
+                Throw
+            Catch ex As Exception
+                result.LeftoverPartials.Add(leftover.Name)
+                AppFileLogger.LogException("Scheduled operations: clearing an earlier partial " & leftover.Name, ex)
+            End Try
+        Next
+    End Sub
 
     Private Shared Function partialName(finalName As String) As String
         Return finalName & BackupRemoteSet.PartialSuffix
@@ -1154,7 +1150,7 @@ Friend NotInheritable Class BackupRemotePublish
 
     Private Shared Function HashOfFile(filePath As String) As Byte()
         Try
-            Return FileDoCli.ComputeFileSha256(filePath, CancellationToken.None, FileDoLocator.Find())
+            Return FileEngineBridge.ComputeFileSha256(filePath, CancellationToken.None, FileDoLocator.Find())
         Catch
             Return Nothing
         End Try

@@ -40,6 +40,12 @@ Namespace AppCommands
         ''' <summary>The shipped switch the bare launch understands, in the spelling the entry composes (it reads it in any letter case).</summary>
         Friend Const LegacyNoBackSwitch As String = "-NoBack"
 
+        ''' <summary>Maximum length accepted for a resolved Windows filesystem path (extended-length limit less NUL terminator).</summary>
+        Friend Const MaxPathChars As Integer = 32766
+
+        ''' <summary>Maximum length of a single Windows filesystem path segment.</summary>
+        Friend Const MaxPathSegmentChars As Integer = 255
+
         Friend Function Classify(target As String) As OpenTargetClass
             If String.IsNullOrWhiteSpace(target) Then Return OpenTargetClass.Empty
             Dim text As String = target.Trim()
@@ -72,10 +78,16 @@ Namespace AppCommands
         Friend Function ResolveAgainst(workingDir As String, target As String) As String
             Dim text As String = If(target, String.Empty).Trim()
             If text.Length = 0 Then Return Nothing
+            For Each ch As Char In text
+                If Char.IsControl(ch) Then Return Nothing
+            Next
             If HasScheme(text) Then Return text
             Try
-                If String.IsNullOrEmpty(workingDir) Then Return System.IO.Path.GetFullPath(text)
-                Return System.IO.Path.GetFullPath(System.IO.Path.Combine(workingDir, text))
+                Dim full As String = If(String.IsNullOrEmpty(workingDir),
+                                        System.IO.Path.GetFullPath(text),
+                                        System.IO.Path.GetFullPath(System.IO.Path.Combine(workingDir, text)))
+                If Not IsValidFileSystemPath(full) Then Return Nothing
+                Return full
             Catch ex As ArgumentException
                 Return Nothing
             Catch ex As NotSupportedException
@@ -83,6 +95,57 @@ Namespace AppCommands
             Catch ex As System.IO.PathTooLongException
                 Return Nothing
             End Try
+        End Function
+
+        ''' <summary>Checks Windows path length, control characters, invalid filename characters, and per-segment length
+        ''' without touching the disk. Accepts standard drive, UNC, and extended-length (<c>\\?\</c>, <c>\\.\</c>) prefixes.</summary>
+        Friend Function IsValidFileSystemPath(fullPath As String) As Boolean
+            If String.IsNullOrEmpty(fullPath) OrElse fullPath.Length > MaxPathChars Then Return False
+            For Each ch As Char In fullPath
+                If Char.IsControl(ch) Then Return False
+            Next
+
+            Dim startIndex As Integer = 0
+            If fullPath.StartsWith("\\?\", StringComparison.Ordinal) OrElse
+               fullPath.StartsWith("\\.\", StringComparison.Ordinal) Then
+                startIndex = 4
+                If fullPath.Length >= startIndex + 4 AndAlso
+                   String.Compare(fullPath, startIndex, "UNC\", 0, 4, StringComparison.OrdinalIgnoreCase) = 0 Then
+                    startIndex += 4
+                ElseIf IsDriveRoot(fullPath, startIndex) Then
+                    startIndex += 2
+                End If
+            ElseIf fullPath.StartsWith("\\", StringComparison.Ordinal) Then
+                startIndex = 2
+            ElseIf IsDriveRoot(fullPath, 0) Then
+                startIndex = 2
+            End If
+
+            Dim segmentLen As Integer = 0
+            For i As Integer = startIndex To fullPath.Length - 1
+                Dim ch As Char = fullPath(i)
+                If ch = "\"c OrElse ch = "/"c Then
+                    segmentLen = 0
+                    Continue For
+                End If
+                If ch = "<"c OrElse ch = ">"c OrElse ch = """"c OrElse ch = "|"c OrElse
+                   ch = "?"c OrElse ch = "*"c OrElse ch = ":"c Then
+                    Return False
+                End If
+                segmentLen += 1
+                If segmentLen > MaxPathSegmentChars Then Return False
+            Next
+            Return True
+        End Function
+
+        Private Function IsDriveRoot(text As String, index As Integer) As Boolean
+            If index + 1 >= text.Length Then Return False
+            Dim drive As Char = text(index)
+            Dim isLetter As Boolean = (drive >= "a"c AndAlso drive <= "z"c) OrElse (drive >= "A"c AndAlso drive <= "Z"c)
+            If Not isLetter OrElse text(index + 1) <> ":"c Then Return False
+            If index + 2 = text.Length Then Return True
+            Dim after As Char = text(index + 2)
+            Return after = "\"c OrElse after = "/"c
         End Function
 
         ''' <summary>Resolves an explicit ordered set against the caller's working folder and chooses its starting entry.</summary>
@@ -94,14 +157,16 @@ Namespace AppCommands
 
             Dim paths As New List(Of String)(entries.Count)
             For Each entry As String In entries
+                If Classify(entry) <> OpenTargetClass.Path Then Return False
                 Dim full As String = ResolveAgainst(workingDir, entry)
                 If full Is Nothing OrElse HasScheme(full) Then Return False
                 paths.Add(full)
             Next
 
-            If String.IsNullOrWhiteSpace(startFile) Then
+            If startFile Is Nothing Then
                 startIndex = 0
             Else
+                If Classify(startFile) <> OpenTargetClass.Path Then Return False
                 Dim startPath As String = ResolveAgainst(workingDir, startFile)
                 If startPath Is Nothing OrElse HasScheme(startPath) Then Return False
                 startIndex = paths.FindIndex(Function(path) String.Equals(path, startPath, StringComparison.OrdinalIgnoreCase))

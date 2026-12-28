@@ -71,5 +71,22 @@ Public Class ChromePopupBandTests
         Assert.Contains("If reordered AndAlso TypeOf host IsNot ChromeMenu Then ChromeMenu.RaiseOpenChain()", present)
     End Sub
 
+    <Fact>
+    Public Sub Floating_chrome_host_omits_cs_dropshadow_to_prevent_detached_shadow_artifact()
+        Dim host As String = Source(Path.Combine("Chrome", "ChromeHost.vb"))
+        Assert.DoesNotContain("CS_DROPSHADOW", host)
+    End Sub
+
+    <Fact>
+    Public Sub Borderless_main_window_suppresses_classic_non_client_caption_painting()
+        Dim border As String = Source("Main_Form.WindowBorder.vb")
+        Dim wndProc As String = MemberBody(border, "Friend Function ChromeWindowBorderWndProc(")
+        Assert.Contains("Case WmNcPaint", wndProc)
+        Assert.Contains("Case WmNcActivate", wndProc)
+        Assert.Contains("New IntPtr(-1)", wndProc)
+        Assert.Contains("Case WmSetText", wndProc)
+        Assert.Contains("WsVisible", wndProc)
+    End Sub
+
 End Class
 #End If

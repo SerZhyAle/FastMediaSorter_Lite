@@ -178,6 +178,7 @@ Partial Public Class Main_Form
         panel.AppliedOpacity = -1.0R
         chrome_Panels.Remove(panel)
         document_Panel_Kind = DocumentReaderKind.None
+        SyncMediaFitViewport()
     End Sub
 
     ''' <summary>Lays the embedded editor over <paramref name="item"/> and gives it the keyboard. <paramref name="accept"/> gets the

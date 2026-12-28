@@ -202,7 +202,8 @@ Public Class LogPackageSourcesTests
             Try
                 Assert.False(String.IsNullOrEmpty(result.Path), "Build returned no archive: " & If(result.ErrorText, ""))
                 Dim names As List(Of String) = EntryNames(result.Path)
-                Assert.Equal("report.txt", names(0))
+                Assert.Equal("environment.txt", names(0))
+                Assert.Equal("report.txt", names(1))
                 For Each expected As String In Documented
                     Assert.Contains(expected, names)
                 Next
@@ -332,7 +333,7 @@ Public Class LogPackageSourcesTests
             l.Put("exe/previous.log", "orphan" & vbLf)
             Dim result As LogPackage.LogPackageResult = Build(l)
             Try
-                Assert.Equal({"report.txt", "environment.txt"}, EntryNames(result.Path).ToArray())
+                Assert.Equal({"environment.txt", "report.txt", "logs/session.log"}, EntryNames(result.Path).ToArray())
             Finally
                 If Not String.IsNullOrEmpty(result.Path) Then File.Delete(result.Path)
             End Try
@@ -359,7 +360,7 @@ Public Class LogPackageSourcesTests
         Using l As New Layout()
             Dim result As LogPackage.LogPackageResult = Build(l)
             Try
-                Assert.Equal({"report.txt", "environment.txt"}, EntryNames(result.Path).ToArray())
+                Assert.Equal({"environment.txt", "report.txt", "logs/session.log"}, EntryNames(result.Path).ToArray())
                 Assert.Empty(result.Sources)
                 Dim report As String = ReadEntry(result.Path, "report.txt")
                 Assert.Contains("[log sources]", report)

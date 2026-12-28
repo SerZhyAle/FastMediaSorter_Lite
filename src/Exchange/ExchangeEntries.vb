@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -45,10 +45,13 @@ Friend NotInheritable Class ExchangeEntry
     ''' what makes a resource NEW. Bounded; ids only, no name and no access.</summary>
     Public ReadOnly Seen As IReadOnlyList(Of String)
 
+    ''' <summary>The `accountKind` the server last named for this account ("" when it named none).</summary>
+    Public ReadOnly AccountKind As String
+
     Friend Const MaxSeen As Integer = 256
 
     Public Sub New(id As String, server As String, login As String, pin As String, certificate As ExchangeCertificateKind,
-                   deviceId As String, deviceName As String, name As String, autoAttach As Boolean, Optional seen As IReadOnlyList(Of String) = Nothing, Optional keyPin As String = "")
+                   deviceId As String, deviceName As String, name As String, autoAttach As Boolean, Optional seen As IReadOnlyList(Of String) = Nothing, Optional keyPin As String = "", Optional accountKind As String = "")
         Me.Id = If(id, "")
         Me.Server = If(server, "")
         Me.Login = If(login, "")
@@ -60,7 +63,18 @@ Friend NotInheritable Class ExchangeEntry
         Me.Name = If(name, "")
         Me.AutoAttach = autoAttach
         Me.Seen = If(seen, Array.Empty(Of String)())
+        Me.AccountKind = If(accountKind, "")
     End Sub
+
+    Public ReadOnly Property IsGuest As Boolean
+        Get
+            Return String.Equals(AccountKind, "guest", StringComparison.Ordinal)
+        End Get
+    End Property
+
+    Public Function WithAccountKind(value As String) As ExchangeEntry
+        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, Name, AutoAttach, Seen, KeyPin, value)
+    End Function
 
     ''' <summary>The name to show: the server's own, else its address.</summary>
     Public ReadOnly Property DisplayName As String
@@ -81,26 +95,26 @@ Friend NotInheritable Class ExchangeEntry
     End Function
 
     Public Function WithPin(newPin As String, kind As ExchangeCertificateKind, Optional newKeyPin As String = "") As ExchangeEntry
-        Return New ExchangeEntry(Id, Server, Login, newPin, kind, DeviceId, DeviceName, Name, AutoAttach, Seen, newKeyPin)
+        Return New ExchangeEntry(Id, Server, Login, newPin, kind, DeviceId, DeviceName, Name, AutoAttach, Seen, newKeyPin, AccountKind)
     End Function
 
     Public Function WithAutoAttach(value As Boolean) As ExchangeEntry
-        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, Name, value, Seen, KeyPin)
+        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, Name, value, Seen, KeyPin, AccountKind)
     End Function
 
     ''' <summary>The seen set, bounded (the newest <see cref="MaxSeen"/> ids).</summary>
     Public Function WithSeen(ids As IEnumerable(Of String)) As ExchangeEntry
         Dim list As New List(Of String)(If(ids, Array.Empty(Of String)()))
         If list.Count > MaxSeen Then list = list.GetRange(list.Count - MaxSeen, MaxSeen)
-        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, Name, AutoAttach, list, KeyPin)
+        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, Name, AutoAttach, list, KeyPin, AccountKind)
     End Function
 
     Public Function WithName(value As String) As ExchangeEntry
-        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, value, AutoAttach, Seen, KeyPin)
+        Return New ExchangeEntry(Id, Server, Login, Pin, Certificate, DeviceId, DeviceName, value, AutoAttach, Seen, KeyPin, AccountKind)
     End Function
 
     Public Function WithAddress(newServer As String) As ExchangeEntry
-        Return New ExchangeEntry(Id, newServer, Login, Pin, Certificate, DeviceId, DeviceName, Name, AutoAttach, Seen, KeyPin)
+        Return New ExchangeEntry(Id, newServer, Login, Pin, Certificate, DeviceId, DeviceName, Name, AutoAttach, Seen, KeyPin, AccountKind)
     End Function
 
     ''' <summary>The server, the login and the fingerprint are not secrets, but the text still names no member.</summary>
@@ -164,6 +178,22 @@ Friend NotInheritable Class ExchangeEntryStore
     Public Function TrustStoreFor(entryId As String) As IExchangeSealedTrustStore
         If Not IsValidEntryId(entryId) Then Throw New ArgumentException("entry id", NameOf(entryId))
         Return New ExchangeSealedTrustStore(Path.Combine(_tokenRoot, entryId))
+    End Function
+
+    ''' <summary>The write-once retained-peers snapshot of one entry (DEVICE-EXCHANGE 1.46 item JG), beside `sealed-trust.json`.</summary>
+    Public Function RetainedPeersFor(entryId As String) As IExchangeRetainedPeersStore
+        If Not IsValidEntryId(entryId) Then Throw New ArgumentException("entry id", NameOf(entryId))
+        Return New ExchangeRetainedPeersStore(Path.Combine(_tokenRoot, entryId))
+    End Function
+
+    ''' <summary>A host's decoration of every circle store handed out (it is told the entry id); Nothing hands out the store itself.</summary>
+    Friend Property CircleStoreWrapper As Func(Of String, IExchangeCircleStore, IExchangeCircleStore)
+
+    ''' <summary>The DPAPI circle secret store of one entry (DEVICE-EXCHANGE 1.43 item IS), beside its token and device key.</summary>
+    Public Function CircleStoreFor(entryId As String) As IExchangeCircleStore
+        If Not IsValidEntryId(entryId) Then Throw New ArgumentException("entry id", NameOf(entryId))
+        Dim store As IExchangeCircleStore = New ExchangeCircleStore(Path.Combine(_tokenRoot, entryId), _keyCipher)
+        Return If(CircleStoreWrapper Is Nothing, store, CircleStoreWrapper.Invoke(entryId, store))
     End Function
 
     ''' <summary>A failed enrollment leaves nothing behind: the key made for it goes, and so does a folder that held nothing else.</summary>
@@ -270,7 +300,7 @@ Friend NotInheritable Class ExchangeEntryStore
                 End If
             Next
         End If
-        Return New ExchangeEntry(id, address.ToString(), login, pin, kind, deviceId, ReadText(item, "deviceName"), ReadText(item, "name"), auto, seen, ReadText(item, "keyPin"))
+        Return New ExchangeEntry(id, address.ToString(), login, pin, kind, deviceId, ReadText(item, "deviceName"), ReadText(item, "name"), auto, seen, ReadText(item, "keyPin"), ReadText(item, "accountKind"))
     End Function
 
     Private Shared Function ReadText(item As JsonElement, name As String) As String
@@ -289,7 +319,7 @@ Friend NotInheritable Class ExchangeEntryStore
         Dim canonical As String = If(ExchangeServerAddress.TryParse(server, address), New ExchangeServerAddress(address.Host.ToLowerInvariant(), address.Port).ToString(), If(server, "").Trim())
         If existing IsNot Nothing Then
             Return New ExchangeEntry(existing.Id, canonical, existing.Login, existing.Pin, existing.Certificate, existing.DeviceId,
-                                     If(If(deviceName, "").Length > 0, deviceName, existing.DeviceName), If(If(name, "").Length > 0, name, existing.Name), existing.AutoAttach, existing.Seen, existing.KeyPin)
+                                     If(If(deviceName, "").Length > 0, deviceName, existing.DeviceName), If(If(name, "").Length > 0, name, existing.Name), existing.AutoAttach, existing.Seen, existing.KeyPin, existing.AccountKind)
         End If
         Return New ExchangeEntry(NewEntryId(), canonical, If(login, "").Trim(), "", ExchangeCertificateKind.None, ExchangeIds.NewId(), deviceName, name, False)
     End Function
@@ -315,6 +345,13 @@ Friend NotInheritable Class ExchangeEntryStore
         Write(list)
         Return True
     End Function
+
+    ''' <summary>Keeps what a `welcome` said about the account, so it holds while offline. Writes only on a change.</summary>
+    Public Sub RecordAccountKind(id As String, kind As String)
+        Dim e As ExchangeEntry = Find(id)
+        If e Is Nothing OrElse String.Equals(e.AccountKind, If(kind, ""), StringComparison.Ordinal) Then Return
+        Upsert(e.WithAccountKind(kind))
+    End Sub
 
     ''' <summary>Pairs the entry's accepted leaf with its key; a renewal updates only this entry (19 AY).</summary>
     Public Function TransportFor(entry As ExchangeEntry, inner As IExchangeTransport) As IExchangeTransport
@@ -370,6 +407,7 @@ Friend NotInheritable Class ExchangeEntryStore
                 w.WriteString("deviceName", ExchangeDeviceDescription.Clip(e.DeviceName, MaxNameChars))
                 w.WriteString("name", ExchangeDeviceDescription.Clip(e.Name, MaxNameChars))
                 w.WriteBoolean("auto", e.AutoAttach)
+                If e.AccountKind.Length > 0 Then w.WriteString("accountKind", e.AccountKind)
                 If e.Seen.Count > 0 Then
                     w.WriteStartArray("seen")
                     For Each s As String In e.Seen

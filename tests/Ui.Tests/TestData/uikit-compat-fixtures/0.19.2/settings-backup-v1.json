@@ -1,0 +1,46 @@
+{
+  "format": "sza-settings-backup",
+  "version": {
+    "major": 1,
+    "minor": 0
+  },
+  "producer": "uikit-compat-app",
+  "exportedAt": "2026-12-26T03:48:00Z",
+  "excludedCategories": [
+    "credentials",
+    "passwords",
+    "pins",
+    "tokens",
+    "localPaths",
+    "history",
+    "windowPlacement",
+    "caches"
+  ],
+  "settings": {
+    "shared.futureKey": "keep-skipped"
+  },
+  "extensions": {
+    "other-product": {
+      "general": {
+        "enabled": true
+      }
+    },
+    "uikit-compat-app": {
+      "general": {
+        "notice": true,
+        "name": "from-0.19.2",
+        "level": 5,
+        "mode": "safe",
+        "folder": "C:\\ignored-path",
+        "loose": false
+      },
+      "viewer": {
+        "zoom": 125,
+        "ratio": 2.25
+      },
+      "obsolete-page": {
+        "legacy": 1
+      }
+    }
+  }
+}

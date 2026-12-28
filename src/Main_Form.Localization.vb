@@ -81,6 +81,7 @@ Partial Public Class Main_Form
         ApplyRightToLeftText()
 #If Not NETFRAMEWORK Then
         UpdateWelcomeInvite()
+        RefreshEmptyStateForLanguage()
 #End If
 
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n0030: UI language = " & Localization.CurrentCode)
@@ -95,6 +96,7 @@ Partial Public Class Main_Form
         LocalizeResourceButton()
         LocalizePdfReader()
         ApplyCatalogToolbarGlyphs()
+        RefreshFileCounterLanguage()
         ChromeRefreshText()
         LocalizeDocumentPanel()
 #End If
@@ -104,6 +106,14 @@ Partial Public Class Main_Form
 
         ' Button captions just changed width - re-flow the single-row toolbar.
         LayoutToolbar()
+    End Sub
+
+    Private Sub RefreshFileCounterLanguage()
+        If total_File_Count > 0 AndAlso current_File_Index >= 0 Then
+            lbl_File_Number.Text = Localization.TF("{0} из {1}", current_File_Index + 1, total_File_Count)
+        ElseIf lbl_File_Number.Text.Length > 0 Then
+            lbl_File_Number.Text = Localization.TF("Файлов: {0}", 0)
+        End If
     End Sub
 
     ''' <summary>
@@ -124,6 +134,7 @@ Partial Public Class Main_Form
         sb.AppendLine(Localization.T("У видео: клик по картинке - пауза/продолжить, правая кнопка - меню со всеми действиями над видео. "))
         sb.AppendLine(Localization.T("A - следующая звуковая дорожка, V - следующие субтитры (и кнопка ""Дорожки"", когда есть из чего выбрать). "))
         sb.AppendLine(Localization.T("Del отправляет файл в Корзину, Shift+Del - мимо неё, насовсем (на сетевом диске и флешке Корзины нет - программа скажет об этом заранее). "))
+        sb.AppendLine(Localization.T("Прямая трансляция или видео по адресу: кнопка с антенной на верхней панели. "))
         Return sb.ToString()
 #End If
     End Function
@@ -229,8 +240,11 @@ Partial Public Class Main_Form
             btn_Prev_File, btn_Next_File, bt_Delete, btn_Move_Table, btn_Rename,
             btn_Select_Folder, btn_choose_file, chkbox_Top_Most, cmbox_Sort, cmbox_Media_Folder}
 #If Not NETFRAMEWORK Then
-        ReDim Preserve controls(controls.Length)
-        controls(controls.Length - 1) = welcome_Invite_Button
+        Dim baseLen As Integer = controls.Length
+        ReDim Preserve controls(baseLen + 2)
+        controls(baseLen) = welcome_Invite_Button
+        controls(baseLen + 1) = empty_State_Docs_Button
+        controls(baseLen + 2) = empty_State_Archive_Button
 #End If
         Return controls
     End Function

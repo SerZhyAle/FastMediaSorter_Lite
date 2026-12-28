@@ -38,6 +38,7 @@ Public Class ManagerOpenHandoffTests
         Dim result As New ManagerActivationResult(loc, entry)
 
         Assert.False(result.IsRemote)
+        Assert.Equal("C:\Photos", result.DirectoryPath)
         Assert.Equal("C:\Photos\test.jpg", result.LocalPath)
         Assert.Equal("C:\Photos\test.jpg", result.FullPath)
         Assert.Same(loc, result.Location)
@@ -59,6 +60,7 @@ Public Class ManagerOpenHandoffTests
         Dim result As New ManagerActivationResult(loc, entry)
 
         Assert.True(result.IsRemote)
+        Assert.Equal("/var/media/sub", result.DirectoryPath)
         Assert.Equal("", result.LocalPath)
         Assert.Equal("/var/media/sub/img.png", result.FullPath)
         Assert.Same(loc, result.Location)
@@ -179,6 +181,35 @@ Public Class ManagerOpenHandoffTests
     Public Sub ManagerShellOpen_RevealInExplorer_NonexistentPath_DoesNotThrow()
         Dim nonexistent As String = Path.Combine(tempDir, "does_not_exist.txt")
         ManagerShellOpen.RevealInExplorer(nonexistent)
+    End Sub
+
+    <Fact>
+    Public Sub FindMatchingEntry_SftpSubfolder_MatchesExactCaseAndSkipsDirectories()
+        Dim entries As New System.Collections.Generic.List(Of ResourceEntry) From {
+            New ResourceEntry With {.FullPath = "/Share/Album", .Name = "Album", .IsDirectory = True},
+            New ResourceEntry With {.FullPath = "/Share/Album/sample_forest.png", .Name = "sample_forest.png", .LocalPath = "C:\cache\00000_sample_forest.png"},
+            New ResourceEntry With {.FullPath = "/Share/Album/sample_sunset.png", .Name = "sample_sunset.png", .LocalPath = "C:\cache\00001_sample_sunset.png"}
+        }
+
+        Dim matched As ResourceEntry = ManagerActivationResult.FindMatchingEntry(ResourceKind.Sftp, entries, "/Share/Album/sample_sunset.png")
+        Assert.NotNull(matched)
+        Assert.Equal("C:\cache\00001_sample_sunset.png", matched.LocalPath)
+
+        ' SFTP is POSIX case-sensitive: different case must not match.
+        Assert.Null(ManagerActivationResult.FindMatchingEntry(ResourceKind.Sftp, entries, "/Share/Album/Sample_Sunset.png"))
+        ' Directories must never match as a selected file.
+        Assert.Null(ManagerActivationResult.FindMatchingEntry(ResourceKind.Sftp, entries, "/Share/Album"))
+    End Sub
+
+    <Fact>
+    Public Sub FindMatchingEntry_SmbSubfolder_MatchesCaseInsensitively()
+        Dim entries As New System.Collections.Generic.List(Of ResourceEntry) From {
+            New ResourceEntry With {.FullPath = "\\server\share\Album\sample_sunset.png", .Name = "sample_sunset.png", .LocalPath = "\\server\share\Album\sample_sunset.png"}
+        }
+
+        Dim matched As ResourceEntry = ManagerActivationResult.FindMatchingEntry(ResourceKind.Smb, entries, "\\SERVER\share\album\SAMPLE_SUNSET.PNG")
+        Assert.NotNull(matched)
+        Assert.Equal("sample_sunset.png", matched.Name)
     End Sub
 
 End Class

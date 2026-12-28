@@ -13,11 +13,13 @@ import (
 
 	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/admin"
+	"fms/exchange-server/internal/circle"
 	"fms/exchange-server/internal/config"
 	"fms/exchange-server/internal/directory"
 	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
+	"fms/exchange-server/internal/marks"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/password"
 	"fms/exchange-server/internal/ports"
@@ -70,6 +72,11 @@ type Options struct {
 	// well (a note is a box): Notes alone lists nothing, which a test of that rule relies on, so the option does not
 	// turn Sealed on. Off by default: the transcripts of the older tickets stand.
 	Notes bool
+	// Marks keeps the stream marks in <DataDir>/marks.json and hands the store to the engine; StreamMarks
+	// switches the feature on (listed only with Sealed). MarksPageRecords caps one `marks_changes`.
+	Marks            bool
+	StreamMarks      bool
+	MarksPageRecords int
 	// Tickets keeps the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389) in <DataDir>/tickets, with the
 	// injected clock (Now), and hands the store to the engine. The server lists `tickets` only when Sealed is on as
 	// well (a packet is a sealed box): Tickets alone lists nothing, and the option does not turn Sealed on. Off by
@@ -86,6 +93,10 @@ type Options struct {
 	FileTotalBytes int64
 	FileRetention  time.Duration
 	FileMaxRecords int
+	// Circle enables the personal access circle box queue store (DEVICE-EXCHANGE 1.43 item IV).
+	// Listed in welcome/enrolled features only when Sealed is also true.
+	Circle           bool
+	CircleTotalBytes int64
 	// Schedule enables the remote schedule forwarder (DEVICE-EXCHANGE 1.15 item FQ). Listed only with Sealed.
 	Schedule bool
 	// Command enables the remote command forwarder (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373).
@@ -135,10 +146,14 @@ type Env struct {
 	Settings *settings.Store
 	// Notes is the notes store when Options.Notes was set.
 	Notes *notes.Store
+	// Marks is the stream-marks store when Options.Marks was set.
+	Marks *marks.Store
 	// Tickets is the ticket store when Options.Tickets was set.
 	Tickets *tickets.Store
 	// Files is the file-transfer store when Options.Files was set.
 	Files *files.Store
+	// Circle is the personal-access-circle box store when Options.Circle was set.
+	Circle *circle.Store
 	// Relay is the real relay when Options.WithRelay was set.
 	Relay *rendezvous.Relay
 
@@ -246,7 +261,7 @@ func StartServer(t TB, opt Options) *Env {
 	var infos []directory.DeviceInfo
 	for _, d := range env.Accounts.AllDevices() {
 		infos = append(infos, directory.DeviceInfo{ID: d.ID, Account: d.Account, Name: d.Name, Product: d.Product,
-			ProductVersion: d.ProductVersion, Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey})
+			ProductVersion: d.ProductVersion, Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey, Circle: d.Circle})
 	}
 	if err := env.Dir.Load(infos); err != nil {
 		t.Fatalf("directory: %v", err)
@@ -301,6 +316,12 @@ func StartServer(t TB, opt Options) *Env {
 			t.Fatalf("notes: %v", err)
 		}
 	}
+	if opt.Marks {
+		env.Marks, err = marks.Open(dir, now)
+		if err != nil {
+			t.Fatalf("marks: %v", err)
+		}
+	}
 	if opt.Tickets {
 		total := opt.TicketTotalBytes
 		if total == 0 {
@@ -321,11 +342,18 @@ func StartServer(t TB, opt Options) *Env {
 			t.Fatalf("files: %v", err)
 		}
 	}
+	if opt.Circle {
+		env.Circle, err = circle.Open(dir, now, circle.Options{TotalBytes: opt.CircleTotalBytes})
+		if err != nil {
+			t.Fatalf("circle: %v", err)
+		}
+	}
 	env.Engine = rendezvous.NewEngine(rendezvous.EngineConfig{
 		Params: env.Params, Accounts: env.Accounts, Dir: env.Dir, Pool: env.Pool, Verifier: env.Verifier,
 		Limiter: env.Limiter, LoginLimiter: env.LoginLimiter, Log: env.Log.Logger, Now: opt.Now, Audit: opt.Audit,
-		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command}, Relay: relayHandler,
-		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes, Tickets: env.Tickets, Files: env.Files,
+		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command, StreamMarks: opt.StreamMarks},
+		Marks: env.Marks, MarksPageRecords: opt.MarksPageRecords, Relay: relayHandler,
+		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes, Tickets: env.Tickets, Files: env.Files, Circle: env.Circle,
 	})
 	env.Ops = env.Engine.Ops()
 	if err := env.Ops.ResumeAccountRemovals(); err != nil {

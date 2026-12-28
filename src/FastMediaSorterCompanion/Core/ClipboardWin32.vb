@@ -6,23 +6,25 @@ Imports System.IO
 Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Threading
+Imports Sza.ClipboardGuard
 
-' Spec 230 T-1: the Windows clipboard behind a seam, for the "send / get the clipboard" functions of the Share Manager.
-'
-' What this file does and does not do (CLIPBOARD-GUARD 0.11 section 8, items L-R; DEVICE-EXCHANGE section 22 items BU, CC):
-'   - the clipboard is read and written by raw Win32 calls on a DEDICATED background thread, never on the UI thread, and the
-'     caller waits for it under a bound: a program that holds the clipboard, or a delay-rendered owner that never answers,
-'     ends in a sentence and an abandoned thread, never in a frozen window (item N);
-'   - ONE open per operation, with a bounded retry (12 x 15 ms); the kind, the size and the content (or the path) are read inside
-'     that one open and the clipboard is closed BEFORE a byte goes to the network or to the disk (items B, N, O);
-'   - the order of the kinds is the contract's: ONE regular file in a file drop, else an image (the registered PNG format, else
-'     CF_DIBV5 or CF_DIB converted to PNG), else Unicode text; several files or a folder are refused (item BU);
-'   - a received value is placed in one open-empty-set-close pass, with NO privacy marker: the person asked for it, and the Windows
-'     history may keep it (item Q). The privacy-flag writer of SecureClipboard is for secrets and is not used here;
+' Spec 230 T-1 / FMSWIN-1427: the Windows clipboard behind a seam, delegating raw Win32 access,
+' exchange read order, unmarked receive writes, drop-file construction, and line-end normalization
+' to Sza.ClipboardGuard (CLIPBOARD-GUARD 0.12 section 8, items L-R; section 9, item S;
+' DEVICE-EXCHANGE section 22 items BU, CC):
+'   - the clipboard is read and written through Sza.ClipboardGuard on a DEDICATED background thread,
+'     never on the UI thread, and the caller waits for it under a bound: a program that holds the
+'     clipboard, or a delay-rendered owner that never answers, ends in a sentence and an abandoned
+'     thread, never in a frozen window (item N);
+'   - ONE open per operation, with a bounded retry (12 x 15 ms from Win32Clipboard); the kind, the
+'     size and the content (or the path) are read inside that one open and the clipboard is closed
+'     BEFORE a byte goes to the network or to the disk (items B, N, O);
+'   - the order of the kinds is the contract's: ONE regular file in a file drop, else an image (the
+'     registered PNG format, else CF_DIBV5 or CF_DIB converted to PNG), else Unicode text; several
+'     files or a folder are refused (item BU);
+'   - a received value is placed in one open-empty-set-close pass via ClipboardExchangeWriter, with
+'     NO privacy marker: the person asked for it, and the Windows history may keep it (item Q);
 '   - nothing here logs a value, a name or a path - the caller logs the kind and a size class only (item R).
-'
-' The Share Manager's own rule "never write the clipboard outside the helper" (SecureClipboardTests) is about the managed
-' clipboard class; this file talks to Win32 and is the one place that does so for a person's own value.
 
 ''' <summary>What one read of the clipboard found.</summary>
 Friend Enum ClipboardReadKind
@@ -100,14 +102,12 @@ Friend NotInheritable Class ClipboardText
 
     ''' <summary>CRLF and a bare CR become LF (the wire form).</summary>
     Public Shared Function ToLf(text As String) As String
-        If String.IsNullOrEmpty(text) Then Return ""
-        Return text.Replace(vbCrLf, vbLf).Replace(vbCr, vbLf)
+        Return ClipboardExchangeReader.NormalizeLineEndsToLf(text)
     End Function
 
     ''' <summary>LF becomes CRLF (the Windows form); a CRLF already there is not doubled.</summary>
     Public Shared Function ToCrLf(text As String) As String
-        If String.IsNullOrEmpty(text) Then Return ""
-        Return ToLf(text).Replace(vbLf, vbCrLf)
+        Return ClipboardExchangeReader.NormalizeLineEndsToCrlf(text)
     End Function
 
     ''' <summary>The wire bytes of a text: LF line ends, UTF-8, no BOM.</summary>
@@ -207,19 +207,23 @@ Friend Interface IClipboardFormatSource
     Function Read(format As UInteger, ByRef tooLarge As Boolean) As Byte()
 End Interface
 
-''' <summary>The production port: raw Win32 on a dedicated thread, under a bound.</summary>
+''' <summary>The production port: Sza.ClipboardGuard Win32 access on a dedicated thread, under a bound.</summary>
 Friend NotInheritable Class ClipboardWin32
     Implements IClipboardPort
 
     ''' <summary>The bounded retry of CLIPBOARD-GUARD item B: 12 attempts, 15 ms apart.</summary>
-    Friend Const OpenAttempts As Integer = 12
-    Friend Const OpenPauseMs As Integer = 15
+    Friend Const OpenAttempts As Integer = Win32Clipboard.OpenRetryCount
+    Friend Const OpenPauseMs As Integer = Win32Clipboard.OpenRetryDelayMs
 
     ''' <summary>How long a read waits before it is abandoned: the 5 seconds of CLIPBOARD-GUARD item N.</summary>
     Friend Const ReadBoundSeconds As Integer = 5
 
     ''' <summary>The most a text or an image is kept in memory (a file is streamed from the disk and has no such bound).</summary>
     Friend Const MaxInMemoryBytes As Long = 256L * 1024L * 1024L
+
+    ''' <summary>Pass-through file cap for <see cref="ClipboardExchangeReader.Read"/> so streamed files are judged later by
+    ''' <see cref="ClipboardExchange"/> while avoiding overflow in the library's UTF-16 byte limit calculation.</summary>
+    Private Const MaxFilePassThroughBytes As Long = 1L << 50
 
     Private ReadOnly _readBound As TimeSpan
     Private ReadOnly _placeBound As TimeSpan
@@ -236,10 +240,8 @@ Friend NotInheritable Class ClipboardWin32
     End Function
 
     Public Async Function PlaceTextAsync(utf8 As Byte(), ct As CancellationToken) As Task(Of ClipboardPlaceOutcome) Implements IClipboardPort.PlaceTextAsync
-        Dim text As String = New UTF8Encoding(False).GetString(If(utf8, Array.Empty(Of Byte)()))
-        Dim bytes As Byte() = Encoding.Unicode.GetBytes(ClipboardText.ToCrLf(text) & vbNullChar)
-        Return Await RunBoundedAsync(Function() PlaceNow(New List(Of KeyValuePair(Of UInteger, Byte()))() From {
-                                         New KeyValuePair(Of UInteger, Byte())(CF_UNICODETEXT, bytes)}),
+        Dim data As Byte() = If(utf8, Array.Empty(Of Byte)())
+        Return Await RunBoundedAsync(Function() PlaceNow(ClipboardExchangeKind.Text, data, Nothing, Nothing),
                                      ClipboardPlaceOutcome.TimedOut, _placeBound, ct).ConfigureAwait(False)
     End Function
 
@@ -248,11 +250,7 @@ Friend NotInheritable Class ClipboardWin32
             Function()
                 Dim dib As Byte() = ClipboardImages.PngToDib(png)
                 If dib Is Nothing Then Return ClipboardPlaceOutcome.Failed
-                Dim formats As New List(Of KeyValuePair(Of UInteger, Byte()))()
-                Dim pngFormat As UInteger = RegisterClipboardFormatW("PNG")
-                If pngFormat <> 0UI Then formats.Add(New KeyValuePair(Of UInteger, Byte())(pngFormat, png))
-                formats.Add(New KeyValuePair(Of UInteger, Byte())(CF_DIB, dib))
-                Return PlaceNow(formats)
+                Return PlaceNow(ClipboardExchangeKind.Image, png, dib, Nothing)
             End Function, ClipboardPlaceOutcome.TimedOut, _placeBound, ct).ConfigureAwait(False)
     End Function
 
@@ -265,12 +263,7 @@ Friend NotInheritable Class ClipboardWin32
                 Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is PathTooLongException
                     Return ClipboardPlaceOutcome.Failed
                 End Try
-                Dim drop As Byte() = BuildDropFiles(full)
-                Dim formats As New List(Of KeyValuePair(Of UInteger, Byte()))()
-                formats.Add(New KeyValuePair(Of UInteger, Byte())(CF_HDROP, drop))
-                Dim effect As UInteger = RegisterClipboardFormatW("Preferred DropEffect")
-                If effect <> 0UI Then formats.Add(New KeyValuePair(Of UInteger, Byte())(effect, BitConverter.GetBytes(DROPEFFECT_COPY)))
-                Return PlaceNow(formats)
+                Return PlaceNow(ClipboardExchangeKind.File, Nothing, Nothing, full)
             End Function, ClipboardPlaceOutcome.TimedOut, _placeBound, ct).ConfigureAwait(False)
     End Function
 
@@ -308,103 +301,201 @@ Friend NotInheritable Class ClipboardWin32
     ' --- reading (runs on the worker thread) ----------------------------------------------------------------
 
     Private Shared Function ReadNow() As ClipboardSnapshot
-        If Not OpenWithRetry(IntPtr.Zero) Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.Busy)
-        Dim filePath As String = Nothing
-        Dim pngBytes As Byte() = Nothing
-        Dim dibBytes As Byte() = Nothing
-        Dim textBytes As Byte() = Nothing
-        Dim early As ClipboardSnapshot = Nothing
-        Try
-            early = ReadFormats(filePath, pngBytes, dibBytes, textBytes)
-        Finally
-            ' The clipboard is closed exactly once, before the file system, a conversion or the network is touched (item N).
-            CloseClipboard()
-        End Try
-        If early IsNot Nothing Then Return early
-
-        If filePath IsNot Nothing Then
-            ' A file drop: the regular-file test and the size are the file system's, after the close.
-            Try
-                If Directory.Exists(filePath) Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.NotOneObject)
-                Dim info As New FileInfo(filePath)
-                If Not info.Exists Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
-                Return New ClipboardSnapshot(ClipboardReadKind.OneFile, Nothing, info.FullName, info.Length)
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException
-                Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
-            End Try
+        Dim reader As New CappedClipboardReader(Win32Clipboard.Default, MaxInMemoryBytes)
+        Dim result As ClipboardOperationResult(Of ClipboardExchangePayload) =
+            ClipboardExchangeReader.Read(reader, MaxFilePassThroughBytes, New GdiImageCodec(), ClipboardFormatIds.Win32)
+        If Not result.Succeeded Then
+            Return ClipboardSnapshot.OfKind(ReadKindOf(result.FailureReason))
         End If
-        Return Build(pngBytes, dibBytes, textBytes)
+        Dim payload As ClipboardExchangePayload = result.Value
+        Select Case payload.Kind
+            Case ClipboardExchangeKind.File
+                Try
+                    Return New ClipboardSnapshot(ClipboardReadKind.OneFile, Nothing, Path.GetFullPath(payload.FilePath), payload.ClearSize)
+                Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is PathTooLongException
+                    Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
+                End Try
+            Case ClipboardExchangeKind.Image
+                If payload.ClearSize > MaxInMemoryBytes Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
+                Return New ClipboardSnapshot(ClipboardReadKind.Image, payload.Bytes, "", payload.ClearSize)
+            Case ClipboardExchangeKind.Text
+                If payload.ClearSize > MaxInMemoryBytes Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
+                Return New ClipboardSnapshot(ClipboardReadKind.Text, payload.Bytes, "", payload.ClearSize)
+            Case Else
+                Return ClipboardSnapshot.OfKind(ClipboardReadKind.Empty)
+        End Select
     End Function
 
-    ''' <summary>Everything one value needs, copied while the clipboard is open: the kind is decided here (a file drop, else an
-    ''' image, else text). Returns a snapshot only when the read already has its answer (several files, too large).</summary>
-    Private Shared Function ReadFormats(ByRef filePath As String, ByRef pngBytes As Byte(), ByRef dibBytes As Byte(), ByRef textBytes As Byte()) As ClipboardSnapshot
-        ' 1. A file drop: one entry is the file kind, several are refused (item BU).
-        If IsClipboardFormatAvailable(CF_HDROP) Then
-            Dim hDrop As IntPtr = GetClipboardData(CF_HDROP)
-            If hDrop <> IntPtr.Zero Then
-                Dim count As UInteger = DragQueryFileW(hDrop, &HFFFFFFFFUI, Nothing, 0UI)
-                If count > 1UI Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.NotOneObject)
-                If count = 1UI Then
-                    Dim length As UInteger = DragQueryFileW(hDrop, 0UI, Nothing, 0UI)
-                    If length = 0UI OrElse length > 32767UI Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
-                    Dim name As New StringBuilder(CInt(length) + 1)
-                    DragQueryFileW(hDrop, 0UI, name, length + 1UI)
-                    filePath = name.ToString()
-                    Return Nothing
-                End If
-            End If
-        End If
-
-        ' 2 and 3. An image, else text - decided in the pure seam below.
-        Return ReadImageOrText(New Win32FormatSource(), RegisterClipboardFormatW("PNG"), pngBytes, dibBytes, textBytes)
+    Private Shared Function ReadKindOf(reason As ClipboardFailureReason) As ClipboardReadKind
+        Select Case reason
+            Case ClipboardFailureReason.ClipboardBusy
+                Return ClipboardReadKind.Busy
+            Case ClipboardFailureReason.SeveralObjects
+                Return ClipboardReadKind.NotOneObject
+            Case ClipboardFailureReason.OverCap
+                Return ClipboardReadKind.TooLarge
+            Case ClipboardFailureReason.NothingToSend
+                Return ClipboardReadKind.Empty
+            Case Else
+                Return ClipboardReadKind.Failed
+        End Select
     End Function
 
     ''' <summary>
     ''' CLIPBOARD-GUARD 0.12 item S (the read order of DEVICE-EXCHANGE item CB), as a pure decision over a format source:
-    ''' an image (the registered PNG, else CF_DIBV5, else CF_DIB), else Unicode text. The kind is decided by the first
+    ''' delegates to <see cref="ClipboardExchangeReader.Read"/> without touching Win32. The kind is decided by the first
     ''' format that is PRESENT and that decision is final: a picture that is listed but cannot be read (a NULL block, bytes
     ''' that are not a PNG and no DIB behind them) fails the read, and the text beside it is never read or sent in its place.
     ''' Returns a snapshot only when the read already has its answer (too large, failed); else Nothing with the bytes set.
     ''' </summary>
     Friend Shared Function ReadImageOrText(source As IClipboardFormatSource, pngFormat As UInteger,
                                            ByRef pngBytes As Byte(), ByRef dibBytes As Byte(), ByRef textBytes As Byte()) As ClipboardSnapshot
-        Dim tooLarge As Boolean = False
-        Dim pngListed As Boolean = pngFormat <> 0UI AndAlso source.IsAvailable(pngFormat)
-        Dim dibV5Listed As Boolean = source.IsAvailable(CF_DIBV5)
-        Dim dibListed As Boolean = source.IsAvailable(CF_DIB)
-        Dim imageListed As Boolean = pngListed OrElse dibV5Listed OrElse dibListed
-
-        If pngListed Then
-            pngBytes = source.Read(pngFormat, tooLarge)
-            If pngBytes IsNot Nothing AndAlso Not ClipboardImages.LooksLikePng(pngBytes) Then pngBytes = Nothing
+        Dim reader As New FormatSourceReader(source)
+        Dim codec As New CapturingImageCodec()
+        Dim formats As New ClipboardFormatIds(0UI, 0UI, 0UI, 0UI, 0UI, 0UI, pngFormat)
+        Dim result As ClipboardOperationResult(Of ClipboardExchangePayload) =
+            ClipboardExchangeReader.Read(reader, MaxFilePassThroughBytes, codec, formats)
+        If result.Succeeded Then
+            If result.Value.Kind = ClipboardExchangeKind.Image AndAlso result.Value.SourceFormat = ClipboardSourceFormat.Png Then
+                pngBytes = result.Value.Bytes
+                Return Nothing
+            End If
+            If result.Value.Kind = ClipboardExchangeKind.Text Then
+                textBytes = reader.LastTextBytes
+                Return Nothing
+            End If
+            Return Nothing
         End If
-        If pngBytes Is Nothing AndAlso Not tooLarge Then
-            If dibV5Listed Then dibBytes = source.Read(CF_DIBV5, tooLarge)
-            If dibBytes Is Nothing AndAlso Not tooLarge AndAlso dibListed Then dibBytes = source.Read(CF_DIB, tooLarge)
+        If result.FailureReason = ClipboardFailureReason.OverCap Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
+        If codec.FirstDib IsNot Nothing AndAlso
+           (result.FailureReason = ClipboardFailureReason.Unconvertible OrElse result.FailureReason = ClipboardFailureReason.OwnerDidNotRender) Then
+            dibBytes = codec.FirstDib
+            Return Nothing
         End If
-        If tooLarge Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
-        ' The decided kind is final: a picture that is there but cannot be read is a failure, never text.
-        If imageListed AndAlso pngBytes Is Nothing AndAlso dibBytes Is Nothing Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
-
-        ' Text, in the same open: one value is one moment of the clipboard.
-        If Not imageListed AndAlso source.IsAvailable(CF_UNICODETEXT) Then
-            textBytes = source.Read(CF_UNICODETEXT, tooLarge)
-            If tooLarge Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
+        If result.FailureReason = ClipboardFailureReason.Unconvertible OrElse result.FailureReason = ClipboardFailureReason.OwnerDidNotRender Then
+            Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
         End If
         Return Nothing
     End Function
 
-    ''' <summary>The live clipboard, one format at a time, inside the single open of <see cref="ReadNow"/>.</summary>
-    Private NotInheritable Class Win32FormatSource
-        Implements IClipboardFormatSource
+    ''' <summary>Caps non-file clipboard reads at <see cref="MaxInMemoryBytes"/> while leaving <c>CF_HDROP</c> uncapped.</summary>
+    Private NotInheritable Class CappedClipboardReader
+        Implements IClipboardReader
 
-        Public Function IsAvailable(format As UInteger) As Boolean Implements IClipboardFormatSource.IsAvailable
-            Return IsClipboardFormatAvailable(format)
+        Private ReadOnly _inner As IClipboardReader
+        Private ReadOnly _maxInMemoryBytes As Long
+
+        Public Sub New(inner As IClipboardReader, maxInMemoryBytes As Long)
+            _inner = inner
+            _maxInMemoryBytes = maxInMemoryBytes
+        End Sub
+
+        Public Function Open() As Boolean Implements IClipboardSession.Open
+            Return _inner.Open()
         End Function
 
-        Public Function Read(format As UInteger, ByRef tooLarge As Boolean) As Byte() Implements IClipboardFormatSource.Read
-            Return CopyGlobal(GetClipboardData(format), tooLarge)
+        Public Sub Close() Implements IClipboardSession.Close
+            _inner.Close()
+        End Sub
+
+        Public Function Sequence() As UInteger Implements IClipboardSession.Sequence
+            Return _inner.Sequence()
+        End Function
+
+        Public Function CountFormats() As Integer Implements IClipboardReader.CountFormats
+            Return _inner.CountFormats()
+        End Function
+
+        Public Function IsAvailable(format As UInteger) As Boolean Implements IClipboardReader.IsAvailable
+            Return _inner.IsAvailable(format)
+        End Function
+
+        Public Function Read(format As UInteger, maxBytes As Integer, ByRef data As Byte()) As ClipboardReadStatus Implements IClipboardReader.Read
+            Dim effectiveMax As Integer = If(format = ClipboardFormats.CfHDrop,
+                                             maxBytes,
+                                             CInt(Math.Min(Math.Max(0L, CLng(maxBytes)), _maxInMemoryBytes)))
+            Return _inner.Read(format, effectiveMax, data)
+        End Function
+    End Class
+
+    ''' <summary>Adapts <see cref="IClipboardFormatSource"/> to <see cref="IClipboardReader"/> for <see cref="ReadImageOrText"/>.</summary>
+    Private NotInheritable Class FormatSourceReader
+        Implements IClipboardReader
+
+        Private ReadOnly _source As IClipboardFormatSource
+        Public LastTextBytes As Byte()
+
+        Public Sub New(source As IClipboardFormatSource)
+            _source = source
+        End Sub
+
+        Public Function Open() As Boolean Implements IClipboardSession.Open
+            Return True
+        End Function
+
+        Public Sub Close() Implements IClipboardSession.Close
+        End Sub
+
+        Public Function Sequence() As UInteger Implements IClipboardSession.Sequence
+            Return 0UI
+        End Function
+
+        Public Function CountFormats() As Integer Implements IClipboardReader.CountFormats
+            Return 0
+        End Function
+
+        Public Function IsAvailable(format As UInteger) As Boolean Implements IClipboardReader.IsAvailable
+            If format = ClipboardFormats.CfHDrop Then Return False
+            Return _source.IsAvailable(format)
+        End Function
+
+        Public Function Read(format As UInteger, maxBytes As Integer, ByRef data As Byte()) As ClipboardReadStatus Implements IClipboardReader.Read
+            Dim tooLarge As Boolean = False
+            Dim bytes As Byte() = _source.Read(format, tooLarge)
+            If tooLarge Then
+                data = Nothing
+                Return ClipboardReadStatus.TooLarge
+            End If
+            If bytes Is Nothing Then
+                data = Nothing
+                Return ClipboardReadStatus.Failed
+            End If
+            If bytes.Length = 0 Then
+                data = Nothing
+                Return ClipboardReadStatus.Empty
+            End If
+            If format = ClipboardFormats.CfUnicodeText Then LastTextBytes = bytes
+            data = bytes
+            Return ClipboardReadStatus.Ok
+        End Function
+    End Class
+
+    ''' <summary>Validates PNG via <see cref="ClipboardImageCodec.Default"/> and converts DIBs via GDI+ <see cref="ClipboardImages.DibToPng"/>.</summary>
+    Private NotInheritable Class GdiImageCodec
+        Implements IClipboardImageCodec
+
+        Public Function IsValidPng(png As Byte()) As Boolean Implements IClipboardImageCodec.IsValidPng
+            Return ClipboardImageCodec.Default.IsValidPng(png)
+        End Function
+
+        Public Function DibToPng(dib As Byte()) As Byte() Implements IClipboardImageCodec.DibToPng
+            Return ClipboardImages.DibToPng(dib)
+        End Function
+    End Class
+
+    ''' <summary>Checks PNG signature only and captures the first DIB for deferred conversion in <see cref="Build"/>.</summary>
+    Private NotInheritable Class CapturingImageCodec
+        Implements IClipboardImageCodec
+
+        Public FirstDib As Byte()
+
+        Public Function IsValidPng(png As Byte()) As Boolean Implements IClipboardImageCodec.IsValidPng
+            Return ClipboardImages.LooksLikePng(png)
+        End Function
+
+        Public Function DibToPng(dib As Byte()) As Byte() Implements IClipboardImageCodec.DibToPng
+            If FirstDib Is Nothing Then FirstDib = dib
+            Return Nothing
         End Function
     End Class
 
@@ -433,162 +524,35 @@ Friend NotInheritable Class ClipboardWin32
         Return ClipboardSnapshot.OfKind(ClipboardReadKind.Empty)
     End Function
 
-    ''' <summary>A copy of a global block, or Nothing; <paramref name="tooLarge"/> when it is past the memory bound.</summary>
-    Private Shared Function CopyGlobal(handle As IntPtr, ByRef tooLarge As Boolean) As Byte()
-        If handle = IntPtr.Zero Then Return Nothing
-        Dim size As Long = CLng(GlobalSize(handle).ToUInt64())
-        If size <= 0L Then Return Nothing
-        If size > MaxInMemoryBytes Then
-            tooLarge = True
-            Return Nothing
-        End If
-        Dim locked As IntPtr = GlobalLock(handle)
-        If locked = IntPtr.Zero Then Return Nothing
-        Try
-            Dim bytes(CInt(size) - 1) As Byte
-            Marshal.Copy(locked, bytes, 0, CInt(size))
-            Return bytes
-        Finally
-            GlobalUnlock(handle)
-        End Try
-    End Function
-
     ' --- placing (runs on the worker thread) ----------------------------------------------------------------
 
-    ''' <summary>One open-empty-set-close pass over every format. The owner is a message-only window of this thread: a NULL owner
-    ''' makes SetClipboardData fail, and a window that outlives the pass would have to answer the clipboard-destroyed message
-    ''' from a thread that does not pump.</summary>
-    Private Shared Function PlaceNow(formats As List(Of KeyValuePair(Of UInteger, Byte()))) As ClipboardPlaceOutcome
-        Dim owner As IntPtr = CreateWindowExW(0UI, "STATIC", "", 0UI, 0, 0, 0, 0, HWND_MESSAGE, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero)
-        If owner = IntPtr.Zero Then Return ClipboardPlaceOutcome.Failed
-        Try
-            If Not OpenWithRetry(owner) Then Return ClipboardPlaceOutcome.Busy
-            Try
-                If Not EmptyClipboard() Then Return ClipboardPlaceOutcome.Failed
-                For Each item As KeyValuePair(Of UInteger, Byte()) In formats
-                    Dim handle As IntPtr = ToGlobal(item.Value)
-                    If handle = IntPtr.Zero Then Return ClipboardPlaceOutcome.Failed
-                    If SetClipboardData(item.Key, handle) = IntPtr.Zero Then
-                        GlobalFree(handle)
-                        Return ClipboardPlaceOutcome.Failed
-                    End If
-                    ' Owned by the system from here on.
-                Next
-                Return ClipboardPlaceOutcome.Placed
-            Finally
-                CloseClipboard()
-            End Try
-        Finally
-            DestroyWindow(owner)
-        End Try
-    End Function
-
-    Private Shared Function ToGlobal(bytes As Byte()) As IntPtr
-        If bytes Is Nothing Then Return IntPtr.Zero
-        Dim handle As IntPtr = GlobalAlloc(GMEM_MOVEABLE, New UIntPtr(CULng(Math.Max(bytes.LongLength, 1L))))
-        If handle = IntPtr.Zero Then Return IntPtr.Zero
-        Dim locked As IntPtr = GlobalLock(handle)
-        If locked = IntPtr.Zero Then
-            GlobalFree(handle)
-            Return IntPtr.Zero
-        End If
-        Try
-            If bytes.Length > 0 Then Marshal.Copy(bytes, 0, locked, bytes.Length)
-        Finally
-            GlobalUnlock(handle)
-        End Try
-        Return handle
+    ''' <summary>Single open-empty-set-close door for received values (CLIPBOARD-GUARD 0.12 item Q: zero privacy markers).</summary>
+    Private Shared Function PlaceNow(kind As ClipboardExchangeKind, bytes As Byte(), dib As Byte(), path As String) As ClipboardPlaceOutcome
+        Dim result As ClipboardOperationResult
+        Select Case kind
+            Case ClipboardExchangeKind.Text
+                result = ClipboardExchangeWriter.WriteReceivedText(Win32Clipboard.Default, bytes)
+            Case ClipboardExchangeKind.Image
+                result = ClipboardExchangeWriter.WriteReceivedImage(Win32Clipboard.Default, bytes, dib, ClipboardFormatIds.Win32)
+            Case ClipboardExchangeKind.File
+                result = ClipboardExchangeWriter.WriteReceivedFile(Win32Clipboard.Default, path, ClipboardFormatIds.Win32)
+            Case Else
+                Return ClipboardPlaceOutcome.Failed
+        End Select
+        If result.Succeeded Then Return ClipboardPlaceOutcome.Placed
+        If result.FailureReason = ClipboardFailureReason.ClipboardBusy Then Return ClipboardPlaceOutcome.Busy
+        Return ClipboardPlaceOutcome.Failed
     End Function
 
     ''' <summary>DROPFILES (20 bytes: offset, point, non-client flag, wide flag) and one double-NUL-terminated wide path.</summary>
     Friend Shared Function BuildDropFiles(fullPath As String) As Byte()
-        Dim path As Byte() = Encoding.Unicode.GetBytes(fullPath & vbNullChar & vbNullChar)
-        Dim bytes(19 + path.Length) As Byte
-        BitConverter.GetBytes(20UI).CopyTo(bytes, 0)
-        ' pt.x, pt.y, fNC stay 0
-        BitConverter.GetBytes(1).CopyTo(bytes, 16)
-        Buffer.BlockCopy(path, 0, bytes, 20, path.Length)
-        Return bytes
+        Return ClipboardExchangeReader.BuildDropFiles(fullPath)
     End Function
 
-    Private Shared Function OpenWithRetry(owner As IntPtr) As Boolean
-        For attempt As Integer = 1 To OpenAttempts
-            If OpenClipboard(owner) Then Return True
-            If attempt < OpenAttempts Then Thread.Sleep(OpenPauseMs)
-        Next
-        Return False
-    End Function
+    ' --- Win32 format constants -----------------------------------------------------------------------------
 
-    ' --- Win32 ----------------------------------------------------------------------------------------------
-
-    Friend Const CF_DIB As UInteger = 8UI
-    Friend Const CF_UNICODETEXT As UInteger = 13UI
-    Private Const CF_HDROP As UInteger = 15UI
-    Friend Const CF_DIBV5 As UInteger = 17UI
-    Private Const GMEM_MOVEABLE As UInteger = 2UI
-    Private Const DROPEFFECT_COPY As Integer = 1
-    Private Shared ReadOnly HWND_MESSAGE As New IntPtr(-3)
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function OpenClipboard(hWndNewOwner As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function CloseClipboard() As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function EmptyClipboard() As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll")>
-    Private Shared Function IsClipboardFormatAvailable(format As UInteger) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function GetClipboardData(uFormat As UInteger) As IntPtr
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function SetClipboardData(uFormat As UInteger, hMem As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("user32.dll", CharSet:=CharSet.Unicode, SetLastError:=True)>
-    Private Shared Function RegisterClipboardFormatW(lpszFormat As String) As UInteger
-    End Function
-
-    <DllImport("user32.dll", CharSet:=CharSet.Unicode, SetLastError:=True)>
-    Private Shared Function CreateWindowExW(dwExStyle As UInteger, lpClassName As String, lpWindowName As String, dwStyle As UInteger,
-                                            x As Integer, y As Integer, nWidth As Integer, nHeight As Integer,
-                                            hWndParent As IntPtr, hMenu As IntPtr, hInstance As IntPtr, lpParam As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function DestroyWindow(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalAlloc(uFlags As UInteger, dwBytes As UIntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll")>
-    Private Shared Function GlobalFree(hMem As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalLock(hMem As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll")>
-    Private Shared Function GlobalUnlock(hMem As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("kernel32.dll")>
-    Private Shared Function GlobalSize(hMem As IntPtr) As UIntPtr
-    End Function
-
-    <DllImport("shell32.dll", CharSet:=CharSet.Unicode)>
-    Private Shared Function DragQueryFileW(hDrop As IntPtr, iFile As UInteger, lpszFile As StringBuilder, cch As UInteger) As UInteger
-    End Function
+    Friend Const CF_DIB As UInteger = ClipboardFormats.CfDib
+    Friend Const CF_UNICODETEXT As UInteger = ClipboardFormats.CfUnicodeText
+    Friend Const CF_DIBV5 As UInteger = ClipboardFormats.CfDibV5
 
 End Class

@@ -88,6 +88,7 @@ Public Module IconMap
 
     Private ReadOnly meanings As New Dictionary(Of String, IconMeaning)(StringComparer.Ordinal) From {
         {"btn_choose_file", New IconMeaning("btn_choose_file", "action.choose-file", "Выбрать файл..", IconRole.Content)},
+        {"btn_Open_Url", New IconMeaning("btn_Open_Url", "feature.live-broadcast", "Вещание", IconRole.Content)},
         {"btn_Select_Folder", New IconMeaning("btn_Select_Folder", "action.choose-folder", "Выбрать папку..", IconRole.Content)},
         {"btn_Review", New IconMeaning("btn_Review", "action.refresh", "Обновить папку", IconRole.Content)},
         {"btn_Panel", New IconMeaning("btn_Panel", "view.grid", "Панель изображений", IconRole.Content)},

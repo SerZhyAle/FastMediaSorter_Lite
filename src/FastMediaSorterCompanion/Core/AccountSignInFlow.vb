@@ -270,6 +270,11 @@ Friend NotInheritable Class AccountSignInFlow
         Return _probe IsNot Nothing AndAlso Not _probe.PlatformValid AndAlso _pinnedFromString.Length = 0
     End Function
 
+    ''' <summary>The current account status (live agent when present, else the snapshot the flow opened with).</summary>
+    Friend Function HeldStatus() As ExchangeDeviceStatus
+        Return If(_agent IsNot Nothing, _agent.GetStatus(), _held)
+    End Function
+
     ''' <summary>:567-569: the device holds another server or login.</summary>
     Friend Function ReplacesHeld(server As String, login As String) As Boolean
         Dim held As ExchangeDeviceStatus = If(_agent IsNot Nothing, _agent.GetStatus(), _held)

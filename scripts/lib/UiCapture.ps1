@@ -1,7 +1,8 @@
 # Shared helpers for UI kit layout, capture and gallery scripts.
 # Library only: caller scripts dot-source scripts/lib/Verdict.ps1 themselves.
-if (-not (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue) -or -not (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue) -or -not (Get-Command Get-FileDoInfo -ErrorAction SilentlyContinue) -or -not (Get-Command Get-FileDoProcesses -ErrorAction SilentlyContinue) -or -not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue) -or -not (Get-Command Read-FileDoText -ErrorAction SilentlyContinue) -or -not (Get-Command Write-FileDoText -ErrorAction SilentlyContinue)) {
     $fileDoHelper = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    # bootstrap before FileDoCli is loaded
     if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper }
 }
 
@@ -21,6 +22,8 @@ function Get-UiWindowPrograms {
 function Get-UiWindowProgram {
     param([Parameter(Mandatory)][string]$WindowId)
     if ($WindowId -eq 'viewer') { return 'viewer' }
+    # Declared by both catalogs; the captured program is Share Manager (not a layout-run window).
+    if ($WindowId -eq 'external-control') { return 'manager' }
     $programs = Get-UiWindowPrograms
     foreach ($prog in $programs.Keys) {
         if ($WindowId -in $programs[$prog]) { return $prog }
@@ -109,16 +112,21 @@ function Resolve-UiTestAssembly {
     )
     if (-not [string]::IsNullOrWhiteSpace($ExplicitPath)) {
         $resolved = [System.IO.Path]::GetFullPath($ExplicitPath, (Get-Location).ProviderPath)
-        if (Test-Path -LiteralPath $resolved -PathType Leaf) { return $resolved }
+        if (Test-FileDoPath -Path $resolved -PathType Leaf) { return $resolved }
         return $null
     }
     $candidates = @(
         (Join-Path $RepoRoot 'tests\Ui.Tests\bin\Release\net10.0-windows10.0.19041\Ui.Tests.dll'),
         (Join-Path $RepoRoot 'tests\Ui.Tests\bin\Debug\net10.0-windows10.0.19041\Ui.Tests.dll'),
         (Join-Path $RepoRoot 'Ui.Tests.dll')
-    ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }
+    ) | Where-Object { Test-FileDoPath -Path $_ -PathType Leaf }
     if (-not $candidates) { return $null }
-    return ($candidates | Sort-Object { (Get-Item -LiteralPath $_).LastWriteTimeUtc } -Descending | Select-Object -First 1)
+    return ($candidates | Sort-Object {
+        $mt = [string](Get-FileDoInfo -Path $_).modTime
+        $dt = [DateTimeOffset]::MinValue
+        # Native timestamp fallback only when FileDO info omits modTime.
+        if ($mt -and [DateTimeOffset]::TryParse($mt, [ref]$dt)) { $dt.UtcDateTime } else { [IO.File]::GetLastWriteTimeUtc($_) }
+    } -Descending | Select-Object -First 1)
 }
 
 function Test-DotnetSdkAvailable {
@@ -157,7 +165,7 @@ function Invoke-UiTestAssemblyDirect {
     $fullAsm = [System.IO.Path]::GetFullPath($AssemblyPath)
     $binDir = Split-Path -Parent $fullAsm
     $logDir = Split-Path -Parent $LogPath
-    if ($logDir) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+    if ($logDir) { New-FileDoDirectory -Path $logDir | Out-Null }
     $runnerId = [guid]::NewGuid().ToString('N')
     $runnerPath = Join-Path $logDir "ui-direct-$runnerId.ps1"
     $csPath = Join-Path $logDir "ui-direct-$runnerId.cs"
@@ -233,6 +241,7 @@ Add-Type -AssemblyName PresentationFramework, WindowsBase, PresentationCore, UIA
 Add-Type -Path '$qCs'
 try {
     `$asm = [FmsUiDirectLoader]::InstallAndLoad('$qAsm', '$qBin')
+    # isolated child runner without FileDoCli
     if (-not (Test-Path -LiteralPath (Join-Path '$qRoot' 'FastMediaSorter.sln'))) {
         `$rrType = `$asm.GetType('Ui.Tests.RepoRoot', `$false)
         if (`$rrType) {
@@ -250,9 +259,11 @@ try {
     exit 1
 }
 "@
-    [System.IO.File]::WriteAllText($csPath, $loaderCs, [System.Text.UTF8Encoding]::new($false))
-    [System.IO.File]::WriteAllText($runnerPath, $runnerBody, [System.Text.UTF8Encoding]::new($false))
-    $pwshExe = (Get-Process -Id $PID).Path
+    [void](Write-FileDoText -Path $csPath -Text $loaderCs -Replace -Encoding 'utf-8')
+    [void](Write-FileDoText -Path $runnerPath -Text $runnerBody -Replace -Encoding 'utf-8')
+    $selfProc = Get-FileDoProcesses | Where-Object { [int]$_.pid -eq $PID } | Select-Object -First 1
+    # Native fallback only when FileDO process entry omits path.
+    $pwshExe = if ($selfProc -and $selfProc.path) { [string]$selfProc.path } else { (Get-Process -Id $PID).Path }
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -260,16 +271,11 @@ try {
         if ($null -ne $ExitCode) { $ExitCode.Value = $LASTEXITCODE }
     } finally {
         $ErrorActionPreference = $prevEap
-        if (Get-Command Remove-FileDoItem -ErrorAction SilentlyContinue) {
-            Remove-FileDoItem -Path $runnerPath -Permanent -IgnoreErrors
-            Remove-FileDoItem -Path $csPath -Permanent -IgnoreErrors
-        } else {
-            Remove-Item -LiteralPath $runnerPath -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath $csPath -Force -ErrorAction SilentlyContinue
-        }
+        Remove-FileDoItem -Path $runnerPath -Permanent -IgnoreErrors
+        Remove-FileDoItem -Path $csPath -Permanent -IgnoreErrors
     }
-    if (Test-Path -LiteralPath $LogPath) {
-        return Get-Content -LiteralPath $LogPath -Raw
+    if (Test-FileDoPath -Path $LogPath) {
+        return Read-FileDoText -Path $LogPath
     }
     return ''
 }
@@ -287,7 +293,7 @@ function Invoke-UiTestHost {
         [string]$RepoRoot = ''
     )
     $resolvedRoot = if ($RepoRoot) { $RepoRoot } else { Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $ProjectPath)) }
-    if ($TestAssembly -or -not (Test-Path -LiteralPath $ProjectPath) -or -not (Test-DotnetSdkAvailable)) {
+    if ($TestAssembly -or -not (Test-FileDoPath -Path $ProjectPath) -or -not (Test-DotnetSdkAvailable)) {
         $dll = Resolve-UiTestAssembly -RepoRoot $resolvedRoot -ExplicitPath $TestAssembly
         if ($dll) {
             if ($null -ne $ExitCode) {
@@ -312,8 +318,8 @@ function Invoke-UiTestHost {
         $ErrorActionPreference = $prevEap
         [System.Environment]::SetEnvironmentVariable($Variable, $null, 'Process')
     }
-    if (Test-Path -LiteralPath $LogPath) {
-        return Get-Content -LiteralPath $LogPath -Raw
+    if (Test-FileDoPath -Path $LogPath) {
+        return Read-FileDoText -Path $LogPath
     }
     return ''
 }
@@ -325,7 +331,7 @@ function Get-UiCaptureBlankBodyRefusal {
         [int]$Tolerance = 4
     )
     $hint = 'retry with software rendering (HKCU\SOFTWARE\Microsoft\Avalon.Graphics DisableHWAcceleration=1 or -DisableHwAcceleration)'
-    if (-not (Test-Path -LiteralPath $Path)) {
+    if (-not (Test-FileDoPath -Path $Path)) {
         return "missing capture file; $hint"
     }
     if (-not ('FmsUiCaptureBodyProbe' -as [type])) {

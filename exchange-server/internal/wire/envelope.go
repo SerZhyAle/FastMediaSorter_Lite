@@ -121,6 +121,7 @@ type Enroll struct {
 	Receiver         json.RawMessage `json:"receiver,omitempty"`
 	KeepaliveSeconds int             `json:"keepaliveSeconds,omitempty"`
 	E2EKey           *E2EKey         `json:"e2eKey,omitempty"` // DEVICE-EXCHANGE 27 item DF
+	Circle           json.RawMessage `json:"circle,omitempty"` // DEVICE-EXCHANGE 1.43 item IT
 }
 
 // TypeName is "enroll".
@@ -134,9 +135,11 @@ type WelcomeBody struct {
 	KeepaliveSeconds    int      `json:"keepaliveSeconds"`
 	Features            []string `json:"features"`
 	ServerVersion       string   `json:"serverVersion"`
-	FileBytes           *int64   `json:"fileBytes,omitempty"`
-	FilesPerAccount     *int     `json:"filesPerAccount,omitempty"`
-	FileBytesPerAccount *int64   `json:"fileBytesPerAccount,omitempty"`
+	FileBytes             *int64   `json:"fileBytes,omitempty"`
+	FilesPerAccount       *int     `json:"filesPerAccount,omitempty"`
+	FileBytesPerAccount   *int64   `json:"fileBytesPerAccount,omitempty"`
+	CircleBoxesPerAccount *int     `json:"circleBoxesPerAccount,omitempty"`
+	CircleBytesPerAccount *int64   `json:"circleBytesPerAccount,omitempty"`
 }
 
 // Enrolled answers an `enroll`: the device token, once, and every member of `welcome`.
@@ -618,6 +621,7 @@ type Register struct {
 	Receiver           json.RawMessage `json:"receiver,omitempty"`
 	KeepaliveSeconds   int             `json:"keepaliveSeconds,omitempty"`
 	E2EKey             *E2EKey         `json:"e2eKey,omitempty"` // DEVICE-EXCHANGE 27 item DF
+	Circle             json.RawMessage `json:"circle,omitempty"` // DEVICE-EXCHANGE 1.43 item IT
 }
 
 // TypeName is "register".
@@ -646,6 +650,7 @@ type PasswordChange struct {
 	Head
 	OldPassword string `json:"oldPassword"`
 	NewPassword string `json:"newPassword"`
+	KeepDevices bool   `json:"keepDevices,omitempty"`
 }
 
 // TypeName is "password-change".
@@ -691,6 +696,7 @@ type AdminLimits struct {
 	ClipboardMaxBytes    *int64 `json:"clipboardMaxBytes,omitempty"`
 	NotesPerAccount      *int   `json:"notesPerAccount,omitempty"`
 	NotesMaxBytes        *int64 `json:"notesMaxBytes,omitempty"`
+	MarksBytesPerAccount *int64 `json:"marksBytesPerAccount,omitempty"`
 
 	// notesBad holds the error of a notes member that is not a whole number within the range the
 	// server accepts. It never marshals.
@@ -714,6 +720,7 @@ func (l *AdminLimits) UnmarshalJSON(b []byte) error {
 		ClipboardMaxBytes    *int64       `json:"clipboardMaxBytes,omitempty"`
 		NotesPerAccount      *json.Number `json:"notesPerAccount,omitempty"`
 		NotesMaxBytes        *json.Number `json:"notesMaxBytes,omitempty"`
+		MarksBytesPerAccount *int64       `json:"marksBytesPerAccount,omitempty"`
 	}{}
 	if err := json.Unmarshal(b, &shadow); err != nil {
 		return err
@@ -724,6 +731,7 @@ func (l *AdminLimits) UnmarshalJSON(b []byte) error {
 		BroadcastsPerAccount: shadow.BroadcastsPerAccount,
 		BroadcastsPerDevice:  shadow.BroadcastsPerDevice,
 		ClipboardMaxBytes:    shadow.ClipboardMaxBytes,
+		MarksBytesPerAccount: shadow.MarksBytesPerAccount,
 	}
 	if shadow.NotesPerAccount != nil {
 		// The count is an int in the model; a value the platform's int cannot hold is out of range too.

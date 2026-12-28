@@ -375,6 +375,7 @@ async function runInspect(ep, token) {
         capabilities: Array.isArray(rec?.capabilities) ? rec.capabilities : [],
         deviceName: typeof rec?.deviceName === 'string' ? rec.deviceName : '',
         resourceName: typeof rec?.name === 'string' ? rec.name : '',
+        presence: typeof rec?.presence === 'string' ? rec.presence : '',
       });
       continue;
     }
@@ -1163,7 +1164,7 @@ async function runSelfTest() {
         type: 'device',
         writtenAt: '2020-01-01T00:00:00Z',
         ttlSeconds: 300,
-        record: { deviceId: devId, deviceName: 'MARK', capabilities: ['e2e-v1', 'command-v1'], e2eKey: 'AAAA' },
+        record: { deviceId: devId, deviceName: 'MARK', presence: 'online', capabilities: ['e2e-v1', 'command-v1'], e2eKey: 'AAAA' },
       })),
     });
     store.set('r1', {
@@ -1178,7 +1179,7 @@ async function runSelfTest() {
         type: 'resource',
         writtenAt: '2026-12-13T11:59:55Z',
         ttlSeconds: 300,
-        record: { resourceId: resId, name: 'Photos' },
+        record: { resourceId: resId, name: 'Photos', presence: 'online' },
       })),
     });
 
@@ -1223,6 +1224,8 @@ async function runSelfTest() {
     assert.equal(devRec.state, 'live', 'device record live on Drive clock despite old writtenAt');
     assert.equal(resRec.state, 'expired', 'resource record expired on Drive clock despite future writtenAt');
     assert.equal(resRec.hasAccess, false, 'resource record carries no access');
+    assert.equal(devRec.presence, 'online', 'device record exposes presence');
+    assert.equal(resRec.presence, 'online', 'resource record exposes presence');
     assert.equal(inspected.queue.find((p) => p.folderName === clip.packetId).manifestAfterPayloads, true);
     assert.equal(inspected.queue.find((p) => p.folderName === reqPkt.packetId).manifest.hasRequest, true);
     assert.equal(inspected.queue.find((p) => p.folderName === cmdMoved.packetId).manifest.hasCommand, true);

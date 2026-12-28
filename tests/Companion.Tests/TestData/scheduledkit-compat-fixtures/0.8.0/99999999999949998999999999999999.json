@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "id": "99999999999949998999999999999999",
+  "name": "Schema v2 held operation",
+  "createdAt": "2026-12-20T12:00:00",
+  "schedule": {
+    "cron": "0 4 * * *"
+  },
+  "steps": [
+    {
+      "op": "snapshot"
+    }
+  ]
+}

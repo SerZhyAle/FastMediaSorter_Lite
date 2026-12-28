@@ -27,8 +27,10 @@ and the second a folder-sharing service only (specification 273 section 2). The 
 they are run by the Share Manager, so every channel that carries the Share Manager carries them, and the User
 installer's "Scheduled operations" item lays down the same Share Manager payload as "Local sharing" (specification
 L0297 P3). Every surface that names them as a part says so - installed together with the Share Manager, no separate
-download, no Windows service - and says that they run while the Share Manager runs in the user's signed-in session. A
-surface never implies a separate scheduling package, a background service or execution with nobody signed in.
+download - and says that by default they run while the Share Manager runs in the user's signed-in session, with an
+optional Windows service ("Run my list when I am not signed in", available in the copy from the site or winget, not in
+the Microsoft Store copy, off until switched on with administrator approval). A surface never implies a separate
+scheduling package, a Windows service in the Store copy, or execution inside the Server edition's folder-sharing service.
 
 **The cross-link blurb.** A sibling product's page that links here copies one line verbatim beside the link, in the
 reader's language: EN *Media and file manager for Windows: sort photos and videos with one key*. The 13 forms are
@@ -52,14 +54,14 @@ prerequisite of the manager. No store policy asks for a different first function
 | --- | --- | --- | --- |
 | 1 | **Media and file manager** | The viewer program: fast paging through huge folders of photos and video, one key per file (move, copy, rename, delete), slideshow, playback, archives opened like folders, offline OCR and translation; and a file manager - the Grid panel's file manager mode (F3) - over local drives, SFTP servers and SMB shares with a login, and the devices of an exchange account, with queued file operations. Documents in the sorting loop are shown as previews: text as text, PDF pages, the cover of an EPUB, any other file as a card. | Shipped in every package. Always installed by the full package; an optional, unticked component of the Server edition. |
 | 2 | **Local sharing** | The Share Manager and its SFTP worker: the folders you pick open on an Android phone, another copy of the program or any SFTP client, over your own network, paired by QR code; this PC joins an account on an exchange server, with the account's devices as places, the server clipboard and end-to-end encryption; live broadcast of a screen, a window, a camera or audio. Hosting FileDO `.fdd` virtual disks is a capability of this component, not a part of its own. | Shipped, optional, off until you switch it on. Included (ticked in the Full type) in the User installer, winget and the ZIP, as a second application of the Store package, and as the whole point of the Server edition. |
-| 3 | **Scheduled file operations** | Copy, move, delete and archive files on a timetable, with a preview before a task runs and a journal of every run, managed in their own scheduling window (opened from the Share Manager's tray, from the viewer's folder menu or with a viewer command the user can give a key) and on the Share Manager settings page. They need no folder sharing, no server, no open port and no administrator rights, and run while the Share Manager runs in the signed-in session - never in the Server edition's Windows service. | Shipped, optional. Installed together with the Share Manager - the same payload, no separate download and no Windows service: the User installer's "Scheduled operations" item (ticked in the Full type), the ZIP and winget, the Store package's Share Manager, and the Server edition's Share Manager. |
+| 3 | **Scheduled file operations** | Copy, move, delete and archive files on a timetable, with a preview before a task runs and a journal of every run, managed in their own scheduling window (opened from "Scheduled operations" under "Go to" on the left of the Share Manager main window, from the Share Manager's tray, from the viewer's folder menu or with a viewer command the user can give a key). They need no folder sharing, no server and no open port; by default they run without administrator rights while the Share Manager runs in the signed-in session, and in non-Store copies can optionally run through their own Windows service ("Run my list when I am not signed in") - never in the Server edition's folder-sharing service. | Shipped, optional. Installed together with the Share Manager - the same payload, no separate download (optional Windows service in non-Store copies): the User installer's "Scheduled operations" item (ticked in the Full type), the ZIP and winget, the Store package's Share Manager (session only), and the Server edition's Share Manager. |
 | 4 | **Media Exchange Server** | A separate server you run yourself: your devices enroll into an account you create on it and reach each other through it when neither can be reached directly; it holds accounts, devices, invitations and limits, and is administered in the browser. It is not folder sharing, it is not a public relay anybody hosts for you, and neither the manager nor local sharing needs it. | Not in this package, in any channel: its shipping gate is shut (state `gated`). |
 
 What the table never says: that a browser can open SFTP, that anybody hosts a public relay for the user, that an
 account has to be registered to use the manager or local sharing, or that the manager reads documents, e-books or
 texts (the shipped previews are previews; reading is `planned`, section 2.2), that scheduled file operations are a
-separate download, run as a Windows service or run with nobody signed in. Those are not consequences of the
-four-part model.
+separate download, run in the Server edition's folder-sharing service, or have a Windows service in the Microsoft Store
+copy. Those are not consequences of the four-part model.
 
 ### 2.1 A gated component on the surfaces
 
@@ -133,7 +135,7 @@ of downloads.
 | Intent | The visitor wants .. | Entry page | Obtained as | What gets installed | The manager |
 | --- | --- | --- | --- | --- | --- |
 | **Manager first** | to sort and look at photos and videos and manage files across places | the landing page, the Store listing and the READMEs | the full package: the User installer, the portable ZIP, winget `SerZhyAle.FastMediaSorter`, the Microsoft Store | the manager; local sharing and scheduled file operations as optional parts that are off until switched on (both left out by the Compact type); a visitor who comes for scheduled operations takes this package, whose Setup ticks the scheduling item | always installed |
-| **Server first** | a machine that stays reachable with nobody signed in | the Server edition page, [site/server.html](../../site/server.html) | the Server edition: its own setup.exe and winget `SerZhyAle.FastMediaSorter.Server` | the folder-sharing service as a Windows service, plus FileDO hosting (ticked, optional); its Share Manager brings scheduled file operations, which run in the signed-in session, not in the service; the Media Exchange Server is not in this package | optional, unticked; the package is complete without it |
+| **Server first** | a machine that stays reachable with nobody signed in | the Server edition page, [site/server.html](../../site/server.html) | the Server edition: its own setup.exe and winget `SerZhyAle.FastMediaSorter.Server` | the folder-sharing service as a Windows service, plus FileDO hosting (ticked, optional); its Share Manager brings scheduled file operations, which run in the signed-in session or in their own optional service, never in the folder-sharing service; the Media Exchange Server is not in this package | optional, unticked; the package is complete without it |
 
 The machine ids of the two intents stay `viewer-first` and `server-first` (the `profiles` block): ids, not wording.
 
@@ -188,7 +190,7 @@ component is `absent` in every channel.
 | Fact per channel | User installer, ZIP, winget | Microsoft Store | Server edition (setup and winget) |
 | --- | --- | --- | --- |
 | Where sharing runs | the Share Manager, in your session; it can hand sharing to a Windows service later | the Share Manager, in your session; no Windows service (a Store package cannot register one) | a Windows service that starts with Windows, nobody signed in |
-| Where scheduled operations run | the Share Manager, in your signed-in session | the Share Manager, in your signed-in session | the Share Manager, in the signed-in session - never in the Windows service |
+| Where scheduled operations run | the Share Manager, in your signed-in session, or its optional Windows service | the Share Manager, in your signed-in session; no Windows service (a Store package cannot register one) | the Share Manager, in the signed-in session, or its own optional service - never in the folder-sharing service |
 | To install | no administrator rights (per user) | the Store | administrator rights |
 | To switch sharing on | one approval for the firewall rule | none: the package declares the firewall rule of its worker | the installer already did it |
 | Windows floor | 10 1607 for sharing; Windows 7/8.1 and 32-bit get the viewer only | 10 1809 | 10 1607, 64-bit |

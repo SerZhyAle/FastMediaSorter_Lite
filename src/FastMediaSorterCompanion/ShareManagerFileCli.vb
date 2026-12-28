@@ -51,7 +51,18 @@ Friend NotInheritable Class FileTargetResolution
         If Candidates Is Nothing OrElse Candidates.Count = 0 Then Return ""
         Dim parts As New List(Of String)(Candidates.Count)
         For Each d As ExchangeDeviceRecord In Candidates
-            Dim label As String = If(String.IsNullOrWhiteSpace(d.DeviceName), d.DeviceId, d.DeviceName & " (" & d.DeviceId & ")")
+            Dim cleanName As String = If(d.DeviceName, "").Trim()
+            Dim cleanProduct As String = If(d.Product, "").Trim()
+            Dim programLabel As String = ExternalControlWords.ProgramDisplayName(cleanProduct)
+            Dim display As String
+            If programLabel.Length = 0 Then
+                display = cleanName
+            ElseIf cleanName.Length = 0 OrElse String.Equals(cleanName, cleanProduct, StringComparison.Ordinal) Then
+                display = programLabel
+            Else
+                display = ExternalControlModel.DeviceWithProgram(cleanName, programLabel)
+            End If
+            Dim label As String = If(display.Length = 0, d.DeviceId, display & " (" & d.DeviceId & ")")
             parts.Add(label)
         Next
         Return String.Join(", ", parts)

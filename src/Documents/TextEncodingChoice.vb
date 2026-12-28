@@ -293,7 +293,6 @@ Public NotInheritable Class TextEncodingMemory
     End Function
 
     Private Sub WriteFile()
-        Dim temp As String = Nothing
         Try
             If statePath.Length = 0 Then Return
             Dim builder As New StringBuilder()
@@ -307,25 +306,10 @@ Public NotInheritable Class TextEncodingMemory
             Next
             Dim folder As String = System.IO.Path.GetDirectoryName(statePath)
             If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
-            temp = statePath & "." & Guid.NewGuid().ToString("N") & ".tmp"
-            File.WriteAllText(temp, builder.ToString(), New UTF8Encoding(False))
-            If File.Exists(statePath) Then
-                File.Replace(temp, statePath, Nothing)
-            Else
-                File.Move(temp, statePath)
-            End If
-            temp = Nothing
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(statePath, New UTF8Encoding(False).GetBytes(builder.ToString()))
             diagnosticText = ""
         Catch ex As Exception
             diagnosticText = "save-failed: the encoding memory could not be written and stays in memory only"
-        Finally
-            If temp IsNot Nothing Then
-                Try
-                    File.Delete(temp)
-                Catch ex As Exception
-                    ' A leftover temp file is harmless; the next save uses a new name.
-                End Try
-            End If
         End Try
     End Sub
 End Class

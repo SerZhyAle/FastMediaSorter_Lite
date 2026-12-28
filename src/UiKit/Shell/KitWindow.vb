@@ -313,6 +313,50 @@ Namespace Shell
 
         ''' <summary>Shows the draft question. Tests replace it; Nothing = the modal kit dialog.</summary>
         Friend Property DraftAsker As Func(Of QuestionDialog, Task(Of DialogOutcome))
+        Friend Property WorkAreaReader As Func(Of IntPtr, Int32Rect) = AddressOf ShellNative.WorkAreaOf
+        Friend Property DpiScaleReader As Func(Of IntPtr, Double) = AddressOf ShellNative.DpiScaleOf
+
+        Friend Function ActiveLogicalWorkArea(refHwnd As IntPtr,
+                                              Optional dpiScaleX As Double = 0.0,
+                                              Optional dpiScaleY As Double = 0.0) As Size
+            If refHwnd <> IntPtr.Zero Then
+                Dim waReader As Func(Of IntPtr, Int32Rect) = If(WorkAreaReader, AddressOf ShellNative.WorkAreaOf)
+                Dim px As Int32Rect = waReader.Invoke(refHwnd)
+                Dim fallbackScale As Double = If(dpiScaleX > 0.0 AndAlso dpiScaleY > 0.0,
+                                                 0.0,
+                                                 If(DpiScaleReader, AddressOf ShellNative.DpiScaleOf).Invoke(refHwnd))
+                Dim sx As Double = If(dpiScaleX > 0.0, dpiScaleX, fallbackScale)
+                Dim sy As Double = If(dpiScaleY > 0.0, dpiScaleY, If(dpiScaleX > 0.0, dpiScaleX, fallbackScale))
+                If px.Width > 0 AndAlso px.Height > 0 AndAlso sx > 0.0 AndAlso sy > 0.0 Then
+                    Return New Size(px.Width / sx, px.Height / sy)
+                End If
+            End If
+            Dim primary As Rect = SystemParameters.WorkArea
+            If Not Double.IsNaN(primary.Width) AndAlso Not Double.IsInfinity(primary.Width) AndAlso primary.Width > 0.0 AndAlso
+               Not Double.IsNaN(primary.Height) AndAlso Not Double.IsInfinity(primary.Height) AndAlso primary.Height > 0.0 Then
+                Return New Size(primary.Width, primary.Height)
+            End If
+            Return Size.Empty
+        End Function
+
+        Friend Sub ApplyMinSizeLimits(refHwnd As IntPtr,
+                                      Optional dpiScaleX As Double = 0.0,
+                                      Optional dpiScaleY As Double = 0.0)
+            Dim work As Size = ActiveLogicalWorkArea(refHwnd, dpiScaleX, dpiScaleY)
+            Dim clamped As Size = ShellRules.ClampMinSize(_spec, _host.Metrics().Factor, work)
+            MinWidth = clamped.Width
+            MinHeight = clamped.Height
+        End Sub
+
+        Friend Sub RefreshMinSizeLimits()
+            Dim hwnd As IntPtr = New WindowInteropHelper(Me).Handle
+            Dim refHwnd As IntPtr = If(hwnd <> IntPtr.Zero, hwnd, _ownerHandle)
+            ApplyMinSizeLimits(refHwnd)
+        End Sub
+
+        Friend Sub NotifyDpiChangedForTest(oldDpi As DpiScale, newDpi As DpiScale)
+            OnDpiChanged(oldDpi, newDpi)
+        End Sub
 
         Friend ReadOnly Property IsLeaving As Boolean
             Get
@@ -363,7 +407,9 @@ Namespace Shell
 
             If measureWidth AndAlso changed AndAlso _searchIndex IsNot Nothing Then
                 _searchIndex.Drop()
-                _searchIndex.Begin(tree, Dispatcher)
+                If ShouldScheduleSearchIndex() Then
+                    _searchIndex.Begin(tree, Dispatcher)
+                End If
             End If
 
             If Not String.IsNullOrEmpty(_currentPageId) Then
@@ -417,9 +463,7 @@ Namespace Shell
         End Sub
 
         Friend Sub ApplyScale()
-            Dim f As Double = Math.Max(0.5, _host.Metrics().Factor)
-            MinWidth = _spec.MinWidth * f
-            MinHeight = _spec.MinHeight * f
+            RefreshMinSizeLimits()
             If Not _hasShell Then Return
             If _view IsNot Nothing Then
                 _view.NarrowBreakpoint = _host.Metrics().DrawerBreakpoint
@@ -485,7 +529,7 @@ Namespace Shell
             End If
 
             RebuildRail(forceRows:=True)
-            If _searchIndex IsNot Nothing AndAlso _currentTree IsNot Nothing Then
+            If _searchIndex IsNot Nothing AndAlso _currentTree IsNot Nothing AndAlso ShouldScheduleSearchIndex() Then
                 _searchIndex.Begin(_currentTree, Dispatcher)
             End If
 
@@ -502,7 +546,10 @@ Namespace Shell
             If hwnd <> IntPtr.Zero Then
                 If helper.Owner <> IntPtr.Zero Then ShowInTaskbar = False
                 KitApp.Register(Me)
+                Dim refHwnd As IntPtr = If(_ownerHandle <> IntPtr.Zero, _ownerHandle, hwnd)
+                ApplyMinSizeLimits(refHwnd)
                 _placer.ApplyAtSourceInitialized()
+                ApplyMinSizeLimits(hwnd)
                 _host.ApplyTitleBar(hwnd)
                 If _spec.Modal Then
                     _host.PrepareDialog(hwnd, _ownerHandle)
@@ -574,6 +621,7 @@ Namespace Shell
             _hiddenToTray = False
             _placer.StopTracking()
             DetachCurrentBodyEvents()
+            _searchIndex?.Drop()
             _sessionImpl.Close()
             If _hasShell AndAlso _pages IsNot Nothing Then
                 _pages.Close()
@@ -593,6 +641,10 @@ Namespace Shell
         Protected Overrides Sub OnDpiChanged(oldDpi As DpiScale, newDpi As DpiScale)
             MyBase.OnDpiChanged(oldDpi, newDpi)
             EditorHooks.ResetTextBoxLineMetrics(Me)
+            Dim hwnd As IntPtr = New WindowInteropHelper(Me).Handle
+            If hwnd <> IntPtr.Zero Then
+                ApplyMinSizeLimits(hwnd, newDpi.DpiScaleX, newDpi.DpiScaleY)
+            End If
             If Not _hasShell Then Return
             If _rail IsNot Nothing AndAlso _view IsNot Nothing Then
                 Dim widthRows As IReadOnlyList(Of NavRailRow) = If(_currentTree IsNot Nothing,
@@ -844,7 +896,7 @@ Namespace Shell
             Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,
                                    New Action(Sub()
                                                   _host.TimingComplete(_spec.Id, KitTimingKind.FirstVisit, _startTicks)
-                                                  If _hasShell AndAlso _searchIndex IsNot Nothing AndAlso _currentTree IsNot Nothing AndAlso Not _searchIndex.IsComplete Then
+                                                  If _hasShell AndAlso _searchIndex IsNot Nothing AndAlso _currentTree IsNot Nothing AndAlso Not _searchIndex.IsComplete AndAlso ShouldScheduleSearchIndex() Then
                                                       _searchIndex.Begin(_currentTree, Dispatcher)
                                                   End If
                                               End Sub))
@@ -924,7 +976,18 @@ Namespace Shell
                 End If
             Else
                 Dim targetRow As String = If(Not String.IsNullOrEmpty(hit.RowId), hit.RowId, hit.GroupId)
+                Dim isPageHit As Boolean = String.IsNullOrEmpty(targetRow)
+                ' A page hit opens on the first row of that page the query also matches (FMSWIN-1217).
+                If isPageHit AndAlso _searchIndex IsNot Nothing AndAlso _searchBox IsNot Nothing Then
+                    targetRow = _searchIndex.Find(_searchBox.Text, Integer.MaxValue).
+                        FirstOrDefault(Function(h) Not String.IsNullOrEmpty(h.RowId) AndAlso
+                                                   String.Equals(h.PageId, hit.PageId, StringComparison.Ordinal))?.RowId
+                End If
                 UserNavigate(hit.PageId, targetRow)
+                If isPageHit AndAlso String.IsNullOrEmpty(targetRow) AndAlso
+                   String.Equals(_currentPageId, hit.PageId, StringComparison.Ordinal) Then
+                    TryCast(_pages.CurrentBody, Rows.SettingsPageBody)?.RevealFirstEditor()
+                End If
             End If
 
             If _searchBox IsNot Nothing Then
@@ -932,6 +995,12 @@ Namespace Shell
             End If
             If _view IsNot Nothing AndAlso _view.IsNarrowMode Then _view.CloseDrawer()
         End Sub
+
+        Private Function ShouldScheduleSearchIndex() As Boolean
+            If _closed OrElse _searchIndex Is Nothing Then Return False
+            Dim sceneHost As Probe.SceneHost = TryCast(_host, Probe.SceneHost)
+            Return sceneHost Is Nothing OrElse Not sceneHost.Headless
+        End Function
 
         Private Sub OnSearchQueryChanged(sender As Object, e As EventArgs)
             If _searchBox Is Nothing OrElse _searchIndex Is Nothing OrElse _rail Is Nothing Then Return

@@ -155,9 +155,13 @@ Public Class ScheduledStoreTests
             store.SaveDefinition(Sample("fff666"))
             File.WriteAllText(Path.Combine(folder, "broken.json"), "{ this is not json")
             File.WriteAllText(Path.Combine(folder, "empty-id.json"), "{""id"":""""}")
-            Dim all As List(Of ScheduledOperation) = store.LoadAll()
+            Dim skipped As New List(Of String)()
+            Dim all As List(Of ScheduledOperation) = store.LoadAll(skipped)
             Assert.Single(all)
             Assert.Equal("fff666", all(0).Id)
+            Assert.Equal(New String() {"broken.json", "empty-id.json"}, skipped.ToArray())
+            Assert.True(File.Exists(Path.Combine(folder, "broken.json")))
+            Assert.True(File.Exists(Path.Combine(folder, "empty-id.json")))
         End Using
     End Sub
 
@@ -254,6 +258,24 @@ Public Class ScheduledStoreTests
             Dim lines As String() = File.ReadAllLines(jsonFile)
             Assert.Equal(ScheduledJournal.HistoryKeepLines, lines.Length)
             Assert.Equal("newest", journal.ReadRecent(1)(0).OperationName)
+            ' The trimmed file has the bytes WriteAllLines wrote (no mark, the platform line end), and no temporary stays.
+            Assert.Equal(New System.Text.UTF8Encoding(False).GetBytes(String.Join(Environment.NewLine, lines) & Environment.NewLine),
+                         File.ReadAllBytes(jsonFile))
+            Assert.Single(Directory.GetFiles(folder))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub An_export_replaces_its_file_with_utf8_bytes_without_a_mark_and_leaves_no_temporary()
+        Using tree As New ScratchTree()
+            Dim store As New ScheduledStore(tree.Dir("ops"))
+            store.SaveDefinition(Sample("aaa111"))
+            Dim folder As String = tree.Dir("out")
+            Dim target As String = Path.Combine(folder, "export.json")
+            File.WriteAllText(target, "old")
+            ScheduledExportPackage.ExportToFile(store, target)
+            Assert.Equal(New System.Text.UTF8Encoding(False).GetBytes(ScheduledExportPackage.ExportToJson(store)), File.ReadAllBytes(target))
+            Assert.Single(Directory.GetFiles(folder))
         End Using
     End Sub
 

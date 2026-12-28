@@ -16,8 +16,8 @@ Imports Xunit
 ''' </summary>
 Public Class ShareManagerFileCliTests
 
-    Private Shared Function Dev(id As String, name As String) As ExchangeDeviceRecord
-        Return New ExchangeDeviceRecord("{}", id, name, "windows", "1.0", "Windows", New String() {"file-inbox"}, "online", "")
+    Private Shared Function Dev(id As String, name As String, Optional product As String = "fms-windows") As ExchangeDeviceRecord
+        Return New ExchangeDeviceRecord("{}", id, name, product, "1.0", "Windows", New String() {"file-inbox"}, "online", "")
     End Function
 
     <Fact>
@@ -57,8 +57,8 @@ Public Class ShareManagerFileCliTests
         Assert.Equal(FileTargetMatchKind.Ambiguous, amb.Kind)
         Assert.Equal(2, amb.Candidates.Count)
         Dim summary As String = amb.FormatCandidates()
-        Assert.Contains("Kitchen Tablet", summary)
-        Assert.Contains("Kitchen Desktop", summary)
+        Assert.Contains("Kitchen Tablet - " & ProductNames.Full & " (" & tabletId & ")", summary)
+        Assert.Contains("Kitchen Desktop - " & ProductNames.Full & " (" & desktopId & ")", summary)
 
         ' Ambiguous exact duplicate names
         Dim dupList As New List(Of ExchangeDeviceRecord) From {

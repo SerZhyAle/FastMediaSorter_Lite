@@ -12,17 +12,33 @@
 #>
 param([switch]$Check)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 $root = Split-Path -Parent $PSScriptRoot
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vbc = $null
-if (Test-Path $vswhere) {
+if (Test-FileDoPath -Path $vswhere -PathType Leaf) {
     $vs = & $vswhere -latest -property installationPath
     if ($vs) { $vbc = Join-Path $vs 'MSBuild\Current\Bin\Roslyn\vbc.exe' }
 }
-if (-not $vbc -or -not (Test-Path $vbc)) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (no Roslyn vbc.exe)'; exit 2 }
+if (-not $vbc -or -not (Test-FileDoPath -Path $vbc -PathType Leaf)) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (no Roslyn vbc.exe)'; exit 2 }
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $work = Join-Path ([IO.Path]::GetTempPath()) 'fms-cli-docs'
-New-Item -ItemType Directory -Force $work | Out-Null
+New-FileDoDirectory -Path $work | Out-Null
+$atomicDll = Join-Path $root 'packages\Sza.AtomicFile.26.1227.1405\lib\net48\Sza.AtomicFile.dll'
+if (-not (Test-FileDoPath -Path $atomicDll -PathType Leaf)) {
+    $atomicPkg = Join-Path $root 'packages\atomicfile\Sza.AtomicFile.26.1227.1405.nupkg'
+    if (-not (Test-FileDoPath -Path $atomicPkg -PathType Leaf)) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (missing Sza.AtomicFile 26.1227.1405)'; exit 2 }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $atomicDll = Join-Path $work 'Sza.AtomicFile.dll'
+    $zip = [IO.Compression.ZipFile]::OpenRead($atomicPkg)
+    try {
+        $entry = $zip.GetEntry('lib/net48/Sza.AtomicFile.dll')
+        if (-not $entry) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (missing lib/net48/Sza.AtomicFile.dll in nupkg)'; exit 2 }
+        [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $atomicDll, $true)
+    } finally {
+        $zip.Dispose()
+    }
+}
 $exe = Join-Path $work 'CliDocsGenerator.exe'
 $src = @(
     (Join-Path $root 'src\ProductNames.vb'),
@@ -36,6 +52,7 @@ $src = @(
 $vbcArgs = @('-nologo', '-noconfig', '-target:exe', "-out:$exe", '-optionstrict+', '-optionexplicit+', '-optioninfer+',
     '-imports:Microsoft.VisualBasic,System,System.Collections.Generic,System.IO', '-rootnamespace:fmsl', '-nostdlib',
     "-sdkpath:$fw", "-r:$fw\mscorlib.dll", "-r:$fw\System.dll", "-r:$fw\System.Core.dll", "-r:$fw\Microsoft.VisualBasic.dll",
+    "-r:$atomicDll",
     '-main:fmsl.CliDocsGenerator')
 & $vbc @vbcArgs @src
 if ($LASTEXITCODE -ne 0) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (compile failed)'; exit 2 }

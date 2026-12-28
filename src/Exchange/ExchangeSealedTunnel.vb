@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -139,8 +139,12 @@ Friend NotInheritable Class ExchangeSealedTunnel
                 ' on Windows (without PersistKeySet); disposal releases it. The PKCS#12 image is never written and is wiped here.
                 Dim image As Byte() = selfSigned.Export(X509ContentType.Pfx)
                 Try
-                    Return X509CertificateLoader.LoadPkcs12(image, Nothing,
+#If NETFRAMEWORK Then
+                    Return ExchangeCompat.LoadPkcs12(image, Nothing, X509KeyStorageFlags.DefaultKeySet)
+#Else
+                    Return ExchangeCompat.LoadPkcs12(image, Nothing,
                         If(OperatingSystem.IsWindows(), X509KeyStorageFlags.DefaultKeySet, X509KeyStorageFlags.EphemeralKeySet))
+#End If
                 Finally
                     CryptographicOperations.ZeroMemory(image)
                 End Try
@@ -166,15 +170,31 @@ Friend NotInheritable Class ExchangeSealedTunnel
 
         Dim ssl As New SslStream(tunnelConnection, False)
         Try
-            Dim options As New SslServerAuthenticationOptions With {
-                .ServerCertificate = cert,
-                .ClientCertificateRequired = False,
-                .EnabledSslProtocols = Protocols,
-                .CertificateRevocationCheckMode = X509RevocationMode.NoCheck
-            }
             Using timeout As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
                 timeout.CancelAfter(HandshakeTimeout)
+#If NETFRAMEWORK Then
+                Using reg As CancellationTokenRegistration = timeout.Token.Register(Sub(s)
+                                                                                        Try
+                                                                                            DirectCast(s, Stream).Dispose()
+                                                                                        Catch
+                                                                                        End Try
+                                                                                    End Sub, tunnelConnection)
+                    Try
+                        Await ssl.AuthenticateAsServerAsync(cert, False, Protocols, False).ConfigureAwait(False)
+                    Catch ex As Exception When timeout.Token.IsCancellationRequested AndAlso
+                                               (TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is System.Net.Sockets.SocketException)
+                        Throw New OperationCanceledException(timeout.Token)
+                    End Try
+                End Using
+#Else
+                Dim options As New SslServerAuthenticationOptions With {
+                    .ServerCertificate = cert,
+                    .ClientCertificateRequired = False,
+                    .EnabledSslProtocols = Protocols,
+                    .CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                }
                 Await ssl.AuthenticateAsServerAsync(options, timeout.Token).ConfigureAwait(False)
+#End If
             End Using
             Return ssl
         Catch
@@ -198,28 +218,50 @@ Friend NotInheritable Class ExchangeSealedTunnel
         Dim wanted As Byte() = Encoding.ASCII.GetBytes(pin)
         Dim sawLeaf As Boolean = False
         Dim accepted As Boolean = False
+        Dim validationCallback As RemoteCertificateValidationCallback =
+            Function(sender As Object, certificate As X509Certificate, chain As X509Chain, errors As SslPolicyErrors) As Boolean
+                ' Item DM: the pin IS the trust. The certificate is self-signed on purpose and carries no name worth
+                ' checking, so the chain and name errors in `errors` are ignored by design; what is compared is the
+                ' SHA-256 of the DER leaf, in constant time. A different leaf (a man in the middle) is rejected here.
+                sawLeaf = True
+                If certificate Is Nothing Then Return False
+                Dim presented As Byte() = Encoding.ASCII.GetBytes(PinOf(certificate.GetRawCertData()))
+                accepted = CryptographicOperations.FixedTimeEquals(presented, wanted)
+                Return accepted
+            End Function
+#If NETFRAMEWORK Then
+        Dim ssl As New SslStream(tunnelConnection, False, validationCallback)
+        Try
+            Using timeout As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                timeout.CancelAfter(HandshakeTimeout)
+                Using reg As CancellationTokenRegistration = timeout.Token.Register(Sub(s)
+                                                                                        Try
+                                                                                            DirectCast(s, Stream).Dispose()
+                                                                                        Catch
+                                                                                        End Try
+                                                                                    End Sub, tunnelConnection)
+                    Try
+                        Await ssl.AuthenticateAsClientAsync(SubjectName, Nothing, Protocols, False).ConfigureAwait(False)
+                    Catch ex As Exception When timeout.Token.IsCancellationRequested AndAlso
+                                               (TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is System.Net.Sockets.SocketException)
+                        Throw New OperationCanceledException(timeout.Token)
+                    End Try
+                End Using
+            End Using
+#Else
         Dim ssl As New SslStream(tunnelConnection, False)
         Try
             Dim options As New SslClientAuthenticationOptions With {
                 .TargetHost = SubjectName,
                 .EnabledSslProtocols = Protocols,
                 .CertificateRevocationCheckMode = X509RevocationMode.NoCheck,
-                .RemoteCertificateValidationCallback =
-                    Function(sender As Object, certificate As X509Certificate, chain As X509Chain, errors As SslPolicyErrors) As Boolean
-                        ' Item DM: the pin IS the trust. The certificate is self-signed on purpose and carries no name worth
-                        ' checking, so the chain and name errors in `errors` are ignored by design; what is compared is the
-                        ' SHA-256 of the DER leaf, in constant time. A different leaf (a man in the middle) is rejected here.
-                        sawLeaf = True
-                        If certificate Is Nothing Then Return False
-                        Dim presented As Byte() = Encoding.ASCII.GetBytes(PinOf(certificate.GetRawCertData()))
-                        accepted = CryptographicOperations.FixedTimeEquals(presented, wanted)
-                        Return accepted
-                    End Function
+                .RemoteCertificateValidationCallback = validationCallback
             }
             Using timeout As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
                 timeout.CancelAfter(HandshakeTimeout)
                 Await ssl.AuthenticateAsClientAsync(options, timeout.Token).ConfigureAwait(False)
             End Using
+#End If
             If Not accepted Then
                 ' defence in depth: a handshake that finished without the callback accepting the pin is never used
                 ssl.Dispose()

@@ -132,8 +132,18 @@ Friend NotInheritable Class ExchangeServerRows
         Dim filter As String = If(accountFilter, "").Trim()
         Dim rows As New List(Of ExchangeDeviceListRow)()
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim viewList As List(Of ExchangeAccountsView) = views.ToList()
+        Dim deviceProducts As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        For Each v As ExchangeAccountsView In viewList
+            If v Is Nothing OrElse v.Devices Is Nothing Then Continue For
+            For Each d As ExchangeAdminDevice In v.Devices
+                If d IsNot Nothing AndAlso Not String.IsNullOrEmpty(d.DeviceId) AndAlso Not String.IsNullOrEmpty(d.Product) Then
+                    deviceProducts(d.DeviceId) = ExternalControlWords.ProgramDisplayName(d.Product)
+                End If
+            Next
+        Next
 
-        For Each view As ExchangeAccountsView In views
+        For Each view As ExchangeAccountsView In viewList
             If view Is Nothing Then Continue For
             Dim defaultAccount As String = If(view.DevicesOf, "")
             Dim allowAccount = Function(acc As String) As Boolean
@@ -143,8 +153,11 @@ Friend NotInheritable Class ExchangeServerRows
 
             If view.Devices IsNot Nothing AndAlso allowAccount(defaultAccount) Then
                 For Each d As ExchangeAdminDevice In view.Devices
-                    Dim name As String = If(Not String.IsNullOrEmpty(d.Name), d.Name, If(d.Product, ""))
-                    Dim productText As String = If(Not String.IsNullOrEmpty(d.ProductVersion), d.Product & " " & d.ProductVersion, If(d.Product, ""))
+                    Dim programLabel As String = ExternalControlWords.ProgramDisplayName(d.Product)
+                    Dim name As String = If(Not String.IsNullOrEmpty(d.Name), d.Name, If(programLabel.Length > 0, programLabel, If(d.DeviceId, "")))
+                    Dim productText As String = If(Not String.IsNullOrEmpty(d.ProductVersion),
+                                                   If(programLabel.Length > 0, programLabel & " " & d.ProductVersion, d.ProductVersion),
+                                                   programLabel)
                     Dim detailParts As New List(Of String)()
                     If productText.Length > 0 Then detailParts.Add(Localization.TF("{0}: {1}", ExchangeAdminText.ColumnProduct(), productText))
                     If Not String.IsNullOrEmpty(d.Platform) Then detailParts.Add(Localization.TF("{0}: {1}", ExchangeAdminText.ColumnPlatform(), d.Platform))
@@ -167,6 +180,9 @@ Friend NotInheritable Class ExchangeServerRows
             If view.Resources IsNot Nothing AndAlso allowAccount(defaultAccount) Then
                 For Each r As ExchangeAdminResource In view.Resources
                     Dim sourceDev As String = If(Not String.IsNullOrEmpty(r.DeviceName), r.DeviceName, If(r.DeviceId, ""))
+                    Dim rProgram As String = ""
+                    If Not String.IsNullOrEmpty(r.DeviceId) Then deviceProducts.TryGetValue(r.DeviceId, rProgram)
+                    If sourceDev.Length > 0 Then sourceDev = ExternalControlModel.DeviceWithProgram(sourceDev, rProgram)
                     Dim detailParts As New List(Of String)()
                     If sourceDev.Length > 0 Then detailParts.Add(Localization.TF("{0}: {1}", ExchangeAdminText.ColumnSourceDevice(), sourceDev))
                     If r.Channels IsNot Nothing AndAlso r.Channels.Count > 0 Then
@@ -206,7 +222,7 @@ Friend NotInheritable Class ExchangeServerRows
                             .Key = key,
                             .Account = acc,
                             .Kind = DeviceListKind.Broadcast,
-                            .Name = If(Not String.IsNullOrEmpty(b.DeviceName), b.BroadcastId & " - " & b.DeviceName, If(b.BroadcastId, "")),
+                            .Name = If(Not String.IsNullOrEmpty(b.DeviceName), b.BroadcastId & " - " & ExternalControlModel.DeviceWithProgram(b.DeviceName, If(Not String.IsNullOrEmpty(b.DeviceId) AndAlso deviceProducts.ContainsKey(b.DeviceId), deviceProducts(b.DeviceId), "")), If(b.BroadcastId, "")),
                             .DetailText = String.Join(", ", detailParts),
                             .StateText = "",
                             .LastSeen = Nothing,
@@ -220,6 +236,9 @@ Friend NotInheritable Class ExchangeServerRows
                 Dim c As ExchangeAdminClipboardInfo = view.ClipboardSlot
                 Dim sizeStr As String = ByteSizeText.Format(c.SizeBytes)
                 Dim devStr As String = If(Not String.IsNullOrEmpty(c.SourceDeviceName), c.SourceDeviceName, If(c.SourceDeviceId, ""))
+                Dim cProgram As String = ""
+                If Not String.IsNullOrEmpty(c.SourceDeviceId) Then deviceProducts.TryGetValue(c.SourceDeviceId, cProgram)
+                If devStr.Length > 0 Then devStr = ExternalControlModel.DeviceWithProgram(devStr, cProgram)
                 Dim detailParts As New List(Of String)()
                 detailParts.Add(Localization.TF("Тип: {0} ({1}), Размер: {2}", If(c.Kind, ""), If(String.IsNullOrEmpty(c.MimeType), "unknown", c.MimeType), sizeStr))
                 If devStr.Length > 0 Then detailParts.Add(Localization.TF("Источник: {0}", devStr))

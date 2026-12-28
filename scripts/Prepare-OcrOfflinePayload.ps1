@@ -26,7 +26,7 @@ $releaseLanguages = @(
     "tha", "vie", "ind", "fas"
 )
 
-$stageRoot = (Resolve-Path $StageDir).Path
+$stageRoot = (Resolve-FileDoPath -Path $StageDir)
 # Pinned to a commit, never to a branch: these files ship inside every package and
 # native Tesseract parses them, so the bytes must be the ones reviewed and recorded -
 # an upstream push to `main` (or a compromised upstream) must not enter a release
@@ -40,9 +40,9 @@ $bestBaseUrl = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/$b
 
 # "<sha256>  <set>/<code>.traineddata" per line, '#' comments allowed.
 $manifestPath = Join-Path $PSScriptRoot "tessdata.sha256"
-if (-not (Test-Path $manifestPath)) { throw "OCR model manifest not found: $manifestPath" }
+if (-not (Test-FileDoPath -Path $manifestPath)) { throw "OCR model manifest not found: $manifestPath" }
 $expectedHashes = @{}
-foreach ($line in Get-Content -LiteralPath $manifestPath) {
+foreach ($line in @(Read-FileDoLines -Path $manifestPath)) {
     $trimmed = $line.Trim()
     if ($trimmed.Length -eq 0 -or $trimmed.StartsWith("#")) { continue }
     $parts = $trimmed -split '\s+', 2
@@ -62,7 +62,7 @@ $cacheRoot = Join-Path $PSScriptRoot "ocr-cache"
 function Remove-IfExists {
     param([string]$PathToRemove)
 
-    if (Test-Path $PathToRemove) {
+    if (Test-FileDoPath -Path $PathToRemove) {
         Remove-FileDoItem -Path $PathToRemove -Permanent
         Write-Host "Removed x86-only payload: $PathToRemove"
     }
@@ -89,13 +89,13 @@ function Invoke-DownloadWithRetry {
     $attempts = 4
     for ($i = 1; $i -le $attempts; $i++) {
         try {
-            Invoke-WebRequest -Uri $Uri -OutFile $OutFile -UseBasicParsing
+            [void](Invoke-FileDoFetch -Url $Uri -Destination $OutFile -Replace -Timeout '120s')
             return
         } catch {
             if ($i -eq $attempts) { throw }
             $delay = 5 * $i
             Write-Warning "Download of $Uri failed (attempt $i of $attempts): $($_.Exception.Message). Retrying in $delay s.."
-            Start-Sleep -Seconds $delay
+            [void](Wait-FileDoDuration -Duration "${delay}s")
         }
     }
 }
@@ -108,15 +108,19 @@ function Sync-LanguageSet {
         [string]$Label
     )
 
-    New-Item -ItemType Directory -Path $CacheDir -Force | Out-Null
-    New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+    [void](New-FileDoDirectory -Path @($CacheDir, $TargetDir))
 
     $downloaded = 0
+    $cachedPaths = @($releaseLanguages | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $CacheDir ($_ + ".traineddata"))) })
+    $cachedExists = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in @((Test-FileDoPaths -Path $cachedPaths).paths)) {
+        if ($row -and $row.exists) { [void]$cachedExists.Add([IO.Path]::GetFullPath($row.path)) }
+    }
     foreach ($code in $releaseLanguages) {
         $fileName = $code + ".traineddata"
         $key = "$Label/$fileName"
         $cached = Join-Path $CacheDir $fileName
-        if (-not (Test-Path $cached)) {
+        if (-not $cachedExists.Contains([IO.Path]::GetFullPath($cached))) {
             $tmp = $cached + ".part"
             Write-Host "Downloading $Label model: $code"
             Invoke-DownloadWithRetry -Uri "$BaseUrl/$fileName" -OutFile $tmp
@@ -155,10 +159,10 @@ if ($KeepX86) {
     # x86 viewer's only WEBP decoder where WIC has no WebP codec - Windows 7/8.1 - and nothing
     # downloads it on demand, so it stays. Everything else there is Tesseract, which does.
     $x86Dir = Join-Path $stageRoot "x86"
-    if (Test-Path -LiteralPath $x86Dir) {
-        Get-ChildItem -LiteralPath $x86Dir -Force |
-            Where-Object { $_.Name -ne "libwebpdecoder.dll" } |
-            ForEach-Object { Remove-IfExists $_.FullName }
+    if (Test-FileDoPath -Path $x86Dir) {
+        foreach ($entry in (@(Get-FileDoDirectories -Path $x86Dir -Depth 1) + @(Get-FileDoFiles -Path $x86Dir -Depth 1))) {
+            if ($entry.name -ne "libwebpdecoder.dll") { Remove-IfExists $entry.fullPath }
+        }
     }
     Remove-IfExists (Join-Path $stageRoot "libvlc\win-x86")
     Remove-IfExists (Join-Path $stageRoot "runtimes\win-x86")

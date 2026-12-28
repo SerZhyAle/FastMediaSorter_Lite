@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Globalization
@@ -439,7 +439,7 @@ Friend NotInheritable Class ExchangeClipboardSealing
                 hash.AppendData(buffer, 0, n)
                 remaining -= n
             End While
-            Return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant()
+            Return ExchangeCompat.ToHexString(hash.GetHashAndReset()).ToLowerInvariant()
         End Using
     End Function
 
@@ -575,7 +575,7 @@ Friend NotInheritable Class ExchangeClipboardClient
             If Not ListsSealed(session.Welcome) Then Return ExchangeClipboardResult.Plain(ExchangeClipboardOutcome.ServerNoE2e)
 
             Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) =
-                If(sealing.Directory Is Nothing, Array.Empty(Of ExchangeSealedRecipient)(), sealing.Directory.Recipients(True))
+                If(sealing.Directory Is Nothing, Array.Empty(Of ExchangeSealedRecipient)(), ExchangeSealedRecipients.ManualRecipientsOf(sealing.Directory, True))
             If sealing.OwnKey Is Nothing Then Return ExchangeClipboardResult.Plain(ExchangeClipboardOutcome.E2eMissing)
             If recipients.Count = 0 Then Return ExchangeClipboardResult.Plain(NoRecipientOutcome(sealing.Directory))
 
@@ -779,7 +779,7 @@ Friend NotInheritable Class ExchangeClipboardClient
 
             Dim directory As IExchangeSealedDirectory = sealing.Directory
             Dim opened As ExchangeSealedOpenResult = ExchangeSealedBoxes.Open(box, sealing.OwnDeviceId, sealing.OwnKey, ExchangeSealedContext.Clipboard,
-                                                                              Function(deviceId As String) directory.TrustedKeyOf(deviceId), True)
+                                                                              Function(deviceId As String) ExchangeSealedRecipients.ManualTrustedKeyOf(directory, deviceId), True)
             Dim payload As ExchangeClipboardSealedPayload = Nothing
             Try
                 Select Case opened.Outcome
@@ -1060,7 +1060,7 @@ Friend NotInheritable Class ExchangeClipboardClient
     End Class
 
     Private Shared Function ToHex(bytes As Byte()) As String
-        Return Convert.ToHexString(bytes).ToLowerInvariant()
+        Return ExchangeCompat.ToHexString(bytes).ToLowerInvariant()
     End Function
 
 End Class

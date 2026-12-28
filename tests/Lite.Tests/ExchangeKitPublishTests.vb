@@ -148,6 +148,8 @@ Public Class ExchangeKitPublishTests
                 Dim sealedBox As JsonElement = Nothing
                 Assert.False(el.TryGetProperty("access", clearAccess), "item DI: published record must carry no clear access")
                 Assert.True(el.TryGetProperty("sealedAccess", sealedBox), "item DI: published record must carry sealedAccess")
+                Dim recycleEl As JsonElement = Nothing
+                Assert.False(el.TryGetProperty("recycleBin", recycleEl), "item JI: recycleBin omitted when False")
                 Assert.Equal(ValidFp, el.GetProperty("hostKeyFingerprint").GetString())
                 Assert.Equal("/Photos", el.GetProperty("root").GetString())
                 Assert.Equal("My Photos", el.GetProperty("name").GetString())
@@ -257,6 +259,17 @@ Public Class ExchangeKitPublishTests
         Assert.Equal(New String() {"unpublish:" & ResourceId}, order)
     End Function
 
+    <Fact>
+    Public Async Function UnannouncedResourceIsNotReportedUnpublishedWithoutAStream() As Task
+        Dim publisher As New ExchangeKitPublisher("entry-1", ProducerId, Nothing, Nothing)
+        Dim answer As ExchangeKitPublishResult = Await publisher.UnpublishOneAsync(ResourceId, 1000, CancellationToken.None)
+        Assert.Equal(ExchangeKitPublishOutcome.Offline, answer.Outcome)
+        Assert.Equal(ResourceId, answer.ResourceId)
+
+        Dim listed As ExchangeKitPublishResult = Await publisher.UnpublishAllAsync(1000, CancellationToken.None, Nothing, New String() {ResourceId})
+        Assert.Equal(ExchangeKitPublishOutcome.Offline, listed.Outcome)
+    End Function
+
     ' ---- Tunnel cap and unknown resource refusal ------------------------------------------------------------
 
     <Fact>
@@ -307,6 +320,31 @@ Public Class ExchangeKitPublishTests
             cleaned = Regex.Replace(cleaned, "ExchangeIds\.ForLog\([^()]*\)", "ID")
             Assert.False(forbidden.IsMatch(cleaned), "unsafe log line: " & line)
         Next
+    End Sub
+
+    <Fact>
+    Public Sub TryBuildRecordAndExchangeKitResourceExposeRecycleBin()
+        Dim accessJson As String = ""
+        Dim root As ExchangeKitServedRoot = Nothing
+        Assert.True(ExchangeKitPublisher.BuildAccess(ReadyStatus("10.0.0.5"), "Photos", accessJson, root))
+        Using producerKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            Dim recordJson As String = ""
+            Assert.True(ExchangeKitPublisher.TryBuildRecord(ResourceId, ProducerId, "Photos", "Photos",
+                                                            accessJson, False, producerKey,
+                                                            New List(Of ExchangeSealedRecipient) From {New ExchangeSealedRecipient(ProducerId, producerKey.Kem)},
+                                                            New DateTime(2026, 12, 27, 17, 0, 0, DateTimeKind.Utc), recordJson, recycleBin:=True))
+            Assert.Contains("""recycleBin"":true", recordJson, StringComparison.Ordinal)
+            Assert.DoesNotContain("""access"":", recordJson, StringComparison.Ordinal)
+
+            Dim rec As ExchangeResourceRecord = Nothing
+            Assert.True(ExchangeRecordReader.TryReadResource(recordJson, rec))
+            Assert.True(rec.RecycleBin)
+            Dim listed As New ExchangeKitResource(rec, "PC", True)
+            Assert.True(listed.RecycleBin)
+
+            Dim plainRec As New ExchangeResourceRecord("{}", ResourceId, ProducerId, ExchangeWire.KindSftpShare, "Plain", ExchangeWire.PresenceOnline, "")
+            Assert.False(New ExchangeKitResource(plainRec, "PC", True).RecycleBin)
+        End Using
     End Sub
 
 End Class

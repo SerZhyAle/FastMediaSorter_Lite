@@ -2,10 +2,12 @@
 Option Strict On
 
 Imports System.Collections.Generic
+Imports System.IO
 Imports System.Linq
 Imports System.Net
 Imports System.Net.Sockets
 Imports System.Text
+Imports System.Text.RegularExpressions
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports Xunit
@@ -40,6 +42,34 @@ Public Class ResourceUiTests
         Assert.All(sentences, Sub(s) Assert.False(String.IsNullOrWhiteSpace(s)))
         ' A dropped link, a refused password and a missing folder must never read the same.
         Assert.Equal(sentences.Count, sentences.Distinct(StringComparer.Ordinal).Count())
+    End Sub
+
+    <Fact>
+    Public Sub Device_not_ready_local_io_uses_local_message_not_network_message()
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Dim codes As Integer() = {21, 34, 1112, 1167}
+            For Each lang As String In Localization.Codes
+                Localization.CurrentCode = lang
+                Dim transportText As String = ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Transport))
+                Dim genericLocalText As String = ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.LocalIO))
+                For Each code As Integer In codes
+                    Dim text As String = ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.LocalIO, code))
+                    Assert.False(String.IsNullOrWhiteSpace(text))
+                    Assert.NotEqual(transportText, text)
+                    Assert.NotEqual(genericLocalText, text)
+                Next
+            Next
+
+            Localization.CurrentCode = "ru"
+            Assert.Equal("Устройство не готово: нет диска или носитель отключён",
+                         ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.LocalIO, 21)))
+            Localization.CurrentCode = "en"
+            Assert.Equal("The device is not ready: no disc or the drive is disconnected",
+                         ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.LocalIO, 21)))
+        Finally
+            Localization.CurrentCode = saved
+        End Try
     End Sub
 
     <Fact>
@@ -105,6 +135,28 @@ Public Class ResourceUiTests
     <Fact>
     Public Sub Viewer_only_open_has_no_settings_callback_to_invoke()
         ResourceUiRules.NotifySettingsOpenFailure(Nothing, "network failure", New ResourceFailure(ResourceFailureKind.Transport))
+    End Sub
+
+    <Fact>
+    Public Sub Settings_auto_close_decision_requires_successful_open_and_active_session()
+        Assert.True(ResourceUiRules.ShouldCloseSettingsAfterOpen(opened:=True, sessionCancelled:=False))
+        Assert.False(ResourceUiRules.ShouldCloseSettingsAfterOpen(opened:=False, sessionCancelled:=False))
+        Assert.False(ResourceUiRules.ShouldCloseSettingsAfterOpen(opened:=True, sessionCancelled:=True))
+        Assert.False(ResourceUiRules.ShouldCloseSettingsAfterOpen(opened:=False, sessionCancelled:=True))
+    End Sub
+
+    <Fact>
+    Public Sub Settings_opened_callback_fires_only_when_open_succeeded_and_session_is_active()
+        Dim calls As Integer
+        Dim onOpened As Action = Sub() calls += 1
+
+        ResourceUiRules.NotifySettingsOpened(onOpened, opened:=True, sessionCancelled:=False)
+        Assert.Equal(1, calls)
+
+        ResourceUiRules.NotifySettingsOpened(onOpened, opened:=False, sessionCancelled:=False)
+        ResourceUiRules.NotifySettingsOpened(onOpened, opened:=True, sessionCancelled:=True)
+        ResourceUiRules.NotifySettingsOpened(Nothing, opened:=True, sessionCancelled:=False)
+        Assert.Equal(1, calls)
     End Sub
 
     <Fact>
@@ -344,6 +396,200 @@ Public Class ResourceUiTests
         Assert.True(wasVisible)
         Assert.False(ResourceUiRules.ResourceButtonShouldShow(0, False))
     End Sub
+
+    ' ------------------------------------------------------------------- FMSWIN-1078 ----
+
+    <Fact>
+    Public Sub LocalShareCount_uses_WorkerShares_Load_instead_of_Catalog()
+        Dim settingsHost As String = ReadSrc("Main_Form.SettingsHost.vb")
+        Dim body As String = ExtractMethod(settingsHost, "LocalShareCount")
+        Assert.Contains("WorkerShares.Load().Count", body)
+        Assert.DoesNotContain("WorkerShares.Catalog", body)
+
+        Dim hostInterface As String = ReadSrc(Path.Combine("Ui", "Viewer", "SettingsViewerHost.vb"))
+        Dim docMatch As Match = Regex.Match(hostInterface, "'''[^\n]*\n\s*Function LocalShareCount\(\) As Integer")
+        Assert.True(docMatch.Success, "LocalShareCount declaration not found in SettingsViewerHost.vb")
+        Assert.Contains("WorkerShares.Load().Count", docMatch.Value)
+        Assert.DoesNotContain("WorkerShares.Catalog", docMatch.Value)
+    End Sub
+
+    <Fact>
+    Public Sub SnapshotFileList_sets_DisplayName_from_ResourceDisplayName_and_keeps_cache_Path()
+        Dim batchSource As String = ReadSrc("Main_Form.Batch.vb")
+        Dim body As String = ExtractMethod(batchSource, "SnapshotFileList")
+        Assert.Contains("New PanelFileRow With {.Path = path}", body)
+        Assert.Contains("ResourceDisplayName(path)", body)
+        Assert.Contains("row.DisplayName = displayName", body)
+    End Sub
+
+    <Fact>
+    Public Sub PanelFileRow_DisplayName_hides_remote_cache_prefix_while_preserving_identity_and_sort()
+        Dim rows As New List(Of PanelFileRow) From {
+            New PanelFileRow With {.Path = "C:\remote-cache\1-a\00000_zebra.png", .DisplayName = "zebra.png"},
+            New PanelFileRow With {.Path = "C:\remote-cache\1-a\00001_alpha.png", .DisplayName = "alpha.png"},
+            New PanelFileRow With {.Path = "D:\photos\middle.png"}}
+
+        Assert.Equal("zebra.png", rows(0).Name)
+        Assert.Equal("C:\remote-cache\1-a\00000_zebra.png", rows(0).Path)
+        Assert.Equal("C:\remote-cache\1-a\00000_zebra.png", rows(0).Identity)
+        Assert.Equal("middle.png", rows(2).Name)
+
+        Dim ordered As List(Of PanelFileRow) = PanelSort.Order(rows, PanelSortColumn.Name, False)
+        Assert.Equal(New String() {"alpha.png", "middle.png", "zebra.png"},
+                     ordered.Select(Function(r) r.Name).ToArray())
+    End Sub
+
+    ' ------------------------------------------------------------------- FMSWIN-1277 ----
+
+    <Fact>
+    Public Sub OwnsTriagePath_rejects_orphaned_or_foreign_remote_cache_paths_and_allows_owned_or_local()
+        Dim cacheRoot As String = Path.Combine(Path.GetTempPath(), "fms1277-rc-" & Guid.NewGuid().ToString("N"))
+        Dim sessionDir As String = Path.Combine(cacheRoot, "1234-a")
+        Dim otherSessionDir As String = Path.Combine(cacheRoot, "5678-b")
+        Dim foreignPath As String = Path.Combine(otherSessionDir, "00001_other.jpg")
+        Dim localPath As String = Path.Combine(Path.GetTempPath(), "photos", "pic.jpg")
+        Dim archivePath As String = Path.Combine(ArchivePaths.CacheRoot(), "1234-z", "00000_page.jpg")
+
+        Dim provider As New FakeTriageProvider(New List(Of ResourceEntry) From {
+            New ResourceEntry With {.Name = "owned.jpg", .FullPath = "/Downloads/owned.jpg", .Length = 10}})
+        Dim descriptor As New ResourceDescriptor With {.Id = "r1", .Kind = ResourceKind.Sftp, .DisplayName = "Remote", .RootPath = "/Downloads"}
+        Using session As New ResourceSession(descriptor, provider, sessionDir, 1024L * 1024L)
+            session.LoadListing("/Downloads", CancellationToken.None)
+            Dim ownedPath As String = session.Entries(0).LocalPath
+
+            Assert.False(ResourceSessionSlot.OwnsTriagePath(ownedPath, Nothing, cacheRoot))
+            Assert.True(ResourceSessionSlot.OwnsTriagePath(ownedPath, session, cacheRoot))
+            Assert.False(ResourceSessionSlot.OwnsTriagePath(foreignPath, session, cacheRoot))
+            Assert.True(ResourceSessionSlot.OwnsTriagePath(localPath, Nothing, cacheRoot))
+            Assert.True(ResourceSessionSlot.OwnsTriagePath(archivePath, Nothing, cacheRoot))
+            Assert.True(ResourceSessionSlot.OwnsTriagePath("", Nothing, cacheRoot))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ApplyTriageHandOff_selects_listed_file_without_leaving_resource_and_blocks_orphan_cache()
+        Dim mainSource As String = ReadSrc("Main_Form.vb")
+        Dim body As String = ExtractMethod(mainSource, "ApplyTriageHandOff")
+        Assert.Contains("IndexOfFileInListIgnoreCase(triagePath)", body)
+        Assert.Contains("ReadShowMediaFile(Mode_SetFile, bypass_Throttle:=True)", body)
+        Assert.Contains("RemoteCachePaths.IsSessionCopy(triagePath)", body)
+        Assert.Contains("TextEditorAllowsLeaving", body)
+    End Sub
+
+    <Fact>
+    Public Sub ApplyArgument_checks_probe_existence_before_leaving_resource()
+        Dim lifecycleSource As String = ReadSrc("Main_Form.Lifecycle.vb")
+        Dim body As String = ExtractMethod(lifecycleSource, "ApplyArgument")
+        Dim existsCheck As Integer = body.IndexOf("If Not probe.IsDirectory AndAlso Not probe.Exists Then", StringComparison.Ordinal)
+        Dim leaveCall As Integer = body.IndexOf("LeaveResource()", StringComparison.Ordinal)
+        Assert.True(existsCheck >= 0, "probe existence guard missing in ApplyArgument")
+        Assert.True(leaveCall > existsCheck, "LeaveResource must run after probe existence check")
+    End Sub
+
+    <Fact>
+    Public Sub LeaveResource_clears_closed_resource_state_unless_preserving_for_shutdown()
+        Dim resourceSource As String = ReadSrc("Main_Form.Resource.vb")
+        Dim leaveBody As String = ExtractMethod(resourceSource, "LeaveResource")
+        Assert.Contains("preserveFolderForShutdown", leaveBody)
+        Assert.Contains("ClearClosedResourceState()", leaveBody)
+
+        Dim clearBody As String = ExtractMethod(resourceSource, "ClearClosedResourceState")
+        Assert.Contains("file_Meta = Nothing", clearBody)
+        Assert.Contains("folder_List_Loaded_For = """"", clearBody)
+        Assert.Contains("NoteFileListReplaced()", clearBody)
+
+        Dim mainSource As String = ReadSrc("Main_Form.vb")
+        Dim selectedBody As String = ExtractMethod(mainSource, "TextBox1_SelectedIndexChanged")
+        Dim captureIndex As Integer = selectedBody.IndexOf("Dim selected_Folder As String = cmbox_Media_Folder.SelectedItem.ToString()", StringComparison.Ordinal)
+        Dim leaveIndex As Integer = selectedBody.IndexOf("LeaveResource()", StringComparison.Ordinal)
+        Assert.True(captureIndex >= 0 AndAlso leaveIndex > captureIndex, "selected_Folder must be captured before LeaveResource")
+
+        Dim lifecycleSource As String = ReadSrc("Main_Form.Lifecycle.vb")
+        Assert.Contains("LeaveResource(preserveFolderForShutdown:=True)", lifecycleSource)
+    End Sub
+
+    <Fact>
+    Public Sub SnapshotFileList_filters_orphaned_remote_cache_paths_and_ShownRows_hides_cache_folder()
+        Dim batchSource As String = ReadSrc("Main_Form.Batch.vb")
+        Dim snapshotBody As String = ExtractMethod(batchSource, "SnapshotFileList")
+        Assert.Contains("ResourceSessionSlot.OwnsTriagePath(currentPath, activeResource)", snapshotBody)
+        Assert.Contains("ResourceSessionSlot.OwnsTriagePath(path, activeResource)", snapshotBody)
+
+        Dim controllerSource As String = ReadSrc(Path.Combine("Ui", "Viewer", "Pages", "FilePanelController.vb"))
+        Dim shownBody As String = ExtractMethod(controllerSource, "ShownRows")
+        Assert.Contains("Not _triageIsLocalDisk AndAlso _triageFolder.Length > 0, _triageFolder, Nothing", shownBody)
+    End Sub
+
+    Private NotInheritable Class FakeTriageProvider
+        Implements IFileSystemProvider
+
+        Private ReadOnly _entries As IReadOnlyList(Of ResourceEntry)
+
+        Friend Sub New(entries As IReadOnlyList(Of ResourceEntry))
+            _entries = entries
+        End Sub
+
+        Public ReadOnly Property Kind As ResourceKind Implements IFileSystemProvider.Kind
+            Get
+                Return ResourceKind.Sftp
+            End Get
+        End Property
+
+        Public ReadOnly Property Capabilities As ProviderCapabilities Implements IFileSystemProvider.Capabilities
+            Get
+                Return New ProviderCapabilities(needsMaterialisation:=True)
+            End Get
+        End Property
+
+        Public Function ListEntries(directory As String, ct As CancellationToken) As IReadOnlyList(Of ResourceEntry) Implements IFileSystemProvider.ListEntries
+            Return _entries
+        End Function
+
+        Public Sub Download(remotePath As String, destinationFile As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Download
+            Throw New NotSupportedException()
+        End Sub
+
+        Public Sub Upload(sourceFile As String, remotePath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Upload
+            Throw New NotSupportedException()
+        End Sub
+
+        Public Function TryStat(path As String, ByRef entry As ResourceEntry) As Boolean Implements IFileSystemProvider.TryStat
+            entry = Nothing
+            Return False
+        End Function
+
+        Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile
+            Throw New NotSupportedException()
+        End Sub
+
+        Public Sub Rename(remotePath As String, newRemotePath As String) Implements IFileSystemProvider.Rename
+            Throw New NotSupportedException()
+        End Sub
+
+        Public Sub CreateDirectory(remotePath As String) Implements IFileSystemProvider.CreateDirectory
+            Throw New NotSupportedException()
+        End Sub
+    End Class
+
+    Private Shared Function FindSrcDir() As String
+        Dim dir As New DirectoryInfo(AppContext.BaseDirectory)
+        While dir IsNot Nothing
+            Dim candidate As String = Path.Combine(dir.FullName, "src")
+            If File.Exists(Path.Combine(candidate, "Main_Form.vb")) Then Return candidate
+            dir = dir.Parent
+        End While
+        Throw New DirectoryNotFoundException("src not found above " & AppContext.BaseDirectory)
+    End Function
+
+    Private Shared Function ReadSrc(relativePath As String) As String
+        Return File.ReadAllText(Path.Combine(FindSrcDir(), relativePath)).Replace(vbCr, "")
+    End Function
+
+    Private Shared Function ExtractMethod(source As String, name As String) As String
+        Dim m As Match = Regex.Match(source, "(Sub|Function)\s+" & Regex.Escape(name) & "\b[\s\S]*?\n    End (Sub|Function)")
+        Assert.True(m.Success, name & " not found")
+        Return m.Value
+    End Function
 
 End Class
 #End If

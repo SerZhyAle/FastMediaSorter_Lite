@@ -21,6 +21,7 @@ Friend NotInheritable Class LiveCastTarget
     Friend Property BroadcastId As String = ""
     Friend Property DeviceId As String = ""
     Friend Property DeviceName As String = ""
+    Friend Property Product As String = ""
     Friend Property Title As String = ""
     Friend Property Mode As String = ""
     Friend Property DescriptorJson As String = ""
@@ -74,6 +75,7 @@ Friend NotInheritable Class LiveCastFlow
                 .BroadcastId = ownState.BroadcastId,
                 .DeviceId = If(ownDeviceId, ""),
                 .DeviceName = Localization.T("Этот компьютер"),
+                .Product = "fms-windows",
                 .Title = If(Not String.IsNullOrWhiteSpace(ownTitle), ownTitle, ownState.BroadcastId),
                 .Mode = If(ownState.Mode, ""),
                 .DescriptorJson = "",
@@ -90,11 +92,18 @@ Friend NotInheritable Class LiveCastFlow
                 If String.IsNullOrWhiteSpace(devName) Then
                     devName = If(Not String.IsNullOrEmpty(b.DeviceId), b.DeviceId, Localization.T("Устройство"))
                 End If
+                Dim devProduct As String = ""
+                If snapshot.Devices IsNot Nothing Then
+                    Dim devRec As ExchangeDeviceRecord = snapshot.Devices.FirstOrDefault(
+                        Function(d) d IsNot Nothing AndAlso String.Equals(d.DeviceId, b.DeviceId, StringComparison.Ordinal))
+                    If devRec IsNot Nothing Then devProduct = If(devRec.Product, "")
+                End If
                 Dim title As String = If(Not String.IsNullOrWhiteSpace(b.Title), b.Title.Trim(), devName)
                 result.Add(New LiveCastTarget With {
                     .BroadcastId = b.BroadcastId,
                     .DeviceId = If(b.DeviceId, ""),
                     .DeviceName = devName,
+                    .Product = devProduct,
                     .Title = title,
                     .Mode = If(b.Mode, ""),
                     .DescriptorJson = ExtractDescriptorJson(b.Raw),

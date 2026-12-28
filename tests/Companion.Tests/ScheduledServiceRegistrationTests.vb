@@ -163,6 +163,23 @@ Public Class ScheduledServiceRegistrationTests
     End Sub
 
     <Fact>
+    Public Sub A_refused_logon_in_the_system_log_marks_a_stopped_service_only()
+        Dim record As New ScheduledServiceRecord With {.Product = "Test.Product", .ServiceName = "TestScheduled"}
+        Dim stopped As New ScheduledServiceStatus With {.State = ScheduledServiceRunState.Stopped}
+        Dim running As New ScheduledServiceStatus With {.State = ScheduledServiceRunState.Running}
+        Assert.Equal(ScheduledServicePageState.CannotLogOn,
+                     ScheduledServiceArguments.PageStatus(record, stopped, record.Product, True).State)
+        Assert.Equal(ScheduledServicePageState.Running,
+                     ScheduledServiceArguments.PageStatus(record, running, record.Product, True).State)
+        Dim query As String = ScheduledServiceLogonEvents.Query("TestScheduled", New DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc))
+        Assert.Contains("@SystemTime>='2026-01-02T03:04:05.000Z'", query)
+        Assert.Contains("Data[@Name='param1']='TestScheduled'", query)
+        Assert.Null(ScheduledServiceLogonEvents.Query("a' or '1'='1", DateTime.UtcNow))
+        ' The real log accepts the query; a service that never existed has no event.
+        Assert.False(ScheduledServiceLogonEvents.PasswordRefused("NoSuchScheduled_00000000", DateTime.UtcNow.AddDays(-30)))
+    End Sub
+
+    <Fact>
     Public Sub Staging_copies_only_the_exe_and_named_payload_and_refuses_escape()
         Using tree As New ScratchTree()
             Dim sourceDir As String = tree.Dir("origin")

@@ -129,12 +129,18 @@ function Check([string]$label, [bool]$ok, [string]$detail) {
 }
 
 function Get-ServerArp {
-    Get-ItemProperty -LiteralPath $ServerArpKey -ErrorAction SilentlyContinue
+    $reg = Get-FileDoRegistry -Key $ServerArpKey
+    if ($null -eq $reg) { return $null }
+    $props = [ordered]@{}
+    foreach ($v in @($reg.values)) {
+        if ($v -and $v.name) { $props[[string]$v.name] = $v.value }
+    }
+    return [pscustomobject]$props
 }
 
 function Test-UserEditionInstalled {
     # Checked in both hives because the User installer offers a per-user and an
-    # all-users mode.
+    # all-users mode. Non-FS registry provider (HKLM:/HKCU:); keep native.
     (Test-Path -LiteralPath "HKLM:\$UserArpLeaf") -or (Test-Path -LiteralPath "HKCU:\$UserArpLeaf")
 }
 
@@ -143,8 +149,9 @@ function Test-UserEditionInstalled {
 # first quoted token is the worker.
 function Get-ServiceWorkerPath {
     $svcKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+    # Non-FS registry provider (HKLM:); keep native.
     if (-not (Test-Path -LiteralPath $svcKey)) { return $null }
-    $image = (Get-ItemProperty -LiteralPath $svcKey -ErrorAction SilentlyContinue).ImagePath
+    $image = Get-FileDoRegistryValue -Key $svcKey -Name 'ImagePath'
     if (-not $image) { return $null }
     $m = [regex]::Match($image, '^\s*"([^"]+)"')
     if ($m.Success) { return $m.Groups[1].Value }
@@ -156,8 +163,8 @@ function Get-ServiceWorkerPath {
 # installer and the thing that will load the key agree by construction.
 function Get-HostKeyFingerprint {
     $worker = Get-ServiceWorkerPath
-    if (-not $worker -or -not (Test-Path -LiteralPath $worker)) { $worker = $VendoredWorker }
-    if (-not (Test-Path -LiteralPath $worker)) { return $null }
+    if (-not $worker -or -not (Test-FileDoPath -Path $worker)) { $worker = $VendoredWorker }
+    if (-not (Test-FileDoPath -Path $worker)) { return $null }
     try {
         $raw = & $worker --inspect-datadir $MachineDataDir 2>&1 | Out-String
         $info = $raw.Trim() | ConvertFrom-Json
@@ -167,8 +174,12 @@ function Get-HostKeyFingerprint {
 }
 
 function Get-Sha256([string]$path) {
-    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    if (-not (Test-FileDoPath -Path $path)) { return $null }
     Get-FileDoSha256 -Path $path -Upper
+}
+
+function Get-ShareService {
+    Get-FileDoServices -Match $ServiceName | Where-Object { $_.name -ieq $ServiceName } | Select-Object -First 1
 }
 
 # Write-Error cannot end a run with a chosen exit code here: under
@@ -186,6 +197,7 @@ function Fail([string]$message, [int]$code = 1) {
 # installed; the message says which.
 function Start-Elevated([string]$path, [string[]]$arguments) {
     try {
+        # Elevated UAC launch (-Verb RunAs; filedo run does not elevate); keep native.
         return Start-Process -FilePath $path -ArgumentList $arguments -Verb RunAs -Wait -PassThru
     } catch [System.InvalidOperationException] {
         Write-Host "Could not start $(Split-Path -Leaf $path) elevated (UAC declined?): $($_.Exception.Message)" -ForegroundColor Yellow
@@ -201,11 +213,12 @@ Write-Host ""
 
 $arpBefore          = Get-ServerArp
 $fingerprintBefore  = Get-HostKeyFingerprint
-$hasMachineIdentity = Test-Path -LiteralPath (Join-Path $MachineDataDir 'hostkey')
+$hasMachineIdentity = Test-FileDoPath -Path (Join-Path $MachineDataDir 'hostkey')
 $userEdition        = Test-UserEditionInstalled
 
+$svcBefore = Get-ShareService
 Write-Host "Installed now:  $(if ($arpBefore) { $arpBefore.DisplayVersion } else { '(none)' })"
-Write-Host "Service:        $(if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { (Get-Service -Name $ServiceName).Status } else { '(not registered)' })"
+Write-Host "Service:        $(if ($svcBefore) { $svcBefore.state } else { '(not registered)' })"
 Write-Host "Host key:       $(if ($fingerprintBefore) { $fingerprintBefore } else { '(none yet)' })"
 Write-Host "User edition:   $(if ($userEdition) { 'installed' } else { 'not installed' })"
 Write-Host ""
@@ -230,13 +243,13 @@ if ($userEdition -and -not $hasMachineIdentity -and -not $Force) {
 # --- 1. build the package ---------------------------------------------------------
 
 if ($SkipBuild) {
-    $setup = Get-ChildItem -LiteralPath (Join-Path $root 'dist') -Filter '*-server-setup.exe' -ErrorAction SilentlyContinue |
-             Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $setup = Get-FileDoFiles -Path (Join-Path $root 'dist') -Depth 1 -Name '*-server-setup.exe' -Sort mtime -Descending -Limit 1 -ExcludeHidden |
+             Select-Object -First 1
     if (-not $setup) { Fail "-SkipBuild was given but dist\ holds no *-server-setup.exe. Run without -SkipBuild first." }
-    $setupPath = $setup.FullName
+    $setupPath = $setup.fullPath
     # The version to verify against comes from the file name, since nothing was stamped
     # in this run.
-    $m = [regex]::Match($setup.Name, '^FastMediaSorter-(.+)-windows-x64-server-setup\.exe$')
+    $m = [regex]::Match($setup.name, '^FastMediaSorter-(.+)-windows-x64-server-setup\.exe$')
     $Version = if ($m.Success) { $m.Groups[1].Value } else { '' }
     Write-Host "Reusing the existing package: $setupPath" -ForegroundColor Cyan
 } else {
@@ -263,7 +276,7 @@ if ($SkipBuild) {
     & (Join-Path $root 'scripts\Build-ServerInstaller.ps1') @buildArgs
     if ($LASTEXITCODE -ne 0) { Fail "scripts\Build-ServerInstaller.ps1 failed (exit $LASTEXITCODE) - nothing installed." $LASTEXITCODE }
     $setupPath = Join-Path $root ("dist\FastMediaSorter-$Version-windows-x64-server-setup.exe")
-    if (-not (Test-Path -LiteralPath $setupPath)) { Fail "Expected package not found: $setupPath" }
+    if (-not (Test-FileDoPath -Path $setupPath)) { Fail "Expected package not found: $setupPath" }
 }
 
 Write-Host ""
@@ -278,7 +291,9 @@ if ($Clean -and $arpBefore -and $arpBefore.UninstallString) {
     Write-Host "Uninstalling the installed Server edition first (-Clean).." -ForegroundColor Cyan
     Start-Elevated $unins @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') | Out-Null
     $deadline = (Get-Date).AddSeconds(120)
-    while ((Test-Path -LiteralPath $ServerArpKey) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    # Non-FS registry provider (HKLM:); keep native.
+    while ((Test-Path -LiteralPath $ServerArpKey) -and (Get-Date) -lt $deadline) { [void](Wait-FileDoDuration -Duration '500ms') }
+    # Non-FS registry provider (HKLM:); keep native.
     if (Test-Path -LiteralPath $ServerArpKey) {
         Fail "The uninstaller did not finish within 120 s - stopping rather than installing over a half-removed product."
     }
@@ -313,9 +328,9 @@ if ($proc.ExitCode -ne 0) {
 # be in StartPending for a moment after Setup returns.
 $deadline = (Get-Date).AddSeconds(60)
 while ((Get-Date) -lt $deadline) {
-    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    if ($svc -and $svc.Status -eq 'Running') { break }
-    Start-Sleep -Milliseconds 500
+    $svc = Get-ShareService
+    if ($svc -and $svc.state -eq 'running') { break }
+    [void](Wait-FileDoDuration -Duration '500ms')
 }
 
 Write-Host ""
@@ -335,14 +350,14 @@ Check "the installed package is the one just built" `
 if (-not $SkipExchange) {
     $exchangeExe = if ($arpAfter -and $arpAfter.InstallLocation) { Join-Path $arpAfter.InstallLocation 'exchange\fms-exchange-server.exe' } else { $null }
     Check "the exchange server component is installed (the Share Manager's exchange pages need it)" `
-          ($null -ne $exchangeExe -and (Test-Path -LiteralPath $exchangeExe)) `
+          ($null -ne $exchangeExe -and (Test-FileDoPath -Path $exchangeExe)) `
           ("expected $exchangeExe" + $(if ($SkipBuild) { " - this package was reused with -SkipBuild; rebuild without it" } else { "" }))
 }
 
-$svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+$svc = Get-ShareService
 Check "the Windows service is registered and running" `
-      ($null -ne $svc -and $svc.Status -eq 'Running') `
-      ("status=$(if ($svc) { $svc.Status } else { '(not registered)' }) startType=$(if ($svc) { $svc.StartType } else { '-' })")
+      ($null -ne $svc -and $svc.state -eq 'running') `
+      ("status=$(if ($svc) { $svc.state } else { '(not registered)' }) startType=$(if ($svc) { $svc.startup } else { '-' })")
 
 # The check that answers "am I testing MY build". The service runs a staged COPY under
 # the machine state directory, so the exe sitting next to the console proves nothing.
@@ -364,6 +379,7 @@ if ($fingerprintBefore) {
     Check "a host key exists" ($null -ne $fingerprintAfter) ("fingerprint $fingerprintAfter (new identity - nothing was paired before)")
 }
 
+# Named pipe probe (non-FS device namespace); keep native.
 $pipeUp = Test-Path -LiteralPath "\\.\pipe\$PipeName"
 Check "the control pipe is listening" $pipeUp "\\.\pipe\$PipeName"
 
@@ -384,12 +400,13 @@ Write-Host ""
 $installDir   = if ($arpAfter) { $arpAfter.InstallLocation } else { $null }
 $companionExe = if ($installDir) { Join-Path $installDir 'FastMediaSorterCompanion.exe' } else { $null }
 
-if (-not $NoLaunch -and $companionExe -and (Test-Path -LiteralPath $companionExe)) {
+if (-not $NoLaunch -and $companionExe -and (Test-FileDoPath -Path $companionExe)) {
     # --show, not a bare launch: the Manager's own "open the window at startup" option
     # is off by default, so without it this would start a tray-only process and read as
     # a click that did nothing. Unelevated on purpose - it drives the service over the
     # pipe as the enrolled management user, which is exactly the path being tested.
     Write-Host "Opening the Share Manager: $companionExe" -ForegroundColor Green
+    # Interactive GUI window launch (filedo run --detach hides window); keep native.
     Start-Process -FilePath $companionExe -ArgumentList '--show' -WorkingDirectory $installDir
 } elseif (-not $NoLaunch) {
     Write-Warning "Share Manager exe not found (install location: $installDir)"

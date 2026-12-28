@@ -16,6 +16,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Build-UiGallery' 2 'the script itself failed' }
 
@@ -35,10 +36,10 @@ $rowFamilyMap = @{}
 if ($ReferenceManifest) {
     $refPath = if ([System.IO.Path]::IsPathRooted($ReferenceManifest)) { $ReferenceManifest } else { Join-Path (Get-Location).Path $ReferenceManifest }
     $refPath = [System.IO.Path]::GetFullPath($refPath)
-    if (-not (Test-Path -LiteralPath $refPath)) {
+    if (-not (Test-FileDoPath -Path $refPath -PathType Leaf)) {
         Exit-Verdict 'Build-UiGallery' 2 "reference manifest not found: $refPath"
     }
-    $refObj = Get-Content -LiteralPath $refPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $refObj = Read-FileDoText -Path $refPath -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
     foreach ($ir in @($refObj.inventoryRows)) {
         $rowFamilyMap[[string]$ir.id] = [string]$ir.family
     }
@@ -61,16 +62,17 @@ if ($ReferenceManifest) {
 $treeLabel = Get-TreeLabel $root
 Write-Subject 'Build-UiGallery' "$resolvedDir; $treeLabel"
 
-if (-not (Test-Path -LiteralPath $resolvedDir)) {
+if (-not (Test-FileDoPath -Path $resolvedDir -PathType Container)) {
     Exit-Verdict 'Build-UiGallery' 2 "no capture under $resolvedDir"
 }
 
-$pngs = @(Get-ChildItem -LiteralPath $resolvedDir -Recurse -File -Filter '*.png' | Sort-Object FullName)
+$pngs = @(Get-FileDoFiles -Path $resolvedDir -Name '*.png' -ExcludeHidden | Sort-Object fullPath)
 if ($pngs.Count -eq 0) {
     Exit-Verdict 'Build-UiGallery' 2 "no capture under $resolvedDir"
 }
 
 function Read-PngDimensions([string]$filePath) {
+    # native: 24-byte binary PNG header read
     $fs = [System.IO.File]::OpenRead($filePath)
     try {
         $buf = New-Object byte[] 24
@@ -91,21 +93,32 @@ $records = [System.Collections.Generic.List[object]]::new()
 $presentKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 $buildsSeen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
+$sidecarPaths = @($pngs | ForEach-Object { [System.IO.Path]::ChangeExtension($_.fullPath, '.json') })
+$sidecarExists = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+if ($sidecarPaths.Count -gt 0) {
+    $sidecarCheck = Test-FileDoPaths -Path $sidecarPaths
+    for ($si = 0; $si -lt $sidecarPaths.Count; $si++) {
+        if ($sidecarCheck.paths[$si].exists -and $sidecarCheck.paths[$si].kind -eq 'file') {
+            [void]$sidecarExists.Add($sidecarPaths[$si])
+        }
+    }
+}
+
 foreach ($png in $pngs) {
-    $parsed = ConvertFrom-UiCaptureName -FileName $png.Name
+    $parsed = ConvertFrom-UiCaptureName -FileName $png.name
     if ($null -eq $parsed) {
-        $bad.Add($png.FullName)
+        $bad.Add($png.fullPath)
         continue
     }
 
-    $rel = [System.IO.Path]::GetRelativePath($outDir, $png.FullName) -replace '\\', '/'
-    $dims = Read-PngDimensions $png.FullName
+    $rel = [System.IO.Path]::GetRelativePath($outDir, $png.fullPath) -replace '\\', '/'
+    $dims = Read-PngDimensions $png.fullPath
     $kind = 'review'
     $buildNumber = ''
-    $sidecar = [System.IO.Path]::ChangeExtension($png.FullName, '.json')
-    if (Test-Path -LiteralPath $sidecar) {
+    $sidecar = [System.IO.Path]::ChangeExtension($png.fullPath, '.json')
+    if ($sidecarExists.Contains($sidecar)) {
         try {
-            $meta = Get-Content -LiteralPath $sidecar -Raw -Encoding UTF8 | ConvertFrom-Json
+            $meta = Read-FileDoText -Path $sidecar -Encoding 'utf-8' | ConvertFrom-Json
             if ($meta -and $meta.host) { $kind = "$($meta.host)" }
             if ($meta -and $meta.build) { $buildNumber = "$($meta.build)" }
         } catch {
@@ -114,7 +127,7 @@ foreach ($png in $pngs) {
     }
 
     if ($refObj -and $kind -ne 'product-exe') {
-        $nonProduct.Add("$($png.Name) (host=$kind)")
+        $nonProduct.Add("$($png.name) (host=$kind)")
         continue
     }
     if ($buildNumber) { [void]$buildsSeen.Add($buildNumber) }
@@ -214,10 +227,10 @@ if ($refObj) {
     }
 } elseif ($Expect) {
     $expPath = if ([System.IO.Path]::IsPathRooted($Expect)) { $Expect } else { Join-Path (Get-Location).Path $Expect }
-    if (-not (Test-Path -LiteralPath $expPath)) {
+    if (-not (Test-FileDoPath -Path $expPath -PathType Leaf)) {
         Exit-Verdict 'Build-UiGallery' 2 "expected file not found: $expPath"
     }
-    $expRows = @(Get-Content -LiteralPath $expPath -Raw | ConvertFrom-Json)
+    $expRows = @(Read-FileDoText -Path $expPath -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json)
     foreach ($e in $expRows) {
         Add-MissingIfAbsent $e.window $e.entry $e.state $e.set $e.language $e.theme $e.scale $e.profile
     }
@@ -265,11 +278,11 @@ $referencePayload = if ($refObj) {
 }
 
 $templatePath = Join-Path $PSScriptRoot 'ui-gallery.template.html'
-if (-not (Test-Path -LiteralPath $templatePath)) {
+if (-not (Test-FileDoPath -Path $templatePath -PathType Leaf)) {
     Exit-Verdict 'Build-UiGallery' 2 "template missing: $templatePath"
 }
 
-$html = Get-Content -LiteralPath $templatePath -Raw -Encoding utf8
+$html = Read-FileDoText -Path $templatePath -Encoding 'utf-8' -MaxBytes '8MB'
 $jsonData = ConvertTo-Json -InputObject @($records) -Depth 6 -Compress
 $jsonData = $jsonData.Replace('<', '\u003c')
 $refData = ConvertTo-Json -InputObject $referencePayload -Depth 8 -Compress
@@ -281,8 +294,8 @@ $html = $html.Replace('{{GENERATED}}', [System.Net.WebUtility]::HtmlEncode($gene
 $html = $html.Replace('{{DATA}}', $jsonData)
 $html = $html.Replace('{{REFERENCE}}', $refData)
 
-New-Item -ItemType Directory -Force $outDir | Out-Null
-[System.IO.File]::WriteAllText($outPath, $html, [System.Text.UTF8Encoding]::new($false))
+New-FileDoDirectory -Path $outDir | Out-Null
+[void](Write-FileDoText -Path $outPath -Text $html -Replace -Encoding 'utf-8')
 
 $presentCount = $records.Count - $missingCount
 if ($missingCount -gt 0) {

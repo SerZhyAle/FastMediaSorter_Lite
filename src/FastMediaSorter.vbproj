@@ -155,11 +155,46 @@
     <Reference Include="QRCoder">
       <HintPath>..\packages\QRCoder.1.4.3\lib\net40\QRCoder.dll</HintPath>
     </Reference>
+    <Reference Include="Sza.AtomicFile">
+      <HintPath>..\packages\Sza.AtomicFile.26.1227.1405\lib\net48\Sza.AtomicFile.dll</HintPath>
+    </Reference>
+    <Reference Include="Sza.ActivationKit">
+      <HintPath>..\packages\Sza.ActivationKit.26.1227.1030\lib\net48\Sza.ActivationKit.dll</HintPath>
+    </Reference>
+    <Reference Include="Sza.DiagnosticsKit">
+      <HintPath>..\packages\Sza.DiagnosticsKit.26.1227.1529\lib\net48\Sza.DiagnosticsKit.dll</HintPath>
+    </Reference>
+    <Reference Include="Sza.ClipboardGuard">
+      <HintPath>..\packages\Sza.ClipboardGuard.26.1228.1512\lib\net48\Sza.ClipboardGuard.dll</HintPath>
+    </Reference>
+    <Reference Include="BouncyCastle.Cryptography">
+      <HintPath>..\packages\BouncyCastle.Cryptography.2.7.0\lib\net461\BouncyCastle.Cryptography.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.Bcl.AsyncInterfaces">
+      <HintPath>..\packages\Microsoft.Bcl.AsyncInterfaces.10.0.16\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll</HintPath>
+    </Reference>
+    <Reference Include="System.IO.Pipelines">
+      <HintPath>..\packages\System.IO.Pipelines.10.0.16\lib\net462\System.IO.Pipelines.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Text.Encodings.Web">
+      <HintPath>..\packages\System.Text.Encodings.Web.10.0.16\lib\net462\System.Text.Encodings.Web.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Text.Json">
+      <HintPath>..\packages\System.Text.Json.10.0.16\lib\net462\System.Text.Json.dll</HintPath>
+    </Reference>
+    <Reference Include="System.Threading.Tasks.Extensions">
+      <HintPath>..\packages\System.Threading.Tasks.Extensions.4.6.3\lib\net462\System.Threading.Tasks.Extensions.dll</HintPath>
+    </Reference>
+    <Reference Include="Sza.ExchangeKit.Core">
+      <HintPath>..\packages\Sza.ExchangeKit.Core.26.1228.1204\lib\net48\Sza.ExchangeKit.Core.dll</HintPath>
+    </Reference>
     <Reference Include="LibVLCSharp">
       <HintPath>..\packages\LibVLCSharp.3.9.3\lib\net471\LibVLCSharp.dll</HintPath>
+      <Private>False</Private>
     </Reference>
     <Reference Include="LibVLCSharp.WinForms">
       <HintPath>..\packages\LibVLCSharp.WinForms.3.9.3\lib\net40\LibVLCSharp.WinForms.dll</HintPath>
+      <Private>False</Private>
     </Reference>
   </ItemGroup>
   <ItemGroup>
@@ -314,7 +349,7 @@
     </Compile>
     <Compile Include="Localization\Localization.LiveBroadcast.vb" />
     <Compile Include="FileManager.vb" />
-    <Compile Include="FileDoCli.vb" />
+    <Compile Include="FileEngineBridge.vb" />
     <Compile Include="WebVideoMarkup.vb" />
     <Compile Include="HqPictureBox.vb" />
     <Compile Include="Image_Panel_Form.vb">
@@ -574,6 +609,17 @@
     <Compile Include="Backdrop\WaveParticlesConstants.vb" />
     <Compile Include="Backdrop\WaveParticlesSession.vb" />
     <Compile Include="Backdrop\BackdropHostSignals.vb" />
+    <Compile Include="Backdrop\WallpaperSettings.vb" />
+    <Compile Include="Backdrop\WallpaperCli.vb" />
+    <Compile Include="Backdrop\WallpaperAutostart.vb" />
+    <Compile Include="Backdrop\WallpaperDesktopHost.vb" />
+    <Compile Include="Backdrop\WallpaperSettingsForm.vb">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Backdrop\WallpaperHostForm.vb">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Backdrop\WallpaperRunner.vb" />
     <!-- Window geometry arithmetic (ticket 028 Ф-2). Whole-file "#If Not NETFRAMEWORK":
          the x86 fallback keeps its historical placement under a dated exception. -->
     <Compile Include="WindowPlacement.vb" />
@@ -778,6 +824,7 @@
     <Compile Include="PlaybackRules.vb" />
     <Compile Include="TransportRules.vb" />
     <Compile Include="VlcNativeLease.vb" />
+    <Compile Include="VlcInitCoordinator.vb" />
     <Compile Include="MultiWindowPolicy.vb" />
     <Compile Include="CopyDataTransport.vb" />
     <Compile Include="SingleInstanceProtocol.vb" />
@@ -893,6 +940,7 @@
     <!-- Ticket FMSWIN-0450: the About window of this build, opened by a button of its settings window. -->
     <Compile Include="About_Window_x86.vb" />
     <Compile Include="Support\LogPackage.vb" />
+    <Compile Include="Support\TempFolderSetting.vb" />
     <Compile Include="Support\ServerLogSources.vb" />
     <!-- Ticket 182 L-4: the report's [hosting] block and its live probes. Whole-file
          "#If Not NETFRAMEWORK" like LogPackage.vb - listed so the two file sets stay identical. -->
@@ -904,6 +952,7 @@
          window never links them, and a constant it does not read costs nothing. -->
     <Compile Include="Support\SitePages.vb" />
     <Compile Include="Support\AboutResources.vb" />
+    <Compile Include="Support\DefenderExclusion.vb" />
     <Compile Include="Common_Module.vb" />
     <!-- The 13-language localization layer (013_SPECIFICATION_THIRTEEN_UI_LANGUAGES.md).
          The modern project picks these up through its ..\**\*.vb glob; this old-style
@@ -982,6 +1031,7 @@
          to nothing here. -->
     <Compile Include="Localization\Localization.DeviceVocabulary.vb" />
     <Compile Include="Localization\Localization.Theme.vb" />
+    <Compile Include="Localization\Localization.Wallpaper.vb" />
     <!-- Ticket 182 L-3/L-6: the strings of the "send the log" flow when a log cannot be included and
          when there is no mail program. Registered by both builds like the tables above. -->
     <Compile Include="Localization\Localization.SendLogs.vb" />
@@ -1072,6 +1122,7 @@
     <Compile Include="Chrome\FormScaleRecipes.vb" />
     <Compile Include="Chrome\ChromeLayout.vb" />
     <Compile Include="Chrome\FloatingPanelPlacement.vb" />
+    <Compile Include="Chrome\SurfaceWindowDragRules.vb" />
     <Compile Include="Chrome\ChromeTheme.vb" />
     <Compile Include="Chrome\PanelColourModel.vb" />
     <Compile Include="Chrome\PanelColourTiming.vb" />
@@ -1171,14 +1222,24 @@
       <Link>x86\libwebpdecoder.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- FMSWIN-1266: keep LGPL-2.1-or-later LibVLCSharp binding assemblies separate and loose
+         under lib\net48\ (never embedded as FmsPayloadmanaged/* and never colliding in the root
+         with the net10 mainline's lib\net10\ pair). -->
+    <Content Include="..\packages\LibVLCSharp.3.9.3\lib\net471\LibVLCSharp.dll">
+      <Link>lib\net48\LibVLCSharp.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\packages\LibVLCSharp.WinForms.3.9.3\lib\net40\LibVLCSharp.WinForms.dll">
+      <Link>lib\net48\LibVLCSharp.WinForms.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\packages\LibVLCSharp.3.9.3\lib\net471\LibVLCSharp.dll">
-      <LogicalName>FmsPayloadmanaged/LibVLCSharp.dll</LogicalName>
-    </EmbeddedResource>
-    <EmbeddedResource Include="..\packages\LibVLCSharp.WinForms.3.9.3\lib\net40\LibVLCSharp.WinForms.dll">
-      <LogicalName>FmsPayloadmanaged/LibVLCSharp.WinForms.dll</LogicalName>
-    </EmbeddedResource>
+    <!-- FMSWIN-1266: exclude zero-loss GPL LibVLC plugins and lua/ scripts (scripts/libvlc-plugin-policy.json). -->
+    <VlcWindowsX64ExcludeFiles Include="lua\%2A%2A;plugins\codec\libx26410b_plugin.dll;plugins\lua\liblua_plugin.dll;plugins\spu\libremoteosd_plugin.dll;plugins\video_filter\libhqdn3d_plugin.dll;plugins\visualization\libglspectrum_plugin.dll;plugins\visualization\libvisual_plugin.dll;plugins\video_chroma\libi420_rgb_mmx_plugin.dll;plugins\video_chroma\libi420_rgb_sse2_plugin.dll" />
+    <VlcWindowsX86ExcludeFiles Include="lua\%2A%2A;plugins\codec\libx26410b_plugin.dll;plugins\lua\liblua_plugin.dll;plugins\spu\libremoteosd_plugin.dll;plugins\video_filter\libhqdn3d_plugin.dll;plugins\visualization\libglspectrum_plugin.dll;plugins\visualization\libvisual_plugin.dll;plugins\video_chroma\libi420_rgb_mmx_plugin.dll;plugins\video_chroma\libi420_rgb_sse2_plugin.dll" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="..\packages\Tesseract.5.2.0\lib\net48\Tesseract.dll">
       <LogicalName>FmsPayloadmanaged/Tesseract.dll</LogicalName>
     </EmbeddedResource>
@@ -1196,6 +1257,39 @@
     </EmbeddedResource>
     <EmbeddedResource Include="..\packages\System.Runtime.CompilerServices.Unsafe.6.1.2\lib\net462\System.Runtime.CompilerServices.Unsafe.dll">
       <LogicalName>FmsPayloadmanaged/System.Runtime.CompilerServices.Unsafe.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\Sza.AtomicFile.26.1227.1405\lib\net48\Sza.AtomicFile.dll">
+      <LogicalName>FmsPayloadmanaged/Sza.AtomicFile.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\Sza.ActivationKit.26.1227.1030\lib\net48\Sza.ActivationKit.dll">
+      <LogicalName>FmsPayloadmanaged/Sza.ActivationKit.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\Sza.DiagnosticsKit.26.1227.1529\lib\net48\Sza.DiagnosticsKit.dll">
+      <LogicalName>FmsPayloadmanaged/Sza.DiagnosticsKit.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\Sza.ClipboardGuard.26.1228.1512\lib\net48\Sza.ClipboardGuard.dll">
+      <LogicalName>FmsPayloadmanaged/Sza.ClipboardGuard.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\BouncyCastle.Cryptography.2.7.0\lib\net461\BouncyCastle.Cryptography.dll">
+      <LogicalName>FmsPayloadmanaged/BouncyCastle.Cryptography.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\Microsoft.Bcl.AsyncInterfaces.10.0.16\lib\net462\Microsoft.Bcl.AsyncInterfaces.dll">
+      <LogicalName>FmsPayloadmanaged/Microsoft.Bcl.AsyncInterfaces.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\System.IO.Pipelines.10.0.16\lib\net462\System.IO.Pipelines.dll">
+      <LogicalName>FmsPayloadmanaged/System.IO.Pipelines.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\System.Text.Encodings.Web.10.0.16\lib\net462\System.Text.Encodings.Web.dll">
+      <LogicalName>FmsPayloadmanaged/System.Text.Encodings.Web.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\System.Text.Json.10.0.16\lib\net462\System.Text.Json.dll">
+      <LogicalName>FmsPayloadmanaged/System.Text.Json.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\System.Threading.Tasks.Extensions.4.6.3\lib\net462\System.Threading.Tasks.Extensions.dll">
+      <LogicalName>FmsPayloadmanaged/System.Threading.Tasks.Extensions.dll</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\packages\Sza.ExchangeKit.Core.26.1228.1204\lib\net48\Sza.ExchangeKit.Core.dll">
+      <LogicalName>FmsPayloadmanaged/Sza.ExchangeKit.Core.dll</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="..\assets\flags\*.png">
       <LogicalName>FmsPayloadflags/%(Filename)%(Extension)</LogicalName>

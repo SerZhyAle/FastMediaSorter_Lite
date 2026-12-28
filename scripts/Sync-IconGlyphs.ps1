@@ -72,6 +72,8 @@ $glyphIds = @(
     # The move handle of a movable floating panel (specification L0281 T-3): the catalog's drag handle, in the pin's rest ink.
     'action.reorder',
     'app.info', 'app.settings', 'content.apps', 'content.audio', 'content.disk-container', 'content.folder', 'content.image',
+    # FMSWIN-1093: local drive types in the Files window Places tree (content.disk-container means .fdd containers).
+    'system.storage', 'source.removable',
     'content.video', 'content.document', 'device.phone', 'view.screen',
     'media.exit-fullscreen', 'media.fullscreen', 'media.mute', 'media.next', 'media.pause',
     'media.play', 'media.previous', 'media.random', 'media.slideshow', 'media.volume',
@@ -137,9 +139,16 @@ $sourceGlyphs = Join-Path $iconography 'glyphs'
 $sourceVocabulary = Join-Path $iconography 'vocabulary.jsonl'
 $sourceVersion = Join-Path $iconography 'vocabulary.version'
 $sourceReadme = Join-Path $iconography 'README.md'
-foreach ($required in @($sourceGlyphs, $sourceVocabulary, $sourceVersion, $sourceReadme)) {
-    if (-not (Test-Path -LiteralPath $required)) {
-        Stop-Verdict 2 'COULD NOT VERIFY' @("the iconography catalog is unreachable: '$required' was not found")
+$requiredPaths = @($sourceGlyphs, $sourceVocabulary, $sourceVersion, $sourceReadme)
+$requiredFulls = @($requiredPaths | ForEach-Object { [IO.Path]::GetFullPath($_) })
+$requiredByPath = @{}
+foreach ($row in @((Test-FileDoPaths -Path $requiredFulls).paths)) {
+    $requiredByPath[[IO.Path]::GetFullPath($row.path)] = $row
+}
+for ($i = 0; $i -lt $requiredPaths.Count; $i++) {
+    $row = $requiredByPath[$requiredFulls[$i]]
+    if (-not $row -or -not $row.exists) {
+        Stop-Verdict 2 'COULD NOT VERIFY' @("the iconography catalog is unreachable: '$($requiredPaths[$i])' was not found")
     }
 }
 
@@ -148,18 +157,26 @@ foreach ($required in @($sourceGlyphs, $sourceVocabulary, $sourceVersion, $sourc
 # meaning split or merged, a canonical name replaced) and accepts a higher MINOR. This tool and the code
 # that reads what it vendors were last read against MAJOR 0.
 $builtAgainstMajor = 0
-$carrier = (Get-Content -LiteralPath $sourceVersion -TotalCount 1).Trim()
+$carrier = ([string](@(Read-FileDoLines -Path $sourceVersion -Head 1) | Select-Object -First 1)).Trim()
 if ($carrier -notmatch '^ICON-SET (\d+)\.(\d+)$') {
     Stop-Verdict 2 'COULD NOT VERIFY' @("vocabulary.version holds '$carrier', not 'ICON-SET <MAJOR>.<MINOR>' (ICON-SET section 5)")
 }
 if ([int]$Matches[1] -gt $builtAgainstMajor) {
     Stop-Verdict 2 'COULD NOT VERIFY' @("the catalog is at $carrier, a higher MAJOR than this tool was built against (ICON-SET $builtAgainstMajor.x): a MAJOR amendment re-learns meanings, so read the amendment and the code that uses the vendored glyphs and vocabulary against it, then raise `$builtAgainstMajor here (ICON-SET section 5)")
 }
-$nowInCatalog = @($productGlyphs | Where-Object { Test-Path -LiteralPath (Join-Path $sourceGlyphs ($_ + '.svg')) })
+$allCatalogIds = @($productGlyphs) + @($glyphIds) + @($redrawnIds)
+$catalogExists = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+if ($allCatalogIds.Count -gt 0) {
+    $catalogPaths = @($allCatalogIds | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $sourceGlyphs ($_ + '.svg'))) })
+    foreach ($row in @((Test-FileDoPaths -Path $catalogPaths).paths)) {
+        if ($row -and $row.exists) { [void]$catalogExists.Add([IO.Path]::GetFullPath($row.path)) }
+    }
+}
+$nowInCatalog = @($productGlyphs | Where-Object { $catalogExists.Contains([IO.Path]::GetFullPath((Join-Path $sourceGlyphs ($_ + '.svg')))) })
 if ($nowInCatalog.Count -gt 0) {
     Stop-Verdict 1 'FAIL (a product-drawn glyph is now in the catalog)' @($nowInCatalog | ForEach-Object { "'$_' is in the catalog now: move it from `$productGlyphs to `$glyphIds and take the catalog drawing (ICON-SET section 15)" })
 }
-$missingInCatalog = @(($glyphIds + $redrawnIds) | Where-Object { -not (Test-Path -LiteralPath (Join-Path $sourceGlyphs ($_ + '.svg'))) })
+$missingInCatalog = @(($glyphIds + $redrawnIds) | Where-Object { -not $catalogExists.Contains([IO.Path]::GetFullPath((Join-Path $sourceGlyphs ($_ + '.svg')))) })
 if ($missingInCatalog.Count -gt 0) {
     Stop-Verdict 2 'COULD NOT VERIFY' @($missingInCatalog | ForEach-Object { "declared glyph '$_' is missing from the catalog" })
 }
@@ -167,7 +184,7 @@ if ($missingInCatalog.Count -gt 0) {
 # "ICON-SET 0.13; ICON-RENDER 0.11; ICON-EXTERNAL 0.9", read from the contract blocks.
 $contractVersions = [System.Collections.Generic.List[string]]::new()
 $pendingId = $null
-foreach ($line in Get-Content -LiteralPath $sourceReadme) {
+foreach ($line in @(Read-FileDoLines -Path $sourceReadme)) {
     if ($line -match '^id:\s*(\S+)') { $pendingId = $Matches[1] }
     elseif ($line -match '^version:\s*(\S+)' -and $pendingId) { $contractVersions.Add("$pendingId $($Matches[1])"); $pendingId = $null }
 }
@@ -186,15 +203,16 @@ if ($Check) {
     $drift = [System.Collections.Generic.List[string]]::new()
 
     $recorded = @{}
-    if (Test-Path -LiteralPath $glyphProvenance) {
-        foreach ($line in Get-Content -LiteralPath $glyphProvenance) {
+    if (Test-FileDoPath -Path $glyphProvenance) {
+        $provText = Read-FileDoText -Path $glyphProvenance
+        foreach ($line in @($provText -split "`r?`n")) {
             $parts = @($line -split '\s+' | Where-Object { $_ })
             if ($parts.Count -eq 2 -and $parts[0].EndsWith('.svg')) { $recorded[$parts[0]] = $parts[1] }
         }
-        if (-not (Select-String -LiteralPath $glyphProvenance -SimpleMatch "Catalog versions: $versionsText" -Quiet)) {
+        if ($provText.IndexOf("Catalog versions: $versionsText", [StringComparison]::OrdinalIgnoreCase) -lt 0) {
             $drift.Add("assets/glyphs/PROVENANCE.txt does not record the catalog versions '$versionsText'")
         }
-        if (-not (Select-String -LiteralPath $glyphProvenance -SimpleMatch "Vocabulary SHA-256: $vocabularyHash" -Quiet)) {
+        if ($provText.IndexOf("Vocabulary SHA-256: $vocabularyHash", [StringComparison]::OrdinalIgnoreCase) -lt 0) {
             $drift.Add('assets/glyphs/PROVENANCE.txt records a different vocabulary SHA-256 than the catalog')
         }
     } else {
@@ -202,12 +220,19 @@ if ($Check) {
     }
 
     $srcGlyphHashes = Get-FileDoDirSha256Map -Path $sourceGlyphs
-    $dstGlyphHashes = if (Test-Path -LiteralPath $destination -PathType Container) { Get-FileDoDirSha256Map -Path $destination } else { @{} }
+    $dstGlyphHashes = if (Test-FileDoPath -Path $destination -PathType Container) { Get-FileDoDirSha256Map -Path $destination } else { @{} }
+    $dstExists = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if ($allCatalogIds.Count -gt 0) {
+        $dstPaths = @($allCatalogIds | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $destination ($_ + '.svg'))) })
+        foreach ($row in @((Test-FileDoPaths -Path $dstPaths).paths)) {
+            if ($row -and $row.exists) { [void]$dstExists.Add([IO.Path]::GetFullPath($row.path)) }
+        }
+    }
 
     foreach ($id in $productGlyphs) {
         $name = $id + '.svg'
         $target = Join-Path $destination $name
-        if (-not (Test-Path -LiteralPath $target)) { $drift.Add("$name is declared as product-drawn but the file is missing"); continue }
+        if (-not $dstExists.Contains([IO.Path]::GetFullPath($target))) { $drift.Add("$name is declared as product-drawn but the file is missing"); continue }
         $vendored = if ($dstGlyphHashes.ContainsKey($name)) { $dstGlyphHashes[$name] } else { Get-Sha256 $target }
         if (-not $recorded.ContainsKey($name)) { $drift.Add("$name has no line in PROVENANCE.txt") }
         elseif ($recorded[$name] -ne $vendored) { $drift.Add("$name does not match its PROVENANCE.txt line") }
@@ -216,7 +241,7 @@ if ($Check) {
     foreach ($id in $glyphIds) {
         $name = $id + '.svg'
         $target = Join-Path $destination $name
-        if (-not (Test-Path -LiteralPath $target)) { $drift.Add("$name is declared but not vendored"); continue }
+        if (-not $dstExists.Contains([IO.Path]::GetFullPath($target))) { $drift.Add("$name is declared but not vendored"); continue }
         $vendored = if ($dstGlyphHashes.ContainsKey($name)) { $dstGlyphHashes[$name] } else { Get-Sha256 $target }
         $catalogSha = if ($srcGlyphHashes.ContainsKey($name)) { $srcGlyphHashes[$name] } else { Get-Sha256 (Join-Path $sourceGlyphs $name) }
         if ($vendored -ne $catalogSha) { $drift.Add("$name differs from the catalog") }
@@ -226,7 +251,7 @@ if ($Check) {
     foreach ($id in $redrawnIds) {
         $name = $id + '.svg'
         $target = Join-Path $destination $name
-        if (-not (Test-Path -LiteralPath $target)) { $drift.Add("$name is declared as redrawn but the file is missing"); continue }
+        if (-not $dstExists.Contains([IO.Path]::GetFullPath($target))) { $drift.Add("$name is declared as redrawn but the file is missing"); continue }
         $vendored = if ($dstGlyphHashes.ContainsKey($name)) { $dstGlyphHashes[$name] } else { Get-Sha256 $target }
         $catalogSha = if ($srcGlyphHashes.ContainsKey($name)) { $srcGlyphHashes[$name] } else { Get-Sha256 (Join-Path $sourceGlyphs $name) }
         if (-not $recorded.ContainsKey($name)) { $drift.Add("$name has no line in PROVENANCE.txt") }
@@ -237,28 +262,29 @@ if ($Check) {
         # The divergence stays honest: the path this file draws is the one the filed revision carries, byte for byte.
         $revision = $redrawnGlyphs[$id]
         $revisionPath = Join-Path $iconography $revision
-        if (-not (Test-Path -LiteralPath $revisionPath)) {
+        if (-not (Test-FileDoPath -Path $revisionPath)) {
             $drift.Add("$name names the revision '$revision', which the catalog does not hold")
         } else {
-            $pathData = [regex]::Match([System.IO.File]::ReadAllText($target), '\bd="([^"]+)"').Groups[1].Value
-            if ($pathData.Length -eq 0 -or -not (Select-String -LiteralPath $revisionPath -SimpleMatch $pathData -Quiet)) {
+            $pathData = [regex]::Match((Read-FileDoText -Path $target), '\bd="([^"]+)"').Groups[1].Value
+            if ($pathData.Length -eq 0 -or (Read-FileDoText -Path $revisionPath).IndexOf($pathData, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
                 $drift.Add("$name draws a path that '$revision' does not carry")
             }
         }
     }
-    if (Test-Path -LiteralPath $destination) {
-        foreach ($file in Get-ChildItem -LiteralPath $destination -Filter '*.svg') {
-            if (($glyphIds -notcontains $file.BaseName) -and ($productGlyphs -notcontains $file.BaseName) -and ($redrawnIds -notcontains $file.BaseName)) { $drift.Add("$($file.Name) is vendored but not declared in this script") }
+    if (Test-FileDoPath -Path $destination) {
+        foreach ($file in Get-FileDoFiles -Path $destination -Depth 1 -Name '*.svg' -ExcludeHidden) {
+            $baseName = [IO.Path]::GetFileNameWithoutExtension($file.name)
+            if (($glyphIds -notcontains $baseName) -and ($productGlyphs -notcontains $baseName) -and ($redrawnIds -notcontains $baseName)) { $drift.Add("$($file.name) is vendored but not declared in this script") }
         }
     }
 
-    if (-not (Test-Path -LiteralPath $vendoredVocabulary)) {
+    if (-not (Test-FileDoPath -Path $vendoredVocabulary)) {
         $drift.Add('the test vocabulary copy is missing')
     } elseif ((Get-Sha256 $vendoredVocabulary) -ne $vocabularyHash) {
         $drift.Add('the test vocabulary copy differs from the catalog')
     }
-    if (-not (Test-Path -LiteralPath $vocabularyProvenance) -or
-        -not (Select-String -LiteralPath $vocabularyProvenance -SimpleMatch "Source SHA-256: $vocabularyHash" -Quiet)) {
+    if (-not (Test-FileDoPath -Path $vocabularyProvenance) -or
+        (Read-FileDoText -Path $vocabularyProvenance).IndexOf("Source SHA-256: $vocabularyHash", [StringComparison]::OrdinalIgnoreCase) -lt 0) {
         $drift.Add('the test vocabulary PROVENANCE.txt does not record the catalog SHA-256')
     }
 
@@ -268,12 +294,12 @@ if ($Check) {
     Stop-Verdict 0 "PASS ($($glyphIds.Count) glyphs and the vocabulary match the catalog, $($redrawnIds.Count) redrawn under a filed revision, $versionsText)"
 }
 
-New-Item -ItemType Directory -Force -Path $destination | Out-Null
-New-Item -ItemType Directory -Force -Path $vocabularyDir | Out-Null
+[void](New-FileDoDirectory -Path @($destination, $vocabularyDir))
 
 # A vendored glyph the list no longer declares would otherwise linger with no provenance line.
-foreach ($file in Get-ChildItem -LiteralPath $destination -Filter '*.svg') {
-    if (($glyphIds -notcontains $file.BaseName) -and ($productGlyphs -notcontains $file.BaseName) -and ($redrawnIds -notcontains $file.BaseName)) { Remove-FileDoItem -Path $file.FullName -Permanent }
+foreach ($file in Get-FileDoFiles -Path $destination -Depth 1 -Name '*.svg' -ExcludeHidden) {
+    $baseName = [IO.Path]::GetFileNameWithoutExtension($file.name)
+    if (($glyphIds -notcontains $baseName) -and ($productGlyphs -notcontains $baseName) -and ($redrawnIds -notcontains $baseName)) { Remove-FileDoItem -Path $file.fullPath -Permanent }
 }
 
 $provenance = [System.Collections.Generic.List[string]]::new()
@@ -289,6 +315,7 @@ foreach ($id in $glyphIds) {
     # Catalog timestamps can predate the last build output: stamp the imported copy so an incremental build of
     # the embedded-resource projects (the Share Manager and the viewer) notices the file (a glyph whose catalog
     # file is older than the last build was silently left out of the assembly).
+    # Updating LastWriteTimeUtc for MSBuild PreserveNewest; keep native.
     (Get-Item -LiteralPath $target).LastWriteTimeUtc = [DateTime]::UtcNow
 }
 $dstGlyphHashes = Get-FileDoDirSha256Map -Path $destination
@@ -304,7 +331,7 @@ if ($redrawnIds.Count -gt 0) {
     foreach ($id in $redrawnIds) {
         $name = $id + '.svg'
         $target = Join-Path $destination $name
-        if (-not (Test-Path -LiteralPath $target)) { Stop-Verdict 2 'COULD NOT IMPORT' @("the redrawn glyph '$id' has no file in assets/glyphs") }
+        if (-not (Test-FileDoPath -Path $target)) { Stop-Verdict 2 'COULD NOT IMPORT' @("the redrawn glyph '$id' has no file in assets/glyphs") }
         $sha = if ($dstGlyphHashes.ContainsKey($name)) { $dstGlyphHashes[$name] } else { Get-Sha256 $target }
         $provenance.Add("$name  $sha")
     }
@@ -315,25 +342,26 @@ if ($productGlyphs.Count -gt 0) {
     foreach ($id in $productGlyphs) {
         $name = $id + '.svg'
         $target = Join-Path $destination $name
-        if (-not (Test-Path -LiteralPath $target)) { Stop-Verdict 2 'COULD NOT IMPORT' @("the product-drawn glyph '$id' has no file in assets/glyphs") }
+        if (-not (Test-FileDoPath -Path $target)) { Stop-Verdict 2 'COULD NOT IMPORT' @("the product-drawn glyph '$id' has no file in assets/glyphs") }
         $sha = if ($dstGlyphHashes.ContainsKey($name)) { $dstGlyphHashes[$name] } else { Get-Sha256 $target }
         $provenance.Add("$name  $sha")
     }
 }
 
-$utf8 = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllLines($glyphProvenance, $provenance, $utf8)
+[void](Write-FileDoText -Path $glyphProvenance -Text (($provenance -join "`r`n") + "`r`n") -Encoding 'utf-8' -Replace)
 
 Copy-FileDoItem -Source $sourceVocabulary -Destination $vendoredVocabulary -Replace -Permanent
 # MSBuild uses PreserveNewest for this test fixture. Catalog timestamps can predate
 # an older build output, so stamp the imported copy rather than retaining the source time.
+# Updating LastWriteTimeUtc for MSBuild PreserveNewest; keep native.
 (Get-Item -LiteralPath $vendoredVocabulary).LastWriteTimeUtc = [DateTime]::UtcNow
-[System.IO.File]::WriteAllLines($vocabularyProvenance, [string[]]@(
+$vocabLines = @(
     'ICONOGRAPHY VOCABULARY ARTIFACT',
     "Catalog version: $iconSetVersion",
     "Source SHA-256: $vocabularyHash",
     'Source: iconography/vocabulary.jsonl',
     "Taken: $(Get-Date -Format 'yyyy-MM-dd')"
-), $utf8)
+)
+[void](Write-FileDoText -Path $vocabularyProvenance -Text (($vocabLines -join "`r`n") + "`r`n") -Encoding 'utf-8' -Replace)
 
 Stop-Verdict 0 "SYNCED ($($glyphIds.Count) glyphs and the vocabulary, $($redrawnIds.Count) redrawn under a filed revision kept, $versionsText)"

@@ -415,12 +415,15 @@ Public Class ShareManagerScheduleCliTests
                 kit.Tree.Root, "req-monthly")
             Assert.Equal(CommandExit.Usage, monthlyOnly.ExitCode)
 
-            ' FileDO lacking dated retention or skip-links -> exit 10 without saving
+            ' FileDO lacking dated retention or skip-links -> exit 10 without saving, naming the specific missing capability
             kit.FileDoSupportsDatedRetention = False
             Dim noDated As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
                 kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "13:00", "--keep-days", "7", "--keep-monthly"),
                 kit.Tree.Root, "req-nodated")
             Assert.Equal(CommandExit.Usage, noDated.ExitCode)
+            Assert.StartsWith(ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedDatedCode), noDated.Message)
+            Assert.Contains(kit.FileDoExe, noDated.Message)
+            Assert.NotEqual(ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedGenerationsCode), noDated.Message)
             Assert.Empty(kit.Engine.Snapshot())
             kit.FileDoSupportsDatedRetention = True
 
@@ -429,6 +432,9 @@ Public Class ShareManagerScheduleCliTests
                 kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "13:00", "--keep-days", "7", "--skip-links"),
                 kit.Tree.Root, "req-noskip")
             Assert.Equal(CommandExit.Usage, noSkip.ExitCode)
+            Assert.StartsWith(ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedSkipLinksCode), noSkip.Message)
+            Assert.Contains(kit.FileDoExe, noSkip.Message)
+            Assert.NotEqual(ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedGenerationsCode), noSkip.Message)
             kit.FileDoSupportsSkipLinks = True
 
             Dim okResp As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
@@ -503,12 +509,15 @@ Public Class ShareManagerScheduleCliTests
             Assert.Contains(editorSave.Issues, Function(i) i.Code = ScheduledIssueCode.BackupExcludeInvalid)
             Assert.Equal(ScheduledText.IssueText(editorSave.Issues(0)), badCli.Message)
 
-            ' FileDO without backup exclude support -> exit 10 without saving.
+            ' FileDO without backup exclude support -> exit 10 without saving, naming excludes specifically.
             kit.FileDoSupportsExcludes = False
             Dim unsup As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
                 kit.Engine, ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "13:00", "--exclude-dir", "obj", "--exclude-file", "*.tmp"),
                 kit.Tree.Root, "req-unsup")
             Assert.Equal(CommandExit.Usage, unsup.ExitCode)
+            Assert.StartsWith(ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedExcludesCode), unsup.Message)
+            Assert.Contains(kit.FileDoExe, unsup.Message)
+            Assert.NotEqual(ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedGenerationsCode), unsup.Message)
             Assert.Empty(kit.Engine.Snapshot())
             kit.FileDoSupportsExcludes = True
 
@@ -540,6 +549,30 @@ Public Class ShareManagerScheduleCliTests
             Assert.Equal(CommandExit.Done, clearResp.ExitCode)
             Assert.Equal("", kit.Engine.TryGet(op.Id).BackupExcludeDirs)
             Assert.Equal("", kit.Engine.TryGet(op.Id).BackupExcludeFiles)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Schedule_add_falls_back_past_stale_filedo_candidate_when_newer_supports_excludes()
+        Using kit As New Kit(New DateTime(2026, 12, 22, 10, 0, 0))
+            Dim src As String = kit.Tree.Dir("src", "Claude")
+            Dim dst As String = kit.Tree.Dir("dst", "Backups")
+            Dim staleBundled As String = kit.Tree.Write("bundled\filedo.exe", "old")
+            Dim newerInstalled As String = kit.Tree.Write("installed\filedo.exe", "new")
+
+            kit.Services.LocateFileDoCandidates = Function() New String() {staleBundled, newerInstalled}
+            kit.Services.FileDoHasBackupDatedRetention = Function(exe) True
+            kit.Services.FileDoHasBackupSkipLinks = Function(exe) True
+            kit.Services.FileDoHasBackupExcludes = Function(exe) String.Equals(exe, newerInstalled, StringComparison.OrdinalIgnoreCase)
+
+            Dim resp As CommandResponse = ShareManagerScheduleCli.ScheduleAdd(
+                kit.Engine,
+                ParseOk("schedule", "add", "--action", "backup", "--source", src, "--destination", dst, "--daily", "14:20", "--keep-days", "7", "--keep-monthly", "--skip-links", "--exclude-dir", "backups;cache", "--exclude-file", ".credentials.json"),
+                kit.Tree.Root, "req-fallback")
+            Assert.Equal(CommandExit.Done, resp.ExitCode)
+            Dim saved As ScheduledOperation = kit.Engine.TryGet(resp.Data.GetString("id"))
+            Assert.Equal("backups;cache", saved.BackupExcludeDirs)
+            Assert.Equal(".credentials.json", saved.BackupExcludeFiles)
         End Using
     End Sub
 

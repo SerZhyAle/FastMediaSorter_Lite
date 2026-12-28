@@ -3,6 +3,7 @@ Option Strict On
 Imports System.IO
 Imports System.Text
 Imports System.Security.Cryptography
+Imports System.Text.Json
 Imports Xunit
 
 Public Class DiagnosticRedactorTests
@@ -31,7 +32,6 @@ Public Class DiagnosticRedactorTests
     <InlineData("https://example.test/p?TOKEN=NEEDLE&x=1")>
     <InlineData("https://example.test/p?x=1&amp;X-Amz-Signature=NEEDLE")>
     <InlineData("https://example.test/live/NEEDLE/secret/17.ts")>
-    <InlineData("http://user:NEEDLE/with?hash#inside@example.test/play")>
     <InlineData("Authorization: Bearer NEEDLE secret")>
     <InlineData("deviceToken=NEEDLE pairingCode=NEEDLE certFingerprint=NEEDLE")>
     <InlineData("exchangeLogin=NEEDLE serverAddress=NEEDLE oldPin=NEEDLE newPin=NEEDLE")>
@@ -41,6 +41,47 @@ Public Class DiagnosticRedactorTests
         Dim clean = DiagnosticRedactor.Clean(text)
         Assert.DoesNotContain("NEEDLE", clean)
         Assert.Contains("[REDACTED]", clean)
+    End Sub
+
+    <Fact>
+    Public Sub Url_userinfo_is_stripped_without_emitting_a_placeholder()
+        ' Sza.DiagnosticsKit StripUserInfo removes userInfo@ entirely instead of emitting [REDACTED]@.
+        Dim clean = DiagnosticRedactor.Clean("http://user:NEEDLE/with?hash#inside@example.test/play")
+        Assert.DoesNotContain("NEEDLE", clean)
+        Assert.Equal("http://example.test/play", clean)
+    End Sub
+
+    <Fact>
+    Public Sub Exchange_scalar_and_json_pin_fields_are_redacted()
+        Assert.Equal(
+            "exchangeLogin=[REDACTED] serverAddress=[REDACTED] oldPin=[REDACTED] newPin=[REDACTED]",
+            DiagnosticRedactor.Clean("exchangeLogin=NEEDLE serverAddress=NEEDLE oldPin=NEEDLE newPin=NEEDLE"))
+        Assert.Equal("oldPin=""[REDACTED]"" new_pin='[REDACTED]'", DiagnosticRedactor.Clean("oldPin=""1234"" new_pin='5678'"))
+        Assert.Equal("{""oldPin"":""[REDACTED]"",""newPin"":""[REDACTED]""}", DiagnosticRedactor.Clean("{""oldPin"":""1234"",""newPin"":""5678""}"))
+    End Sub
+
+    <Fact>
+    Public Sub Multiline_json_document_redacts_secret_fields_and_values_while_staying_valid_json()
+        Dim source = "{" & vbLf &
+                     "  ""label"": ""Family""," & vbLf &
+                     "  ""accessPin"": ""4821""," & vbLf &
+                     "  ""note"": ""oldPin=9999 token=abcd""" & vbLf &
+                     "}"
+        Dim clean = DiagnosticRedactor.Clean(source)
+        Assert.DoesNotContain("4821", clean)
+        Assert.DoesNotContain("9999", clean)
+        Assert.DoesNotContain("abcd", clean)
+        Using doc = JsonDocument.Parse(clean)
+            Assert.Equal("Family", doc.RootElement.GetProperty("label").GetString())
+            Assert.Equal("[REDACTED]", doc.RootElement.GetProperty("accessPin").GetString())
+            Assert.Equal("oldPin=[REDACTED] token=[REDACTED]", doc.RootElement.GetProperty("note").GetString())
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Catalog_case_salt_and_private_key_field_is_redacted()
+        Dim clean = DiagnosticRedactor.Clean("salt=9fQk2 privateKey=MIIEvAsynthetic")
+        Assert.Equal("salt=[REDACTED] privateKey=[REDACTED]", clean)
     End Sub
 
     <Fact>
@@ -76,15 +117,23 @@ Public Class DiagnosticRedactorTests
     End Sub
 
     ''' <summary>DIAGNOSTIC-REPORT rule 3: a redaction that runs out of time drops that line only, marks it, and never
-    ''' passes it through. Every "a://" is a candidate address whose userinfo runs to the end of the line looking for an
-    ''' "@" that is not there, so the work grows with the square of the length and outlasts the 50 ms budget.</summary>
+    ''' passes it through. Uses a deterministic per-line timeout trigger and a zero-budget check because
+    ''' Sza.DiagnosticsKit removed the old "a://" backtracking and defaults LineTimeout to 500 ms (RegexTimeout 250 ms).</summary>
     <Fact>
     Public Sub A_line_that_outlasts_the_time_budget_is_replaced_by_the_marker_and_its_neighbours_survive()
-        Dim slow As String = "NEEDLE " & String.Concat(Enumerable.Repeat("a://", 200000))
-        Dim clean = DiagnosticRedactor.Clean("Exception: before" & vbLf & slow & vbLf & "Exception: after")
-        Assert.Equal("Exception: before" & vbLf &
-                     "[Diag] PATH REDACTION TIMEOUT | dropped_line_bytes=" & Encoding.UTF8.GetByteCount(slow).ToString(Globalization.CultureInfo.InvariantCulture) & vbLf &
-                     "Exception: after", clean)
+        Dim slow As String = "NEEDLE secret payload"
+        Dim expectedMarker = "[Diag] PATH REDACTION TIMEOUT | dropped_line_bytes=" & Encoding.UTF8.GetByteCount(slow).ToString(Globalization.CultureInfo.InvariantCulture)
+        Dim perLineRedactor = New DiagnosticRedactor(Sub(o)
+                                                         o.AddLineRule(Function(line)
+                                                                           If String.Equals(line, slow, StringComparison.Ordinal) Then Throw New TimeoutException("simulated budget overrun")
+                                                                           Return line
+                                                                       End Function)
+                                                     End Sub)
+        Dim clean = perLineRedactor.Redact("Exception: before" & vbLf & slow & vbLf & "Exception: after")
+        Assert.Equal("Exception: before" & vbLf & expectedMarker & vbLf & "Exception: after", clean)
+
+        Dim zeroBudgetRedactor = New DiagnosticRedactor(Sub(o) o.LineTimeout = TimeSpan.Zero)
+        Assert.Equal(expectedMarker, zeroBudgetRedactor.RedactLine(slow))
     End Sub
 
     <Fact>

@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $repo 'scripts/lib/Verdict.ps1')
+. (Join-Path $repo 'scripts/lib/FileDoCli.ps1')
 trap { Write-Host $_.Exception.Message; Exit-Verdict 'ManagerExchangeLive' 2 'the harness could not verify the supplied root' }
 Write-Subject 'ManagerExchangeLive' "manager transfers; producer=$Producer route=$Route access=$Access"
 if (-not $ResourceId -or -not $TestRoot -or -not $Producer) {
@@ -48,7 +49,7 @@ Write-Host "Log: $log"
 $evidence = @(Select-String -LiteralPath $log -Pattern 'FMS261-EVIDENCE ')
 foreach ($row in $evidence) { Write-Host $row.Line.Trim() }
 if ($testExit -ne 0) {
-    Get-Content -LiteralPath $log -Tail 18 | ForEach-Object { Write-Host $_ }
+    Read-FileDoLines -Path $log -Tail 18 | ForEach-Object { Write-Host $_ }
     Exit-Verdict 'ManagerExchangeLive' 1 'the requested live check failed; inspect the kept log'
 }
 if ($evidence.Count -ne 1) { Exit-Verdict 'ManagerExchangeLive' 2 'no unique live evidence record; a skipped test is not proof' }

@@ -62,12 +62,28 @@ Friend NotInheritable Class FolderText
         Return Localization.T(IconMap.GetMeaning("folderReadOnly").LocalizationKey)
     End Function
 
-    ''' <summary>The four scan switches as one sentence (the details row «Сканирование»).</summary>
+    ''' <summary>The scan switches and which files the phone will see, as one sentence (the details row «Сканирование»).
+    ''' Never contradicts <see cref="ProfileText"/> when <c>Profile = "all_files"</c>.</summary>
     Friend Shared Function ScanSentence(p As ShareRootParams) As String
         Dim prm As ShareRootParams = If(p, New ShareRootParams())
-        Return Localization.TF("Подпапки: {0}. Подпапки как элементы: {1}. Скрытые файлы: {2}. Все файлы: {3}.",
+        Return Localization.TF("Подпапки: {0}. Подпапки как элементы: {1}. Скрытые файлы: {2}. Файлы: {3}.",
                                YesNo(prm.ScanSubdirectories), YesNo(prm.ShowSubfoldersAsItems),
-                               YesNo(prm.ShowHiddenFiles), YesNo(prm.AllFiles))
+                               YesNo(prm.ShowHiddenFiles), VisibleFilesText(prm))
+    End Function
+
+    ''' <summary>Plain-word description of which files the phone will see in this folder.</summary>
+    Friend Shared Function VisibleFilesText(p As ShareRootParams) As String
+        Dim prm As ShareRootParams = If(p, New ShareRootParams())
+        If prm.AllFiles OrElse String.Equals(prm.Profile, "all_files", StringComparison.Ordinal) Then
+            Return Localization.T("любые (не только медиа)")
+        End If
+        If prm.MediaTypes IsNot Nothing AndAlso prm.MediaTypes.Count > 0 Then
+            Return Localization.T("выбранные типы")
+        End If
+        If Not String.IsNullOrEmpty(prm.Profile) AndAlso Not String.Equals(prm.Profile, "none", StringComparison.Ordinal) Then
+            Return Localization.T("по типу ресурса")
+        End If
+        Return Localization.T("только медиа")
     End Function
 
     Private Shared Function YesNo(value As Boolean) As String

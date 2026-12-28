@@ -40,6 +40,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -69,7 +70,7 @@ $parts = @()
 $ranTotal = 0
 foreach ($run in $runs) {
     $proj = Join-Path $root $run.Project
-    if (-not (Test-Path -LiteralPath $proj)) { $codes += 2; $parts += "$($run.Name): project not found"; continue }
+    if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) { $codes += 2; $parts += "$($run.Name): project not found"; continue }
     Write-Host "`n=== $($run.Name) ===" -ForegroundColor Cyan
     $dotnetArgs = @('test', $proj, '-v', 'minimal', '--nologo', '--filter', $filter)
     if ($run.Framework) { $dotnetArgs += @('-f', $run.Framework) }

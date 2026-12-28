@@ -35,29 +35,59 @@ Friend Module BackdropHostSignals
     Private Const Power_Poll_Ms As Long = 1000
 
     Private power_Read_At As Long = Long.MinValue
-    Private power_Saving As Boolean
+    Private power_Saver_Active As Boolean
+    Private power_On_Battery As Boolean
 
-    ''' <summary>
-    ''' Energy saver switched on AND the machine running on battery - the level at which an
-    ''' <c>ambient</c> backdrop freezes (rule 11; a <c>decorative</c> one would already freeze at energy
-    ''' saver alone). Read from the system at most once a second; any failure answers "no", because a
-    ''' query that did not work is not a request for stillness.
-    ''' </summary>
-    Friend Function IsEnergySaverOnBattery() As Boolean
+    Private Sub ReadPowerStatus(ByRef energySaver As Boolean, ByRef onBattery As Boolean)
         Dim now As Long = Environment.TickCount64
-        If power_Read_At <> Long.MinValue AndAlso now - power_Read_At < Power_Poll_Ms Then Return power_Saving
+        If power_Read_At <> Long.MinValue AndAlso now - power_Read_At < Power_Poll_Ms Then
+            energySaver = power_Saver_Active
+            onBattery = power_On_Battery
+            Return
+        End If
         power_Read_At = now
-        Dim saving As Boolean = False
+        Dim saver As Boolean = False
+        Dim battery As Boolean = False
         Try
             Dim status As SystemPowerStatus
             If GetSystemPowerStatus(status) Then
-                saving = status.SystemStatusFlag = Power_Saver_On AndAlso status.AcLineStatus = Ac_Line_Offline
+                saver = status.SystemStatusFlag = Power_Saver_On
+                battery = status.AcLineStatus = Ac_Line_Offline
             End If
         Catch
-            saving = False
+            saver = False
+            battery = False
         End Try
-        power_Saving = saving
-        Return saving
+        power_Saver_Active = saver
+        power_On_Battery = battery
+        energySaver = saver
+        onBattery = battery
+    End Sub
+
+    ''' <summary>
+    ''' Energy saver switched on regardless of AC or battery - the level at which a
+    ''' <c>decorative</c> backdrop (such as a live wallpaper) freezes (WAVE-PARTICLES rule 11).
+    ''' Read from the system at most once a second; any failure answers "no", because a query
+    ''' that did not work is not a request for stillness.
+    ''' </summary>
+    Friend Function IsEnergySaverActive() As Boolean
+        Dim saver As Boolean = False
+        Dim battery As Boolean = False
+        ReadPowerStatus(saver, battery)
+        Return saver
+    End Function
+
+    ''' <summary>
+    ''' Energy saver switched on AND the machine running on battery - the level at which an
+    ''' <c>ambient</c> backdrop freezes (rule 11; a <c>decorative</c> one freezes at energy saver
+    ''' alone via <see cref="IsEnergySaverActive"/>). Read from the system at most once a second;
+    ''' any failure answers "no", because a query that did not work is not a request for stillness.
+    ''' </summary>
+    Friend Function IsEnergySaverOnBattery() As Boolean
+        Dim saver As Boolean = False
+        Dim battery As Boolean = False
+        ReadPowerStatus(saver, battery)
+        Return saver AndAlso battery
     End Function
 
     ''' <summary>The window is cloaked - on another virtual desktop, say - so it is neither minimised nor

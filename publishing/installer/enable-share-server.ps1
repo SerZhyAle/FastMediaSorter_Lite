@@ -1,4 +1,4 @@
-# Adds (or, with -Disable, removes) the one Windows Firewall exception that makes
+﻿# Adds (or, with -Disable, removes) the one Windows Firewall exception that makes
 # the Android Folder Share SFTP worker reachable. Run ELEVATED - an elevated Inno
 # install calls netsh directly, while the in-app opt-in and its withdrawal, the
 # end of a per-user Setup and a per-user uninstall launch this script via
@@ -11,12 +11,18 @@
 # Exit 0 on success, non-zero on failure - ServerFeatures.EnableViaElevation reads it.
 param(
     [Parameter(Mandatory = $true)][string]$ExePath,
-    [switch]$Disable
+    [switch]$Disable,
+    # Prepares the program-scoped Windows Firewall rule without enabling strict-mode
+    # server features or opening any listening port (REMOTE-CONTROL 0.29 rule 34, Q3;
+    # canon invariant 11). Never writes or removes server-features.enabled.
+    [switch]$PrepareOnly
 )
 
 $ErrorActionPreference = "Stop"
 $rule = "FastMediaSorter Companion SFTP"
 $WorkerExeName = 'fms-share-worker.exe'
+$PreparedMarkerName = 'firewall-prepared.marker'
+$EnabledMarkerName = 'server-features.enabled'
 
 # Rules aimed at a copy of the worker whose file is gone (an uninstalled or moved
 # installation). Judged only for an absolute local path on a drive this elevated process
@@ -58,6 +64,16 @@ try {
             program="$ExePath" protocol=TCP profile=domain,private,public enable=yes | Out-Null
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Remove-StaleWorkerRules
+        # Record that the program-scoped firewall rule was prepared. In -PrepareOnly mode
+        # (and without writing server-features.enabled here) the listening port stays off
+        # until linking in personal mode or an explicit strict-mode enable; an existing
+        # server-features.enabled marker on an upgraded install is left untouched.
+        $preparedMarker = Join-Path (Split-Path -Parent $ExePath) $PreparedMarkerName
+        $stamp = "prepared $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`r`n"
+        [System.IO.File]::WriteAllText($preparedMarker, $stamp, (New-Object System.Text.UTF8Encoding($false)))
+        if ($PrepareOnly) {
+            exit 0
+        }
     } else {
         # By PROGRAM only, never by name. By name alone the withdrawal left rules behind:
         # the first time the worker listens, Windows' own firewall prompt can add a rule
@@ -72,8 +88,11 @@ try {
         # Withdrawing the opt-in from the app (ticket 028 phase 6) also removes the
         # machine marker an elevated install may have written next to the worker -
         # otherwise the consent would stay given no matter what the user chose.
-        $marker = Join-Path (Split-Path -Parent $ExePath) 'server-features.enabled'
+        $workerDir = Split-Path -Parent $ExePath
+        $marker = Join-Path $workerDir $EnabledMarkerName
         if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+        $preparedMarker = Join-Path $workerDir $PreparedMarkerName
+        if (Test-Path -LiteralPath $preparedMarker) { Remove-Item -LiteralPath $preparedMarker -Force }
     }
     exit 0
 } catch {

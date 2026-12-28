@@ -713,6 +713,10 @@ func TestTheFramesCoverEveryEnvelopeEveryReasonAndEveryOpening(t *testing.T) {
 		if strings.HasPrefix(typ, "ticket-") {
 			continue
 		}
+		// the `marks_` frames are STREAM-MARKS-SYNC's: its own server.json vectors prove them (FMSWIN-1218)
+		if strings.HasPrefix(typ, "marks_") {
+			continue
+		}
 		// `broadcast-keyframe-hint` (1.34, item HR) is timing-driven and rate-limited; it has no frame in the pinned
 		// frames-v2 corpus and is proven by the rendezvous relay keyframe-hint test (ticket FMSWIN-0958)
 		if typ == wire.TypeBroadcastKeyframeHint {
@@ -722,6 +726,11 @@ func TestTheFramesCoverEveryEnvelopeEveryReasonAndEveryOpening(t *testing.T) {
 		// (`--replaced-control-stream`), not the pinned frames-v2 corpus, and is proven by
 		// TestReplacedControlStreamTranscriptIsDeterministicAndCoversReplacementAndCarryover.
 		if typ == wire.TypeSessionReplaced {
+			continue
+		}
+		// `circle-*` frames (1.43, items IS to IZ) ship in the standalone `-circle` transcript, not the
+		// pinned frames-v2 corpus, and are proven by scripts_circle_test.go and catalog_circle_test.go.
+		if strings.HasPrefix(typ, "circle-") {
 			continue
 		}
 		if !types[typ] {

@@ -8,7 +8,8 @@ Imports System.IO
 Imports System.Text
 
 ' The APP-COMMANDS request-response profile (contract APP-COMMANDS 0.1, rules 1 to 20), as one pure
-' library: no window, no registry, no localization, no runtime-specific API. The viewer links it today;
+' library: no window, no registry access of its own (the one read is the account's TEMP, through Environment),
+' no localization, no runtime-specific API. The viewer links it today;
 ' the Share Manager links the same file (ticket L0316) and supplies its own command table. Everything a
 ' person reads is produced by the caller from the reason tokens here, in the product's language.
 Namespace AppCommands
@@ -373,23 +374,26 @@ Namespace AppCommands
         ''' <summary>Item V.3: the file the verb would write already exists and <c>--overwrite</c> was not given
         ''' (<c>failed</c>, exit 11).</summary>
         Friend Const Exists As String = "exists"
+        ''' <summary>APP-COMMANDS 0.15 item AO.7: server leaf TLS certificate is untrusted or does not match the supplied
+        ''' fingerprint; connection closed before any secret was sent (<c>refused</c>, exit 10).</summary>
+        Friend Const UntrustedCert As String = "untrusted-cert"
 
         Friend ReadOnly All As String() = {UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, Busy,
                                            NotRunning, TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge,
-                                           Exists}
+                                           Exists, UntrustedCert}
 
         Friend Function StatusOf(reason As String) As String
             Select Case reason
                 Case Busy : Return CommandStatus.Busy
                 Case TargetMissing, Timeout, Cancelled, OperationFailed, NoSpace, IoError, Network, ResponseTooLarge, Exists : Return CommandStatus.Failed
-                Case UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, NotRunning, PowerCancelled : Return CommandStatus.Refused
+                Case UnknownVerb, BadArgument, TooLarge, Schema, SwitchOff, Elevation, NotRunning, PowerCancelled, UntrustedCert : Return CommandStatus.Refused
                 Case Else : Return CommandStatus.Failed
             End Select
         End Function
 
         Friend Function ExitOf(reason As String) As Integer
             Select Case reason
-                Case UnknownVerb, BadArgument, TooLarge : Return CommandExit.Usage
+                Case UnknownVerb, BadArgument, TooLarge, UntrustedCert : Return CommandExit.Usage
                 Case Schema, Timeout : Return CommandExit.NotProven
                 Case SwitchOff, Elevation : Return CommandExit.Permission
                 Case Busy, NotRunning, TargetMissing, Exists : Return CommandExit.NotReady
@@ -1475,11 +1479,52 @@ Namespace AppCommands
 
     Friend Module CommandFiles
 
-        ''' <summary>The one folder a first instance writes reply files into: the user's own temporary folder.
-        ''' A reply path anywhere else is refused, so a request can never make the first instance write a
-        ''' file of the caller's choosing.</summary>
+        ''' <summary>The folder a second process makes its reply files in and a first instance writes them into: the
+        ''' product's own folder under the ACCOUNT's temporary folder. Not under <c>Path.GetTempPath()</c>: a shell, a job
+        ''' or an agent may start a process with a redirected TEMP, and two processes that disagree here never talk
+        ''' (FMSWIN-1124).</summary>
         Friend Function ReplyDirectory(productFolder As String) As String
-            Return Path.Combine(Path.GetTempPath(), productFolder)
+            Return Path.Combine(AccountTempPath(), productFolder)
+        End Function
+
+        ''' <summary>The temporary folder the signed-in account declares (HKCU\Environment), whatever this process was
+        ''' started with.</summary>
+        Friend Function AccountTempPath() As String
+            Return ChooseTempPath(AccountVariable("TMP"), AccountVariable("TEMP"), Path.GetTempPath())
+        End Function
+
+        ''' <summary>TMP before TEMP, the order Windows itself reads them in; a value that is empty or not a full path (an
+        ''' unexpanded variable) is skipped, and with none left the process's own temporary folder stands.</summary>
+        Friend Function ChooseTempPath(accountTmp As String, accountTemp As String, processTemp As String) As String
+            For Each candidate As String In New String() {accountTmp, accountTemp}
+                If Not String.IsNullOrWhiteSpace(candidate) AndAlso candidate.IndexOfAny(Path.GetInvalidPathChars()) < 0 AndAlso
+                   Path.IsPathRooted(candidate) Then Return candidate
+            Next
+            Return processTemp
+        End Function
+
+        Private Function AccountVariable(name As String) As String
+            Try
+                Return Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User)
+            Catch ex As System.Security.SecurityException
+                Return Nothing
+            Catch ex As UnauthorizedAccessException
+                Return Nothing
+            Catch ex As IOException
+                Return Nothing
+            End Try
+        End Function
+
+        ''' <summary>The only two places a reply file may be: the account's reply folder, and the one under the receiver's
+        ''' own temporary folder (what a second process built before FMSWIN-1124 names when it shares that folder). A
+        ''' request can never make the first instance write anywhere else.</summary>
+        Private Function IsInReplyFolder(productFolder As String, fullPath As String, requestId As Guid) As Boolean
+            Dim name As String = requestId.ToString("D") & ".reply.json"
+            For Each root As String In New String() {AccountTempPath(), Path.GetTempPath()}
+                If String.Equals(fullPath, Path.GetFullPath(Path.Combine(root, productFolder, name)),
+                                 StringComparison.OrdinalIgnoreCase) Then Return True
+            Next
+            Return False
         End Function
 
         Friend Function ReplyPathFor(productFolder As String, requestId As String) As String
@@ -1491,8 +1536,7 @@ Namespace AppCommands
             Dim g As Guid
             If Not Guid.TryParse(request.RequestId, g) Then Return False
             Try
-                Dim expected As String = Path.GetFullPath(ReplyPathFor(productFolder, g.ToString("D")))
-                Return String.Equals(Path.GetFullPath(request.ReplyPath), expected, StringComparison.OrdinalIgnoreCase)
+                Return IsInReplyFolder(productFolder, Path.GetFullPath(request.ReplyPath), g)
             Catch ex As ArgumentException
                 Return False
             Catch ex As NotSupportedException
@@ -1513,7 +1557,7 @@ Namespace AppCommands
                 If name Is Nothing OrElse Not name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) Then Return False
                 Dim g As Guid
                 If Not Guid.TryParse(name.Substring(0, name.Length - suffix.Length), g) Then Return False
-                Return String.Equals(full, Path.GetFullPath(ReplyPathFor(productFolder, g.ToString("D"))), StringComparison.OrdinalIgnoreCase)
+                Return IsInReplyFolder(productFolder, full, g)
             Catch ex As ArgumentException
                 Return False
             Catch ex As NotSupportedException
@@ -1537,21 +1581,7 @@ Namespace AppCommands
                     Throw New DirectoryNotFoundException()
                 End If
             End If
-            Dim temp As String = full & "." & Guid.NewGuid().ToString("N") & ".tmp"
-            Try
-                File.WriteAllBytes(temp, bytes)
-                If File.Exists(full) Then
-                    File.Replace(temp, full, Nothing, True)
-                Else
-                    File.Move(temp, full)
-                End If
-            Finally
-                Try
-                    If File.Exists(temp) Then File.Delete(temp)
-                Catch ex As IOException
-                Catch ex As UnauthorizedAccessException
-                End Try
-            End Try
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(full, bytes)
         End Sub
 
         Friend Sub WriteWholeText(target As String, text As String)
@@ -1601,6 +1631,69 @@ Namespace AppCommands
                 Return False
             End Try
         End Function
+
+        ''' <summary>APP-COMMANDS 0.15 item AO.5: parses a secret already read into memory, bounded by
+        ''' <see cref="CommandBounds.MaxSecretBytes"/>, stripping an optional leading BOM and at most one trailing LF or CRLF.</summary>
+        Friend Function TryReadSecretFromText(raw As String, ByRef secret As String) As Boolean
+            secret = Nothing
+            If raw Is Nothing Then Return False
+            Dim utf8 As New UTF8Encoding(False, True)
+            If utf8.GetByteCount(raw) > CommandBounds.MaxSecretBytes Then Return False
+            Dim text As String = raw
+            If text.Length > 0 AndAlso text(0) = ChrW(&HFEFF) Then text = text.Substring(1)
+            If text.EndsWith(ControlChars.CrLf, StringComparison.Ordinal) Then
+                text = text.Substring(0, text.Length - 2)
+            ElseIf text.EndsWith(ControlChars.Lf, StringComparison.Ordinal) Then
+                text = text.Substring(0, text.Length - 1)
+            End If
+            secret = text
+            Return True
+        End Function
+
+        ''' <summary>APP-COMMANDS 0.15 item AO.5: reads a UTF-8 secret once from redirected standard input (bounded to
+        ''' <see cref="CommandBounds.MaxSecretBytes"/> bytes, single trailing LF/CRLF trimmed). Returns False when stdin is
+        ''' not redirected, exceeds the bound, or is invalid UTF-8.</summary>
+        Friend Function TryReadSecretFromStdin(ByRef secret As String, Optional reader As Func(Of TextReader) = Nothing) As Boolean
+            secret = Nothing
+            If reader IsNot Nothing Then
+                Try
+                    Dim textReader As TextReader = reader.Invoke()
+                    If textReader Is Nothing Then Return False
+                    Return TryReadSecretFromText(textReader.ReadToEnd(), secret)
+                Catch ex As IOException
+                    Return False
+                Catch ex As ObjectDisposedException
+                    Return False
+                Catch ex As ArgumentException
+                    Return False
+                End Try
+            End If
+            Dim buffer(CommandBounds.MaxSecretBytes) As Byte
+            Dim total As Integer = 0
+            Try
+                If Not Console.IsInputRedirected Then Return False
+                Using input As Stream = Console.OpenStandardInput()
+                    While total < buffer.Length
+                        Dim read As Integer = input.Read(buffer, total, buffer.Length - total)
+                        If read <= 0 Then Exit While
+                        total += read
+                    End While
+                End Using
+                If total > CommandBounds.MaxSecretBytes Then Return False
+                Dim text As String = New UTF8Encoding(False, True).GetString(buffer, 0, total)
+                Return TryReadSecretFromText(text, secret)
+            Catch ex As IOException
+                Return False
+            Catch ex As InvalidOperationException
+                Return False
+            Catch ex As ArgumentException
+                Return False
+            Catch ex As NotSupportedException
+                Return False
+            Finally
+                Array.Clear(buffer, 0, buffer.Length)
+            End Try
+        End Function
     End Module
 
     ' ---------------------------------------------------------------------------------------------
@@ -1641,7 +1734,7 @@ Namespace AppCommands
             sb.Append("Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. ")
             sb.Append("When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.").Append(lf).Append(lf)
             sb.Append("The running copy writes its answer file into one folder only, `%TEMP%\").Append(replyFolder)
-            sb.Append("`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.").Append(lf).Append(lf)
+            sb.Append("` of your account (a `TEMP` redirected in your shell does not move it; the running copy's own `%TEMP%` is accepted too): a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.").Append(lf).Append(lf)
 
             ' Item D: developer verbs are listed apart from the ones a person is offered.
             Dim offered As New List(Of CommandSpec)()
@@ -1676,7 +1769,8 @@ Namespace AppCommands
             sb.Append(h2).Append(" Risk classes and the setting").Append(lf).Append(lf)
             sb.Append("A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) ")
             sb.Append("is refused with exit 12 while the setting **").Append(settingLabel).Append("** (").Append(settingPlace)
-            sb.Append(") is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it.").Append(lf).Append(lf)
+            sb.Append(") is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it. ")
+            sb.Append("A command marked `forward: never` runs in the started process with the caller's own rights and reaches nothing a running copy holds, so this setting does not hold it (contract `APP-COMMANDS` item C.4).").Append(lf).Append(lf)
 
             Dim anyRemote As Boolean = False
             For Each c As CommandSpec In manifest.Commands
@@ -1728,6 +1822,13 @@ Namespace AppCommands
             sb.Append(c.Summary).Append(lf).Append(lf)
             sb.Append("```").Append(lf).Append(c.Synopsis).Append(lf).Append("```").Append(lf).Append(lf)
             sb.Append("- Risk: `").Append(c.Risk).Append("`; with nothing running: ").Append(ColdStartText(c.ColdStart))
+            If c.IsNeverForwarded Then
+                sb.Append("; forward: `never` (")
+                sb.Append(If(String.Equals(c.Risk, CommandRisk.Safe, StringComparison.Ordinal),
+                             "runs in the started process",
+                             "runs in the started process; not held by the setting above"))
+                sb.Append(")")
+            End If
             sb.Append("; answer: `").Append(c.Wait).Append("` within ").Append(c.TimeoutMs.ToString(CultureInfo.InvariantCulture)).Append(" ms")
             sb.Append("; idempotent: ").Append(If(c.Idempotent, "yes", "no")).Append("; since ").Append(c.Since).Append(".").Append(lf)
             If c.Remote IsNot Nothing Then

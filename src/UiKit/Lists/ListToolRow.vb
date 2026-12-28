@@ -188,7 +188,7 @@ Namespace Lists
                     Dim lbl As New TextBlock With {
                         .Text = caption,
                         .VerticalAlignment = VerticalAlignment.Center,
-                        .Margin = New Thickness(0, 0, m.ToolbarGap, 0)
+                        .Margin = New Thickness(0, 0, m.HeadingGap, 0)
                     }
                     lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                     _leftPanel.Children.Add(lbl)
@@ -196,7 +196,7 @@ Namespace Lists
                     Dim combo As New ComboBox With {
                         .MinHeight = m.ControlHeight,
                         .VerticalAlignment = VerticalAlignment.Center,
-                        .Margin = New Thickness(0, 0, m.Gap, 0),
+                        .Margin = New Thickness(0, 0, m.Gutter, 0),
                         .DisplayMemberPath = NameOf(ChoiceItem.Text),
                         .SelectedValuePath = NameOf(ChoiceItem.Id),
                         .ItemsSource = choices

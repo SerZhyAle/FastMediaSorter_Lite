@@ -65,7 +65,7 @@ Friend NotInheritable Class EditorWindow
             .Kind = WindowKind.Canvas,
             .Modal = True,
             .MinWidth = 900,
-            .MinHeight = 700,
+            .MinHeight = 480,
             .DefaultWidth = 1100,
             .DefaultHeight = 800,
             .PlacementKey = "Editor",

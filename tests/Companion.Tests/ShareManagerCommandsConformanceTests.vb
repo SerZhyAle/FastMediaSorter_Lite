@@ -124,7 +124,7 @@ Public Class ShareManagerCommandsConformanceTests
         Assert.True(text.IndexOf("Case ""commands""", StringComparison.Ordinal) < text.IndexOf("Deliver(request)", StringComparison.Ordinal))
         Dim program As String = TextOf("src", "FastMediaSorterCompanion", "Program.vb")
         Dim callAt As Integer = program.IndexOf("ShareManagerCommandClient.TryRun(", StringComparison.Ordinal)
-        Dim mutexAt As Integer = program.IndexOf("mtx = New Mutex(True, MutexName, createdNew)", StringComparison.Ordinal)
+        Dim mutexAt As Integer = program.IndexOf("Sza.ActivationKit.SingleInstanceLock.TryAcquire(MutexName,", StringComparison.Ordinal)
         Assert.True(callAt > 0 AndAlso mutexAt > callAt, "the command line is decided after the manager's mutex is taken")
     End Sub
 
@@ -237,7 +237,87 @@ Public Class ShareManagerCommandsConformanceTests
         Dim busy As String = Slice(tray, "Private Function AppCommandBusy()", "End Function")
         Assert.True(busy.Length > 0, "AppCommandBusy is not in the tray context")
         Assert.Contains("f.Modal", busy)
+        Assert.Contains("IsWpfModalBusy()", busy)
+        Assert.Contains("ComponentDispatcher.IsThreadModal", tray)
+        Assert.Contains("IsWindowEnabled", tray)
         Assert.Contains("AppCommandBusy() AndAlso Not ShareManagerCommandTable.IgnoresBusy(request.Command)", tray)
+    End Sub
+
+    <Fact>
+    Public Sub C6_wpf_modal_busy_helper_detects_thread_modal_and_disabled_owner_handles()
+        Assert.False(TrayContext.IsWpfModalBusy(Function() False, Function() Array.Empty(Of IntPtr)(), Function(h) True))
+        Assert.False(TrayContext.IsWpfModalBusy(Function() False, Function() New IntPtr() {New IntPtr(101), New IntPtr(102)}, Function(h) True))
+        Assert.True(TrayContext.IsWpfModalBusy(Function() True, Function() Array.Empty(Of IntPtr)(), Function(h) True))
+        Assert.True(TrayContext.IsWpfModalBusy(Function() False, Function() New IntPtr() {New IntPtr(101), New IntPtr(202)}, Function(h) h <> New IntPtr(202)))
+        Assert.False(TrayContext.IsWpfModalBusy(Function() False, Function() New IntPtr() {IntPtr.Zero}, Function(h) False))
+        Assert.False(TrayContext.IsWpfModalBusy())
+    End Sub
+
+    <Fact>
+    Public Sub C6_status_reports_not_ready_and_busy_11_when_modal_window_blocks_commands()
+        Dim readyAnswer As CommandResponse = ShareManagerCommandTable.BuildStatusResponse(
+            "req-ready", "26.12.25.2139", 4321, "FastMediaSorterCompanion.exe",
+            busy:=False, workerAvailable:=True, sharing:=True,
+            lastStartErrorKind:="", lastStartErrorPort:=0,
+            acceptsRestrictedCommands:=True, listening:=False,
+            readyMessage:="ready", busyMessage:="busy")
+        Assert.Equal(CommandExit.Done, readyAnswer.ExitCode)
+        Assert.Equal(CommandStatus.Done, readyAnswer.Status)
+        Assert.Null(readyAnswer.Reason)
+        Assert.Equal("ready", readyAnswer.Message)
+        Assert.NotNull(readyAnswer.Data)
+        Assert.Equal("26.12.25.2139", readyAnswer.Data.GetString("version"))
+        Assert.Equal(4321, readyAnswer.Data.GetInt("pid", 0))
+        Assert.Equal("FastMediaSorterCompanion.exe", readyAnswer.Data.GetString("exe"))
+        Assert.True(readyAnswer.Data.GetBool("ready", False))
+        Assert.True(readyAnswer.Data.GetBool("workerAvailable", False))
+        Assert.True(readyAnswer.Data.GetBool("sharing", False))
+        Assert.Equal("", readyAnswer.Data.GetString("lastStartErrorKind"))
+        Assert.Equal(0, readyAnswer.Data.GetInt("lastStartErrorPort", -1))
+        Assert.True(readyAnswer.Data.GetBool("acceptsRestrictedCommands", False))
+        Assert.False(readyAnswer.Data.GetBool("listening", True))
+
+        Dim busyAnswer As CommandResponse = ShareManagerCommandTable.BuildStatusResponse(
+            "req-busy", "26.12.25.2139", 4321, "FastMediaSorterCompanion.exe",
+            busy:=True, workerAvailable:=True, sharing:=False,
+            lastStartErrorKind:="in-use", lastStartErrorPort:=2222,
+            acceptsRestrictedCommands:=False, listening:=True,
+            readyMessage:="ready", busyMessage:="busy")
+        Assert.Equal(CommandExit.NotReady, busyAnswer.ExitCode)
+        Assert.Equal(CommandStatus.Busy, busyAnswer.Status)
+        Assert.Equal(CommandReasons.Busy, busyAnswer.Reason)
+        Assert.Equal("busy", busyAnswer.Message)
+        Assert.NotNull(busyAnswer.Data)
+        Assert.False(busyAnswer.Data.GetBool("ready", True))
+        Assert.False(busyAnswer.Data.GetBool("sharing", True))
+        Assert.Equal("in-use", busyAnswer.Data.GetString("lastStartErrorKind"))
+        Assert.Equal(2222, busyAnswer.Data.GetInt("lastStartErrorPort", 0))
+        Assert.False(busyAnswer.Data.GetBool("acceptsRestrictedCommands", True))
+        Assert.True(busyAnswer.Data.GetBool("listening", False))
+
+        Dim roundTrip As CommandResponse = Nothing
+        Assert.True(CommandResponse.TryParse(busyAnswer.ToLine(), roundTrip))
+        Assert.Equal(CommandExit.NotReady, roundTrip.ExitCode)
+        Assert.Equal(CommandStatus.Busy, roundTrip.Status)
+        Assert.Equal(CommandReasons.Busy, roundTrip.Reason)
+        Assert.False(roundTrip.Data.GetBool("ready", True))
+        Assert.Equal("in-use", roundTrip.Data.GetString("lastStartErrorKind"))
+        Assert.Equal(2222, roundTrip.Data.GetInt("lastStartErrorPort", 0))
+
+        Dim normalized As CommandResponse = ShareManagerCommandTable.BuildStatusResponse(
+            "req-norm", "26.12.25.2139", 4321, "FastMediaSorterCompanion.exe",
+            busy:=False, workerAvailable:=False, sharing:=False,
+            lastStartErrorKind:=Nothing, lastStartErrorPort:=-5,
+            acceptsRestrictedCommands:=False, listening:=False,
+            readyMessage:="ready", busyMessage:="busy")
+        Assert.Equal("", normalized.Data.GetString("lastStartErrorKind"))
+        Assert.Equal(0, normalized.Data.GetInt("lastStartErrorPort", -1))
+
+        Dim tray As String = TextOf("src", "FastMediaSorterCompanion", "TrayContext.AppCommands.vb")
+        Dim statusCase As String = Slice(tray, "Case ""status""", "Case ""show""")
+        Assert.Contains("ShareManagerCommandTable.BuildStatusResponse(", statusCase)
+        Assert.Contains("AppCommandBusy()", statusCase)
+        Assert.DoesNotContain("data.Add(""ready"", True)", statusCase)
     End Sub
 
     ' --- C7 ------------------------------------------------------------------------------------------
@@ -294,9 +374,9 @@ Public Class ShareManagerCommandsConformanceTests
         ' and `device exec` (runs-code); the other nine are Safe and work with the setting off.
         ' FMSWIN-0746: the two account verbs are leaves-machine. FMSWIN-0747: `setup status` reads-user-data; the four
         ' other setup verbs are safe, since one of them is how a person turns this setting on without a window.
-        ' Subsequent additions (`share remove`, account management, file transfer, `exchange ask*`, and schedule verbs)
-        ' bring the gated set to 38; exact membership is pinned by ShareManagerCommandsTests.Only_the_non_safe_verbs_are_gated_by_the_setting.
-        Assert.Equal(38, restricted)
+        ' Subsequent additions (`share remove`, `disk list`, account/circle management, file transfer, `exchange ask*`, and schedule verbs)
+        ' bring the gated set to 41; exact membership is pinned by ShareManagerCommandsTests.Only_the_non_safe_verbs_are_gated_by_the_setting.
+        Assert.Equal(41, restricted)
         ' Once in the client, before any cold start can get round it; the manager decides again for what reaches it.
         Dim text As String = Client()
         Dim gate As Integer = text.IndexOf("CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed())", StringComparison.Ordinal)
@@ -317,7 +397,7 @@ Public Class ShareManagerCommandsConformanceTests
         Assert.Null(CommandDispatch.Decide(Req("status", callerElevated:=True), m, True, False, True).RefusalReason)
         Assert.Null(CommandDispatch.Decide(Req("status", callerElevated:=True), m, True, False, False).RefusalReason)
         Dim folder As String = CommandFiles.ReplyDirectory(ShareManagerCommandTable.ReplyFolder)
-        Assert.True(Path.GetFullPath(folder).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase),
+        Assert.True(Path.GetFullPath(folder).StartsWith(Path.GetFullPath(CommandFiles.AccountTempPath()), StringComparison.OrdinalIgnoreCase),
                     "the reply folder is not under the user's temporary folder")
         Dim elsewhere As CommandRequest = Req("status")
         elsewhere.ReplyPath = Path.Combine(Path.GetPathRoot(Path.GetTempPath()), "other-place", elsewhere.RequestId & ".reply.json")
@@ -344,7 +424,9 @@ Public Class ShareManagerCommandsConformanceTests
                       "broadcast list", "broadcast stop",
                       "exchange sign-in", "exchange sign-out",
                       "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
+                      "exchange link", "exchange mode",
                       "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive",
+                      "setup server-features", "setup lan-only", "setup lan-viewers",
                       "schedule add", "schedule remove", "schedule run"}, verbs)
         ' One bound covers the start of the program, the wait for it and the command (0.4 item AC.3).
         For Each name As String In verbs
@@ -362,7 +444,7 @@ Public Class ShareManagerCommandsConformanceTests
         ' and says when it listens.
         Dim program As String = TextOf("src", "FastMediaSorterCompanion", "Program.vb")
         Dim announceAt As Integer = program.IndexOf("ColdStartHandOff.Announce(MutexName)", StringComparison.Ordinal)
-        Dim mutexAt As Integer = program.IndexOf("mtx = New Mutex(True, MutexName, createdNew)", StringComparison.Ordinal)
+        Dim mutexAt As Integer = program.IndexOf("Sza.ActivationKit.SingleInstanceLock.TryAcquire(MutexName,", StringComparison.Ordinal)
         Assert.True(announceAt > 0 AndAlso mutexAt > announceAt, "the start is not announced before the mutex is taken")
         Assert.Contains("ColdStartHandOff.Withdraw()", program)
         Assert.Contains("ColdStartHandOff.AnnounceListening()", TextOf("src", "FastMediaSorterCompanion", "TrayContext.vb"))
@@ -391,7 +473,7 @@ Public Class ShareManagerCommandsConformanceTests
         ' The decision is taken before the manager's own mutex exists.
         Dim program As String = TextOf("src", "FastMediaSorterCompanion", "Program.vb")
         Dim callAt As Integer = program.IndexOf("ShareManagerCommandClient.TryRun(", StringComparison.Ordinal)
-        Assert.True(callAt > 0 AndAlso callAt < program.IndexOf("mtx = New Mutex(True, MutexName, createdNew)", StringComparison.Ordinal))
+        Assert.True(callAt > 0 AndAlso callAt < program.IndexOf("Sza.ActivationKit.SingleInstanceLock.TryAcquire(MutexName,", StringComparison.Ordinal))
     End Sub
 
     <Fact>
@@ -399,7 +481,7 @@ Public Class ShareManagerCommandsConformanceTests
         ' FMSWIN-0625 + FMSWIN-0630: the 17 device verbs refuse on a cold start too (REMOTE-CONTROL 0.11/0.12: they are
         ' answered by the running tray, never by starting the program).
         Dim refuse As String() = VerbsOf("refuse")
-        Assert.Equal({"status", "share list", "exchange devices",
+        Assert.Equal({"status", "share list", "disk list", "exchange devices",
                       "file send", "file queue", "file cancel",
                       "exchange ask", "exchange ask-cancel",
                       "setup status",
@@ -438,15 +520,19 @@ Public Class ShareManagerCommandsConformanceTests
         Finally
             Directory.Delete(dir, True)
         End Try
-        ' Only exchange pairing-code declares --out in the Share Manager (FMSWIN-0753).
+        ' Only exchange pairing-code and exchange link declare --out in the Share Manager (FMSWIN-0753, FMSWIN-1320).
         For Each spec As CommandSpec In Manifest().Commands
-            Assert.Equal(spec.Name = ShareManagerAccountCli.PairingCodeVerb, spec.FindOption("out") IsNot Nothing)
+            Dim expectsOut As Boolean = spec.Name = ShareManagerAccountCli.PairingCodeVerb OrElse
+                                        spec.Name = ShareManagerAccountCli.LinkVerb
+            Assert.Equal(expectsOut, spec.FindOption("out") IsNot Nothing)
         Next
         ' The observe, clipboard, account and schedule verbs offer --result; the client hands it over with the answer's data.
-        For Each name As String In {"status", "clipboard send", "clipboard get", "share list", "schedule list", "exchange status",
+        For Each name As String In {"status", "clipboard send", "clipboard get", "share list", "disk list", "schedule list", "exchange status",
                                     "exchange devices", "exchange sign-in", "exchange sign-out",
                                     "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
+                                    "exchange link", "exchange mode",
                                     "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive", "setup status",
+                                    "setup server-features", "setup lan-only", "setup lan-viewers",
                                     "schedule add", "schedule remove", "schedule run", "schedule history"}
             Assert.True(Manifest().Find(name).FindOption("result") IsNot Nothing, name & " has no --result")
         Next

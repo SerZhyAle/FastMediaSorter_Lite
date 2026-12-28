@@ -20,6 +20,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\..\src\ExchangeKitCore\ExchangeCompat.vb"><Link>Linked\ExchangeCompat.vb</Link></Compile>
     <Compile Include="..\..\..\src\Exchange\ExchangeDriveAuth.vb"><Link>Linked\ExchangeDriveAuth.vb</Link></Compile>
   </ItemGroup>
 </Project>

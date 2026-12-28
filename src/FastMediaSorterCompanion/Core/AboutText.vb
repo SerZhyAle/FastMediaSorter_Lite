@@ -4,6 +4,7 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Windows.Forms
+Imports Sza.UiKit.About
 
 ''' <summary>
 ''' The texts of the About page that depend on a value or on which parts are installed, without a control
@@ -22,7 +23,7 @@ Friend Module AboutText
 
     ''' <summary>The running version without the build metadata after the plus sign.</summary>
     Friend Function Version() As String
-        Return Application.ProductVersion.Split("+"c)(0)
+        Return KitAboutVersion.Normalize(Application.ProductVersion)
     End Function
 
     ''' <summary>The description of the installed parts: the sharing sentence, then the scheduling sentence, each only

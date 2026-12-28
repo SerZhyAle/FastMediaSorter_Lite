@@ -1,0 +1,2 @@
+{"schemaVersion":1,"kind":"event","requestId":"req-755","event":{"schemaVersion":1,"kind":"finding","timestamp":"2026-12-27T07:55:00Z","data":{"type":"error","message":"Busy","details":{"reason":"file-in-use","file":"C:\\Work\\locked.bin"}}}}
+{"schemaVersion":1,"kind":"result","requestId":"req-755","command":"move","status":"not-proven","verdict":"Not proven","exitCode":2,"reason":"file-in-use","data":{"blocked":true}}

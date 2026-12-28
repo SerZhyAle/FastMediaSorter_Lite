@@ -32,6 +32,7 @@ Friend NotInheritable Class LiveProducerWire
     Public Const NotFoundStatusLine As String = "HTTP/1.1 404 Not Found"
     Public Const UnavailableStatusLine As String = "HTTP/1.1 503 Service Unavailable"
     Public Const UnauthorizedStatusLine As String = "HTTP/1.1 401 Unauthorized"
+    Public Const TooManyRequestsStatusLine As String = "HTTP/1.1 429 Too Many Requests"
 
     ''' <summary>The 2.1 response head, exactly: status line, the five headers of the shape in the
     ''' contract's order, never icy-metaint. The icy values come from the broadcast's own settings.</summary>
@@ -65,6 +66,19 @@ Friend NotInheritable Class LiveProducerWire
     Public Shared Function SimpleResponse(statusLine As String) As Byte()
         Dim sb As New StringBuilder()
         sb.Append(statusLine).Append(CrLf)
+        sb.Append("Content-Length: 0").Append(CrLf)
+        sb.Append("Connection: close").Append(CrLf)
+        sb.Append(CrLf)
+        Return Encoding.ASCII.GetBytes(sb.ToString())
+    End Function
+
+    ''' <summary>Rate-limit refusal (RFC 6585): carries Retry-After so a throttled Digest attempt is told
+    ''' apart from a wrong password (401) and never replays credentials.</summary>
+    Public Shared Function TooManyRequestsResponse(retryAfterSeconds As Integer) As Byte()
+        Dim seconds As Integer = Math.Max(1, retryAfterSeconds)
+        Dim sb As New StringBuilder()
+        sb.Append(TooManyRequestsStatusLine).Append(CrLf)
+        sb.Append("Retry-After: ").Append(seconds.ToString(Globalization.CultureInfo.InvariantCulture)).Append(CrLf)
         sb.Append("Content-Length: 0").Append(CrLf)
         sb.Append("Connection: close").Append(CrLf)
         sb.Append(CrLf)
@@ -175,6 +189,16 @@ Friend NotInheritable Class LiveProducerWire
 
 End Class
 
+''' <summary>Outcome of a Digest verification check on the producer HTTP listener.</summary>
+Friend Enum LiveDigestVerifyResult
+    ''' <summary>Missing, non-Digest, or invalid/replayed credentials: answer 401 with the Digest challenge.</summary>
+    MissingOrInvalid = 0
+    ''' <summary>Valid Digest credentials: admit the listener.</summary>
+    Accepted = 1
+    ''' <summary>Source IP is inside the 1-second cooldown after a failed Digest attempt (or failure table full): answer 429.</summary>
+    Throttled = 2
+End Enum
+
 ''' <summary>LIVE-BROADCAST item M: Digest only on producer HTTP, with bounded replay state.</summary>
 Friend NotInheritable Class LiveProducerDigest
     Friend Const Realm As String = "fms-broadcast"
@@ -203,59 +227,76 @@ Friend NotInheritable Class LiveProducerDigest
 
     ''' <summary>The single-pair form: the one password of user `listener` (the link pair), as before ticket 263 T-3.</summary>
     Public Function Verify(request As LiveProducerWire.LiveWireRequest, password As String, source As String) As Boolean
-        Return Verify(request, Function(user As String) If(String.Equals(user, LiveCredentialPairs.LinkUser, StringComparison.Ordinal), password, Nothing), source)
+        Return VerifyResult(request, password, source) = LiveDigestVerifyResult.Accepted
     End Function
 
     ''' <summary>Ticket 263 T-3 (item BF): ANY pair of the broadcast's set. <paramref name="passwordFor"/> answers the password of the
     ''' user the listener names, or Nothing for a user that holds no pair (refused like a wrong password); the pair is user-bound, so
-    ''' the password of one user never opens another. The one-check-per-second limit and the replay cache are shared by all users.</summary>
+    ''' the password of one user never opens another. The one-check-per-second failure limit and the replay cache are shared by all users.</summary>
     Public Function Verify(request As LiveProducerWire.LiveWireRequest, passwordFor As Func(Of String, String), source As String) As Boolean
+        Return VerifyResult(request, passwordFor, source) = LiveDigestVerifyResult.Accepted
+    End Function
+
+    ''' <summary>Single-pair form of <see cref="VerifyResult(LiveProducerWire.LiveWireRequest, Func(Of String, String), String)"/>.</summary>
+    Public Function VerifyResult(request As LiveProducerWire.LiveWireRequest, password As String, source As String) As LiveDigestVerifyResult
+        Return VerifyResult(request, Function(user As String) If(String.Equals(user, LiveCredentialPairs.LinkUser, StringComparison.Ordinal), password, Nothing), source)
+    End Function
+
+    ''' <summary>Verifies Digest credentials and distinguishes a throttled source IP from missing/wrong credentials.
+    ''' Only failed Digest attempts start the 1-second per-source cooldown so concurrent valid listeners behind one NAT
+    ''' or a quick valid reconnect are never refused as a wrong password (FMSWIN-1111).</summary>
+    Public Function VerifyResult(request As LiveProducerWire.LiveWireRequest, passwordFor As Func(Of String, String), source As String) As LiveDigestVerifyResult
         Dim authorization As String = Nothing
-        If request Is Nothing OrElse Not request.Headers.TryGetValue("Authorization", authorization) Then Return False
-        If Not authorization.StartsWith("Digest ", StringComparison.OrdinalIgnoreCase) Then Return False
+        If request Is Nothing OrElse Not request.Headers.TryGetValue("Authorization", authorization) Then Return LiveDigestVerifyResult.MissingOrInvalid
+        If Not authorization.StartsWith("Digest ", StringComparison.OrdinalIgnoreCase) Then Return LiveDigestVerifyResult.MissingOrInvalid
         SyncLock _gate
             Dim now As Long = _clock()
             Dim last As Long
-            If _attempts.TryGetValue(source, last) AndAlso now - last < 1000 Then Return False
+            If _attempts.TryGetValue(source, last) AndAlso now - last < 1000 Then Return LiveDigestVerifyResult.Throttled
             ' Keep the rate limit bounded under scans with many source addresses.
             For Each key As String In New List(Of String)(_attempts.Keys)
                 If now - _attempts(key) >= 60000 Then _attempts.Remove(key)
             Next
-            If _attempts.Count >= 4096 AndAlso Not _attempts.ContainsKey(source) Then Return False
+            If _attempts.Count >= 4096 AndAlso Not _attempts.ContainsKey(source) Then Return LiveDigestVerifyResult.Throttled
+            If VerifyDigestAuthorization(request, authorization, passwordFor, now) Then Return LiveDigestVerifyResult.Accepted
             _attempts(source) = now
-
-            Dim fields As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-            For Each match As Match In Regex.Matches(authorization.Substring(7), "([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(?:""([^""\r\n]*)""|([^,\s]+))")
-                If fields.ContainsKey(match.Groups(1).Value) Then Return False
-                fields(match.Groups(1).Value) = If(match.Groups(2).Success, match.Groups(2).Value, match.Groups(3).Value)
-            Next
-            For Each key As String In {"username", "realm", "nonce", "uri", "response", "qop", "nc", "cnonce"}
-                If Not fields.ContainsKey(key) Then Return False
-            Next
-            Dim user As String = fields("username")
-            Dim password As String = If(passwordFor Is Nothing, Nothing, passwordFor.Invoke(user))
-            If String.IsNullOrEmpty(password) OrElse fields("realm") <> Realm OrElse Not ValidNonce(fields("nonce"), now) OrElse
-               fields("uri") <> request.RawPath OrElse fields("qop") <> "auth" OrElse fields("cnonce").Length = 0 Then Return False
-            Dim algorithm As String = If(fields.ContainsKey("algorithm"), fields("algorithm"), "MD5")
-            If algorithm <> "SHA-256" AndAlso algorithm <> "MD5" Then Return False
-            Dim count As UInteger
-            If fields("nc").Length <> 8 OrElse Not UInteger.TryParse(fields("nc"), Globalization.NumberStyles.HexNumber,
-                Globalization.CultureInfo.InvariantCulture, count) OrElse count = 0 Then Return False
-            For Each key As String In New List(Of String)(_counts.Keys)
-                If now - _counts(key).Item2 > 60000 Then _counts.Remove(key)
-            Next
-            Dim replayKey As String = fields("nonce") & ":" & fields("cnonce") & ":" & algorithm
-            Dim prior As Tuple(Of UInteger, Long) = Nothing
-            If _counts.TryGetValue(replayKey, prior) AndAlso count <= prior.Item1 Then Return False
-            If _counts.Count >= 8192 AndAlso Not _counts.ContainsKey(replayKey) Then Return False
-            Dim ha1 As String = Hash(algorithm, user & ":" & Realm & ":" & password)
-            Dim ha2 As String = Hash(algorithm, request.Method & ":" & request.RawPath)
-            Dim expected As String = Hash(algorithm, ha1 & ":" & fields("nonce") & ":" & fields("nc") & ":" & fields("cnonce") & ":auth:" & ha2)
-            If Not CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected),
-                    Encoding.ASCII.GetBytes(fields("response").ToLowerInvariant())) Then Return False
-            _counts(replayKey) = Tuple.Create(count, now)
-            Return True
+            Return LiveDigestVerifyResult.MissingOrInvalid
         End SyncLock
+    End Function
+
+    Private Function VerifyDigestAuthorization(request As LiveProducerWire.LiveWireRequest, authorization As String,
+                                               passwordFor As Func(Of String, String), now As Long) As Boolean
+        Dim fields As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        For Each match As Match In Regex.Matches(authorization.Substring(7), "([a-zA-Z][a-zA-Z0-9_-]*)\s*=\s*(?:""([^""\r\n]*)""|([^,\s]+))")
+            If fields.ContainsKey(match.Groups(1).Value) Then Return False
+            fields(match.Groups(1).Value) = If(match.Groups(2).Success, match.Groups(2).Value, match.Groups(3).Value)
+        Next
+        For Each key As String In {"username", "realm", "nonce", "uri", "response", "qop", "nc", "cnonce"}
+            If Not fields.ContainsKey(key) Then Return False
+        Next
+        Dim user As String = fields("username")
+        Dim password As String = If(passwordFor Is Nothing, Nothing, passwordFor.Invoke(user))
+        If String.IsNullOrEmpty(password) OrElse fields("realm") <> Realm OrElse Not ValidNonce(fields("nonce"), now) OrElse
+           fields("uri") <> request.RawPath OrElse fields("qop") <> "auth" OrElse fields("cnonce").Length = 0 Then Return False
+        Dim algorithm As String = If(fields.ContainsKey("algorithm"), fields("algorithm"), "MD5")
+        If algorithm <> "SHA-256" AndAlso algorithm <> "MD5" Then Return False
+        Dim count As UInteger
+        If fields("nc").Length <> 8 OrElse Not UInteger.TryParse(fields("nc"), Globalization.NumberStyles.HexNumber,
+            Globalization.CultureInfo.InvariantCulture, count) OrElse count = 0 Then Return False
+        For Each key As String In New List(Of String)(_counts.Keys)
+            If now - _counts(key).Item2 > 60000 Then _counts.Remove(key)
+        Next
+        Dim replayKey As String = fields("nonce") & ":" & fields("cnonce") & ":" & algorithm
+        Dim prior As Tuple(Of UInteger, Long) = Nothing
+        If _counts.TryGetValue(replayKey, prior) AndAlso count <= prior.Item1 Then Return False
+        If _counts.Count >= 8192 AndAlso Not _counts.ContainsKey(replayKey) Then Return False
+        Dim ha1 As String = Hash(algorithm, user & ":" & Realm & ":" & password)
+        Dim ha2 As String = Hash(algorithm, request.Method & ":" & request.RawPath)
+        Dim expected As String = Hash(algorithm, ha1 & ":" & fields("nonce") & ":" & fields("nc") & ":" & fields("cnonce") & ":auth:" & ha2)
+        If Not CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected),
+                Encoding.ASCII.GetBytes(fields("response").ToLowerInvariant())) Then Return False
+        _counts(replayKey) = Tuple.Create(count, now)
+        Return True
     End Function
 
     Private Function Sign(stamp As String) As String

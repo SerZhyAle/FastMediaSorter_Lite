@@ -4,6 +4,7 @@
 # welcome-variant (the recorded Welcome wizard variant), toolbar-toggle (a toolbar mode toggle, outside BOOLEAN-OPTION section 1),
 # net48-only (a row the modern shell hides; the x86 fallback is frozen), migration (a straggler with a dated plan in UNIFIED_UI_CONTRACTS.md).
 # BooleanOptionInventoryTests fails on a site that is not listed here.
+src/Backdrop/WallpaperSettingsForm.vb	_autostartCheck	option-row
 src/Main_Form.Designer.vb	chkbox_Top_Most	toolbar-toggle
 src/Main_Form.TextEditor.vb	check	toolbar-toggle
 src/Table_Form.Designer.vb	chb_perspectiva	settings-row

@@ -82,13 +82,20 @@ Namespace Shell
         Private Function AskReset(context As CommandContext) As QuestionDialog
             Dim entries As IReadOnlyList(Of PageResetEntry) = Plan()
             Dim w As IKitResetStrings = Words
+            Dim strings As IKitStrings = _strings.Invoke()
             Dim lines As New List(Of String)(entries.Count)
             For Each entry As PageResetEntry In entries
                 lines.Add(w.ResetChange(ShellRules.PlainCaption(entry.Caption), entry.CurrentText, entry.DefaultText))
             Next
+            Dim cancelText As String = If(String.IsNullOrEmpty(strings?.Cancel), "Cancel", strings.Cancel)
+            Dim okText As String = If(String.IsNullOrEmpty(strings?.Ok), "OK", strings.Ok)
             Return New QuestionDialog(ResetId, ShellRules.PlainCaption(w.ResetPage), w.ResetQuestion(entries.Count)) With {
                 .Severity = Tone.Warning,
-                .Details = Function() lines
+                .Details = Function() lines,
+                .Answers = New DialogAnswer() {
+                    New DialogAnswer("cancel", cancelText, AnswerRole.Cancel) With {.IsDefault = True},
+                    New DialogAnswer("ok", okText, AnswerRole.Affirmative)
+                }
             }
         End Function
 

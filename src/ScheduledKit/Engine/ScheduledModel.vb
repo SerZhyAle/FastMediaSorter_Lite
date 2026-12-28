@@ -39,6 +39,14 @@ Friend Enum BackupRetentionMode
     Dated = 1
 End Enum
 
+''' <summary>What a scheduled Backup operation takes (FMSWIN-1208).</summary>
+Friend Enum BackupSourceKind
+    ''' <summary>One folder, <see cref="ScheduledOperation.Source"/> (L0298, default).</summary>
+    Folder = 0
+    ''' <summary>A named FileDO backup set, <see cref="ScheduledOperation.BackupSetName"/>; the source location is unused.</summary>
+    BackupSet = 1
+End Enum
+
 ''' <summary>What happens when the destination name is taken (D5). Skip is the default.</summary>
 Friend Enum ScheduledConflict
     Skip = 0
@@ -282,6 +290,17 @@ Friend NotInheritable Class ScheduledOperation
     ''' <summary>Backup only (FMSWIN-0971, SCHEDULED-OPERATIONS 0.4): semicolon-separated file exclude globs
     ''' passed as repeatable <c>--exclude-file</c> to FileDO.</summary>
     Friend Property BackupExcludeFiles As String = ""
+    ''' <summary>Backup only (FMSWIN-1208, SCHEDULED-OPERATIONS 0.5): a folder, or a named FileDO backup set.</summary>
+    Friend Property BackupSource As BackupSourceKind = BackupSourceKind.Folder
+    ''' <summary>The FileDO backup set of a <see cref="BackupSourceKind.BackupSet"/> backup.</summary>
+    Friend Property BackupSetName As String = ""
+
+    Friend ReadOnly Property IsBackupSet As Boolean
+        Get
+            Return Action = ScheduledAction.Backup AndAlso BackupSource = BackupSourceKind.BackupSet
+        End Get
+    End Property
+
     Private _retryMissedRunsAtStart As Boolean = True
     ''' <summary>Per-operation missed-run rule (ticket 231, 3.4): run once at start when a slot was missed. Default On.</summary>
     Friend Property RetryMissedRunsAtStart As Boolean
@@ -335,16 +354,22 @@ Friend NotInheritable Class ScheduledOperation
             .BackupKeepDays = BackupKeepDays, .BackupKeepMonthly = BackupKeepMonthly,
             .BackupSkipLinks = BackupSkipLinks, .BackupSealed = BackupSealed,
             .BackupExcludeDirs = BackupExcludeDirs, .BackupExcludeFiles = BackupExcludeFiles,
+            .BackupSource = BackupSource, .BackupSetName = BackupSetName,
             .RetryMissedRunsAtStart = RetryMissedRunsAtStart, .HasExplicitRetryMissedRuns = HasExplicitRetryMissedRuns,
             .ShowBalloonOnError = ShowBalloonOnError, .Halt = Halt,
             .HaltDetail = HaltDetail, .CreatedAt = CreatedAt, .Record = Record.Clone(),
             .SchemaVersion = SchemaVersion, .Revision = Revision, .IsStored = IsStored}
     End Function
 
+    ''' <summary>Machine spelling of what the operation reads: the backup set's name, or the source location.</summary>
+    Friend Function DescribeSource() As String
+        Return If(IsBackupSet, BackupSetName, Source.Describe())
+    End Function
+
     ''' <summary>The name the list shows: the user's text, or the folder the operation works on.</summary>
     Friend Function DisplayName() As String
         If Not String.IsNullOrWhiteSpace(Name) Then Return Name.Trim()
-        Return Source.Describe()
+        Return DescribeSource()
     End Function
 
     ''' <summary>A destructive action takes something away from the source; filling free space destroys what deleted
@@ -377,10 +402,14 @@ Friend NotInheritable Class ScheduledOperation
     Friend ReadOnly Property BackupStem As String
         Get
             Dim folderName As String = ""
-            Try
-                folderName = System.IO.Path.GetFileName(If(Source.Path, "").TrimEnd("\"c, "/"c))
-            Catch ex As ArgumentException
-            End Try
+            If IsBackupSet Then
+                folderName = BackupSetName
+            Else
+                Try
+                    folderName = System.IO.Path.GetFileName(If(Source.Path, "").TrimEnd("\"c, "/"c))
+                Catch ex As ArgumentException
+                End Try
+            End If
             Dim tag As String = New String(If(Id, "").Where(Function(c) Uri.IsHexDigit(c)).Take(8).ToArray()).ToLowerInvariant()
             Dim stem As String = SafeStemPart(folderName)
             If stem.Length = 0 Then stem = "backup"

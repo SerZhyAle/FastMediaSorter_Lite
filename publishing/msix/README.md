@@ -91,8 +91,9 @@ What the script packages (order matters - see [BUILD_AND_RELEASE.md](../../docs/
    MSBuild alone never yields it, so a `-NoBuild` run still publishes the viewer.
 3. `dotnet publish` of the Companion, plus the committed Go SFTP worker into `companion\`. The stage
    is then judged by `scripts/Test-ImageBackendArtifacts.ps1` (specification 270): no ImageSharp in
-   any staged program or bundle, `Magick.Native-Q8-x64.dll` beside the viewer and inside the
-   Companion's single-file bundle, notices naming Magick.NET. A finding stops the build.
+   any staged program or bundle, `Magick.Native-Q8-x64.dll` once in the package root, beside the viewer
+   and the Companion and inside neither (it has LGPL parts and stays replaceable), notices naming
+   Magick.NET with the LGPL texts and the source offer. A finding stops the build.
 4. `Prepare-OcrOfflinePayload.ps1` (the OCR models, pinned and hash-checked against
    `scripts/tessdata.sha256`), logos, manifest, `makeappx`.
 5. **Read-back, before the package is signed or offered** (WINDOWS-STORE rung 3, `BUILD-EVIDENCE` rule 2):

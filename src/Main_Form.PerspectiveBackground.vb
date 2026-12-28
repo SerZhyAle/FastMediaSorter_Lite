@@ -228,13 +228,13 @@ Partial Public Class Main_Form
         Return True
     End Function
 
-    Private Sub PaintVerticalSeamBand(g As Graphics, edgeColors As List(Of Color), targetHeight As Integer, startX As Integer, bandWidth As Integer)
+    Private Sub PaintVerticalSeamBand(g As Graphics, edgeColors As List(Of Color), startY As Integer, bandHeight As Integer, startX As Integer, bandWidth As Integer)
         Dim safeBandWidth As Integer = Math.Max(0, bandWidth)
-        If safeBandWidth <= 0 OrElse edgeColors.Count = 0 Then
+        If safeBandWidth <= 0 OrElse bandHeight <= 0 OrElse edgeColors.Count = 0 Then
             Return
         End If
 
-        For y As Integer = 0 To targetHeight - 1
+        For y As Integer = startY To startY + bandHeight - 1
             Dim colorIndex As Integer = Math.Max(0, Math.Min(y, edgeColors.Count - 1))
             Using brush As New SolidBrush(edgeColors(colorIndex))
                 g.FillRectangle(brush, startX, y, safeBandWidth, 1)
@@ -242,13 +242,13 @@ Partial Public Class Main_Form
         Next
     End Sub
 
-    Private Sub PaintHorizontalSeamBand(g As Graphics, edgeColors As List(Of Color), targetWidth As Integer, startY As Integer, bandHeight As Integer)
+    Private Sub PaintHorizontalSeamBand(g As Graphics, edgeColors As List(Of Color), startX As Integer, bandWidth As Integer, startY As Integer, bandHeight As Integer)
         Dim safeBandHeight As Integer = Math.Max(0, bandHeight)
-        If safeBandHeight <= 0 OrElse edgeColors.Count = 0 Then
+        If safeBandHeight <= 0 OrElse bandWidth <= 0 OrElse edgeColors.Count = 0 Then
             Return
         End If
 
-        For x As Integer = 0 To targetWidth - 1
+        For x As Integer = startX To startX + bandWidth - 1
             Dim colorIndex As Integer = Math.Max(0, Math.Min(x, edgeColors.Count - 1))
             Using brush As New SolidBrush(edgeColors(colorIndex))
                 g.FillRectangle(brush, x, startY, 1, safeBandHeight)
@@ -384,16 +384,28 @@ Partial Public Class Main_Form
 
                 'Try
 
+                Dim targetWidth As Integer = w + 1
+                Dim targetHeight As Integer = h + 1
+                Dim fitArea As Rectangle = New Rectangle(0, 0, targetWidth, targetHeight)
+#If Not NETFRAMEWORK Then
+                Dim pinnedViewport As Rectangle = MediaFitViewport()
+                If pinnedViewport.Width > 0 AndAlso pinnedViewport.Height > 0 Then
+                    fitArea = Rectangle.Intersect(fitArea, pinnedViewport)
+                    If fitArea.Width <= 0 OrElse fitArea.Height <= 0 Then
+                        fitArea = New Rectangle(0, 0, targetWidth, targetHeight)
+                    End If
+                End If
+#End If
+
                 ' LETTERBOX-BARS rule 1: bars exist only when the aspect ratios differ at two
                 ' decimals (half to even); a pillarbox when the image is the narrower one.
-                Dim bars_Axis As LetterboxFillMath.LetterboxAxis = LetterboxFillMath.AxisOf(bW + 1, bH + 1, w + 1, h + 1)
+                Dim bars_Axis As LetterboxFillMath.LetterboxAxis = LetterboxFillMath.AxisOf(bW + 1, bH + 1, fitArea.Width, fitArea.Height)
 
                 If bars_Axis <> LetterboxFillMath.LetterboxAxis.None Then
 
 
-                    Dim targetWidth As Integer = w + 1
-                    Dim targetHeight As Integer = h + 1
-                    Dim imageRect As Rectangle = GetZoomedImageRectangle(bW + 1, bH + 1, targetWidth, targetHeight)
+                    Dim imageRect As Rectangle = GetZoomedImageRectangle(bW + 1, bH + 1, fitArea.Width, fitArea.Height)
+                    If Not imageRect.IsEmpty Then imageRect.Offset(fitArea.Location)
 
                     If Not imageRect.IsEmpty Then
                         Dim Perspective_Bitmap As New Bitmap(targetWidth, targetHeight)
@@ -417,12 +429,12 @@ Partial Public Class Main_Form
                                         ' LETTERBOX-BARS rules 5 and 7: the two bars (each reaches 2 px under the
                                         ' photo) and the seam bands outside it, in x.
                                         Dim bands As LetterboxFillMath.LetterboxBands =
-                                            LetterboxFillMath.BarBands(targetWidth, imageRect.Left, imageRect.Width)
+                                            LetterboxFillMath.BarBands(fitArea.Width, imageRect.Left - fitArea.Left, imageRect.Width)
 
                                         Dim leftColors As List(Of Color) = GetDisplayedVerticalEdgeColors(edgeSampler, targetHeight, imageRect, True)
                                         Dim rightColors As List(Of Color) = GetDisplayedVerticalEdgeColors(edgeSampler, targetHeight, imageRect, False)
-                                        Dim leftRect As New Rectangle(bands.NearBarStart, 0, bands.NearBarLength, targetHeight)
-                                        Dim rightRect As New Rectangle(bands.FarBarStart, 0, bands.FarBarLength, targetHeight)
+                                        Dim leftRect As New Rectangle(fitArea.Left + bands.NearBarStart, fitArea.Top, bands.NearBarLength, fitArea.Height)
+                                        Dim rightRect As New Rectangle(fitArea.Left + bands.FarBarStart, fitArea.Top, bands.FarBarLength, fitArea.Height)
 
                                         Dim leftMode, rightMode As LetterboxFillMath.LetterboxBandMode
                                         ResolveBandModes(leftColors, rightColors, leftMode, rightMode)
@@ -431,23 +443,23 @@ Partial Public Class Main_Form
                                         Dim didDrawRight As Boolean = PaintVerticalPerspectiveBackground(g, rightColors, rightRect, rightMode)
 
                                         If bands.NearSeamLength > 0 Then
-                                            PaintVerticalSeamBand(g, leftColors, targetHeight, bands.NearSeamStart, bands.NearSeamLength)
+                                            PaintVerticalSeamBand(g, leftColors, fitArea.Top, fitArea.Height, fitArea.Left + bands.NearSeamStart, bands.NearSeamLength)
                                         End If
 
                                         If bands.FarSeamLength > 0 Then
-                                            PaintVerticalSeamBand(g, rightColors, targetHeight, bands.FarSeamStart, bands.FarSeamLength)
+                                            PaintVerticalSeamBand(g, rightColors, fitArea.Top, fitArea.Height, fitArea.Left + bands.FarSeamStart, bands.FarSeamLength)
                                         End If
 
                                         is_perspective_drown = didDrawLeft OrElse didDrawRight
                                     Else
                                         ' The same, transposed: the bands in y.
                                         Dim bands As LetterboxFillMath.LetterboxBands =
-                                            LetterboxFillMath.BarBands(targetHeight, imageRect.Top, imageRect.Height)
+                                            LetterboxFillMath.BarBands(fitArea.Height, imageRect.Top - fitArea.Top, imageRect.Height)
 
                                         Dim topColors As List(Of Color) = GetDisplayedHorizontalEdgeColors(edgeSampler, targetWidth, imageRect, True)
                                         Dim bottomColors As List(Of Color) = GetDisplayedHorizontalEdgeColors(edgeSampler, targetWidth, imageRect, False)
-                                        Dim topRect As New Rectangle(0, bands.NearBarStart, targetWidth, bands.NearBarLength)
-                                        Dim bottomRect As New Rectangle(0, bands.FarBarStart, targetWidth, bands.FarBarLength)
+                                        Dim topRect As New Rectangle(fitArea.Left, fitArea.Top + bands.NearBarStart, fitArea.Width, bands.NearBarLength)
+                                        Dim bottomRect As New Rectangle(fitArea.Left, fitArea.Top + bands.FarBarStart, fitArea.Width, bands.FarBarLength)
 
                                         Dim topMode, bottomMode As LetterboxFillMath.LetterboxBandMode
                                         ResolveBandModes(topColors, bottomColors, topMode, bottomMode)
@@ -456,11 +468,11 @@ Partial Public Class Main_Form
                                         Dim didDrawBottom As Boolean = PaintHorizontalPerspectiveBackground(g, bottomColors, bottomRect, bottomMode)
 
                                         If bands.NearSeamLength > 0 Then
-                                            PaintHorizontalSeamBand(g, topColors, targetWidth, bands.NearSeamStart, bands.NearSeamLength)
+                                            PaintHorizontalSeamBand(g, topColors, fitArea.Left, fitArea.Width, fitArea.Top + bands.NearSeamStart, bands.NearSeamLength)
                                         End If
 
                                         If bands.FarSeamLength > 0 Then
-                                            PaintHorizontalSeamBand(g, bottomColors, targetWidth, bands.FarSeamStart, bands.FarSeamLength)
+                                            PaintHorizontalSeamBand(g, bottomColors, fitArea.Left, fitArea.Width, fitArea.Top + bands.FarSeamStart, bands.FarSeamLength)
                                         End If
 
                                         is_perspective_drown = didDrawTop OrElse didDrawBottom

@@ -41,6 +41,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 $idName = 'FMS_DRIVE_CLIENT_ID'
 $secretName = 'FMS_DRIVE_CLIENT_SECRET'
@@ -48,8 +49,8 @@ $idShape = '^\d+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$'
 function Get-Trimmed([string]$Value) { if ($Value) { $Value.Trim() } else { '' } }
 
 if ($ClientJson) {
-    if (-not (Test-Path -LiteralPath $ClientJson -PathType Leaf)) { Write-Host "Client JSON not found: $ClientJson" -ForegroundColor Red; exit 1 }
-    try { $json = Get-Content -LiteralPath $ClientJson -Raw | ConvertFrom-Json } catch { $json = $null }
+    if (-not (Test-FileDoPath -Path $ClientJson -PathType Leaf)) { Write-Host "Client JSON not found: $ClientJson" -ForegroundColor Red; exit 1 }
+    try { $json = Read-FileDoText -Path $ClientJson -Encoding 'utf-8' | ConvertFrom-Json } catch { $json = $null }
     if (-not $json -or $json.PSObject.Properties.Name -notcontains 'installed') {
         Write-Host 'Refused: the JSON is not a Desktop app client (no "installed" section); nothing set.' -ForegroundColor Red
         exit 1
@@ -94,6 +95,7 @@ function Set-Secret([string]$Name, [string]$Value) {
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
+    # native: direct stdin pipe to gh secret set so OAuth secrets never touch argv or disk
     $p = [Diagnostics.Process]::Start($psi)
     $p.StandardInput.Write($Value)
     $p.StandardInput.Close()

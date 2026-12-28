@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Diagnostics
@@ -167,12 +167,20 @@ Friend NotInheritable Class ExchangeDriveFileHandledStore
                         _set.Remove(_order(index))
                     Next
                     _order.RemoveRange(0, dropped)
-                    File.WriteAllLines(_path, _order, Encoding.UTF8)
+                    ' The same bytes File.WriteAllLines wrote (BOM, one platform line end after each id), replaced atomically.
+                    Dim text As New StringBuilder()
+                    For Each id As String In _order
+                        text.Append(id).Append(Environment.NewLine)
+                    Next
+                    Dim bytes As New List(Of Byte)(Encoding.UTF8.GetPreamble())
+                    bytes.AddRange(Encoding.UTF8.GetBytes(text.ToString()))
+                    Sza.AtomicFile.AtomicFile.WriteAllBytes(_path, bytes.ToArray())
                 Else
                     File.AppendAllText(_path, packetId & vbLf, Encoding.UTF8)
                 End If
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
                 ' the set stays in memory for this run; a lost file costs at worst one repeated offer
+                ExchangeHost.Current.Log("Exchange: the Drive handled list could not be written: " & ex.GetType().Name)
             End Try
         End SyncLock
     End Sub
@@ -342,7 +350,7 @@ Friend NotInheritable Class ExchangeDriveQueue
 
     Private ReadOnly _client As ExchangeDriveClient
     Private ReadOnly _ownDeviceId As String
-    Private ReadOnly _ownDeviceName As String
+    Private _ownDeviceName As String
     Private ReadOnly _handled As IExchangeDriveHandledStore
     Private ReadOnly _utcNow As Func(Of DateTime)
     Private ReadOnly _packetBytes As Long
@@ -373,6 +381,18 @@ Friend NotInheritable Class ExchangeDriveQueue
             Return _packetBytes
         End Get
     End Property
+
+    ''' <summary>The device name stamped on outgoing packets and used for name-based addressing.</summary>
+    Public ReadOnly Property OwnDeviceName As String
+        Get
+            Return Volatile.Read(_ownDeviceName)
+        End Get
+    End Property
+
+    ''' <summary>Updates the device name after reading an existing Drive device record (DEVICE-EXCHANGE item JA, DN-5/DN-6).</summary>
+    Public Sub SetOwnDeviceName(deviceName As String)
+        Volatile.Write(_ownDeviceName, If(deviceName, ""))
+    End Sub
 
     ''' <summary>Sends files to one device (<paramref name="targetDeviceId"/>) or, with no target, offers them to every own device.</summary>
     Public Function SendFilesAsync(sources As IReadOnlyList(Of ExchangeDriveSendSource), targetDeviceId As String, targetDeviceName As String,
@@ -504,7 +524,7 @@ Friend NotInheritable Class ExchangeDriveQueue
         Dim packetId As String = If(String.IsNullOrEmpty(chosenPacketId), ExchangeDrivePackets.NewPacketId(), chosenPacketId)
         template.PacketId = packetId
         template.SenderDeviceId = _ownDeviceId
-        template.SenderDeviceName = _ownDeviceName
+        template.SenderDeviceName = Volatile.Read(_ownDeviceName)
         template.CreatedAtEpochMs = New DateTimeOffset(DateTime.SpecifyKind(_utcNow(), DateTimeKind.Utc)).ToUnixTimeMilliseconds()
         template.FileNames = names
         template.Files = items
@@ -687,9 +707,10 @@ Friend NotInheritable Class ExchangeDriveQueue
             For Each child As ExchangeDriveFile In children
                 If Not child.IsFolder AndAlso Not String.Equals(child.Name, ExchangeDrivePackets.ManifestFileName, StringComparison.Ordinal) Then payload.Add(child)
             Next
+            Dim ownName As String = Volatile.Read(_ownDeviceName)
             packets.Add(New ExchangeDrivePacket(folder, manifestFile, manifest, payload,
-                                                ExchangeDrivePackets.AddresseeOf(manifest, _ownDeviceId, _ownDeviceName),
-                                                ExchangeDrivePackets.IsOwnPacket(manifest, _ownDeviceId, _ownDeviceName)))
+                                                ExchangeDrivePackets.AddresseeOf(manifest, _ownDeviceId, ownName),
+                                                ExchangeDrivePackets.IsOwnPacket(manifest, _ownDeviceId, ownName)))
         Next
 
         SyncLock _manifestCache
@@ -1084,7 +1105,7 @@ Friend NotInheritable Class ExchangeDriveQueue
                 Dim candidate As String = System.IO.Path.Combine(targetFolder, If(number = 1, baseName, ExchangeDrivePackets.WithSuffix(baseName, number)))
                 If File.Exists(candidate) OrElse Directory.Exists(candidate) Then Continue For
                 Try
-                    File.Move(temp, candidate, False)
+                    ExchangeCompat.MoveFile(temp, candidate, False)
                     Return New FetchResult() With {.Ok = True, .Path = candidate}
                 Catch ex As IOException When File.Exists(candidate)
                     ' taken between the check and the move: the next suffix

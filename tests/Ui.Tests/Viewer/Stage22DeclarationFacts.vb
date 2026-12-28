@@ -153,8 +153,12 @@ Public NotInheritable Class Stage22DeclarationFacts
         Dim dlg = LivePasswordDialogs.Prompt(accepted)
         Assert.Equal("live-password", dlg.Id)
         Assert.Null(dlg.Remember)
+        Assert.Null(dlg.InitialMessage)
+        Assert.NotNull(Await dlg.Check.Invoke("", CancellationToken.None))
+        Assert.Null(accepted.Value)
         Assert.Null(Await dlg.Check.Invoke("stream-pass", CancellationToken.None))
         Assert.Equal("stream-pass", accepted.Value)
+        Assert.False(String.IsNullOrEmpty(LivePasswordDialogs.Prompt(accepted, refused:=True).InitialMessage))
     End Function
 
     <Fact>
@@ -397,6 +401,96 @@ Public NotInheritable Class Stage22DeclarationFacts
         Assert.Equal(Tone.Warning, dlg.Severity)
         Assert.Equal(2, dlg.Sections.Length)
         Assert.Equal(2, dlg.Commands.Length)
+    End Sub
+
+    <Fact>
+    Public Sub Diagnosis_verdict_filters_wall_to_first_failed_step()
+        Dim res As New ConnectionDiagnosisResult(ConnectionDiagnosisMessages.UnreachableServer,
+                                                 ConnectionDiagnosisTarget.Server,
+                                                 ConnectionDiagnosisApplies.Network)
+        For Each st As ConnectionDiagnosisStep In ConnectionDiagnosisEngine.ApplicableSteps(
+            ConnectionDiagnosisMessages.UnreachableServer, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisApplies.Network)
+            res.WalkedSteps.Add(st)
+        Next
+        res.StepOutcomes(ConnectionDiagnosisStep.PcAsleep) = ProbeOutcome.Passed
+        res.StepOutcomes(ConnectionDiagnosisStep.AddressLan) = ProbeOutcome.Failed
+        res.FirstFailedStep = ConnectionDiagnosisStep.AddressLan
+
+        Dim dlg = ConnectionDiagnosisDialogs.Verdict(res)
+        Assert.Equal(Tone.Warning, dlg.Severity)
+        Assert.Equal(2, dlg.Sections.Length)
+        Assert.Single(dlg.Sections(0).Lines)
+        Assert.Equal(ConnectionDiagnosisLocalization.GetStepText(ConnectionDiagnosisStep.AddressLan), dlg.Sections(0).Lines(0).Value)
+        Assert.Equal(Tone.Warning, dlg.Sections(0).Lines(0).Tone)
+        Assert.Contains("fail=address-lan;", dlg.Sections(1).Lines(0).Value, StringComparison.Ordinal)
+    End Sub
+
+    <Fact>
+    Public Sub Diagnosis_verdict_inconclusive_shows_first_unchecked_step_and_fail_none()
+        Dim res As New ConnectionDiagnosisResult(ConnectionDiagnosisMessages.UnreachableServer,
+                                                 ConnectionDiagnosisTarget.Server,
+                                                 ConnectionDiagnosisApplies.Network)
+        For Each st As ConnectionDiagnosisStep In ConnectionDiagnosisEngine.ApplicableSteps(
+            ConnectionDiagnosisMessages.UnreachableServer, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisApplies.Network)
+            res.WalkedSteps.Add(st)
+            res.StepOutcomes(st) = If(st = ConnectionDiagnosisStep.GuestNetwork OrElse
+                                      st = ConnectionDiagnosisStep.Credentials OrElse
+                                      st = ConnectionDiagnosisStep.SignInRate OrElse
+                                      st = ConnectionDiagnosisStep.Invitation OrElse
+                                      st = ConnectionDiagnosisStep.DeviceRemoved OrElse
+                                      st = ConnectionDiagnosisStep.Operator,
+                                      ProbeOutcome.CouldNotCheck,
+                                      ProbeOutcome.Passed)
+        Next
+        res.FirstFailedStep = Nothing
+
+        Dim dlg = ConnectionDiagnosisDialogs.Verdict(res)
+        Assert.Equal(Tone.Neutral, dlg.Severity)
+        Assert.Equal(2, dlg.Sections.Length)
+        Assert.Single(dlg.Sections(0).Lines)
+        Assert.Equal(ConnectionDiagnosisLocalization.GetStepText(ConnectionDiagnosisStep.GuestNetwork), dlg.Sections(0).Lines(0).Value)
+        Assert.Equal(Tone.Neutral, dlg.Sections(0).Lines(0).Tone)
+        Assert.Contains("fail=none;", dlg.Sections(1).Lines(0).Value, StringComparison.Ordinal)
+        Assert.DoesNotContain("fail=pc-asleep", dlg.Sections(1).Lines(0).Value, StringComparison.Ordinal)
+        Assert.False(dlg.Commands(0).CanRun(Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub Diagnosis_verdict_all_passed_or_stepless_omits_what_to_try()
+        Dim passedRes As New ConnectionDiagnosisResult(ConnectionDiagnosisMessages.UnreachableServer,
+                                                       ConnectionDiagnosisTarget.Server,
+                                                       ConnectionDiagnosisApplies.Network)
+        passedRes.WalkedSteps.Add(ConnectionDiagnosisStep.PcAsleep)
+        passedRes.StepOutcomes(ConnectionDiagnosisStep.PcAsleep) = ProbeOutcome.Passed
+
+        Dim passedDlg = ConnectionDiagnosisDialogs.Verdict(passedRes)
+        Assert.Equal(Tone.Neutral, passedDlg.Severity)
+        Assert.Single(passedDlg.Sections)
+        Assert.Contains("fail=none;walk=pc-asleep:passed", passedDlg.Sections(0).Lines(0).Value, StringComparison.Ordinal)
+
+        Dim steplessRes As New ConnectionDiagnosisResult(ConnectionDiagnosisMessages.EmptyCredential,
+                                                         ConnectionDiagnosisTarget.Server,
+                                                         ConnectionDiagnosisApplies.Network)
+        Dim steplessDlg = ConnectionDiagnosisDialogs.Verdict(steplessRes)
+        Assert.Equal(Tone.Neutral, steplessDlg.Severity)
+        Assert.Single(steplessDlg.Sections)
+        Assert.Contains("fail=none;walk=", steplessDlg.Sections(0).Lines(0).Value, StringComparison.Ordinal)
+    End Sub
+
+    <Fact>
+    Public Sub Diagnosis_verdict_non_walked_passed_probe_keeps_row_step_with_fail_none()
+        Dim res As New ConnectionDiagnosisResult(ConnectionDiagnosisMessages.CertificateChanged,
+                                                 ConnectionDiagnosisTarget.Server,
+                                                 ConnectionDiagnosisApplies.Network)
+        res.WalkedSteps.Add(ConnectionDiagnosisStep.Certificate)
+        res.StepOutcomes(ConnectionDiagnosisStep.Certificate) = ProbeOutcome.Passed
+
+        Dim dlg = ConnectionDiagnosisDialogs.Verdict(res)
+        Assert.Equal(Tone.Neutral, dlg.Severity)
+        Assert.Equal(2, dlg.Sections.Length)
+        Assert.Single(dlg.Sections(0).Lines)
+        Assert.Equal(ConnectionDiagnosisLocalization.GetStepText(ConnectionDiagnosisStep.Certificate), dlg.Sections(0).Lines(0).Value)
+        Assert.Contains("fail=none;walk=certificate:passed", dlg.Sections(1).Lines(0).Value, StringComparison.Ordinal)
     End Sub
 
     <Fact>

@@ -153,17 +153,20 @@ Namespace Dialogs
             End Get
         End Property
 
-        Public Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
+        Public Async Function AnswerAsync(answer As DialogAnswer) As Task(Of DialogOutcome) Implements IDialogView.AnswerAsync
             If String.Equals(answer.Id, "copy", StringComparison.Ordinal) AndAlso _spec.CopyText IsNot Nothing Then
                 Dim text = KitBidi.Plain(_spec.CopyText.Invoke())
-                If KitClipboard.TrySetText(text, isSecret:=False) Then
-                    _dialog?.ShowLine(If(_spec.CopiedLine, If(_host?.Strings?.Copied, "Copied")), Tone.Ok)
-                Else
-                    _dialog?.ShowLine(If(_spec.CopyFailedLine, If(_host?.Strings?.CommandFailed, "Command failed.")), Tone.Danger)
+                Dim res = Await KitClipboard.TrySetTextAsync(text, isSecret:=False)
+                If Not _closed Then
+                    If res.Succeeded Then
+                        _dialog?.ShowLine(If(_spec.CopiedLine, If(_host?.Strings?.Copied, "Copied")), Tone.Ok)
+                    Else
+                        _dialog?.ShowLine(If(_spec.CopyFailedLine, If(_host?.Strings?.CommandFailed, "Command failed.")), Tone.Danger)
+                    End If
                 End If
-                Return Task.FromResult(Of DialogOutcome)(Nothing)
+                Return Nothing
             End If
-            Return Task.FromResult(New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing))
+            Return New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing)
         End Function
 
         Public Sub Opened(dialog As KitDialog) Implements IDialogView.Opened
@@ -203,6 +206,7 @@ Namespace Dialogs
             Dim secCaption As New TextBlock With {
                 .Text = sec.Caption,
                 .FontWeight = FontWeights.SemiBold,
+                .TextWrapping = TextWrapping.Wrap,
                 .Margin = New Thickness(0, m.Gap, 0, m.GroupGap)
             }
             secCaption.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
@@ -213,42 +217,64 @@ Namespace Dialogs
                 For Each line As ReportLine In sec.Lines
                     If line Is Nothing Then Continue For
                     Dim hasLabel As Boolean = Not String.IsNullOrWhiteSpace(line.Label)
-                    Dim row As New Grid With {.Margin = New Thickness(0, 0, 0, m.GroupGap)}
-                    row.ColumnDefinitions.Add(New ColumnDefinition With {
-                        .Width = GridLength.Auto,
-                        .SharedSizeGroup = "ReportLabel",
-                        .MaxWidth = labelCap
-                    })
-                    row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
-
-                    If hasLabel Then
-                        Dim lbl As New TextBlock With {
-                            .Text = line.Label,
-                            .MaxWidth = labelCap,
-                            .TextWrapping = TextWrapping.Wrap,
-                            .Margin = New Thickness(0, 0, m.Gutter, 0),
-                            .VerticalAlignment = VerticalAlignment.Center
-                        }
-                        lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
-                        Grid.SetColumn(lbl, 0)
-                        row.Children.Add(lbl)
-                    End If
 
                     Dim valBox As TextBoxBase = KitBidi.ValueBox(line.Value)
+                    ' Set only on request: every other value keeps the direction of its dialog.
+                    If line.LeftToRight Then valBox.FlowDirection = FlowDirection.LeftToRight
                     valBox.MinWidth = m.TargetMin
                     valBox.MinHeight = m.TargetMin
                     valBox.VerticalContentAlignment = VerticalAlignment.Center
                     valBox.VerticalAlignment = VerticalAlignment.Top
                     valBox.SetResourceReference(Control.ForegroundProperty, QuestionView.SeverityTextRole(line.Tone))
                     AutomationProperties.SetName(valBox, If(hasLabel, line.Label, KitBidi.Plain(line.Value)))
-                    If hasLabel Then
-                        Grid.SetColumn(valBox, 1)
+
+                    If line.LabelAbove Then
+                        Dim stacked As New StackPanel With {
+                            .Orientation = Orientation.Vertical,
+                            .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                        }
+                        If hasLabel Then
+                            Dim lbl As New TextBlock With {
+                                .Text = line.Label,
+                                .TextWrapping = TextWrapping.Wrap,
+                                .Margin = New Thickness(0, 0, 0, m.Hair2)
+                            }
+                            lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                            stacked.Children.Add(lbl)
+                        End If
+                        stacked.Children.Add(valBox)
+                        block.Children.Add(stacked)
                     Else
-                        Grid.SetColumn(valBox, 0)
-                        Grid.SetColumnSpan(valBox, 2)
+                        Dim row As New Grid With {.Margin = New Thickness(0, 0, 0, m.GroupGap)}
+                        row.ColumnDefinitions.Add(New ColumnDefinition With {
+                            .Width = GridLength.Auto,
+                            .SharedSizeGroup = "ReportLabel",
+                            .MaxWidth = labelCap
+                        })
+                        row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+
+                        If hasLabel Then
+                            Dim lbl As New TextBlock With {
+                                .Text = line.Label,
+                                .MaxWidth = labelCap,
+                                .TextWrapping = TextWrapping.Wrap,
+                                .Margin = New Thickness(0, 0, m.Gutter, 0),
+                                .VerticalAlignment = VerticalAlignment.Center
+                            }
+                            lbl.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
+                            Grid.SetColumn(lbl, 0)
+                            row.Children.Add(lbl)
+                        End If
+
+                        If hasLabel Then
+                            Grid.SetColumn(valBox, 1)
+                        Else
+                            Grid.SetColumn(valBox, 0)
+                            Grid.SetColumnSpan(valBox, 2)
+                        End If
+                        row.Children.Add(valBox)
+                        block.Children.Add(row)
                     End If
-                    row.Children.Add(valBox)
-                    block.Children.Add(row)
                 Next
             End If
             _sectionsPanel.Children.Add(block)
@@ -263,8 +289,8 @@ Namespace Dialogs
                 Await _spec.Source.Invoke(sink, token)
             Catch ex As OperationCanceledException
             Catch ex As Exception
-                System.Diagnostics.Trace.TraceError("Dialog {0}: report source: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
-                sink.Fail(If(_host?.Strings?.CommandFailed, "Command failed."))
+                Dim failureMessage As String = KitErrorReporting.ReportCommandFailure(_host, $"Dialog {_spec.Id}: report source", $"dialog:{_spec.Id}:source", ex, "Command failed.")
+                sink.Fail(failureMessage)
             Finally
                 DispatchToUi(Sub()
                                  If _loadingText IsNot Nothing Then _loadingText.Visibility = Visibility.Collapsed
@@ -343,8 +369,8 @@ Namespace Dialogs
             Try
                 Await cmd.Run.Invoke(ctx)
             Catch ex As Exception
-                System.Diagnostics.Trace.TraceError("Dialog {0}/cmd:{1}: {2}: {3}", _spec.Id, cmd.Id, ex.GetType().Name, ex.Message)
-                _dialog?.ShowLine(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+                Dim failureMessage As String = KitErrorReporting.ReportCommandFailure(_host, $"Dialog {_spec.Id}/cmd:{cmd.Id}", cmd.Id, ex, "Command failed.")
+                _dialog?.ShowLine(failureMessage, Tone.Danger)
             Finally
                 RefreshLeadingCommands()
             End Try

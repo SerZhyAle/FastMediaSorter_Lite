@@ -160,8 +160,7 @@ Public Class OldWindowFallbackTests
                 .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
             }
             Dim page = DirectCast(PhonePage.Node(ctx).Content.Invoke(), SettingsPage)
-            Dim createCode As KitCommand = page.Groups.Single(Function(g) g.Id = "code").Commands.
-                Single(Function(item) item.Id = "phone.code.create")
+            Dim createCode As KitCommand = FindCodeCreateCommand(page)
             Dim cmdCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New FixtureSession())
 
             Assert.False(createCode.CanRun.Invoke(cmdCtx))
@@ -205,8 +204,7 @@ Public Class OldWindowFallbackTests
                 .Folders = New FolderPageSource With {.StatusRead = True, .Status = New WorkerStatus With {.Running = True}},
                 .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
             }
-            Dim noFoldersCmd = DirectCast(PhonePage.Node(noFoldersCtx).Content.Invoke(), SettingsPage).Groups.
-                Single(Function(g) g.Id = "code").Commands.Single(Function(item) item.Id = "phone.code.create")
+            Dim noFoldersCmd = FindCodeCreateCommand(DirectCast(PhonePage.Node(noFoldersCtx).Content.Invoke(), SettingsPage))
             Assert.False(noFoldersCmd.CanRun.Invoke(cmdCtx))
             Assert.Equal(Localization.T("Нет раздаваемых папок."), noFoldersCmd.DisabledReason.Invoke(cmdCtx))
 
@@ -219,8 +217,7 @@ Public Class OldWindowFallbackTests
                 },
                 .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = True}
             }
-            Dim stoppedCmd = DirectCast(PhonePage.Node(stoppedCtx).Content.Invoke(), SettingsPage).Groups.
-                Single(Function(g) g.Id = "code").Commands.Single(Function(item) item.Id = "phone.code.create")
+            Dim stoppedCmd = FindCodeCreateCommand(DirectCast(PhonePage.Node(stoppedCtx).Content.Invoke(), SettingsPage))
             Assert.False(stoppedCmd.CanRun.Invoke(cmdCtx))
             Assert.Equal(Localization.T("Раздача выключена"), stoppedCmd.DisabledReason.Invoke(cmdCtx))
 
@@ -233,11 +230,78 @@ Public Class OldWindowFallbackTests
                 },
                 .PhoneCheck = New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = False}
             }
-            Dim checkUnfinishedCmd = DirectCast(PhonePage.Node(checkUnfinishedCtx).Content.Invoke(), SettingsPage).Groups.
-                Single(Function(g) g.Id = "code").Commands.Single(Function(item) item.Id = "phone.code.create")
+            Dim checkUnfinishedCmd = FindCodeCreateCommand(DirectCast(PhonePage.Node(checkUnfinishedCtx).Content.Invoke(), SettingsPage))
             Assert.False(checkUnfinishedCmd.CanRun.Invoke(cmdCtx))
             Assert.Equal(Localization.T("Проверка доступа не завершена - код и файл не выдаются. Нажмите «Проверить доступ снова»."),
                          checkUnfinishedCmd.DisabledReason.Invoke(cmdCtx))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Phone_page_code_rows_follow_the_access_check_and_the_server_lan_limit()
+        Using SceneLanguage.Apply("ru")
+            Dim limited As Boolean = False
+            Dim check As New PhoneCodeAccessCheck(Function() True, Nothing) With {.FinishedOverride = False}
+            Dim ctx As New ManagerPageContext With {
+                .IsFixture = True,
+                .PhoneCheck = check,
+                .PhoneCode = New PhoneCodeBuilder() With {.ServerLanOnly = Function() limited}
+            }
+            Dim rows = DirectCast(PhonePage.Node(ctx).Content.Invoke(), SettingsPage).Groups.
+                Single(Function(g) g.Id = "code").Rows
+            Dim qr = DirectCast(rows.Single(Function(r) r.Id = "phone.code.qr"), CustomValueSetting(Of QrCodeImage))
+            Dim lan = DirectCast(rows.Single(Function(r) r.Id = "phone.code.lanonly"), BoolSetting)
+
+            check.FinishedOverride = True   ' the check ends after the page is built
+            qr.Read.Invoke()
+            Assert.Equal(Localization.T("Код ещё не создан."), qr.Description)
+
+            Assert.False(lan.Read.Invoke())
+            Assert.True(lan.EnabledWhen.Invoke())
+            limited = True
+            Assert.True(lan.Read.Invoke())
+            Assert.False(lan.EnabledWhen.Invoke())
+        End Using
+    End Sub
+
+    Private Shared Function FindCodeCreateCommand(page As SettingsPage) As KitCommand
+        Dim row = DirectCast(page.Groups.Single(Function(g) g.Id = "code").Rows.
+            Single(Function(r) r.Id = "phone.code.create.row"), ActionSetting)
+        Return row.Commands.Single(Function(item) item.Id = "phone.code.create")
+    End Function
+
+    <Fact>
+    Public Sub Share_folder_ux_wording_and_phone_code_row_order_match_FMSWIN_1140()
+        Using SceneLanguage.Apply("ru")
+            Dim outsideDlg = FolderProposalDialog.Create("D:\Photos", fromViewer:=False)
+            Assert.Equal(Tone.Warning, outsideDlg.Severity)
+            Assert.Contains("Другая программа", outsideDlg.Message, StringComparison.Ordinal)
+            Assert.True(outsideDlg.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
+
+            Dim viewerDlg = FolderProposalDialog.Create("D:\Photos", fromViewer:=True)
+            Assert.Equal(Tone.Neutral, viewerDlg.Severity)
+            Assert.Contains("Вы собираетесь открыть эту папку", viewerDlg.Message, StringComparison.Ordinal)
+            Assert.True(viewerDlg.Answers.Single(Function(a) a.Id = "open").IsDefault)
+
+            Dim ctx As New ManagerPageContext With {
+                .IsFixture = True,
+                .ReadServerFeatures = Function() True,
+                .ReadWorkerAvailable = Function() True,
+                .Folders = New FolderPageSource()
+            }
+            Dim foldersPage = DirectCast(FastMediaSorterCompanion.FoldersPage.Node(ctx).Content.Invoke(), ListPage)
+            Dim emptyState = foldersPage.List.Empty.Invoke()
+            Assert.Equal("Добавьте первую папку..", emptyState.Command.Caption)
+
+            Dim removeDlg = FastMediaSorterCompanion.FoldersPage.RemoveQuestion(ctx, New FolderRow With {.HostPath = "D:\Photos"})
+            Assert.Contains("Файлы в папке останутся на месте.", removeDlg.Detail, StringComparison.Ordinal)
+
+            Dim phonePage = DirectCast(FastMediaSorterCompanion.PhonePage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim codeGroup = phonePage.Groups.Single(Function(g) g.Id = "code")
+            Dim ids = codeGroup.Rows.Select(Function(r) r.Id).ToList()
+            Assert.True(ids.IndexOf("phone.code.create.row") < ids.IndexOf("phone.code.qr"))
+            Dim qr = codeGroup.Rows.Single(Function(r) r.Id = "phone.code.qr")
+            Assert.False(qr.VisibleWhen.Invoke())
         End Using
     End Sub
 

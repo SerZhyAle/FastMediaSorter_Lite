@@ -119,6 +119,12 @@ Friend Module OcrPackDownload
     Public Function VerifyDigest(filePath As String, expectedDigest As String) As Boolean
         If String.IsNullOrWhiteSpace(expectedDigest) Then Return False
         Dim actual As String
+#If Not NETFRAMEWORK Then
+        If Environment.Is64BitProcess Then
+            actual = Convert.ToHexString(FileEngineBridge.ComputeFileSha256(filePath))
+            Return String.Equals(actual, expectedDigest, StringComparison.OrdinalIgnoreCase)
+        End If
+#End If
         Using hasher As SHA256 = SHA256.Create()
             Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                 Dim digest As Byte() = hasher.ComputeHash(stream)

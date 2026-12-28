@@ -136,8 +136,10 @@ The tray **notifications** are not covered by this variant; they stay a recorded
   and an item never changes place for any other reason:
   1. The row's items stand in **one fixed reading order** (the order of the lists in `BuildToolbarOverflow`); the set and the
      order are the same at every width and in every state. Nothing is reordered by use.
-  2. A conditional button that is away keeps its place as empty air (a "soft" slot) so its neighbours do not move when it
-     comes back; when the row is short, the air is released first, the last one first, and nothing goes to the menu for it.
+  2. Hidden conditional controls on the two floating viewer toolbar rows collapse instead of keeping empty air
+     (`ChromeMenuRules.KeepsSlotWhenHidden`, updated in FMSWIN-1063), so both strips stay compact over the media;
+     surfaces that opt into soft slots (such as the document panel below) release their empty air first when a row is
+     short, the last one first, and nothing goes to the menu for it.
   3. The flexible item - the path box, a text field and the only element that stretches - shrinks to its minimum width.
   4. Then the **last** non-pinned items in reading order collapse, one by one, into the "»" menu, in their reading order, and the
      "»" button takes the end of the row (its room is reserved the moment the first item goes). The path box then takes back

@@ -8,35 +8,45 @@ Imports System.Diagnostics
 Imports System.IO
 Imports System.Reflection
 Imports System.Runtime.InteropServices
+Imports System.Text
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
+Imports Sza.DiagnosticsKit
 
 Friend Module AppFileLogger
 
     ''' <summary>
-    ''' Size at which current.log is rolled over to previous.log on the next start.
-    ''' The file is opened Append and nothing else in the app ever shrinks it, so without
-    ''' this it grew for the life of the installation - a daily user sorting thousands of
-    ''' files adds megabytes a day. Two files, capped: enough to investigate the last
-    ''' incident, bounded on disk. (LogPackage caps only the COPY it puts in the
-    ''' send-to-author ZIP, never the file itself.) The debug-logging build (build.ps1 -DebugLogging)
-    ''' keeps 64 MB, so a long load-study session with the full trace survives to the next start.
+    ''' Active session logs are written per process via Sza.DiagnosticsKit.DiagnosticSessionLog
+    ''' (prefix "viewer", live-writer retention protection, write-time redaction, 10 sessions kept).
+    ''' Normal builds cap each session log at 16 MB; the debug-logging build (build.ps1 -DebugLogging)
+    ''' keeps 64 MB so a long load-study session survives. Legacy current.log / previous.log helpers
+    ''' below remain only for backward compatibility with older releases and existing unit tests.
     ''' </summary>
 #If FMS_DEBUG_LOGGING Then
     Friend Const Max_Log_Bytes As Long = 64L * 1024L * 1024L
 #Else
-    Friend Const Max_Log_Bytes As Long = 8L * 1024L * 1024L
+    Friend Const Max_Log_Bytes As Long = 16L * 1024L * 1024L
 #End If
+
+    Friend Const Session_Log_Prefix As String = "viewer"
+    Friend Const Max_Session_Files As Integer = DiagnosticSessionLog.DefaultMaxSessionFiles
 
     Private ReadOnly syncRoot As New Object()
 #If Not NETFRAMEWORK Then
     Private ReadOnly redactor As New DiagnosticRedactor()
 #End If
 
-    Private logWriter As StreamWriter = Nothing
+    Private sessionLog As DiagnosticSessionLog = Nothing
+    Private crashLog As CrashLog = Nothing
+    Private crashLogDirectory As String = ""
+    Private crashSubscription As IDisposable = Nothing
     Private logListener As TextWriterTraceListener = Nothing
     Private isInitialized As Boolean = False
+    Private sessionLogUnavailableValue As Boolean = False
     Private logPathValue As String = ""
+    Private eventsAttached As Boolean = False
+    Private threadExceptionAttached As Boolean = False
+    Private processExitAttached As Boolean = False
 
     Public ReadOnly Property IsReady As Boolean
         Get
@@ -44,11 +54,25 @@ Friend Module AppFileLogger
         End Get
     End Property
 
-    ''' <summary>True while the process-wide handlers (UI/unhandled/unobserved/exit) are subscribed -
-    ''' exactly once, whatever happened to earlier initialization attempts.</summary>
+    ''' <summary>True when Initialize attempted to create or attach a session log and failed,
+    ''' so LogPackage can emit session_log=unavailable.</summary>
+    Friend ReadOnly Property SessionLogUnavailable As Boolean
+        Get
+            Return sessionLogUnavailableValue
+        End Get
+    End Property
+
+    ''' <summary>True while the process-wide handlers (UI ThreadException, CrashCapture, ProcessExit)
+    ''' are subscribed - exactly once, whatever happened to earlier initialization attempts.</summary>
     Friend ReadOnly Property HandlersAttached As Boolean
         Get
             Return eventsAttached
+        End Get
+    End Property
+
+    Friend ReadOnly Property CrashCaptureInstalled As Boolean
+        Get
+            Return crashSubscription IsNot Nothing
         End Get
     End Property
 
@@ -58,16 +82,30 @@ Friend Module AppFileLogger
         End Get
     End Property
 
+    Friend ReadOnly Property CrashLogFilePath As String
+        Get
+            Return If(crashLog IsNot Nothing, crashLog.FilePath, "")
+        End Get
+    End Property
+
     ''' <summary>Resets initialization state for testing (057.S13-12).</summary>
     Friend Sub ResetForTesting()
         SyncLock syncRoot
-            If eventsAttached Then
+            If threadExceptionAttached Then
                 Try : RemoveHandler Application.ThreadException, AddressOf OnThreadException : Catch : End Try
-                Try : RemoveHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandledException : Catch : End Try
-                Try : RemoveHandler TaskScheduler.UnobservedTaskException, AddressOf OnUnobservedTaskException : Catch : End Try
-                Try : RemoveHandler AppDomain.CurrentDomain.ProcessExit, AddressOf OnProcessExit : Catch : End Try
-                eventsAttached = False
+                threadExceptionAttached = False
             End If
+            If crashSubscription IsNot Nothing Then
+                Try : crashSubscription.Dispose() : Catch : End Try
+                crashSubscription = Nothing
+            End If
+            crashLog = Nothing
+            crashLogDirectory = ""
+            If processExitAttached Then
+                Try : RemoveHandler AppDomain.CurrentDomain.ProcessExit, AddressOf OnProcessExit : Catch : End Try
+                processExitAttached = False
+            End If
+            eventsAttached = False
             If logListener IsNot Nothing Then
                 Try
 #If NETFRAMEWORK Then
@@ -80,54 +118,94 @@ Friend Module AppFileLogger
                 Try : logListener.Dispose() : Catch : End Try
                 logListener = Nothing
             End If
-            If logWriter IsNot Nothing Then
-                Try : logWriter.Dispose() : Catch : End Try
-                logWriter = Nothing
+            If sessionLog IsNot Nothing Then
+                Try : sessionLog.Dispose() : Catch : End Try
+                sessionLog = Nothing
             End If
             isInitialized = False
+            sessionLogUnavailableValue = False
             logPathValue = ""
         End SyncLock
     End Sub
 
-    Private eventsAttached As Boolean = False
     Friend InitializeFaultInjector As Action(Of Integer) = Nothing
 
-    ''' <summary>Tests only: the folder the log lives in, instead of next to the exe.</summary>
+    ''' <summary>Tests only: the folder logs live in, instead of next to the exe.</summary>
     Friend LogDirectoryOverride As String = Nothing
+
+    ''' <summary>Installs CrashCapture early (before VB Startup) without creating a session log or
+    ''' touching the install directory. Safe to call repeatedly; never double-subscribes.</summary>
+    Friend Sub InstallEarlyCrashCapture()
+        SyncLock syncRoot
+            If crashSubscription IsNot Nothing Then Return
+            Try
+                Dim dir As String = ResolveEarlyLogDirectory()
+                If String.IsNullOrEmpty(dir) Then Return
+                Dim fullDir As String = Path.GetFullPath(dir)
+                Dim targetCrashLog As New CrashLog(fullDir, CreateKitRedactor(), CrashLog.DefaultMaxBytes, CrashLog.DefaultKeptBytes)
+                crashSubscription = CrashCapture.Install(targetCrashLog)
+                crashLog = targetCrashLog
+                crashLogDirectory = fullDir
+            Catch
+                ' Crash capture setup must never block application startup.
+            End Try
+        End SyncLock
+    End Sub
 
     Public Sub Initialize()
         SyncLock syncRoot
             If isInitialized Then Return
 
-            Dim acquiredStream As Stream = Nothing
-            Dim acquiredWriter As StreamWriter = Nothing
+            Dim acquiredSessionLog As DiagnosticSessionLog = Nothing
+            Dim acquiredCrashLog As CrashLog = Nothing
+            Dim acquiredCrashSubscription As IDisposable = Nothing
+            Dim reusedCrashCapture As Boolean = False
             Dim acquiredListener As TextWriterTraceListener = Nothing
             Dim listenerAdded As Boolean = False
-            Dim handlersAdded As Integer = 0
+            Dim addedThreadException As Boolean = False
+            Dim addedProcessExit As Boolean = False
+            Dim previousWarnings As List(Of String) = Nothing
 
             Try
-                logPathValue = ResolveLogPath()
-                Dim logDir As String = Path.GetDirectoryName(logPathValue)
-                If Not String.IsNullOrEmpty(logDir) Then Directory.CreateDirectory(logDir)
+                Dim kitRedactor As Sza.DiagnosticsKit.DiagnosticRedactor = CreateKitRedactor()
+                Dim limits As LogLimits = CreateLogLimits()
+                Dim resolvedDir As String = ""
 
-                If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(1)
+                If Not String.IsNullOrEmpty(LogDirectoryOverride) Then
+                    resolvedDir = Path.GetFullPath(LogDirectoryOverride)
+                    Directory.CreateDirectory(resolvedDir)
+                    If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(1)
+                    previousWarnings = LogSessionDiagnostics.ReadPreviousWarnings(Path.Combine(resolvedDir, "current.log"))
+                    If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(2)
+                    acquiredSessionLog = New DiagnosticSessionLog(resolvedDir, Session_Log_Prefix, kitRedactor, limits, Max_Session_Files)
+                Else
+                    Dim exeDir As String = AppContext.BaseDirectory
+                    If Not String.IsNullOrEmpty(exeDir) Then
+                        Try
+                            resolvedDir = Path.GetFullPath(exeDir)
+                            Directory.CreateDirectory(resolvedDir)
+                            If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(1)
+                            previousWarnings = LogSessionDiagnostics.ReadPreviousWarnings(Path.Combine(resolvedDir, "current.log"))
+                            If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(2)
+                            acquiredSessionLog = New DiagnosticSessionLog(resolvedDir, Session_Log_Prefix, kitRedactor, limits, Max_Session_Files)
+                        Catch
+                            If InitializeFaultInjector IsNot Nothing Then Throw
+                            acquiredSessionLog = Nothing
+                        End Try
+                    End If
+                    If acquiredSessionLog Is Nothing Then
+                        resolvedDir = Path.GetFullPath(FallbackLogDirectory())
+                        Directory.CreateDirectory(resolvedDir)
+                        previousWarnings = LogSessionDiagnostics.ReadPreviousWarnings(Path.Combine(resolvedDir, "current.log"))
+                        acquiredSessionLog = New DiagnosticSessionLog(resolvedDir, Session_Log_Prefix, kitRedactor, limits, Max_Session_Files)
+                    End If
+                End If
 
-                Dim previousWarnings = LogSessionDiagnostics.ReadPreviousWarnings(logPathValue)
-                RotateIfOversized(logPathValue)
-
-                If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(2)
-
-                ' Append-only, not FileMode.Append: Append seeks to the end ONCE, at open,
-                ' and each handle then writes at its own offset - a second process (the
-                ' forwarding launch, a second window) overwrote this one's lines and this
-                ' one overwrote its (053 F-11). An append-only handle always writes at EOF.
-                acquiredStream = OpenAppendOnly(logPathValue)
-                acquiredWriter = New StreamWriter(acquiredStream)
-                acquiredWriter.AutoFlush = True
+                Dim sinkWriter As New SessionLogTextWriter(acquiredSessionLog)
 #If NETFRAMEWORK Then
-                acquiredListener = New TextWriterTraceListener(acquiredWriter)
+                acquiredListener = New TextWriterTraceListener(sinkWriter)
 #Else
-                acquiredListener = New TextWriterTraceListener(New DiagnosticTextWriter(acquiredWriter, redactor, syncRoot))
+                acquiredListener = New TextWriterTraceListener(New DiagnosticTextWriter(sinkWriter, redactor, syncRoot))
 #End If
 
                 If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(3)
@@ -145,17 +223,29 @@ Friend Module AppFileLogger
                 If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(4)
 
                 If Not eventsAttached Then
-                    AddHandler Application.ThreadException, AddressOf OnThreadException
-                    handlersAdded = 1
+                    If Not threadExceptionAttached Then
+                        AddHandler Application.ThreadException, AddressOf OnThreadException
+                        addedThreadException = True
+                        threadExceptionAttached = True
+                    End If
                     If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(7)
-                    AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandledException
-                    handlersAdded = 2
+
+                    If crashSubscription IsNot Nothing AndAlso
+                       String.Equals(crashLogDirectory, resolvedDir, StringComparison.OrdinalIgnoreCase) Then
+                        acquiredCrashLog = crashLog
+                        reusedCrashCapture = True
+                    Else
+                        acquiredCrashLog = New CrashLog(resolvedDir, kitRedactor, CrashLog.DefaultMaxBytes, CrashLog.DefaultKeptBytes)
+                        acquiredCrashSubscription = CrashCapture.Install(acquiredCrashLog)
+                    End If
                     If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(8)
-                    AddHandler TaskScheduler.UnobservedTaskException, AddressOf OnUnobservedTaskException
-                    handlersAdded = 3
                     If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(9)
-                    AddHandler AppDomain.CurrentDomain.ProcessExit, AddressOf OnProcessExit
-                    handlersAdded = 4
+
+                    If Not processExitAttached Then
+                        AddHandler AppDomain.CurrentDomain.ProcessExit, AddressOf OnProcessExit
+                        addedProcessExit = True
+                        processExitAttached = True
+                    End If
                     If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(10)
                     eventsAttached = True
                 End If
@@ -166,54 +256,67 @@ Friend Module AppFileLogger
                 ' acquired, so a failure here has to give all of it back.
                 If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(6)
 
-                For Each warning In previousWarnings
-                    acquiredWriter.WriteLine(warning)
-                Next
-                acquiredWriter.WriteLine("============================================================")
+                If previousWarnings IsNot Nothing Then
+                    For Each warning In previousWarnings
+                        acquiredSessionLog.WriteWarning(warning)
+                    Next
+                End If
+                acquiredSessionLog.WriteInfo("============================================================")
                 Using currentProcess As Process = Process.GetCurrentProcess()
-                    acquiredWriter.WriteLine("Session started: " & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.ffff", Globalization.CultureInfo.InvariantCulture) &
-                                             "; PID=" & currentProcess.Id.ToString() &
-                                             "; role=" & MultiWindowPolicy.InstanceRoleName())
-                    acquiredWriter.WriteLine("Log file: " & logPathValue)
+                    acquiredSessionLog.WriteInfo("Session started: " & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.ffff", Globalization.CultureInfo.InvariantCulture) &
+                                                 "; PID=" & currentProcess.Id.ToString(Globalization.CultureInfo.InvariantCulture) &
+                                                 "; role=" & MultiWindowPolicy.InstanceRoleName())
+                    acquiredSessionLog.WriteInfo("Log file: " & acquiredSessionLog.CurrentLogPath)
                     ' MainModule works for a single-file publish, where Assembly.Location is empty.
-                    acquiredWriter.WriteLine("Executable: " & currentProcess.MainModule.FileName)
+                    acquiredSessionLog.WriteInfo("Executable: " & currentProcess.MainModule.FileName)
                 End Using
-                acquiredWriter.WriteLine("Version: " & Assembly.GetExecutingAssembly().GetName().Version.ToString())
-                acquiredWriter.WriteLine("OS: " & Environment.OSVersion.ToString())
+                acquiredSessionLog.WriteInfo("Version: " & Assembly.GetExecutingAssembly().GetName().Version.ToString())
+                acquiredSessionLog.WriteInfo("OS: " & Environment.OSVersion.ToString())
 #If Not NETFRAMEWORK Then
                 ' Ticket 182 L-8: identify the host even when no support bundle is requested.
-                acquiredWriter.WriteLine(HostingReport.BuildLiveStateLine(ProductNames.Full, Assembly.GetExecutingAssembly().GetName().Version.ToString()))
+                acquiredSessionLog.WriteInfo(HostingReport.BuildLiveStateLine(ProductNames.Full, Assembly.GetExecutingAssembly().GetName().Version.ToString()))
 #End If
                 ' Ticket 182 L-8: the runtime too, so a log says which of the two exes wrote it
                 ' without anyone reading the file name (".NET 10.x" for the mainline, ".NET Framework 4.8.x").
                 Try
 #If NETFRAMEWORK Then
-                    acquiredWriter.WriteLine("Runtime: .NET Framework " & Environment.Version.ToString())
+                    acquiredSessionLog.WriteInfo("Runtime: .NET Framework " & Environment.Version.ToString())
 #Else
-                    acquiredWriter.WriteLine("Runtime: " & RuntimeInformation.FrameworkDescription)
+                    acquiredSessionLog.WriteInfo("Runtime: " & RuntimeInformation.FrameworkDescription)
 #End If
                 Catch
                 End Try
-                acquiredWriter.WriteLine("64-bit OS: " & Environment.Is64BitOperatingSystem.ToString() & "; 64-bit process: " & Environment.Is64BitProcess.ToString())
-                acquiredWriter.WriteLine("Command line: " & Environment.CommandLine)
-                acquiredWriter.Flush()
+                acquiredSessionLog.WriteInfo("64-bit OS: " & Environment.Is64BitOperatingSystem.ToString() & "; 64-bit process: " & Environment.Is64BitProcess.ToString())
+                acquiredSessionLog.WriteInfo("Command line: " & Environment.CommandLine)
 
-                logWriter = acquiredWriter
+                If Not reusedCrashCapture AndAlso acquiredCrashSubscription IsNot Nothing Then
+                    If crashSubscription IsNot Nothing Then
+                        Try : crashSubscription.Dispose() : Catch : End Try
+                    End If
+                    crashSubscription = acquiredCrashSubscription
+                    crashLog = acquiredCrashLog
+                    crashLogDirectory = resolvedDir
+                End If
+
+                sessionLog = acquiredSessionLog
                 logListener = acquiredListener
+                logPathValue = acquiredSessionLog.CurrentLogPath
                 isInitialized = True
+                sessionLogUnavailableValue = False
             Catch ex As Exception
                 ' Transactional rollback of acquired resources (057.S13-12).
-                If handlersAdded > 0 Then
-                    If handlersAdded >= 4 Then
-                        Try : RemoveHandler AppDomain.CurrentDomain.ProcessExit, AddressOf OnProcessExit : Catch : End Try
-                    End If
-                    If handlersAdded >= 3 Then
-                        Try : RemoveHandler TaskScheduler.UnobservedTaskException, AddressOf OnUnobservedTaskException : Catch : End Try
-                    End If
-                    If handlersAdded >= 2 Then
-                        Try : RemoveHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandledException : Catch : End Try
-                    End If
+                If addedProcessExit Then
+                    Try : RemoveHandler AppDomain.CurrentDomain.ProcessExit, AddressOf OnProcessExit : Catch : End Try
+                    processExitAttached = False
+                End If
+                If acquiredCrashSubscription IsNot Nothing Then
+                    Try : acquiredCrashSubscription.Dispose() : Catch : End Try
+                End If
+                If addedThreadException Then
                     Try : RemoveHandler Application.ThreadException, AddressOf OnThreadException : Catch : End Try
+                    threadExceptionAttached = False
+                End If
+                If addedProcessExit OrElse acquiredCrashSubscription IsNot Nothing OrElse addedThreadException Then
                     eventsAttached = False
                 End If
                 If listenerAdded AndAlso acquiredListener IsNot Nothing Then
@@ -229,29 +332,28 @@ Friend Module AppFileLogger
                 If acquiredListener IsNot Nothing Then
                     Try : acquiredListener.Dispose() : Catch : End Try
                 End If
-                If acquiredWriter IsNot Nothing Then
-                    Try : acquiredWriter.Dispose() : Catch : End Try
-                ElseIf acquiredStream IsNot Nothing Then
-                    Try : acquiredStream.Dispose() : Catch : End Try
+                If acquiredSessionLog IsNot Nothing Then
+                    Try : acquiredSessionLog.Dispose() : Catch : End Try
                 End If
-                logWriter = Nothing
+                sessionLog = Nothing
                 logListener = Nothing
+                logPathValue = ""
                 isInitialized = False
+                sessionLogUnavailableValue = True
             End Try
         End SyncLock
     End Sub
 
     Public Sub WriteLine(message As String)
         SyncLock syncRoot
-            If logWriter Is Nothing Then Return
+            If sessionLog Is Nothing Then Return
 
             Try
 #If NETFRAMEWORK Then
-                logWriter.WriteLine(message)
+                sessionLog.WriteInfo(message)
 #Else
-                logWriter.WriteLine(redactor.Redact(message))
+                sessionLog.WriteInfo(redactor.Redact(message))
 #End If
-                logWriter.Flush()
             Catch
             End Try
         End SyncLock
@@ -274,23 +376,45 @@ Friend Module AppFileLogger
                 Environment.NewLine & ex.InnerException.StackTrace
         End If
 
-        WriteLine(details)
+        SyncLock syncRoot
+            If sessionLog Is Nothing Then Return
+
+            Try
+#If NETFRAMEWORK Then
+                sessionLog.WriteError(details)
+#Else
+                sessionLog.WriteError(redactor.Redact(details))
+#End If
+            Catch
+            End Try
+        End SyncLock
     End Sub
 
+    Private Function CreateKitRedactor() As Sza.DiagnosticsKit.DiagnosticRedactor
+#If NETFRAMEWORK Then
+        Return Sza.DiagnosticsKit.DiagnosticRedactor.Default
+#Else
+        Return DiagnosticRedactor.KitRedactor
+#End If
+    End Function
+
+    Private Function CreateLogLimits() As LogLimits
+#If FMS_DEBUG_LOGGING Then
+        Return New LogLimits With {
+            .MaxFileBytes = Max_Log_Bytes,
+            .HeadBytes = 4L * 1024L * 1024L,
+            .TailBytes = 28L * 1024L * 1024L
+        }
+#Else
+        Return New LogLimits With {
+            .MaxFileBytes = Max_Log_Bytes
+        }
+#End If
+    End Function
+
     ''' <summary>
-    ''' Rolls <paramref name="log_Path"/> over to "previous.log" beside it when it has grown
-    ''' past <see cref="Max_Log_Bytes"/>, so the next Append starts from empty. Returns True
-    ''' when the current log was rolled away.
-    '''
-    ''' Runs once per start, before the file is opened - the cheapest possible place, and the
-    ''' only one where no writer holds the handle. Never throws: a log that cannot be rotated
-    ''' must not stop the app from starting.
-    '''
-    ''' Ownership (057.S13-10): the current log is MOVED to a staging name no other process can
-    ''' also be using ("previous.log.rotating.&lt;guid&gt;"), and only then published over
-    ''' previous.log. A failure at any later step RETAINS the staging file: nothing is deleted
-    ''' that this call did not create, previous.log is replaced atomically (never deleted first),
-    ''' and the next start completes the stranded rotation instead of discarding it.
+    ''' Legacy rotation helper kept for existing unit tests (active sessions compact inside
+    ''' Sza.DiagnosticsKit.DiagnosticSessionLog).
     ''' </summary>
     Friend Function RotateIfOversized(log_Path As String, Optional ops As ILogFileOps = Nothing) As Boolean
         Dim files As ILogFileOps = If(ops, RealLogFileOps.Instance)
@@ -376,11 +500,8 @@ Friend Module AppFileLogger
     End Function
 
     ''' <summary>
-    ''' Opens <paramref name="log_Path"/> for appending only - FILE_APPEND_DATA without
-    ''' FILE_WRITE_DATA - which Windows documents as "write operations will not overwrite
-    ''' existing data": every write lands at the end of the file as it is at that moment,
-    ''' whoever else is appending. Shared for reading and writing, as before, so a second
-    ''' process and the send-logs packer can still open it.
+    ''' Legacy append-only opener kept for existing unit tests (active sessions use
+    ''' Sza.DiagnosticsKit.DiagnosticSessionLog).
     ''' </summary>
     Friend Function OpenAppendOnly(log_Path As String) As Stream
         Dim handle As Microsoft.Win32.SafeHandles.SafeFileHandle =
@@ -394,30 +515,41 @@ Friend Module AppFileLogger
         Return New AppendOnlyFileStream(handle)
     End Function
 
-    Private Function ResolveLogPath() As String
-        ' AppContext.BaseDirectory = exe directory on net48 AND in a .NET 10
-        ' single-file publish (where Assembly.Location is empty).
-        Dim exeDir As String = If(LogDirectoryOverride, AppContext.BaseDirectory)
-
-        If Not String.IsNullOrEmpty(exeDir) Then
-            Try
-                Dim candidate As String = Path.Combine(exeDir, "current.log")
-                Directory.CreateDirectory(exeDir)
-                Using fs As New FileStream(candidate, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)
-                End Using
-                Return candidate
-            Catch
-            End Try
-        End If
-
-        Dim fallbackDir As String = Path.Combine(
+    Private Function FallbackLogDirectory() As String
+        Return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             App_name,
             Second_App_Name,
             "logs")
+    End Function
 
-        Directory.CreateDirectory(fallbackDir)
-        Return Path.Combine(fallbackDir, "current.log")
+    Private Function ResolveEarlyLogDirectory() As String
+        If Not String.IsNullOrEmpty(LogDirectoryOverride) Then Return LogDirectoryOverride
+        Dim exeDir As String = AppContext.BaseDirectory
+        If Not String.IsNullOrEmpty(exeDir) AndAlso Not IsLikelyReadOnlyInstallDirectory(exeDir) Then
+            Return exeDir
+        End If
+        Return FallbackLogDirectory()
+    End Function
+
+    Private Function IsLikelyReadOnlyInstallDirectory(dir As String) As Boolean
+        If String.IsNullOrEmpty(dir) Then Return True
+        Dim full As String = Path.GetFullPath(dir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+        If full.IndexOf(Path.DirectorySeparatorChar & "WindowsApps" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+           full.EndsWith(Path.DirectorySeparatorChar & "WindowsApps", StringComparison.OrdinalIgnoreCase) Then
+            Return True
+        End If
+        For Each root As String In {
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)}
+            If String.IsNullOrEmpty(root) Then Continue For
+            Dim normRoot As String = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            If String.Equals(full, normRoot, StringComparison.OrdinalIgnoreCase) OrElse
+               full.StartsWith(normRoot & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) Then
+                Return True
+            End If
+        Next
+        Return False
     End Function
 
     ''' <summary>
@@ -429,39 +561,36 @@ Friend Module AppFileLogger
     ''' </summary>
     Friend UiFaultReporter As Action(Of Exception)
 
-    Private Sub OnThreadException(sender As Object, e As Threading.ThreadExceptionEventArgs)
-        LogException("UI thread exception", e.Exception)
+    Friend Sub NotifyUiFault(ex As Exception)
         Dim reporter As Action(Of Exception) = UiFaultReporter
         If reporter Is Nothing Then Return
         Try
-            reporter(e.Exception)
-        Catch ex As Exception
+            reporter(ex)
+        Catch reportEx As Exception
             ' The reporter failing must not become a second fault on the same thread.
-            LogException("UI fault reporter", ex)
+            LogException("UI fault reporter", reportEx)
         End Try
     End Sub
 
-    Private Sub OnUnhandledException(sender As Object, e As UnhandledExceptionEventArgs)
-        Dim ex As Exception = TryCast(e.ExceptionObject, Exception)
-        If ex IsNot Nothing Then
-            LogException("Unhandled exception; IsTerminating=" & e.IsTerminating.ToString(), ex)
-        Else
-            WriteLine("Unhandled non-exception object; IsTerminating=" & e.IsTerminating.ToString())
+    Private Sub OnThreadException(sender As Object, e As Threading.ThreadExceptionEventArgs)
+        LogException("UI thread exception", e.Exception)
+        Dim targetCrash As CrashLog = Nothing
+        SyncLock syncRoot
+            targetCrash = crashLog
+        End SyncLock
+        If targetCrash IsNot Nothing Then
+            targetCrash.Record(CrashKind.Contained, e.Exception)
         End If
-    End Sub
-
-    Private Sub OnUnobservedTaskException(sender As Object, e As UnobservedTaskExceptionEventArgs)
-        LogException("Unobserved task exception", e.Exception)
+        NotifyUiFault(e.Exception)
     End Sub
 
     Private Sub OnProcessExit(sender As Object, e As EventArgs)
         SyncLock syncRoot
             Try
-                If logWriter IsNot Nothing Then
+                If sessionLog IsNot Nothing Then
                     Using currentProcess = Process.GetCurrentProcess()
-                        logWriter.WriteLine("Session finished: " & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.ffff", Globalization.CultureInfo.InvariantCulture) & "; PID=" & currentProcess.Id.ToString(Globalization.CultureInfo.InvariantCulture))
+                        sessionLog.WriteInfo("Session finished: " & DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.ffff", Globalization.CultureInfo.InvariantCulture) & "; PID=" & currentProcess.Id.ToString(Globalization.CultureInfo.InvariantCulture))
                     End Using
-                    logWriter.Flush()
                 End If
             Catch
             End Try
@@ -481,11 +610,86 @@ Friend Module AppFileLogger
             End Try
 
             Try
-                If logWriter IsNot Nothing Then logWriter.Close()
+                If sessionLog IsNot Nothing Then sessionLog.Dispose()
+                sessionLog = Nothing
             Catch
             End Try
         End SyncLock
     End Sub
+
+    ''' <summary>Adapts Trace/Debug listener output into DiagnosticSessionLog entries.
+    ''' On net48 (where DiagnosticTextWriter is compiled out) it buffers fragments until LF
+    ''' with the same 64 KiB cap and omission marker; on net10 DiagnosticTextWriter already
+    ''' buffers, tracks PEM state, redacts, and caps lines before calling WriteLine here.</summary>
+    Private NotInheritable Class SessionLogTextWriter
+        Inherits TextWriter
+
+        Private ReadOnly sink As DiagnosticSessionLog
+#If NETFRAMEWORK Then
+        Private ReadOnly gate As New Object()
+        Private ReadOnly pending As New StringBuilder()
+        Private dropping As Boolean
+        Private droppedBytes As Long
+#End If
+
+        Friend Sub New(sink As DiagnosticSessionLog)
+            Me.sink = sink
+        End Sub
+
+        Public Overrides ReadOnly Property Encoding As Encoding
+            Get
+                Return New UTF8Encoding(False)
+            End Get
+        End Property
+
+        Public Overrides Sub Write(value As String)
+            If value Is Nothing Then Return
+#If NETFRAMEWORK Then
+            SyncLock gate
+                For Each c As Char In value
+                    If c = ChrW(10) Then
+                        Dim line As String = pending.ToString().TrimEnd(ChrW(13))
+                        sink.WriteInfo(If(dropping, DiagnosticMarkers.FormatOmitted(DiagnosticMarkers.ReasonOversizedUntrusted, droppedBytes), line))
+                        pending.Clear()
+                        dropping = False
+                        droppedBytes = 0
+                    Else
+                        pending.Append(c)
+                        droppedBytes += Encoding.UTF8.GetByteCount(c.ToString())
+                        If pending.Length >= 65536 Then
+                            Dim boundary As String = pending.ToString(pending.Length - 80, 80)
+                            pending.Clear()
+                            pending.Append(boundary)
+                            dropping = True
+                        End If
+                    End If
+                Next
+            End SyncLock
+#Else
+            sink.WriteInfo(value)
+#End If
+        End Sub
+
+        Public Overrides Sub Write(value As Char)
+            Write(value.ToString())
+        End Sub
+
+        Public Overrides Sub WriteLine()
+            Write(vbLf)
+        End Sub
+
+        Public Overrides Sub WriteLine(value As String)
+#If NETFRAMEWORK Then
+            Write(If(value, "") & vbLf)
+#Else
+            sink.WriteInfo(value)
+#End If
+        End Sub
+
+        Public Overrides Sub Flush()
+            ' DiagnosticSessionLog flushes every written entry; partial fragments stay buffered until LF.
+        End Sub
+    End Class
 
 End Module
 

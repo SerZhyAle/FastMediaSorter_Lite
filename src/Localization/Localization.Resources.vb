@@ -878,6 +878,14 @@ Partial Public NotInheritable Class Localization
             "सर्वर जवाब नहीं दे रहा या कनेक्शन टूट गया", "সার্ভার সাড়া দিচ্ছে না বা সংযোগ বিচ্ছিন্ন হয়ে গেছে",
             "سرور جواب نہیں دے رہا یا کنکشن ٹوٹ گیا", "服务器没有响应，或连接已中断")
 
+        Add("Устройство не готово: нет диска или носитель отключён",
+            "The device is not ready: no disc or the drive is disconnected", "Пристрій не готовий: немає диска або носій відключено",
+            "Das Gerät ist nicht bereit: kein Datenträger oder das Laufwerk ist getrennt", "Il dispositivo non è pronto: nessun disco o unità disconnessa",
+            "El dispositivo no está listo: no hay disco o la unidad está desconectada", "Le périphérique n'est pas prêt : aucun disque ou le lecteur est déconnecté",
+            "O dispositivo não está pronto: sem disco ou a unidade está desconectada", "الجهاز غير جاهز: لا يوجد قرص أو محرك الأقراص مفصول",
+            "डिवाइस तैयार नहीं है: कोई डिस्क नहीं है या ड्राइव डिस्कनेक्ट है", "ডিভাইস প্রস্তুত নয়: কোনো ডিস্ক নেই বা ড্রাইভ বিচ্ছিন্ন আছে",
+            "ڈیوائس تیار نہیں ہے: کوئی ڈسک نہیں یا ڈرائیو منقطع ہے", "设备未就绪：无光盘或驱动器已断开")
+
         Add("Сервер недоступен: подключение отклонено",
             "Server unavailable: connection refused", "Сервер недоступний: підключення відхилено",
             "Server nicht erreichbar: Verbindung abgelehnt", "Server non raggiungibile: connessione rifiutata",

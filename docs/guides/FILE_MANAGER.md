@@ -1,44 +1,51 @@
 # File manager mode
 
-The modern viewer includes an integrated file manager mode in the Grid panel (F3), turning the thumbnail browsing surface into a full dual-purpose file manager for local folders, configured resources and connected exchange devices. Product names cite [PRODUCT_NAMING](PRODUCT_NAMING.md); component and channel availability cites [POSITIONING](POSITIONING.md).
+The modern viewer includes an integrated file manager in the **Files** window (F3), combining the viewer's viewing list with local folder, configured resource and connected exchange device browsing. Product names cite [PRODUCT_NAMING](PRODUCT_NAMING.md); component and channel availability cites [POSITIONING](POSITIONING.md).
 
 File manager mode is exclusive to the modern .NET 10 viewer. The legacy .NET Framework 4.8 viewer retains its established triage and thumbnail grid behavior unchanged.
 
-For a dedicated two-panel file manager, see [FileDO Commander](https://serzhyale.github.io/FileDO/commander/) in the SZA App Suite. Commander comes with the separate FileDO installer.
+For a dedicated Windows two-panel file manager across every device connected through the exchange server and the Google Drive channel, see [FileDO Commander](https://serzhyale.github.io/FileDO/commander/) in the SZA App Suite. FileDO Commander is distributed with FileDO through the separate FileDO installer.
 
-## Overview and mode selection
+## Overview and switching to file manager browsing
 
-Opening the Grid panel (F3) starts in triage mode by default, displaying the current folder's media items. A mode dropdown at the left end of the toolbar switches between:
+Pressing **F3** (or **G**) in the modern viewer opens the **Files** window starting on **Viewing list** (`Список просмотра`) in the left **Places** tree, displaying the current folder's media items for quick sorting with digit keys (`0-9` to move, `Shift` + top-row digit to copy), recipient slot chips at the bottom and instant tagging.
 
-- **Triage mode:** The traditional media sorting surface with digit keys, recipient slot assignments and instant tagging.
-- **File manager mode:** Browsing, organizing, filtering and transfer tools with an address bar, navigation history, places list and queue operations.
+Switching between sorting and file manager browsing happens through the left **Places** tree:
 
-Switching modes, selecting items or navigating folders in file manager mode does not alter the viewer's current image or navigation list until an item is explicitly opened.
+- **Viewing list (`Список просмотра`):** The viewer's current media sorting list.
+- **File manager browsing:** Expand **This computer** (`Этот компьютер`) in the left **Places** tree and select a drive or folder, or expand **Network resources** (`Сетевые ресурсы`) or **My devices** (`Мои устройства`). Select **Viewing list** again to return to the viewer's media list.
+
+Open the **View** (`Вид`) menu on the command bar to toggle **Two panes** (`F9`) for side-by-side operations or **Tree of places** to show or hide the left tree. Switching places, selecting items or navigating folders in the **Files** window does not alter the viewer's current image or navigation list until an item is explicitly opened.
 
 ## Navigation and places
 
-File manager mode provides independent directory browsing:
+File manager browsing provides independent directory navigation:
 
-- **Address bar:** Shows the current provider-qualified path, supports direct path entry, and handles breadcrumb traversal.
-- **Navigation buttons:** Back, Forward, Up, and Refresh controls maintain per-session browsing history.
-- **Places list:** A tree on the left grouping available storage locations:
-  - **Drives:** Local fixed, removable and mapped network drives on this PC.
-  - **Resources:** Configured SFTP and SMB network shares from the application's resource registry.
-  - **Devices:** When an exchange account is connected, paired devices and their shared roots appear automatically.
+- **Address bar:** Shows the current provider-qualified path, supports direct path entry (`Alt+D`), and handles breadcrumb traversal.
+- **Navigation buttons:** Back (`Alt+Left`), Forward (`Alt+Right`), Up (`Alt+Up`), and Refresh (`F5`) controls maintain per-session browsing history.
+- **Places tree:** A tree on the left grouping the viewing list and available storage locations:
+  - **Viewing list (`Список просмотра`):** Returns the active pane to the viewer's current sorting list.
+  - **This computer (`Этот компьютер`):** Expand to browse local fixed, removable and mapped network drives and their subfolders.
+  - **Network resources (`Сетевые ресурсы`):** Configured SFTP and SMB network shares from the application's resource registry.
+  - **My devices (`Мои устройства`):** When an exchange account is connected, paired devices and their shared roots appear automatically.
 
 Opening a remote resource or device place uses existing credentials and secure session tunnels. Browsing does not start a local server or Share Manager worker.
 
-## Content filters
+## Content filters and View menu
 
-Three content filter modes control file visibility:
+Open the **View** (`Вид`) menu on the command bar to switch the pane layout (**Table**, **List**, **Thumbnails**, or `Ctrl+L`), change thumbnail size, pick visible columns, toggle **Two panes** (`F9`) or **Tree of places**, and control file visibility.
+
+Three content filter modes under **View** -> **Content** (`Вид` -> `Содержимое`) control file visibility while browsing a place:
 
 | Filter mode | Visible contents | Behavior |
 | --- | --- | --- |
-| **Media only** | Images, videos, audio and stream playlists | Focuses on viewable media; excludes system junk and unsupported files |
-| **Media & documents** | Media plus PDF, text, e-books and office documents | Suitable for mixed collections and reference libraries |
-| **All files** | Raw unfiltered directory listing | Displays every file present in the directory |
+| **Media files** (`Медиафайлы`) | Images, videos, audio and stream playlists | Focuses on viewable media; excludes system junk and unsupported files |
+| **Media and documents** (`Медиа и документы`) | Media plus PDF, text, e-books and office documents | Suitable for mixed collections and reference libraries |
+| **All files** (`Все файлы`) | Raw unfiltered directory listing | Displays every file present in the directory |
 
-Folders always remain visible to allow navigation. A separate toggle controls visibility of hidden and system files. Precedence flows from temporary toolbar overrides, to saved per-resource presentation preferences, to global defaults.
+**View** -> **Content** and **View** -> **Show hidden and system files** are available when browsing a place (such as a drive under **This computer**, a network resource or a device) and are disabled while **Viewing list** (`Список просмотра`) is open, because **Viewing list** always reflects the viewer's active list.
+
+Folders always remain visible to allow navigation. Precedence flows from **View** menu choices for the active pane, to saved per-resource presentation preferences, to global defaults.
 
 ## Safe opening and execution guard
 
@@ -73,7 +80,7 @@ The modern settings window includes a dedicated **File manager** page organized 
 
 - **Display (`Основные настройки`):**
   - Default view mode (`Плитки` grid or `Список` details list)
-  - Default content filter mode (`Медиафайлы` media only, `Медиа и документы` media & documents, or `Все файлы` all files)
+  - Default content filter mode (`Медиафайлы` media files, `Медиа и документы` media and documents, or `Все файлы` all files)
   - Default visibility for hidden and system files
 - **Opening (`Открытие файлов`):**
   - Non-media file opening action (launch with the default system program or show the Windows "Open with" dialog)

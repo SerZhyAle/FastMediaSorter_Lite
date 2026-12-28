@@ -23,15 +23,42 @@ Public Class HostingWiringTests
 
     <Fact>
     Public Sub Program_RegistersAllThreeCrashHooks()
-        Dim src As String = ReadSource("Program.vb")
-        Assert.Contains("Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)", src)
-        Assert.Contains("AddHandler Application.ThreadException", src)
-        Assert.Contains("AddHandler AppDomain.CurrentDomain.UnhandledException", src)
-        Assert.Contains("AddHandler Threading.Tasks.TaskScheduler.UnobservedTaskException", src)
-        ' ...and each of them lands in the log, not in a dialog of its own.
-        For Each hook As String In {"OnThreadException", "OnUnhandledException", "OnUnobservedTaskException"}
-            Assert.Contains(hook, src)
-        Next
+        Dim code As String = CodeOnly(ReadSource("Program.vb"))
+        Assert.Contains("Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)", code)
+        Assert.Contains("AddHandler Application.ThreadException", code)
+        Assert.Contains("OnThreadException", code)
+        Assert.Contains("AppFileLogger.RecordCrash(Sza.DiagnosticsKit.CrashKind.Contained, e.Exception)", code)
+        Assert.Contains("EnsureEarlyCrashHooksAttached()", code)
+        Assert.Contains("AppFileLogger.InstallEarlyCrashCapture()", code)
+        ' Process-wide UnhandledException / UnobservedTaskException are owned solely by Sza.DiagnosticsKit.CrashCapture.Install.
+        Dim loggerCode As String = CodeOnly(ReadSource(Path.Combine("Core", "AppFileLogger.vb")))
+        Assert.Contains("CrashCapture.Install(", loggerCode)
+        Assert.DoesNotContain("AddHandler AppDomain.CurrentDomain.UnhandledException", code)
+        Assert.DoesNotContain("AddHandler Threading.Tasks.TaskScheduler.UnobservedTaskException", code)
+        Assert.DoesNotContain("Private Sub OnUnhandledException", code)
+        Assert.DoesNotContain("Private Sub OnUnobservedTaskException", code)
+    End Sub
+
+    <Fact>
+    Public Sub Program_AttachesEarlyCrashHooksBeforeTempFolderAndUiInit()
+        Dim src As String = CodeOnly(ReadSource("Program.vb"))
+        Dim mainAt As Integer = src.IndexOf("Friend Sub Main(", StringComparison.Ordinal)
+        Assert.True(mainAt >= 0, "Main entry point not found in Program.vb.")
+        Dim hookAt As Integer = src.IndexOf("EnsureEarlyCrashHooksAttached()", mainAt, StringComparison.Ordinal)
+        Dim tempAt As Integer = src.IndexOf("TempFolderSetting.Apply()", mainAt, StringComparison.Ordinal)
+        Dim uiAt As Integer = src.IndexOf("EnsureUiInitialized()", mainAt, StringComparison.Ordinal)
+        Assert.True(hookAt > mainAt, "Main must call EnsureEarlyCrashHooksAttached().")
+        Assert.True(tempAt > hookAt, "EnsureEarlyCrashHooksAttached() must run before TempFolderSetting.Apply().")
+        Assert.True(uiAt > hookAt, "EnsureEarlyCrashHooksAttached() must run before EnsureUiInitialized().")
+    End Sub
+
+    <Fact>
+    Public Sub KitWindows_HooksWpfDispatcherUnhandledExceptionInEnsureApp()
+        Dim kitWindowsPath As String = Path.Combine(FindCompanionSourceDir(), "..", "UiKitHost", "KitWindows.vb")
+        Assert.True(File.Exists(kitWindowsPath), "Missing shared src\UiKitHost\KitWindows.vb.")
+        Dim src As String = CodeOnly(File.ReadAllText(kitWindowsPath))
+        Assert.Contains("EnsureDispatcherExceptionHook(System.Windows.Application.Current)", src)
+        Assert.Contains("AddHandler app.DispatcherUnhandledException, AddressOf OnWpfDispatcherUnhandledException", src)
     End Sub
 
     <Fact>

@@ -61,6 +61,11 @@ Description: |-
   exchange account, whether its commands are refused, asked about each time or always allowed.
   Listening stays off until you enable it.
 
+  You can link your own devices once (QR code, link file or 6-digit code) into a personal access mode, off
+  until you choose it: linked devices then open each other's folders without passwords, and until you edit
+  the list all ready fixed and removable drives are offered to them for reading and writing. The 64-bit
+  viewer also offers an animated desktop wallpaper, off until you turn it on.
+
   A 32-bit fallback ships alongside the 64-bit build for Windows 7/8.1 and 32-bit machines.
   The installer picks the right one for your PC automatically and points the shortcut and file
   associations at it, so there is nothing to choose. The 64-bit main program requires Windows 10

@@ -71,10 +71,13 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             .PersonLog = New ExchangeCommandLogFile(folder),
             .Catalogue = ShareManagerRemoteTable.Catalogue,
             .Switch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off),
+            .AccessMode = If(_ports.AccessMode, ExchangeAccessModes.StrictOnly),
+            .IsPersonalCircleMember = Function(devId) IsVerifiedCircleMember(devId),
             .Runner = _ports.CommandRunner,
             .Prompt = _ports.CommandPrompt,
             .Log = _ports.Log,
-            .SettingsGate = _commandSettingsGate}
+            .SettingsGate = _commandSettingsGate,
+            .OnInheritedDevices = Sub(grants) NotifyInheritedCommandDevices(grants, markOnboarding:=True)}
         Return New ExchangeCommandTarget(CommandEntryId, ports)
     End Function
 
@@ -95,10 +98,13 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             .PersonLog = New ExchangeCommandLogFile(folder),
             .Catalogue = ShareManagerRemoteTable.Catalogue,
             .Switch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off),
+            .AccessMode = If(_ports.AccessMode, ExchangeAccessModes.StrictOnly),
+            .IsPersonalCircleMember = Function(devId) IsVerifiedDriveCircleMember(devId),
             .Runner = _ports.CommandRunner,
             .Prompt = _ports.CommandPrompt,
             .Log = _ports.Log,
-            .SettingsGate = _commandSettingsGate}
+            .SettingsGate = _commandSettingsGate,
+            .OnInheritedDevices = Sub(grants) NotifyInheritedCommandDevices(grants, markOnboarding:=False)}
         Return New ExchangeCommandTarget(DriveCommandEntryId, ports)
     End Function
 
@@ -203,6 +209,21 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End Try
     End Sub
 
+    Private Sub NotifyInheritedCommandDevices(grants As IReadOnlyList(Of RemoteControlGrant), markOnboarding As Boolean)
+        If grants Is Nothing OrElse grants.Count = 0 Then Return
+        If markOnboarding Then
+            Dim folder As String = CommandFolder()
+            If Not String.IsNullOrEmpty(folder) Then
+                Dim ids As New List(Of String)(grants.Count)
+                For Each g As RemoteControlGrant In grants
+                    If g IsNot Nothing AndAlso Not String.IsNullOrEmpty(g.DeviceId) Then ids.Add(g.DeviceId)
+                Next
+                ExternalControlFirstSignIn.MarkSeen(New ExternalControlOnboardingFile(folder), ids)
+            End If
+        End If
+        _ports.OnInheritedCommandDevices?.Invoke(grants)
+    End Sub
+
     Private Sub ReconcileCommandOnboarding(target As ExchangeCommandTarget)
         Dim folder As String = CommandFolder()
         If String.IsNullOrEmpty(folder) OrElse target Is Nothing Then Return
@@ -300,14 +321,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 Dim store As New ExchangeCommandSettingsStore(folder)
                 If Not File.Exists(store.FilePath) Then Return
                 Dim remaining As RemoteControlSettings = store.Load().WithoutEntry(entryId)
-                Dim anyLeft As Boolean = False
-                For Each remainingId As String In remaining.EntryIds
-                    If remaining.Controllers(remainingId).Count > 0 Then
-                        anyLeft = True
-                        Exit For
-                    End If
-                Next
-                If anyLeft Then
+                If remaining.HasAnyPersistedData() Then
                     store.Save(remaining)
                 Else
                     File.Delete(store.FilePath)
@@ -327,10 +341,12 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim driveTarget As ExchangeCommandTarget = ExistingDriveCommandTarget()
         If driveTarget IsNot Nothing Then Return driveTarget.Snapshot()
         Dim commandSwitch As IExchangeCommandSwitch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off)
+        Dim modeStore As IExchangeAccessModeStore = If(_ports.AccessMode, ExchangeAccessModes.StrictOnly)
         SyncLock _commandSettingsGate
             Return New ExchangeCommandSettingsStore(CommandFolder()).Load().
                 MigrateForCatalogue(ShareManagerRemoteTable.Catalogue.Verbs()).
-                WithListening(commandSwitch.IsOn)
+                WithListening(commandSwitch.IsOn).
+                WithAccessMode(modeStore.Mode)
         End SyncLock
     End Function
 
@@ -407,9 +423,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' without touching exchange-server grants (<see cref="CommandEntryId"/>).</summary>
     Friend Function ReconcileDriveCommandGrants(devices As IReadOnlyList(Of RemoteControlDirectoryDevice)) As Boolean
         If devices Is Nothing OrElse _ports.CommandRunner Is Nothing Then Return False
+        Dim snap As RemoteControlSettings = CommandSnapshot()
+        Dim switchOn As Boolean = _ports.CommandSwitch IsNot Nothing AndAlso _ports.CommandSwitch.IsOn
         Dim hasActiveTarget As Boolean = ExistingDriveCommandTarget() IsNot Nothing OrElse
-                                         (_ports.CommandSwitch IsNot Nothing AndAlso _ports.CommandSwitch.IsOn) OrElse
-                                         CommandSnapshot().Controllers(DriveCommandEntryId).Count > 0
+                                         switchOn OrElse
+                                         snap.Controllers(DriveCommandEntryId).Count > 0 OrElse
+                                         snap.NewDeviceTemplate(DriveCommandEntryId) IsNot Nothing OrElse
+                                         snap.KnownDevices(DriveCommandEntryId).Count > 0 OrElse
+                                         snap.BlockedDevices(DriveCommandEntryId).Count > 0
         If Not hasActiveTarget Then Return False
         Dim ownDriveId As String = If(_ports.DriveDeviceId Is Nothing, String.Empty, _ports.DriveDeviceId.Invoke())
         Dim trust As IExchangeSealedTrustStore = TrustStore()
@@ -426,7 +447,30 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             End If
             checked.Add(New RemoteControlDirectoryDevice(device.DeviceId, device.KeyId, holds, device.DeviceName))
         Next
-        Return UpdateCommandSettings(Function(settings) settings.Reconcile(DriveCommandEntryId, checked))
+        Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs()
+        Dim inherited As IReadOnlyList(Of RemoteControlGrant) = Nothing
+        Dim saved As Boolean = UpdateCommandSettings(
+            Function(settings)
+                Dim currentInherited As IReadOnlyList(Of RemoteControlGrant) = Nothing
+                Dim nextSettings As RemoteControlSettings = settings.Reconcile(
+                    DriveCommandEntryId, checked, catVerbs, ownDriveId, currentInherited, allowInheritance:=switchOn)
+                inherited = currentInherited
+                Return nextSettings
+            End Function)
+        If saved AndAlso inherited IsNot Nothing AndAlso inherited.Count > 0 Then
+            Dim logFile As New ExchangeCommandLogFile(CommandFolder())
+            For Each grant As RemoteControlGrant In inherited
+                Dim summaryToken As String = ExchangeCommandTarget.SummarizeInheritedGrant(grant, catVerbs)
+                Try
+                    RemoteControlLogWriter.Write(logFile, RemoteControlLogWriter.InheritedFromNewDevices(DateTimeOffset.UtcNow, grant.DeviceName, grant.DeviceId, summaryToken))
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    _ports.Log.Invoke("Remote command log line could not be written")
+                End Try
+                _ports.Log.Invoke("Remote command grants inherited from new-devices template for " & ExchangeIds.ForLog(grant.DeviceId))
+            Next
+            NotifyInheritedCommandDevices(inherited, markOnboarding:=False)
+        End If
+        Return saved
     End Function
 
 End Class

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "type": "device",
+  "writtenAt": "2026-12-26T19:51:24Z",
+  "ttlSeconds": 300,
+  "record": {
+    "deviceId": "cvICdUgbsDuahhItEKwSOg",
+    "deviceName": "Desk PC (FMS Viewer)",
+    "product": "fms-windows",
+    "productVersion": "26.1226.1951",
+    "platform": "windows 10.0.26200",
+    "roles": [
+      "resource-consumer",
+      "clipboard"
+    ],
+    "capabilities": [
+      "e2e-v1",
+      "circle-v1"
+    ],
+    "e2eKey": {
+      "v": 1,
+      "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+    },
+    "circle": {
+      "v": 1,
+      "id": "24Ns3GBEVMb94CSQCJMrog",
+      "epoch": 1,
+      "tag": "ZDcrEKEpMbn1jdF4kbTrCvKVr0mdlfmRjZRf-kYDmzw"
+    }
+  }
+}

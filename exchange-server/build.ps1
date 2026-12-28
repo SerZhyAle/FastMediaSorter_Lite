@@ -71,7 +71,7 @@ function Resolve-Go64 {
     foreach ($root in @($env:ProgramW6432, $env:ProgramFiles)) {
         if ($root) {
             $p = Join-Path $root 'Go\bin\go.exe'
-            if (Test-Path $p) { $candidates += $p }
+            if (Test-FileDoPath -Path $p) { $candidates += $p }
         }
     }
     foreach ($c in @(Get-Command go -All -ErrorAction SilentlyContinue)) { $candidates += $c.Source }
@@ -108,7 +108,7 @@ function Invoke-Go([hashtable]$Env, [string]$WorkDir, [string[]]$GoArgs) {
 
 $windowsEnv = @{ GOOS = 'windows'; GOARCH = 'amd64'; CGO_ENABLED = '0'; GOFLAGS = '' }
 
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+[void](New-FileDoDirectory -Path $OutDir)
 $Exe    = Join-Path $OutDir $ExeName
 $Sha    = "$Exe.sha256"
 Remove-FileDoItem -Path $Exe -Permanent -IgnoreErrors
@@ -130,7 +130,7 @@ try {
         $proxy = 'file:///' + ((Join-Path $cache 'cache\download') -replace '\\', '/')
         $r = Invoke-Go @{ GOOS = ''; GOARCH = ''; CGO_ENABLED = '0'; GOFLAGS = '-mod=mod'; GOPROXY = $proxy; GOSUMDB = 'off' } $neutral $gviArgs
     }
-    if ($r.Code -ne 0 -or -not (Test-Path $Syso)) {
+    if ($r.Code -ne 0 -or -not (Test-FileDoPath -Path $Syso)) {
         $r.Output | ForEach-Object { Write-Host "  $_" }
         Write-Host 'exchange server: build FAILED - could not generate the PE version resource (goversioninfo v1.4.1).'
         exit 1
@@ -141,7 +141,7 @@ try {
     # The debug-logging flavour (build.ps1 -DebugLogging): a load-sample line every 60 s by default.
     if ($DebugLogging) { $ldflags += ' -X main.loadSampleSeconds=60' }
     $r = Invoke-Go $windowsEnv $ModuleDir @('build', '-trimpath', '-ldflags', $ldflags, '-o', $Exe, './cmd/fms-exchange-server')
-    if ($r.Code -ne 0 -or -not (Test-Path $Exe)) {
+    if ($r.Code -ne 0 -or -not (Test-FileDoPath -Path $Exe)) {
         $r.Output | ForEach-Object { Write-Host "  $_" }
         Write-Host 'exchange server: build FAILED (go build).'
         exit 1
@@ -149,7 +149,7 @@ try {
 
     if ($Linux) {
         $linuxDir = Join-Path $OutDir 'linux'
-        New-Item -ItemType Directory -Path $linuxDir -Force | Out-Null
+        [void](New-FileDoDirectory -Path $linuxDir)
         $r = Invoke-Go @{ GOOS = 'linux'; GOARCH = 'amd64'; CGO_ENABLED = '0'; GOFLAGS = '' } $ModuleDir `
             @('build', '-trimpath', '-ldflags', $ldflags, '-o', (Join-Path $linuxDir 'fms-exchange-server'), './cmd/fms-exchange-server')
         if ($r.Code -ne 0) {
@@ -164,6 +164,7 @@ try {
 }
 
 # --- prove the artifact, not the command -------------------------------------------------------
+# Binary PE header byte inspection (non-text); keep native.
 $bytes = [System.IO.File]::ReadAllBytes($Exe)
 $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
 $machine  = [BitConverter]::ToUInt16($bytes, $peOffset + 4)
@@ -172,6 +173,7 @@ if ($machine -ne 0x8664) {
     Write-Host ("exchange server: build FAILED - PE machine type is 0x{0:X4}, want 0x8664 (amd64). A 32-bit binary would see %ProgramFiles% as Program Files (x86)." -f $machine)
     exit 1
 }
+# PE FileVersionInfo metadata not exposed by FileDO; keep native.
 $fileVersion = (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion
 if ($fileVersion -ne $Version) {
     Remove-FileDoItem -Path $Exe -Permanent
@@ -187,13 +189,13 @@ if ($printed -ne $Version) {
 
 # <hash>  <name>, ASCII, no trailing newline: the worker's sidecar form.
 $hash = Get-FileDoSha256 -Path $Exe
-[System.IO.File]::WriteAllText($Sha, "$hash  $ExeName", [System.Text.Encoding]::ASCII)
+[void](Write-FileDoText -Path $Sha -Text "$hash  $ExeName" -Encoding 'ascii' -Replace)
 
 Write-Host "exchange server: built $Exe (version $Version, amd64, sha256 $($hash.Substring(0, 12)).. )"
 
 $repoRoot = Split-Path $ModuleDir -Parent
 $hookPath = Join-Path $repoRoot 'scripts\lib\ReleaseLedgerHook.ps1'
-if (Test-Path -LiteralPath $hookPath -PathType Leaf) {
+if (Test-FileDoPath -Path $hookPath -PathType Leaf) {
     . $hookPath
     Invoke-ReleaseLedgerBuild -RepoRoot $repoRoot -Package 'exchange-server' -Flavor 'win-x64' -Kind 'test' -Version $Version -Artifact $Exe
 }

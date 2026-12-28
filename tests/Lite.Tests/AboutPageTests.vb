@@ -320,5 +320,147 @@ Public Class AboutPageTests
         Assert.Equal(ProductLinks.RepositoryUrl, AboutResources.ManualAddress(ProductLinks.Url(ProductLinks.Repository, "en"), "en"))
     End Sub
 
+    ' --- animated wallpaper action row (FMSWIN-1087) -----------------------------------------------------
+
+    <Fact>
+    Public Sub TheViewerAboutWallpaperRowUsesTestableDelegatesAndReportsStatus()
+        Dim about As String = Source("Ui\Viewer\Pages\AboutPage.vb")
+        Dim code As String = CodeOnly(about)
+        Assert.Contains("New ActionSetting(""about_wallpaper""", code)
+        Assert.Contains("New KitCommand(""about_wallpaper""", code)
+        Assert.Contains("AddressOf WallpaperAutostart.IsHostRunning", code)
+        Assert.Contains("AddressOf WallpaperAutostart.StartCli", code)
+        Assert.Contains("WallpaperAutostart.AboutButtonFlag(", code)
+        Assert.Contains("InvokeWallpaper()", code)
+        Assert.Contains("c.Session.Notify(", code)
+        Assert.DoesNotMatch(NetworkTokens, code)
+        Assert.Equal(WallpaperCli.FlagInstall, WallpaperAutostart.AboutButtonFlag(False))
+        Assert.Equal(WallpaperCli.FlagSettings, WallpaperAutostart.AboutButtonFlag(True))
+        Assert.False(WallpaperAutostart.StartCli(""))
+        Assert.False(WallpaperAutostart.StartCli("--not-a-wallpaper-flag"))
+    End Sub
+
+    <Fact>
+    Public Sub TheViewerAboutWallpaperRowDoesNotProbeHostStateWhileBuilding()
+        Dim about As String = Source("Ui\Viewer\Pages\AboutPage.vb")
+        Dim rowBody As String = MethodBody(about, "Private Shared Function WallpaperRow() As ActionSetting")
+        Dim invokeIdx As Integer = rowBody.IndexOf("InvokeWallpaper()", StringComparison.Ordinal)
+        Dim commandLambdaIdx As Integer = rowBody.IndexOf("Function(c)", StringComparison.Ordinal)
+        Assert.True(commandLambdaIdx >= 0 AndAlso invokeIdx > commandLambdaIdx, "InvokeWallpaper must run only inside the command click handler")
+        Assert.DoesNotContain("IsWallpaperRunning", rowBody)
+        Assert.DoesNotContain("LaunchWallpaper", rowBody)
+    End Sub
+
+    ' --- Windows Defender exclusion action row (FMSWIN-1178) ---------------------------------------------
+
+    Private Shared Sub WithDefenderSeams(body As Action)
+        Dim oldBase As Func(Of String) = DefenderExclusion.ResolveBaseDirectory
+        Dim oldDir As Func(Of String, Boolean) = DefenderExclusion.DirectoryExists
+        Dim oldFile As Func(Of String, Boolean) = DefenderExclusion.FileExists
+        Dim oldPs As Func(Of String) = DefenderExclusion.ResolvePowerShellPath
+        Dim oldRun As Func(Of String, String, Integer) = DefenderExclusion.RunElevatedProcess
+        Try
+            body()
+        Finally
+            DefenderExclusion.ResolveBaseDirectory = oldBase
+            DefenderExclusion.DirectoryExists = oldDir
+            DefenderExclusion.FileExists = oldFile
+            DefenderExclusion.ResolvePowerShellPath = oldPs
+            DefenderExclusion.RunElevatedProcess = oldRun
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub DefenderExclusionNormalizesValidFolderAndRejectsUnsafePaths()
+        Assert.Equal("C:\Program Files\FastMediaSorter", DefenderExclusion.NormalizeProgramFolder("C:\Program Files\FastMediaSorter\"))
+        Assert.Equal("C:\Apps\O'Brien's Tools", DefenderExclusion.NormalizeProgramFolder("  C:\Apps\O'Brien's Tools\\  "))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder(""))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("relative\folder"))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("C:\"))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("C:"))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("\\server\share"))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("C:\Apps\Bad""Quote"))
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("C:\Apps\Bad" & vbLf & "Line"))
+    End Sub
+
+    <Fact>
+    Public Sub DefenderExclusionEscapesSingleQuotesInPowerShellArguments()
+        Dim args As String = DefenderExclusion.BuildPowerShellArguments("C:\Apps\O'Brien & Co\FMS\")
+        Assert.Equal("-NoProfile -NonInteractive -WindowStyle Hidden -Command ""Add-MpPreference -ExclusionPath 'C:\Apps\O''Brien & Co\FMS' -ErrorAction Stop""", args)
+        Assert.Throws(Of ArgumentException)(Function() DefenderExclusion.BuildPowerShellArguments("C:\"))
+
+        For Each code As Integer In New Integer() {&H2018, &H2019, &H201A, &H201B}
+            Dim quote As String = ChrW(code).ToString()
+            Assert.Contains("'C:\Apps\a" & quote & quote & "b'", DefenderExclusion.BuildPowerShellArguments("C:\Apps\a" & quote & "b"))
+        Next
+        Assert.Equal("", DefenderExclusion.NormalizeProgramFolder("\Apps\NoDrive"))
+    End Sub
+
+    <Fact>
+    Public Sub DefenderExclusionHandlesAddedCancelledMissingPowerShellInvalidFolderAndFailure()
+        WithDefenderSeams(
+            Sub()
+                Dim capturedExe As String = ""
+                Dim capturedArgs As String = ""
+                DefenderExclusion.DirectoryExists = Function(p) True
+                DefenderExclusion.FileExists = Function(p) True
+                DefenderExclusion.ResolvePowerShellPath = Function() "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
+                DefenderExclusion.RunElevatedProcess = Function(exe, args)
+                                                           capturedExe = exe
+                                                           capturedArgs = args
+                                                           Return 0
+                                                       End Function
+
+                Dim okResult As DefenderExclusionResult = DefenderExclusion.AddFolder("C:\Apps\FastMediaSorter\")
+                Assert.Equal(DefenderExclusionOutcome.Added, okResult.Outcome)
+                Assert.Equal("C:\Apps\FastMediaSorter", okResult.FolderPath)
+                Assert.Equal("C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe", capturedExe)
+                Assert.Contains("Add-MpPreference -ExclusionPath 'C:\Apps\FastMediaSorter' -ErrorAction Stop", capturedArgs)
+                Assert.Equal(CommandResult.ToneOk, okResult.ToCommandResult().Tone)
+
+                DefenderExclusion.RunElevatedProcess = Function(exe, args)
+                                                           Throw New System.ComponentModel.Win32Exception(1223)
+                                                       End Function
+                Dim cancelled As DefenderExclusionResult = DefenderExclusion.AddFolder("C:\Apps\FastMediaSorter")
+                Assert.Equal(DefenderExclusionOutcome.Cancelled, cancelled.Outcome)
+                Assert.Equal(CommandResult.ToneWarning, cancelled.ToCommandResult().Tone)
+
+                DefenderExclusion.RunElevatedProcess = Function(exe, args) 1
+                Dim failed As DefenderExclusionResult = DefenderExclusion.AddFolder("C:\Apps\FastMediaSorter")
+                Assert.Equal(DefenderExclusionOutcome.Failed, failed.Outcome)
+                Assert.Equal(1, failed.ExitCode)
+                Assert.Equal(CommandResult.ToneWarning, failed.ToCommandResult().Tone)
+
+                DefenderExclusion.FileExists = Function(p) False
+                Dim noPs As DefenderExclusionResult = DefenderExclusion.AddFolder("C:\Apps\FastMediaSorter")
+                Assert.Equal(DefenderExclusionOutcome.PowerShellMissing, noPs.Outcome)
+                Assert.Equal(CommandResult.ToneWarning, noPs.ToCommandResult().Tone)
+
+                DefenderExclusion.FileExists = Function(p) True
+                DefenderExclusion.DirectoryExists = Function(p) False
+                Dim missingDir As DefenderExclusionResult = DefenderExclusion.AddFolder("C:\Apps\FastMediaSorter")
+                Assert.Equal(DefenderExclusionOutcome.InvalidFolder, missingDir.Outcome)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub TheViewerAboutDefenderExclusionRowUsesTestableDelegatesAndDoesNotProbeOnBuild()
+        Dim about As String = Source("Ui\Viewer\Pages\AboutPage.vb")
+        Dim code As String = CodeOnly(about)
+        Assert.Contains("New ActionSetting(""support_defender_exclusion""", code)
+        Assert.Contains("New KitCommand(""support_defender_exclusion""", code)
+        Assert.Contains("AddressOf DefenderExclusion.CurrentProgramFolder", code)
+        Assert.Contains("AddressOf DefenderExclusion.AddCurrentProgramFolder", code)
+        Assert.Contains("DefenderExclusionQuestion(", code)
+        Assert.Contains("RunDefenderExclusion(", code)
+        Assert.DoesNotMatch(NetworkTokens, code)
+
+        Dim rowBody As String = MethodBody(about, "Private Shared Function DefenderExclusionRow() As ActionSetting")
+        Dim confirmIdx As Integer = rowBody.IndexOf(".Confirm = Function(c)", StringComparison.Ordinal)
+        Dim resolveIdx As Integer = rowBody.IndexOf("ResolveDefenderFolder.Invoke()", StringComparison.Ordinal)
+        Assert.True(confirmIdx >= 0 AndAlso resolveIdx > confirmIdx, "ResolveDefenderFolder must run only inside the Confirm click lambda")
+        Assert.DoesNotContain("AddDefenderExclusion", rowBody)
+    End Sub
+
 End Class
 #End If

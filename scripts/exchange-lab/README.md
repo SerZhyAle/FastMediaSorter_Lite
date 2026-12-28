@@ -63,6 +63,7 @@ lab account, allow control. On a Windows node the outer layer does it by the Sha
 | [Invoke-LabLinkShaper.ps1](Invoke-LabLinkShaper.ps1) | the loopback HTTP/CONNECT link shaper (`lib/link-shaper.mjs`) for F13-04 and F13-08: `-Action SelfTest`, `Start`, `Status`, `Arm`, `Stats`, `Events`, `Reset`, `Stop` |
 | [Test-LabAccount.ps1](Test-LabAccount.ps1) | area F1 with a Windows PC as the invited device, on the disposable server: invitation, refusals, bad strings, password change, removal, deletion, a second account; `-Grant` puts the PC back into the lab account |
 | [Test-LabReplay.ps1](Test-LabReplay.ps1) | F7-11 on a live target: doubled, late, early, moved and wrongly sealed requests (`lib/crafted-box.mjs`) never run; `-Restart` closes and starts the target in between |
+| [Test-LabScheduleReplay.ps1](Test-LabScheduleReplay.ps1) | F8-03 sealed `schedule-request` replay with a chosen fixed `requestId`, envelope save/replay (`lib/schedule-box.mjs`), `-Restart`, ad-hoc `-Send`, and offline `-SelfTest` |
 | [Grant-LabSshKey.ps1](Grant-LabSshKey.ps1) | run once by the owner, elevated, on W25: lets the orchestrator in by SSH key |
 | `lib/` | shared helpers: lab root, node map, run folders, contract item index |
 
@@ -139,5 +140,6 @@ happens, so a stopped run leaves its evidence.
 | `New-LabContent.ps1 -Profile small` | about 3 s | content generated |
 | `Invoke-LabSmoke.ps1` | under 1 s (`-SelfTest`), network-bound live | expected target selection (`-SelfTest`) and "the lab is alive" (live) |
 | `Invoke-LabWindowsNode.ps1 -SelfTest` | under 1 s | offline fixture checks for Server/User install planning, ARP component/task forwarding, User-edition refusal, desktop session restore and before/after reporting |
+| `Test-LabScheduleReplay.ps1 -SelfTest` | about 1 s | offline sealed `schedule-request` fixed `requestId`, pre/post-restart replay ring and script guards |
 
 All follow the exit codes of `CHECK-VERDICT`: 0 PASS, 1 FAIL, 2 COULD NOT VERIFY.

@@ -5,6 +5,10 @@
     when the CI excludes zero AND the budget is exceeded (section 3, property L).
 #>
 
+if (-not (Get-Command Read-FileDoLines -ErrorAction SilentlyContinue)) {
+    . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'lib\FileDoCli.ps1')
+}
+
 # Returns @{ Slope; Intercept; SE; CI95 = @(low, high); N; ExcludesZero }
 # $X = hours, $Y = the sampled quantity. Warm-up exclusion is done by the caller (it passes
 # the series that is already past the warm-up window).
@@ -59,8 +63,8 @@ function Get-TCritical95 {
 # and returns the slope stats for one named column.
 function Get-ColumnSlope {
     param([string]$CsvPath, [string]$Column, [double]$WarmUpHours = 0.25)
-    if (-not (Test-Path -LiteralPath $CsvPath)) { return $null }
-    $lines = @(Get-Content -LiteralPath $CsvPath | Where-Object { $_.Trim() })
+    if (-not (Test-FileDoPath -Path $CsvPath -PathType Leaf)) { return $null }
+    $lines = @(Read-FileDoLines -Path $CsvPath | Where-Object { $_.Trim() })
     if ($lines.Count -lt 3) { return $null }
     $header = ($lines[0] -split ',')
     $col = [array]::IndexOf($header, $Column)

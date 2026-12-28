@@ -28,6 +28,7 @@ Friend NotInheritable Class DriveFixtureSnapshot
     Friend Property DeviceName As String = ""
     Friend Property DeviceId As String = ""
     Friend Property QueueView As DriveQueueView
+    Friend Property ListedDevices As IReadOnlyList(Of ExchangeDeviceRecord)
 End Class
 
 Friend NotInheritable Class DrivePageModel
@@ -171,6 +172,24 @@ Friend NotInheritable Class DrivePageModel
             Return If(_fixture IsNot Nothing, _fixture.QueueView, _host().QueueView)
         End Get
     End Property
+
+    ''' <summary>Maps a Drive packet sender/target device id to its item CX program display name (DEVICE-EXCHANGE item JA, DN-3).</summary>
+    Friend Function ProgramForDevice(deviceId As String) As String
+        If String.IsNullOrEmpty(deviceId) Then Return String.Empty
+        If String.Equals(deviceId, DeviceId, StringComparison.Ordinal) Then
+            Return ExternalControlWords.ProgramDisplayName("fms-windows")
+        End If
+        Dim devices As IReadOnlyList(Of ExchangeDeviceRecord) = If(_fixture IsNot Nothing,
+                                                                   _fixture.ListedDevices,
+                                                                   _host().ListedDirectory?.Devices)
+        If devices Is Nothing Then Return String.Empty
+        For Each d As ExchangeDeviceRecord In devices
+            If d IsNot Nothing AndAlso String.Equals(d.DeviceId, deviceId, StringComparison.Ordinal) Then
+                Return ExternalControlWords.ProgramDisplayName(d.Product)
+            End If
+        Next
+        Return String.Empty
+    End Function
 
     Friend Function ResultText() As String
         If _fixture IsNot Nothing Then Return If(_fixture.ResultText, "")

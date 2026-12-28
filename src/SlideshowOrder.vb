@@ -87,3 +87,59 @@ Public Module SlideshowOrder
     End Function
 
 End Module
+
+''' <summary>Action resolved for a click on one of the modern toolbar slideshow toggle buttons (FMSWIN-1062).</summary>
+Public Enum SlideshowToolbarClickAction
+    StopSlideshow = 0
+    StartOrdered = 1
+    StartRandom = 2
+End Enum
+
+''' <summary>
+''' Pure state, click-resolution and tooltip-key rules for the modern floating toolbar's two
+''' slideshow toggles (<c>btn_Slideshow</c> and <c>btn_Random_Slideshow</c>, FMSWIN-1062).
+''' </summary>
+Public Module SlideshowToolbarRules
+
+    Public Const OrderedStartTooltipKey As String = "Слайд-шоу (S) - нажмите для запуска, ещё раз или Esc для остановки; повторное S ускоряет в 2 раза"
+    Public Const OrderedStopTooltipKey As String = "Остановить слайд-шоу (клик или Esc); клавиша S ускоряет в 2 раза"
+    Public Const RandomStartTooltipKey As String = "Случайное слайд-шоу (I, F5) - нажмите для запуска, ещё раз или Esc для остановки; повторное I/F5 ускоряет в 2 раза"
+    Public Const RandomStopTooltipKey As String = "Остановить случайное слайд-шоу (клик или Esc); клавиша I/F5 ускоряет в 2 раза"
+
+    ''' <summary>Whether the ordered slideshow toggle is highlighted: active slideshow in ordered mode.</summary>
+    Public Function IsOrderedToggleChecked(isSlideshowRunning As Boolean, isRandomMode As Boolean) As Boolean
+        Return isSlideshowRunning AndAlso Not isRandomMode
+    End Function
+
+    ''' <summary>Whether the random slideshow toggle is highlighted: active slideshow in random mode.</summary>
+    Public Function IsRandomToggleChecked(isSlideshowRunning As Boolean, isRandomMode As Boolean) As Boolean
+        Return isSlideshowRunning AndAlso isRandomMode
+    End Function
+
+    ''' <summary>
+    ''' Resolves a click on a slideshow toolbar toggle.
+    ''' Clicking the active toggle stops the slideshow cleanly on the current item; clicking an inactive
+    ''' toggle starts (or switches to) that mode at the configured base interval. When the user's slideshow
+    ''' order preference maps the ordered button to random mode, clicking either button while random mode
+    ''' runs stops the slideshow rather than restarting it.
+    ''' </summary>
+    Public Function ResolveToolbarClick(clickedRandomButton As Boolean,
+                                        isSlideshowRunning As Boolean,
+                                        isRandomMode As Boolean,
+                                        orderedUsesRandomPreference As Boolean) As SlideshowToolbarClickAction
+        Dim targetRandom As Boolean = clickedRandomButton OrElse orderedUsesRandomPreference
+        If isSlideshowRunning AndAlso isRandomMode = targetRandom Then
+            Return SlideshowToolbarClickAction.StopSlideshow
+        End If
+        Return If(targetRandom, SlideshowToolbarClickAction.StartRandom, SlideshowToolbarClickAction.StartOrdered)
+    End Function
+
+    ''' <summary>Returns the registered localization key for a slideshow toolbar toggle's hover tooltip.</summary>
+    Public Function TooltipKey(isRandomButton As Boolean, isActiveToggle As Boolean) As String
+        If isRandomButton Then
+            Return If(isActiveToggle, RandomStopTooltipKey, RandomStartTooltipKey)
+        End If
+        Return If(isActiveToggle, OrderedStopTooltipKey, OrderedStartTooltipKey)
+    End Function
+
+End Module

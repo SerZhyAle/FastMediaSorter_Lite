@@ -227,8 +227,9 @@ Namespace Controls
                 menu.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CommandMenu")
                 For Each collapsed As PathCrumb In _collapsedCrumbs
                     Dim captured = collapsed
-                    Dim mi As New MenuItem With {.Header = collapsed.Caption}
+                    Dim mi As New MenuItem With {.Header = LiteralLabel(collapsed.Caption)}
                     mi.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CommandMenuItem")
+                    AutomationProperties.SetName(mi, If(collapsed.Caption, ""))
                     AddHandler mi.Click, Async Sub(s, e)
                                              e.Handled = True
                                              Await SubmitPathAsync(captured.Path)
@@ -248,11 +249,12 @@ Namespace Controls
                 Dim crumb = _visibleCrumbs(i)
                 Dim captured = crumb
                 Dim btn As New Button With {
-                    .Content = crumb.Caption,
+                    .Content = LiteralLabel(crumb.Caption),
                     .MinHeight = m.ControlHeight,
                     .Padding = New Thickness(m.ToolbarPadX, 0, m.ToolbarPadX, 0)
                 }
                 btn.SetResourceReference(StyleProperty, "Kit.FlatCommand")
+                AutomationProperties.SetName(btn, If(crumb.Caption, ""))
                 AddHandler btn.Click, Async Sub(s, e)
                                           e.Handled = True
                                           Await SubmitPathAsync(captured.Path)
@@ -284,8 +286,9 @@ Namespace Controls
                             sibMenu.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CommandMenu")
                             For Each sib As PathCrumb In sibs
                                 Dim capSib = sib
-                                Dim item As New MenuItem With {.Header = sib.Caption}
+                                Dim item As New MenuItem With {.Header = LiteralLabel(sib.Caption)}
                                 item.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CommandMenuItem")
+                                AutomationProperties.SetName(item, If(sib.Caption, ""))
                                 AddHandler item.Click, Async Sub(s2, e2)
                                                            Await SubmitPathAsync(capSib.Path)
                                                        End Sub
@@ -299,6 +302,10 @@ Namespace Controls
                 End If
             Next
         End Sub
+
+        Private Shared Function LiteralLabel(text As String) As TextBlock
+            Return New TextBlock With {.Text = If(text, "")}
+        End Function
 
         Private Shared Function EstimateCrumbWidth(crumb As PathCrumb, m As KitMetrics) As Double
             Dim textLen As Integer = If(crumb?.Caption, "").Length

@@ -52,13 +52,13 @@ $readme    = Join-Path $repoRoot 'exchange-server\package\README.txt'
 $exe = Join-Path $Source $exeName
 $sha = "$exe.sha256"
 foreach ($f in @($exe, $sha)) {
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $f -PathType Leaf)) {
         throw "The exchange server is not built: $f is missing. Build it first (build.ps1, or exchange-server\build.ps1) - a package never claims the component without it."
     }
 }
 
 # The sidecar form is "<hash>  <name>" (exchange-server\build.ps1); the hash must be the exe's.
-$recorded = ((Get-Content -LiteralPath $sha -Raw).Trim() -split '\s+')[0]
+$recorded = ((Read-FileDoText -Path $sha).Trim() -split '\s+')[0]
 $actual   = Get-FileDoSha256 -Path $exe -Upper
 if ($recorded -ine $actual) {
     throw "$sha records $recorded but $exe hashes to $actual - rebuild the exchange server instead of staging a stale pair."
@@ -69,16 +69,16 @@ $sources = @(
     $readme
 )
 foreach ($f in $sources) {
-    if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $f -PathType Leaf)) {
         throw "Exchange package file missing: $f - the component ships its helpers and README or it does not ship."
     }
 }
 
 $dest = Join-Path $Destination 'exchange'
-if (Test-Path -LiteralPath $dest) { Remove-FileDoItem -Path $dest -Permanent }
-New-Item -ItemType Directory -Path $dest -Force | Out-Null
+if (Test-FileDoPath -Path $dest) { Remove-FileDoItem -Path $dest -Permanent }
+[void](New-FileDoDirectory -Path $dest)
 Copy-FileDoItem -Source $exe -Destination $dest -Replace -Permanent
 Copy-FileDoItem -Source $sha -Destination $dest -Replace -Permanent
 foreach ($f in $sources) { Copy-FileDoItem -Source $f -Destination $dest -Replace -Permanent }
 
-Write-Host "Staged the exchange server tree -> $dest ($((Get-ChildItem $dest -File).Count) files)"
+Write-Host "Staged the exchange server tree -> $dest ($(@(Get-FileDoFiles -Path $dest -Depth 1 -ExcludeHidden).Count) files)"

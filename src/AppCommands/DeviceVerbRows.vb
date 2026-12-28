@@ -291,14 +291,16 @@ Namespace AppCommands
         ''' device asked (FMSWIN-0747): the Share Manager's <c>setup</c> verbs do not exist there.</summary>
         Friend Const ExecMarkVariable As String = "FMS_REMOTE_EXEC"
 
-        ''' <summary>One of this product's programs followed by its <c>setup</c> verb, in the spellings cmd.exe and PowerShell take.</summary>
+        ''' <summary>One of this product's programs followed by its <c>setup</c> or local-only personal-mode verbs
+        ''' (<c>exchange link</c>, <c>exchange device-remove</c>, <c>exchange mode</c>), in the spellings cmd.exe and PowerShell take.</summary>
         Private ReadOnly OwnSetup As New System.Text.RegularExpressions.Regex(
-            "(?:^|[\\/\s(&|])(?:FastMediaSorterCompanion|FastMediaSorter_LITE)(?:\.exe)?\s+(?:(?:-[A-Za-z]+|--%)\s+)*@?\(?\s*setup(?:\s|$)",
+            "(?:^|[\\/\s(&|])(?:FastMediaSorterCompanion|FastMediaSorter_LITE)(?:\.exe)?\s+(?:(?:-[A-Za-z]+|--%)\s+)*@?\(?\s*(?:setup|exchange\s+(?:link|device-remove|mode))(?:\s|$)",
             System.Text.RegularExpressions.RegexOptions.IgnoreCase Or System.Text.RegularExpressions.RegexOptions.CultureInvariant)
 
-        ''' <summary>Whether a command line for <c>device exec</c> calls this product's own <c>setup</c> verbs: a controller would widen its
-        ''' own rights with them, so the request is refused before a shell starts (FMSWIN-0747, canon:CANONR-0402). A line that hides the
-        ''' call in a script or a variable is met by <see cref="ExecMarkVariable"/>.</summary>
+        ''' <summary>Whether a command line for <c>device exec</c> calls this product's own <c>setup</c> verbs or local-only
+        ''' <c>exchange link</c>, <c>exchange device-remove</c>, or <c>exchange mode</c> verbs (FMSWIN-0747, canon:CANONR-0402,
+        ''' REMOTE-CONTROL 0.29 rule 36 / P11): a controller would widen its own rights with them, so the request is refused
+        ''' before a shell starts. A line that hides the call in a script or a variable is met by <see cref="ExecMarkVariable"/>.</summary>
         Friend Function StartsOwnSetup(command As String) As Boolean
             If String.IsNullOrEmpty(command) Then Return False
             Dim plain As New System.Text.StringBuilder(command.Length)

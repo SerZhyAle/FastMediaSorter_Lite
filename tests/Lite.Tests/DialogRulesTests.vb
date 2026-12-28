@@ -287,6 +287,93 @@ Public Class DialogRulesTests
         Assert.Contains("F4", lines(1))
     End Sub
 
+    <Fact>
+    Public Sub CountHidden_counts_excluded_documents_and_openable_archives_skipping_junk_and_visible()
+        Dim visible As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {".jpg", ".png"}
+        Dim docs As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {".pdf", ".epub", ".txt"}
+        Dim names As String() = {
+            "sample.pdf", "book.EPUB", "notes.txt",
+            "sample.zip", "comic.CBZ", "pack.7z", "pack.rar", "pack.cbr",
+            "photo.jpg", ".DS_Store", "__MACOSX/hidden.pdf", "Thumbs.db", "temp.pdf.tmp"}
+
+        Dim both As EmptyFolderHiddenSummary = EmptyStateRules.CountHidden(names, visible, docs, False, True)
+        Assert.Equal(3, both.HiddenDocumentCount)
+        Assert.Equal(5, both.ArchiveCount)
+        Assert.True(both.HasAny)
+
+        Dim docsIncluded As EmptyFolderHiddenSummary = EmptyStateRules.CountHidden(names, visible, docs, True, True)
+        Assert.Equal(0, docsIncluded.HiddenDocumentCount)
+        Assert.Equal(5, docsIncluded.ArchiveCount)
+
+        Dim noArchives As EmptyFolderHiddenSummary = EmptyStateRules.CountHidden(names, visible, docs, False, False)
+        Assert.Equal(3, noArchives.HiddenDocumentCount)
+        Assert.Equal(0, noArchives.ArchiveCount)
+
+        Dim visibleOverrides As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {".pdf", ".zip"}
+        Dim overridden As EmptyFolderHiddenSummary = EmptyStateRules.CountHidden(
+            New String() {"sample.pdf", "sample.zip", "book.epub"}, visibleOverrides, docs, False, True)
+        Assert.Equal(1, overridden.HiddenDocumentCount)
+        Assert.Equal(0, overridden.ArchiveCount)
+    End Sub
+
+    <Fact>
+    Public Sub EmptyStateRules_lines_and_status_cover_all_hidden_combinations()
+        Dim emptyLines As String() = EmptyStateRules.Lines(EmptyFolderHiddenSummary.Empty)
+        Assert.Equal(2, emptyLines.Length)
+        Assert.Equal(Localization.T("Папка пустая"), emptyLines(0))
+        Assert.Contains("F4", emptyLines(1))
+        Assert.Equal(NotifyRules.Classify(Localization.T("! Нет файлов в папке")).Text,
+                     EmptyStateRules.StatusText(EmptyFolderHiddenSummary.Empty))
+
+        Dim docsOnly As New EmptyFolderHiddenSummary(2, 0)
+        Dim docLines As String() = EmptyStateRules.Lines(docsOnly)
+        Assert.Equal(2, docLines.Length)
+        Assert.Equal(Localization.T("Нет файлов для показа"), docLines(0))
+        Assert.Contains("2", docLines(1))
+        Assert.Contains("F4", docLines(1))
+        Assert.Equal(Localization.T("Нет файлов для показа"), EmptyStateRules.StatusText(docsOnly))
+
+        Dim archivesOnly As New EmptyFolderHiddenSummary(0, 3)
+        Dim archiveLines As String() = EmptyStateRules.Lines(archivesOnly)
+        Assert.Equal(3, archiveLines.Length)
+        Assert.Equal(Localization.T("Нет файлов для показа"), archiveLines(0))
+        Assert.Contains("3", archiveLines(1))
+        Assert.Contains("F4", archiveLines(2))
+        Assert.Equal(Localization.T("Нет файлов для показа"), EmptyStateRules.StatusText(archivesOnly))
+
+        Dim both As New EmptyFolderHiddenSummary(1, 1)
+        Dim bothLines As String() = EmptyStateRules.Lines(both)
+        Assert.Equal(3, bothLines.Length)
+        Assert.Equal(Localization.T("Нет файлов для показа"), bothLines(0))
+        Assert.Contains("1", bothLines(1))
+        Assert.Contains("F4", bothLines(1))
+        Assert.Contains("1", bothLines(2))
+    End Sub
+
+    <Fact>
+    Public Sub EmptyStateActionLayout_centres_buttons_orders_rtl_and_wraps_when_narrow()
+        Dim wide As New Rectangle(24, 24, 800, 500)
+        Dim noButtons As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(wide, 100, Array.Empty(Of Size)(), 16, 12, False)
+        Assert.Equal(224, noButtons.TextTop)
+        Assert.Empty(noButtons.ButtonBounds)
+
+        Dim sizes As New List(Of Size) From {New Size(180, 44), New Size(150, 44)}
+        Dim ltr As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(wide, 100, sizes, 16, 12, False)
+        Assert.Equal(2, ltr.ButtonBounds.Length)
+        Assert.Equal(ltr.TextTop + 116, ltr.ButtonBounds(0).Top)
+        Assert.Equal(ltr.ButtonBounds(0).Top, ltr.ButtonBounds(1).Top)
+        Assert.Equal(ltr.ButtonBounds(0).Right + 12, ltr.ButtonBounds(1).Left)
+        Assert.True(wide.Contains(ltr.ButtonBounds(0)) AndAlso wide.Contains(ltr.ButtonBounds(1)))
+
+        Dim rtl As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(wide, 100, sizes, 16, 12, True)
+        Assert.Equal(rtl.ButtonBounds(1).Right + 12, rtl.ButtonBounds(0).Left)
+
+        Dim narrow As New Rectangle(24, 24, 200, 500)
+        Dim wrapped As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(narrow, 100, sizes, 16, 12, False)
+        Assert.Equal(wrapped.ButtonBounds(0).Bottom + 12, wrapped.ButtonBounds(1).Top)
+        Assert.True(wrapped.ButtonBounds(0).Width <= narrow.Width AndAlso wrapped.ButtonBounds(1).Width <= narrow.Width)
+    End Sub
+
     ' --- the Settings window's header tools ----------------------------------------------------
 
     <Theory>

@@ -41,6 +41,7 @@ param(
     [string]$OutDir = ''
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
 if (-not $OutDir) { $OutDir = Join-Path $Root 'src/UiKitWeb' }
@@ -57,16 +58,18 @@ function Fail([int]$code, [string]$why) {
     exit $code
 }
 
-foreach ($p in @($tokenFile, $glyphDir, $iconMap)) {
-    if (!(Test-Path -LiteralPath $p)) { Fail 2 "missing input: $p" }
+$inputPaths = @($tokenFile, $glyphDir, $iconMap)
+$inputCheck = Test-FileDoPaths -Path $inputPaths
+for ($i = 0; $i -lt $inputPaths.Count; $i++) {
+    if (-not $inputCheck.paths[$i].exists) { Fail 2 "missing input: $($inputPaths[$i])" }
 }
-$nupkg = Get-ChildItem -LiteralPath $feedDir -Filter 'Sza.UiKit.*.nupkg' -File -ErrorAction SilentlyContinue |
-    Sort-Object Name -Descending | Select-Object -First 1
+$nupkg = Get-FileDoFiles -Path $feedDir -Name 'Sza.UiKit.*.nupkg' -Depth 1 -ExcludeHidden |
+    Sort-Object { [version]([IO.Path]::GetFileNameWithoutExtension($_.name) -replace '^Sza\.UiKit\.', '') } -Descending | Select-Object -First 1
 if (!$nupkg) { Fail 2 "no Sza.UiKit.*.nupkg in $feedDir - cannot stamp the token source version" }
-$kitVersion = $nupkg.BaseName -replace '^Sza\.UiKit\.', ''
+$kitVersion = [IO.Path]::GetFileNameWithoutExtension($nupkg.name) -replace '^Sza\.UiKit\.', ''
 
 # ---------- tokens ----------
-$tokens = Get-Content -LiteralPath $tokenFile -Raw | ConvertFrom-Json
+$tokens = Read-FileDoText -Path $tokenFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $themeNames = @('light', 'dark', 'contrast')
 $profileNames = @('compact', 'ordinary')
 foreach ($t in $themeNames) { if (!$tokens.themes.$t) { Fail 1 "token file has no '$t' theme" } }
@@ -152,17 +155,19 @@ foreach ($m in $metricSets['ordinary']) {
 $tokensCss = $sb.ToString()
 
 # ---------- glyphs ----------
-$svgFiles = Get-ChildItem -LiteralPath $glyphDir -Filter '*.svg' -File | Sort-Object Name
+$svgFiles = @(Get-FileDoFiles -Path $glyphDir -Name '*.svg' -Depth 1 -ExcludeHidden | Sort-Object name)
 if ($svgFiles.Count -lt 1) { Fail 2 "no svg glyphs in $glyphDir" }
 
-$mapText = Get-Content -LiteralPath $iconMap -Raw
+$mapText = Read-FileDoText -Path $iconMap -Encoding 'utf-8' -MaxBytes '8MB'
 $mapMatch = [regex]::Match($mapText, '(?s)RtlMirroredGlyphIds[^\{]*\{(?<ids>.*?)\}')
 if (!$mapMatch.Success) { Fail 1 'cannot read RtlMirroredGlyphIds from IconMap.vb' }
 $mirrorAll = [regex]::Matches($mapMatch.Groups['ids'].Value, '"(?<id>[a-z0-9.-]+)"') |
     ForEach-Object { $_.Groups['id'].Value }
 if ($mirrorAll.Count -lt 1) { Fail 1 'the RtlMirroredGlyphIds set in IconMap.vb is empty' }
 # only the ids the vendored set holds can mirror here; the rest are provisional ICON-SET meanings with no svg
-$mirrorIds = @($mirrorAll | Where-Object { Test-Path -LiteralPath (Join-Path $glyphDir ($_ + '.svg')) })
+$svgNameSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($sf in $svgFiles) { [void]$svgNameSet.Add([string]$sf.name) }
+$mirrorIds = @($mirrorAll | Where-Object { $svgNameSet.Contains($_ + '.svg') })
 $mirrorMissing = @($mirrorAll | Where-Object { $mirrorIds -notcontains $_ })
 
 $gb = [System.Text.StringBuilder]::new()
@@ -184,9 +189,9 @@ $gb = [System.Text.StringBuilder]::new()
 [void]$gb.AppendLine('.gi-lg { width: var(--uk-m-header-glyph); height: var(--uk-m-header-glyph); }')
 [void]$gb.AppendLine()
 foreach ($f in $svgFiles) {
-    $svg = Get-Content -LiteralPath $f.FullName -Raw
-    if ($svg -notmatch '<svg') { Fail 1 "not an svg: $($f.FullName)" }
-    $id = $f.BaseName -replace '\.', '-'
+    $svg = Read-FileDoText -Path $f.fullPath -Encoding 'utf-8'
+    if ($svg -notmatch '<svg') { Fail 1 "not an svg: $($f.fullPath)" }
+    $id = [IO.Path]::GetFileNameWithoutExtension($f.name) -replace '\.', '-'
     $enc = [uri]::EscapeDataString($svg.Trim())
     [void]$gb.AppendLine('.gi-' + $id + ' { --uk-gi-src: url("data:image/svg+xml,' + $enc + '"); }')
 }
@@ -198,9 +203,9 @@ $mirrorCss = @($mirrorIds | ForEach-Object { '[dir="rtl"] .gi-' + ($_ -replace '
 [void]$gb.AppendLine(($mirrorCss -join ', ') + ' { transform: scaleX(-1); }')
 $glyphsCss = $gb.ToString()
 
-New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-[IO.File]::WriteAllText((Join-Path $OutDir 'tokens.css'), $tokensCss, [Text.UTF8Encoding]::new($false))
-[IO.File]::WriteAllText((Join-Path $OutDir 'glyphs.css'), $glyphsCss, [Text.UTF8Encoding]::new($false))
+New-FileDoDirectory -Path $OutDir | Out-Null
+[void](Write-FileDoText -Path (Join-Path $OutDir 'tokens.css') -Text $tokensCss -Replace -Encoding 'utf-8')
+[void](Write-FileDoText -Path (Join-Path $OutDir 'glyphs.css') -Text $glyphsCss -Replace -Encoding 'utf-8')
 
 $roleCount = $ref.Count
 $metricCount = $metricSets['compact'].Count

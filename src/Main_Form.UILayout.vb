@@ -137,6 +137,8 @@ Partial Public Class Main_Form
 #If Not NETFRAMEWORK Then
         ' The video control bar is pinned to the bottom of the same panel.
         PositionVideoControls()
+        ' Keep fitted pictures inside the vertical area left free by pinned panels (FMSWIN-1130).
+        SyncMediaFitViewport()
 #End If
     End Sub
 

@@ -44,6 +44,12 @@ Namespace AppCommands
                     Case Else
                         Return CommandResponse.ForReason(requestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
                 End Select
+            Catch ex As Exception When IsWritePermissionException(ex)
+                AppFileLogger.LogException("App command: " & parsed.Spec.Name, ex)
+                If String.Equals(parsed.Spec.Name, "picture info", StringComparison.Ordinal) Then
+                    Return ReadPermissionDeniedResponse(requestId)
+                End If
+                Return WritePermissionDeniedResponse(requestId)
             Catch ex As Exception
                 AppFileLogger.LogException("App command: " & parsed.Spec.Name, ex)
                 Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
@@ -70,7 +76,8 @@ Namespace AppCommands
             If File.Exists(targetPath) Then
                 files.Add(targetPath)
             ElseIf Directory.Exists(targetPath) Then
-                CollectPicturesFromFolder(targetPath, limits.Recursive, files)
+                Dim collectErr As CommandResponse = Nothing
+                If Not TryCollectPicturesFromFolder(targetPath, limits.Recursive, files, requestId, collectErr) Then Return collectErr
                 If files.Count = 0 Then
                     Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.PictureNoneFound())
                 End If
@@ -391,7 +398,8 @@ Namespace AppCommands
             If File.Exists(outDir) Then Return BadArg(requestId, "--out")
 
             Dim sources As New List(Of String)()
-            CollectPicturesFromFolder(inputDir, spec.Recursive, sources)
+            Dim collectErr As CommandResponse = Nothing
+            If Not TryCollectPicturesFromFolder(inputDir, spec.Recursive, sources, requestId, collectErr) Then Return collectErr
             If sources.Count = 0 Then
                 Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.PictureNoneFound())
             End If
@@ -416,11 +424,13 @@ Namespace AppCommands
             End If
 
             ' Ensure output root (and mirrored subfolders for --recursive) exist once pre-flight has passed.
-            Directory.CreateDirectory(outDir)
+            Dim rootDirErr As CommandResponse = EnsureOutputDirectory(outDir, requestId)
+            If rootDirErr IsNot Nothing Then Return rootDirErr
             Dim resultItems As New List(Of Object)()
             For Each item As BatchResizeItem In plan
                 Dim dir As String = Path.GetDirectoryName(item.OutputPath)
-                If Not String.IsNullOrEmpty(dir) AndAlso Not Directory.Exists(dir) Then Directory.CreateDirectory(dir)
+                Dim subDirErr As CommandResponse = EnsureOutputDirectory(dir, requestId)
+                If subDirErr IsNot Nothing Then Return subDirErr
                 Dim writtenObj As JsonObject = Nothing
                 Dim itemErr As CommandResponse = ResizeOneFile(item.SourcePath, item.OutputPath, item.OutputExtension, spec, requestId, writtenObj)
                 If itemErr IsNot Nothing Then Return itemErr
@@ -505,7 +515,8 @@ Namespace AppCommands
                 If File.Exists(resolved) Then
                     files.Add(resolved)
                 ElseIf Directory.Exists(resolved) Then
-                    CollectPicturesFromFolder(resolved, False, files)
+                    Dim collectErr As CommandResponse = Nothing
+                    If Not TryCollectPicturesFromFolder(resolved, False, files, requestId, collectErr) Then Return collectErr
                 Else
                     Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
                 End If
@@ -746,7 +757,58 @@ Namespace AppCommands
             Return Nothing
         End Function
 
-        Private Function WriteOutputBytes(outPath As String, bytes As Byte(), overwrite As Boolean, requestId As String) As CommandResponse
+        Friend Function IsWritePermissionException(ex As Exception) As Boolean
+            If ex Is Nothing Then Return False
+            If TypeOf ex Is UnauthorizedAccessException Then Return True
+            If TypeOf ex Is IOException Then
+                If (ex.HResult And &HFFFF0000) = &H80070000 Then
+                    Dim code As Integer = ex.HResult And &HFFFF
+                    Return code = 5 OrElse code = 19 ' ERROR_ACCESS_DENIED or ERROR_WRITE_PROTECT
+                End If
+            End If
+            Return False
+        End Function
+
+        Friend Function WritePermissionDeniedResponse(requestId As String) As CommandResponse
+            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureWriteDenied())
+        End Function
+
+        Friend Function ReadPermissionDeniedResponse(requestId As String) As CommandResponse
+            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureReadDenied())
+        End Function
+
+        Friend Function EnsureOutputDirectory(dirPath As String, requestId As String) As CommandResponse
+            If String.IsNullOrEmpty(dirPath) Then Return Nothing
+            Try
+                If Not Directory.Exists(dirPath) Then Directory.CreateDirectory(dirPath)
+                Return Nothing
+            Catch ex As Exception When IsWritePermissionException(ex)
+                AppFileLogger.LogException("App command picture write", ex)
+                Return WritePermissionDeniedResponse(requestId)
+            Catch ex As DirectoryNotFoundException
+                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+            Catch ex As IOException When ViewerNavigation.IsDiskFullHResult(ex.HResult)
+                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+            Catch ex As IOException
+                AppFileLogger.LogException("App command picture write", ex)
+                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+            End Try
+        End Function
+
+        Friend Function TryCollectPicturesFromFolder(folderPath As String, recursive As Boolean, target As List(Of String),
+                                                     requestId As String, ByRef errorResponse As CommandResponse) As Boolean
+            errorResponse = Nothing
+            Try
+                CollectPicturesFromFolder(folderPath, recursive, target)
+                Return True
+            Catch ex As UnauthorizedAccessException
+                AppFileLogger.LogException("App command picture read", ex)
+                errorResponse = ReadPermissionDeniedResponse(requestId)
+                Return False
+            End Try
+        End Function
+
+        Friend Function WriteOutputBytes(outPath As String, bytes As Byte(), overwrite As Boolean, requestId As String) As CommandResponse
             Try
                 If Not CommandFiles.TryWriteOut(outPath, bytes, overwrite) Then
                     Return CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
@@ -754,9 +816,12 @@ Namespace AppCommands
                 Return Nothing
             Catch ex As DirectoryNotFoundException
                 Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+            Catch ex As Exception When IsWritePermissionException(ex)
+                AppFileLogger.LogException("App command picture write", ex)
+                Return WritePermissionDeniedResponse(requestId)
             Catch ex As IOException When ViewerNavigation.IsDiskFullHResult(ex.HResult)
                 Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            Catch ex As IOException
                 AppFileLogger.LogException("App command picture write", ex)
                 Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
             End Try
@@ -784,17 +849,23 @@ Namespace AppCommands
                 Return Nothing
             End If
 
-            Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
-                Dim container As ImageContainer = MagickReadGate.Sniff(stream)
-                If container = ImageContainer.Unknown Then
-                    errorResponse = CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureUnreadable(Path.GetFileName(filePath)))
-                    Return Nothing
-                End If
-                Dim img As MagickImage = MagickReadGate.ReadFirstFrame(stream, container)
-                img.AutoOrient()
-                img.ResetPage()
-                Return img
-            End Using
+            Try
+                Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                    Dim container As ImageContainer = MagickReadGate.Sniff(stream)
+                    If container = ImageContainer.Unknown Then
+                        errorResponse = CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureUnreadable(Path.GetFileName(filePath)))
+                        Return Nothing
+                    End If
+                    Dim img As MagickImage = MagickReadGate.ReadFirstFrame(stream, container)
+                    img.AutoOrient()
+                    img.ResetPage()
+                    Return img
+                End Using
+            Catch ex As UnauthorizedAccessException
+                AppFileLogger.LogException("App command picture read", ex)
+                errorResponse = ReadPermissionDeniedResponse(requestId)
+                Return Nothing
+            End Try
         End Function
 
         Private Function ExtractBgra(image As MagickImage) As Byte()

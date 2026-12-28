@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -28,23 +28,29 @@ Friend NotInheritable Class ExchangeConsumerPorts
 
     Public Property Transport As IExchangeTransport = ExchangeTlsTransport.Instance
     Public Property Entries As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
-    ''' <summary>The machine's name (the device name is "&lt;machine&gt; (viewer)", Q187-5).</summary>
+    ''' <summary>The machine's name (the default device name is "&lt;machine&gt; (&lt;short program name&gt;)", DEVICE-EXCHANGE item JA, rule DN-1).</summary>
     Public Property MachineName As Func(Of String) = Function() Environment.MachineName
     Public Property ProductVersion As String = ""
     ''' <summary>A line for the log: never a token, an `access`, a pairing code, a password, a server or a login.</summary>
     Public Property Log As Action(Of String) = Sub(line) Return
-    ''' <summary>The suffix of the viewer's device name, in the user's language; the machine name comes before it.</summary>
-    Public Property DeviceNameSuffix As String = "(viewer)"
+    ''' <summary>Optional explicit short program name override; empty derives it from <c>ExchangeHost.Current.Product</c> (DN-1).</summary>
+    Public Property DeviceNameSuffix As String = ""
     ''' <summary>The viewer's switch "Listen to commands from my other devices" (FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1). Read when an `enroll` or
     ''' `register` is built: on = the description asks to declare `command-v1` (the frame carries it only beside a key). Off unless the program
     ''' wires its own switch; the production factory wires <see cref="ExchangeCommandSwitches.Viewer"/>.</summary>
     Public Property CommandSwitch As IExchangeCommandSwitch = ExchangeCommandSwitches.Off
+    ''' <summary>The program's local-only target access mode store (REMOTE-CONTROL 0.29 rule 32).</summary>
+    Public Property AccessMode As IExchangeAccessModeStore = ExchangeAccessModes.StrictOnly
+    ''' <summary>The mode store of one entry, for a program that keeps a choice per entry; Nothing uses <see cref="AccessMode"/>.</summary>
+    Public Property AccessModeFor As Func(Of ExchangeEntry, IExchangeAccessModeStore) = Nothing
     ''' <summary>What the last successful `enroll` of each of this program's devices declared: written after a success, read by the refresh.</summary>
     Public Property CommandDeclared As IExchangeCommandDeclaredStore = New ExchangeNoCommandDeclaredStore()
     ''' <summary>The hooks of the control session an entry's <see cref="ExchangeEntrySession"/> opens (FMSWIN-0373 P4, the one seam for the
     ''' viewer's remote-control host): called once per session start with that entry, Nothing result or Nothing factory = no hooks, as before.
     ''' The factory must be cheap and must not throw; the session is its caller's, the hooks only route frames the session already reads.</summary>
     Public Property SessionHooks As Func(Of ExchangeEntry, IExchangeSessionHooks) = Nothing
+    ''' <summary>Optional callback invoked with queued circle boxes picked up on `welcome` and `circle-box-arrived` (DEVICE-EXCHANGE 1.43).</summary>
+    Public Property OnCircleBoxesPickedUpAsync As Func(Of ExchangeControlSession, IReadOnlyList(Of ExchangeCircleQueuedBox), CancellationToken, Task) = Nothing
 
 End Class
 
@@ -98,6 +104,8 @@ Friend NotInheritable Class ExchangeConsumerEnrollRequest
     Public Property Server As String = ""
     Public Property Login As String = ""
     Public Property Password As String = ""
+    ''' <summary>One-time pairing code shown on another device of the account; mutually exclusive with <see cref="Password"/>.</summary>
+    Public Property PairingCode As String = ""
     ''' <summary>The fingerprint to trust without a prompt: the string's `fp`, or the one the user accepted after seeing it. "" = none.</summary>
     Public Property TrustedFingerprint As String = ""
     ''' <summary>Optional SPKI key pin of an existing entry being re-enrolled (DEVICE-EXCHANGE item AY); "" for fresh joins or explicit string `fp`.</summary>
@@ -106,11 +114,12 @@ Friend NotInheritable Class ExchangeConsumerEnrollRequest
     Public Property PlatformValid As Boolean
     ''' <summary>The server's display name (the string's `n`), a hint.</summary>
     Public Property ServerName As String = ""
-    ''' <summary>"" = "&lt;machine&gt; (viewer)".</summary>
+    ''' <summary>"" = default "&lt;machine&gt; (&lt;short program name&gt;)" (DN-1) or stored entry name on re-enrollment (DN-5).</summary>
     Public Property DeviceName As String = ""
 
     Public Sub Wipe()
         Password = ""
+        PairingCode = ""
     End Sub
 
     Public Overrides Function ToString() As String
@@ -139,7 +148,7 @@ Friend NotInheritable Class ExchangeConsumerRegisterRequest
     Public Property PlatformValid As Boolean
     ''' <summary>The server's display name (the string's `n`), a hint.</summary>
     Public Property ServerName As String = ""
-    ''' <summary>"" = "&lt;machine&gt; (viewer)".</summary>
+    ''' <summary>"" = default "&lt;machine&gt; (&lt;short program name&gt;)" (DN-1) or stored entry name on re-enrollment (DN-5).</summary>
     Public Property DeviceName As String = ""
 
     ''' <summary>Overwrites the secrets.</summary>
@@ -173,11 +182,33 @@ Friend NotInheritable Class ExchangeConsumer
         End Using
     End Function
 
-    ''' <summary>The device name this program gives itself: "&lt;machine&gt; (viewer)", clipped to the wire's 64.</summary>
+    ''' <summary>The default device name for this host: "&lt;machine&gt; (&lt;short program name&gt;)", clipped host-first to 64 (DN-1, DN-2).</summary>
     Public Shared Function DefaultDeviceName(ports As ExchangeConsumerPorts) As String
-        Dim machine As String = ExchangeDeviceDescription.Clip(ports.MachineName.Invoke(), 40)
-        If machine.Length = 0 Then machine = "Windows PC"
-        Return ExchangeDeviceDescription.Clip(machine & " " & ports.DeviceNameSuffix, 64)
+        Dim machine As String = If(ports IsNot Nothing AndAlso ports.MachineName IsNot Nothing, ports.MachineName.Invoke(), "")
+        Dim explicitSuffix As String = If(ports IsNot Nothing AndAlso ports.DeviceNameSuffix IsNot Nothing, ports.DeviceNameSuffix.Trim(), "")
+        Dim shortName As String
+        If explicitSuffix.Length > 0 Then
+            shortName = explicitSuffix
+            If shortName.StartsWith("(", StringComparison.Ordinal) AndAlso shortName.EndsWith(")", StringComparison.Ordinal) AndAlso shortName.Length >= 2 Then
+                shortName = shortName.Substring(1, shortName.Length - 2).Trim()
+            End If
+        Else
+            shortName = ExchangeDeviceDescription.DefaultShortNameForProduct(ExchangeHost.Current.Product)
+        End If
+        Return ExchangeDeviceDescription.DefaultName(machine, shortName)
+    End Function
+
+    Private Shared Function ProposeEntry(ports As ExchangeConsumerPorts, address As ExchangeServerAddress, login As String,
+                                         serverName As String, requestedDeviceName As String) As ExchangeEntry
+        ' DN-4: an explicitly typed name stays verbatim (trimmed, control chars stripped, clipped to 64).
+        ' DN-5: when no name was typed, re-enrolling an existing entry preserves its stored DeviceName.
+        Dim typedName As String = ExchangeDeviceDescription.Clip(requestedDeviceName, ExchangeDeviceDescription.MaxDeviceNameLength)
+        Dim entry As ExchangeEntry = ports.Entries.Propose(address.ToString(), login, ExchangeDeviceDescription.Clip(serverName, ExchangeDeviceDescription.MaxDeviceNameLength), typedName)
+        If entry.DeviceName.Length = 0 Then
+            entry = New ExchangeEntry(entry.Id, entry.Server, entry.Login, entry.Pin, entry.Certificate, entry.DeviceId,
+                                      DefaultDeviceName(ports), entry.Name, entry.AutoAttach, entry.Seen, entry.KeyPin, entry.AccountKind)
+        End If
+        Return entry
     End Function
 
     ''' <summary>What this device says about itself in `enroll` and `register`: one role, and its key when it has one.</summary>
@@ -243,8 +274,7 @@ Friend NotInheritable Class ExchangeConsumer
             End If
 
             ' a failed registration leaves nothing behind: the entry is stored only after `enrolled`
-            Dim deviceName As String = If(request.DeviceName.Trim().Length > 0, ExchangeDeviceDescription.Clip(request.DeviceName, 64), DefaultDeviceName(ports))
-            Dim entry As ExchangeEntry = ports.Entries.Propose(address.ToString(), login, ExchangeDeviceDescription.Clip(request.ServerName, 64), deviceName)
+            Dim entry As ExchangeEntry = ProposeEntry(ports, address, login, request.ServerName, request.DeviceName)
             Dim platformValid As Boolean = request.PlatformValid
             Dim password As String = request.Password
             Dim invitation As String = request.InvitationCode.Trim()
@@ -256,7 +286,7 @@ Friend NotInheritable Class ExchangeConsumer
                 outcome = Await WithDeviceKeyAsync(ports, current, Function(kem) TryRegisterOnceAsync(password, invitation, sharedPw, ports, address, pin, platformValid, current, kem, ct)).ConfigureAwait(False)
                 ' a device id already known in another account of the deployment: one fresh id, once (the same item G as a sign-in's)
                 If outcome.Outcome = ExchangeConsumerEnrollOutcome.Refused AndAlso outcome.Refusal = ExchangeRefusal.IdCollision AndAlso attempt = 0 Then
-                    entry = New ExchangeEntry(entry.Id, entry.Server, entry.Login, entry.Pin, entry.Certificate, ExchangeIds.NewId(), entry.DeviceName, entry.Name, entry.AutoAttach, entry.Seen, entry.KeyPin)
+                    entry = New ExchangeEntry(entry.Id, entry.Server, entry.Login, entry.Pin, entry.Certificate, ExchangeIds.NewId(), entry.DeviceName, entry.Name, entry.AutoAttach, entry.Seen, entry.KeyPin, entry.AccountKind)
                     Continue For
                 End If
                 Exit For
@@ -318,7 +348,9 @@ Friend NotInheritable Class ExchangeConsumer
         Try
             Dim address As ExchangeServerAddress = Nothing
             Dim login As String = request.Login.Trim()
-            If Not ExchangeServerAddress.TryParse(request.Server, address) OrElse login.Length = 0 OrElse request.Password.Length = 0 Then
+            Dim hasPassword As Boolean = request.Password.Length > 0
+            Dim hasCode As Boolean = request.PairingCode.Trim().Length > 0
+            If Not ExchangeServerAddress.TryParse(request.Server, address) OrElse login.Length = 0 OrElse hasPassword = hasCode Then
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", Nothing)
             End If
             Dim pin As String = If(request.PlatformValid, "", request.TrustedFingerprint)
@@ -327,18 +359,18 @@ Friend NotInheritable Class ExchangeConsumer
             End If
 
             ' a failed enrollment leaves nothing behind: the entry is stored only after `enrolled`
-            Dim deviceName As String = If(request.DeviceName.Trim().Length > 0, ExchangeDeviceDescription.Clip(request.DeviceName, 64), DefaultDeviceName(ports))
-            Dim entry As ExchangeEntry = ports.Entries.Propose(address.ToString(), login, ExchangeDeviceDescription.Clip(request.ServerName, 64), deviceName)
+            Dim entry As ExchangeEntry = ProposeEntry(ports, address, login, request.ServerName, request.DeviceName)
             ' the field is cleared now; the one frame (and a retry after `id-collision`) is built from this local, which lives to the end of the call
             Dim password As String = request.Password
+            Dim pairingCode As String = request.PairingCode.Trim().ToUpperInvariant()
             request.Wipe()
             Dim outcome As ExchangeConsumerEnrollResult = Nothing
             For attempt As Integer = 0 To 1
                 Dim current As ExchangeEntry = entry
-                outcome = Await WithDeviceKeyAsync(ports, current, Function(kem) TryEnrollOnceAsync(password, request, ports, address, pin, current, kem, ct)).ConfigureAwait(False)
+                outcome = Await WithDeviceKeyAsync(ports, current, Function(kem) TryEnrollOnceAsync(password, pairingCode, request, ports, address, pin, current, kem, ct)).ConfigureAwait(False)
                 ' item G: a device id that is enrolled in another account of the deployment - one fresh id, once (a second is shown)
                 If outcome.Outcome = ExchangeConsumerEnrollOutcome.Refused AndAlso outcome.Refusal = ExchangeRefusal.IdCollision AndAlso attempt = 0 Then
-                    entry = New ExchangeEntry(entry.Id, entry.Server, entry.Login, entry.Pin, entry.Certificate, ExchangeIds.NewId(), entry.DeviceName, entry.Name, entry.AutoAttach, entry.Seen, entry.KeyPin)
+                    entry = New ExchangeEntry(entry.Id, entry.Server, entry.Login, entry.Pin, entry.Certificate, ExchangeIds.NewId(), entry.DeviceName, entry.Name, entry.AutoAttach, entry.Seen, entry.KeyPin, entry.AccountKind)
                     Continue For
                 End If
                 Exit For
@@ -349,11 +381,11 @@ Friend NotInheritable Class ExchangeConsumer
         End Try
     End Function
 
-    Private Shared Async Function TryEnrollOnceAsync(password As String, request As ExchangeConsumerEnrollRequest, ports As ExchangeConsumerPorts, address As ExchangeServerAddress,
+    Private Shared Async Function TryEnrollOnceAsync(password As String, pairingCode As String, request As ExchangeConsumerEnrollRequest, ports As ExchangeConsumerPorts, address As ExchangeServerAddress,
                                                      pin As String, entry As ExchangeEntry, kem As String, ct As CancellationToken) As Task(Of ExchangeConsumerEnrollResult)
         ' the one role of this device: it enrols, lists, attaches and opens a tunnel with nothing else on the machine
         Dim description As ExchangeDeviceDescription = DescriptionOf(entry, ports, entry.DeviceName, kem)
-        Dim enroll As ExchangeEnvelope = ExchangeMessages.Enroll(entry.Login, password, "", description, ExchangeWire.ProposedKeepaliveSeconds)
+        Dim enroll As ExchangeEnvelope = ExchangeMessages.Enroll(entry.Login, password, pairingCode, description, ExchangeWire.ProposedKeepaliveSeconds)
         Dim transport As IExchangeTransport = If(Not request.PlatformValid AndAlso ExchangeTrust.IsFingerprint(request.TrustedKeyPin),
                                                  New ExchangeRenewalTransport(ports.Transport, pin, request.TrustedKeyPin, Sub(leaf, key) Return),
                                                  ports.Transport)
@@ -361,8 +393,8 @@ Friend NotInheritable Class ExchangeConsumer
         Try
             opened = Await ExchangeSessions.EnrollAsync(transport, address, pin, enroll, ct).ConfigureAwait(False)
         Finally
-            ' the frame's buffer was overwritten in the writer; the envelope's copy of the password goes too
-            enroll.SetText("password", "")
+            ' the frame's buffer was overwritten in the writer; the envelope's copy of the secrets goes too
+            enroll.SetText("password", "").SetText("pairingCode", "")
         End Try
 
         Select Case opened.Outcome
@@ -399,7 +431,7 @@ Friend NotInheritable Class ExchangeConsumer
             Dim kind As ExchangeCertificateKind = If(request.PlatformValid, ExchangeCertificateKind.CaSigned, ExchangeCertificateKind.Pinned)
             Dim storedPin As String = If(request.PlatformValid, "", If(ExchangeTrust.IsFingerprint(opened.Fingerprint), opened.Fingerprint, pin))
             Dim stored As New ExchangeEntry(entry.Id, entry.Server, entry.Login, storedPin, kind, entry.DeviceId, entry.DeviceName,
-                                            entry.Name, entry.AutoAttach, entry.Seen, If(request.PlatformValid, "", opened.KeyPin))
+                                            entry.Name, entry.AutoAttach, entry.Seen, If(request.PlatformValid, "", opened.KeyPin), opened.Welcome.Text("accountKind"))
             ' the token first, the entry last: a stored entry without its token is a worse state than a token without an entry
             If Not ports.Entries.HasRoomFor(entry.Id) Then
                 Return New ExchangeConsumerEnrollResult(ExchangeConsumerEnrollOutcome.TooMany, ExchangeRefusal.Unknown, opened.Fingerprint, Nothing)

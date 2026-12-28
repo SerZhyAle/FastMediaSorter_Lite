@@ -4,7 +4,10 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
+Imports System.Text
 Imports System.Text.Json
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 Public Class LiveBroadcastStoreTests
@@ -289,6 +292,94 @@ Public Class LiveBroadcastStoreTests
             Assert.Equal("http://192.168.1.82:8080/third", two(0).Url)
         Finally
             If File.Exists(tempStoreFile) Then File.Delete(tempStoreFile)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub SaveAll_WritesByteIdenticalUtf8NoBomIndentedJson()
+        Dim tempDir As String = Path.Combine(Path.GetTempPath(), "fms-live-store-bytes-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(tempDir)
+        Dim tempStoreFile As String = Path.Combine(tempDir, "live-broadcasts.json")
+        Try
+            Dim store As New LiveBroadcastStore(tempStoreFile)
+            store.SaveAll(New LiveBroadcastDescriptor() {
+                Audio("http://192.168.1.63:8080/live", "Readable", "src-byte-1")
+            })
+
+            Dim nl As String = Environment.NewLine
+            Dim expectedText As String =
+                "[" & nl &
+                "  {" & nl &
+                "    ""schemaVersion"": 1," & nl &
+                "    ""url"": ""http://192.168.1.63:8080/live""," & nl &
+                "    ""mode"": ""AUDIO_ONLY""," & nl &
+                "    ""title"": ""Readable""," & nl &
+                "    ""sourceId"": ""src-byte-1""" & nl &
+                "  }" & nl &
+                "]"
+            Dim expectedBytes As Byte() = New UTF8Encoding(False).GetBytes(expectedText)
+            Assert.Equal(expectedBytes, File.ReadAllBytes(tempStoreFile))
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"))
+        Finally
+            If Directory.Exists(tempDir) Then Directory.Delete(tempDir, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub SaveAll_RetriesTransientLockAndLeavesNoTemp()
+        Dim tempDir As String = Path.Combine(Path.GetTempPath(), "fms-live-store-retry-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(tempDir)
+        Dim tempStoreFile As String = Path.Combine(tempDir, "live-broadcasts.json")
+        Try
+            Dim store As New LiveBroadcastStore(tempStoreFile)
+            store.SaveAll(New LiveBroadcastDescriptor() {Audio("http://192.168.1.10:8080/a", "First", "s1")})
+
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(tempStoreFile, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+
+            store.SaveAll(New LiveBroadcastDescriptor() {Audio("http://192.168.1.11:8080/b", "Second", "s2")})
+            Task.WaitAll(holder, releaser)
+
+            Dim loaded As List(Of LiveBroadcastDescriptor) = store.LoadAll()
+            Assert.Single(loaded)
+            Assert.Equal("Second", loaded(0).Title)
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"))
+        Finally
+            If Directory.Exists(tempDir) Then Directory.Delete(tempDir, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub SaveAll_OnPersistentLockKeepsOldBytesAndLeaksNoTemp()
+        Dim tempDir As String = Path.Combine(Path.GetTempPath(), "fms-live-store-lock-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(tempDir)
+        Dim tempStoreFile As String = Path.Combine(tempDir, "live-broadcasts.json")
+        Try
+            Dim store As New LiveBroadcastStore(tempStoreFile)
+            store.SaveAll(New LiveBroadcastDescriptor() {Audio("http://192.168.1.10:8080/a", "First", "s1")})
+            Dim original As Byte() = File.ReadAllBytes(tempStoreFile)
+
+            Using holder As New FileStream(tempStoreFile, FileMode.Open, FileAccess.Read, FileShare.Read)
+                store.SaveAll(New LiveBroadcastDescriptor() {Audio("http://192.168.1.11:8080/b", "Second", "s2")})
+            End Using
+
+            Assert.Equal(original, File.ReadAllBytes(tempStoreFile))
+            Assert.Empty(Directory.GetFiles(tempDir, "*.tmp"))
+        Finally
+            If Directory.Exists(tempDir) Then Directory.Delete(tempDir, recursive:=True)
         End Try
     End Sub
 

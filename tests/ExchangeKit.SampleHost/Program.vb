@@ -12,6 +12,14 @@ Friend Module Program
             If args.Length = 4 AndAlso args(0) = "--drive-config" Then
                 Return CheckDriveConfigAsync(args(1), args(2), Path.GetFullPath(args(3))).GetAwaiter().GetResult()
             End If
+            If (args.Length = 3 OrElse args.Length = 5) AndAlso args(0) = "--offline-smoke" Then
+                Dim expectedVersion As String = ""
+                If args.Length = 5 Then
+                    If args(3) <> "--expect-version" Then Return 2
+                    expectedVersion = args(4)
+                End If
+                Return RunOfflineSmokeAsync(args(1), Path.GetFullPath(args(2)), expectedVersion).GetAwaiter().GetResult()
+            End If
             If args.Length = 5 AndAlso args(0) = "--share-worker" Then
                 Return ServeOwnFolder(Path.GetFullPath(args(1)), Path.GetFullPath(args(2)), args(3), Path.GetFullPath(args(4)))
             End If
@@ -39,6 +47,7 @@ Friend Module Program
             If args.Length <> 4 Then
                 Console.Error.WriteLine("usage: ExchangeKit.SampleHost <connectionString> <login> <registryKeyPath> <secretsFolder>  (password on stdin)")
                 Console.Error.WriteLine("       ExchangeKit.SampleHost --drive-config <default|partial|complete> <registryKeyPath> <secretsFolder>")
+                Console.Error.WriteLine("       ExchangeKit.SampleHost --offline-smoke <registryKeyPath> <secretsFolder> [--expect-version <version>]")
                 Console.Error.WriteLine("       ExchangeKit.SampleHost --share-worker <workerExe> <dataDir> <pipeName> <folder>")
                 Console.Error.WriteLine("       ExchangeKit.SampleHost --publish <workerExe|-> <dataDir> <pipeName> <folder> <connectionString> <login> <registryKeyPath> <secretsFolder> <readyFile> <stopFile> <goneFile>  (password on stdin)")
                 Console.Error.WriteLine("       ExchangeKit.SampleHost --browse-published <resourceId> <expectedFile> <connectionString> <login> <registryKeyPath> <secretsFolder> <stopFile> <goneFile>  (password on stdin)")
@@ -235,6 +244,59 @@ Friend Module Program
         Return 0
     End Function
 
+    ' FMSWIN-1393: offline public-API smoke check exercising only APIs present in both baseline (0.15.0) and current releases.
+    Private Async Function RunOfflineSmokeAsync(registryKeyPath As String, secretsFolder As String, expectedVersion As String) As Task(Of Integer)
+        Dim kitAsm As Reflection.Assembly = GetType(ExchangeKitClient).Assembly
+        Dim infoAttr As Reflection.AssemblyInformationalVersionAttribute =
+            CType(Attribute.GetCustomAttribute(kitAsm, GetType(Reflection.AssemblyInformationalVersionAttribute)), Reflection.AssemblyInformationalVersionAttribute)
+        Dim rawVersion As String = If(infoAttr IsNot Nothing, infoAttr.InformationalVersion, kitAsm.GetName().Version.ToString())
+        If expectedVersion.Length > 0 Then
+            Require(NormalizeVersion(rawVersion) = NormalizeVersion(expectedVersion),
+                    $"loaded Sza.ExchangeKit version '{rawVersion}' matches expected '{expectedVersion}'")
+        End If
+        Console.WriteLine($"  loaded Sza.ExchangeKit: {rawVersion}")
+
+        For Each driveMode As String In {"default", "partial", "complete"}
+            Dim driveExit As Integer = Await CheckDriveConfigAsync(driveMode, registryKeyPath & "\drive-" & driveMode, Path.Combine(secretsFolder, "drive-" & driveMode))
+            Require(driveExit = 0, "offline Drive configuration check passed for " & driveMode)
+        Next
+
+        Dim client As ExchangeKitClient = NewClient(registryKeyPath & "\dormant", Path.Combine(secretsFolder, "dormant"))
+        Require(client.ListEntries().Count = 0, "dormant host lists zero entries")
+
+        Dim goodInput As ExchangeKitSignInInput = ExchangeKitSignInInput.FromText(
+            "FMSEXCH1:x=exchange.example.test%3A8443&fp=SHA256%3AUl2rC03A44auS8B7ibLjJaAApHooIx%2F4R%2BSSgDTXUtY&n=Home+Server&u=alice")
+        Require(goodInput.IsUsable AndAlso goodInput.Server = "exchange.example.test:8443", "valid FMSEXCH1 input parsed")
+        Require(Not ExchangeKitSignInInput.FromText("invalid-connection-text").IsUsable, "invalid connection text refused")
+
+        Dim manifestJson As String = "{""packetId"":""p-compat-1"",""schemaVersion"":2,""createdAtEpochMs"":1798300000000," &
+            """senderDeviceName"":""Home PC"",""targetDeviceName"":null,""payloadKind"":""FILES"",""fileNames"":[""photo.jpg""]," &
+            """files"":[{""name"":""photo.jpg"",""size"":128,""mimeType"":""image/jpeg""}],""totalSizeBytes"":128,""ttlDays"":7,""ttlSeconds"":600,""status"":""PENDING""}"
+        Dim decoded As ExchangeKitDriveManifest = ExchangeKitDriveManifest.Decode(Text.Encoding.UTF8.GetBytes(manifestJson))
+        Require(decoded.IsRead AndAlso decoded.PayloadKind = "FILES" AndAlso decoded.Files.Count = 1, "FILES v2 manifest decoded")
+
+        Dim workerPath As String = ExchangeKitShareWorker.PackagedWorkerPath()
+        Require(Not String.IsNullOrWhiteSpace(workerPath) AndAlso workerPath.EndsWith("fms-share-worker.exe", StringComparison.OrdinalIgnoreCase),
+                "PackagedWorkerPath resolved")
+
+        Console.WriteLine("  offline smoke: ok")
+        Return 0
+    End Function
+
+    Private Function NormalizeVersion(raw As String) As String
+        If String.IsNullOrWhiteSpace(raw) Then Return ""
+        Dim trimmed As String = raw.Trim()
+        Dim plusIdx As Integer = trimmed.IndexOf("+"c)
+        If plusIdx >= 0 Then trimmed = trimmed.Substring(0, plusIdx)
+        Dim parts As String() = trimmed.Split("."c)
+        Dim normalized As New List(Of String)(parts.Length)
+        For Each p As String In parts
+            Dim s As String = p.TrimStart("0"c)
+            normalized.Add(If(s.Length > 0, s, "0"))
+        Next
+        Return String.Join(".", normalized)
+    End Function
+
     Private Function NewClient(registryKeyPath As String, secretsFolder As String, ParamArray moreRoles As String()) As ExchangeKitClient
         Return New ExchangeKitClient(New ExchangeKitHost With {
             .Product = "exchange-kit-sample",
@@ -385,7 +447,12 @@ Friend Module Program
         Dim client As ExchangeKitClient = NewClient(registryKeyPath, secretsFolder)
         Dim entryId As String = (Await SignInAsync(client, ExchangeKitSignInInput.FromText(connectionString), login, password)).EntryId
         If entryId.Length = 0 Then Return 1
-        Dim devices = Await client.ListDevicesAsync(entryId, 15000)
+        Dim devices As IReadOnlyList(Of ExchangeKitDevice)
+        Using hold As ExchangeKitConnectionHold = Await client.HoldConnectionAsync(entryId)
+            devices = Await client.ListDevicesAsync(entryId, 15000)
+            Console.WriteLine($"  hold active={hold.IsHeld} state={client.GetConnectionState(entryId)}")
+            Await hold.StopAsync()
+        End Using
 
         For Each device As ExchangeKitDevice In devices
             Console.WriteLine($"{If(device.IsThisDevice, "*", " ")} {device.Name}  [{device.Product}]  {device.Presence}")

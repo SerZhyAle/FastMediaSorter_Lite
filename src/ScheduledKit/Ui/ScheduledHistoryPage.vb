@@ -39,7 +39,7 @@ Friend NotInheritable Class ScheduledHistoryPage
             .Empty = Function() New EmptyState(Localization.T("Журнал пуст.")) With {.Glyph = PageGlyph},
             .Columns = New ListColumn(Of JournalEntry)() {
                 New ListColumn(Of JournalEntry)("time", Localization.T("Время"),
-                    Function(e) e.Timestamp.ToString("g", CultureInfo.CurrentCulture)) With {
+                    Function(e) ScheduledText.ShortDateTimeText(e.Timestamp)) With {
                     .MinWidth = 130, .Weight = 0, .Required = True, .Sortable = False},
                 New ListColumn(Of JournalEntry)("operation", Localization.T("Операция"), Function(e) e.OperationName) With {
                     .MinWidth = 190, .Weight = 2, .Required = True, .Sortable = False},
@@ -125,9 +125,10 @@ Friend NotInheritable Class ScheduledHistoryPage
 
     Private Shared Function DetailGroups(e As JournalEntry) As SettingGroup()
         Return {New SettingGroup("entry", e.OperationName) With {
+            .ShowRowCount = False,
             .Rows = New SettingBase() {
                 New InfoSetting("entryTime", Localization.T("Время")) With {
-                    .Value = Function() e.Timestamp.ToString("F", CultureInfo.CurrentCulture)},
+                    .Value = Function() ScheduledText.FullDateTimeText(e.Timestamp)},
                 New InfoSetting("entryTrigger", Localization.T("Запуск")) With {
                     .VisibleWhen = Function() e.Kind = "run", .Value = Function() ScheduledText.TriggerText(e.Trigger)},
                 New InfoSetting("entryResult", Localization.T("Результат")) With {
@@ -138,6 +139,8 @@ Friend NotInheritable Class ScheduledHistoryPage
                     .VisibleWhen = Function() e.Bytes > 0, .Value = Function() ScheduledText.SizeText(e.Bytes)},
                 New InfoSetting("entryDuration", Localization.T("Длительность")) With {
                     .VisibleWhen = Function() e.Kind = "run", .Value = Function() ScheduledHistoryRows.DurationText(e)},
+                New InfoSetting("entryLeftOut", Localization.T("Пропущенные элементы")) With {
+                    .VisibleWhen = Function() e.LeftOut.Count > 0, .Value = Function() ScheduledText.LeftOutText(e)},
                 New InfoSetting("entryBin", ScheduledText.VerdictCaption(e.Verdict)) With {
                     .VisibleWhen = Function() Not String.IsNullOrEmpty(ScheduledText.RecordedVerdictText(e.Verdict)),
                     .Value = Function() ScheduledText.RecordedVerdictText(e.Verdict)}}}}

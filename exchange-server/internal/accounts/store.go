@@ -18,6 +18,7 @@
 package accounts
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -116,6 +117,7 @@ type AccountLimits struct {
 	ClipboardMaxBytes    *int64 `json:"clipboardMaxBytes,omitempty"`
 	NotesPerAccount      *int   `json:"notesPerAccount,omitempty"`
 	NotesMaxBytes        *int64 `json:"notesMaxBytes,omitempty"`
+	MarksMaxBytes        *int64 `json:"marksBytesPerAccount,omitempty"`
 }
 
 // Account is one user's space on the deployment.
@@ -143,8 +145,10 @@ type Device struct {
 	Receiver       json.RawMessage `json:"receiver,omitempty"`
 	// E2EKey is the device's public key for sealing (27 item DF): public, kept with the record, listed in
 	// the directory, and fixed for the life of the deviceId.
-	E2EKey     *wire.E2EKey `json:"e2eKey,omitempty"`
-	TokenHash  string       `json:"tokenHash"` // hex SHA-256 of the token
+	E2EKey *wire.E2EKey `json:"e2eKey,omitempty"`
+	// Circle is the opaque personal-access-circle membership record (DEVICE-EXCHANGE 1.43 item IT).
+	Circle      json.RawMessage `json:"circle,omitempty"`
+	TokenHash   string          `json:"tokenHash"` // hex SHA-256 of the token
 	EnrolledAt string       `json:"enrolledAt"`
 	LastSeen   string       `json:"lastSeen,omitempty"`
 	// SignedOutAt is set when the account's password changed: the record stays, the token in TokenHash is
@@ -721,6 +725,14 @@ func (s *Store) SetPassword(login, pw string) ([]string, error) {
 // device receives a fresh token and stays signed in; every other device of the account is signed out
 // and the pairing codes are burned. It returns the new token and the devices to close.
 func (s *Store) ChangePassword(login, newRecord, callerDeviceID string) (newToken string, signedOut []string, err error) {
+	return s.ChangePasswordWithOptions(login, newRecord, callerDeviceID, false)
+}
+
+// ChangePasswordWithOptions updates the account password hash, rotates the caller's device token,
+// and burns all outstanding pairing codes. When keepDevices is false it behaves identically to item AT
+// (signing out every other enrolled device); when keepDevices is true (DEVICE-EXCHANGE 1.43 item IW)
+// all other enrolled devices keep their tokens intact and signedOut is nil.
+func (s *Store) ChangePasswordWithOptions(login, newRecord, callerDeviceID string, keepDevices bool) (newToken string, signedOut []string, err error) {
 	login, ok := NormalizeLogin(login)
 	if !ok {
 		return "", nil, ErrNoAccount
@@ -736,7 +748,7 @@ func (s *Store) ChangePassword(login, newRecord, callerDeviceID string) (newToke
 	if caller == nil || caller.Account != login {
 		return "", nil, ErrNoDevice
 	}
-	oldRec, oldHash, oldOut := a.PasswordHash, caller.TokenHash, caller.SignedOutAt
+	oldRec, oldHash, oldOut, oldLastSeen := a.PasswordHash, caller.TokenHash, caller.SignedOutAt, caller.LastSeen
 	a.PasswordHash = newRecord
 	if err := s.saveAccountsLocked(); err != nil {
 		a.PasswordHash = oldRec
@@ -745,9 +757,14 @@ func (s *Store) ChangePassword(login, newRecord, callerDeviceID string) (newToke
 	caller.TokenHash = hashToken(token)
 	caller.SignedOutAt = ""
 	caller.LastSeen = wire.FormatTime(s.now())
-	ids := s.signOutLocked(login, callerDeviceID)
+	var ids []string
+	if keepDevices {
+		s.codes.forget(login)
+	} else {
+		ids = s.signOutLocked(login, callerDeviceID)
+	}
 	if err := s.saveDevicesLocked(); err != nil {
-		caller.TokenHash, caller.SignedOutAt = oldHash, oldOut
+		caller.TokenHash, caller.SignedOutAt, caller.LastSeen = oldHash, oldOut, oldLastSeen
 		return "", nil, err
 	}
 	return token, ids, nil
@@ -784,7 +801,8 @@ type EnrollSpec struct {
 	Roles          []string
 	Capabilities   []string
 	Receiver       json.RawMessage
-	E2EKey         *wire.E2EKey // optional, already validated by the wire (27 item DF)
+	E2EKey         *wire.E2EKey    // optional, already validated by the wire (27 item DF)
+	Circle         json.RawMessage // optional opaque circle record (DEVICE-EXCHANGE 1.43 item IT)
 }
 
 // Enrolled is the outcome of a successful Enroll.
@@ -834,10 +852,21 @@ func (s *Store) addDeviceLocked(spec EnrollSpec, token string) (d, old *Device, 
 		}
 	}
 	now := wire.FormatTime(s.now())
+	var circle json.RawMessage
+	if trimmed := bytes.TrimSpace(spec.Circle); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		var buf bytes.Buffer
+		if err := json.Compact(&buf, trimmed); err != nil {
+			return nil, nil, nil, err
+		}
+		circle = buf.Bytes()
+	} else if old != nil && len(old.Circle) > 0 && wire.HasCapability(spec.Capabilities, wire.CapabilityCircle) {
+		circle = append(json.RawMessage(nil), old.Circle...)
+	}
 	d = &Device{
 		ID: spec.DeviceID, Account: spec.Account, Name: spec.Name, Product: spec.Product,
 		ProductVersion: spec.ProductVersion, Platform: spec.Platform, Roles: spec.Roles, Capabilities: append([]string(nil), spec.Capabilities...), Receiver: spec.Receiver,
 		E2EKey:    spec.E2EKey.Clone(),
+		Circle:    circle,
 		TokenHash: hashToken(token), EnrolledAt: now, LastSeen: now,
 	}
 	if old != nil {
@@ -975,6 +1004,36 @@ func (s *Store) AllDevices() []Device {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// SetDeviceCircle updates or clears (`circle` empty or `null`) a device's opaque circle record
+// (DEVICE-EXCHANGE 1.43 item IT) and persists devices.json. Unknown inner members are preserved.
+func (s *Store) SetDeviceCircle(account, deviceID string, raw json.RawMessage) error {
+	trimmed := bytes.TrimSpace(raw)
+	var circle json.RawMessage
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		if err := wire.CheckCircleRecord(trimmed); err != nil {
+			return err
+		}
+		var buf bytes.Buffer
+		if err := json.Compact(&buf, trimmed); err != nil {
+			return err
+		}
+		circle = buf.Bytes()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.devices[deviceID]
+	if d == nil || d.Account != account {
+		return ErrNoDevice
+	}
+	old := d.Circle
+	d.Circle = circle
+	if err := s.saveDevicesLocked(); err != nil {
+		d.Circle = old
+		return err
+	}
+	return nil
 }
 
 // Revoke kills a device's token: the hash moves to a tombstone, the device record goes. Only a

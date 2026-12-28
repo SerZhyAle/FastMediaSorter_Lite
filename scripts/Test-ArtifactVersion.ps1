@@ -89,7 +89,7 @@ function Resolve-ExpectedMsixVersion([string]$Stamp) {
 
 # The Identity Version of an MSIX, read out of the packed archive, as four integers - or $null.
 function Get-MsixIdentityParts([string]$PackagePath) {
-    $resolved = (Resolve-Path -LiteralPath $PackagePath).Path
+    $resolved = Resolve-FileDoPath -Path $PackagePath
     $entries = @(Get-FileDoArchiveEntries -Path $resolved)
     if (-not (@($entries | Where-Object { -not $_.isDir -and $_.path -eq 'AppxManifest.xml' }))) {
         return $null
@@ -97,7 +97,7 @@ function Get-MsixIdentityParts([string]$PackagePath) {
     $tmpManifest = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "fms-msix-ver-$([guid]::NewGuid().ToString('N')).xml")
     try {
         Expand-FileDoArchiveEntry -ArchivePath $resolved -EntryPath 'AppxManifest.xml' -Destination $tmpManifest -Replace
-        $text = [System.IO.File]::ReadAllText($tmpManifest)
+        $text = Read-FileDoText -Path $tmpManifest -MaxBytes '4MB'
     } finally {
         Remove-FileDoItem -Path $tmpManifest -Permanent -IgnoreErrors
     }
@@ -112,18 +112,16 @@ function Get-ReportedVersion([string]$ProgramPath) {
     $errOut = [System.IO.Path]::GetTempFileName()
     try {
         try {
-            $process = Start-Process -FilePath (Resolve-Path -LiteralPath $ProgramPath).Path -ArgumentList 'version --json' `
-                -RedirectStandardOutput $out -RedirectStandardError $errOut -PassThru
+            $exePath = Resolve-FileDoPath -Path $ProgramPath
+            $run = Invoke-FileDoCommand -Program $exePath -ArgumentList @('version', '--json') -Timeout "${RunTimeoutSeconds}s" -LogPath $out -ErrLogPath $errOut
         } catch {
             return @{ Problem = "did not start: $($_.Exception.Message)" }
         }
-        $null = $process.Handle   # without the handle ExitCode stays empty after the wait
-        if (-not $process.WaitForExit($RunTimeoutSeconds * 1000)) {
-            $process.Kill()
+        if ($run.status -match 'timeout' -or ($run.filedoExitCode -eq 2 -and $run.status -ne 'failed')) {
             return @{ Problem = "did not answer 'version --json' within $RunTimeoutSeconds s and was stopped" }
         }
-        if ($process.ExitCode -ne 0) { return @{ Problem = "exited $($process.ExitCode) on 'version --json'" } }
-        try { $answer = Get-Content -LiteralPath $out -Raw | ConvertFrom-Json }
+        if ($run.exitCode -ne 0) { return @{ Problem = "exited $($run.exitCode) on 'version --json'" } }
+        try { $answer = (Read-FileDoText -Path $out -MaxBytes '4MB') | ConvertFrom-Json }
         catch { return @{ Problem = 'printed no JSON answer' } }
         if ($answer.status -ne 'done' -or "$($answer.data.version)" -notmatch '^\d+(\.\d+){3}$') {
             return @{ Problem = 'answered without status done and a four-part data.version' }
@@ -150,7 +148,8 @@ if ($Expect -notmatch '^\d{2}\.\d{1,2}\.\d{1,2}\.\d{4}$') {
 if ($files.Count -eq 0) {
     Exit-Verdict 'Test-ArtifactVersion' 2 'no file named in -Path'
 }
-$missing = @($files | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+$fileCheck = (Test-FileDoPaths -Path $files).paths
+$missing = @(for ($i = 0; $i -lt $files.Count; $i++) { if (-not $fileCheck[$i].exists -or $fileCheck[$i].kind -ne 'file') { $files[$i] } })
 if ($missing.Count -gt 0) {
     $missing | ForEach-Object { Write-Host "  missing: $_" }
     Exit-Verdict 'Test-ArtifactVersion' 2 "$($missing.Count) of $($files.Count) file(s) not found"
@@ -177,6 +176,7 @@ foreach ($file in $files) {
         }
         $got = $answer.Parts
     } else {
+        # Native .NET FileVersionInfo: FileDO info does not expose PE numeric version parts.
         $info = (Get-Item -LiteralPath $file).VersionInfo
         $got = @($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart)
         if (($got | Measure-Object -Sum).Sum -eq 0) {

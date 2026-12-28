@@ -73,7 +73,7 @@ $lab = Resolve-LabRoot $LabRoot
 Write-Subject $me "$Action ($lab)"
 
 $probeJs = Join-Path $PSScriptRoot 'lib\drive-probe.mjs'
-if (-not (Test-Path -LiteralPath $probeJs)) {
+if (-not (Test-FileDoPath -Path $probeJs -PathType Leaf)) {
     Exit-Verdict $me 2 "drive-probe.mjs missing: $probeJs"
 }
 
@@ -92,7 +92,7 @@ if ($Action -eq 'WriteClipboard') {
     Exit-Verdict $me 1 'WriteClipboard is offline-only because Drive clipboard is shared across the account'
 }
 $nodeExe = ''
-if ($map -and $map.agent -and $map.agent.node -and (Test-Path -LiteralPath $map.agent.node)) {
+if ($map -and $map.agent -and $map.agent.node -and (Test-FileDoPath -Path $map.agent.node -PathType Leaf)) {
     $nodeExe = $map.agent.node
 } else {
     $cmd = Get-Command node -ErrorAction SilentlyContinue
@@ -103,6 +103,7 @@ if (-not $nodeExe) {
 }
 
 function Invoke-DriveProbeNode([string[]]$ProbeArgs, $SecretsObject = $null) {
+    # Native ProcessStartInfo: streams OAuth secrets over redirected stdin and captures UTF-8 stdout/stderr in memory.
     $psi = [Diagnostics.ProcessStartInfo]::new($nodeExe)
     $psi.ArgumentList.Add($probeJs)
     foreach ($a in $ProbeArgs) { $psi.ArgumentList.Add($a) }
@@ -136,8 +137,8 @@ function Resolve-OAuthPair {
         return [pscustomobject]@{ clientId = $envId; clientSecret = $envSecret; source = 'env' }
     }
     $secretJson = Join-Path $lab 'secrets\drive-oauth-client.json'
-    if (Test-Path -LiteralPath $secretJson) {
-        $obj = (Get-Content -LiteralPath $secretJson -Raw | ConvertFrom-Json)
+    if (Test-FileDoPath -Path $secretJson -PathType Leaf) {
+        $obj = (Read-FileDoText -Path $secretJson -Encoding 'utf-8' | ConvertFrom-Json)
         $fid = if ($obj.clientId) { ([string]$obj.clientId).Trim() } else { '' }
         $fsec = if ($obj.clientSecret) { ([string]$obj.clientSecret).Trim() } else { '' }
         if ($fid -and $fsec) {
@@ -151,15 +152,15 @@ $tokenDir = Join-Path $lab 'drive-probe'
 $tokenPath = Join-Path $tokenDir 'token.dpapi'
 
 function Save-RefreshTokenDpapi([string]$RefreshToken) {
-    New-Item -ItemType Directory -Path $tokenDir -Force | Out-Null
+    New-FileDoDirectory -Path $tokenDir | Out-Null
     $sec = ConvertTo-SecureString -String $RefreshToken -AsPlainText -Force
     $enc = ConvertFrom-SecureString -SecureString $sec
-    [IO.File]::WriteAllText($tokenPath, $enc + "`n", [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $tokenPath -Text ($enc + "`n") -Replace -Encoding 'utf-8')
 }
 
 function Read-RefreshTokenDpapi {
-    if (-not (Test-Path -LiteralPath $tokenPath)) { return '' }
-    $enc = ([IO.File]::ReadAllText($tokenPath, [Text.Encoding]::UTF8)).Trim()
+    if (-not (Test-FileDoPath -Path $tokenPath -PathType Leaf)) { return '' }
+    $enc = (Read-FileDoText -Path $tokenPath -Encoding 'utf-8').Trim()
     if (-not $enc) { return '' }
     $sec = ConvertTo-SecureString -String $enc
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
@@ -208,10 +209,10 @@ if ($Action -eq 'SignOut') {
         if ($res.ExitCode -ne 0 -or -not $res.Stdout -or -not (($res.Stdout | ConvertFrom-Json).revoked)) {
             Exit-Verdict $me 2 'Google did not confirm revocation; the local probe token was retained'
         }
-        if (Test-Path -LiteralPath $tokenPath) { Remove-FileDoItem -Path $tokenPath -Permanent }
+        if (Test-FileDoPath -Path $tokenPath -PathType Leaf) { Remove-FileDoItem -Path $tokenPath -Permanent }
         Exit-Verdict $me 0 'signed out (revoked=True)'
     }
-    if (Test-Path -LiteralPath $tokenPath) { Remove-FileDoItem -Path $tokenPath -Permanent }
+    if (Test-FileDoPath -Path $tokenPath -PathType Leaf) { Remove-FileDoItem -Path $tokenPath -Permanent }
     Exit-Verdict $me 0 'already signed out'
 }
 
@@ -300,8 +301,8 @@ if ($res.ExitCode -ne 0) {
 
 if ($Out) {
     $parent = Split-Path $Out -Parent
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    [IO.File]::WriteAllText($Out, $res.Stdout + "`n", [Text.UTF8Encoding]::new($false))
+    if ($parent -and -not (Test-FileDoPath -Path $parent -PathType Container)) { New-FileDoDirectory -Path $parent | Out-Null }
+    [void](Write-FileDoText -Path $Out -Text ($res.Stdout + "`n") -Replace -Encoding 'utf-8')
     Write-Host "  wrote $Out"
 } else {
     Write-Host "  $($res.Stdout)"

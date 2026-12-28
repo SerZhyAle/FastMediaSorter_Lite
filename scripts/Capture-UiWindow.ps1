@@ -9,6 +9,8 @@
 param(
     [Parameter(Mandatory, ParameterSetName = 'ByWindow')][string]$Window,
     [Parameter(Mandatory, ParameterSetName = 'ByManifest')][string]$Manifest,
+    # Windows the captured package does not ship; their manifest targets are left out.
+    [Parameter(ParameterSetName = 'ByManifest')][string[]]$ExcludeWindow,
     [Parameter(ParameterSetName = 'ByWindow')][string[]]$Page,
     [Parameter(ParameterSetName = 'ByWindow')][string[]]$Dialog,
     [string[]]$Theme = 'light',
@@ -30,6 +32,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Capture-UiWindow' 2 'the script itself failed' }
 
@@ -38,10 +41,10 @@ if ($PSCmdlet.ParameterSetName -eq 'ByManifest') {
     $manifestPath = [System.IO.Path]::GetFullPath($manifestPath)
     $treeLabel = Get-TreeLabel $root
     Write-Subject 'Capture-UiWindow' "manifest $manifestPath; $treeLabel"
-    if (-not (Test-Path -LiteralPath $manifestPath)) {
+    if (-not (Test-FileDoPath -Path $manifestPath)) {
         Exit-Verdict 'Capture-UiWindow' 2 "manifest not found: $manifestPath"
     }
-    $manifestObj = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $manifestObj = Read-FileDoText -Path $manifestPath | ConvertFrom-Json
     if (-not $manifestObj -or -not $manifestObj.targets -or @($manifestObj.targets).Count -eq 0) {
         Exit-Verdict 'Capture-UiWindow' 2 "manifest declares no targets: $manifestPath"
     }
@@ -57,6 +60,7 @@ if ($PSCmdlet.ParameterSetName -eq 'ByManifest') {
     $groupMap = @{}
     foreach ($t in @($manifestObj.targets)) {
         $w = [string]$t.window
+        if ($w -in (Split-UiList $ExcludeWindow)) { continue }
         $k = [string]$t.kind
         $e = [string]$t.entry
         $st = if ($t.state) { [string]$t.state } else { 'default' }
@@ -96,6 +100,17 @@ if ($PSCmdlet.ParameterSetName -eq 'ByManifest') {
         $firstGroup = $false
         $res = Invoke-ChildCheck -Script $PSCommandPath -Arguments $childArgs
         $results.Add($res)
+    }
+
+    # A listed target that nothing can capture is a gap in the release gate, never a pass: a group that answered
+    # NOT APPLICABLE becomes COULD NOT VERIFY here. An intentional gap belongs in the manifest's notCaptured list.
+    foreach ($res in $results) {
+        if ($res.NotApplicable) {
+            $res.Code = 2
+            $res.NotApplicable = $false
+            $res.Verdict = "$($res.Name): COULD NOT VERIFY - a manifest target has no page, set or state to capture (fix the typo or move the gap to notCaptured)"
+            Write-Host $res.Verdict -ForegroundColor Magenta
+        }
     }
 
     $codes = @($results | ForEach-Object { [int]$_.Code })
@@ -153,7 +168,7 @@ if ($Shown) {
         } else {
             Exit-Verdict 'Capture-UiWindow' 2 "window '$Window' has no product host"
         }
-        if (-not (Test-Path -LiteralPath $exePath)) {
+        if (-not (Test-FileDoPath -Path $exePath -PathType Leaf)) {
             Exit-Verdict 'Capture-UiWindow' 2 "product folder ($productDir) has no $exeRel; run the build or pass -ProductDir"
         }
     }
@@ -166,10 +181,10 @@ if ($TestAssembly) {
     if (-not $resolvedTestAssembly) {
         Exit-Verdict 'Capture-UiWindow' 2 "pre-built test assembly not found: $TestAssembly"
     }
-} elseif (-not (Test-Path -LiteralPath $proj) -or -not (Test-DotnetSdkAvailable)) {
+} elseif (-not (Test-FileDoPath -Path $proj -PathType Leaf) -or -not (Test-DotnetSdkAvailable)) {
     $resolvedTestAssembly = Resolve-UiTestAssembly -RepoRoot $root
     if (-not $resolvedTestAssembly) {
-        if (-not (Test-Path -LiteralPath $proj)) {
+        if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) {
             Exit-Verdict 'Capture-UiWindow' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent and no pre-built Ui.Tests.dll was found (pass -TestAssembly)'
         }
         Exit-Verdict 'Capture-UiWindow' 2 'dotnet SDK is unavailable and no pre-built Ui.Tests.dll was found (pass -TestAssembly)'
@@ -180,13 +195,13 @@ $resolvedOut = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { J
 $resolvedOut = [System.IO.Path]::GetFullPath($resolvedOut)
 
 $work = Join-Path $env:TEMP 'fms-tests'
-New-Item -ItemType Directory -Force $work | Out-Null
+New-FileDoDirectory -Path $work | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $resultFile = Join-Path $work "ui-capture-$stamp.results.jsonl"
 $request = Join-Path $work "ui-capture-$stamp.request.json"
 $log = Join-Path $work "ui-capture-$stamp.log"
 
-[ordered]@{
+$requestJson = [ordered]@{
     window = $Window
     pages = @($pageList)
     dialogs = @($dialogList)
@@ -203,7 +218,8 @@ $log = Join-Path $work "ui-capture-$stamp.log"
     outDir = $resolvedOut
     resultFile = $resultFile
     treeLabel = $treeLabel
-} | ConvertTo-Json | Set-Content -LiteralPath $request -Encoding utf8NoBOM
+} | ConvertTo-Json
+[void](Write-FileDoText -Path $request -Text $requestJson -Replace -Encoding 'utf-8')
 
 $filter = if ($Shown) { 'Kind=UiLayout&FullyQualifiedName~ShownCapture' } else { 'Kind=UiLayout&FullyQualifiedName~ReviewCapture' }
 $logText = Invoke-UiTestHost -ProjectPath $proj -Filter $filter -Variable 'FMS_UI_CAPTURE_REQUEST' `
@@ -216,11 +232,11 @@ $logText = Invoke-UiTestHost -ProjectPath $proj -Filter $filter -Variable 'FMS_U
 if ($logText -match 'No test matches the given testcase filter') {
     Exit-Verdict 'Capture-UiWindow' 2 "no capture fact matched $filter"
 }
-if (-not (Test-Path -LiteralPath $resultFile)) {
+if (-not (Test-FileDoPath -Path $resultFile)) {
     Exit-Verdict 'Capture-UiWindow' 2 "capture produced no result file: $log"
 }
 
-$rows = @(Get-Content -LiteralPath $resultFile | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+$rows = @(Read-FileDoLines -Path $resultFile | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
 if (-not $rows) {
     Exit-Verdict 'Capture-UiWindow' 2 "capture result file is empty: $log"
 }

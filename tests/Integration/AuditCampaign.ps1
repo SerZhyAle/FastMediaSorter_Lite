@@ -34,8 +34,12 @@ trap {
 }
 
 $tools = Join-Path $repo 'scripts'
-foreach ($t in 'Audit-Partition.ps1', 'Audit-FanOut.ps1', 'Audit-Status.ps1', 'audit-slice-template.md') {
-    if (-not (Test-Path -LiteralPath (Join-Path $tools $t))) { Exit-Verdict 'AuditCampaign' 2 "scripts/$t not found" }
+$toolNames = @('Audit-Partition.ps1', 'Audit-FanOut.ps1', 'Audit-Status.ps1', 'audit-slice-template.md')
+$toolCheck = Test-FileDoPaths -Path @($toolNames | ForEach-Object { Join-Path $tools $_ })
+for ($ti = 0; $ti -lt $toolNames.Count; $ti++) {
+    if (-not $toolCheck.paths[$ti].exists -or $toolCheck.paths[$ti].kind -ne 'file') {
+        Exit-Verdict 'AuditCampaign' 2 "scripts/$($toolNames[$ti]) not found"
+    }
 }
 Write-Subject 'AuditCampaign' "the audit-campaign tools in $(Get-TreeLabel $repo), against a fixture tree"
 
@@ -47,12 +51,11 @@ function Assert([bool]$Cond, [string]$What) {
 }
 function Put([string]$Rel, [string[]]$Lines) {
     $p = Join-Path $fx $Rel
-    $d = Split-Path -Parent $p
-    if (-not (Test-Path -LiteralPath $d)) { [void](New-Item -ItemType Directory -Path $d -Force) }
-    [System.IO.File]::WriteAllText($p, (($Lines -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $p -Text (($Lines -join "`n") + "`n") -Replace)
 }
 function Filler([int]$N) { @(1..$N | ForEach-Object { "' line $_" }) }
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 function Run([string]$Tool, [string[]]$ToolArgs) {
     $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try { $out = @(& $pwsh -NoProfile -File (Join-Path $tools $Tool) @ToolArgs 2>&1 | ForEach-Object { "$_" }) }
@@ -112,7 +115,10 @@ try {
     $common = @('-Root', $fx, '-OutDir', $out)
     $specArgs = @('-SpecDir', (Join-Path $fx 'docs'))
     $specDir = Join-Path $fx 'docs'
-    function Get-SliceTickets { @(Get-ChildItem -LiteralPath $specDir -Filter '*_SPECIFICATION_AUDIT_SLICE_*.md' -File) + @(Get-ChildItem -LiteralPath (Join-Path $specDir 'done') -Filter '*_SPECIFICATION_AUDIT_SLICE_*.md' -File) }
+    function Get-SliceTickets {
+        @(Get-FileDoFiles -Path $specDir -Name '*_SPECIFICATION_AUDIT_SLICE_*.md' -Depth 1 | ForEach-Object { [pscustomobject]@{ Name = $_.name; FullName = $_.fullPath } }) +
+        @(Get-FileDoFiles -Path (Join-Path $specDir 'done') -Name '*_SPECIFICATION_AUDIT_SLICE_*.md' -Depth 1 | ForEach-Object { [pscustomobject]@{ Name = $_.name; FullName = $_.fullPath } })
+    }
     $partArgs = $common + @('-MaxFiles', '4', '-MaxLines', '100', '-FindingTickets', (Join-Path $fx 'none.md'))
     $manifestPath = Join-Path $out 'manifest.json'
 
@@ -123,8 +129,8 @@ try {
     # --- partition -------------------------------------------------------------------
     $r = Run 'Audit-Partition.ps1' $partArgs
     Assert ($r.Code -eq 0) "partition runs (exit $($r.Code))"
-    $bytes1 = [System.IO.File]::ReadAllBytes($manifestPath)
-    $m = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $hash1 = Get-FileDoSha256 -Path $manifestPath
+    $m = Read-FileDoText -Path $manifestPath -MaxBytes '8MB' | ConvertFrom-Json
     $membership = @{}
     foreach ($s in $m.slices) { foreach ($f in $s.files) { if (-not $membership[$f.path]) { $membership[$f.path] = @() }; $membership[$f.path] += $s.name } }
     $classA = 'src/Big/A.vb', 'src/Big/B.vb', 'src/Big/C.vb', 'src/Big/D.vb', 'src/Big/E.vb', 'src/Main_Form.Foo.vb', 'src/Foo.vb', 'src/Small.vb', 'src/Mid1.vb', 'src/Mid2.vb', 'src/Loc/Loc.vb'
@@ -142,12 +148,12 @@ try {
     Assert (@($foo.signals.addHandlerUnmatched).Count -eq 1 -and @($foo.signals.silentCatch).Count -eq 1) 'partition: an unmatched AddHandler and a Debug-only Catch are counted'
 
     $r = Run 'Audit-Partition.ps1' $partArgs
-    $bytes2 = [System.IO.File]::ReadAllBytes($manifestPath)
-    Assert ($r.Code -eq 0 -and [System.Linq.Enumerable]::SequenceEqual($bytes1, $bytes2)) 'partition: a repeated run writes the same manifest, byte for byte'
+    $hash2 = Get-FileDoSha256 -Path $manifestPath
+    Assert ($r.Code -eq 0 -and $hash1 -eq $hash2) 'partition: a repeated run writes the same manifest, byte for byte'
 
     $outB = Join-Path $fx 'outB'
     $r = Run 'Audit-Partition.ps1' (@('-Root', $fx, '-OutDir', $outB, '-MaxFiles', '4', '-MaxLines', '100', '-FindingTickets', (Join-Path $fx 'none.md'), '-IncludeClassB'))
-    $mb = Get-Content -LiteralPath (Join-Path $outB 'manifest.json') -Raw | ConvertFrom-Json
+    $mb = Read-FileDoText -Path (Join-Path $outB 'manifest.json') -MaxBytes '8MB' | ConvertFrom-Json
     $aSlicesA = (@($m.slices | ForEach-Object { (@($_.files | ForEach-Object { $_.path }) -join ',') }) | Sort-Object) -join ';'
     $aSlicesB = (@($mb.slices | Where-Object { -not $_.classB } | ForEach-Object { (@($_.files | ForEach-Object { $_.path }) -join ',') }) | Sort-Object) -join ';'
     $bFiles = @($mb.slices | Where-Object { $_.classB } | ForEach-Object { $_.files } | ForEach-Object { $_.path })
@@ -163,23 +169,23 @@ try {
     Assert ($r.Code -eq 0 -and $sliceFiles.Count -eq $nSlices) "fan-out: one ticket per slice ($($sliceFiles.Count))"
     $expected = @(for ($i = 0; $i -lt $nSlices; $i++) { '{0:000}_SPECIFICATION_AUDIT_SLICE_{1}.md' -f (62 + $i), $m.riskOrder[$i].ToUpperInvariant().Replace('-', '_') })
     Assert ((@($sliceFiles | ForEach-Object Name) -join ',') -eq ($expected -join ',')) 'fan-out: tickets numbered in risk order from the next free number (061 is taken in done/)'
-    $rd = [System.IO.File]::ReadAllText($readme)
+    $rd = Read-FileDoText -Path $readme -MaxBytes '8MB'
     $rows = @([regex]::Matches($rd, '(?m)^\| (\d{3}) \| Audit slice 057\.') | ForEach-Object { $_.Groups[1].Value })
     Assert ($rows.Count -eq $nSlices -and $rd -match ('\*\*{0:000}\*\*' -f (62 + $nSlices)) -and $rd -match '(?s)\| 060 \|.*\| 062 \|.*Moved to done') 'fan-out: README gets one row per ticket after the last row, and the next number moves on'
-    $q = [System.IO.File]::ReadAllLines($queue)
+    $q = @(Read-FileDoLines -Path $queue -MaxBytes '8MB')
     $umb = [array]::IndexOf($q, ($q | Where-Object { $_ -match '057_SPECIFICATION' } | Select-Object -First 1))
     $block = @($q | Select-Object -Skip ($umb + 1) -First $nSlices | ForEach-Object { if ($_ -match '^--  (\d{3}_SPECIFICATION_AUDIT_SLICE_\w+\.md)') { $Matches[1] } })
     Assert (($block -join ',') -eq ($expected -join ',')) 'fan-out: the queue block sits under the umbrella, in risk order'
     Assert ($q[1] -match '001_SPECIFICATION_FIRST' -and $q[$q.Count - 1] -match '099_SPECIFICATION_LAST' -and $q.Count -eq 4 + @($m.slices).Count) 'fan-out: existing queue lines untouched'
-    $firstSlice = [System.IO.File]::ReadAllText($sliceFiles[0].FullName)
+    $firstSlice = Read-FileDoText -Path $sliceFiles[0].FullName -MaxBytes '8MB'
     Assert ($firstSlice -match '(?m)^> Status: \*\*Ready\*\*' -and $firstSlice -match '## Last Audit' -and $firstSlice -notmatch '\{\{') 'fan-out: a slice file is complete (status, Last Audit, no placeholder left)'
 
-    $qBytes = [System.IO.File]::ReadAllBytes($queue)
-    $rdBytes = [System.IO.File]::ReadAllBytes($readme)
-    $sliceBytes = @{}; foreach ($f in $sliceFiles) { $sliceBytes[$f.Name] = [System.IO.File]::ReadAllBytes($f.FullName) }
+    $qHash = Get-FileDoSha256 -Path $queue
+    $rdHash = Get-FileDoSha256 -Path $readme
+    $sliceHashes = @{}; foreach ($f in $sliceFiles) { $sliceHashes[$f.Name] = Get-FileDoSha256 -Path $f.FullName }
     $r = Run 'Audit-FanOut.ps1' $fanArgs
-    $same = [System.Linq.Enumerable]::SequenceEqual($qBytes, [System.IO.File]::ReadAllBytes($queue)) -and [System.Linq.Enumerable]::SequenceEqual($rdBytes, [System.IO.File]::ReadAllBytes($readme))
-    foreach ($f in $sliceFiles) { if (-not [System.Linq.Enumerable]::SequenceEqual($sliceBytes[$f.Name], [System.IO.File]::ReadAllBytes($f.FullName))) { $same = $false } }
+    $same = ($qHash -eq (Get-FileDoSha256 -Path $queue)) -and ($rdHash -eq (Get-FileDoSha256 -Path $readme))
+    foreach ($f in $sliceFiles) { if ($sliceHashes[$f.Name] -ne (Get-FileDoSha256 -Path $f.FullName)) { $same = $false } }
     Assert ($r.Code -eq 0 -and $same -and @(Get-SliceTickets).Count -eq $sliceFiles.Count) 'fan-out: a second run creates nothing and changes no byte (tickets, queue, README)'
 
     # --- status ----------------------------------------------------------------------
@@ -190,10 +196,10 @@ try {
     Remove-FileDoItem -Path (Join-Path $fx 'src\Orphan.vb') -Permanent
     $done = "## Last Audit`n`n2026-02-02; all files read; no finding.`n"
     foreach ($f in $sliceFiles) {
-        $t = [System.IO.File]::ReadAllText($f.FullName)
+        $t = Read-FileDoText -Path $f.FullName -MaxBytes '8MB'
         $t = $t -replace '(?m)^> Status: \*\*Ready\*\*', '> Status: **Done**'
         $t = [regex]::Replace($t, '(?ms)^## Last Audit\s*\n.*\z', $done)
-        [System.IO.File]::WriteAllText($f.FullName, $t)
+        [void](Write-FileDoText -Path $f.FullName -Text $t -Replace)
     }
     # A closed slice ticket moves to done/ like any other; status still finds it.
     Move-FileDoItem -Source $sliceFiles[0].FullName -Destination (Join-Path (Join-Path $specDir 'done') $sliceFiles[0].Name) -Replace -Permanent
@@ -205,42 +211,42 @@ try {
     Put 'src/Mid3.vb' (Filler 12)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match 'uncovered: src/Mid3\.vb \(concern Z-mid') 'status: a file added after the partition -> exit 1, named with its concern'
-    $qBefore = @([System.IO.File]::ReadAllLines($queue)).Count
+    $qBefore = @(Read-FileDoLines -Path $queue -MaxBytes '8MB').Count
     $r = Run 'Audit-FanOut.ps1' ($fanArgs + @('-Tail'))
     $tailFile = @(Get-SliceTickets | Where-Object { $_.Name -match '_AUDIT_SLICE_S\d+_TAIL\.md$' })
-    Assert ($r.Code -eq 0 -and $tailFile.Count -eq 1 -and @([System.IO.File]::ReadAllLines($queue)).Count -eq $qBefore + 1) 'fan-out -Tail: one tail slice and one queue line'
-    $t = [System.IO.File]::ReadAllText($tailFile[0].FullName) -replace '(?m)^> Status: \*\*Ready\*\*', '> Status: **Done**'
-    [System.IO.File]::WriteAllText($tailFile[0].FullName, [regex]::Replace($t, '(?ms)^## Last Audit\s*\n.*\z', $done))
+    Assert ($r.Code -eq 0 -and $tailFile.Count -eq 1 -and @(Read-FileDoLines -Path $queue -MaxBytes '8MB').Count -eq $qBefore + 1) 'fan-out -Tail: one tail slice and one queue line'
+    $t = (Read-FileDoText -Path $tailFile[0].FullName -MaxBytes '8MB') -replace '(?m)^> Status: \*\*Ready\*\*', '> Status: **Done**'
+    [void](Write-FileDoText -Path $tailFile[0].FullName -Text ([regex]::Replace($t, '(?ms)^## Last Audit\s*\n.*\z', $done)) -Replace)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 0) "status: the tail slice closes the gap -> exit 0 (got $($r.Code))"
 
     # A P1 without a disposition that accounts for it.
     $victim = $sliceFiles[0].FullName
-    $orig = [System.IO.File]::ReadAllText($victim)
+    $orig = Read-FileDoText -Path $victim -MaxBytes '8MB'
     $withP1 = $orig.Replace("## Last Audit", "| 057.S01-1 | P1 | Confirmed | both | src/Big/A.vb:1 | loses a file | unit test | open |`n`n## Last Audit")
-    [System.IO.File]::WriteAllText($victim, $withP1)
+    [void](Write-FileDoText -Path $victim -Text $withP1 -Replace)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match '057\.S01-1 \(P1\)') 'status: a P1 with neither ticket nor inline fix -> exit 1, named'
-    [System.IO.File]::WriteAllText($victim, $orig)
+    [void](Write-FileDoText -Path $victim -Text $orig -Replace)
 
     $inline = $orig.Replace('## Last Audit', "| 057.S01-1 | P1 | Confirmed | both | src/Big/A.vb:1 | loses a file | unit test | inline |`n`n## Last Audit")
     $deferred = "## Last Audit`n`nSTATIC: rg pattern file, exit 0`nRELEASE: scripts/Release.ps1 (Build-OfflineRelease.ps1)`nRELEASE: scripts/Release.ps1 (Run-AllTests.ps1)`n"
-    [System.IO.File]::WriteAllText($victim, [regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred))
+    [void](Write-FileDoText -Path $victim -Text ([regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred)) -Replace)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 0) 'status: inline fix with static evidence and both release items -> exit 0'
-    [System.IO.File]::WriteAllText($victim, [regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred.Replace("RELEASE: scripts/Release.ps1 (Run-AllTests.ps1)`n", '')))
+    [void](Write-FileDoText -Path $victim -Text ([regex]::Replace($inline, '(?ms)^## Last Audit\s*\n.*\z', $deferred.Replace("RELEASE: scripts/Release.ps1 (Run-AllTests.ps1)`n", ''))) -Replace)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match 'inline fixes need') 'status: missing deferred suite -> exit 1'
-    [System.IO.File]::WriteAllText($victim, $orig)
+    [void](Write-FileDoText -Path $victim -Text $orig -Replace)
 
     # A doubled file.
-    $raw = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    $raw = Read-FileDoText -Path $manifestPath -MaxBytes '8MB' | ConvertFrom-Json
     $raw.slices[1].files = @($raw.slices[1].files) + @($raw.slices[0].files[0])
-    ($raw | ConvertTo-Json -Depth 20) | Set-Content -LiteralPath $manifestPath -Encoding utf8
+    [void](Write-FileDoText -Path $manifestPath -Text ($raw | ConvertTo-Json -Depth 20) -Replace)
     $r = Run 'Audit-Status.ps1' $statusArgs
     Assert ($r.Code -eq 1 -and $r.Out -match 'doubled: ') 'status: a file in two slices -> exit 1, named'
 } finally {
-    if (-not $Keep -and (Test-Path -LiteralPath $fx)) { Remove-FileDoItem -Path $fx -Permanent -IgnoreErrors }
+    if (-not $Keep -and (Test-FileDoPath -Path $fx)) { Remove-FileDoItem -Path $fx -Permanent -IgnoreErrors }
     elseif ($Keep) { Write-Host "  fixture kept: $fx" }
 }
 

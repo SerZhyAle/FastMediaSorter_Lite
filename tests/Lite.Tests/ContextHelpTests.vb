@@ -187,5 +187,64 @@ Public Class ContextHelpTests
         If failure IsNot Nothing Then Throw failure
     End Sub
 
+    <Fact>
+    Public Sub OpenFallsBackToPublishedOnlinePageWhenLocalHelpIsAbsent()
+        Dim root = Path.Combine(Path.GetTempPath(), "FmslHelpTests", Guid.NewGuid().ToString("N"))
+        Dim oldBase = ContextHelp.BaseDirectoryOverride
+        Dim oldLaunch = ContextHelp.Launch
+        Dim launched As New List(Of String)()
+        Try
+            Directory.CreateDirectory(root)
+            ContextHelp.BaseDirectoryOverride = root
+            ContextHelp.Launch = Sub(target) launched.Add(target)
+
+            Assert.Equal("", ContextHelp.Extract("ru/exchange-connection-string.html"))
+            ContextHelp.Open("exchange-connection-string", "ru")
+
+            Assert.Equal({"https://serzhyale.github.io/FastMediaSorter_Lite/docs/help/ru/exchange-connection-string.html"}, launched.ToArray())
+        Finally
+            ContextHelp.BaseDirectoryOverride = oldBase
+            ContextHelp.Launch = oldLaunch
+            If Directory.Exists(root) Then
+                Try
+                    Directory.Delete(root, True)
+                Catch
+                End Try
+            End If
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub ResolveAndExtractFindDocsHelpTwoLevelsUpFromBinRelease()
+        Dim root = Path.Combine(Path.GetTempPath(), "FmslHelpTests", Guid.NewGuid().ToString("N"))
+        Dim binRelease = Path.Combine(root, "bin", "Release")
+        Dim helpFile = Path.Combine(root, "docs", "help", "ru", "exchange-connection-string.html")
+        Dim oldBase = ContextHelp.BaseDirectoryOverride
+        Try
+            Directory.CreateDirectory(binRelease)
+            Directory.CreateDirectory(Path.GetDirectoryName(helpFile))
+            File.WriteAllText(helpFile, "<html lang=""ru""><body>ok</body></html>")
+            ContextHelp.BaseDirectoryOverride = binRelease
+
+            Assert.Equal("ru/exchange-connection-string.html", ContextHelp.Resolve("exchange-connection-string", "ru"))
+            Dim uri = ContextHelp.Extract("ru/exchange-connection-string.html")
+            Assert.False(String.IsNullOrEmpty(uri))
+            Assert.Equal(Path.GetFullPath(helpFile), New Uri(uri).LocalPath)
+        Finally
+            ContextHelp.BaseDirectoryOverride = oldBase
+            If Directory.Exists(root) Then
+                Try
+                    Directory.Delete(root, True)
+                Catch
+                End Try
+            End If
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub OnlineUrlRejectsTraversal()
+        Assert.Equal("", ContextHelp.OnlineUrl("../secret.html"))
+    End Sub
+
 End Class
 #End If

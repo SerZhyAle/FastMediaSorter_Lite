@@ -9,6 +9,7 @@ Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports Sza.ClipboardGuard
 Imports Xunit
 
 ''' <summary>
@@ -123,7 +124,7 @@ Public Class ClipboardPasteTests
     ' ---------------------------------------------------------------- the caps and the order ---
 
     Private Shared Function Sizes(image As Long, text As Long) As Func(Of UInteger, Long)
-        Return Function(format) If(format = ClipboardPaste.FormatDib, image, text)
+        Return Function(format) If(format = ClipboardFormats.CfDib, image, text)
     End Function
 
     <Fact>
@@ -188,7 +189,7 @@ Public Class ClipboardPasteTests
             End Function)
         Assert.Equal(ClipboardPasteOutcome.Image, result.Outcome)
         Assert.NotNull(result.Bmp)
-        Assert.Equal(New UInteger() {ClipboardPaste.FormatDib}, asked.ToArray())
+        Assert.Equal(New UInteger() {ClipboardFormats.CfDib}, asked.ToArray())
     End Sub
 
     <Fact>
@@ -196,12 +197,103 @@ Public Class ClipboardPasteTests
         Dim result As ClipboardPasteResult = ClipboardPaste.ReadOpened(
             Sizes(4L, 8L),
             Function(format, size)
-                If format = ClipboardPaste.FormatDib Then Return New Byte(3) {}
+                If format = ClipboardFormats.CfDib Then Return New Byte(3) {}
                 Return Encoding.Unicode.GetBytes("code")
             End Function)
         Assert.Equal(ClipboardPasteOutcome.Text, result.Outcome)
         Assert.Equal("code", result.Text)
     End Sub
+
+    <Fact>
+    Public Sub ReadFromReader_refuses_sizes_over_cap_and_passes_configured_caps()
+        Dim imageReader As New FakeClipboardReader()
+        imageReader.SetEntry(ClipboardFormats.CfDib, ClipboardReadStatus.TooLarge, Nothing)
+        imageReader.SetEntry(ClipboardFormats.CfUnicodeText, ClipboardReadStatus.Ok, Encoding.Unicode.GetBytes("code"))
+        Dim imageResult As ClipboardPasteResult = ClipboardPaste.ReadFromReader(imageReader)
+        Assert.Equal(ClipboardPasteOutcome.ImageTooLarge, imageResult.Outcome)
+        Assert.Equal(New UInteger() {ClipboardFormats.CfDib}, imageReader.ReadFormats.ToArray())
+        Assert.Equal(New Integer() {CInt(ClipboardPaste.MaxImageBytes)}, imageReader.ReadCaps.ToArray())
+
+        Dim textReader As New FakeClipboardReader()
+        textReader.SetEntry(ClipboardFormats.CfUnicodeText, ClipboardReadStatus.TooLarge, Nothing)
+        Dim textResult As ClipboardPasteResult = ClipboardPaste.ReadFromReader(textReader)
+        Assert.Equal(ClipboardPasteOutcome.TextTooLarge, textResult.Outcome)
+        Assert.Equal(New UInteger() {ClipboardFormats.CfUnicodeText}, textReader.ReadFormats.ToArray())
+        Assert.Equal(New Integer() {CInt(ClipboardPaste.MaxTextBytes)}, textReader.ReadCaps.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub ReadFromReader_prefers_image_over_text_and_falls_back_on_invalid_dib()
+        Dim imageReader As New FakeClipboardReader()
+        imageReader.SetEntry(ClipboardFormats.CfDib, ClipboardReadStatus.Ok, Pixel24())
+        imageReader.SetEntry(ClipboardFormats.CfUnicodeText, ClipboardReadStatus.Ok, Encoding.Unicode.GetBytes("code"))
+        Dim imageResult As ClipboardPasteResult = ClipboardPaste.ReadFromReader(imageReader)
+        Assert.Equal(ClipboardPasteOutcome.Image, imageResult.Outcome)
+        Assert.NotNull(imageResult.Bmp)
+        Assert.Equal(New UInteger() {ClipboardFormats.CfDib}, imageReader.ReadFormats.ToArray())
+
+        Dim badDibReader As New FakeClipboardReader()
+        badDibReader.SetEntry(ClipboardFormats.CfDib, ClipboardReadStatus.Ok, New Byte(3) {})
+        badDibReader.SetEntry(ClipboardFormats.CfUnicodeText, ClipboardReadStatus.Ok, Encoding.Unicode.GetBytes("code"))
+        Dim textResult As ClipboardPasteResult = ClipboardPaste.ReadFromReader(badDibReader)
+        Assert.Equal(ClipboardPasteOutcome.Text, textResult.Outcome)
+        Assert.Equal("code", textResult.Text)
+    End Sub
+
+    <Fact>
+    Public Sub ReadFromReader_returns_empty_when_nothing_available_or_unreadable()
+        Dim emptyReader As New FakeClipboardReader()
+        Assert.Equal(ClipboardPasteOutcome.Empty, ClipboardPaste.ReadFromReader(emptyReader).Outcome)
+        Assert.Empty(emptyReader.ReadFormats)
+
+        Dim failedReader As New FakeClipboardReader()
+        failedReader.SetEntry(ClipboardFormats.CfDib, ClipboardReadStatus.Failed, Nothing)
+        failedReader.SetEntry(ClipboardFormats.CfUnicodeText, ClipboardReadStatus.Empty, Nothing)
+        Assert.Equal(ClipboardPasteOutcome.Empty, ClipboardPaste.ReadFromReader(failedReader).Outcome)
+    End Sub
+
+    Private NotInheritable Class FakeClipboardReader
+        Implements IClipboardReader
+
+        Private ReadOnly _entries As New Dictionary(Of UInteger, Tuple(Of ClipboardReadStatus, Byte()))()
+        Friend ReadOnly ReadFormats As New List(Of UInteger)()
+        Friend ReadOnly ReadCaps As New List(Of Integer)()
+
+        Friend Sub SetEntry(format As UInteger, status As ClipboardReadStatus, data As Byte())
+            _entries(format) = Tuple.Create(status, data)
+        End Sub
+
+        Public Function Open() As Boolean Implements IClipboardSession.Open
+            Return True
+        End Function
+
+        Public Sub Close() Implements IClipboardSession.Close
+        End Sub
+
+        Public Function Sequence() As UInteger Implements IClipboardSession.Sequence
+            Return 1UI
+        End Function
+
+        Public Function CountFormats() As Integer Implements IClipboardReader.CountFormats
+            Return _entries.Count
+        End Function
+
+        Public Function IsAvailable(format As UInteger) As Boolean Implements IClipboardReader.IsAvailable
+            Return _entries.ContainsKey(format)
+        End Function
+
+        Public Function Read(format As UInteger, maxBytes As Integer, ByRef data As Byte()) As ClipboardReadStatus Implements IClipboardReader.Read
+            ReadFormats.Add(format)
+            ReadCaps.Add(maxBytes)
+            Dim entry As Tuple(Of ClipboardReadStatus, Byte()) = Nothing
+            If Not _entries.TryGetValue(format, entry) Then
+                data = Nothing
+                Return ClipboardReadStatus.Empty
+            End If
+            data = entry.Item2
+            Return entry.Item1
+        End Function
+    End Class
 
     <Fact>
     Public Sub Nothing_on_the_clipboard_copies_nothing()

@@ -4,7 +4,10 @@ Option Infer On
 
 Imports System
 Imports System.IO
+Imports System.Security.Cryptography
 Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 Public Class TextDraftManagerTests
@@ -122,5 +125,78 @@ Public Class TextDraftManagerTests
     <InlineData(True, True, False, False, True, False)>
     Public Sub A_draft_is_only_for_a_plain_local_file(autosave As Boolean, local As Boolean, archive As Boolean, remote As Boolean, secure As Boolean, expected As Boolean)
         Assert.Equal(expected, TextDraftManager.Allowed(autosave, local, archive, remote, secure))
+    End Sub
+
+    <Fact>
+    Public Sub A_pre_change_v1_draft_fixture_reads_unchanged()
+        Dim source As String = Path.Combine(_folder, "legacy.txt")
+        Dim savedAt As New DateTime(2026, 11, 8, 14, 32, 5, DateTimeKind.Utc)
+        Dim writeTime As New DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)
+        Dim plain As Byte()
+        Using memory As New MemoryStream(), writer As New BinaryWriter(memory, New UTF8Encoding(False))
+            writer.Write(&H44534D46)
+            writer.Write(1)
+            writer.Write(source)
+            writer.Write(savedAt.Ticks)
+            writer.Write(1251)
+            writer.Write(False)
+            writer.Write(vbCrLf)
+            writer.Write(12L)
+            writer.Write(writeTime.Ticks)
+            writer.Write("DEAD")
+            writer.Write("привет" & vbCrLf & "line" & vbLf)
+            writer.Flush()
+            plain = memory.ToArray()
+        End Using
+        File.WriteAllBytes(TextDraftManager.PathFor(_folder, source), ProtectedData.Protect(plain, Nothing, DataProtectionScope.CurrentUser))
+        Dim loaded As TextDraft = TextDraftManager.Read(_folder, source)
+        Assert.NotNull(loaded)
+        Assert.Equal(1251, loaded.CodePage)
+        Assert.False(loaded.WithBom)
+        Assert.Equal(vbCrLf, loaded.NormalizedTerminator)
+        Assert.Equal("привет" & vbCrLf & "line" & vbLf, loaded.Text)
+        Assert.Equal(12L, loaded.Snapshot.Length)
+        Assert.Equal("DEAD", loaded.Snapshot.Sha256)
+    End Sub
+
+    <Fact>
+    Public Sub Write_retries_a_transient_lock_and_leaves_no_temporary_file()
+        Dim source As String = Path.Combine(_folder, "retry.txt")
+        TextDraftManager.Write(_folder, Sample(source, "first"))
+        Dim target As String = TextDraftManager.PathFor(_folder, source)
+        Dim locked As New ManualResetEventSlim(False)
+        Dim release As New ManualResetEventSlim(False)
+        Dim holder As Task = Task.Run(
+            Sub()
+                Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    locked.Set()
+                    release.Wait(2000)
+                End Using
+            End Sub)
+        Assert.True(locked.Wait(2000))
+        Dim releaser As Task = Task.Run(
+            Sub()
+                Thread.Sleep(120)
+                release.Set()
+            End Sub)
+        TextDraftManager.Write(_folder, Sample(source, "second"))
+        Task.WaitAll(holder, releaser)
+        Assert.Equal("second", TextDraftManager.Read(_folder, source).Text)
+        Assert.Single(Directory.GetFiles(_folder))
+    End Sub
+
+    <Fact>
+    Public Sub Write_on_a_persistently_locked_draft_keeps_old_bytes_and_leaks_no_temp()
+        Dim source As String = Path.Combine(_folder, "locked.txt")
+        TextDraftManager.Write(_folder, Sample(source, "first"))
+        Dim target As String = TextDraftManager.PathFor(_folder, source)
+        Dim original As Byte() = File.ReadAllBytes(target)
+        Using holder As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+            ' net48 MoveFileEx reports ERROR_ACCESS_DENIED (UnauthorizedAccessException); net10 File.Move may report IOException.
+            Dim ex As Exception = Xunit.Record.Exception(Sub() TextDraftManager.Write(_folder, Sample(source, "second")))
+            Assert.True(TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException, If(ex Is Nothing, "Expected lock failure", ex.GetType().FullName))
+        End Using
+        Assert.Equal(original, File.ReadAllBytes(target))
+        Assert.Single(Directory.GetFiles(_folder))
     End Sub
 End Class

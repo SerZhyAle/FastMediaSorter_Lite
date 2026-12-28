@@ -44,16 +44,16 @@
 param([Parameter(Mandatory)][string[]]$Path)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+$repo = Resolve-FileDoPath -Path (Join-Path $PSScriptRoot '..')
 $check = 'Test-HtmlHostArtifacts'
 
 $folders = @($Path | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($folders.Count -eq 0) { Exit-Verdict $check 2 'no folder named' }
-foreach ($f in $folders) { if (-not (Test-Path -LiteralPath $f -PathType Container)) { Exit-Verdict $check 2 "folder not found: $f" } }
+foreach ($f in $folders) { if (-not (Test-FileDoPath -Path $f -PathType Container)) { Exit-Verdict $check 2 "folder not found: $f" } }
 
-$project = [IO.File]::ReadAllText((Join-Path $repo 'src\Modern\FastMediaSorter.Modern.vbproj'))
+$project = Read-FileDoText -Path (Join-Path $repo 'src\Modern\FastMediaSorter.Modern.vbproj') -MaxBytes '4MB'
 function Get-Pin([string]$Package) {
     $m = [regex]::Match($project, '<PackageReference\s+Include="' + [regex]::Escape($Package) + '"\s+Version="([^"]+)"')
     if ($m.Success) { $m.Groups[1].Value } else { $null }
@@ -65,14 +65,17 @@ Write-Subject $check ("{0}; WebView2 SDK {1}, AngleSharp {2}" -f ($folders -join
 
 $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
 $pinnedLoader = Join-Path $cache "microsoft.web.webview2\$sdkVersion\runtimes\win-x64\native\WebView2Loader.dll"
-$provenance = if (Test-Path -LiteralPath $pinnedLoader) { 'bytes and version' } else { 'version only (package not in the NuGet cache)' }
+$hasPinnedLoader = Test-FileDoPath -Path $pinnedLoader -PathType Leaf
+$provenance = if ($hasPinnedLoader) { 'bytes and version' } else { 'version only (package not in the NuGet cache)' }
 
 # Latin-1 maps every byte to one char, so an ordinal string search is a byte search.
 $latin1 = [Text.Encoding]::Latin1
 function Test-Carries([string]$File, [string]$Name) {
+    # Native binary read: PE header inspection and Latin-1 byte scan over binaries.
     return $latin1.GetString([IO.File]::ReadAllBytes($File)).IndexOf($Name, [StringComparison]::Ordinal) -ge 0
 }
 function Get-PeShape([string]$File) {
+    # Native binary read: PE header inspection and Latin-1 byte scan over binaries.
     $bytes = [IO.File]::ReadAllBytes($File)
     if ($bytes.Length -lt 0x40 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) { return 'not a PE image' }
     $pe = [BitConverter]::ToInt32($bytes, 0x3C)
@@ -86,39 +89,41 @@ $loaderRelative = 'webview2\win-x64\WebView2Loader.dll'
 $findings = [Collections.Generic.List[string]]::new()
 $inspected = 0
 foreach ($folder in $folders) {
-    $root = (Resolve-Path -LiteralPath $folder).Path
+    $root = Resolve-FileDoPath -Path $folder
     $lite = Join-Path $root 'FastMediaSorter_LITE.exe'
     $manager = Join-Path $root 'FastMediaSorterCompanion.exe'
-    $hasLite = Test-Path -LiteralPath $lite
-    $hasManager = Test-Path -LiteralPath $manager
+    $hasLite = Test-FileDoPath -Path $lite -PathType Leaf
+    $hasManager = Test-FileDoPath -Path $manager -PathType Leaf
     if (-not $hasLite -and -not $hasManager) { Exit-Verdict $check 2 "neither FastMediaSorter_LITE.exe nor FastMediaSorterCompanion.exe is in $root" }
     $inspected++
 
     # Rule 4 (and rule 6's loader half): every loader outside its one place must be the legacy x86 one.
     # A nested folder with its own mainline (the Server stage's viewer\) is a viewer of its own,
     # judged when it is named itself, so its files are not this folder's strays.
-    $nested = @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'FastMediaSorter_LITE.exe' |
-        Where-Object { $_.DirectoryName -ne $root } | ForEach-Object { $_.DirectoryName + '\' })
-    foreach ($file in @(Get-ChildItem -LiteralPath $root -Recurse -File -Filter 'WebView2Loader.dll')) {
+    $nested = @(Get-FileDoFiles -Path $root -Name 'FastMediaSorter_LITE.exe' |
+        ForEach-Object { [IO.Path]::GetDirectoryName($_.fullPath) } |
+        Where-Object { $_ -ne $root } | ForEach-Object { $_ + '\' })
+    foreach ($file in @(Get-FileDoFiles -Path $root -Name 'WebView2Loader.dll')) {
         $owned = $false
-        foreach ($n in $nested) { if ($file.FullName.StartsWith($n, [StringComparison]::OrdinalIgnoreCase)) { $owned = $true } }
+        foreach ($n in $nested) { if ($file.fullPath.StartsWith($n, [StringComparison]::OrdinalIgnoreCase)) { $owned = $true } }
         if ($owned) { continue }
-        $relative = $file.FullName.Substring($root.Length).TrimStart('\')
+        $relative = $file.fullPath.Substring($root.Length).TrimStart('\')
         if ($hasLite -and $relative -eq $loaderRelative) { continue }
-        if ($relative -eq $legacyRelative -and (Get-PeShape $file.FullName) -like 'machine 0x014C*') { continue }
-        $findings.Add("${root}: stray $relative ($(Get-PeShape $file.FullName)) - the only loader is $loaderRelative beside the mainline")
+        if ($relative -eq $legacyRelative -and (Get-PeShape $file.fullPath) -like 'machine 0x014C*') { continue }
+        $findings.Add("${root}: stray $relative ($(Get-PeShape $file.fullPath)) - the only loader is $loaderRelative beside the mainline")
     }
 
     if ($hasLite) {
         $loader = Join-Path $root $loaderRelative
-        if (-not (Test-Path -LiteralPath $loader)) {
+        if (-not (Test-FileDoPath -Path $loader -PathType Leaf)) {
             $findings.Add("${root}: $loaderRelative missing beside FastMediaSorter_LITE.exe")
         } else {
             $shape = Get-PeShape $loader
             if ($shape -ne $x64Shape) { $findings.Add("${root}: $loaderRelative is not an x64 PE32+ image ($shape)") }
+            # Native .NET FileVersionInfo: FileDO info does not expose PE FileVersion.
             $version = (Get-Item -LiteralPath $loader).VersionInfo.FileVersion
             if ($version -ne $sdkVersion) { $findings.Add("${root}: $loaderRelative is version '$version', the pinned SDK is $sdkVersion") }
-            if ((Test-Path -LiteralPath $pinnedLoader) -and (Get-FileDoSha256 -Path $loader) -ne (Get-FileDoSha256 -Path $pinnedLoader)) {
+            if ($hasPinnedLoader -and (Get-FileDoSha256 -Path $loader) -ne (Get-FileDoSha256 -Path $pinnedLoader)) {
                 $findings.Add("${root}: $loaderRelative is not the pinned SDK's runtimes\win-x64\native\WebView2Loader.dll")
             }
         }
@@ -128,8 +133,8 @@ foreach ($folder in $folders) {
         if (Test-Carries $lite 'Microsoft.Web.WebView2.Wpf.dll') { $findings.Add("${root}: FastMediaSorter_LITE.exe bundles the unused Microsoft.Web.WebView2.Wpf.dll") }
 
         $notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt'
-        if (Test-Path -LiteralPath $notices) {
-            $text = [IO.File]::ReadAllText($notices)
+        if (Test-FileDoPath -Path $notices -PathType Leaf) {
+            $text = Read-FileDoText -Path $notices -MaxBytes '4MB'
             if ($text -notmatch ('WebView2 SDK[^\r\n]*\r?\n\s*Version ' + [regex]::Escape($sdkVersion))) {
                 $findings.Add("${root}: THIRD-PARTY-NOTICES.txt does not name the WebView2 SDK $sdkVersion")
             }
@@ -138,7 +143,7 @@ foreach ($folder in $folders) {
             }
         }
     } else {
-        if (Test-Path -LiteralPath (Join-Path $root 'webview2')) { $findings.Add("${root}: a webview2\ tree in a stage without the viewer") }
+        if (Test-FileDoPath -Path (Join-Path $root 'webview2')) { $findings.Add("${root}: a webview2\ tree in a stage without the viewer") }
     }
     if ($hasManager -and (Test-Carries $manager 'Microsoft.Web.WebView2.Core.dll')) {
         $findings.Add("${root}: FastMediaSorterCompanion.exe carries Microsoft.Web.WebView2.Core.dll - the Share Manager has no browser component")

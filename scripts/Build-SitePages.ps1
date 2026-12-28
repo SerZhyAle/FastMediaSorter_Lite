@@ -61,6 +61,7 @@ param([switch]$Check, [switch]$UseGitHistory)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     if (-not $Check) { break }
@@ -100,8 +101,8 @@ $TouchIcon  = 'assets/icons/apple-touch-180.png'
 # separator and suffix. The Open Graph image of EVERY page is the 1200x630 rendering of the one card made by
 # scripts/New-SocialCard.ps1; the 1280x640 one is the repository's own preview and no page names it.
 $FactsFile = Join-Path $PSScriptRoot 'site-facts.json'
-if (-not (Test-Path $FactsFile)) { throw "Missing data file: $FactsFile" }
-$facts = Get-Content $FactsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not (Test-FileDoPath -Path $FactsFile)) { throw "Missing data file: $FactsFile" }
+$facts = Read-FileDoText -Path $FactsFile | ConvertFrom-Json
 $disc  = $facts.discoverability
 $ogSize = @($disc.socialCard.sizes | Where-Object { $_.name -eq 'open-graph' })[0]
 $OgImage  = [string]$ogSize.file
@@ -114,8 +115,8 @@ $TitleSuffix    = [string]$disc.titles.suffix
 # the published release once its assets are listed - never typed by hand, never fetched by the visitor's browser. Beside
 # every versioned link the durable /releases/latest stays.
 $ManifestFile = Join-Path $PSScriptRoot 'release-manifest.json'
-if (-not (Test-Path $ManifestFile)) { throw "Missing release manifest: $ManifestFile (scripts/Set-ReleaseManifest.ps1 writes it)" }
-$Manifest = Get-Content $ManifestFile -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not (Test-FileDoPath -Path $ManifestFile)) { throw "Missing release manifest: $ManifestFile (scripts/Set-ReleaseManifest.ps1 writes it)" }
+$Manifest = Read-FileDoText -Path $ManifestFile | ConvertFrom-Json
 $ReleaseVersion = [string]$Manifest.version
 $ReleaseDate    = [string]$Manifest.date
 function AssetUrl([string]$name) { "$Repo/releases/download/v$ReleaseVersion/$name" }
@@ -151,10 +152,10 @@ $ThemeResolver = $ThemeResolver -replace "`r`n", "`n"
 
 $TrustFile = Join-Path $PSScriptRoot 'trust-copy.json'
 
-if (-not (Test-Path $CopyFile))  { throw "Missing copy source: $CopyFile" }
-if (-not (Test-Path $TrustFile)) { throw "Missing copy source: $TrustFile" }
-$copy  = Get-Content $CopyFile  -Raw -Encoding UTF8 | ConvertFrom-Json
-$trust = Get-Content $TrustFile -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not (Test-FileDoPath -Path $CopyFile))  { throw "Missing copy source: $CopyFile" }
+if (-not (Test-FileDoPath -Path $TrustFile)) { throw "Missing copy source: $TrustFile" }
+$copy  = Read-FileDoText -Path $CopyFile  | ConvertFrom-Json
+$trust = Read-FileDoText -Path $TrustFile | ConvertFrom-Json
 $codes = $copy.PSObject.Properties.Name | Where-Object { -not $_.StartsWith('_') }
 
 function Esc([string]$s) {
@@ -1141,11 +1142,11 @@ function RenderSupport {
 # component is in no package (docs/guides/POSITIONING.md section 2, specifications 249 and 273).
 function ReadReleases([int]$count) {
     $path = Join-Path $Root 'CHANGELOG.md'
-    if (-not (Test-Path -LiteralPath $path)) { throw "Missing release notes: $path" }
+    if (-not (Test-FileDoPath -Path $path)) { throw "Missing release notes: $path" }
     $reserved = @([string]$facts.gated.mentionPattern | Where-Object { $_ })
     $releases = [Collections.Generic.List[object]]::new()
     $cur = $null; $cat = $null; $item = $null
-    foreach ($raw in [IO.File]::ReadAllLines($path, [Text.UTF8Encoding]::new($false))) {
+    foreach ($raw in @(Read-FileDoLines -Path $path)) {
         $line = $raw.TrimEnd()
         $m = [regex]::Match($line, '^## \[(?<v>\d+\.\d+\.\d+\.\d+)\]\s*-\s*(?<d>\d{4}-\d{2}-\d{2})')
         if ($m.Success) {
@@ -1381,6 +1382,7 @@ function SiteRelative([string]$fromDir, [string]$target) {
 # One relative link of a source page, re-expressed for the page it is rendered into. The source writes it for the folder it
 # is served from ($srcDir); a ru or uk page also points the landing and the sibling pages at their own language, and a help
 # page of the English folder at the help folder of the language when that page exists.
+$script:HelpLinkExistsCache = @{}
 function Convert-SitePageLink([string]$href, [string]$srcDir, [string]$outDir, [string]$code) {
     if ($href -match '^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|//|#|\?)' -or $href -eq '') { return $href }
     $tail = ''
@@ -1408,7 +1410,11 @@ function Convert-SitePageLink([string]$href, [string]$srcDir, [string]$outDir, [
         }
         if ($target.StartsWith('docs/help/en/')) {
             $local = 'docs/help/' + $code + '/' + $target.Substring('docs/help/en/'.Length)
-            if (Test-Path -LiteralPath (Join-Path $Root $local)) { $target = $local }
+            $localFull = Join-Path $Root $local
+            if (-not $script:HelpLinkExistsCache.ContainsKey($localFull)) {
+                $script:HelpLinkExistsCache[$localFull] = [bool](Test-FileDoPath -Path $localFull)
+            }
+            if ($script:HelpLinkExistsCache[$localFull]) { $target = $local }
         }
     }
     return (SiteRelative $outDir $target) + $tail
@@ -1541,8 +1547,8 @@ function RenderSitePage([string]$name, [string]$code, [string]$srcText = $null) 
     if ($srcText) { $src = $srcText -replace "`r`n", "`n" }
     else {
         $srcPath = Join-Path $Root ([string]$def.Source)
-        if (-not (Test-Path -LiteralPath $srcPath)) { throw "Missing page source: $($def.Source)" }
-        $src = ([IO.File]::ReadAllText($srcPath, [System.Text.UTF8Encoding]::new($false))) -replace "`r`n", "`n"
+        if (-not (Test-FileDoPath -Path $srcPath)) { throw "Missing page source: $($def.Source)" }
+        $src = (Read-FileDoText -Path $srcPath) -replace "`r`n", "`n"
     }
 
     # the head facts the source carries once: the Open Graph type and the structured data (its type and extra properties)
@@ -1655,24 +1661,33 @@ function Complete-ChildFooter([string]$html, [string]$pageCode = '') {
     return $html.Substring(0, $footer.Index) + $completed + $html.Substring($footer.Index + $footer.Length)
 }
 
+$script:PageTextCache = @{}
+function Read-SitePageTextCached([string]$Path) {
+    $key = [IO.Path]::GetFullPath($Path)
+    if (-not $script:PageTextCache.ContainsKey($key)) {
+        $script:PageTextCache[$key] = Read-FileDoText -Path $key
+    }
+    return $script:PageTextCache[$key]
+}
+
 # The authored HTML keeps its content; these two shared regions are rendered from the same source as the locale pages.
 $registryPath = Join-Path $Root 'dev/DOCUMENT_REGISTRY.jsonl'
-$sourceHtmlPaths = if (Test-Path -LiteralPath $registryPath -PathType Leaf) {
-    $registry = Get-Content -LiteralPath $registryPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }
+$sourceHtmlPaths = if (Test-FileDoPath -Path $registryPath -PathType Leaf) {
+    $registry = @(Read-FileDoLines -Path $registryPath | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
     @($registry | Where-Object { $_.role -eq 'source' -and $_.path -match '\.html$' -and $_.path -notmatch '^docs/help/' -and $_.path -notmatch '^src/UiKitWeb/' } | ForEach-Object { [string]$_.path })
 } else {
     $fallback = [Collections.Generic.List[string]]::new()
     foreach ($fixed in @("$SiteDir/index.html", 'docs/index.html', 'docs/publish-folders-android.html', 'assets/help/port-forward.html', 'scripts/ui-gallery.template.html')) {
-        if (Test-Path -LiteralPath (Join-Path $Root $fixed) -PathType Leaf) { $fallback.Add($fixed) }
+        if (Test-FileDoPath -Path (Join-Path $Root $fixed) -PathType Leaf) { $fallback.Add($fixed) }
     }
     foreach ($dirSpec in @(
         @{ Dir = $SiteDir; Filter = 'how-to-*.html' },
         @{ Dir = 'scripts/site-pages'; Filter = '*.src.html' }
     )) {
         $dirPath = if ($dirSpec.Dir) { Join-Path $Root $dirSpec.Dir } else { $Root }
-        if (Test-Path -LiteralPath $dirPath -PathType Container) {
-            foreach ($f in Get-ChildItem -LiteralPath $dirPath -Filter $dirSpec.Filter -File) {
-                $fallback.Add([IO.Path]::GetRelativePath($Root, $f.FullName).Replace('\', '/'))
+        if (Test-FileDoPath -Path $dirPath -PathType Container) {
+            foreach ($f in @(Get-FileDoFiles -Path $dirPath -Name $dirSpec.Filter -Depth 1 -ExcludeHidden)) {
+                $fallback.Add([IO.Path]::GetRelativePath($Root, $f.fullPath).Replace('\', '/'))
             }
         }
     }
@@ -1680,22 +1695,22 @@ $sourceHtmlPaths = if (Test-Path -LiteralPath $registryPath -PathType Leaf) {
 }
 foreach ($sourceRel in $sourceHtmlPaths) {
     $sourcePath = Join-Path $Root $sourceRel
-    if (-not (Test-Path -LiteralPath $sourcePath)) { continue }
-    $sourceText = [IO.File]::ReadAllText($sourcePath)
+    if (-not (Test-FileDoPath -Path $sourcePath)) { continue }
+    $sourceText = Read-FileDoText -Path $sourcePath
     $updated = [regex]::Replace($sourceText, '(?s)<script>\s*\(function\(\)\{(?:(?!</script>).)*?sza-theme(?:(?!</script>).)*?data-lang(?:(?!</script>).)*?</script>', [Text.RegularExpressions.MatchEvaluator]{ param($m) $ThemeResolver }, 1)
     $updated = Complete-ChildFooter $updated
     # Compared as LF: git normalises these files, and the resolver's own line breaks follow this script's checkout,
     # so a fresh Windows clone (core.autocrlf=true) differed only in CR and failed every page.
     if (($sourceText -replace "`r`n", "`n") -ne ($updated -replace "`r`n", "`n")) {
         if ($Check) { $stale += $sourceRel + ' shared locale resolver' }
-        else { [IO.File]::WriteAllText($sourcePath, $updated, (New-Object Text.UTF8Encoding $false)); $written += $sourceRel + ' shared locale resolver' }
+        else { [void](Write-FileDoText -Path $sourcePath -Text $updated -Replace -Encoding 'utf-8'); $written += $sourceRel + ' shared locale resolver' }
     }
 }
 
 # 1. Update/check site/index.html marked regions (gen:channels, gen:family, gen:hero-get)
 $indexFile = Join-Path $SiteRoot 'index.html'
-if (Test-Path $indexFile) {
-    $indexContent = Get-Content $indexFile -Raw -Encoding UTF8
+if (Test-FileDoPath -Path $indexFile) {
+    $indexContent = Read-FileDoText -Path $indexFile
     $expectedChannels = (RenderIndexChannels).Trim()
     $expectedFamily   = (RenderIndexFamily).Trim()
     # The hero's acquisition row of the English landing: its words are the root #get's own (ticket 207 F8).
@@ -1746,7 +1761,7 @@ if (Test-Path $indexFile) {
             $newIndex = $newIndex.Substring(0, $famMatchAfter.Index) + $expectedFamily + $newIndex.Substring($famMatchAfter.Index + $famMatchAfter.Length)
         }
         if ($newIndex -ne $indexContent) {
-            [IO.File]::WriteAllText($indexFile, ($newIndex -replace "`r`n", "`n"), (New-Object Text.UTF8Encoding $false))
+            [void](Write-FileDoText -Path $indexFile -Text ($newIndex -replace "`r`n", "`n") -Replace -Encoding 'utf-8')
             $written += 'index.html (marked regions)'
         }
     }
@@ -1756,10 +1771,10 @@ if (Test-Path $indexFile) {
 #     The regions live in the page's trilingual source (ticket L0301 P6), which section 2b renders into server.html and its
 #     ru and uk siblings; each region is replaced in place and the file keeps its own BOM and line endings.
 $serverFile = Join-Path $Root ([string]$SitePageDefs['server'].Source -replace '/', '\')
-if (Test-Path $serverFile) {
-    $serverBytes = [IO.File]::ReadAllBytes($serverFile)
-    $serverBom = ($serverBytes.Length -ge 3 -and $serverBytes[0] -eq 0xEF -and $serverBytes[1] -eq 0xBB -and $serverBytes[2] -eq 0xBF)
-    $serverContent = [Text.UTF8Encoding]::new($false).GetString($serverBytes, $(if ($serverBom) { 3 } else { 0 }), $serverBytes.Length - $(if ($serverBom) { 3 } else { 0 }))
+if (Test-FileDoPath -Path $serverFile) {
+    $serverInfo = Read-FileDoText -Path $serverFile -AsObject
+    $serverBom = [bool]$serverInfo.bom
+    $serverContent = [string]$serverInfo.text
     $serverCrlf = $serverContent.Contains("`r`n")
     $serverLf = $serverContent -replace "`r`n", "`n"
     $serverRegions = [ordered]@{ 'matrix' = (RenderServerMatrix).Trim(); 'server-download' = (RenderServerDownload).Trim() }
@@ -1777,7 +1792,7 @@ if (Test-Path $serverFile) {
         }
         if ($newServer -ne $serverLf) {
             if ($serverCrlf) { $newServer = $newServer -replace "`n", "`r`n" }
-            [IO.File]::WriteAllText($serverFile, $newServer, [Text.UTF8Encoding]::new($serverBom))
+            [void](Write-FileDoText -Path $serverFile -Text $newServer -Replace -Encoding 'utf-8' -Bom:$serverBom)
             $written += "$($SitePageDefs['server'].Source) (marked regions)"
         }
     }
@@ -1792,15 +1807,15 @@ foreach ($code in $codes) {
 
     if ($Check) {
         $compared++
-        if (-not (Test-Path $path)) { $stale += "trust:$code (missing)"; continue }
-        $on = (Get-Content $path -Raw -Encoding UTF8) -replace "`r`n", "`n"
+        if (-not (Test-FileDoPath -Path $path)) { $stale += "trust:$code (missing)"; continue }
+        $on = (Read-FileDoText -Path $path) -replace "`r`n", "`n"
         if ($on -ne $html) { $stale += "trust:$code" }
         continue
     }
 
-    New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
-    [IO.File]::WriteAllText($path, $html, (New-Object Text.UTF8Encoding $false))
-    $written += (Resolve-Path -Relative $path)
+    New-FileDoDirectory -Path (Split-Path $path -Parent) | Out-Null
+    [void](Write-FileDoText -Path $path -Text $html -Replace -Encoding 'utf-8')
+    $written += [IO.Path]::GetRelativePath((Get-Location).ProviderPath, $path)
 }
 
 # 2b. Render/check the privacy, topics and glossary pages: English at the address that always answered, plus a ru and a uk
@@ -1815,16 +1830,16 @@ foreach ($name in $SitePageDefs.Keys) {
 
         if ($Check) {
             $compared++
-            if (-not (Test-Path $path)) { $stale += "$rel (missing)"; continue }
-            $on = ([IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false))) -replace "`r`n", "`n"
+            if (-not (Test-FileDoPath -Path $path)) { $stale += "$rel (missing)"; continue }
+            $on = (Read-FileDoText -Path $path) -replace "`r`n", "`n"
             if ($on -ne $html) { $stale += $rel }
             continue
         }
 
-        New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
-        $before = if (Test-Path $path) { [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false)) } else { $null }
+        New-FileDoDirectory -Path (Split-Path $path -Parent) | Out-Null
+        $before = if (Test-FileDoPath -Path $path) { Read-FileDoText -Path $path } else { $null }
         if ($before -ne $html) {
-            [IO.File]::WriteAllText($path, $html, [Text.UTF8Encoding]::new($false))
+            [void](Write-FileDoText -Path $path -Text $html -Replace -Encoding 'utf-8')
             $written += $rel
         }
     }
@@ -1841,14 +1856,14 @@ foreach ($code in $codes) {
 
     if ($Check) {
         $compared++
-        if (-not (Test-Path $path)) { $stale += "$code (missing)" ; continue }
-        $on = (Get-Content $path -Raw -Encoding UTF8) -replace "`r`n", "`n"
+        if (-not (Test-FileDoPath -Path $path)) { $stale += "$code (missing)" ; continue }
+        $on = (Read-FileDoText -Path $path) -replace "`r`n", "`n"
         if ($on -ne $html) { $stale += $code }
         continue
     }
 
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    [IO.File]::WriteAllText($path, $html, (New-Object Text.UTF8Encoding $false))
+    New-FileDoDirectory -Path $dir | Out-Null
+    [void](Write-FileDoText -Path $path -Text $html -Replace -Encoding 'utf-8')
     $written += "$SiteDir/$LangDir/$code/index.html"
 }
 
@@ -1858,10 +1873,10 @@ $notFoundHtml = (RenderNotFound) -replace "`r`n", "`n"
 $notFoundHtml = Complete-ChildFooter $notFoundHtml
 if ($Check) {
     $compared++
-    if (-not (Test-Path $notFoundPath)) { $stale += '404.html (missing)' }
-    elseif ((Get-Content $notFoundPath -Raw -Encoding UTF8) -replace "`r`n", "`n" -ne $notFoundHtml) { $stale += '404.html' }
+    if (-not (Test-FileDoPath -Path $notFoundPath)) { $stale += '404.html (missing)' }
+    elseif ((Read-FileDoText -Path $notFoundPath) -replace "`r`n", "`n" -ne $notFoundHtml) { $stale += '404.html' }
 } else {
-    [IO.File]::WriteAllText($notFoundPath, $notFoundHtml, (New-Object Text.UTF8Encoding $false))
+    [void](Write-FileDoText -Path $notFoundPath -Text $notFoundHtml -Replace -Encoding 'utf-8')
     $written += "$SiteDir/404.html"
 }
 
@@ -1876,12 +1891,12 @@ foreach ($page in @(@('support', (RenderSupport)), @('whats-new', (RenderWhatsNe
         $html = Complete-ChildFooter $html $code
         if ($Check) {
             $compared++
-            if (-not (Test-Path $dest)) { $stale += "$rel (missing)" }
-            elseif (([IO.File]::ReadAllText($dest, [Text.UTF8Encoding]::new($false))) -replace "`r`n", "`n" -ne $html) { $stale += $rel }
+            if (-not (Test-FileDoPath -Path $dest)) { $stale += "$rel (missing)" }
+            elseif ((Read-FileDoText -Path $dest) -replace "`r`n", "`n" -ne $html) { $stale += $rel }
             continue
         }
-        New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
-        [IO.File]::WriteAllText($dest, $html, (New-Object Text.UTF8Encoding $false))
+        New-FileDoDirectory -Path (Split-Path $dest -Parent) | Out-Null
+        [void](Write-FileDoText -Path $dest -Text $html -Replace -Encoding 'utf-8')
         $written += $rel
     }
 }
@@ -1889,25 +1904,25 @@ foreach ($page in @(@('support', (RenderSupport)), @('whats-new', (RenderWhatsNe
 # --- robots.txt + sitemap.xml -------------------------------------------------
 # A redirect stub keeps a retired address alive: noindex AND an immediate meta refresh. It is not a page of the set.
 function Test-RedirectStub([string]$path) {
-    $h = [IO.File]::ReadAllText($path)
+    $h = Read-SitePageTextCached $path
     return ($h -match '<meta name="robots" content="noindex">') -and ($h -match '(?i)<meta http-equiv="refresh"')
 }
 
 function RootPages {
     # 404.html is served by the host for unknown addresses; it is noindex and never a page of the set. The same holds for a
     # redirect stub: a retired address kept alive for old links (noindex + meta refresh), which is not content and is not listed.
-    Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File |
-        Where-Object { $_.Name -ne '404.html' -and -not (Test-RedirectStub $_.FullName) } |
-        Sort-Object Name | ForEach-Object { $_.Name }
+    Get-FileDoFiles -Path $SiteRoot -Name '*.html' -Depth 1 -ExcludeHidden |
+        Where-Object { $_.name -ne '404.html' -and -not (Test-RedirectStub $_.fullPath) } |
+        Sort-Object name | ForEach-Object { $_.name }
 }
 
 # The task guides live under docs/ (docs/how-to-*.html); the same address kept at the root is a redirect stub, never a page.
 function GuidePages {
     $dir = Join-Path $Root 'docs'
-    if (-not (Test-Path -LiteralPath $dir)) { return }
-    Get-ChildItem -LiteralPath $dir -Filter 'how-to-*.html' -File |
-        Where-Object { -not (Test-RedirectStub $_.FullName) } |
-        Sort-Object Name | ForEach-Object { "docs/$($_.Name)" }
+    if (-not (Test-FileDoPath -Path $dir -PathType Container)) { return }
+    Get-FileDoFiles -Path $dir -Name 'how-to-*.html' -Depth 1 -ExcludeHidden |
+        Where-Object { -not (Test-RedirectStub $_.fullPath) } |
+        Sort-Object name | ForEach-Object { "docs/$($_.name)" }
 }
 
 function RenderRobots {
@@ -1958,8 +1973,8 @@ function RenderSitemap {
     $entries = @(SiteEntries)
     $lastmod = Get-LastmodMap
     # Ordinary filesystem-only work retains existing declared dates without inventing history.
-    if (-not $UseGitHistory -and (Test-Path -LiteralPath (Join-Path $SiteRoot 'sitemap.xml'))) {
-        $existing = [xml][IO.File]::ReadAllText((Join-Path $SiteRoot 'sitemap.xml'))
+    if (-not $UseGitHistory -and (Test-FileDoPath -Path (Join-Path $SiteRoot 'sitemap.xml'))) {
+        $existing = [xml](Read-FileDoText -Path (Join-Path $SiteRoot 'sitemap.xml'))
         foreach ($url in $existing.urlset.url) {
             if ($url.lastmod) { $lastmod[[string]$url.loc] = [string]$url.lastmod }
         }
@@ -1996,14 +2011,14 @@ function SiteEntries {
     $entries = @()
     foreach ($f in (RootPages)) {
         $url = if ($f -eq 'index.html') { "$BaseUrl/" } else { "$BaseUrl/$f" }
-        $html = Get-Content (Join-Path $SiteRoot $f) -Raw -Encoding UTF8
+        $html = Read-SitePageTextCached (Join-Path $SiteRoot $f)
         $title = if ($html -match '(?s)<title>(.*?)</title>') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { '' }
         $desc  = if ($html -match '(?s)<meta\s+name="description"\s+content="(.*?)"') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { '' }
         if (-not $title -or -not $desc) { throw "root page $f carries no title or description for the search index" }
         $entries += [pscustomobject]@{ url = $url; lang = 'en'; title = $title; description = $desc; path = (SiteDiskRel $f) }
     }
     foreach ($f in (GuidePages)) {
-        $html = Get-Content (Join-Path $Root $f) -Raw -Encoding UTF8
+        $html = Read-SitePageTextCached (Join-Path $Root $f)
         $title = if ($html -match '(?s)<title>(.*?)</title>') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { '' }
         $desc  = if ($html -match '(?s)<meta\s+name="description"\s+content="(.*?)"') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { '' }
         if (-not $title -or -not $desc) { throw "guide page $f carries no title or description for the search index" }
@@ -2011,7 +2026,7 @@ function SiteEntries {
     }
     # The privacy policy is a required page type (SITE-STRUCTURE section 2) and lives under docs/, so it is not a root page;
     # it carries the same title/description SEO block and is listed explicitly (specification 151, T-3).
-    $pv = Get-Content (Join-Path $Root 'docs/privacy.html') -Raw -Encoding UTF8
+    $pv = Read-SitePageTextCached (Join-Path $Root 'docs/privacy.html')
     $pvTitle = if ($pv -match '(?s)<title>(.*?)</title>') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { '' }
     $pvDesc  = if ($pv -match '(?s)<meta\s+name="description"\s+content="(.*?)"') { [Net.WebUtility]::HtmlDecode($Matches[1]) } else { '' }
     if (-not $pvTitle -or -not $pvDesc) { throw 'docs/privacy.html carries no title or description for the search index' }
@@ -2062,18 +2077,25 @@ foreach ($pair in @(@('robots.txt', (RenderRobots)), @('sitemap.xml', (RenderSit
     $dest = Join-Path $SiteRoot $name
     if ($Check) {
         $compared++
-        if (-not (Test-Path $dest)) { $stale += "$name (missing)"; continue }
-        $on = (Get-Content $dest -Raw -Encoding UTF8) -replace "`r`n", "`n"
+        if (-not (Test-FileDoPath -Path $dest)) { $stale += "$name (missing)"; continue }
+        $on = (Read-FileDoText -Path $dest) -replace "`r`n", "`n"
         if ($name -eq 'sitemap.xml') { $on = Normalize-SitemapLastmod $on $text }
         if ($on -ne $text) { $stale += $name }
         continue
     }
-    [IO.File]::WriteAllText($dest, $text, (New-Object Text.UTF8Encoding $false))
+    [void](Write-FileDoText -Path $dest -Text $text -Replace -Encoding 'utf-8')
     $written += "$SiteDir/$name"
 }
 
 if ($Check) {
-    $orphans = @($codes | Where-Object { $_ -ne 'en' -and ((Test-Path (Join-Path $Root "$_/index.html")) -or (Test-Path (Join-Path $SiteRoot "$_/index.html"))) })
+    $nonEnCodes = @($codes | Where-Object { $_ -ne 'en' })
+    $orphanChecks = @($nonEnCodes | ForEach-Object { (Join-Path $Root "$_/index.html"); (Join-Path $SiteRoot "$_/index.html") })
+    $orphanExists = @{}
+    if ($orphanChecks.Count -gt 0) {
+        $orphanProbe = Test-FileDoPaths -Path $orphanChecks
+        for ($i = 0; $i -lt $orphanChecks.Count; $i++) { $orphanExists[$orphanChecks[$i]] = [bool]$orphanProbe.paths[$i].exists }
+    }
+    $orphans = @($nonEnCodes | Where-Object { $orphanExists[(Join-Path $Root "$_/index.html")] -or $orphanExists[(Join-Path $SiteRoot "$_/index.html")] })
     if ($compared -eq 0) { Exit-Verdict 'Build-SitePages' 2 'no render target was compared' }
     $problems = @()
     if ($stale.Count -gt 0) {
@@ -2098,29 +2120,36 @@ if ($Check) {
     # Re-vendored 2026-11-22 to PAGE-STYLE 3.13 for the Cyrillic fonts (FMSWIN-0252).
     # Re-vendored 2026-12-02 to PAGE-STYLE 3.14 for the icon-only theme toggle (FMSWIN-0524).
     # Re-vendored 2026-12-13 to PAGE-STYLE 3.16 for light-theme .quickstart/.secnum contrast (FMSWIN-0794).
+    # Re-vendored 2026-12-23 to PAGE-STYLE 3.19 for the logical .copybox padding on RTL pages (FMSWIN-1172).
     # Hashed with CRLF folded to LF: the catalog file is LF, and a text=auto checkout with
     # core.autocrlf turns the working copy CRLF without changing a single character of the kit.
     # assets/sza-kit.css is also marked -text in .gitattributes (PAGE-STYLE section 0 step 1), so a new clone is LF.
-    $pinnedKitSha = '40061D690214AB92A8350901739CAAA8D101DFCD51B0105272EC73DF45E7BD03'
+    $pinnedKitSha = '928A87116D52188C22D516C434F2B462D986698287D36C42F7859BCA5DFCD710'
     $kitFile = Join-Path $Root 'assets/sza-kit.css'
-    if (-not (Test-Path $kitFile)) {
+    if (-not (Test-FileDoPath -Path $kitFile)) {
         $problems += "Kit identity: missing assets/sza-kit.css"
     } else {
-        $kitSha = [System.Security.Cryptography.SHA256]::Create()
-        try {
-            $kitText = [System.IO.File]::ReadAllText($kitFile, (New-Object System.Text.UTF8Encoding $false)) -replace "`r`n", "`n"
-            $hash = ([BitConverter]::ToString($kitSha.ComputeHash((New-Object System.Text.UTF8Encoding $false).GetBytes($kitText)))).Replace('-', '')
-            if ($hash -ne $pinnedKitSha) {
-                $problems += "Kit identity: assets/sza-kit.css hash $hash does not match pinned reference $pinnedKitSha"
-            }
-        } finally { $kitSha.Dispose() }
+        $kitText = Read-FileDoText -Path $kitFile
+        if ($kitText.Contains("`r`n")) {
+            # CRLF checkout must fold to LF in memory before hashing (raw filedo hash would mismatch).
+            $kitSha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $folded = $kitText -replace "`r`n", "`n"
+                $hash = ([BitConverter]::ToString($kitSha.ComputeHash((New-Object System.Text.UTF8Encoding $false).GetBytes($folded)))).Replace('-', '')
+            } finally { $kitSha.Dispose() }
+        } else {
+            $hash = Get-FileDoSha256 -Path $kitFile -Upper
+        }
+        if ($hash -ne $pinnedKitSha) {
+            $problems += "Kit identity: assets/sza-kit.css hash $hash does not match pinned reference $pinnedKitSha"
+        }
     }
 
     # 2. Switcher
     foreach ($h in @('index.html', 'publish-folders-android.html')) {
         $hp = Join-Path $SiteRoot $h
-        if (Test-Path $hp) {
-            $hc = Get-Content $hp -Raw -Encoding UTF8
+        if (Test-FileDoPath -Path $hp) {
+            $hc = Read-SitePageTextCached $hp
             if ($hc -match '>UK<') { $problems += "Switcher: $h contains '>UK<'" }
             if ($hc -match "localStorage\.setItem\(['`"]sza-lang['`"],\s*['`"]uk['`"]\)") { $problems += "Switcher: $h persists 'uk'" }
         }
@@ -2128,7 +2157,7 @@ if ($Check) {
 
     # 3. Family grid URLs vs pinned list
     $pinnedFamilyUrls = @(
-        'https://serzhyale.github.io/FastMediaSorter_mob_v2/',
+        'https://fastmediasorter.sza.od.ua/',
         'https://serzhyale.github.io/FastMediaSorter_WEB/',
         'https://serzhyale.github.io/CyrFlip/',
         'https://serzhyale.github.io/doc-html-translate/',
@@ -2152,22 +2181,22 @@ if ($Check) {
     }
 
     # 4. Contact
-    $allServedFiles = @(Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File | ForEach-Object { $_.FullName })
-    if (Test-Path (Join-Path $SiteRoot 'lang')) {
-        $allServedFiles += @(Get-ChildItem -LiteralPath (Join-Path $SiteRoot 'lang') -Filter '*.html' -Recurse -File | ForEach-Object { $_.FullName })
+    $allServedFiles = @(Get-FileDoFiles -Path $SiteRoot -Name '*.html' -Depth 1 -ExcludeHidden | ForEach-Object { $_.fullPath })
+    if (Test-FileDoPath -Path (Join-Path $SiteRoot 'lang') -PathType Container) {
+        $allServedFiles += @(Get-FileDoFiles -Path (Join-Path $SiteRoot 'lang') -Name '*.html' -ExcludeHidden | ForEach-Object { $_.fullPath })
     }
-    if (Test-Path (Join-Path $Root 'docs')) {
-        $allServedFiles += @(Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter '*.html' -Recurse -File | ForEach-Object { $_.FullName })
+    if (Test-FileDoPath -Path (Join-Path $Root 'docs') -PathType Container) {
+        $allServedFiles += @(Get-FileDoFiles -Path (Join-Path $Root 'docs') -Name '*.html' -ExcludeHidden | ForEach-Object { $_.fullPath })
     }
-    $readmeFiles = @(Get-ChildItem -LiteralPath $Root -Filter 'README*.md' -File | ForEach-Object { $_.FullName })
+    $readmeFiles = @(Get-FileDoFiles -Path $Root -Name 'README*.md' -Depth 1 -ExcludeHidden | ForEach-Object { $_.fullPath })
 
     foreach ($f in ($allServedFiles + $readmeFiles)) {
-        $fc = Get-Content $f -Raw -Encoding UTF8
+        $fc = Read-SitePageTextCached $f
         $mailMatches = [regex]::Matches($fc, 'mailto:([^\s"''<>)]+)')
         foreach ($m in $mailMatches) {
             $addr = $m.Groups[1].Value
             if ($addr -ne 'sza@ukr.net') {
-                $rel = Resolve-Path -Relative $f
+                $rel = [IO.Path]::GetRelativePath((Get-Location).ProviderPath, $f)
                 $problems += "Contact: $rel has mailto:$addr (must be sza@ukr.net)"
             }
         }
@@ -2175,11 +2204,11 @@ if ($Check) {
 
     # 5. No emoji
     foreach ($f in $allServedFiles) {
-        $fc = Get-Content $f -Raw -Encoding UTF8
+        $fc = Read-SitePageTextCached $f
         foreach ($ch in $fc.ToCharArray()) {
             $cp = [int]$ch
             if (($cp -ge 0x2600 -and $cp -le 0x27BF -and $cp -ne 0x2713) -or ($cp -ge 0x1F300 -and $cp -le 0x1FAFF)) {
-                $rel = Resolve-Path -Relative $f
+                $rel = [IO.Path]::GetRelativePath((Get-Location).ProviderPath, $f)
                 $problems += "No emoji: $rel contains forbidden symbol U+$($cp.ToString('X4'))"
                 break
             }
@@ -2191,7 +2220,7 @@ if ($Check) {
     #    .sha256 sidecars, a release link names a version CHANGELOG.md released, and the manifest names the newest released
     #    section or the one before it - the window between a release's CHANGELOG section and the publication of its assets
     #    (scripts/Set-ReleaseManifest.ps1). A manifest older than that is a release whose facts were never written in.
-    $releasedVersions = @(foreach ($line in [IO.File]::ReadAllLines((Join-Path $Root 'CHANGELOG.md'))) {
+    $releasedVersions = @(foreach ($line in @(Read-FileDoLines -Path (Join-Path $Root 'CHANGELOG.md'))) {
         $vm = [regex]::Match($line, '^## \[(?<v>\d+\.\d+\.\d+\.\d+)\]\s*-\s*\d{4}-\d{2}-\d{2}')
         if ($vm.Success) { $vm.Groups['v'].Value }
     })
@@ -2209,8 +2238,8 @@ if ($Check) {
         $problems += "Release manifest: names $ReleaseVersion, which is neither the newest released section of CHANGELOG.md ($newest) nor the one before it - run scripts/Set-ReleaseManifest.ps1 -Version $newest once its assets are published"
     }
     foreach ($f in $allServedFiles) {
-        $fc = Get-Content $f -Raw -Encoding UTF8
-        $rel = Resolve-Path -Relative $f
+        $fc = Read-SitePageTextCached $f
+        $rel = [IO.Path]::GetRelativePath((Get-Location).ProviderPath, $f)
         foreach ($lm in [regex]::Matches($fc, 'releases/download/v(?<v>[^/"''\s<>]+)/(?<f>[^"''\s<>#?]+)')) {
             if ($lm.Groups['v'].Value -ne $ReleaseVersion -or $assetNames -notcontains $lm.Groups['f'].Value) {
                 $problems += "Release links: $rel links releases/download/v$($lm.Groups['v'].Value)/$($lm.Groups['f'].Value), not an asset of the manifest's v$ReleaseVersion"
@@ -2225,9 +2254,9 @@ if ($Check) {
 
     # 7. No leftover palette
     foreach ($f in $allServedFiles) {
-        $fc = Get-Content $f -Raw -Encoding UTF8
+        $fc = Read-SitePageTextCached $f
         if ($fc -match '#7aa2ff') {
-            $rel = Resolve-Path -Relative $f
+            $rel = [IO.Path]::GetRelativePath((Get-Location).ProviderPath, $f)
             $problems += "No leftover palette: $rel contains legacy #7aa2ff"
         }
     }
@@ -2235,8 +2264,8 @@ if ($Check) {
     # 8. Order: H1 -> whatfor -> scenarios -> #get
     $orderFiles = @(Join-Path $SiteRoot 'index.html') + @($codes | Where-Object { $_ -ne 'en' } | ForEach-Object { Join-Path (Join-Path (Join-Path $SiteRoot $LangDir) $_) 'index.html' })
     foreach ($f in $orderFiles) {
-        if (Test-Path $f) {
-            $fc = Get-Content $f -Raw -Encoding UTF8
+        if (Test-FileDoPath -Path $f) {
+            $fc = Read-SitePageTextCached $f
             $body = $fc.IndexOf('<body')
             if ($body -eq -1) { $body = 0 }
             $posH1 = $fc.IndexOf('<h1', $body)
@@ -2247,7 +2276,7 @@ if ($Check) {
             $posGet = $fc.IndexOf('id="get"', $body)
             if ($posH1 -ge 0 -and $posWhat -ge 0 -and $posScenarios -ge 0 -and $posGet -ge 0) {
                 if (-not ($posH1 -lt $posWhat -and $posWhat -lt $posScenarios -and $posScenarios -lt $posGet)) {
-                    $rel = Resolve-Path -Relative $f
+                    $rel = [IO.Path]::GetRelativePath((Get-Location).ProviderPath, $f)
                     $problems += "Order: $rel element order violation"
                 }
             }
@@ -2256,15 +2285,19 @@ if ($Check) {
 
     # 9-10. The shared social assets every page names exist (DOC-EXTERNAL-QUALITY): a
     # renamed or deleted file would otherwise ship a dead preview or favicon on every page.
-    if (-not (Test-Path (Join-Path $Root ($OgImage -replace '/', '\')))) { $problems += "Social assets: the og:image asset $OgImage does not exist" }
-    foreach ($icon in $Favicon, $FaviconSvg, $TouchIcon) {
-        if (-not (Test-Path (Join-Path $Root ($icon -replace '/', '\')))) { $problems += "Social assets: the favicon $icon does not exist" }
+    $socialAssets = @($OgImage, $Favicon, $FaviconSvg, $TouchIcon)
+    $socialPaths = @($socialAssets | ForEach-Object { Join-Path $Root ($_ -replace '/', '\') })
+    $socialProbe = Test-FileDoPaths -Path $socialPaths
+    if (-not $socialProbe.paths[0].exists) { $problems += "Social assets: the og:image asset $OgImage does not exist" }
+    for ($si = 1; $si -lt $socialAssets.Count; $si++) {
+        if (-not $socialProbe.paths[$si].exists) { $problems += "Social assets: the favicon $($socialAssets[$si]) does not exist" }
     }
 
     # 9b. The card is the 1200x630 rendering the pages declare (og:image:width/height are read from the data file, so a
     # card re-rendered at another size must change the declaration with it), the repository preview is the size and the
     # weight the data file declares, and both were rendered from the current words and icon (scripts/New-SocialCard.ps1).
     function Get-PngSize([string]$path) {
+        # Native binary read: reads 24-byte PNG IHDR dimensions directly.
         $b = [IO.File]::ReadAllBytes($path)
         if ($b.Length -lt 24 -or $b[0] -ne 0x89 -or $b[1] -ne 0x50 -or $b[2] -ne 0x4E -or $b[3] -ne 0x47) { return $null }
         $w = ([int]$b[16] -shl 24) -bor ([int]$b[17] -shl 16) -bor ([int]$b[18] -shl 8) -bor [int]$b[19]
@@ -2273,14 +2306,14 @@ if ($Check) {
     }
     foreach ($s in @($disc.socialCard.sizes)) {
         $p = Join-Path $Root (([string]$s.file) -replace '/', '\')
-        if (-not (Test-Path -LiteralPath $p)) { $problems += "Social card: $($s.file) does not exist (run scripts\New-SocialCard.ps1)"; continue }
+        if (-not (Test-FileDoPath -Path $p)) { $problems += "Social card: $($s.file) does not exist (run scripts\New-SocialCard.ps1)"; continue }
         $dim = Get-PngSize $p
         if (-not $dim) { $problems += "Social card: $($s.file) is not a PNG"; continue }
         if ($dim[0] -ne [int]$s.width -or $dim[1] -ne [int]$s.height) { $problems += "Social card: $($s.file) is $($dim[0])x$($dim[1]) and the data file declares $($s.width)x$($s.height)" }
-        if ($s.PSObject.Properties['maxBytes'] -and (Get-Item -LiteralPath $p).Length -ge [int64]$s.maxBytes) { $problems += "Social card: $($s.file) is not under $($s.maxBytes) bytes" }
+        if ($s.PSObject.Properties['maxBytes'] -and [int64](Get-FileDoInfo -Path $p).sizeBytes -ge [int64]$s.maxBytes) { $problems += "Social card: $($s.file) is not under $($s.maxBytes) bytes" }
     }
     $cardScript = Join-Path $PSScriptRoot 'New-SocialCard.ps1'
-    if (-not (Test-Path -LiteralPath $cardScript)) { $problems += 'Social card: scripts\New-SocialCard.ps1 (the one generator) does not exist' }
+    if (-not (Test-FileDoPath -Path $cardScript)) { $problems += 'Social card: scripts\New-SocialCard.ps1 (the one generator) does not exist' }
     else {
         $cardOut = @(& pwsh -NoProfile -File $cardScript -Check 2>&1)
         if ($LASTEXITCODE -ne 0) { foreach ($l in $cardOut) { $problems += "Social card: $l".TrimEnd() } }
@@ -2290,8 +2323,8 @@ if ($Check) {
     # on the root page and rendered on the twelve locale pages.
     $landingFooterFiles = @(Join-Path $SiteRoot 'index.html') + @($codes | Where-Object { $_ -ne 'en' } | ForEach-Object { Join-Path (Join-Path (Join-Path $SiteRoot $LangDir) $_) 'index.html' })
     foreach ($f in $landingFooterFiles) {
-        if (-not (Test-Path $f)) { continue }
-        $fc = Get-Content $f -Raw -Encoding UTF8
+        if (-not (Test-FileDoPath -Path $f)) { continue }
+        $fc = Read-SitePageTextCached $f
         $rel = $f.Substring($Root.Length).TrimStart('\', '/') -replace '\\', '/'
         $pageCode = if ($rel -match '(?:^|/)lang/(ru|uk)/index\.html$') { $Matches[1] } else { '' }
         foreach ($target in 'whats-new.html', 'support.html') {
@@ -2301,19 +2334,24 @@ if ($Check) {
     }
 
     # 11. Every page the HOW TO block links is on disk.
-    foreach ($item in $copy._howto.items) {
-        if (-not (Test-Path (SiteDiskPath $item[0]))) {
-            $problems += "HOW TO block: links $($item[0]), which is not on disk"
+    $howtoItems = @($copy._howto.items)
+    $howtoPaths = @($howtoItems | ForEach-Object { SiteDiskPath $_[0] })
+    if ($howtoPaths.Count -gt 0) {
+        $howtoProbe = Test-FileDoPaths -Path $howtoPaths
+        for ($hi = 0; $hi -lt $howtoItems.Count; $hi++) {
+            if (-not $howtoProbe.paths[$hi].exists) {
+                $problems += "HOW TO block: links $($howtoItems[$hi][0]), which is not on disk"
+            }
         }
     }
 
     # 12. The not-found page (SITE-STRUCTURE rule 15): it exists, is noindex and outside the sitemap, offers the landing,
     # the subject index and every guide, carries the core three (en, ru, ua), and builds EVERY address from the base URL -
     # the host serves it at any depth, so one relative reference would break on a nested unknown address.
-    if (-not (Test-Path $notFoundPath)) {
+    if (-not (Test-FileDoPath -Path $notFoundPath)) {
         $problems += '404.html: the not-found page does not exist'
     } else {
-        $nfDisk = Get-Content $notFoundPath -Raw -Encoding UTF8
+        $nfDisk = Read-SitePageTextCached $notFoundPath
         if ($nfDisk -notmatch '<meta name="robots" content="noindex">') { $problems += '404.html: not marked noindex' }
         $nfWant = @("$BaseUrl/", "$BaseUrl/topics.html") + @($copy._howto.items | ForEach-Object { "$BaseUrl/$($_[0])" })
         foreach ($u in $nfWant) { if ($nfDisk -notmatch ('href="' + [regex]::Escape($u) + '"')) { $problems += "404.html: does not offer $u" } }
@@ -2323,16 +2361,16 @@ if ($Check) {
         if ($nfRelative.Count -gt 0) { $problems += "404.html: address(es) not built from the base URL: $($nfRelative -join ', ')" }
         foreach ($listing in 'sitemap.xml', 'search-index.json') {
             $lp = Join-Path $SiteRoot $listing
-            if ((Test-Path $lp) -and ((Get-Content $lp -Raw -Encoding UTF8) -match '404\.html')) { $problems += "404.html: listed in $listing" }
+            if ((Test-FileDoPath -Path $lp) -and ((Read-SitePageTextCached $lp) -match '404\.html')) { $problems += "404.html: listed in $listing" }
         }
     }
 
     # 13-14. The served pages' presentation (SITE-EXPERIENCE rules 4 and 7, specification 154). The set is the root pages and
     # lang/ and the task guides under docs/how-to-*.html - the product site; the rest of docs/ is the older redesign copy
     # and is not part of it.
-    $sitePages = @(Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File | ForEach-Object { $_.FullName })
-    if (Test-Path (Join-Path $SiteRoot 'lang')) {
-        $sitePages += @(Get-ChildItem -LiteralPath (Join-Path $SiteRoot 'lang') -Filter '*.html' -Recurse -File | ForEach-Object { $_.FullName })
+    $sitePages = @(Get-FileDoFiles -Path $SiteRoot -Name '*.html' -Depth 1 -ExcludeHidden | ForEach-Object { $_.fullPath })
+    if (Test-FileDoPath -Path (Join-Path $SiteRoot 'lang') -PathType Container) {
+        $sitePages += @(Get-FileDoFiles -Path (Join-Path $SiteRoot 'lang') -Name '*.html' -ExcludeHidden | ForEach-Object { $_.fullPath })
     }
     $sitePages += @(GuidePages | ForEach-Object { Join-Path $Root ($_ -replace '/', '\') })
     $fold = { param([string]$s) ($s -replace '\s+', ' ').Trim() }
@@ -2340,7 +2378,7 @@ if ($Check) {
     $layoutProps = '(?i)(^|;)\s*(color|background[a-z-]*|margin[a-z-]*|padding[a-z-]*|display|flex[a-z-]*|gap|grid[a-z-]*|width|height|min-[a-z]+|max-[a-z]+|font[a-z-]*|border[a-z-]*|position|top|left|right|bottom|align[a-z-]*|justify[a-z-]*|text-[a-z]+|float|overflow[a-z-]*|opacity|line-height|letter-spacing|z-index|transform|visibility)\s*:'
     foreach ($f in $sitePages) {
         $rel = $f.Substring($Root.Length).TrimStart('\', '/')
-        $fc = Get-Content $f -Raw -Encoding UTF8
+        $fc = Read-SitePageTextCached $f
         # 13. A layout or colour value is the stylesheet's, never a style attribute. Scripts and comments are not markup:
         # a string a script builds at run time is the one allowed inline presentation.
         $markup = [regex]::Replace([regex]::Replace($fc, '(?s)<script\b.*?</script>', ''), '(?s)<!--.*?-->', '')

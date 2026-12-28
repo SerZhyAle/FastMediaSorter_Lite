@@ -187,7 +187,13 @@ Friend Class LiveBroadcastServer
 
             If IsProtected() Then
                 Dim source As String = DirectCast(client.Client.RemoteEndPoint, IPEndPoint).Address.ToString()
-                If Not _digest.Verify(request, AddressOf PasswordFor, source) Then
+                Dim authResult As LiveDigestVerifyResult = _digest.VerifyResult(request, AddressOf PasswordFor, source)
+                If authResult = LiveDigestVerifyResult.Throttled Then
+                    WriteAll(client, LiveProducerWire.TooManyRequestsResponse(1))
+                    CloseClient(client)
+                    Return
+                End If
+                If authResult <> LiveDigestVerifyResult.Accepted Then
                     WriteAll(client, _digest.Challenge())
                     CloseClient(client)
                     Return

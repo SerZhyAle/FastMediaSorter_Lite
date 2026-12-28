@@ -106,12 +106,12 @@ Public NotInheritable Class FilesPagesTests
         Dim entry As NumberSetting = DirectCast(RowOf(page, "archive_entry_limit"), NumberSetting)
         Assert.Equal(ModernViewerPreferences.ArchiveMaxEntryMbMin, entry.Minimum)
         Assert.Equal(ModernViewerPreferences.ArchiveMaxEntryMbMax, entry.Maximum)
-        Assert.Equal("MB", entry.Unit)
+        Assert.Equal(Localization.T("МБ"), entry.Unit)
         Assert.Equal(Localization.T("Лимит одной записи архива"), entry.Caption)
         Dim remember As NumberSetting = DirectCast(RowOf(page, "secure_remember_minutes"), NumberSetting)
         Assert.Equal(0, remember.Minimum)
         Assert.Equal(480, remember.Maximum)
-        Assert.Equal("min", remember.Unit)
+        Assert.Equal(Localization.T("мин"), remember.Unit)
         Assert.Equal(Localization.T("Помнить пароль"), remember.Caption)
     End Sub
 

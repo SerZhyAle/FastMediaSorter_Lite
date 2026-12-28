@@ -25,8 +25,10 @@ func policyOf(l config.Limits) accounts.Policy {
 	return accounts.Policy{MaxAccounts: l.MaxAccounts, Defaults: accounts.Limits{
 		Devices: l.DevicesPerAccount, Resources: l.ResourcesPerAccount, Broadcasts: l.BroadcastsPerAccount,
 		BroadcastsPerDevice: l.BroadcastsPerDevice, ClipboardBytes: l.ClipboardBytes, Notes: l.NotesPerAccount, NotesBytes: l.NotesMaxBytes,
+		MarksBytes:  l.MarksBytesPerAccount,
 		TicketBytes: l.TicketBytes, TicketsPerAccount: l.TicketsPerAccount, TicketBytesPerAccount: l.TicketBytesPerAccount,
 		FileBytes: l.FileBytes, FilesPerAccount: l.FilesPerAccount, FileBytesPerAccount: l.FileBytesPerAccount,
+		CircleBoxesPerAccount: l.CircleBoxesPerAccount, CircleBytesPerAccount: l.CircleBytesPerAccount,
 	}}
 }
 
@@ -48,12 +50,15 @@ func saveLimitsTo(path string) func(accounts.Policy) error {
 		current.Limits.ClipboardBytes = p.Defaults.ClipboardBytes
 		current.Limits.NotesPerAccount = p.Defaults.Notes
 		current.Limits.NotesMaxBytes = p.Defaults.NotesBytes
+		current.Limits.MarksBytesPerAccount = p.Defaults.MarksBytes
 		current.Limits.TicketBytes = p.Defaults.TicketBytes
 		current.Limits.TicketsPerAccount = p.Defaults.TicketsPerAccount
 		current.Limits.TicketBytesPerAccount = p.Defaults.TicketBytesPerAccount
 		current.Limits.FileBytes = p.Defaults.FileBytes
 		current.Limits.FilesPerAccount = p.Defaults.FilesPerAccount
 		current.Limits.FileBytesPerAccount = p.Defaults.FileBytesPerAccount
+		current.Limits.CircleBoxesPerAccount = p.Defaults.CircleBoxesPerAccount
+		current.Limits.CircleBytesPerAccount = p.Defaults.CircleBytesPerAccount
 		if err := current.Validate(); err != nil {
 			return err
 		}
@@ -100,7 +105,15 @@ func describeLimits(l admin.LimitsView) string {
 	return "devices " + capText(int64(l.Devices)) + ", resources " + capText(int64(l.Resources)) +
 		", broadcasts " + capText(int64(l.Broadcasts)) + ", broadcasts per device " + capText(int64(l.BroadcastsPerDevice)) +
 		", clipboard " + clipboardText(l.ClipboardBytes) + ", notes " + itoa(int64(l.Notes)) +
-		", notes bytes " + itoa(l.NotesBytes)
+		", notes bytes " + itoa(l.NotesBytes) + marksText(l.MarksBytes)
+}
+
+// marksText is the marks limit, absent while the server does not list `stream-marks`.
+func marksText(n *int64) string {
+	if n == nil {
+		return ""
+	}
+	return ", marks bytes " + itoa(*n)
 }
 
 func capText(n int64) string {

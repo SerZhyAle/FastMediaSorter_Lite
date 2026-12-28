@@ -116,7 +116,7 @@ Public Class LogPackageExtraEntryTests
                 "}")
             Dim result As LogPackage.LogPackageResult = Build(l, serverMode, Extra("diagnostics.json", document))
             Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
-            Assert.Equal(New String() {"report.txt", "environment.txt", "diagnostics.json"}, result.Entries.Take(3).ToArray())
+            Assert.Equal(New String() {"environment.txt", "report.txt", "diagnostics.json"}, result.Entries.Take(3).ToArray())
 
             Dim text As String = ReadEntry(result.Path, "diagnostics.json")
             Assert.DoesNotContain("alice", text)
@@ -190,7 +190,7 @@ Public Class LogPackageExtraEntryTests
             Dim result As LogPackage.LogPackageResult = Build(l, False, extras.ToArray())
             Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
 
-            Dim expected As String() = {"report.txt", "environment.txt", "ok.json"}
+            Dim expected As String() = {"environment.txt", "report.txt", "ok.json", "logs/session.log"}
             Assert.Equal(expected, result.Entries.ToArray())
             Dim names As List(Of String) = EntryNames(result.Path)
             Assert.Equal(expected, names.ToArray())
@@ -228,8 +228,8 @@ Public Class LogPackageExtraEntryTests
         Using l As New Layout()
             Dim result As LogPackage.LogPackageResult = Build(l, False)
             Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
-            Assert.Equal(New String() {"report.txt", "environment.txt"}, result.Entries.ToArray())
-            Assert.Equal(New String() {"report.txt", "environment.txt"}, EntryNames(result.Path).ToArray())
+            Assert.Equal(New String() {"environment.txt", "report.txt", "logs/session.log"}, result.Entries.ToArray())
+            Assert.Equal(New String() {"environment.txt", "report.txt", "logs/session.log"}, EntryNames(result.Path).ToArray())
         End Using
     End Sub
 End Class

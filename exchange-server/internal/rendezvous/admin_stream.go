@@ -297,6 +297,7 @@ func (s *Server) handleCarriedAdminOp(st *Stream, req *wire.AdminRequest) {
 			ClipboardMaxBytes:    req.Limits.ClipboardMaxBytes,
 			NotesPerAccount:      req.Limits.NotesPerAccount,
 			NotesMaxBytes:        req.Limits.NotesMaxBytes,
+			MarksMaxBytes:        req.Limits.MarksBytesPerAccount,
 		}
 	}
 

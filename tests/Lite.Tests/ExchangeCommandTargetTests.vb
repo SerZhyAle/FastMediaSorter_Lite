@@ -869,6 +869,94 @@ Public Class ExchangeCommandTargetTests
         End Try
     End Sub
 
+    <Fact>
+    Public Sub Storage_WriteAtomic_RetriesTransientLock_AndLeavesNoTemporaryFile()
+        Dim folder As String = Tmp()
+        Try
+            ExchangeCommandFiles.WriteAtomic(folder, "x.bin", New Byte() {1, 2, 3})
+            Dim target As String = Path.Combine(folder, "x.bin")
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+            ExchangeCommandFiles.WriteAtomic(folder, "x.bin", New Byte() {4, 5})
+            Task.WaitAll(holder, releaser)
+            Assert.Equal(New Byte() {4, 5}, File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Wipe(folder)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Storage_WriteAtomic_OnPersistentLock_KeepsOldFile_PropagatesError_AndLeaksNoTemp()
+        Dim folder As String = Tmp()
+        Try
+            Dim original As Byte() = New Byte() {10, 20, 30}
+            ExchangeCommandFiles.WriteAtomic(folder, "x.bin", original)
+            Dim target As String = Path.Combine(folder, "x.bin")
+            Using holder As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Dim ex As Exception = Xunit.Record.Exception(Sub() ExchangeCommandFiles.WriteAtomic(folder, "x.bin", New Byte() {99}))
+                Assert.True(TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException, If(ex Is Nothing, "Expected lock failure", ex.GetType().FullName))
+            End Using
+            Assert.Equal(original, File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Wipe(folder)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Storage_Settings_PreChangeFixture_ReadsAndWritesByteIdentically()
+        Dim folder As String = Tmp()
+        Dim secondFolder As String = Tmp()
+        Try
+            Dim store As New ExchangeCommandSettingsStore(folder)
+            store.Save(RemoteControlTestKit.Ticked())
+            Dim fixtureBytes As Byte() = File.ReadAllBytes(store.FilePath)
+
+            Dim loaded As RemoteControlSettings = store.Load()
+            Assert.False(loaded.ListeningOn)
+            Dim second As New ExchangeCommandSettingsStore(secondFolder)
+            second.Save(loaded)
+            Assert.Equal(fixtureBytes, File.ReadAllBytes(second.FilePath))
+            Assert.Empty(Directory.GetFiles(secondFolder, "*.tmp"))
+        Finally
+            Wipe(folder)
+            Wipe(secondFolder)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Storage_Ring_OnPersistentLock_KeepsOldFile_PropagatesError_AndLeaksNoTemp()
+        Dim folder As String = Tmp()
+        Try
+            Dim ring As New ExchangeCommandRingFile(folder)
+            ring.Write("{""first"":1}")
+            Dim original As Byte() = File.ReadAllBytes(ring.FilePath)
+            Using holder As New FileStream(ring.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Dim ex As Exception = Xunit.Record.Exception(Sub() ring.Write("{""second"":2}"))
+                Assert.True(TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException, If(ex Is Nothing, "Expected lock failure", ex.GetType().FullName))
+            End Using
+            Assert.Equal(original, File.ReadAllBytes(ring.FilePath))
+            Assert.Equal("{""first"":1}", ring.Read())
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Wipe(folder)
+        End Try
+    End Sub
+
     Private NotInheritable Class PreValidatingConsentAwareRunner
         Implements IRemoteControlVerbRunner, IRemoteControlPreValidator, IRemoteControlConsentAwareRunner
 
@@ -954,6 +1042,246 @@ Public Class ExchangeCommandTargetTests
             Dim answer As RemoteControlAnswer = rig.AnswerOf("req-outcome-1")
             Assert.Equal(RemoteControlStatus.Done, answer.Status)
             Assert.Contains("""consent"":2", answer.DataJson)
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub R23_NewDevicesTemplate_InheritsFirstSeenOnly_BlocksRevokedAndKeyChanged_AndIsolatesCarriers()
+        Dim cat As RemoteControlVerbInfo() = {
+            New RemoteControlVerbInfo("commands", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, {"lang"}),
+            New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("share add", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device, Nothing),
+            New RemoteControlVerbInfo("device lock", RemoteControlRisk.DevicePower, RemoteControlConfirm.Grant, Nothing)}
+        Dim entryA As String = "entry-a"
+        Dim entryB As String = "entry-b"
+        Dim tpl As RemoteControlGrant = RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, cat) _
+            .WithAllLevels(RemoteControlGrantLevel.Always, cat)
+
+        ' Default template is empty -> newly joining device gets no access.
+        Dim fresh As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True)
+        Dim inheritedNone As IReadOnlyList(Of RemoteControlGrant) = Nothing
+        Dim seenDefault As RemoteControlSettings = fresh.Reconcile(
+            entryA, {New RemoteControlDirectoryDevice("dev-old", "k-old", True, "Old")}, cat, "self", inheritedNone, allowInheritance:=True)
+        Assert.Empty(inheritedNone)
+        Assert.Null(seenDefault.Controller(entryA, "dev-old"))
+
+        ' Configure template on entryA only -> already-known dev-old stays empty; first-seen dev-new inherits with confirm: device clamped to ask.
+        Dim armed As RemoteControlSettings = seenDefault.WithNewDeviceTemplate(entryA, tpl)
+        Dim inherited As IReadOnlyList(Of RemoteControlGrant) = Nothing
+        Dim afterJoin As RemoteControlSettings = armed.Reconcile(
+            entryA,
+            {New RemoteControlDirectoryDevice("dev-old", "k-old", True, "Old"),
+             New RemoteControlDirectoryDevice("dev-new", "k-new", True, "New")},
+            cat, "self", inherited, allowInheritance:=True)
+        Assert.Single(inherited)
+        Assert.Equal("dev-new", inherited(0).DeviceId)
+        Assert.Null(afterJoin.Controller(entryA, "dev-old"))
+        Assert.Equal(RemoteControlGrantLevel.Ask, afterJoin.Controller(entryA, "dev-new").LevelFor(cat(2), cat))
+        Assert.Equal(RemoteControlGrantLevel.Always, afterJoin.Controller(entryA, "dev-new").LevelFor(cat(3), cat))
+        Assert.Null(afterJoin.NewDeviceTemplate(entryB))
+
+        ' Serialize/parse roundtrip preserves template, knownDevices, and blockedDevices across restart.
+        Dim afterRevoke As RemoteControlSettings = afterJoin.Reconcile(
+            entryA, {New RemoteControlDirectoryDevice("dev-old", "k-old", True, "Old")}, cat, "self", inherited, allowInheritance:=True)
+        Assert.Null(afterRevoke.Controller(entryA, "dev-new"))
+        Assert.Contains("dev-new", afterRevoke.BlockedDevices(entryA))
+        Dim persisted As RemoteControlSettings = RemoteControlSettingsJson.Parse(RemoteControlSettingsJson.Serialize(afterRevoke)).WithListening(True)
+        Assert.Contains("dev-new", persisted.BlockedDevices(entryA))
+        Assert.NotNull(persisted.NewDeviceTemplate(entryA))
+
+        ' Revoked device reappearing (even with a fresh key) never auto-inherits.
+        Dim afterReappear As RemoteControlSettings = persisted.Reconcile(
+            entryA,
+            {New RemoteControlDirectoryDevice("dev-old", "k-old", True, "Old"),
+             New RemoteControlDirectoryDevice("dev-new", "k-new-2", True, "New")},
+            cat, "self", inherited, allowInheritance:=True)
+        Assert.Empty(inherited)
+        Assert.Null(afterReappear.Controller(entryA, "dev-new"))
+
+        ' Upgrading catalogue adds new safe verb as always (since all safe were always) and non-safe as no-access.
+        Dim expandedCat As RemoteControlVerbInfo() = cat.Concat({
+            New RemoteControlVerbInfo("show", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Nothing),
+            New RemoteControlVerbInfo("device exec", RemoteControlRisk.RunsCode, RemoteControlConfirm.Grant, Nothing)}).ToArray()
+        Dim migrated As RemoteControlSettings = afterReappear.MigrateForCatalogue(expandedCat)
+        Assert.Equal(RemoteControlGrantLevel.Always, migrated.NewDeviceTemplate(entryA).LevelFor(expandedCat(4), expandedCat))
+        Assert.Equal(RemoteControlGrantLevel.NoAccess, migrated.NewDeviceTemplate(entryA).LevelFor(expandedCat(5), expandedCat))
+
+        ' WithoutEntry drops only that carrier; WithoutAllNewDeviceTemplates clears templates only.
+        Dim withB As RemoteControlSettings = migrated.WithNewDeviceTemplate(entryB, tpl)
+        Dim droppedA As RemoteControlSettings = withB.WithoutEntry(entryA)
+        Assert.Null(droppedA.NewDeviceTemplate(entryA))
+        Assert.NotNull(droppedA.NewDeviceTemplate(entryB))
+        Assert.Null(droppedA.WithoutAllNewDeviceTemplates().NewDeviceTemplate(entryB))
+    End Sub
+
+    <Fact>
+    Public Sub R23_ExchangeCommandTarget_LogsAndNotifiesOnInheritedNewDevice()
+        Using rig As New CommandRig()
+            Dim cat As RemoteControlVerbCatalogue = DirectCast(rig.Ports.Catalogue, RemoteControlVerbCatalogue)
+            Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = cat.Verbs()
+            Dim notified As New List(Of RemoteControlGrant)()
+            rig.Ports.OnInheritedDevices = Sub(grants) notified.AddRange(grants)
+            rig.Target = New ExchangeCommandTarget(RemoteControlTestKit.KitEntryId, rig.Ports)
+
+            Dim tpl As RemoteControlGrant = RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbs) _
+                .WithClassLevel(RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, verbs)
+            Assert.True(rig.Target.UpdateSettings(Function(s) s.WithNewDeviceTemplate(RemoteControlTestKit.KitEntryId, tpl)))
+
+            Dim fakeChannel As New InheritDirectoryChannel(rig.Channel, {
+                New RemoteControlDirectoryDevice("dev-join", "kem-join", True, "Laptop")})
+            Assert.True(rig.Target.OnDirectoryChanged(fakeChannel))
+            Assert.Single(notified)
+            Assert.Equal("dev-join", notified(0).DeviceId)
+            Assert.Contains(rig.LogLines(), Function(l) l.Contains("verb=new-devices") AndAlso l.Contains("dev-join"))
+        End Using
+    End Sub
+
+    Private NotInheritable Class InheritDirectoryChannel
+        Implements IExchangeCommandChannel
+
+        Private ReadOnly _inner As IExchangeCommandChannel
+        Private ReadOnly _devices As IReadOnlyList(Of RemoteControlDirectoryDevice)
+
+        Public Sub New(inner As IExchangeCommandChannel, devices As IEnumerable(Of RemoteControlDirectoryDevice))
+            _inner = inner
+            _devices = New List(Of RemoteControlDirectoryDevice)(devices).AsReadOnly()
+        End Sub
+
+        Public ReadOnly Property OwnDeviceId As String Implements IExchangeCommandChannel.OwnDeviceId
+            Get
+                Return _inner.OwnDeviceId
+            End Get
+        End Property
+
+        Public Function TrustedKeyOf(deviceId As String) As String Implements IExchangeCommandChannel.TrustedKeyOf
+            Return _inner.TrustedKeyOf(deviceId)
+        End Function
+
+        Public Function LoadOwnKey() As ExchangeDeviceKey Implements IExchangeCommandChannel.LoadOwnKey
+            Return _inner.LoadOwnKey()
+        End Function
+
+        Public Function SendAsync(env As ExchangeEnvelope, ct As CancellationToken) As Task(Of Boolean) Implements IExchangeCommandChannel.SendAsync
+            Return _inner.SendAsync(env, ct)
+        End Function
+
+        Public Function DirectoryDevices() As IReadOnlyList(Of RemoteControlDirectoryDevice) Implements IExchangeCommandChannel.DirectoryDevices
+            Return _devices
+        End Function
+    End Class
+
+    Private NotInheritable Class AccessRecordingCommandsRunner
+        Implements IRemoteControlVerbRunner, IRemoteControlCommandsWithAccess
+
+        Public ReadOnly AccessByVerb As New Dictionary(Of String, String)(StringComparer.Ordinal)
+
+        Public Function RunAsync(verb As String, argsJson As String, controller As RemoteControlControllerRef, ct As CancellationToken,
+                                 Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer) Implements IRemoteControlVerbRunner.RunAsync
+            Return Task.FromResult(RemoteControlAnswer.Done("{""ran"":true}"))
+        End Function
+
+        Public Function RunCommandsAsync(argsJson As String, controller As RemoteControlControllerRef, accessOf As Func(Of String, String), ct As CancellationToken) As Task(Of RemoteControlAnswer) Implements IRemoteControlCommandsWithAccess.RunCommandsAsync
+            For Each v As String In {"status", "conformance read", "conformance confirm", "device exec", "nonexistent"}
+                AccessByVerb(v) = accessOf.Invoke(v)
+            Next
+            Return Task.FromResult(RemoteControlAnswer.Done("{""access"":""" & AccessByVerb("device exec") & """}"))
+        End Function
+    End Class
+
+    <Fact>
+    Public Async Function PersonalMode_VerifiedMember_RunsAllClassesWithoutPrompt_ReportsAlways_WritesAuditLog_AndRestoresStrict() As Task
+        Using rig As New CommandRig(tick:=True, switchOn:=False)
+            Dim modeStore As New ExchangeMemoryAccessModeStore(RemoteControlAccessMode.Personal)
+            Dim verified As Boolean = True
+            Dim commandsRunner As New AccessRecordingCommandsRunner()
+            Dim catWithCommands As New RemoteControlVerbCatalogue(
+                DirectCast(rig.Ports.Catalogue, RemoteControlVerbCatalogue).Verbs().Concat(
+                    {New RemoteControlVerbInfo("commands", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, {"lang"})}))
+            rig.Ports.Catalogue = catWithCommands
+            rig.Ports.Runner = commandsRunner
+            rig.Ports.AccessMode = modeStore
+            rig.Ports.IsPersonalCircleMember = Function(devId) verified AndAlso String.Equals(devId, CommandRig.ControllerId, StringComparison.Ordinal)
+            rig.Target = New ExchangeCommandTarget(RemoteControlTestKit.KitEntryId, rig.Ports)
+
+            ' confirm: device runs without prompting even while strict switch is OFF
+            Await rig.SendAsync(rig.Frame(RemoteControlTestKit.Json("conformance confirm"), "req-pc-confirm"))
+            Assert.Equal(RemoteControlStatus.Done, rig.AnswerOf("req-pc-confirm").Status)
+            Assert.Empty(rig.Prompt.Asked)
+
+            ' device exec (runs-code) runs without prompting (owner Q1)
+            Await rig.SendAsync(rig.Frame(RemoteControlTestKit.Json("device exec", "{""command"":""echo hi"",""timeout"":5}"), "req-pc-exec"))
+            Assert.Equal(RemoteControlStatus.Done, rig.AnswerOf("req-pc-exec").Status)
+            Assert.Empty(rig.Prompt.Asked)
+
+            ' commands reports remote.access = always for every catalogue verb, no-access for unknown
+            Await rig.SendAsync(rig.Frame(RemoteControlTestKit.Json("commands"), "req-pc-cmds"))
+            Assert.Equal(RemoteControlStatus.Done, rig.AnswerOf("req-pc-cmds").Status)
+            Assert.Equal("always", commandsRunner.AccessByVerb("status"))
+            Assert.Equal("always", commandsRunner.AccessByVerb("conformance read"))
+            Assert.Equal("always", commandsRunner.AccessByVerb("conformance confirm"))
+            Assert.Equal("always", commandsRunner.AccessByVerb("device exec"))
+            Assert.Equal("no-access", commandsRunner.AccessByVerb("nonexistent"))
+
+            ' P16: target audit log recorded every personal-mode request
+            Dim logText As String = String.Join(vbLf, rig.LogLines())
+            Assert.Contains("verb=conformance confirm", logText)
+            Assert.Contains("verb=device exec", logText)
+
+            ' Unlinked / rogue peer in personal mode is refused not-permitted
+            verified = False
+            Await rig.SendAsync(rig.Frame(RemoteControlTestKit.Json("device exec", "{""command"":""echo no"",""timeout"":5}"), "req-pc-rogue"))
+            Assert.Equal(RemoteControlStatus.Refused, rig.AnswerOf("req-pc-rogue").Status)
+            Assert.Equal("not-permitted", rig.AnswerOf("req-pc-rogue").Reason)
+
+            ' Switching personal -> strict restores preserved grants and strict switch enforcement immediately
+            verified = True
+            modeStore.SetForTest(RemoteControlAccessMode.Strict)
+            rig.CommandSwitch.SetForTest(True)
+            Await rig.SendAsync(rig.Frame(RemoteControlTestKit.Json("status"), "req-strict-ok"))
+            Assert.Equal(RemoteControlStatus.Done, rig.AnswerOf("req-strict-ok").Status)
+            Await rig.SendAsync(rig.Frame(RemoteControlTestKit.Json("conformance read"), "req-strict-deny"))
+            Assert.Equal("not-permitted", rig.AnswerOf("req-strict-deny").Reason)
+            Assert.Contains("verb=conformance read", String.Join(vbLf, rig.LogLines()))
+        End Using
+    End Function
+
+    ''' <summary>FMSWIN-1374: a package host listens for its Personal circle with its own strict switch off.</summary>
+    <Fact>
+    Public Async Function PersonalMode_HostStrictSwitchOff_RefusesAnUnlinkedPeerWithAGrant_AndServesTheMember() As Task
+        Using rig As New CommandRig(tick:=True, switchOn:=True)
+            Dim strictOn As Boolean = False
+            Dim verified As Boolean = False
+            Dim commandsRunner As New AccessRecordingCommandsRunner()
+            rig.Ports.Catalogue = New RemoteControlVerbCatalogue(
+                DirectCast(rig.Ports.Catalogue, RemoteControlVerbCatalogue).Verbs().Concat(
+                    {New RemoteControlVerbInfo("commands", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, {"lang"})}))
+            rig.Ports.Runner = commandsRunner
+            rig.Ports.Switch = New ExchangeStrictCommandSwitch(rig.CommandSwitch, Function() strictOn)
+            rig.Ports.AccessMode = New ExchangeMemoryAccessModeStore(RemoteControlAccessMode.Personal)
+            rig.Ports.IsPersonalCircleMember = Function(devId) verified
+            rig.Target = New ExchangeCommandTarget(RemoteControlTestKit.KitEntryId, rig.Ports)
+
+            For Each verb As String In {"commands", "conformance confirm", "status"}
+                Dim reqId As String = "req-off-" & verb.Replace(" "c, "-"c)
+                Await rig.SendAsync(rig.Frame(Json(verb), reqId))
+                Dim refused As RemoteControlAnswer = rig.AnswerOf(reqId)
+                Assert.Equal("not-permitted", refused.Reason)
+                Assert.Equal(12, refused.ExitCode)
+            Next
+            Assert.Empty(commandsRunner.AccessByVerb)
+            Assert.Empty(rig.Prompt.Asked)
+            Assert.Equal(0, rig.Ring.Count)
+
+            verified = True
+            Await rig.SendAsync(rig.Frame(Json("commands"), "req-member"))
+            Assert.Equal(RemoteControlStatus.Done, rig.AnswerOf("req-member").Status)
+            Assert.Equal("always", commandsRunner.AccessByVerb("status"))
+
+            ' the host's switch is read live
+            verified = False
+            strictOn = True
+            Await rig.SendAsync(rig.Frame(Json("status"), "req-on"))
+            Assert.Equal(RemoteControlStatus.Done, rig.AnswerOf("req-on").Status)
         End Using
     End Function
 

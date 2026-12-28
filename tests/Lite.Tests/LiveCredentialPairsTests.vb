@@ -449,13 +449,16 @@ Public Class LiveCredentialDigestTests
         Dim rig As New Rig()
         rig.Now = 1500
         Dim first As New LiveProducerWire.LiveWireRequest With {.Method = "GET", .RawPath = "/live.ts", .Path = "/live.ts"}
-        first.Headers("Authorization") = Answer("listener", rig.Nonce, "link-secret", "00000001", "/live.ts")
-        Assert.True(rig.Auth.Verify(first, lookup, "client"))
+        ' only a failed attempt starts the cooldown (FMSWIN-1111), so the first one carries a wrong password
+        first.Headers("Authorization") = Answer("listener", rig.Nonce, "wrong-secret", "00000001", "/live.ts")
+        Assert.False(rig.Auth.Verify(first, lookup, "client"))
         ' a second try 100 ms later - by the other user, with the right password - is still inside the same second
         rig.Now = 1600
         Dim second As New LiveProducerWire.LiveWireRequest With {.Method = "GET", .RawPath = "/live.ts", .Path = "/live.ts"}
         second.Headers("Authorization") = Answer("own", rig.Nonce, "own-secret-ffffffffffffffff", "00000002", "/live.ts")
-        Assert.False(rig.Auth.Verify(second, lookup, "client"))
+        Assert.Equal(LiveDigestVerifyResult.Throttled, rig.Auth.VerifyResult(second, lookup, "client"))
+        rig.Now = 2500
+        Assert.True(rig.Auth.Verify(second, lookup, "client"))
     End Sub
 End Class
 
@@ -508,6 +511,53 @@ Public Class LiveCredentialServerTests
         Await Threading.Tasks.Task.Delay(1100)
         Assert.Equal(HttpStatusCode.OK, Await StatusOfAsync(port, "own", "own-secret-gggggggggggggggg"))
     End Function
+
+    ''' <summary>FMSWIN-1105: the viewer's own playback session against the producer's server on the video path, the way the
+    ''' dialog's password reaches it (descriptor, endpoint selector, Digest). The typed password connects; a wrong and an
+    ''' empty one are refused with 401.</summary>
+    <Fact>
+    Public Async Function The_viewer_session_opens_the_producer_video_path_with_the_typed_password() As Threading.Tasks.Task
+        Dim port As Integer = LiveTestPorts.FreePort()
+        Dim config As New LiveServerConfig With {
+            .IcyName = "t", .IcyGenre = "t", .VideoAllowed = True, .VideoToken = "0123456789ab",
+            .VideoHub = New LiveBroadcastHub(New LiveVideoJoinPolicy(), Function() 0L),
+            .Credentials = LiveCredentialPairs.ForLink("Ab-9_xYz", iterations:=2)
+        }
+        Dim server As New LiveBroadcastServer(IPAddress.Loopback, port, config)
+        _servers.Add(server)
+        Assert.Equal(LiveServerStartResult.Ok, server.Start())
+        Dim url As String = "http://127.0.0.1:" & port.ToString(Globalization.CultureInfo.InvariantCulture) & "/0123456789ab/live.ts"
+
+        Assert.Equal(200, Await ViewerStatusAsync(url, "Ab-9_xYz"))
+        Await Threading.Tasks.Task.Delay(1100)
+        Assert.Equal(401, Await ViewerStatusAsync(url, "nope1234"))
+        Await Threading.Tasks.Task.Delay(1100)
+        Assert.Equal(401, Await ViewerStatusAsync(url, ""))
+    End Function
+
+    Private Shared Async Function ViewerStatusAsync(url As String, password As String) As Threading.Tasks.Task(Of Integer)
+        Dim descriptor As New LiveBroadcastDescriptor With {
+            .Url = url, .Mode = "VIDEO_ONLY", .ModeValue = LiveBroadcastMode.VideoOnly,
+            .AuthScheme = "password-v1", .AuthUser = LiveCredentialPairs.LinkUser, .Password = password
+        }
+        Using session As New LiveHttpPlaybackSession(LiveEndpointSelector.SelectEndpoint(descriptor), New LivePlaybackOptions())
+            Dim opened = Await session.OpenAsync(Threading.CancellationToken.None)
+            Return opened.HttpStatus
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub The_password_is_asked_again_only_where_a_person_types_it()
+        Dim typed As New LiveBroadcastDescriptor With {.AuthScheme = "password-v1", .AuthUser = LiveCredentialPairs.LinkUser}
+        Dim own As New LiveBroadcastDescriptor With {.AuthScheme = "password-v1", .AuthUser = LiveCredentialPairs.OwnUser}
+
+        Assert.True(LiveOpenFlow.AsksPasswordAgain(typed, 401))
+        Assert.False(LiveOpenFlow.AsksPasswordAgain(typed, 0)) ' a certificate mismatch or a broken seal: not the password
+        Assert.False(LiveOpenFlow.AsksPasswordAgain(typed, 403))
+        Assert.False(LiveOpenFlow.AsksPasswordAgain(own, 401))
+        Assert.False(LiveOpenFlow.AsksPasswordAgain(New LiveBroadcastDescriptor(), 401))
+        Assert.False(LiveOpenFlow.AsksPasswordAgain(Nothing, 401))
+    End Sub
 
     ''' <summary>A server given a set with no pair serves openly (no password was chosen); one given a set with pairs challenges.</summary>
     <Fact>

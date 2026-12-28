@@ -4,9 +4,14 @@
 # the declaration against the code and the pages against the declaration), so the two cannot read them differently.
 
 # Every control row of IconMap.vb: name -> glyph id and the program that shows it (Viewer or ShareManager).
+if (-not (Get-Command Get-FileDoFiles -ErrorAction SilentlyContinue) -or -not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue)) {
+    $fileDoHelper = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    # bootstrap before FileDoCli is loaded
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper }
+}
 function Read-IconMapGlyphRows([string]$Root) {
     $rows = @{}
-    $text = [IO.File]::ReadAllText((Join-Path $Root 'src/Icons/IconMap.vb'))
+    $text = Read-FileDoText -Path (Join-Path $Root 'src/Icons/IconMap.vb')
     foreach ($m in [regex]::Matches($text, '\{"([^"]+)", New IconMeaning\("\1", "([^"]*)"([^\r\n]*)')) {
         $surface = if ($m.Groups[3].Value -match 'surface:=SM\b|IconSurface\.ShareManager') { 'ShareManager' } else { 'Viewer' }
         $rows[$m.Groups[1].Value] = [pscustomobject]@{ Glyph = $m.Groups[2].Value; Surface = $surface }
@@ -18,7 +23,7 @@ function Read-IconMapGlyphRows([string]$Root) {
 # Throws on what no page could render: an IconMap control that is not a row, or a row without a vocabulary glyph.
 function Resolve-HelpElementGlyphs([string]$Root) {
     $declFile = Join-Path $Root 'scripts/help-element-glyphs.json'
-    $decl = Get-Content -LiteralPath $declFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $decl = Read-FileDoText -Path $declFile | ConvertFrom-Json
     if ($decl.schemaVersion -ne 1) { throw "scripts/help-element-glyphs.json: unsupported schemaVersion '$($decl.schemaVersion)'." }
     $iconRows = Read-IconMapGlyphRows $Root
     $entries = @{}
@@ -49,10 +54,10 @@ function Test-HelpElementGlyphDeclaration([string]$Root, $Map, $Resolved) {
     $problems = [Collections.Generic.List[string]]::new()
     $companionDir = [IO.Path]::GetFullPath((Join-Path $Root 'src/FastMediaSorterCompanion')) + [IO.Path]::DirectorySeparatorChar
     $classFiles = @{}
-    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $Root 'src') -Recurse -Filter '*.vb' -File) {
-        if ($f.FullName -like '*\bin\*' -or $f.FullName -like '*\obj\*') { continue }
-        $ns = if ($f.FullName.StartsWith($companionDir, [StringComparison]::OrdinalIgnoreCase)) { 'FastMediaSorterCompanion' } else { 'fmsl' }
-        $text = [IO.File]::ReadAllText($f.FullName)
+    foreach ($f in @(Get-FileDoFiles -Path (Join-Path $Root 'src') -Name '*.vb' -ExcludeHidden)) {
+        if ($f.fullPath -like '*\bin\*' -or $f.fullPath -like '*\obj\*') { continue }
+        $ns = if ($f.fullPath.StartsWith($companionDir, [StringComparison]::OrdinalIgnoreCase)) { 'FastMediaSorterCompanion' } else { 'fmsl' }
+        $text = Read-FileDoText -Path $f.fullPath
         foreach ($m in [regex]::Matches($text, '(?im)^\s*(?:(?:Partial|Public|Friend|NotInheritable|Private)\s+)*Class\s+([A-Za-z_][A-Za-z0-9_]*)')) {
             $key = "$ns.$($m.Groups[1].Value)"
             if (-not $classFiles.ContainsKey($key)) { $classFiles[$key] = [Collections.Generic.List[string]]::new() }
@@ -66,6 +71,7 @@ function Test-HelpElementGlyphDeclaration([string]$Root, $Map, $Resolved) {
         if ($s.type) { $helpTypes[$s.help].Add([string]$s.type) }
     }
     $allTypes = @($Map.surfaces | Where-Object { $_.type } | ForEach-Object { [string]$_.type })
+    $glyphExistsCache = @{}
     foreach ($topic in $Resolved.Declaration.topics.PSObject.Properties) {
         $window = [string]$topic.Value.window
         if (-not $helpTypes.ContainsKey($topic.Name)) { $problems.Add("help-element-glyphs.json: topic '$($topic.Name)' is no help topic of help-map.json"); continue }
@@ -90,7 +96,11 @@ function Test-HelpElementGlyphDeclaration([string]$Root, $Map, $Resolved) {
                         $problems.Add("help-element-glyphs.json: $($topic.Name)/$($entry.Name) shows '$id', which the code of '$window' does not assign (a stand-in, CONTEXT-HELP item R)")
                     }
                 }
-                if (-not (Test-Path -LiteralPath (Join-Path $Root "assets/glyphs/$id.svg") -PathType Leaf)) { $problems.Add("help-element-glyphs.json: $($topic.Name)/$($entry.Name) shows '$id', which has no vendored assets/glyphs/$id.svg") }
+                $glyphPath = Join-Path $Root "assets/glyphs/$id.svg"
+                if (-not $glyphExistsCache.ContainsKey($glyphPath)) {
+                    $glyphExistsCache[$glyphPath] = [bool](Test-FileDoPath -Path $glyphPath -PathType Leaf)
+                }
+                if (-not $glyphExistsCache[$glyphPath]) { $problems.Add("help-element-glyphs.json: $($topic.Name)/$($entry.Name) shows '$id', which has no vendored assets/glyphs/$id.svg") }
             }
         }
     }

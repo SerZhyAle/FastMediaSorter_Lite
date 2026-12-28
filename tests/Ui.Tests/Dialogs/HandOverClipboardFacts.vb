@@ -18,15 +18,16 @@ Public NotInheritable Class HandOverClipboardFacts
 
     Private Const Secret As String = "9A4F-0000-TEST"
 
-    ''' <summary>The names as Windows reads them, spelt here a second time on purpose.</summary>
+    ''' <summary>The names as Windows reads them (TransientMarks.Secret), spelt here a second time on purpose.</summary>
     Private Shared ReadOnly Formats As String() = {
         "ExcludeClipboardContentFromMonitorProcessing",
+        "Clipboard Viewer Ignore",
         "CanIncludeInClipboardHistory",
         "CanUploadToCloudClipboard"
     }
 
     <Fact>
-    Public Sub CopyAnswerOfASecretCarriesTheThreeFormats()
+    Public Sub CopyAnswerOfASecretCarriesTheFourFormats()
         WithDialog(True, True,
             Sub(dlg, view, written)
                 Press(dlg, "copy")
@@ -36,7 +37,7 @@ Public NotInheritable Class HandOverClipboardFacts
     End Sub
 
     <Fact>
-    Public Sub ValueBoxCopyOfASecretCarriesTheThreeFormats()
+    Public Sub ValueBoxCopyOfASecretCarriesTheFourFormats()
         WithDialog(True, True,
             Sub(dlg, view, written)
                 view.ValueBox.Select(0, 4)

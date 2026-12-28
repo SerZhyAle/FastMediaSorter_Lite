@@ -85,7 +85,9 @@ Friend NotInheritable Class ExchangeAccountOps
 
     Friend Shared Async Function RemoveAsync(login As String, ct As CancellationToken) As Task(Of ServerActionResult)
         Dim reply As ExchangeAdminReply = Await ExchangeAdmin.RemoveAccountAsync(login, ct)
-        If reply.Ok Then ExchangeAccountPasswordStore.CreateDefault().Remove(login)
+        If reply.Ok AndAlso Not ExchangeAccountPasswordStore.CreateDefault().Remove(login) Then
+            AppFileLogger.WriteLine("Exchange admin: the kept password of a removed account could not be removed")
+        End If
         Return New ServerActionResult(If(reply.Ok, ExchangeAdminText.AccountRemoved(login), ExchangeAdminText.Failure(reply.Code)), reply.Ok)
     End Function
 

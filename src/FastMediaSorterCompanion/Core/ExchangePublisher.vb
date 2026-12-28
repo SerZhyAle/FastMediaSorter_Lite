@@ -179,6 +179,13 @@ Friend NotInheritable Class ExchangePublisherOptions
     ''' <summary>WORKER-IPC 0.19: revokes a per-grant login on the share worker.</summary>
     Public Property RevokeGrantLogin As Func(Of String, Task(Of WorkerResponse)) =
         Function(login) Task.Run(Function() WorkerProcess.RevokeGrantLogin(login))
+    ''' <summary>True while personal access mode is active with a linked circle (REMOTE-CONTROL 0.29 rule 33).
+    ''' Automatically publishes offered roots and re-seals access to current-epoch circle members without flipping
+    ''' the strict-mode PublishShares registry setting.</summary>
+    Public Property IsPersonalCircleActive As Func(Of Boolean) = Function() ServerFeatures.IsPersonalCircleActive()
+    ''' <summary>Folders manually shared by the person (DEVICE-EXCHANGE 1.46 item JG); drives added only by the personal
+    ''' base offering are absent and are never sealed to retained peers.</summary>
+    Public Property ManualSharedFolders As Func(Of IReadOnlyCollection(Of String)) = Function() ShareKnownFolders.All()
 
 End Class
 
@@ -444,7 +451,8 @@ Friend NotInheritable Class ExchangePublisher
     Private Shared Function SignatureOf(s As ExchangePlannedShare, recipientRevision As Long) As String
         Dim text As String = s.ResourceId & vbLf & s.DisplayName & vbLf & s.ShareId & vbLf & s.LinkGrantId & vbLf & s.LinkLogin & vbLf & s.AccessJson & vbLf &
                              If(s.PublicPortRequest.HasValue, s.PublicPortRequest.Value.ToString(Globalization.CultureInfo.InvariantCulture), "-") & vbLf &
-                             s.PinProtected.ToString() & vbLf & s.ExternalRoot.ToString() & vbLf & recipientRevision.ToString(Globalization.CultureInfo.InvariantCulture)
+                             s.PinProtected.ToString() & vbLf & s.ExternalRoot.ToString() & vbLf & s.IncludeRetainedPeers.ToString() & vbLf &
+                             recipientRevision.ToString(Globalization.CultureInfo.InvariantCulture)
         Return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))
     End Function
 
@@ -462,7 +470,10 @@ Friend NotInheritable Class ExchangePublisher
         Dim key As ExchangeDeviceKey = If(load Is Nothing, Nothing, load.Invoke())
         If key Is Nothing Then Return False
         Try
-            If Not ExchangeSealedAccess.SealAccess(share.AccessJson, share.ResourceId, deviceId, key, session.Sealed.Recipients(), boxJson) Then Return False
+            Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = If(share.IncludeRetainedPeers,
+                                                                             session.Sealed.ManualRecipients(True),
+                                                                             session.Sealed.Recipients(True))
+            If Not ExchangeSealedAccess.SealAccess(share.AccessJson, share.ResourceId, deviceId, key, recipients, boxJson) Then Return False
         Finally
             key.Dispose()
         End Try
@@ -480,8 +491,13 @@ Friend NotInheritable Class ExchangePublisher
         End SyncLock
         If session Is Nothing Then Return Nothing
         Dim deviceId As String = session.ConnectionOptions.Credentials.DeviceId
-        Dim publish As Boolean = _options.Settings.PublishShares()
+        Dim personalActive As Boolean = _options.IsPersonalCircleActive IsNot Nothing AndAlso _options.IsPersonalCircleActive.Invoke()
+        Dim strictPublish As Boolean = _options.Settings.PublishShares()
+        Dim publish As Boolean = strictPublish OrElse personalActive
         Dim explicitFolders As IReadOnlyList(Of String) = _options.Settings.PublishedFolders()
+        Dim manualFolders As IReadOnlyCollection(Of String) = If(personalActive AndAlso strictPublish AndAlso _options.ManualSharedFolders IsNot Nothing,
+                                                                 _options.ManualSharedFolders.Invoke(),
+                                                                 Nothing)
         Dim wantsAny As Boolean = publish OrElse explicitFolders.Count > 0
         Dim status As WorkerStatus = Nothing
         If wantsAny Then
@@ -505,7 +521,8 @@ Friend NotInheritable Class ExchangePublisher
         ' and be a ready recipient of its own entry (the directory lists it with the capability and the key it holds).
         Dim sealedView As ExchangeSealedRecipients = session.Sealed
         Dim inputs As New ExchangePublishInputs With {
-            .Publish = publish, .PublishedFolders = explicitFolders, .ThirdPartyPort = _options.Settings.ThirdPartyPort(), .Status = status, .DeviceId = deviceId,
+            .Publish = publish, .PublishedFolders = explicitFolders, .PersonalActive = personalActive, .StrictPublish = strictPublish,
+            .ManualSharedFolders = manualFolders, .ThirdPartyPort = _options.Settings.ThirdPartyPort(), .Status = status, .DeviceId = deviceId,
             .PublicEndpoint = session.PublicEndpoint, .IncludeExternal = Not _options.LanOnly.Invoke(),
             .LanFallback = _options.LanFallback.Invoke(), .HasPin = _options.HasPin, .LabelFor = _options.LabelFor, .State = state,
             .ServerSealed = Not sealedView.ServerKnown OrElse sealedView.ServerSealed,

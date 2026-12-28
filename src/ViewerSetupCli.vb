@@ -19,6 +19,9 @@ Imports fmsl.AppCommands
 ''' Kept at <c>src/</c> root alongside <see cref="ExchangeCommandSwitches.Viewer"/>'s settings window callers so the
 ''' <c>ExchangeCommandDeclarationTests</c> source guard permits <c>.SetByPerson(</c> while keeping all verbs local-only
 ''' (never <c>remote</c>, refused inside <c>device exec</c> shells via <see cref="DeviceVerbModel.ExecMarkVariable"/>).
+'''
+''' A saved grant does not lift the refusal of an elevated program (FMSWIN-1379, as FMSWIN-1321 in the Share Manager):
+''' <c>setup grant</c> and <c>setup status</c> report <c>elevated</c> and say so in words.
 ''' </summary>
 Friend Module ViewerSetupCli
 
@@ -69,7 +72,8 @@ Friend Module ViewerSetupCli
 
     Friend Async Function RunAsync(parsed As ParsedCommand, requestId As String, host As ExchangeCommandHost,
                                    commandSwitch As ExchangeRegistryCommandSwitch,
-                                   Optional catalogue As RemoteControlVerbCatalogue = Nothing) As Task(Of CommandResponse)
+                                   Optional catalogue As RemoteControlVerbCatalogue = Nothing,
+                                   Optional elevated As Boolean = False) As Task(Of CommandResponse)
         Dim refusal As ParseRefusal = Nothing
         If Not ValidateArguments(parsed, refusal, False, catalogue) Then
             Return CommandResponse.ForReason(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
@@ -80,11 +84,11 @@ Friend Module ViewerSetupCli
             Case ListenVerb
                 Return Listen(parsed, requestId, commandSwitch)
             Case GrantVerb
-                Return Await GrantAsync(parsed, requestId, host, catalogue).ConfigureAwait(False)
+                Return Await GrantAsync(parsed, requestId, host, catalogue, elevated:=elevated).ConfigureAwait(False)
             Case RevokeVerb
                 Return Revoke(parsed, requestId, host)
             Case Else
-                Return Status(requestId, host, AppCommandsSetting.IsAllowed(), commandSwitch.IsOn, catalogue)
+                Return Status(requestId, host, AppCommandsSetting.IsAllowed(), commandSwitch.IsOn, catalogue, elevated)
         End Select
     End Function
 
@@ -117,7 +121,8 @@ Friend Module ViewerSetupCli
     Friend Async Function GrantAsync(parsed As ParsedCommand, requestId As String, host As ExchangeCommandHost,
                                      Optional catalogue As RemoteControlVerbCatalogue = Nothing,
                                      Optional entriesNow As Func(Of IReadOnlyList(Of ExchangeCommandEntryInfo)) = Nothing,
-                                     Optional controllersNow As Func(Of String, IReadOnlyList(Of ExchangeCommandController)) = Nothing) As Task(Of CommandResponse)
+                                     Optional controllersNow As Func(Of String, IReadOnlyList(Of ExchangeCommandController)) = Nothing,
+                                     Optional elevated As Boolean = False) As Task(Of CommandResponse)
         Dim readEntries As Func(Of IReadOnlyList(Of ExchangeCommandEntryInfo)) = entriesNow
         If readEntries Is Nothing AndAlso host IsNot Nothing Then readEntries = AddressOf host.Entries
         If readEntries Is Nothing Then Return NoAccount(requestId)
@@ -191,13 +196,16 @@ Friend Module ViewerSetupCli
             End If
             data.Add("consent", parsed.Value("consent"))
             data.Add("changed", changed)
+            data.Add("elevated", elevated)
             Dim subjectLabel As String = If(verbMeta IsNot Nothing, Localization.LtrValue(verbMeta.Name), ExternalControlWords.ClassName(risk))
-            Return CommandResponse.Done(requestId, If(changed,
+            Dim message As String = If(changed,
                 Localization.TF("Командой разрешено устройству «{0}»: {1} - {2}. Изменить можно в настройках, страница «{3}».",
                                 NameOf_(primary.DeviceName, primary.DeviceId), subjectLabel,
                                 ExternalControlWords.ChoiceText(choice),
                                 ExternalControlWords.Text(ExternalControlKeys.Name)),
-                Localization.T("Команда выполнена.")), data)
+                Localization.T("Команда выполнена."))
+            If elevated AndAlso RefusedWhenElevated(risk, verbMeta, verbs) Then message &= " " & ExternalControlWords.ElevationWarning()
+            Return CommandResponse.Done(requestId, message, data)
         Finally
             For Each hold As IDisposable In temporaryHolds
                 Try
@@ -237,7 +245,8 @@ Friend Module ViewerSetupCli
 
     ''' <summary><c>setup status</c>: pure read of both switches and controller devices/grants across entries.</summary>
     Friend Function Status(requestId As String, host As ExchangeCommandHost, allowCommands As Boolean, listening As Boolean,
-                           Optional catalogue As RemoteControlVerbCatalogue = Nothing) As CommandResponse
+                           Optional catalogue As RemoteControlVerbCatalogue = Nothing,
+                           Optional elevated As Boolean = False) As CommandResponse
         Dim cat As RemoteControlVerbCatalogue = If(catalogue, RemoteVerbCatalogue.Build(ViewerCommandTable.Build()))
         Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = cat.Verbs()
         Dim rows As New List(Of Object)()
@@ -250,13 +259,13 @@ Friend Module ViewerSetupCli
                     If device Is Nothing Then Continue For
                     Dim key As String = entry.EntryId & "|" & device.DeviceId
                     If Not listed.Add(key) Then Continue For
-                    rows.Add(DeviceRow(device.DeviceId, device.DeviceName, device.IsOnline,
+                    rows.Add(DeviceRow(device.DeviceId, device.DeviceName, device.Program, device.IsOnline,
                                        ExternalControlModel.GrantOf(settings, entry.EntryId, device.DeviceId, device.KeyId), catVerbs))
                 Next
                 For Each grant As RemoteControlGrant In settings.Controllers(entry.EntryId)
                     Dim key As String = entry.EntryId & "|" & grant.DeviceId
                     If Not listed.Add(key) Then Continue For
-                    rows.Add(DeviceRow(grant.DeviceId, grant.DeviceName, False, grant, catVerbs))
+                    rows.Add(DeviceRow(grant.DeviceId, grant.DeviceName, String.Empty, False, grant, catVerbs))
                 Next
             Next
         End If
@@ -264,7 +273,17 @@ Friend Module ViewerSetupCli
         data.Add("allowCommands", allowCommands)
         data.Add("listening", listening)
         data.Add("devices", rows)
-        Return CommandResponse.Done(requestId, Localization.T("Команда выполнена."), data)
+        data.Add("elevated", elevated)
+        Dim message As String = Localization.T("Команда выполнена.")
+        If elevated Then message &= " " & ExternalControlWords.ElevationWarning()
+        Return CommandResponse.Done(requestId, message, data)
+    End Function
+
+    ''' <summary>Whether the granted verb, or any verb of the granted class, is one an elevated program refuses.</summary>
+    Private Function RefusedWhenElevated(risk As RemoteControlRisk, verbMeta As RemoteControlVerbInfo,
+                                         verbs As IReadOnlyList(Of RemoteControlVerbInfo)) As Boolean
+        If verbMeta IsNot Nothing Then Return RemoteCommandAnswers.IsBlockedWhenElevated(verbMeta.Name)
+        Return verbs.Any(Function(v) v.Risk = risk AndAlso RemoteCommandAnswers.IsBlockedWhenElevated(v.Name))
     End Function
 
     ''' <summary>True when a setup command mutated stored settings.</summary>
@@ -296,7 +315,7 @@ Friend Module ViewerSetupCli
         Next
     End Sub
 
-    Private Function DeviceRow(deviceId As String, name As String, online As Boolean,
+    Private Function DeviceRow(deviceId As String, name As String, product As String, online As Boolean,
                                grant As RemoteControlGrant, catVerbs As IReadOnlyList(Of RemoteControlVerbInfo)) As JsonObject
         Dim effective As RemoteControlGrant = If(grant IsNot Nothing, grant.Migrate(catVerbs), Nothing)
         Dim classes As New JsonObject()
@@ -315,6 +334,7 @@ Friend Module ViewerSetupCli
         Dim row As New JsonObject()
         row.Add("deviceId", deviceId)
         row.Add("name", name)
+        row.Add("product", If(product, String.Empty))
         row.Add("online", online)
         row.Add("classes", classes)
         row.Add("verbs", verbs)

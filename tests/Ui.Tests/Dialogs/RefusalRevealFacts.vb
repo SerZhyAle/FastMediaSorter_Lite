@@ -123,6 +123,12 @@ Public NotInheritable Class RefusalRevealFacts
                     Dim drawn = SettingsPageBody.FindSettingRow(view.CurrentRows, "trust")
                     Assert.NotNull(drawn)
                     Assert.True(drawn.IsVisible)
+
+                    ' FMSWIN-1167: an edit of another row keeps the line, an edit of the refused row clears it.
+                    view.Draft.SetValue("address", "other:22")
+                    Assert.Equal("Подтвердите сертификат.", dlg.LineText)
+                    view.Draft.SetValue("trust", True)
+                    Assert.Equal("", dlg.LineText)
                 Finally
                     If dlg.IsLoaded Then dlg.Close()
                 End Try

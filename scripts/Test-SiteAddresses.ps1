@@ -73,6 +73,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-SiteAddresses' 2 'the check could not complete' }
 $Root = [IO.Path]::GetFullPath($Root)
 if (-not $List) { $List = Join-Path $Root 'scripts/site-addresses.jsonl' }
@@ -83,12 +84,39 @@ $SiteDir = 'site'
 $SiteRoot = Join-Path $Root $SiteDir
 $LangDir = 'lang'
 
-foreach ($f in $List, (Join-Path $SiteRoot 'sitemap.xml'), (Join-Path $Root 'scripts/site-copy.json')) {
-    if (-not (Test-Path -LiteralPath $f)) { Exit-Verdict 'Test-SiteAddresses' 2 "missing input: $f" }
+$requiredInputs = @($List, (Join-Path $SiteRoot 'sitemap.xml'), (Join-Path $Root 'scripts/site-copy.json'))
+$inputCheck = (Test-FileDoPaths -Path $requiredInputs).paths
+for ($i = 0; $i -lt $requiredInputs.Count; $i++) {
+    if (-not $inputCheck[$i].exists) { Exit-Verdict 'Test-SiteAddresses' 2 "missing input: $($requiredInputs[$i])" }
 }
 
 $problems = [Collections.Generic.List[string]]::new()
 function Problem([string]$message) { $problems.Add($message) }
+
+$leafCache = [Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
+function Test-CachedLeaf([string]$path) {
+    $fp = [IO.Path]::GetFullPath($path)
+    if (-not $leafCache.ContainsKey($fp)) { $leafCache[$fp] = Test-FileDoPath -Path $fp -PathType Leaf }
+    return $leafCache[$fp]
+}
+$holderTextCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Warm-HolderTextCache([string[]]$paths) {
+    $missing = [Collections.Generic.List[string]]::new()
+    $seenWarm = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $fp = [IO.Path]::GetFullPath($p)
+        if (-not $holderTextCache.ContainsKey($fp) -and $seenWarm.Add($fp)) { $missing.Add($fp) }
+    }
+    if ($missing.Count -eq 0) { return }
+    $loaded = Read-FileDoTexts -Path $missing.ToArray() -Encoding 'utf-8' -MaxBytes '16MB' -AllowMissing
+    foreach ($kv in $loaded.GetEnumerator()) { $holderTextCache[$kv.Key] = $kv.Value }
+}
+function Read-CachedText([string]$path) {
+    $fp = [IO.Path]::GetFullPath($path)
+    if (-not $holderTextCache.ContainsKey($fp)) { $holderTextCache[$fp] = Read-FileDoText -Path $fp -Encoding 'utf-8' -MaxBytes '16MB' }
+    return $holderTextCache[$fp]
+}
 
 # --- the list -------------------------------------------------------------------------------------
 $groups = @{}
@@ -96,7 +124,7 @@ $entries = [Collections.Generic.List[object]]::new()
 $releasedRecords = [Collections.Generic.List[object]]::new()
 $seenPair = @{}
 $lineNo = 0
-foreach ($raw in Get-Content -LiteralPath $List -Encoding UTF8) {
+foreach ($raw in (Read-FileDoLines -Path $List -Encoding 'utf-8' -MaxBytes '8MB')) {
     $lineNo++
     if (-not $raw.Trim() -or $raw.TrimStart().StartsWith('#')) { continue }
     try { $r = $raw | ConvertFrom-Json } catch { Problem "line ${lineNo}: not valid JSON"; continue }
@@ -135,10 +163,10 @@ foreach ($e in $entries) {
 
 # --- the page set ---------------------------------------------------------------------------------
 $sitemap = @{}
-[xml]$smDoc = Get-Content -LiteralPath (Join-Path $SiteRoot 'sitemap.xml') -Raw -Encoding UTF8
+[xml]$smDoc = Read-FileDoText -Path (Join-Path $SiteRoot 'sitemap.xml') -Encoding 'utf-8' -MaxBytes '8MB'
 foreach ($u in $smDoc.GetElementsByTagName('loc')) { $sitemap[$u.InnerText.Trim()] = $true }
 if ($sitemap.Count -eq 0) { Exit-Verdict 'Test-SiteAddresses' 2 'sitemap.xml lists no page' }
-$copy = Get-Content -LiteralPath (Join-Path $Root 'scripts/site-copy.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$copy = Read-FileDoText -Path (Join-Path $Root 'scripts/site-copy.json') -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $codes = @($copy.PSObject.Properties.Name | Where-Object { -not $_.StartsWith('_') -and $_ -ne 'en' })
 if ($codes.Count -eq 0) { Exit-Verdict 'Test-SiteAddresses' 2 'scripts/site-copy.json names no language' }
 
@@ -160,13 +188,57 @@ function Get-MapUrl([string]$relative) {
 $anchorCache = @{}
 function Get-Anchors([string]$file) {
     if (-not $anchorCache.ContainsKey($file)) {
-        $t = [IO.File]::ReadAllText($file)
+        $t = Read-CachedText $file
         $set = [Collections.Generic.HashSet[string]]::new()
         foreach ($m in [regex]::Matches($t, '(?:\bid|\bname)\s*=\s*["'']([^"'']+)["'']')) { [void]$set.Add($m.Groups[1].Value) }
         $anchorCache[$file] = $set
     }
     return $anchorCache[$file]
 }
+
+# Pre-batch all page/holder leaf existence checks for steps 2, 3, 4, and 6.
+$batchLeaf = [Collections.Generic.List[string]]::new()
+foreach ($e in $entries) {
+    if ($e.Address.StartsWith($BaseUrl, [StringComparison]::Ordinal)) {
+        $restTmp = ($e.Address.Substring($BaseUrl.Length) -replace '[?#].*$', '')
+        if ($restTmp -notmatch '(^|/)\.\.(/|$)|\\') { $batchLeaf.Add([IO.Path]::GetFullPath((Get-PageFile $restTmp))) }
+    }
+    if ($e.Carried -ne 'external') { $batchLeaf.Add([IO.Path]::GetFullPath((Join-Path $Root $e.Holder))) }
+}
+foreach ($kind in @($groups.Keys)) {
+    $g = $groups[$kind]
+    if (-not $g.locale) { continue }
+    $sc = if ($g.PSObject.Properties['localeCodes']) { @($g.localeCodes) } else { $codes }
+    $fm = if ($g.locale.Contains('<page>') -and $g.PSObject.Properties['pages']) { @($g.pages | ForEach-Object { ([string]$g.locale).Replace('<page>', $_) }) } else { @([string]$g.locale) }
+    foreach ($form in $fm) { foreach ($code in $sc) { $batchLeaf.Add([IO.Path]::GetFullPath((Get-PageFile ($form.Replace('<code>', $code))))) } }
+}
+foreach ($rr in $releasedRecords) {
+    if ($rr.Address.StartsWith($BaseUrl, [StringComparison]::Ordinal) -and $rr.Address.IndexOfAny([char[]]'?#') -lt 0) {
+        $rt = $rr.Address.Substring($BaseUrl.Length)
+        if ($rt -notmatch '(^|/)\.\.(/|$)|\\') { $batchLeaf.Add([IO.Path]::GetFullPath((Get-PageFile $rt))) }
+    }
+}
+$uniqueBatchLeaf = @($batchLeaf | Sort-Object -Unique)
+if ($uniqueBatchLeaf.Count -gt 0) {
+    foreach ($row in (Test-FileDoPaths -Path $uniqueBatchLeaf).paths) {
+        $leafCache[[IO.Path]::GetFullPath($row.path)] = ($row.exists -and $row.kind -eq 'file')
+    }
+}
+$warmStep24 = [Collections.Generic.List[string]]::new()
+foreach ($e in $entries) {
+    if ($e.Address.StartsWith($BaseUrl, [StringComparison]::Ordinal) -and $e.Address.IndexOf('#') -ge 0) {
+        $restTmp = ($e.Address.Substring($BaseUrl.Length) -replace '[?#].*$', '')
+        if ($restTmp -notmatch '(^|/)\.\.(/|$)|\\') {
+            $pf = [IO.Path]::GetFullPath((Get-PageFile $restTmp))
+            if ($leafCache.ContainsKey($pf) -and $leafCache[$pf]) { $warmStep24.Add($pf) }
+        }
+    }
+    if ($e.Carried -ne 'external') {
+        $hf = [IO.Path]::GetFullPath((Join-Path $Root $e.Holder))
+        if ($leafCache.ContainsKey($hf) -and $leafCache[$hf]) { $warmStep24.Add($hf) }
+    }
+}
+if ($warmStep24.Count -gt 0) { Warm-HolderTextCache $warmStep24.ToArray() }
 
 # --- 2: every address resolves --------------------------------------------------------------------
 $resolved = 0
@@ -178,7 +250,7 @@ foreach ($e in $entries) {
     $q = $rest.IndexOf('?'); if ($q -ge 0) { $rest = $rest.Substring(0, $q) }
     if ($rest -match '(^|/)\.\.(/|$)|\\') { Problem "line $($e.Line): $($e.Address) is not a plain site path"; continue }
     $file = Get-PageFile $rest
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { Problem "line $($e.Line): $($e.Address) points at no page (no file $($file.Substring($Root.Length + 1).Replace('\', '/')))"; continue }
+    if (-not (Test-CachedLeaf $file)) { Problem "line $($e.Line): $($e.Address) points at no page (no file $($file.Substring($Root.Length + 1).Replace('\', '/')))"; continue }
     $g = $groups[$e.Kind]
     if ($g -and $g.sitemap) {
         $mapUrl = Get-MapUrl $rest
@@ -208,7 +280,7 @@ foreach ($kind in @($groups.Keys | Sort-Object)) {
     foreach ($form in $forms) {
         foreach ($code in $siblingCodes) {
             $rel = $form.Replace('<code>', $code)
-            if (-not (Test-Path -LiteralPath (Get-PageFile $rel) -PathType Leaf)) { Problem "group '$kind': the $code sibling has no page ($rel)"; continue }
+            if (-not (Test-CachedLeaf (Get-PageFile $rel))) { Problem "group '$kind': the $code sibling has no page ($rel)"; continue }
             if ($g.sitemap -and -not $sitemap.ContainsKey((Get-MapUrl $rel))) { Problem "group '$kind': the $code sibling $rel is not in sitemap.xml" }
         }
     }
@@ -219,8 +291,8 @@ $externalCount = 0
 foreach ($e in $entries) {
     if ($e.Carried -eq 'external') { $externalCount++; continue }
     $hf = Join-Path $Root $e.Holder
-    if (-not (Test-Path -LiteralPath $hf -PathType Leaf)) { Problem "line $($e.Line): the holder $($e.Holder) is not a file"; continue }
-    $text = [IO.File]::ReadAllText($hf)
+    if (-not (Test-CachedLeaf $hf)) { Problem "line $($e.Line): the holder $($e.Holder) is not a file"; continue }
+    $text = Read-CachedText $hf
     $needle = if ($e.Carried -eq 'literal') { $e.Address } else { $e.Fragment }
     if (-not $text.Contains($needle)) { Problem "line $($e.Line): $($e.Holder) does not carry $(if ($e.Carried -eq 'literal') { $e.Address } else { "the fragment [$needle]" })" }
 }
@@ -229,18 +301,8 @@ foreach ($e in $entries) {
 $skip = '^(packages/|bin/|obj/|dist/|payload/|temp/|stage/|scripts/ocr-cache/|node_modules/|PLAN/|\.git/)|(^|/)(bin|obj)/'
 function Get-InspectableFiles {
     if (Get-Command rg -ErrorAction SilentlyContinue) { return @(Get-WorkspaceFiles $Root) }
-    $prune = '^(\.git|bin|obj|dist|packages|payload|temp|stage|node_modules|ocr-cache)$'
-    $found = [Collections.Generic.List[string]]::new()
-    $stack = [Collections.Generic.Stack[string]]::new(); $stack.Push($Root)
-    while ($stack.Count) {
-        $dir = $stack.Pop()
-        foreach ($entry in [IO.Directory]::EnumerateFileSystemEntries($dir)) {
-            $name = [IO.Path]::GetFileName($entry)
-            if ([IO.Directory]::Exists($entry)) { if ($name -notmatch $prune) { $stack.Push($entry) } }
-            else { $found.Add($entry.Substring($Root.Length).TrimStart('\', '/').Replace('\', '/')) }
-        }
-    }
-    return $found.ToArray()
+    $pruneDirs = @('.git', 'bin', 'obj', 'dist', 'packages', 'payload', 'temp', 'stage', 'node_modules', 'ocr-cache')
+    return @(Get-FileDoFiles -Path $Root -ExcludeDir $pruneDirs | ForEach-Object { $_.path.Replace('\', '/') })
 }
 # The holders: what ships or is published from outside the site's own pages. The site's pages link each
 # other (Test-SiteQuality walks them), a ticket or the changelog is history, a test pins a constant.
@@ -252,10 +314,11 @@ $holderFiles = @(Get-InspectableFiles | Where-Object {
         $_ -notmatch $skip -and $_ -match $holderScope -and $_ -notmatch $holderSkip -and
         ([IO.Path]::GetExtension($_).ToLowerInvariant() -in '.vb', '.html', '.js', '.ps1', '.iss', '.yaml', '.yml', '.md', '.xml', '.txt', '.csv')
     })
+Warm-HolderTextCache @($holderFiles | ForEach-Object { Join-Path $Root $_ })
 $rxUrl = [regex]('(?<![A-Za-z0-9])' + [regex]::Escape($BaseUrl.TrimEnd('/')) + '(?:/[^\s"''<>)\]`,;|]*)?')
 $foundCount = 0
 foreach ($rel in $holderFiles) {
-    $text = [IO.File]::ReadAllText((Join-Path $Root $rel))
+    $text = Read-CachedText (Join-Path $Root $rel)
     $seen = [Collections.Generic.HashSet[string]]::new()
     foreach ($m in $rxUrl.Matches($text)) {
         $url = $m.Value.TrimEnd('.')
@@ -286,7 +349,7 @@ foreach ($rr in $releasedRecords) {
     $relRest = $rr.Address.Substring($BaseUrl.Length)
     if ($relRest -match '(^|/)\.\.(/|$)|\\') { Problem "line $($rr.Line): released $($rr.Address) is not a plain site path"; continue }
     $relFile = Get-PageFile $relRest
-    if (-not (Test-Path -LiteralPath $relFile -PathType Leaf)) { Problem "line $($rr.Line): released $($rr.Address) no longer answers with a page (no file $($relFile.Substring($Root.Length + 1).Replace('\', '/')))"; continue }
+    if (-not (Test-CachedLeaf $relFile)) { Problem "line $($rr.Line): released $($rr.Address) no longer answers with a page (no file $($relFile.Substring($Root.Length + 1).Replace('\', '/')))"; continue }
     foreach ($a in $rr.Anchors.Keys) {
         $anchorCount++
         $anchorKey = Get-TagKey $rr.Anchors[$a]
@@ -303,21 +366,31 @@ if ($Live) {
     $distinct = @(@($entries | ForEach-Object { ($_.Address -replace '[?#].*$', '') }) + @($releasedByUrl.Keys) | Sort-Object -Unique)
     $ok = 0
     foreach ($url in $distinct) {
-        try {
-            $resp = Invoke-WebRequest -Uri $url -Method Get -UseBasicParsing -TimeoutSec 30 -MaximumRedirection 5
-            if ([int]$resp.StatusCode -eq 200) {
-                $ok++
-                if ($releasedByUrl.ContainsKey($url)) {
-                    $body = [string]$resp.Content
+        $check = Test-FileDoUrl -Url $url -Method GET -Timeout '30s' -MaxRedirects 5
+        if ($check.exitCode -eq 15) {
+            $liveUnreachable++
+            Write-Host "  live: no answer for $url ($($check.status))"
+            continue
+        }
+        if ($check.statusCode -eq 200) {
+            $ok++
+            if ($releasedByUrl.ContainsKey($url)) {
+                $tmpBody = Join-Path ([IO.Path]::GetTempPath()) ("fms-site-live-{0}.html" -f ([guid]::NewGuid().ToString('N')))
+                try {
+                    [void](Invoke-FileDoFetch -Url $url -Destination $tmpBody -Replace -Timeout '30s' -MaxRedirects 5)
+                    $body = Read-FileDoText -Path $tmpBody -Encoding 'utf-8' -MaxBytes '8MB'
                     foreach ($a in $releasedByUrl[$url].Anchors.Keys) {
                         if ($body -notmatch ('(?:\bid|\bname)\s*=\s*["'']' + [regex]::Escape($a) + '["'']')) { Problem "live: $url no longer has the anchor #$a that release $($releasedByUrl[$url].Anchors[$a]) carried" }
                     }
+                } catch {
+                    $liveUnreachable++
+                    Write-Host "  live: could not read body for $url ($($_.Exception.Message))"
+                } finally {
+                    Remove-FileDoItem -Path $tmpBody -Permanent -IgnoreErrors
                 }
-            } else { Problem "live: $url answered $([int]$resp.StatusCode)" }
-        } catch {
-            $status = $null
-            if ($_.Exception.PSObject.Properties['Response'] -and $_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
-            if ($status) { Problem "live: $url answered $status" } else { $liveUnreachable++; Write-Host "  live: no answer for $url ($($_.Exception.Message))" }
+            }
+        } else {
+            Problem "live: $url answered $($check.statusCode)"
         }
     }
     $liveNote = "; live $ok/$($distinct.Count)"

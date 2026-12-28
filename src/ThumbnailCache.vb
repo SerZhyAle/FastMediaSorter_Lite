@@ -167,17 +167,15 @@ Friend NotInheritable Class ThumbnailCacheStore
         Try
             Directory.CreateDirectory(directory_Path)
             Dim target As String = Path.Combine(directory_Path, ThumbnailCacheKey.FileNameFor(key))
+            ' Keep the explicit .tmp suffix so Clear()'s "*.tmp" sweep stays compatible with
+            ' any temporary file stranded by a crash.
             Dim temporary As String = Path.Combine(directory_Path, Path.GetRandomFileName() & ".tmp")
-            Try
-                Using stream As New FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+            Sza.AtomicFile.AtomicFile.Replace(
+                target,
+                temporary,
+                Sub(stream As FileStream)
                     thumbnail.Save(stream, ImageFormat.Png)
-                End Using
-                ' Two panels (two windows) share this directory: the last writer wins, and
-                ' both wrote the same picture for the same key.
-                File.Move(temporary, target, overwrite:=True)
-            Finally
-                DeleteQuietly(temporary)
-            End Try
+                End Sub)
 
             If Interlocked.Increment(writes_Since_Trim) >= Trim_Every_Writes Then
                 Interlocked.Exchange(writes_Since_Trim, 0)
@@ -185,6 +183,7 @@ Friend NotInheritable Class ThumbnailCacheStore
             End If
         Catch ex As Exception
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " thumb-cache: store failed: " & ex.Message)
+            AppFileLogger.LogException("thumb-cache: store failed", ex)
         End Try
     End Sub
 

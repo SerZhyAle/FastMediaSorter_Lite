@@ -312,6 +312,7 @@ Partial Friend NotInheritable Class FilePanelController
                 Dim unused = pane.ReReadAsync()
             End If
         Next
+        RefreshPaneStatusLines()
         RaiseLegendChanged()
         RaiseStateChanged()
         RepaintStatus()
@@ -352,6 +353,7 @@ Partial Friend NotInheritable Class FilePanelController
                                                              .Detail = Localization.T("Папка назначения недоступна")})
                 _lastReport = report
         End Select
+        RefreshPaneStatusLines()
         RaiseLegendChanged()
         RepaintStatus()
     End Sub

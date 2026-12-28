@@ -53,7 +53,7 @@ $hostName = "$($target.ssh.user)@$($target.address)"
 $folder = $target.labFolder
 $common = @('-i', $key, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10')
 $work = Join-Path $lab 'work'
-New-Item -ItemType Directory -Force $work | Out-Null
+New-FileDoDirectory -Path $work | Out-Null
 
 $exe = Join-Path $lab 'spare\bin\fms-exchange-server.exe'
 $config = Join-Path $lab 'spare\exchange.json'
@@ -88,8 +88,9 @@ function New-Invitation([string]$Login) {
 }
 function Remove-LabAccounts { foreach ($l in $brother, $sister, $club, $clubOff) { if (Test-Account $l) { [void](Invoke-ServerLine @('account', 'remove', $l)) } } }
 function Read-ServerLog {
-    $all = foreach ($f in Get-ChildItem (Join-Path $lab 'spare') -Recurse -Filter *.log) {
-        $stream = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite,Delete')
+    $all = foreach ($f in (Get-FileDoFiles -Path (Join-Path $lab 'spare') -Name '*.log')) {
+        # Native FileStream (FileShare.ReadWrite|Delete): reads actively written server logs without sharing violations.
+        $stream = [IO.File]::Open($f.fullPath, 'Open', 'Read', 'ReadWrite,Delete')
         $reader = [IO.StreamReader]::new($stream)
         $reader.ReadToEnd(); $reader.Dispose()
     }
@@ -101,7 +102,7 @@ function New-Password { return 'Lab' + [Convert]::ToHexString([Security.Cryptogr
 $script:files = @()
 function Send-Text([string]$Name, [string]$Text) {
     $local = Join-Path $work $Name
-    [IO.File]::WriteAllText($local, $Text, [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $local -Text $Text -Replace -Encoding 'utf-8')
     try { & scp -q @common -P $target.ssh.port $local "${hostName}:$($folder.Replace('\', '/'))/run/$Name" | Out-Null; if ($LASTEXITCODE -ne 0) { throw "could not copy $Name to $Node" } }
     finally { Remove-FileDoItem -Path $local -Permanent }
     $script:files += "$folder\run\$Name"
@@ -131,6 +132,7 @@ function Get-State { return (Invoke-Pc 'status' 'exchange status' '' 25).data }
 $up = 'online', 'connecting', 'reconnecting'
 
 $runFolder = "$folder\run"
+# Remote SSH command string: kept native.
 $mkdirCmd = "powershell -NoProfile -Command `"New-Item -ItemType Directory -Force '$($runFolder.Replace("'", "''"))' | Out-Null`""
 $mkdirSaid = & ssh @common -p $target.ssh.port $hostName $mkdirCmd 2>&1
 if ($LASTEXITCODE -ne 0) { Exit-Verdict $me 2 "could not create remote folder $runFolder on ${Node}: $mkdirSaid" }
@@ -168,10 +170,10 @@ try {
     Confirm-That 'F1-01 the server log holds no password and no invitation' ($log.Length -gt 0 -and @($secrets | Where-Object { $log.Contains($_) }).Count -eq 0) "$($log.Length) characters read"
 
     [void](Invoke-Pc 'leave-brother' 'exchange sign-out --yes' '' 40)
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
     $o = Invoke-Pc 'used-invitation' ($byInvitation + " --login $sister") $password
     Confirm-That 'F1-01 a used invitation makes nothing' ($o.exit -eq 1 -and -not (Test-Account $sister)) "exit $($o.exit)"
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
     $second = New-Invitation $sister
     $file2 = Send-Text 'inv2.fmsexch' $second.invitationString
     $bySecond = "exchange sign-in --connection-file `"$file2`" --secret-file {secret} --device-name $Node --autostart"
@@ -199,14 +201,14 @@ try {
         $o = Invoke-Pc "shared-word-pace-$try" $byWord $clubPassword 60 'Not-The-Club-Word-2'
     }
     Confirm-That 'F1-02 repeated wrong shared words are refused and make no account' ($o.exit -eq 1 -and -not (Test-Account $club)) "exit $($o.exit), $($o.message)"
-    Start-Sleep -Seconds 3
+    [void](Wait-FileDoDuration -Duration '3s')
     $o = Invoke-Pc 'shared-word-register' $byWord $clubPassword 60 $sharedWord
     Confirm-That 'F1-02 the right shared word registers after the wait' ($o.exit -eq 0 -and $o.data.outcome -eq 'registered' -and (Get-Devices $club).Count -eq 1) "exit $($o.exit), $($o.data.outcome)"
     $log = Read-ServerLog
     Confirm-That 'F1-02 the server log holds neither the shared word nor the password' ($log.Length -gt 0 -and -not $log.Contains($sharedWord) -and -not $log.Contains($clubPassword)) "$($log.Length) characters read"
     [void](Invoke-Pc 'leave-club' 'exchange sign-out --yes' '' 40)
     [void](Invoke-ServerLine @('shared-invitation', 'off'))
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
     $o = Invoke-Pc 'shared-word-off' ("exchange sign-in --connection-file `"$plainFile`" --login $clubOff --secret-file {secret} --invitation-word-file {word} --device-name $Node") (New-Password) 60 $sharedWord
     Confirm-That 'F1-02 a shared word turned off makes no account' ($o.exit -eq 1 -and -not (Test-Account $clubOff)) "exit $($o.exit)"
 
@@ -229,7 +231,7 @@ try {
     Confirm-That 'F1-03 another certificate than the one named is not signed in to' ($o.exit -ne 0 -and -not (Get-State).accountConfigured) "exit $($o.exit)"
     $o = Invoke-Pc 'unknown-certificate' "exchange sign-in --server $address --login $brother --secret-file {secret}" $password
     Confirm-That 'F1-03 an unknown certificate is shown and not accepted by itself' ($o.exit -ne 0 -and "$($o.data.fingerprint)" -eq $print) "exit $($o.exit), $($o.data.outcome)"
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
 
     Write-Host '  -- F1-05 the password was changed on the server'
     $signIn = "$named --login $brother"
@@ -239,27 +241,27 @@ try {
     $id = $devices[0].deviceId
     $old = $password
     $password = Reset-Password $brother
-    Start-Sleep -Seconds 6
+    [void](Wait-FileDoDuration -Duration '6s')
     $s = Get-State
     Confirm-That 'F1-05 the PC keeps the account and asks to sign in again' ($s.accountConfigured -and $s.state -notin $up) $s.state
     $o = Invoke-Pc 'old-password' $signIn $old
     Confirm-That 'F1-05 the old password is refused' ($o.exit -eq 1) "exit $($o.exit)"
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
     $o = Invoke-Pc 'new-password' $signIn $password
     $devices = Get-Devices $brother
     Confirm-That 'F1-05 the new password signs the same device in again' ($o.exit -eq 0 -and $devices.Count -eq 1 -and $devices[0].deviceId -eq $id) "exit $($o.exit), devices $($devices.Count)"
 
     Write-Host '  -- F1-06 the device was removed; leaving a server that is off'
     [void](Invoke-ServerLine @('device', 'revoke', $brother, $id))
-    Start-Sleep -Seconds 6
+    [void](Wait-FileDoDuration -Duration '6s')
     $s = Get-State
     Confirm-That 'F1-06 the removed PC stops and asks to sign in again' ($s.state -notin $up) $s.state
     $o = Invoke-Pc 'come-back' $signIn $password
-    Start-Sleep -Seconds 3
+    [void](Wait-FileDoDuration -Duration '3s')
     $s = Get-State
     Confirm-That 'F1-06 the removed PC is added back with the password' ($o.exit -eq 0 -and (Get-Devices $brother).Count -eq 1 -and $s.state -eq 'online') "exit $($o.exit), $($s.state)"
     Set-Spare 'Stop'
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
     $o = Invoke-Pc 'leave-server-off' 'exchange sign-out --yes' '' 90
     Confirm-That 'F1-06 the PC leaves a server that is off and says the server was not told' ($o.exit -eq 0 -and $o.data.serverTold -eq $false) "exit $($o.exit), serverTold $($o.data.serverTold)"
     Set-Spare 'Start'
@@ -270,7 +272,7 @@ try {
 
     Write-Host '  -- F1-08 the account was deleted'
     [void](Invoke-ServerLine @('account', 'remove', $sister))
-    Start-Sleep -Seconds 8
+    [void](Wait-FileDoDuration -Duration '8s')
     $s = Get-State
     Confirm-That 'F1-08 the PC is no longer online after the account is gone' ($s.state -notin $up) $s.state
     $o = Invoke-Pc 'deleted-account' "$named --login $sister" $sisterPassword
@@ -280,6 +282,7 @@ try {
 } finally {
     if ($script:files) {
         $list = ($script:files | ForEach-Object { "'$_'" }) -join ','
+        # Remote SSH command string: kept native.
         $clean = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes("Remove-Item -LiteralPath $list -Force -ErrorAction SilentlyContinue"))
         & ssh @common -p $target.ssh.port $hostName "powershell -NoProfile -EncodedCommand $clean" 2>&1 | Out-Null
     }

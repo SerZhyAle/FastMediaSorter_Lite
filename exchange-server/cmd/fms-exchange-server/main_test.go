@@ -941,8 +941,8 @@ func recvUntil(t *testing.T, c *testkit.Conn, wantType string) wire.Envelope {
 
 func TestServeAdvertisesScheduleAndForwardsFrames(t *testing.T) {
 	f := serveFeatures()
-	if !f.Sealed || !f.Schedule {
-		t.Fatalf("serveFeatures must enable Sealed and Schedule: %+v", f)
+	if !f.Sealed || !f.Schedule || !f.StreamMarks {
+		t.Fatalf("serveFeatures must enable Sealed, Schedule and StreamMarks: %+v", f)
 	}
 
 	cfgFile, pw, port := prepare(t)

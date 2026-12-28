@@ -22,6 +22,8 @@ Partial Friend NotInheritable Class TrayContext
     Private _trayIcon As Icon
     Private _lightTaskbar As Boolean
     Private _trayState As TrayState = TrayState.Idle
+    Private _trayTooltipText As String = ProductNames.ShareManager
+    Private _trayMenuOpen As Boolean
     Private ReadOnly _uiSync As SynchronizationContext
     Private _serverDelegatesSet As Boolean
     Private _disposed As Boolean
@@ -63,6 +65,8 @@ Partial Friend NotInheritable Class TrayContext
         }
         _notifyIcon.ContextMenuStrip = BuildMenu()
         _uiSync = SynchronizationContext.Current
+        AddHandler _notifyIcon.MouseDown, AddressOf OnTrayIconMouseDown
+        AddHandler _notifyIcon.MouseUp, AddressOf OnTrayIconMouseUp
         AddHandler _notifyIcon.DoubleClick, Sub() LandOn(LandingIntent.Overview, LandingSource.Tray)
         AddHandler UiLanguage.Changed, AddressOf OnLanguageChanged
         AddHandler _clipboard.StateChanged, AddressOf OnClipboardStateChanged
@@ -74,6 +78,7 @@ Partial Friend NotInheritable Class TrayContext
         AddHandler _messageWindow.CommandAccepted, AddressOf OnPayloadReceived
         AddHandler _messageWindow.AppCommandReceived, AddressOf RunAppCommand
         AddHandler _messageWindow.TaskbarThemeChanged, AddressOf RefreshTaskbarInk
+        AddHandler _messageWindow.DrivesChanged, AddressOf OnDrivesChanged
         AddHandler Application.Idle, AddressOf OnFirstIdle
 
         _diskLetterTimer = New System.Windows.Forms.Timer With {.Interval = 30000}
@@ -251,7 +256,7 @@ Partial Friend NotInheritable Class TrayContext
         ' Scheduled file operations (ticket 222): separator hides with the rows; trayRunAll retired in 10-F.
         Dim scheduledSeparator As New ToolStripSeparator With {.Name = "trayScheduledSeparator", .Available = False}
         menu.Items.Add(scheduledSeparator)
-        Dim miScheduled As New ToolStripMenuItem(Localization.T("Файловые операции по расписанию..")) With {.Name = "trayScheduled", .Visible = False}
+        Dim miScheduled As New ToolStripMenuItem(Localization.T("Операции по расписанию")) With {.Name = "trayScheduled", .Visible = False}
         menu.Items.Add(miScheduled)
         Dim miPause As New ToolStripMenuItem(Localization.T("Приостановить расписание")) With {.Name = "trayPause", .Visible = False}
         menu.Items.Add(miPause)
@@ -305,12 +310,55 @@ Partial Friend NotInheritable Class TrayContext
         AddHandler Row(menu, "trayExit").Click, Sub() OnExitClicked()
 
         AddHandler menu.Opening, AddressOf OnTrayMenuOpening
+        AddHandler menu.Closed, AddressOf OnTrayMenuClosed
         Return menu
     End Function
+
+    ''' <summary>Pure helper: returns an empty tray tooltip while the tray context menu is open so Windows does not
+    ''' leave the shell tooltip floating over the menu items (FMSWIN-1067).</summary>
+    Friend Shared Function ResolveTrayTooltipText(menuOpen As Boolean, text As String) As String
+        If menuOpen Then Return ""
+        Return If(text, "")
+    End Function
+
+    Private Sub SetTrayTooltipText(text As String)
+        _trayTooltipText = If(text, "")
+        ApplyTrayTooltipText()
+    End Sub
+
+    Private Sub ApplyTrayTooltipText()
+        If _disposed OrElse _notifyIcon Is Nothing Then Return
+        Try
+            _notifyIcon.Text = ResolveTrayTooltipText(_trayMenuOpen, _trayTooltipText)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+        End Try
+    End Sub
+
+    Private Sub OnTrayIconMouseDown(sender As Object, e As MouseEventArgs)
+        If _disposed OrElse e Is Nothing OrElse e.Button <> MouseButtons.Right Then Return
+        If _notifyIcon Is Nothing Then Return
+        Try
+            _notifyIcon.Text = ""
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+        End Try
+    End Sub
+
+    Private Sub OnTrayIconMouseUp(sender As Object, e As MouseEventArgs)
+        If _disposed OrElse e Is Nothing OrElse e.Button <> MouseButtons.Right Then Return
+        If Not _trayMenuOpen Then ApplyTrayTooltipText()
+    End Sub
+
+    Private Sub OnTrayMenuClosed(sender As Object, e As ToolStripDropDownClosedEventArgs)
+        If _disposed Then Return
+        _trayMenuOpen = False
+        ApplyTrayTooltipText()
+    End Sub
 
     Private Sub OnTrayMenuOpening(sender As Object, e As System.ComponentModel.CancelEventArgs)
         Dim menu As ContextMenuStrip = TryCast(sender, ContextMenuStrip)
         If menu Is Nothing OrElse _disposed Then Return
+        _trayMenuOpen = True
+        ApplyTrayTooltipText()
         Try
             Dim snapshot As ManagerSnapshot = ManagerSnapshotService.Instance.Current
             Dim sharingInstalled As Boolean = KitParts().Has("sharing")
@@ -604,6 +652,8 @@ Partial Friend NotInheritable Class TrayContext
                 ShowExchangeServerKit(landing.NodeId)
             Case LandingWindow.W4
                 ShowExternalControlKit(openedFromSwitchOn:=False)
+            Case LandingWindow.W5
+                ShowOfferedFoldersKit()
         End Select
         If landing.WriteLanded Then FirstStepsModel.WriteLanded()
         If Not dialogShown AndAlso landing.Dialog <> LandingDialog.None AndAlso landing.Window <> LandingWindow.W2 Then
@@ -691,7 +741,7 @@ Partial Friend NotInheritable Class TrayContext
         _sharingNow = snap.Counters IsNot Nothing AndAlso snap.Counters.Running
         Try
             Dim operationWords As String = If(_clipboard.IsRunning, _clipboard.ProgressText, Nothing)
-            _notifyIcon.Text = TrayText.Tooltip(snap, operationWords)
+            SetTrayTooltipText(TrayText.Tooltip(snap, operationWords))
         Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
         End Try
         Try
@@ -939,9 +989,9 @@ Partial Friend NotInheritable Class TrayContext
         _sharingNow = running
         Try
             If _notifyIcon IsNot Nothing AndAlso Not _clipboard.IsRunning Then
-                _notifyIcon.Text = If(running,
+                SetTrayTooltipText(If(running,
                     Localization.T("Общий доступ включён"),
-                    ProductNames.ShareManager)
+                    ProductNames.ShareManager))
             End If
         Catch
         End Try
@@ -1103,7 +1153,7 @@ Partial Friend NotInheritable Class TrayContext
     ''' that the acknowledgement reflects it: queued/duplicate/already-shared = accepted.</summary>
     Private Function StageFolder(command As CompanionCommand) As Boolean
         If _disposed Then Return False
-        Dim verdict As ProposalVerdict = _proposals.Offer(command.Folder, AddressOf IsAlreadyShared)
+        Dim verdict As ProposalVerdict = _proposals.Offer(command.Folder, AddressOf IsAlreadyShared, command.FromViewer)
         AppFileLogger.WriteLine("Companion: folder proposal " & verdict.ToString())
         Return verdict <> ProposalVerdict.Full
     End Function
@@ -1143,7 +1193,7 @@ Partial Friend NotInheritable Class TrayContext
         Dim unavailable As Action = Sub() ShowShareMainKit("folders")
         Dim flow As New FolderProposalFlow(_proposals, Function() Not _disposed, unavailable,
                                            AddressOf ShareAcceptedProposalAsync)
-        Return flow.NextAsync(AddressOf FolderProposalDialog.Ask)
+        Return flow.NextAsync(Function(folder, fromViewer) FolderProposalDialog.Ask(folder, fromViewer))
     End Function
 
     ''' <summary>A yes: the window adds the folder (its row first, then the serve step) and shows it.</summary>
@@ -1187,6 +1237,12 @@ Partial Friend NotInheritable Class TrayContext
         If openedFromSwitchOn Then ExternalControlLauncher.MarkOpenedFromSwitchOn()
         Dim targetRow As String = If(openedFromSwitchOn, ExternalControlKeys.T3, Nothing)
         Dim window As Sza.UiKit.Shell.KitWindow = KitWindows.Open(Nothing, ManagerUiCatalog.ExternalControl(ManagerPageContext.Current), ExternalControlPage.WindowId, targetRow)
+        If window IsNot Nothing Then ForceToForeground(window)
+    End Sub
+
+    ''' <summary>Opens the standalone "What is open to my devices" window (FMSWIN-1317, FMSWIN-1438, WINDOW.md 0.29 section 4b).</summary>
+    Private Sub ShowOfferedFoldersKit()
+        Dim window As Sza.UiKit.Shell.KitWindow = KitWindows.Open(Nothing, ManagerUiCatalog.OfferedFolders(ManagerPageContext.Current), OfferedFoldersPage.WindowId, Nothing)
         If window IsNot Nothing Then ForceToForeground(window)
     End Sub
 
@@ -1330,12 +1386,24 @@ Partial Friend NotInheritable Class TrayContext
             End Try
             Try
                 RemoveHandler _messageWindow.TaskbarThemeChanged, AddressOf RefreshTaskbarInk
+                RemoveHandler _messageWindow.DrivesChanged, AddressOf OnDrivesChanged
                 _messageWindow.DestroyHandle()
             Catch
             End Try
             _trayIcon?.Dispose()
         End If
         MyBase.Dispose(disposing)
+    End Sub
+
+    Private Sub OnDrivesChanged()
+        If _disposed Then Return
+        Task.Run(Async Function()
+                     Try
+                         Await PersonalOfferedManager.Current.RefreshDrivesAsync().ConfigureAwait(False)
+                     Catch ex As Exception
+                         AppFileLogger.LogException("Personal offered folders: drive refresh", ex)
+                     End Try
+                 End Function)
     End Sub
 
     ''' <summary>
@@ -1349,6 +1417,7 @@ Partial Friend NotInheritable Class TrayContext
         ''' <summary>A request that passed every check and was acknowledged.</summary>
         Public Event CommandAccepted(command As CompanionCommand)
         Public Event TaskbarThemeChanged()
+        Public Event DrivesChanged()
 
         ''' <summary>Ticket L0316: a command request of the profile (tag "FMSC") that was decoded, parsed and whose reply path
         ''' lies in this program's reply folder. Raised from a posted message, never from inside the sender's
@@ -1424,6 +1493,20 @@ Partial Friend NotInheritable Class TrayContext
         Protected Overrides Sub WndProc(ByRef m As Message)
             Const wmSettingChange As Integer = &H1A
             Const wmThemeChanged As Integer = &H31A
+            Const wmDeviceChange As Integer = &H219
+            Const dbtDevNodesChanged As Integer = &H7
+            Const dbtDeviceArrival As Integer = &H8000
+            Const dbtDeviceRemoveComplete As Integer = &H8004
+            If m.Msg = wmDeviceChange Then
+                Dim evt As Integer = m.WParam.ToInt32()
+                If evt = dbtDeviceArrival OrElse evt = dbtDeviceRemoveComplete OrElse evt = dbtDevNodesChanged Then
+                    Try
+                        RaiseEvent DrivesChanged()
+                    Catch ex As Exception
+                        AppFileLogger.LogException("Share Manager drive change notification", ex)
+                    End Try
+                End If
+            End If
             If m.Msg = wmThemeChanged OrElse m.Msg = wmSettingChange Then
                 Try
                     RaiseEvent TaskbarThemeChanged()

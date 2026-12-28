@@ -101,9 +101,14 @@ Friend NotInheritable Class ManagerAccount
         ctx.ReadTicketSettings = Function() ticketSettings
         ctx.CreateClipboardModel = Function() BuildClipboardModel(normalized, clipAny)
 
-        ' External control fixture (slice 13-I): in-memory switch, grants, pending list and sample log.
+        ' External control fixture (slice 13-I): in-memory switch, access mode, grants, pending list and sample log.
+        Dim accessModePort As New InMemorySettingsPort()
+        Dim accessModeStore As New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.ShareManager, accessModePort)
         Dim ecPorts As ExternalControlPorts = BuildExternalControlPorts(normalized, configured, hasDrive)
+        ecPorts.AccessMode = accessModeStore
+        ctx.AccessModeStore = accessModeStore
         ctx.ReadExternalControlPorts = Function() ecPorts
+        ctx.ReadMyDevicesSnapshot = Function() BuildMyDevicesFixture(normalized, configured, accessModeStore.Mode)
 
         ' Google Drive fixture (slice 13-J1): snapshot-backed model, no DriveChannelHost constructed.
         Dim driveSnapshot As DriveFixtureSnapshot = BuildDriveFixture(normalized)
@@ -326,6 +331,29 @@ Friend NotInheritable Class ManagerAccount
             .ReadLog = Function(tail) logLines,
             .Pending = pending
         }
+    End Function
+
+    ''' <summary>FMSWIN-1319: pure in-memory snapshot for the Share Manager "My devices" page in fixtures.</summary>
+    Private Shared Function BuildMyDevicesFixture(normalized As String, configured As Boolean,
+                                                    mode As RemoteControlAccessMode) As ManagerMyDevicesSnapshot
+        If Not configured Then
+            Return New ManagerMyDevicesSnapshot(False, False, mode, False, False, False,
+                                                Array.Empty(Of ManagerMyDeviceItem)(), Array.Empty(Of ManagerMyDeviceItem)(), String.Empty)
+        End If
+        If String.Equals(normalized, "empty", StringComparison.Ordinal) Then
+            Return New ManagerMyDevicesSnapshot(True, False, mode, True, False, mode = RemoteControlAccessMode.Strict,
+                                                Array.Empty(Of ManagerMyDeviceItem)(), Array.Empty(Of ManagerMyDeviceItem)(), ThisDeviceId)
+        End If
+        Dim linked As New List(Of ManagerMyDeviceItem) From {
+            New ManagerMyDeviceItem(PhoneDeviceId, "Pixel 8", "fms-android", ExchangeWire.PresenceOnline,
+                                    "2026-11-25T13:58:00Z", ExchangeKitMyDeviceStatus.LinkedMember, 1UI,
+                                    hasOfferedStorage:=True, primaryResourceId:="res-pixel", offersCommand:=True, declaresCircle:=True)}
+        Dim unlinked As New List(Of ManagerMyDeviceItem) From {
+            New ManagerMyDeviceItem(LaptopDeviceId, "Travel laptop", ExchangeWire.ProductWindows, ExchangeWire.PresenceOffline,
+                                    "2026-11-24T18:30:00Z", ExchangeKitMyDeviceStatus.UpdateNeeded, 0UI,
+                                    hasOfferedStorage:=False, primaryResourceId:=String.Empty, offersCommand:=True, declaresCircle:=False)}
+        Return New ManagerMyDevicesSnapshot(True, True, mode, True, False, False,
+                                            linked.AsReadOnly(), unlinked.AsReadOnly(), ThisDeviceId)
     End Function
 
     Private Shared Function BuildDriveFixture(normalized As String) As DriveFixtureSnapshot

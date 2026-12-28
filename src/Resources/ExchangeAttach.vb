@@ -265,13 +265,17 @@ Friend NotInheritable Class ExchangeDeviceGroup
     Friend ReadOnly Property Online As Boolean
     ''' <summary>Item DD: offline because a platform limit paused the device's sharing.</summary>
     Friend ReadOnly Property SharePaused As Boolean
+    ''' <summary>DEVICE-EXCHANGE section 6.1 wire product slug, kept raw so callers outside the viewer can format or ignore it.</summary>
+    Friend ReadOnly Property Product As String
     Friend ReadOnly Property Rows As IReadOnlyList(Of ExchangeDeviceRow)
 
-    Friend Sub New(deviceId As String, name As String, online As Boolean, rows As IReadOnlyList(Of ExchangeDeviceRow), Optional sharePaused As Boolean = False)
+    Friend Sub New(deviceId As String, name As String, online As Boolean, rows As IReadOnlyList(Of ExchangeDeviceRow),
+                   Optional sharePaused As Boolean = False, Optional product As String = "")
         Me.DeviceId = deviceId
         Me.Name = name
         Me.Online = online
         Me.SharePaused = sharePaused
+        Me.Product = If(product, String.Empty)
         Me.Rows = rows
     End Sub
 End Class
@@ -325,7 +329,7 @@ Friend NotInheritable Class ExchangeDevicesModel
                 rows.Add(New ExchangeDeviceRow(r.ResourceId, r.Name, r.Kind, r.IsSupportedKind AndAlso r.CanAuthorize, device.IsOnline, isAttached,
                                                ExchangeAttach.StateOf(r.ResourceId, snapshot, fullList:=True), r.IsProtected))
             Next
-            groups.Add(New ExchangeDeviceGroup(device.DeviceId, If(device.DeviceName.Length > 0, device.DeviceName, device.Product), device.IsOnline, rows, device.IsSharePaused))
+            groups.Add(New ExchangeDeviceGroup(device.DeviceId, If(device.DeviceName.Length > 0, device.DeviceName, device.Product), device.IsOnline, rows, device.IsSharePaused, device.Product))
         Next
         Return groups
     End Function

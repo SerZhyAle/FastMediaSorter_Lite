@@ -281,7 +281,7 @@ Public Class ExchangeLocalChannelTests
                             Assert.True(state.Info.Configured)
                             Assert.True(state.Info.IsOnline)
                             Assert.Contains("directory", state.Info.Features)
-                            Assert.Equal("TESTPC", state.Info.DeviceName)
+                            Assert.Equal("TESTPC (FMS Share)", state.Info.DeviceName)
                             Assert.Equal(agent.GetStatus().DeviceId, state.Info.DeviceId)
 
                             Dim dir As ExchangeAgentDirectoryResult = Await client.GetDirectoryAsync(0, 0, CancellationToken.None)

@@ -38,9 +38,15 @@ Partial Friend NotInheritable Class TrayContext
                                              End Sub)
         DeviceVerbHosts.Register(_deviceVerbHost)
         ExchangeDeviceHost.NewCommandDevicesHandler = AddressOf OnNewCommandDevices
+        ExchangeDeviceHost.InheritedCommandDevicesHandler = AddressOf OnInheritedCommandDevices
+        ExchangeDeviceHost.CircleJoinNoticeHandler = AddressOf OnCircleJoinNotice
+        ExchangeDeviceHost.CircleSasPromptHandler = AddressOf OnCircleSasPromptAsync
     End Sub
 
     Private Sub UnregisterRemoteCommandHost()
+        ExchangeDeviceHost.CircleSasPromptHandler = Nothing
+        ExchangeDeviceHost.CircleJoinNoticeHandler = Nothing
+        ExchangeDeviceHost.InheritedCommandDevicesHandler = Nothing
         ExchangeDeviceHost.NewCommandDevicesHandler = Nothing
         DeviceVerbHosts.Unregister(_deviceVerbHost)
         RemoteCommandHosts.Unregister(Me)
@@ -61,6 +67,75 @@ Partial Friend NotInheritable Class TrayContext
                 Next
             End Sub)
     End Sub
+
+    Private Sub OnInheritedCommandDevices(grants As System.Collections.Generic.IReadOnlyList(Of RemoteControlGrant))
+        If grants Is Nothing OrElse grants.Count = 0 Then Return
+        Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs()
+        PostToUi(
+            Sub()
+                If _disposed Then Return
+                KitWindows.EnsureApp()
+                For Each grant As RemoteControlGrant In grants
+                    If grant Is Nothing Then Continue For
+                    Dim summary As ExternalControlDeviceSummary = ExternalControlAccessModel.SummarizeDevice(grant, verbs)
+                    Dim text As String = ExternalControlWords.InheritedNoticeText(grant.DeviceName, summary)
+                    Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec("ec-new-device-inherited", Sza.UiKit.Model.NoticeKind.Toast,
+                                                                                     Function() text) With {.Timeout = TimeSpan.FromSeconds(10)})
+                Next
+            End Sub)
+    End Sub
+
+    ''' <summary>FMSWIN-1319 (WINDOW.md 0.29 section 4a): quiet coalesced join / same-PC sibling notices with one-act Remove or Undo.</summary>
+    Private Sub OnCircleJoinNotice(notice As ManagerJoinNotice)
+        If notice Is Nothing Then Return
+        PostToUi(
+            Sub()
+                If _disposed Then Return
+                KitWindows.EnsureApp()
+                Dim cmds As Sza.UiKit.Model.KitCommand() = Array.Empty(Of Sza.UiKit.Model.KitCommand)()
+                If notice.ActionElementId.Length > 0 AndAlso notice.ActionCaption.Length > 0 AndAlso notice.TargetDeviceId.Length > 0 Then
+                    Dim captured As ManagerJoinNotice = notice
+                    cmds = New Sza.UiKit.Model.KitCommand() {
+                        New Sza.UiKit.Model.KitCommand(captured.ActionElementId, captured.ActionCaption,
+                            Async Function(c)
+                                Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                                If agent Is Nothing Then Return
+                                Await agent.RemoveCircleMemberAsync(captured.TargetDeviceId, CancellationToken.None)
+                            End Function)}
+                End If
+                Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec(
+                    notice.ElementId, Sza.UiKit.Model.NoticeKind.Toast, Function() notice.Text) With {
+                    .Commands = cmds,
+                    .Timeout = TimeSpan.FromSeconds(12)})
+            End Sub)
+    End Sub
+
+    ''' <summary>FMSWIN-1319 (DEVICE-EXCHANGE 1.43 P6): incoming 6-digit SAS verification prompt.</summary>
+    Private Function OnCircleSasPromptAsync(prompt As ExchangeKitCircleSasPrompt, ct As CancellationToken) As Task(Of Boolean)
+        Dim done As New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
+        If prompt Is Nothing OrElse _disposed Then
+            done.SetResult(False)
+            Return done.Task
+        End If
+        Dim reg As CancellationTokenRegistration = ct.Register(Sub() done.TrySetResult(False))
+        PostToUi(
+            Sub()
+                Try
+                    If _disposed OrElse ct.IsCancellationRequested Then
+                        done.TrySetResult(False)
+                        Return
+                    End If
+                    Dim outcome As Sza.UiKit.Model.DialogOutcome = Sza.UiKit.Dialogs.KitDialogs.Show(
+                        IntPtr.Zero, ManagerLinkDeviceDialog.CreateSasPromptQuestion(prompt.JoinerDeviceName, prompt.SasCode))
+                    done.TrySetResult(outcome IsNot Nothing AndAlso String.Equals(outcome.AnswerId, ExternalControlElementIds.LinkConfirm, StringComparison.Ordinal))
+                Catch
+                    done.TrySetResult(False)
+                Finally
+                    reg.Dispose()
+                End Try
+            End Sub)
+        Return done.Task
+    End Function
 
     Private Sub PostToUi(action As Action) Implements IRemoteCommandHost.PostToUi
         Dim context As SynchronizationContext = _uiContext

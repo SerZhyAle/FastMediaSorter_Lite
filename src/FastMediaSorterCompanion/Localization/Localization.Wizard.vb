@@ -169,6 +169,18 @@ Partial Public NotInheritable Class Localization
             "إرسال بالبريد الإلكتروني..", "ईमेल से भेजें..", "ইমেলে পাঠান..",
             "ای میل سے بھیجیں..", "通过邮件发送..")
 
+        Add("Файл .fmscfg",
+            ".fmscfg file", "Файл .fmscfg", ".fmscfg-Datei",
+            "File .fmscfg", "Archivo .fmscfg", "Fichier .fmscfg",
+            "Arquivo .fmscfg", "ملف ‎.fmscfg‎", ".fmscfg फ़ाइल",
+            ".fmscfg ফাইল", "‎.fmscfg‎ فائل", ".fmscfg 文件")
+
+        Add("Отправка по почте",
+            "Email delivery", "Надсилання поштою", "E-Mail-Versand",
+            "Invio per email", "Envío por correo", "Envoi par e-mail",
+            "Envio por email", "الإرسال بالبريد الإلكتروني", "ईमेल द्वारा भेजना",
+            "ইমেলে পাঠানো", "ای میل کے ذریعے ارسال", "邮件发送")
+
         ' --- the per-folder grid columns ------------------------------------------
 
         Add("Вкл",

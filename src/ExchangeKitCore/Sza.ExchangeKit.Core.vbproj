@@ -1,0 +1,88 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-1354 / FMSWIN-1355: WinForms-free, QR-decoder-free, worker-free core of Sza.ExchangeKit.
+       Multi-targets net48;net8.0-windows;net10.0-windows. Windows-targeted TFMs stay (no plain net10.0 target)
+       because Core directly uses Windows Registry, DPAPI, Windows Named Pipe ACLs, and kernel32 peer-PID/session checks,
+       keeping UseWindowsForms=false for WinForms-free app-boundary consumers.
+       Compiles src/Exchange (minus ExchangeQrDecoder, Connection_Diagnosis_Dialog, ConnectionDiagnosisActions),
+       src/RemoteControl, ExchangeKitDrive, and ExchangeKitMemoryDrive in place with zero file moves.
+       RootNamespace is empty so types keep their global names across all SZA consumers. -->
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
+    <OutputType>Library</OutputType>
+    <UseWindowsForms>false</UseWindowsForms>
+    <RootNamespace></RootNamespace>
+    <AssemblyName>Sza.ExchangeKit.Core</AssemblyName>
+    <MyType>Empty</MyType>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>EXCHANGEKIT_CORE=True</DefineConstants>
+    <!-- Date-time YY.MMDD.HHmm release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4). -->
+    <Version>26.1228.1943</Version>
+    <PackageId>Sza.ExchangeKit.Core</PackageId>
+    <Authors>Serhii Zhyhunenko (SZA)</Authors>
+    <Description>WinForms-free, QR-decoder-free, worker-free core of the SZA device exchange client: protocol, wire codec, RFC 9180 sealed boxes, device keys, Drive channel, remote-control vocabulary, and connection diagnosis.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- Same WarningsAsErrors list as Sza.ExchangeKit and both viewer projects. -->
+    <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <DefineConstants>$(DefineConstants),NETFRAMEWORK=True</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <DefineConstants>$(DefineConstants),NET9_0_OR_GREATER=True</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="ExchangeCompat.vb" />
+    <Compile Include="ExchangeNet48Compat.vb" Condition="'$(TargetFramework)' == 'net48'" />
+    <Compile Include="QrCodeMatrix.vb" />
+    <Compile Include="BroadcastResource.vb" />
+    <Compile Include="..\Exchange\*.vb" Exclude="..\Exchange\ExchangeQrDecoder.vb;..\Exchange\Connection_Diagnosis_Dialog.vb;..\Exchange\ConnectionDiagnosisActions.vb" Link="Exchange\%(Filename)%(Extension)" />
+    <Compile Include="..\RemoteControl\*.vb" Link="RemoteControl\%(Filename)%(Extension)" />
+    <Compile Include="..\ExchangeKit\ExchangeKitDrive.vb" Link="ExchangeKit\ExchangeKitDrive.vb" />
+    <Compile Include="..\ExchangeKit\ExchangeKitMemoryDrive.vb" Link="ExchangeKit\ExchangeKitMemoryDrive.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-1404: committed local feed packages\atomicfile (all 3 TFMs: net48;net8.0-windows;net10.0-windows). -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
+    <!-- DPAPI (CurrentUser) for ExchangeCircleStore, ExchangeCredentialStore, ExchangeDeviceKeyStore, ExchangeDriveTokenStore;
+         needed explicitly because UseWindowsForms=false omits Microsoft.WindowsDesktop.App (MIT, zero WinForms/WPF). -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.Security" />
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sza.ExchangeKit" />
+    <InternalsVisibleTo Include="FastMediaSorter_LITE" />
+    <InternalsVisibleTo Include="FastMediaSorterCompanion" />
+    <InternalsVisibleTo Include="Lite.Tests" />
+    <InternalsVisibleTo Include="Companion.Tests" />
+    <InternalsVisibleTo Include="Sza.ScheduledKit" />
+    <InternalsVisibleTo Include="Ui.Tests" />
+    <!-- FMSWIN-1437: staged internal access for CyrFlip (net48 + net10.0-windows) while keeping Exchange* Friend -->
+    <InternalsVisibleTo Include="CyrFlip" />
+    <InternalsVisibleTo Include="CyrFlip_x86" />
+    <InternalsVisibleTo Include="CyrFlip.Tests" />
+    <InternalsVisibleTo Include="CyrFlip.Modern.Tests" />
+    <!-- FMSWIN-1436: the same staged access for Streams_Player. "StreamsPlayer" is the assembly name of
+         its StreamsPlayer.App project. -->
+    <InternalsVisibleTo Include="StreamsPlayer.Core" />
+    <InternalsVisibleTo Include="StreamsPlayer" />
+    <InternalsVisibleTo Include="StreamsPlayer.Core.Tests" />
+    <InternalsVisibleTo Include="StreamsPlayer.Exchange.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\dist\nuget\LICENSE.txt" Condition="Exists('..\..\dist\nuget\LICENSE.txt')" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    <None Include="..\..\dist\nuget\exchangekitcore\sza-library.json" Condition="Exists('..\..\dist\nuget\exchangekitcore\sza-library.json')" Pack="true" PackagePath="sza-library.json" Visible="false" />
+  </ItemGroup>
+</Project>

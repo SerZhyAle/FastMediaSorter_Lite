@@ -3,6 +3,8 @@ Option Strict On
 
 Imports System.IO
 Imports System.Linq
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ''' <summary>
@@ -192,6 +194,51 @@ Public Class DecodeCacheStoreTests
 
         Assert.Empty(Directory.GetFiles(dir, DecodeCacheKey.File_Pattern))
         Assert.True(File.Exists(foreign))
+    End Sub
+
+    <Fact>
+    Public Sub TryStore_RetriesTransientLockAndLeavesNoTemp()
+        Dim initial As Byte() = Bytes(&H11, 64)
+        Dim updated As Byte() = Bytes(&H22, 96)
+        Assert.True(DecodeCacheStore.TryStore(dir, "k1", Payload(initial, DecodedPayloadKind.Gif), 512))
+        Dim entry As String = DecodeCacheStore.EntryPath(dir, "k1", DecodedPayloadKind.Gif)
+
+        Dim locked As New ManualResetEventSlim(False)
+        Dim release As New ManualResetEventSlim(False)
+        Dim holder As Task = Task.Run(
+            Sub()
+                Using fs As New FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    locked.Set()
+                    release.Wait(2000)
+                End Using
+            End Sub)
+        Assert.True(locked.Wait(2000))
+        Dim releaser As Task = Task.Run(
+            Sub()
+                Thread.Sleep(120)
+                release.Set()
+            End Sub)
+
+        Assert.True(DecodeCacheStore.TryStore(dir, "k1", Payload(updated, DecodedPayloadKind.Gif), 512))
+        Task.WaitAll(holder, releaser)
+
+        Assert.Equal(updated, File.ReadAllBytes(entry))
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub TryStore_OnPersistentLockReturnsFalseKeepsOldBytesAndLeaksNoTemp()
+        Dim initial As Byte() = Bytes(&H33, 64)
+        Dim replacement As Byte() = Bytes(&H44, 96)
+        Assert.True(DecodeCacheStore.TryStore(dir, "k1", Payload(initial, DecodedPayloadKind.Gif), 512))
+        Dim entry As String = DecodeCacheStore.EntryPath(dir, "k1", DecodedPayloadKind.Gif)
+
+        Using holder As New FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Assert.False(DecodeCacheStore.TryStore(dir, "k1", Payload(replacement, DecodedPayloadKind.Gif), 512))
+        End Using
+
+        Assert.Equal(initial, File.ReadAllBytes(entry))
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
     End Sub
 
     ''' <summary>DiskCacheTrim sorts by last-write time, so the test has to make the entries

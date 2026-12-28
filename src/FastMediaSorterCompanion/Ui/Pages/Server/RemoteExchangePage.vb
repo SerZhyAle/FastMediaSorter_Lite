@@ -552,8 +552,11 @@ Friend NotInheritable Class RemoteExchangePage
                       Localization.T("Устройств нет.")))),
             .Columns = New ListColumn(Of RemoteAdminDeviceRow)() {
                 New ListColumn(Of RemoteAdminDeviceRow)("device", Localization.T("Устройство"),
-                    Function(d) If(d.DeviceName.Length > 0, d.DeviceName, d.Product)) With {
+                    Function(d) If(d.DeviceName.Length > 0, d.DeviceName, If(d.Product.Length > 0, ExternalControlWords.ProgramDisplayName(d.Product), d.DeviceId))) With {
                     .MinWidth = 140, .Weight = 2, .Required = True},
+                New ListColumn(Of RemoteAdminDeviceRow)("program", Localization.T("Программа"),
+                    Function(d) ExternalControlWords.ProgramDisplayName(d.Product)) With {
+                    .MinWidth = 120, .Weight = 1, .Priority = 1, .Trim = ColumnTrim.End},
                 New ListColumn(Of RemoteAdminDeviceRow)("platform", Localization.T("Платформа"), Function(d) d.Platform) With {
                     .MinWidth = 90, .Priority = 1},
                 New ListColumn(Of RemoteAdminDeviceRow)("lastseen", Localization.T("Последняя активность"), Function(d) d.LastSeen) With {

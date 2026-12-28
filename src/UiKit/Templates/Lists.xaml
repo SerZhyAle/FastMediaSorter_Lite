@@ -24,14 +24,17 @@
                 <ControlTemplate TargetType="{x:Type Button}">
                     <Border x:Name="Frame" Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                            Padding="{TemplateBinding Padding}" CornerRadius="{DynamicResource Metric.CornerRadius}">
+                            CornerRadius="{DynamicResource Metric.CornerRadius}">
                         <Grid>
-                            <ContentPresenter RecognizesAccessKey="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              RecognizesAccessKey="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Rectangle x:Name="FocusRect"
+                                       Margin="2,1,2,1"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.TextPrimary}"
                                        StrokeThickness="{DynamicResource Metric.Border}"
                                        StrokeDashArray="1 2"
+                                       SnapsToDevicePixels="True"
                                        Visibility="Collapsed"
                                        IsHitTestVisible="False" />
                         </Grid>
@@ -58,16 +61,26 @@
     <Style x:Key="Kit.FramedCommand" TargetType="{x:Type Button}" BasedOn="{StaticResource Kit.FlatCommand}">
         <Setter Property="Background" Value="{DynamicResource Theme.SurfaceRaised}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.Hairline}" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.DisabledHairline}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="Kit.PrimaryCommand" TargetType="{x:Type Button}" BasedOn="{StaticResource Kit.FramedCommand}">
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.AccentRing}" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.DisabledHairline}" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
     <Style x:Key="Kit.DestructiveCommand" TargetType="{x:Type Button}" BasedOn="{StaticResource Kit.FramedCommand}">
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="BorderBrush" Value="{DynamicResource Theme.Hairline}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.DisabledHairline}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -309,10 +322,12 @@
                                 Visibility="Collapsed"
                                 IsHitTestVisible="False" />
                         <Rectangle x:Name="FocusFrame"
+                                   Margin="2,1,2,1"
                                    Fill="Transparent"
                                    Stroke="{TemplateBinding Foreground}"
                                    StrokeThickness="{DynamicResource Metric.Border}"
                                    StrokeDashArray="1 2"
+                                   SnapsToDevicePixels="True"
                                    Visibility="Collapsed"
                                    IsHitTestVisible="False" />
                     </Grid>
@@ -392,14 +407,17 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type Button}">
-                    <Border x:Name="Face" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                    <Border x:Name="Face" Background="{TemplateBinding Background}">
                         <Grid>
-                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             <Rectangle x:Name="FocusRect"
+                                       Margin="2,1,2,1"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.AccentRing}"
                                        StrokeThickness="{DynamicResource Metric.Border}"
+                                       SnapsToDevicePixels="True"
                                        Visibility="Collapsed"
                                        IsHitTestVisible="False" />
                         </Grid>

@@ -570,6 +570,35 @@ Partial Public NotInheritable Class Localization
             "Miniature", "Miniaturas", "Miniatures",
             "Miniaturas", "الصور المصغرة", "थंबनेल",
             "থাম্বনেইল", "تھمب نیلز", "缩略图")
+        ' FMSWIN-1093: local drive cues in the Files window Places tree.
+        Add("{0} CD/DVD (пусто)",
+            "{0} CD/DVD (empty)", "{0} CD/DVD (порожньо)", "{0} CD/DVD (leer)",
+            "{0} CD/DVD (vuoto)", "{0} CD/DVD (vacío)", "{0} CD/DVD (vide)",
+            "{0} CD/DVD (vazio)", "{0} CD/DVD (فارغ)", "{0} CD/DVD (खाली)",
+            "{0} CD/DVD (খালি)", "{0} CD/DVD (خالی)", "{0} CD/DVD（空）")
+        Add("{0} (пусто)",
+            "{0} (empty)", "{0} (порожньо)", "{0} (leer)",
+            "{0} (vuoto)", "{0} (vacío)", "{0} (vide)",
+            "{0} (vazio)", "{0} (فارغ)", "{0} (खाली)",
+            "{0} (খালি)", "{0} (خالی)", "{0}（空）")
+        Add("{0} (съёмный)",
+            "{0} (removable)", "{0} (знімний)", "{0} (Wechseldatenträger)",
+            "{0} (rimovibile)", "{0} (extraíble)", "{0} (amovible)",
+            "{0} (removível)", "{0} (قابل للإزالة)", "{0} (हटाने योग्य)",
+            "{0} (অপসারণযোগ্য)", "{0} (قابلِ اخراج)", "{0}（可移动）")
+        Add("{0} (не готов)",
+            "{0} (not ready)", "{0} (не готовий)", "{0} (nicht bereit)",
+            "{0} (non pronto)", "{0} (no listo)", "{0} (non prêt)",
+            "{0} (não pronto)", "{0} (غير جاهز)", "{0} (तैयार नहीं)",
+            "{0} (প্রস্তুত নয়)", "{0} (تیار نہیں)", "{0}（未就绪）")
+        ' FMSWIN-1095: period-free subtitle for view.thumb_size (Settings keeps its punctuated copy).
+        Add("Размер карточек в панели предварительного просмотра",
+            "Size of cards in the preview panel", "Розмір карток у панелі попереднього перегляду",
+            "Größe der Karten in der Vorschauleiste", "Dimensione delle schede nel pannello di anteprima",
+            "Tamaño de las tarjetas en el panel de vista previa", "Taille des vignettes dans le panneau d'aperçu",
+            "Tamanho dos cartões no painel de visualização", "حجم البطاقات في لوحة المعاينة",
+            "पूर्वावलोकन पैनल में कार्डों का आकार", "প্রিভিউ প্যানেলে কার্ডের আকার",
+            "پیش نظارہ پینل میں کارڈز کا سائز", "预览面板中卡片的大小")
     End Sub
 
 End Class

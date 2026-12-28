@@ -56,6 +56,29 @@ func ListenCheckRate() Rate { return Rate{PerMinute: 60, Burst: 1} }
 type Config struct {
 	Rates    [classCount]Rate
 	MaxAddrs int
+	// LoopbackConnectionFactor multiplies the Connection rate and burst of the loopback key (127.0.0.1, ::1):
+	// an SSH or adb reverse tunnel puts every sibling device behind one loopback address, so that address
+	// names no single client. A value of 1 or less leaves the loopback key at the plain rate.
+	LoopbackConnectionFactor int
+}
+
+// isLoopbackKey reports whether a limiter key is the IPv4 loopback or the IPv6 loopback (/64 group).
+func isLoopbackKey(key string) bool {
+	if key == "::/64" {
+		return true
+	}
+	ip := net.ParseIP(key)
+	return ip != nil && ip.IsLoopback()
+}
+
+// rateFor is the rate of one class for one key: the configured rate, scaled for the loopback key on Connection.
+func (l *Limiter) rateFor(key string, c Class) Rate {
+	r := l.cfg.Rates[c]
+	if c == Connection && l.cfg.LoopbackConnectionFactor > 1 && isLoopbackKey(key) {
+		r.PerMinute *= float64(l.cfg.LoopbackConnectionFactor)
+		r.Burst *= l.cfg.LoopbackConnectionFactor
+	}
+	return r
 }
 
 // DefaultConfig returns the working defaults (non-normative until rung 2, Q-133-8).
@@ -76,6 +99,7 @@ func DefaultConfig() Config {
 	c.Rates[Cast] = Rate{PerMinute: 10, Burst: 10}
 	c.Rates[ListenCheck] = ListenCheckRate()
 	c.MaxAddrs = 4096
+	c.LoopbackConnectionFactor = 8
 	return c
 }
 
@@ -167,7 +191,7 @@ func (l *Limiter) entryFor(key string) *entry {
 }
 
 func (l *Limiter) refill(e *entry, c Class) *bucket {
-	r := l.cfg.Rates[c]
+	r := l.rateFor(e.key, c)
 	b := &e.buckets[c]
 	now := l.now()
 	if !e.seen[c] {
@@ -212,7 +236,7 @@ func (l *Limiter) Refund(key string, c Class) {
 	defer l.mu.Unlock()
 	b := l.refill(l.entryFor(key), c)
 	b.tokens++
-	if max := float64(l.cfg.Rates[c].Burst); b.tokens > max {
+	if max := float64(l.rateFor(key, c).Burst); b.tokens > max {
 		b.tokens = max
 	}
 }

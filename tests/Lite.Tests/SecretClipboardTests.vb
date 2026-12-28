@@ -4,24 +4,44 @@ Option Strict On
 Imports System.IO
 Imports System.Linq
 Imports System.Windows.Forms
+Imports Sza.ClipboardGuard
 Imports Xunit
 
 ''' <summary>
-''' Ticket 118 Ф-3 / T-C1, T-C2: the viewer's one secret door onto the clipboard. The three
-''' privacy formats carry a 4-byte zero stream each, an empty payload is refused without touching
-''' the clipboard, and a source scan holds that the export path has no other <c>Clipboard.Set*</c>
-''' - the payload is a credential and travels only through the guarded door.
+''' Ticket 118 Ф-3 / T-C1, T-C2: the viewer's one secret door onto the clipboard. The four
+''' <see cref="TransientMarks.Secret"/> privacy formats carry a 4-byte zero stream each, an empty
+''' payload is refused without touching the clipboard, and a source scan holds that the export path
+''' has no other <c>Clipboard.Set*</c> - the payload is a credential and travels only through the guarded door.
 ''' </summary>
 Public Class SecretClipboardTests
 
     <Fact>
-    Public Sub TheThreePrivacyFormatsAreCarried_AsFourZeroByteStreams()
+    Public Sub TheFourPrivacyFormatsAreCarried_AsFourZeroByteStreams()
         Dim data As DataObject = SecretClipboard.BuildSecretText("payload")
         Assert.Equal("payload", data.GetText(TextDataFormat.UnicodeText))
+        Assert.Equal(4, SecretClipboard.PrivacyFormats.Length)
         For Each format As String In SecretClipboard.PrivacyFormats
             Dim stream As MemoryStream = Nothing
             Assert.True(data.TryGetData(format, stream), "the privacy format must be present: " & format)
-            Assert.Equal({CByte(0), CByte(0), CByte(0), CByte(0)}, stream.ToArray())
+            Assert.Equal(Win32Clipboard.DwordBytes(0UI), stream.ToArray())
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub PrivacyFormats_MatchClipboardGuardSecretMarkers()
+        Assert.Equal(New String() {
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "Clipboard Viewer Ignore",
+            "CanIncludeInClipboardHistory",
+            "CanUploadToCloudClipboard"
+        }, SecretClipboard.PrivacyFormats)
+        Dim ids As ClipboardFormatIds = ClipboardFormatIds.Win32
+        Dim markers As IReadOnlyList(Of KeyValuePair(Of UInteger, Byte())) =
+            ClipboardPrivacy.BuildMarkers(TransientMarks.Secret, ids)
+        Assert.Equal(New UInteger() {ids.ExcludeFromMonitor, ids.ViewerIgnore, ids.CanIncludeInHistory, ids.CanUploadToCloud},
+                     markers.Select(Function(m) m.Key).ToArray())
+        For Each marker As KeyValuePair(Of UInteger, Byte()) In markers
+            Assert.Equal(Win32Clipboard.DwordBytes(0UI), marker.Value)
         Next
     End Sub
 

@@ -395,15 +395,15 @@ Friend NotInheritable Class TicketAgentState
                     w.WriteEndArray()
                     w.WriteEndObject()
                 End Using
-                File.WriteAllBytes(temp, ms.ToArray())
+                Dim bytes As Byte() = ms.ToArray()
+                Sza.AtomicFile.AtomicFile.Replace(FilePath, temp,
+                    Sub(stream As FileStream)
+                        stream.Write(bytes, 0, bytes.Length)
+                    End Sub)
             End Using
-            File.Move(temp, FilePath, True)
             Return True
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            Try
-                If File.Exists(temp) Then File.Delete(temp)
-            Catch ex2 As Exception When TypeOf ex2 Is IOException OrElse TypeOf ex2 Is UnauthorizedAccessException
-            End Try
+            AppFileLogger.WriteLine("Exchange agent: the ticket state could not be written: " & ex.GetType().Name)
             Return False
         End Try
     End Function

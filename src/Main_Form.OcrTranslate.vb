@@ -155,6 +155,11 @@ Partial Public Class Main_Form
 
     ''' <summary>Called whenever a new media file finishes displaying.</summary>
     Friend Sub OnMediaDisplayed()
+#If Not NETFRAMEWORK Then
+        ' Opening a file while already at Fit skips ZoomToFit, so refresh the readout here
+        ' even when OCR is unconfigured (FMSWIN-1116).
+        UpdateZoomLabel()
+#End If
         If ocr_Settings Is Nothing Then Return
 
         ' The overlay belonged to the previous image: cancel + clear.

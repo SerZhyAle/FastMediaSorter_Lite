@@ -40,11 +40,12 @@ Friend NotInheritable Class SftpEndpointDialer
     Private Function Dial(endpoint As FmsEndpoint, ct As CancellationToken) As DialResult
         If ct.IsCancellationRequested Then Return DialResult.Failed(New ResourceFailure(ResourceFailureKind.Cancelled))
         ' The descriptor stays the resource's; only the address is this candidate's.
+        Dim pinned As String = If(String.IsNullOrEmpty(descriptor.PinnedFingerprint), If(gate?.Pin, ""), descriptor.PinnedFingerprint)
         Dim attempt As New ResourceDescriptor With {
             .Id = descriptor.Id, .DisplayName = descriptor.DisplayName, .Kind = ResourceKind.Sftp,
             .Host = endpoint.Host, .Port = endpoint.Port, .UserName = descriptor.UserName,
             .RootPath = descriptor.RootPath, .ReadOnlyHint = descriptor.ReadOnlyHint,
-            .PinnedFingerprint = descriptor.PinnedFingerprint, .PinRequired = descriptor.PinRequired,
+            .PinnedFingerprint = pinned, .PinRequired = descriptor.PinRequired,
             .ProtectionUnsupported = descriptor.ProtectionUnsupported,
             .ExchangeEntryId = descriptor.ExchangeEntryId, .ExchangeResourceId = descriptor.ExchangeResourceId}
         Dim provider As SftpProvider = Nothing
@@ -106,17 +107,32 @@ Friend Module ResourceConnect
                                        Optional resourcePin As String = Nothing,
                                        Optional clockOverride As IResolutionClock = Nothing,
                                        Optional secretsOverride As IResourceSecretStore = Nothing,
-                                       Optional unprotectOverride As Func(Of String, SecretProtectionResult) = Nothing) As Task(Of ConnectOutcome)
+                                       Optional unprotectOverride As Func(Of String, SecretProtectionResult) = Nothing,
+                                       Optional gateOverride As HostKeyGate = Nothing) As Task(Of ConnectOutcome)
         If descriptor Is Nothing Then Throw New ArgumentNullException(NameOf(descriptor))
         If descriptor.ProtectionUnsupported Then Return New ConnectOutcome(Nothing, New ResourceFailure(ResourceFailureKind.Unsupported))
         Select Case descriptor.Kind
             Case ResourceKind.Sftp
-                Return Await ConnectSftpAsync(descriptor, password, consent, persistPin, includeSubfolders, ct, dialerOverride, tunnelSource, resourcePin, clockOverride, secretsOverride, unprotectOverride).ConfigureAwait(False)
+                Return Await ConnectSftpAsync(descriptor, password, consent, persistPin, includeSubfolders, ct, dialerOverride, tunnelSource, resourcePin, clockOverride, secretsOverride, unprotectOverride, gateOverride).ConfigureAwait(False)
             Case ResourceKind.Smb
                 Return Await Task.Run(Function() ConnectSmb(descriptor, password, includeSubfolders)).ConfigureAwait(False)
             Case Else
                 Return New ConnectOutcome(Nothing, New ResourceFailure(ResourceFailureKind.Unsupported))
         End Select
+    End Function
+
+    ''' <summary>
+    ''' True when an initially unpinned server gained a persisted host-key pin during the first
+    ''' attempt, no host-key refusal occurred, the caller did not cancel, and the failure is a
+    ''' retryable transport or timeout error (for example, the initial SSH handshake timed out
+    ''' while the user was verifying the fingerprint). One clean reconnect round then connects
+    ''' immediately using the newly saved pin without prompting a second time.
+    ''' </summary>
+    Friend Function ShouldReconnectAfterTrust(wasUnpinned As Boolean, gate As HostKeyGate,
+                                              failure As ResourceFailure, ct As CancellationToken) As Boolean
+        If Not wasUnpinned OrElse gate Is Nothing OrElse ct.IsCancellationRequested Then Return False
+        If String.IsNullOrEmpty(gate.Pin) OrElse gate.LastRefusal IsNot Nothing Then Return False
+        Return failure Is Nothing OrElse failure.IsRetryable
     End Function
 
     Private Async Function ConnectSftpAsync(descriptor As ResourceDescriptor, password As String,
@@ -128,10 +144,13 @@ Friend Module ResourceConnect
                                             tunnelSource As IExchangeTunnelSource, resourcePin As String,
                                             clockOverride As IResolutionClock,
                                             secretsOverride As IResourceSecretStore,
-                                            unprotectOverride As Func(Of String, SecretProtectionResult)) As Task(Of ConnectOutcome)
+                                            unprotectOverride As Func(Of String, SecretProtectionResult),
+                                            gateOverride As HostKeyGate) As Task(Of ConnectOutcome)
         NetworkChangeTracker.EnsureListening()
         Dim clock As IResolutionClock = If(clockOverride, New SystemResolutionClock())
-        Dim gate As New HostKeyGate(descriptor.PinnedFingerprint, consent, persistPin, Function() clock.NowMs)
+        Dim wasUnpinned As Boolean = String.IsNullOrEmpty(descriptor.PinnedFingerprint) AndAlso
+                                     (gateOverride Is Nothing OrElse String.IsNullOrEmpty(gateOverride.Pin))
+        Dim gate As HostKeyGate = If(gateOverride, New HostKeyGate(descriptor.PinnedFingerprint, consent, persistPin, Function() clock.NowMs))
         Dim pin As String = resourcePin
         If String.IsNullOrEmpty(pin) Then
             If descriptor.PinChanged Then
@@ -159,18 +178,25 @@ Friend Module ResourceConnect
         ' Spec 228 rule 2: Fastest to slowest: LAN -> IPv6 -> port forward -> tunnel -> drive
         candidates = ChannelPriorityRules.SortCandidates(candidates)
         ' One handshake at a time for first-use trust and resource PIN authentication.
-        Dim lanes As Integer = If(descriptor.PinRequired OrElse String.IsNullOrEmpty(descriptor.PinnedFingerprint), 1, ResolutionLimits.MaxLanes)
+        Dim lanes As Integer = If(descriptor.PinRequired OrElse wasUnpinned, 1, ResolutionLimits.MaxLanes)
         Dim outcome As ResolutionOutcome = Await EndpointResolver.ResolveAsync(
             candidates, dialer, clock, ct, lanes, AddressOf gate.ConsentMsSoFar, exchangeTiming).ConfigureAwait(False)
 
+        If Not outcome.Succeeded AndAlso ShouldReconnectAfterTrust(wasUnpinned, gate, outcome.Failure, ct) Then
+            Dim postTrustLanes As Integer = If(descriptor.PinRequired, 1, ResolutionLimits.MaxLanes)
+            outcome = Await EndpointResolver.ResolveAsync(
+                candidates, dialer, clock, ct, postTrustLanes, AddressOf gate.ConsentMsSoFar, exchangeTiming).ConfigureAwait(False)
+        End If
+
         If outcome.Succeeded Then
             If descriptor.PinRequired Then ResourcePinMemory.SetPin(descriptor, pin)
+            Dim reconnectLanes As Integer = If(descriptor.PinRequired, 1, ResolutionLimits.MaxLanes)
             Dim provider = TryCast(outcome.Session, SftpProvider)
             If provider IsNot Nothing Then
                 provider.ReconnectClock = clock
                 provider.ReconnectRound = Async Function(token)
                                               Dim nextRound = Await EndpointResolver.ResolveAsync(candidates, dialer, clock, token,
-                                                  lanes, AddressOf gate.ConsentMsSoFar, exchangeTiming).ConfigureAwait(False)
+                                                  reconnectLanes, AddressOf gate.ConsentMsSoFar, exchangeTiming).ConfigureAwait(False)
                                               If Not nextRound.Succeeded Then Return ResourceResult(Of SftpProvider).Fail(nextRound.Failure)
                                               Dim nextProvider = TryCast(nextRound.Session, SftpProvider)
                                               If nextProvider Is Nothing Then

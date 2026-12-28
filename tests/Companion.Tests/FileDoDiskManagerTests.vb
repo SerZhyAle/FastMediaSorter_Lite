@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports FastMediaSorterCompanion
+Imports Sza.FileEngineKit
 Imports Xunit
 
 ''' <summary>Where FileDO's Disk Manager is looked for, and how a refusal "already mounted by FileDO"
@@ -168,5 +169,72 @@ Public Class FileDoDiskManagerTests
         Assert.True(DiskSharing.IsMountedByFileDo("file-do"))
         Assert.True(DiskSharing.IsMountedByFileDo("already mounted by FileDO at D:"))
         Assert.False(DiskSharing.IsMountedByFileDo("session"))
+    End Sub
+
+    Private NotInheritable Class CliDiscoveryEnv
+        Implements IFileEngineDiscoveryEnvironment
+
+        Public Property Disabled As Boolean
+        Public Property ExePath As String = "C:\Shared\filedo.exe"
+
+        Public Function GetEnvironmentVariable(name As String) As String Implements IFileEngineDiscoveryEnvironment.GetEnvironmentVariable
+            If Disabled AndAlso String.Equals(name, "FMS_FILEDO_DISABLE", StringComparison.OrdinalIgnoreCase) Then Return "1"
+            If String.Equals(name, "FMS_FILEDO_EXE", StringComparison.OrdinalIgnoreCase) Then Return ExePath
+            Return ""
+        End Function
+
+        Public Function FileExists(path As String) As Boolean Implements IFileEngineDiscoveryEnvironment.FileExists
+            Return ExePath.Length > 0 AndAlso String.Equals(path, ExePath, StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Public Function GetLastWriteTimeUtc(path As String) As DateTime Implements IFileEngineDiscoveryEnvironment.GetLastWriteTimeUtc
+            Return New DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc)
+        End Function
+
+        Public Function ResolveFinalPath(path As String) As String Implements IFileEngineDiscoveryEnvironment.ResolveFinalPath
+            Return path
+        End Function
+
+        Public Function ReadInstallRecords() As IReadOnlyList(Of FileEngineInstallRecord) Implements IFileEngineDiscoveryEnvironment.ReadInstallRecords
+            Return Array.Empty(Of FileEngineInstallRecord)()
+        End Function
+
+        Public Function ReadRegisteredApplicationCommand(exeName As String) As String Implements IFileEngineDiscoveryEnvironment.ReadRegisteredApplicationCommand
+            Return ""
+        End Function
+
+        Public Function GetPathDirectories() As IReadOnlyList(Of String) Implements IFileEngineDiscoveryEnvironment.GetPathDirectories
+            Return Array.Empty(Of String)()
+        End Function
+
+        Public Function GetRealApplicationDirectory() As String Implements IFileEngineDiscoveryEnvironment.GetRealApplicationDirectory
+            Return ""
+        End Function
+
+        Public Function ProbeManifest(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput Implements IFileEngineDiscoveryEnvironment.ProbeManifest
+            Return New FileEngineProbeOutput With {
+                .Started = True,
+                .ExitCode = 0,
+                .StandardOutput = "{""cliVersion"":""1.2"",""schemaVersion"":1,""product"":""filedo"",""families"":[{""name"":""target-first"",""operations"":[{""name"":""copy"",""options"":[""--json"",""nohist""]}]}]}"
+            }
+        End Function
+    End Class
+
+    <Fact>
+    Public Sub Cli_availability_delegates_to_FileEngineDiscovery_and_ClassifyState_reports_missing_disk_payload()
+        Dim env As New CliDiscoveryEnv()
+        Dim discovery As New FileEngineDiscovery(env)
+
+        Assert.True(FileDoDiskManager.IsCliAvailable(discovery))
+        Assert.Equal("C:\Shared\filedo.exe", FileDoDiskManager.LocateCli(discovery))
+        Assert.Equal(FileDoInstallationState.MissingDiskPayload,
+                     FileDoDiskManager.ClassifyState(Nothing, Function() "", Function() FileDoDiskManager.LocateCli(discovery)))
+
+        env.Disabled = True
+        Assert.False(FileDoDiskManager.IsCliAvailable(discovery))
+        Assert.Equal("", FileDoDiskManager.LocateCli(discovery))
+        Assert.Equal(FileDoInstallationState.Absent,
+                     FileDoDiskManager.ClassifyState(Nothing, Function() "", Function() FileDoDiskManager.LocateCli(discovery)))
+        Assert.Equal("--disks", FileDoDiskManager.DisksArgument)
     End Sub
 End Class

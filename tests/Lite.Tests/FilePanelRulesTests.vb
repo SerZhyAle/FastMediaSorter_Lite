@@ -230,6 +230,12 @@ Public Class FilePanelRulesTests
 
             Dim active As String = PanelText.FormatBatchProgress(1, 1, "big_2400mb.mp4", 338690048L, 2576980377L, 16934502.0)
             Assert.Contains("big_2400mb.mp4", active)
+            Assert.Contains("323.0 МБ / 2.4 ГБ (13%)", active)
+            Assert.Contains("16.1 МБ/с", active)
+        End Using
+
+        Using SceneLanguage.Apply("en")
+            Dim active As String = PanelText.FormatBatchProgress(1, 1, "big_2400mb.mp4", 338690048L, 2576980377L, 16934502.0)
             Assert.Contains("323.0 MB / 2.4 GB (13%)", active)
             Assert.Contains("16.1 MB/s", active)
         End Using
@@ -372,12 +378,12 @@ Public Class FilePanelRulesTests
     Public Sub Manifest_text_formats_sizes_in_megabytes_and_gigabytes_never_raw_bytes()
         Using SceneLanguage.Apply("ru")
             Dim mbText As String = ManagerListingText.ManifestText(19, 10, 629421146L)
-            Assert.Contains("600.3 MB", mbText, StringComparison.Ordinal)
+            Assert.Contains("600.3 МБ", mbText, StringComparison.Ordinal)
             Assert.DoesNotContain("629421146", mbText, StringComparison.Ordinal)
             Assert.DoesNotContain("байт", mbText, StringComparison.Ordinal)
 
             Dim gbText As String = ManagerListingText.ManifestText(1, 0, 2576980377L)
-            Assert.Contains("2.4 GB", gbText, StringComparison.Ordinal)
+            Assert.Contains("2.4 ГБ", gbText, StringComparison.Ordinal)
 
             Dim unknownText As String = ManagerListingText.ManifestText(2, 0, -1L, unknownBytes:=True)
             Assert.Contains(Localization.T("Объём передачи неизвестен"), unknownText, StringComparison.Ordinal)
@@ -392,9 +398,139 @@ Public Class FilePanelRulesTests
 
             Dim waiting As String = PanelText.FormatBatchProgress(1, 19, "video.mp4", 21000000L, 629421146L, 500000.0, waitingForConnection:=True)
             Assert.Contains("video.mp4", waiting, StringComparison.Ordinal)
-            Assert.Contains("20.0 MB / 600.3 MB", waiting, StringComparison.Ordinal)
+            Assert.Contains("20.0 МБ / 600.3 МБ", waiting, StringComparison.Ordinal)
             Assert.Contains(Localization.T("Ожидание связи.."), waiting, StringComparison.Ordinal)
+            Assert.DoesNotContain("/с", waiting, StringComparison.Ordinal)
             Assert.DoesNotContain("/s", waiting, StringComparison.Ordinal)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub KindName_labels_pdf_distinctly_while_keeping_book_classification_and_other_labels()
+        Assert.Equal(MediaKind.Book, MediaKindClassifier.KindOf(".pdf"))
+
+        Dim pdfRow As New PanelFileRow With {.Path = "D:\docs\sample_doc.pdf", .Kind = MediaKind.Book}
+        Dim remotePdfRow As New PanelFileRow With {.DisplayName = "sample_doc.PDF", .Path = "", .Kind = MediaKind.Book}
+        Dim epubRow As New PanelFileRow With {.Path = "D:\docs\sample_book.epub", .Kind = MediaKind.Book}
+        Dim cbzRow As New PanelFileRow With {.Path = "D:\docs\sample_comic.cbz", .Kind = MediaKind.Book}
+        Dim txtRow As New PanelFileRow With {.Path = "D:\docs\alpha_note.txt", .Kind = MediaKind.Document}
+        Dim dirRow As New PanelFileRow With {.Path = "D:\docs\folder.pdf", .IsDirectory = True, .Kind = MediaKind.Book}
+
+        Using SceneLanguage.Apply("ru")
+            Assert.Equal("PDF", PanelText.KindName(pdfRow))
+            Assert.Equal("PDF", PanelText.KindName(remotePdfRow))
+            Assert.Equal("Книга", PanelText.KindName(epubRow))
+            Assert.Equal("Книга", PanelText.KindName(cbzRow))
+            Assert.Equal("Документ", PanelText.KindName(txtRow))
+            Assert.Equal("Папка", PanelText.KindName(dirRow))
+            Assert.Equal("Книга", PanelText.KindName(MediaKind.Book))
+        End Using
+
+        Using SceneLanguage.Apply("en")
+            Assert.Equal("PDF", PanelText.KindName(pdfRow))
+            Assert.Equal("Book", PanelText.KindName(epubRow))
+            Assert.Equal("Document", PanelText.KindName(txtRow))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub FormatSize_uses_invariant_dot_and_KB_units_across_cultures()
+        Dim previousCulture = System.Globalization.CultureInfo.CurrentCulture
+        Try
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU")
+            Using SceneLanguage.Apply("en")
+                Assert.Equal("", PanelText.FormatSize(-1L))
+                Assert.Equal("0 B", PanelText.FormatSize(0L))
+                Assert.Equal("512 B", PanelText.FormatSize(512L))
+                Assert.Equal("1.0 KB", PanelText.FormatSize(1024L))
+                Assert.Equal("8.5 KB", PanelText.FormatSize(8704L))
+                Assert.Equal("1.0 MB", PanelText.FormatSize(1024L * 1024L))
+                Assert.Equal("1.0 GB", PanelText.FormatSize(1024L * 1024L * 1024L))
+                Assert.Equal("1.0 TB", PanelText.FormatSize(1024L * 1024L * 1024L * 1024L))
+                Assert.Equal("1.0 MB/s", PanelText.FormatSpeed(1024.0 * 1024.0))
+            End Using
+
+            Using SceneLanguage.Apply("ru")
+                Assert.Equal("", PanelText.FormatSize(-1L))
+                Assert.Equal("0 Б", PanelText.FormatSize(0L))
+                Assert.Equal("512 Б", PanelText.FormatSize(512L))
+                Assert.Equal("1.0 КБ", PanelText.FormatSize(1024L))
+                Assert.Equal("8.5 КБ", PanelText.FormatSize(8704L))
+                Assert.Equal("1.0 МБ", PanelText.FormatSize(1024L * 1024L))
+                Assert.Equal("1.0 ГБ", PanelText.FormatSize(1024L * 1024L * 1024L))
+                Assert.Equal("1.0 ТБ", PanelText.FormatSize(1024L * 1024L * 1024L * 1024L))
+                Assert.Equal("1.0 МБ/с", PanelText.FormatSpeed(1024.0 * 1024.0))
+            End Using
+
+            Using SceneLanguage.Apply("fr")
+                Assert.Equal("512 o", PanelText.FormatSize(512L))
+                Assert.Equal("1.0 Ko", PanelText.FormatSize(1024L))
+                Assert.Equal("1.0 Mo", PanelText.FormatSize(1024L * 1024L))
+                Assert.Equal("1.0 Go", PanelText.FormatSize(1024L * 1024L * 1024L))
+                Assert.Equal("1.0 To", PanelText.FormatSize(1024L * 1024L * 1024L * 1024L))
+                Assert.Equal("1.0 Mo/s", PanelText.FormatSpeed(1024.0 * 1024.0))
+            End Using
+        Finally
+            System.Globalization.CultureInfo.CurrentCulture = previousCulture
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub FormatCurrentFileStatus_keeps_ltr_plain_and_separates_rtl_size_from_prefix()
+        Dim samplePath As String = "C:\Users\sza\sample.png"
+        Dim lre As String = ChrW(&H202A)
+        Dim pdf As String = ChrW(&H202C)
+        Dim rlm As String = ChrW(&H200F)
+
+        Using SceneLanguage.Apply("en")
+            Dim enText As String = PanelText.FormatCurrentFileStatus(samplePath, "261225 14:21", "320", "240", "3.4 KB")
+            Assert.Equal("C:\Users\sza\sample.png (261225 14:21) (320x240) 3.4 KB", enText)
+            Assert.DoesNotContain(lre, enText, StringComparison.Ordinal)
+            Assert.DoesNotContain(pdf, enText, StringComparison.Ordinal)
+            Assert.DoesNotContain(rlm, enText, StringComparison.Ordinal)
+        End Using
+
+        Using SceneLanguage.Apply("ru")
+            Dim ruText As String = PanelText.FormatCurrentFileStatus(samplePath, "261225 14:21", "320", "240", "3.4 КБ")
+            Assert.Equal("C:\Users\sza\sample.png (261225 14:21) (320x240) 3.4 КБ", ruText)
+            Assert.DoesNotContain(lre, ruText, StringComparison.Ordinal)
+            Assert.DoesNotContain(pdf, ruText, StringComparison.Ordinal)
+            Assert.DoesNotContain(rlm, ruText, StringComparison.Ordinal)
+        End Using
+
+        Using SceneLanguage.Apply("ar")
+            Dim arSize As String = PanelText.FormatSize(3482L)
+            Assert.Equal("3.4 كيلوبايت", arSize)
+
+            Dim arText As String = PanelText.FormatCurrentFileStatus(samplePath, "261225 14:21", "320", "240", arSize)
+            Assert.Equal(lre & "C:\Users\sza\sample.png (261225 14:21) (320x240)" & pdf & " " & rlm & "3.4 كيلوبايت", arText)
+            For Each isolate As Char In New Char() {ChrW(&H2066), ChrW(&H2067), ChrW(&H2068), ChrW(&H2069)}
+                Assert.DoesNotContain(isolate.ToString(), arText, StringComparison.Ordinal)
+            Next
+            Assert.Equal("C:\Users\sza\sample.png (261225 14:21) (320x240) 3.4 كيلوبايت",
+                         Localization.PlainValue(arText).Replace(rlm, ""))
+
+            Assert.Equal(lre & "C:\Users\sza\sample.png (261225 14:21) (320x240)" & pdf,
+                         PanelText.FormatCurrentFileStatus(samplePath, "261225 14:21", "320", "240", Nothing))
+            Assert.Equal(lre & samplePath & pdf & " " & rlm & "3.4 كيلوبايت",
+                         PanelText.FormatCurrentFileStatus(samplePath, Nothing, Nothing, Nothing, arSize))
+            Assert.Equal(arSize,
+                         PanelText.FormatCurrentFileStatus("", Nothing, Nothing, Nothing, arSize))
+
+            Dim arFolderPath As String = "C:\Users\مجلد\صورة.png"
+            Assert.Equal(lre & arFolderPath & " (261225 14:21) (320x240)" & pdf & " " & rlm & "3.4 كيلوبايت",
+                         PanelText.FormatCurrentFileStatus(arFolderPath, "261225 14:21", "320", "240", arSize))
+
+            Dim uncPath As String = "\\server\share\sample.png"
+            Assert.Equal(lre & uncPath & " (261225 14:21) (320x240)" & pdf & " " & rlm & "3.4 كيلوبايت",
+                         PanelText.FormatCurrentFileStatus(uncPath, "261225 14:21", "320", "240", arSize))
+        End Using
+
+        Using SceneLanguage.Apply("ur")
+            Dim urSize As String = PanelText.FormatSize(3482L)
+            Assert.Equal("3.4 KB", urSize)
+            Dim urText As String = PanelText.FormatCurrentFileStatus(samplePath, "261225 14:21", "320", "240", urSize)
+            Assert.Equal(lre & "C:\Users\sza\sample.png (261225 14:21) (320x240)" & pdf & " " & rlm & "3.4 KB", urText)
         End Using
     End Sub
 End Class

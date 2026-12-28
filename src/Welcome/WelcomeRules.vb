@@ -243,6 +243,22 @@ Friend Module WelcomeRules
         Return String.IsNullOrWhiteSpace(folder) OrElse folderExists
     End Function
 
+    ''' <summary>
+    ''' Whether an auto-opened welcome wizard must step aside because a file argument arrived after the window was shown
+    ''' (for example a sibling launch forwarding a file during a concurrent launch storm). A manually opened wizard stays.
+    ''' </summary>
+    Friend Function ShouldDismissAutoWelcome(welcomeOpen As Boolean, autoOpened As Boolean, hasFileArgument As Boolean) As Boolean
+        Return welcomeOpen AndAlso autoOpened AndAlso hasFileArgument
+    End Function
+
+    ''' <summary>
+    ''' Whether closing the welcome wizard records completion. A wizard dismissed automatically for an incoming file
+    ''' keeps the pending flag so the next bare launch can still offer setup; a normal exit records completion.
+    ''' </summary>
+    Friend Function ShouldRecordExit(dismissedForIncomingFile As Boolean) As Boolean
+        Return Not dismissedForIncomingFile
+    End Function
+
 End Module
 
 #End If

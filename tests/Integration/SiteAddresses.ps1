@@ -21,18 +21,18 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'SiteAddresses' 2 't
 Write-Subject 'SiteAddresses' 'scripts/Test-SiteAddresses.ps1 against a throw-away tree and thirteen broken variants of it'
 
 $Gate = Join-Path $RepoRoot 'scripts\Test-SiteAddresses.ps1'
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $B = 'https://serzhyale.github.io/FastMediaSorter_Lite/'
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-site-addresses-" + [guid]::NewGuid().ToString('N'))
 
 function Write-Text([string]$rel, [string]$text) {
     $p = Join-Path $work $rel
-    New-Item -ItemType Directory -Force -Path (Split-Path $p -Parent) | Out-Null
-    [IO.File]::WriteAllText($p, $text, [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $p -Text $text -Replace)
 }
 
 function New-Fixture {
-    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
+    if (Test-FileDoPath -Path $work) { Remove-FileDoItem -Path $work -Permanent }
     Write-Text 'site/index.html' '<html><body><section id="get"></section></body></html>'
     Write-Text 'site/trust.html' '<html></html>'
     Write-Text 'docs/privacy.html' '<html></html>'
@@ -53,7 +53,7 @@ function New-Fixture {
         ('{"released":"' + $B + 'trust.html","with":"v26.10.25.1830"}'))
 }
 function Write-List([string[]]$lines) { Write-Text 'scripts/site-addresses.jsonl' (($lines -join "`n") + "`n") }
-function Get-ListLines { @(Get-Content -LiteralPath (Join-Path $work 'scripts/site-addresses.jsonl') -Encoding UTF8) }
+function Get-ListLines { @(Read-FileDoLines -Path (Join-Path $work 'scripts/site-addresses.jsonl') -MaxBytes '8MB') }
 
 $failures = [Collections.Generic.List[string]]::new()
 function Expect([string]$name, [int]$code, [string]$message) {
@@ -69,11 +69,11 @@ try {
     New-Fixture;  Expect 'a clean tree passes' 0 'PASS'
 
     New-Fixture;  Write-List ((Get-ListLines) + ('{"address":"' + $B + 'missing.html","holder":"README.md","kind":"landing"}'))
-    Add-Content (Join-Path $work 'README.md') "${B}missing.html"
+    [void](Add-FileDoText -Path (Join-Path $work 'README.md') -Text "${B}missing.html`n")
     Expect 'an address that points at no page fails' 1 'points at no page'
 
     New-Fixture;  Write-List ((Get-ListLines) + ('{"address":"' + $B + '#nowhere","holder":"README.md","kind":"landing"}'))
-    Add-Content (Join-Path $work 'README.md') "${B}#nowhere"
+    [void](Add-FileDoText -Path (Join-Path $work 'README.md') -Text "${B}#nowhere`n")
     Expect 'an anchor the page lacks fails' 1 'anchor the page does not have'
 
     New-Fixture;  Write-List ((Get-ListLines) + '{"address":"https://example.org/x.html","holder":"README.md","kind":"landing"}')
@@ -82,13 +82,13 @@ try {
     New-Fixture;  Write-Text 'README.md' "nothing here`n"
     Expect 'a holder that lost its address fails' 1 'does not carry'
 
-    New-Fixture;  Add-Content (Join-Path $work 'README.md') "and ${B}docs/privacy.html too"
+    New-Fixture;  [void](Add-FileDoText -Path (Join-Path $work 'README.md') -Text "and ${B}docs/privacy.html too`n")
     Expect 'an address held but not listed fails' 1 'does not list for it'
 
     New-Fixture;  Remove-FileDoItem -Path (Join-Path $work 'site/lang/ru/trust.html') -Permanent
     Expect 'a missing locale sibling fails' 1 'the ru sibling has no page'
 
-    New-Fixture;  $sm = Join-Path $work 'site/sitemap.xml'; [IO.File]::WriteAllText($sm, ([IO.File]::ReadAllText($sm).Replace("<url><loc>${B}trust.html</loc></url>", '')))
+    New-Fixture;  $sm = Join-Path $work 'site/sitemap.xml'; [void](Write-FileDoText -Path $sm -Text ((Read-FileDoText -Path $sm -MaxBytes '8MB').Replace("<url><loc>${B}trust.html</loc></url>", '')) -Replace)
     Expect 'a page the sitemap does not list fails' 1 'sitemap.xml does not list it'
 
     New-Fixture;  Remove-FileDoItem -Path (Join-Path $work 'scripts/site-addresses.jsonl') -Permanent
@@ -112,7 +112,7 @@ try {
     New-Fixture;  Write-List ((Get-ListLines) + ('{"released":"' + $B + 'trust.html","with":"v26.10.25.1830"}'))
     Expect 'a page recorded twice fails' 1 'is recorded twice'
 } finally {
-    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
+    if (Test-FileDoPath -Path $work) { Remove-FileDoItem -Path $work -Permanent }
 }
 
 if ($failures.Count) { Exit-Verdict 'SiteAddresses' 1 ("$($failures.Count) case(s) wrong: " + ($failures -join '; ')) }

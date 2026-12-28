@@ -111,7 +111,14 @@ Partial Public Class Main_Form
             Dim padX As Integer = CInt(Math.Floor(8 * hud_Scale + 0.5F))
             Dim padY As Integer = CInt(Math.Floor(4 * hud_Scale + 0.5F))
             Dim hud_Edge As Integer = padX
-            Dim box As New Rectangle(hud_Edge, hud_Edge, CInt(Math.Ceiling(sz.Width)) + padX * 2, CInt(Math.Ceiling(sz.Height)) + padY * 2)
+            Dim hud_Top As Integer = hud_Edge
+#If Not NETFRAMEWORK Then
+            Dim hq_Box As HqPictureBox = TryCast(pb, HqPictureBox)
+            If hq_Box IsNot Nothing AndAlso Not hq_Box.FitViewport.IsEmpty Then
+                hud_Top = hq_Box.FitViewport.Top + hud_Edge
+            End If
+#End If
+            Dim box As New Rectangle(hud_Edge, hud_Top, CInt(Math.Ceiling(sz.Width)) + padX * 2, CInt(Math.Ceiling(sz.Height)) + padY * 2)
             If hud_Rtl Then box.X = Math.Max(0, pb.ClientSize.Width - hud_Edge - box.Width)
             Using bg As New SolidBrush(Color.FromArgb(160, 0, 0, 0))
                 g.FillRectangle(bg, box)

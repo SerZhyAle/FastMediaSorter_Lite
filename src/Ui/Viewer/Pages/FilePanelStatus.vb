@@ -73,7 +73,8 @@ Friend NotInheritable Class FilePanelStatus
         If model.IsManagerMode AndAlso model.Controller.ClipboardSummary.Length > 0 Then
             parts.Add(model.Controller.ClipboardSummary)
         End If
-        If model.IsManagerMode AndAlso model.PlaceFailureText.Length > 0 Then
+        If model.IsManagerMode AndAlso model.PlaceFailureText.Length > 0 AndAlso
+           Not String.Equals(model.Controller.Status().Text, model.PlaceFailureText, StringComparison.Ordinal) Then
             parts.Add(model.PlaceFailureText)
         End If
         Return String.Join(" - ", parts)

@@ -80,11 +80,24 @@ Friend NotInheritable Class ManagerFixture
                                            Nothing, Nothing, Nothing)
         Dim disks As DiskListSource = BuildDisksSource(normalized)
         Dim diskCmds As New DiskCommands(disks, Function() Task.CompletedTask)
+        Dim offeredManager As New PersonalOfferedManager(
+            New PersonalOfferedStore(New OfferedMemorySettingsPort()),
+            Function() If(String.Equals(normalized, "empty", StringComparison.Ordinal),
+                          Array.Empty(Of PersonalOfferedDrive)(),
+                          New PersonalOfferedDrive() {
+                              New PersonalOfferedDrive("C:\", "System", DriveType.Fixed),
+                              New PersonalOfferedDrive("E:\", "Archive", DriveType.Fixed)}),
+            Function() Array.Empty(Of String)(),
+            Function(p) New ShareRootParams(),
+            Function(p, v) True,
+            Function(f, b) Task.CompletedTask,
+            Function() False)
 
         Dim ctx As New ManagerPageContext With {
             .ReadServerFeatures = Function() serverFeaturesOn,
             .ReadWorkerAvailable = Function() workerAvailable,
             .Folders = foldersSource,
+            .OfferedFolders = offeredManager,
             .PhoneCode = phoneCode,
             .PhoneCheck = phoneCheck,
             .Intake = intake,
@@ -116,7 +129,7 @@ Friend NotInheritable Class ManagerFixture
     End Function
 
     Private Shared Function BuildPhoneCode(normalized As String) As PhoneCodeBuilder
-        Dim builder As New PhoneCodeBuilder()
+        Dim builder As New PhoneCodeBuilder() With {.ServerLanOnly = Function() False}
         If String.Equals(normalized, "default", StringComparison.Ordinal) OrElse
            String.Equals(normalized, "expanded", StringComparison.Ordinal) Then
             Dim qrPng As Byte() = ShareConfigBuilder.QrPngForText("fms-sample-not-a-working-code")
@@ -269,5 +282,24 @@ Friend NotInheritable Class ManagerFixture
 
         Return ManagerSnapshotBuilder.Build(inputs, FixedNow, fullRunAt)
     End Function
+
+    Private NotInheritable Class OfferedMemorySettingsPort
+        Implements IExchangeSettingsPort
+
+        Private ReadOnly _values As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+
+        Public Function GetValue(name As String) As String Implements IExchangeSettingsPort.GetValue
+            Dim val As String = Nothing
+            Return If(_values.TryGetValue(name, val), val, "")
+        End Function
+
+        Public Sub SetValue(name As String, value As String) Implements IExchangeSettingsPort.SetValue
+            _values(name) = If(value, "")
+        End Sub
+
+        Public Sub DeleteValue(name As String) Implements IExchangeSettingsPort.DeleteValue
+            _values.Remove(name)
+        End Sub
+    End Class
 
 End Class

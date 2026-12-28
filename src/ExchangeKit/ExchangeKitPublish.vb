@@ -213,11 +213,12 @@ Friend NotInheritable Class ExchangeKitPublisher
     End Function
 
     ''' <summary>Seals <paramref name="accessJson"/> and builds the `sftp-share` record with `sealedAccess` and no
-    ''' clear `access` (items DI, DP). False when sealing or record building fails.</summary>
+    ''' clear `access` (items DI, DP). False when sealing or record building fails. FMSWIN-1338: sets `recycleBin: true`
+    ''' only when <paramref name="recycleBin"/> is True (item JI, DEVICE-EXCHANGE 1.49).</summary>
     Friend Shared Function TryBuildRecord(resourceId As String, deviceId As String, folderName As String, displayName As String,
                                           accessJson As String, pinProtected As Boolean, ownKey As ExchangeDeviceKey,
                                           recipients As IReadOnlyList(Of ExchangeSealedRecipient), updatedAtUtc As DateTime,
-                                          ByRef recordJson As String) As Boolean
+                                          ByRef recordJson As String, Optional recycleBin As Boolean = False) As Boolean
         recordJson = ""
         If ownKey Is Nothing OrElse recipients Is Nothing OrElse recipients.Count = 0 Then Return False
         Dim info As ExchangeAccessInfo = Nothing
@@ -227,7 +228,7 @@ Friend NotInheritable Class ExchangeKitPublisher
         Dim name As String = If(displayName, "").Trim()
         If name.Length = 0 Then name = folderName
         Return ExchangeResourceRecordBuilder.TryBuild(resourceId, deviceId, name, "", "", Nothing, updatedAtUtc, recordJson,
-                                                      pinProtected, boxJson, info.Code.Fingerprint, info.Root)
+                                                      pinProtected, boxJson, info.Code.Fingerprint, info.Root, recycleBin:=recycleBin)
     End Function
 
     ''' <summary>Sends `InvalidatePinSessions` before unpublishing when any target is PIN-protected (item AH).</summary>
@@ -332,7 +333,7 @@ Friend NotInheritable Class ExchangeKitPublisher
             Dim serverSealed As Boolean = online AndAlso live.Sealed.ServerSealed
             Using ownKey As ExchangeDeviceKey = If(online AndAlso _loadOwnKey IsNot Nothing, _loadOwnKey.Invoke(), Nothing)
                 Dim hasOwnKey As Boolean = ownKey IsNot Nothing AndAlso online AndAlso live.Sealed.HasOwnKey
-                Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = If(online, live.Sealed.Recipients(True), Array.Empty(Of ExchangeSealedRecipient)())
+                Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = If(online, live.Sealed.ManualRecipients(True), Array.Empty(Of ExchangeSealedRecipient)())
                 Dim hasRecipients As Boolean = recipients.Count > 0
                 Dim hasOtherDevice As Boolean = online AndAlso ExchangeSealedRecipients.HasOtherDevice(live.Sealed)
 
@@ -345,8 +346,9 @@ Friend NotInheritable Class ExchangeKitPublisher
                     If displayName.Length = 0 Then displayName = matchedRoot.Name
                     Dim recipientRevision As Long = live.Sealed.Revision
                     Dim recordJson As String = ""
+                    Dim recycleBin As Boolean = status.RecycleDeleteSupported AndAlso matchedRoot.RecycleBin
                     If Not TryBuildRecord(resourceId, _deviceId, matchedRoot.Name, displayName, accessJson, matchedRoot.PinProtected,
-                                          ownKey, recipients, _nowUtc.Invoke(), recordJson) Then
+                                          ownKey, recipients, _nowUtc.Invoke(), recordJson, recycleBin) Then
                         result = New ExchangeKitPublishResult(ExchangeKitPublishOutcome.Refused, resourceId)
                     Else
                         Dim reply As ExchangeEnvelope = Await live.RequestAsync(ExchangeMessages.Publish(recordJson),
@@ -400,7 +402,21 @@ Friend NotInheritable Class ExchangeKitPublisher
         Return ExchangeIds.NewId()
     End Function
 
-    Friend Async Function UnpublishOneAsync(resourceId As String, timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeKitPublishResult)
+    ''' <summary>A record for a resource this process run never announced: only its id is known.</summary>
+    Private Shared Function Unannounced(resourceId As String) As EntryRecord
+        Return New EntryRecord(resourceId, "", "", Nothing, False, False, 0, ExchangeKitPublishedState.Pending, 0L)
+    End Function
+
+    ''' <summary>True when this run announced the resource and has not unpublished it.</summary>
+    Friend Function Holds(resourceId As String) As Boolean
+        SyncLock _stateGate
+            Return _resources.ContainsKey(resourceId)
+        End SyncLock
+    End Function
+
+    ''' <param name="connected">The stream for an id this run did not announce; Nothing answers Offline for such an id.</param>
+    Friend Async Function UnpublishOneAsync(resourceId As String, timeoutMs As Integer, ct As CancellationToken,
+                                            Optional connected As ExchangeControlSession = Nothing) As Task(Of ExchangeKitPublishResult)
         Dim releaseHeld As ExchangeKitClient.SessionUse = Nothing
         Dim target As EntryRecord = Nothing
         Dim live As ExchangeControlSession = Nothing
@@ -418,12 +434,12 @@ Friend NotInheritable Class ExchangeKitPublisher
                 End If
             End SyncLock
             If Not found Then
-                result = New ExchangeKitPublishResult(ExchangeKitPublishOutcome.Unpublished, resourceId)
-            Else
-                Dim outcome As ExchangeKitPublishOutcome = Await SendUnpublishBatchAsync({target}, live, timeoutMs, ct).ConfigureAwait(False)
-                _log.Invoke("Exchange kit: unpublished resource " & ExchangeIds.ForLog(resourceId))
-                result = New ExchangeKitPublishResult(outcome, resourceId)
+                target = Unannounced(resourceId)
+                live = connected
             End If
+            Dim outcome As ExchangeKitPublishOutcome = Await SendUnpublishBatchAsync({target}, live, timeoutMs, ct).ConfigureAwait(False)
+            If outcome = ExchangeKitPublishOutcome.Unpublished Then _log.Invoke("Exchange kit: unpublished resource " & ExchangeIds.ForLog(resourceId))
+            result = New ExchangeKitPublishResult(outcome, resourceId)
         Catch ex As Exception
             failure = ExceptionDispatchInfo.Capture(ex)
         Finally
@@ -439,7 +455,11 @@ Friend NotInheritable Class ExchangeKitPublisher
         Return result
     End Function
 
-    Friend Async Function UnpublishAllAsync(timeoutMs As Integer, ct As CancellationToken) As Task(Of ExchangeKitPublishResult)
+    ''' <param name="connected">The stream to send on; Nothing uses the held one.</param>
+    ''' <param name="listedIds">Ids the server lists for this device, announced in this run or not.</param>
+    Friend Async Function UnpublishAllAsync(timeoutMs As Integer, ct As CancellationToken,
+                                            Optional connected As ExchangeControlSession = Nothing,
+                                            Optional listedIds As IReadOnlyList(Of String) = Nothing) As Task(Of ExchangeKitPublishResult)
         Dim releaseHeld As ExchangeKitClient.SessionUse = Nothing
         Dim targets As List(Of EntryRecord) = Nothing
         Dim live As ExchangeControlSession = Nothing
@@ -448,14 +468,16 @@ Friend NotInheritable Class ExchangeKitPublisher
         Dim failure As ExceptionDispatchInfo = Nothing
         Try
             SyncLock _stateGate
-                If _resources.Count = 0 Then
-                    releaseHeld = ReleaseHeldIfEmptyLocked()
-                Else
-                    targets = _resources.Values.ToList()
-                    _resources.Clear()
-                    live = If(_held IsNot Nothing, _held.Session.LiveControlSession(), _session)
-                    releaseHeld = ReleaseHeldIfEmptyLocked()
+                Dim all As List(Of EntryRecord) = _resources.Values.ToList()
+                If listedIds IsNot Nothing Then
+                    all.AddRange(listedIds.Where(Function(id) Not _resources.ContainsKey(id)).Select(Function(id) Unannounced(id)).ToList())
                 End If
+                If all.Count > 0 Then
+                    targets = all
+                    live = If(connected, If(_held IsNot Nothing, _held.Session.LiveControlSession(), _session))
+                    _resources.Clear()
+                End If
+                releaseHeld = ReleaseHeldIfEmptyLocked()
             End SyncLock
             If targets Is Nothing Then
                 result = New ExchangeKitPublishResult(ExchangeKitPublishOutcome.Unpublished)
@@ -530,7 +552,7 @@ Friend NotInheritable Class ExchangeKitPublisher
         If Not hasAny OrElse session Is Nothing Then Return
         ' On a reconnect of the same session the directory is already known and we republish before `list` (items G, H, K).
         ' On a first welcome the directory has not arrived yet; Sealed.Changed fires after `directory` and runs the republish.
-        If session.Sealed.Recipients(True).Count = 0 Then Return
+        If session.Sealed.ManualRecipients(True).Count = 0 Then Return
         Await RepublishAllAsync(session, ct).ConfigureAwait(False)
     End Function
 
@@ -580,7 +602,7 @@ Friend NotInheritable Class ExchangeKitPublisher
             End SyncLock
             If Not session.Sealed.ServerSealed OrElse Not session.Sealed.HasOwnKey Then Return
             Dim recipientRevision As Long = session.Sealed.Revision
-            Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = session.Sealed.Recipients(True)
+            Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = session.Sealed.ManualRecipients(True)
             If recipients.Count = 0 Then Return
 
             Using ownKey As ExchangeDeviceKey = If(_loadOwnKey IsNot Nothing, _loadOwnKey.Invoke(), Nothing)
@@ -600,8 +622,9 @@ Friend NotInheritable Class ExchangeKitPublisher
                         Continue For
                     End If
                     Dim recordJson As String = ""
+                    Dim recycleBin As Boolean = status.RecycleDeleteSupported AndAlso matchedRoot.RecycleBin
                     If Not TryBuildRecord(item.ResourceId, _deviceId, matchedRoot.Name, item.DisplayName, accessJson, matchedRoot.PinProtected,
-                                          ownKey, recipients, _nowUtc.Invoke(), recordJson) Then
+                                          ownKey, recipients, _nowUtc.Invoke(), recordJson, recycleBin) Then
                         SyncLock _stateGate
                             If _resources.ContainsKey(item.ResourceId) Then item.State = ExchangeKitPublishedState.Refused
                         End SyncLock
@@ -764,6 +787,12 @@ Partial Public NotInheritable Class ExchangeKitClient
         Return publisher.OnWelcomeAsync(session, ct)
     End Function
 
+    Friend Function RepublishForCircleAsync(entryId As String, session As ExchangeControlSession, ct As CancellationToken) As Task
+        Dim publisher As ExchangeKitPublisher = TryPublisherFor(entryId)
+        If publisher Is Nothing Then Return Task.CompletedTask
+        Return publisher.RepublishAllAsync(session, ct)
+    End Function
+
     Friend Sub HandleOpen(entryId As String, session As ExchangeControlSession, message As ExchangeEnvelope)
         Dim publisher As ExchangeKitPublisher = TryPublisherFor(entryId)
         If publisher Is Nothing Then Return
@@ -838,24 +867,98 @@ Partial Public NotInheritable Class ExchangeKitClient
         Return publisher.ListPublished()
     End Function
 
-    ''' <summary>Stops publishing one resource of this device. Sends <c>InvalidatePinSessions</c> to the worker first when
-    ''' the resource was PIN-protected, and releases the held session when the last resource is unpublished.</summary>
+    ''' <summary>Stops publishing one resource of this device, including one published by an earlier run of the host.
+    ''' <c>Unpublished</c> means the frame was sent to the server; <c>Offline</c> or <c>SignInAgain</c> means the server was
+    ''' not told, so the host keeps the id and calls again. Sends <c>InvalidatePinSessions</c> to the worker first when a
+    ''' resource announced in this run was PIN-protected, and releases the held session with the last resource.</summary>
+    ''' <param name="timeoutMs">The longest the wait for a connection takes.</param>
     Public Async Function UnpublishAsync(entryId As String, resourceId As String, timeoutMs As Integer,
                                          Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitPublishResult)
         If Not ExchangeIds.IsValidId(resourceId) Then Throw New ArgumentException("ResourceId is not a valid id", NameOf(resourceId))
         Dim entry As ExchangeEntry = EntryOf(entryId)
-        Dim publisher As ExchangeKitPublisher = TryPublisherFor(entry.Id)
-        If publisher Is Nothing Then Return New ExchangeKitPublishResult(ExchangeKitPublishOutcome.Unpublished, resourceId)
-        Return Await publisher.UnpublishOneAsync(resourceId, timeoutMs, ct).ConfigureAwait(False)
+        Dim publisher As ExchangeKitPublisher = PublisherFor(entry)
+        If publisher.Holds(resourceId) Then Return Await publisher.UnpublishOneAsync(resourceId, timeoutMs, ct).ConfigureAwait(False)
+
+        Dim link As WithdrawLink = Await ConnectToWithdrawAsync(entry, timeoutMs, ct).ConfigureAwait(False)
+        Dim result As ExchangeKitPublishResult = Nothing
+        Dim failure As ExceptionDispatchInfo = Nothing
+        Try
+            If link.Live Is Nothing Then
+                result = New ExchangeKitPublishResult(link.Stopped, resourceId)
+            Else
+                result = Await publisher.UnpublishOneAsync(resourceId, timeoutMs, ct, link.Live).ConfigureAwait(False)
+            End If
+        Catch ex As Exception
+            failure = ExceptionDispatchInfo.Capture(ex)
+        End Try
+        If link.Held IsNot Nothing Then Await link.Held.CloseAsync().ConfigureAwait(False)
+        failure?.Throw()
+        Return result
     End Function
 
-    ''' <summary>Stops publishing every resource of this device on <paramref name="entryId"/> and releases the held session.</summary>
+    ''' <summary>Stops publishing every resource of this device on <paramref name="entryId"/>, including those the server
+    ''' still lists from an earlier run, and releases the held session. <c>Offline</c> or <c>SignInAgain</c> means the
+    ''' server was not told about all of them.</summary>
     Public Async Function UnpublishAllAsync(entryId As String, timeoutMs As Integer,
                                             Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitPublishResult)
         Dim entry As ExchangeEntry = EntryOf(entryId)
-        Dim publisher As ExchangeKitPublisher = TryPublisherFor(entry.Id)
-        If publisher Is Nothing Then Return New ExchangeKitPublishResult(ExchangeKitPublishOutcome.Unpublished)
-        Return Await publisher.UnpublishAllAsync(timeoutMs, ct).ConfigureAwait(False)
+        Dim publisher As ExchangeKitPublisher = PublisherFor(entry)
+
+        Dim link As WithdrawLink = Await ConnectToWithdrawAsync(entry, timeoutMs, ct).ConfigureAwait(False)
+        Dim result As ExchangeKitPublishResult = Nothing
+        Dim failure As ExceptionDispatchInfo = Nothing
+        Try
+            Dim listed As List(Of String) = Nothing
+            If link.Live IsNot Nothing Then
+                listed = link.Live.Model.Snapshot().Resources.
+                    Where(Function(r) String.Equals(r.DeviceId, entry.DeviceId, StringComparison.Ordinal)).
+                    Select(Function(r) r.ResourceId).ToList()
+            End If
+            result = Await publisher.UnpublishAllAsync(timeoutMs, ct, link.Live, listed).ConfigureAwait(False)
+            If link.Live Is Nothing Then result = New ExchangeKitPublishResult(link.Stopped)
+        Catch ex As Exception
+            failure = ExceptionDispatchInfo.Capture(ex)
+        End Try
+        If link.Held IsNot Nothing Then Await link.Held.CloseAsync().ConfigureAwait(False)
+        failure?.Throw()
+        Return result
+    End Function
+
+    ''' <summary>A lease on the entry's stream for a withdrawal. <c>Live</c> is Nothing when the server cannot be told,
+    ''' and <c>Stopped</c> then says why.</summary>
+    Private NotInheritable Class WithdrawLink
+        Public Held As SessionUse
+        Public Live As ExchangeControlSession
+        Public Stopped As ExchangeKitPublishOutcome = ExchangeKitPublishOutcome.Offline
+    End Class
+
+    Private Async Function ConnectToWithdrawAsync(entry As ExchangeEntry, timeoutMs As Integer,
+                                                  ct As CancellationToken) As Task(Of WithdrawLink)
+        Dim link As New WithdrawLink()
+        Try
+            Dim address As ExchangeServerAddress = Nothing
+            CredentialsOf(entry, address)
+        Catch ex As ExchangeKitSignInRequiredException
+            link.Stopped = ExchangeKitPublishOutcome.SignInAgain
+            Return link
+        End Try
+
+        link.Held = Await AcquireAsync(entry, ct).ConfigureAwait(False)
+        Dim failure As ExceptionDispatchInfo = Nothing
+        Try
+            Await DirectoryOfAsync(link.Held.Session, timeoutMs, ct).ConfigureAwait(False)
+            Dim live As ExchangeControlSession = link.Held.Session.LiveControlSession()
+            If live IsNot Nothing AndAlso live.State = ExchangeAgentState.Online AndAlso live.Model.HasSnapshot Then link.Live = live
+        Catch ex As ExchangeKitSignInRequiredException
+            link.Stopped = ExchangeKitPublishOutcome.SignInAgain
+        Catch ex As Exception
+            failure = ExceptionDispatchInfo.Capture(ex)
+        End Try
+        If failure IsNot Nothing Then
+            Await link.Held.CloseAsync().ConfigureAwait(False)
+            failure.Throw()
+        End If
+        Return link
     End Function
 
 End Class

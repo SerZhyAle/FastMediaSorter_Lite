@@ -305,6 +305,7 @@ Public Class ExchangeAttachTests
         Dim groups As List(Of ExchangeDeviceGroup) = ExchangeDevicesModel.Build(New ExchangeDirectorySnapshot(3, devices, resources, New List(Of ExchangeBroadcastRecord)), attached, own)
 
         Assert.Equal({"Alpha PC", "Zeta (offline)"}, groups.Select(Function(g) g.Name).ToArray())    ' online first; this device is not listed (9 rule 1)
+        Assert.Equal({"fms-windows", "fms-android"}, groups.Select(Function(g) g.Product).ToArray())
         Dim rows As IReadOnlyList(Of ExchangeDeviceRow) = groups(0).Rows
         Assert.Equal({"Camera", "Docs"}, rows.Select(Function(r) r.Name).ToArray())
         Assert.True(rows(0).Attached)

@@ -29,15 +29,15 @@ Write-Subject 'Capture-ContextHelp' "real viewer and Share Manager windows in 13
 $evidenceName = 'context-help-capture-evidence.json'
 $kitMethod = 'Shown kit window; PrintWindow by process-owned HWND'
 $Topics = @($Topics | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-$map = Get-Content -LiteralPath (Join-Path $root 'help-map.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$map = Read-FileDoText -Path (Join-Path $root 'help-map.json') | ConvertFrom-Json
 $evidenceInput = Join-Path $root "docs/help/$evidenceName"
-if (-not (Test-Path -LiteralPath $evidenceInput)) {
+if (-not (Test-FileDoPath -Path $evidenceInput)) {
     $evidenceInput = Join-Path $OutDir $evidenceName
 }
-if (-not (Test-Path -LiteralPath $evidenceInput)) {
+if (-not (Test-FileDoPath -Path $evidenceInput)) {
     Exit-Verdict 'Capture-ContextHelp' 2 "missing $evidenceName in docs/help or $OutDir"
 }
-$declared = (Get-Content -LiteralPath $evidenceInput -Raw -Encoding UTF8 | ConvertFrom-Json).declared
+$declared = (Read-FileDoText -Path $evidenceInput -MaxBytes '16MB' | ConvertFrom-Json).declared
 $declaredTopics = @($declared | ForEach-Object topic)
 $windowRows = @($map.surfaces | Where-Object { $_.form -in @('page', 'both') -and $_.help -and $_.PSObject.Properties['window'] })
 $windowTopics = @($windowRows | ForEach-Object help | Sort-Object -Unique)
@@ -81,10 +81,11 @@ foreach ($skipped in @($Topics | Where-Object { $_ -cin $allKitTopics -and $_ -c
 
 # The page of a kit topic: the page whose help id or id is the topic or the row id, else the row's first page row.
 function Find-KitPage($row) {
-    $uiRoots = @((Join-Path $root 'src/Ui'), (Join-Path $root 'src/FastMediaSorterCompanion/Ui')) | Where-Object { Test-Path -LiteralPath $_ }
+    $uiRoots = @((Join-Path $root 'src/Ui'), (Join-Path $root 'src/FastMediaSorterCompanion/Ui')) | Where-Object { Test-FileDoPath -Path $_ -PathType Container }
     $pages = if ($uiRoots) {
-        foreach ($file in (Get-ChildItem $uiRoots -Filter '*.vb' -Recurse)) {
-            $text = [IO.File]::ReadAllText($file.FullName)
+        foreach ($uiRoot in @($uiRoots)) {
+            foreach ($file in @(Get-FileDoFiles -Path $uiRoot -Name '*.vb' -ExcludeHidden)) {
+                $text = Read-FileDoText -Path $file.fullPath
             $nodes = @([regex]::Matches($text, 'New PageNode\(\s*(?:"([^"]+)"|([A-Za-z_][A-Za-z0-9_]*)\b)'))
             for ($i = 0; $i -lt $nodes.Count; $i++) {
                 $nodeId = if ($nodes[$i].Groups[1].Success) {
@@ -98,6 +99,7 @@ function Find-KitPage($row) {
                 $end = if ($i + 1 -lt $nodes.Count) { $nodes[$i + 1].Index } else { $text.Length }
                 $helpId = [regex]::Match($text.Substring($nodes[$i].Index, $end - $nodes[$i].Index), '\.HelpId\s*=\s*"([^"]+)"')
                 [pscustomobject]@{ Id = $nodeId; HelpId = $helpId.Groups[1].Value }
+            }
             }
         }
     } else { @() }
@@ -114,18 +116,18 @@ function Find-KitPage($row) {
 # Replaces the records of one topic; every other record and the declared list stay.
 function Write-KitEvidence([string]$topic, [object[]]$records) {
     $file = Join-Path $OutDir $evidenceName
-    $evidence = if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json }
+    $evidence = if (Test-FileDoPath -Path $file) { Read-FileDoText -Path $file -MaxBytes '16MB' | ConvertFrom-Json }
         else { [pscustomobject]@{ schema = 1; declared = @($declared); screenshots = @() } }
     $items = [object[]](@($evidence.screenshots | Where-Object { $_.topic -cne $topic }) + $records)
     $paths = [string[]]@($items | ForEach-Object { $_.path })
     [Array]::Sort([Array]$paths, [Array]$items, [Collections.IComparer][StringComparer]::Ordinal)
     $evidence.screenshots = $items
-    [IO.File]::WriteAllText($file, ($evidence | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $file -Text ($evidence | ConvertTo-Json -Depth 5) -Replace -Encoding 'utf-8')
 }
 
 if ($harnessTopics.Count -gt 0) {
     $harnessDir = Join-Path $root 'tests/Integration/ContextHelpCaptures'
-    $harnessSources = @(Get-ChildItem -LiteralPath $harnessDir -Filter '*.cs' -Recurse -ErrorAction SilentlyContinue)
+    $harnessSources = @(Get-FileDoFiles -Path $harnessDir -Name '*.cs' -ExcludeHidden)
     if ($harnessSources.Count -eq 0) {
         Exit-Verdict 'Capture-ContextHelp' 2 "WinForms capture harness sources were retired; no kit capture target is declared for: $($harnessTopics -join ', ')"
     }
@@ -188,17 +190,17 @@ foreach ($topic in $kitTopics) {
             if ($targetEntry) {
                 $pngPath = Join-Path $dir (Get-UiCaptureName -Window $targetWindow -Entry $targetEntry -State $targetState -Set 'live' -Language $locale -Theme $theme -Scale 100 -UiProfile 'compact')
             } else {
-                $matched = @(Get-ChildItem -LiteralPath $dir -Filter "*__live__${locale}__${theme}__100__compact.png" -ErrorAction SilentlyContinue)
-                if ($matched.Count -eq 1) { $pngPath = $matched[0].FullName }
+                $matched = @(Get-FileDoFiles -Path $dir -Name "*__live__${locale}__${theme}__100__compact.png" -Depth 1 -ExcludeHidden)
+                if ($matched.Count -eq 1) { $pngPath = $matched[0].fullPath }
             }
-            if (-not $pngPath -or -not (Test-Path -LiteralPath $pngPath) -or (Get-Item -LiteralPath $pngPath).Length -le 0) {
+            if (-not $pngPath -or -not (Test-FileDoPath -Path $pngPath -PathType Leaf) -or [int64](Get-FileDoInfo -Path $pngPath).sizeBytes -le 0) {
                 Exit-Verdict 'Capture-ContextHelp' 2 "no capture of $topic ($locale, $theme); nothing was written for this topic"
             }
             $sidecarPath = [IO.Path]::ChangeExtension($pngPath, '.json')
-            if (-not (Test-Path -LiteralPath $sidecarPath)) {
+            if (-not (Test-FileDoPath -Path $sidecarPath -PathType Leaf)) {
                 Exit-Verdict 'Capture-ContextHelp' 2 "missing capture sidecar for $topic ($locale, $theme); nothing was written for this topic"
             }
-            $sidecar = Get-Content -LiteralPath $sidecarPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            $sidecar = Read-FileDoText -Path $sidecarPath | ConvertFrom-Json
             if ($sidecar.method -cne $kitMethod -or $sidecar.host -cne 'product-exe' -or
                 $sidecar.language -cne $locale -or $sidecar.theme -cne $theme -or
                 [int]$sidecar.scale -ne 100 -or [string]::IsNullOrWhiteSpace($sidecar.isolatedProfile)) {
@@ -210,7 +212,7 @@ foreach ($topic in $kitTopics) {
     $records = foreach ($shot in $shots) {
         $relative = "$($shot.Locale)/$topic-$($shot.Theme).png"
         $targetPath = Join-Path $OutDir $relative
-        New-Item -ItemType Directory -Force (Split-Path $targetPath -Parent) | Out-Null
+        New-FileDoDirectory -Path (Split-Path $targetPath -Parent) | Out-Null
         Copy-FileDoItem -Source $shot.File -Destination $targetPath -Replace
         [pscustomobject][ordered]@{
             locale = $shot.Locale; theme = $shot.Theme; topic = $topic; path = $relative
@@ -226,6 +228,6 @@ foreach ($topic in $kitTopics) {
     Write-KitEvidence $topic @($records)
 }
 
-$evidence = Get-Content -LiteralPath (Join-Path $OutDir $evidenceName) -Raw -Encoding UTF8 | ConvertFrom-Json
+$evidence = Read-FileDoText -Path (Join-Path $OutDir $evidenceName) -MaxBytes '16MB' | ConvertFrom-Json
 $count = @($evidence.screenshots).Count
 Exit-Verdict 'Capture-ContextHelp' 0 "$count real captures in the hash manifest; $(@($evidence.declared).Count) topics declared there"

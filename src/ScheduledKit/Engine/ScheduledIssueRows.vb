@@ -61,6 +61,8 @@ Friend NotInheritable Class ScheduledIssueRows
                 Return "older-than"
             Case ScheduledIssueCode.BackupPasswordMissing
                 Return "backup-password"
+            Case ScheduledIssueCode.BackupSetMissing
+                Return "backup-set"
             Case Else
                 Return "name"
         End Select
@@ -70,7 +72,8 @@ Friend NotInheritable Class ScheduledIssueRows
     Friend Shared Function GroupOf(rowId As String) As String
         If String.IsNullOrEmpty(rowId) Then Return "what"
         Select Case rowId
-            Case "name", "action", "source", "source-recursive", "destination", "conflict", "delete-originals", "verdict"
+            Case "name", "action", "backup-source", "backup-set", "backup-set-unavailable",
+                 "source", "source-recursive", "destination", "conflict", "delete-originals", "verdict"
                 Return "what"
             Case "source-resource-none", "source-resource-pick", "source-resource-folder", "source-resource-note"
                 Return "source-resource"

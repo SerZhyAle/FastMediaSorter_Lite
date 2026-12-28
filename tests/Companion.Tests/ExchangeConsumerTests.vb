@@ -78,7 +78,7 @@ Public Class ExchangeConsumerTests
             Assert.Equal(acc.Fingerprint, entry.Pin)
             Assert.Equal(ExchangeCertificateKind.Pinned, entry.Certificate)
             Assert.Equal("Home NAS", entry.Name)
-            Assert.Equal("OFFICE-PC (viewer)", entry.DeviceName)                 ' Q187-5
+            Assert.Equal("OFFICE-PC (FMS Viewer)", entry.DeviceName)                 ' DN-1
             Assert.False(entry.AutoAttach)                                       ' Q187-4: off by default
 
             Dim token As String = ""
@@ -89,11 +89,12 @@ Public Class ExchangeConsumerTests
             Assert.DoesNotContain(ExchangeStubAccount.Password, AllStoredText())
             Assert.Equal({ExchangeStubAccount.Password}, acc.EnrollPasswordsSeen().ToArray())   ' it crossed the wire once, as the field of `enroll`
 
-            ' rule 5: the one role of this device is the consumer; the device name is the machine and "(viewer)"
+            ' rule 5: the one role of this device is the consumer; the device name is the machine and "(FMS Viewer)"
             Assert.Equal({"resource-consumer"}, acc.EnrollRolesSeen().Single().Split(","c))
             ' L0338: a device with a key also declares schedule-v1 (DeclareCapabilities, beside e2e-v1).
-            Assert.Equal({"pin-v1", "e2e-v1", "schedule-v1"}, acc.EnrollCapabilitiesSeen().Single().Split(","c))
-            Assert.Equal("OFFICE-PC (viewer)", acc.EnrollNamesSeen().Single())
+            ' FMSWIN-1288: circle-v1 is also declared alongside e2e-v1 (widens no access before explicit link).
+            Assert.Equal({"pin-v1", "e2e-v1", "schedule-v1", "circle-v1"}, acc.EnrollCapabilitiesSeen().Single().Split(","c))
+            Assert.Equal("OFFICE-PC (FMS Viewer)", acc.EnrollNamesSeen().Single())
         End Using
     End Function
 
@@ -227,7 +228,7 @@ Public Class ExchangeConsumerTests
             Dim store As ExchangeEntryStore = MakeStore()
             Dim ports As ExchangeConsumerPorts = MakePorts(store)
             Dim joined As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
-            acc.Devices.Add("{""deviceId"":""" & joined.Entry.DeviceId & """,""deviceName"":""OFFICE-PC (viewer)"",""product"":""fms-windows"",""presence"":""online""}")
+            acc.Devices.Add("{""deviceId"":""" & joined.Entry.DeviceId & """,""deviceName"":""OFFICE-PC (FMS Viewer)"",""product"":""fms-windows"",""presence"":""online""}")
             acc.Devices.Add("{""deviceId"":""HOSTPC"",""deviceName"":""Host (Share Manager)"",""product"":""fms-windows"",""presence"":""online""}")
             acc.Resources.Add("{""resourceId"":""R1"",""deviceId"":""HOSTPC"",""kind"":""sftp-share"",""name"":""Photos"",""access"":{""descriptor"":""FMSSFTP2.secret""}}")
             Using hub As New ExchangeEntryHub(ports)
@@ -392,6 +393,114 @@ Public Class ExchangeConsumerTests
             Assert.Null(hub.SessionFor(Nothing))
         End Using
     End Sub
+
+    <Fact>
+    Public Async Function Re_enrolling_without_a_name_preserves_the_stored_device_name_and_typed_names_stay_verbatim() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim store As ExchangeEntryStore = MakeStore()
+            Dim ports As ExchangeConsumerPorts = MakePorts(store)
+            Dim legacy As New ExchangeEntry(ExchangeEntryStore.NewEntryId(), acc.Address, "alice", acc.Fingerprint,
+                                            ExchangeCertificateKind.Pinned, ExchangeIds.NewId(), "OLD-PC (viewer)", "Home NAS", False)
+            Assert.True(store.Upsert(legacy))
+
+            ' DN-5: blank device name on re-enrollment keeps the stored name instead of replacing it with the new default.
+            Dim reenrolled As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, reenrolled.Outcome)
+            Assert.Equal("OLD-PC (viewer)", reenrolled.Entry.DeviceName)
+            Assert.Equal("OLD-PC (viewer)", acc.EnrollNamesSeen().Single())
+
+            ' DN-4: an explicitly typed name is trimmed/stripped/clipped verbatim with no suffix appended.
+            Dim typed As ExchangeConsumerEnrollRequest = Request(acc)
+            typed.DeviceName = "  Custom Desk" & ChrW(7) & "  "
+            Dim renamed As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(typed, ports, CancellationToken.None)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, renamed.Outcome)
+            Assert.Equal("Custom Desk", renamed.Entry.DeviceName)
+            Assert.Equal("Custom Desk", acc.EnrollNamesSeen().Last())
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Default_device_name_follows_the_host_product_table()
+        Dim ports As New ExchangeConsumerPorts With {.MachineName = Function() "MARK"}
+        Dim previous As IExchangeHost = ExchangeHost.Current
+        Try
+            ExchangeHost.Current = New ProductOnlyHost("fms-windows")
+            Assert.Equal("MARK (FMS Viewer)", ExchangeConsumer.DefaultDeviceName(ports))
+            ExchangeHost.Current = New ProductOnlyHost("streamsplayer-windows")
+            Assert.Equal("MARK (STREAMS Player)", ExchangeConsumer.DefaultDeviceName(ports))
+            ExchangeHost.Current = New ProductOnlyHost("cyrflip-windows")
+            Assert.Equal("MARK (CyrFlip)", ExchangeConsumer.DefaultDeviceName(ports))
+            ExchangeHost.Current = New ProductOnlyHost("filedo-windows")
+            Assert.Equal("MARK (FileDO)", ExchangeConsumer.DefaultDeviceName(ports))
+            ExchangeHost.Current = New ProductOnlyHost("other-windows")
+            Assert.Equal("MARK", ExchangeConsumer.DefaultDeviceName(ports))
+        Finally
+            ExchangeHost.Current = previous
+        End Try
+    End Sub
+
+    Private NotInheritable Class ProductOnlyHost
+        Implements IExchangeHost
+
+        Private ReadOnly _product As String
+
+        Public Sub New(product As String)
+            _product = product
+        End Sub
+
+        Public ReadOnly Property RegistryKeyPath As String Implements IExchangeHost.RegistryKeyPath
+            Get
+                Return "Software\VB and VBA Program Settings\SZA\FastMediaSorter"
+            End Get
+        End Property
+
+        Public ReadOnly Property SecretsDirectory As String Implements IExchangeHost.SecretsDirectory
+            Get
+                Return ""
+            End Get
+        End Property
+
+        Public ReadOnly Property Product As String Implements IExchangeHost.Product
+            Get
+                Return _product
+            End Get
+        End Property
+
+        Public ReadOnly Property Roles As IReadOnlyList(Of String) Implements IExchangeHost.Roles
+            Get
+                Return Array.Empty(Of String)()
+            End Get
+        End Property
+
+        Public ReadOnly Property CanRegister As Boolean Implements IExchangeHost.CanRegister
+            Get
+                Return True
+            End Get
+        End Property
+
+        Public ReadOnly Property DriveUserAgent As String Implements IExchangeHost.DriveUserAgent
+            Get
+                Return "Test"
+            End Get
+        End Property
+
+        Public Sub Log(line As String) Implements IExchangeHost.Log
+        End Sub
+
+        Public Function ResolveDriveClient() As ExchangeDriveClientConfig Implements IExchangeHost.ResolveDriveClient
+            Return New ExchangeDriveClientConfig("", "")
+        End Function
+
+        Public ReadOnly Property UiLanguage As String Implements IExchangeHost.UiLanguage
+            Get
+                Return ""
+            End Get
+        End Property
+
+        Public Function ExchangeServerSelected(installDirectory As String) As Boolean Implements IExchangeHost.ExchangeServerSelected
+            Return False
+        End Function
+    End Class
 
     <Fact>
     Public Sub A_damaged_value_is_no_entries_and_a_hand_edited_element_is_skipped()

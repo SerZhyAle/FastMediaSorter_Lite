@@ -69,6 +69,10 @@ End Interface
 '''  4. Verify identity before replacement and retain an owner-only recovery copy until verification.
 '''     A failure never deletes the target by name; another writer may already own it.
 '''     "Saved" is reported only after identity, descriptor and bytes are verified.
+'''
+''' Security exemption (FMSWIN-1407): Deliberately does NOT use Sza.AtomicFile.AtomicFile.WriteAllBytes,
+''' which lacks owner-only ACL creation (FileSystemAclExtensions.Create), IConfigFileOps test-seam
+''' injection, IsOwnerOnly plus Identity verification, and protected .recovery.tmp rollback retention.
 ''' </summary>
 Friend Module ProtectedConfigWriter
 

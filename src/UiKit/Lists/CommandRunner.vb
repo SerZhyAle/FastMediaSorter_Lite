@@ -58,16 +58,15 @@ Namespace Lists
                     reason = command.DisabledReason?.Invoke(context)
                     Return False
                 End If
-                Return command.Run IsNot Nothing
+                Return command.Run IsNot Nothing OrElse command.Submenu IsNot Nothing
             Catch ex As Exception
-                Diagnostics.Trace.TraceError("Command {0} availability: {1}: {2}", command.Id, ex.GetType().Name, ex.Message)
-                reason = _host?.Strings?.CommandFailed
+                reason = KitErrorReporting.ReportCommandFailure(_host, $"Command {command.Id} availability", command.Id, ex, Nothing)
                 Return False
             End Try
         End Function
 
         Friend Async Function RunAsync(command As KitCommand, context As CommandContext) As Task
-            If Not ModelWalk.CommandIsVisible(command) OrElse Not IsEnabled(command, context) OrElse Not _pending.Add(command.Id) Then Return
+            If command Is Nothing OrElse command.Run Is Nothing OrElse Not ModelWalk.CommandIsVisible(command) OrElse Not IsEnabled(command, context) OrElse Not _pending.Add(command.Id) Then Return
             Dim session = If(context.Session, _session)
             Try
                 If Not Await ConfirmAsync(command, context, session, _ask) Then Return
@@ -80,8 +79,8 @@ Namespace Lists
             Catch ex As OperationCanceledException
                 Return
             Catch ex As Exception
-                Diagnostics.Trace.TraceError("Command {0}: {1}: {2}", command.Id, ex.GetType().Name, ex.Message)
-                If session IsNot Nothing Then session.Notify(If(_host?.Strings?.CommandFailed, ""), Tone.Danger)
+                Dim failureMessage As String = KitErrorReporting.ReportCommandFailure(_host, $"Command {command.Id}", command.Id, ex, "")
+                If session IsNot Nothing Then session.Notify(failureMessage, Tone.Danger)
             Finally
                 _pending.Remove(command.Id)
                 If _busy.Remove(command.Id) Then RaiseEvent StateChanged(Me, EventArgs.Empty)

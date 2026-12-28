@@ -69,6 +69,14 @@ Friend Module ShareManagerCommandText
         Return Localization.TF("Общих папок: {0}.", count)
     End Function
 
+    Friend Function SharedDisks(count As Integer) As String
+        Return Localization.TF("Общих дисков: {0}.", count)
+    End Function
+
+    Friend Function DisksUnavailable(reason As String) As String
+        Return Localization.TF("Подключение .fdd недоступно. Причина: {0}", reason)
+    End Function
+
     Friend Function ScheduledOperations(count As Integer) As String
         Return Localization.TF("Запланированных операций: {0}.", count)
     End Function

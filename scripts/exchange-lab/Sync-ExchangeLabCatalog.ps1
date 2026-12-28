@@ -40,9 +40,9 @@ if (-not $resolvedCatalog) {
 $targetDir = Join-Path $resolvedCatalog 'test-lab\exchange-scenarios'
 $provenancePath = Join-Path $targetDir 'PROVENANCE.txt'
 
-$scenarios = Get-ChildItem -Path (Join-Path $PSScriptRoot 'scenarios') -Filter 'F*.json' |
-    Sort-Object Name |
-    ForEach-Object { 'scenarios/' + $_.Name }
+$scenarios = Get-FileDoFiles -Path (Join-Path $PSScriptRoot 'scenarios') -Depth 1 -Name 'F*.json' |
+    Sort-Object name |
+    ForEach-Object { 'scenarios/' + $_.name }
 $canonicalFiles = @('programs.json', 'scenario.schema.json', 'lexicon/novice-words.json') + $scenarios
 
 function Resolve-MapSha256([hashtable]$Map, [string]$RelPath, [string]$FullPath) {
@@ -51,13 +51,13 @@ function Resolve-MapSha256([hashtable]$Map, [string]$RelPath, [string]$FullPath)
 }
 
 if ($Check) {
-    if (-not (Test-Path -LiteralPath $targetDir) -or -not (Test-Path -LiteralPath $provenancePath)) {
+    if (-not (Test-FileDoPath -Path $targetDir -PathType Container) -or -not (Test-FileDoPath -Path $provenancePath -PathType Leaf)) {
         Exit-Verdict 'Sync-ExchangeLabCatalog' 2 'target catalog exchange-scenarios folder or PROVENANCE.txt missing'
     }
     $srcHashes = Get-FileDoDirSha256Map -Path $PSScriptRoot
     $dstHashes = Get-FileDoDirSha256Map -Path $targetDir
     $diffs = New-Object System.Collections.Generic.List[string]
-    $provLines = [IO.File]::ReadAllLines($provenancePath)
+    $provLines = @(Read-FileDoLines -Path $provenancePath -Encoding 'utf-8')
     $provHashes = @{}
     foreach ($line in $provLines) {
         if ($line -match '^([0-9a-f]{64})  (.+)$') {
@@ -67,12 +67,12 @@ if ($Check) {
     foreach ($rel in $canonicalFiles) {
         $src = Join-Path $PSScriptRoot ($rel.Replace('/', '\'))
         $dst = Join-Path $targetDir ($rel.Replace('/', '\'))
-        if (-not (Test-Path -LiteralPath $src)) {
+        if (-not $srcHashes.ContainsKey($rel) -and -not (Test-FileDoPath -Path $src -PathType Leaf)) {
             $diffs.Add("missing-source:$rel")
             continue
         }
         $srcHash = Resolve-MapSha256 $srcHashes $rel $src
-        if (-not (Test-Path -LiteralPath $dst)) {
+        if (-not $dstHashes.ContainsKey($rel) -and -not (Test-FileDoPath -Path $dst -PathType Leaf)) {
             $diffs.Add("missing-target:$rel")
         } else {
             if ((Resolve-MapSha256 $dstHashes $rel $dst) -ne $srcHash) {
@@ -93,24 +93,30 @@ if ($Check) {
     Exit-Verdict 'Sync-ExchangeLabCatalog' 0 "$($canonicalFiles.Count)/$($canonicalFiles.Count) canonical files and PROVENANCE.txt match"
 }
 
-if (-not (Test-Path -LiteralPath $targetDir)) {
-    [IO.Directory]::CreateDirectory($targetDir) | Out-Null
+if (-not (Test-FileDoPath -Path $targetDir -PathType Container)) {
+    New-FileDoDirectory -Path $targetDir | Out-Null
 }
 
 $srcHashes = Get-FileDoDirSha256Map -Path $PSScriptRoot
 $dstHashes = Get-FileDoDirSha256Map -Path $targetDir
+$missingParents = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($rel in $canonicalFiles) {
+    $dstParent = Split-Path (Join-Path $targetDir ($rel.Replace('/', '\'))) -Parent
+    if ($dstParent -and -not $missingParents.Contains($dstParent) -and -not (Test-FileDoPath -Path $dstParent -PathType Container)) {
+        [void]$missingParents.Add($dstParent)
+    }
+}
+if ($missingParents.Count -gt 0) {
+    New-FileDoDirectory -Path @($missingParents) | Out-Null
+}
 $copied = 0
 $hashRows = New-Object System.Collections.Generic.List[string]
 foreach ($rel in $canonicalFiles) {
     $src = Join-Path $PSScriptRoot ($rel.Replace('/', '\'))
     $dst = Join-Path $targetDir ($rel.Replace('/', '\'))
-    $dstParent = Split-Path $dst -Parent
-    if (-not (Test-Path -LiteralPath $dstParent)) {
-        [IO.Directory]::CreateDirectory($dstParent) | Out-Null
-    }
     $srcHash = Resolve-MapSha256 $srcHashes $rel $src
     $hashRows.Add("$srcHash  $rel")
-    $needsCopy = $Force -or -not (Test-Path -LiteralPath $dst) -or ((Resolve-MapSha256 $dstHashes $rel $dst) -ne $srcHash)
+    $needsCopy = $Force -or (-not $dstHashes.ContainsKey($rel) -and -not (Test-FileDoPath -Path $dst -PathType Leaf)) -or ((Resolve-MapSha256 $dstHashes $rel $dst) -ne $srcHash)
     if ($needsCopy) {
         Copy-FileDoItem -Source $src -Destination $dst -Replace -Permanent
         $copied++
@@ -137,13 +143,12 @@ $headerLines = @(
     'SHA-256:'
 )
 $newProv = ([string]::Join("`n", ($headerLines + $hashRows))) + "`n"
-$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-$existingProv = if (Test-Path -LiteralPath $provenancePath) { [IO.File]::ReadAllText($provenancePath, $utf8NoBom) } else { '' }
+$existingProv = if (Test-FileDoPath -Path $provenancePath -PathType Leaf) { Read-FileDoText -Path $provenancePath -Encoding 'utf-8' } else { '' }
 $existingHashesBlock = (($existingProv -split "`r?`n") | Where-Object { $_ -match '^[0-9a-f]{64}  ' }) -join "`n"
 $newHashesBlock = ($hashRows -join "`n")
 
 if ($Force -or $copied -gt 0 -or ($existingHashesBlock -ne $newHashesBlock)) {
-    [IO.File]::WriteAllText($provenancePath, $newProv, $utf8NoBom)
+    [void](Write-FileDoText -Path $provenancePath -Text $newProv -Replace -Encoding 'utf-8')
     Exit-Verdict 'Sync-ExchangeLabCatalog' 0 "synced $copied/$($canonicalFiles.Count) file(s) and updated PROVENANCE.txt"
 }
 Exit-Verdict 'Sync-ExchangeLabCatalog' 0 "$($canonicalFiles.Count)/$($canonicalFiles.Count) files unchanged"

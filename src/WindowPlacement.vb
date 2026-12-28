@@ -49,19 +49,38 @@ Friend NotInheritable Class WindowPlacement
     '''
     ''' A rectangle whose TITLE BAR is on a display - its top edge inside a working area
     ''' and a grab-able stretch of the strip below it visible - stays exactly where it
-    ''' was. Overlapping a display with the body is not enough: a window saved straddling
-    ''' two stacked monitors, the upper one since removed, overlaps the survivor widely
-    ''' with its title bar off every screen (audit B-16). Anything else is moved onto the
-    ''' nearest display's working area, keeping its size when it fits and its offset from
-    ''' that area's edge when it can. With no display information at all the rectangle is
-    ''' returned unchanged.
+    ''' was, provided it is not larger than the working area holding most of it and the
+    ''' right end of its title strip (where the Close button sits) stays reachable on a
+    ''' display. Otherwise it is clamped into that working area. Overlapping a display
+    ''' with the body alone is not enough: a window saved straddling two stacked monitors,
+    ''' the upper one since removed, overlaps the survivor widely with its title bar off
+    ''' every screen (audit B-16). Anything else is moved onto the nearest display's
+    ''' working area, keeping its size when it fits and its offset from that area's edge
+    ''' when it can. With no display information at all the rectangle is returned unchanged.
     ''' </summary>
     Friend Shared Function Place(saved As Rectangle, workAreas As IList(Of Rectangle)) As Rectangle
         If workAreas Is Nothing OrElse workAreas.Count = 0 Then Return saved
 
+        Dim matched As Boolean = False
+        Dim bestArea As Rectangle = Rectangle.Empty
+        Dim bestOverlap As Long = -1
         For Each area In workAreas
-            If TitleBarOn(saved, area) Then Return saved
+            If TitleBarOn(saved, area) Then
+                Dim overlap As Long = OverlapArea(saved, area)
+                If Not matched OrElse overlap > bestOverlap Then
+                    matched = True
+                    bestArea = area
+                    bestOverlap = overlap
+                End If
+            End If
         Next
+
+        If matched Then
+            If saved.Width <= bestArea.Width AndAlso saved.Height <= bestArea.Height AndAlso TitleBarRightOnAny(saved, workAreas) Then
+                Return saved
+            End If
+            Return ClampInto(saved, bestArea)
+        End If
 
         Dim nearest = workAreas(0)
         Dim best = Long.MaxValue
@@ -118,6 +137,28 @@ Friend NotInheritable Class WindowPlacement
         If r.Top + TitleStripHeight > area.Bottom Then Return False
         Dim visibleWidth = Math.Min(r.Right, area.Right) - Math.Max(r.Left, area.Left)
         Return visibleWidth >= MinimumVisible
+    End Function
+
+    ''' <summary>Area of intersection between two rectangles in square pixels (0 when disjoint).</summary>
+    Private Shared Function OverlapArea(a As Rectangle, b As Rectangle) As Long
+        Dim w As Long = Math.Min(a.Right, b.Right) - Math.Max(a.Left, b.Left)
+        Dim h As Long = Math.Min(a.Bottom, b.Bottom) - Math.Max(a.Top, b.Top)
+        If w <= 0 OrElse h <= 0 Then Return 0
+        Return w * h
+    End Function
+
+    ''' <summary>True when the upper-right corner of the title strip (where the Close button sits)
+    ''' lies inside at least one working area.</summary>
+    Private Shared Function TitleBarRightOnAny(r As Rectangle, workAreas As IList(Of Rectangle)) As Boolean
+        For Each area In workAreas
+            If r.Top >= area.Top - TopFrameTolerance AndAlso
+               r.Top + TitleStripHeight <= area.Bottom AndAlso
+               r.Right <= area.Right AndAlso
+               r.Right > area.Left Then
+                Return True
+            End If
+        Next
+        Return False
     End Function
 
     ''' <summary>Squared distance between the rectangle's centre and the nearest point of the area.</summary>

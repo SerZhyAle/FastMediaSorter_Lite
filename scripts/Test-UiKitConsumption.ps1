@@ -46,6 +46,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -69,14 +70,38 @@ $gitignore   = Join-Path $Root '.gitignore'
 $kitPath     = Join-Path $Root 'src\UiKit\Sza.UiKit.vbproj'
 $schedPath   = Join-Path $Root 'src\ScheduledKit\Sza.ScheduledKit.vbproj'
 
+$requiredInputs = @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath, $net48Path, $nugetConfig, $buildPs1, $releaseYml, $gitignore, $kitPath)
+$allInputs = @($requiredInputs) + @($schedPath)
+$inputCheck = (Test-FileDoPaths -Path $allInputs).paths
 $consumers = @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath)
-if (Test-Path -LiteralPath $schedPath -PathType Leaf) { $consumers += $schedPath }
+if ($inputCheck[$requiredInputs.Count].exists -and $inputCheck[$requiredInputs.Count].kind -eq 'file') { $consumers += $schedPath }
 
-foreach ($p in @($modernPath, $compPath, $uiTestsPath, $nativeConsumerPath, $net48Path, $nugetConfig, $buildPs1, $releaseYml, $gitignore, $kitPath)) {
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
-        Exit-Verdict 'Test-UiKitConsumption' 2 "required input missing: $($p.Substring($Root.Length + 1))"
+for ($i = 0; $i -lt $requiredInputs.Count; $i++) {
+    if (-not ($inputCheck[$i].exists -and $inputCheck[$i].kind -eq 'file')) {
+        Exit-Verdict 'Test-UiKitConsumption' 2 "required input missing: $($requiredInputs[$i].Substring($Root.Length + 1))"
     }
 }
+
+$textCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Warm-TextCache([string[]]$Paths) {
+    $missing = [Collections.Generic.List[string]]::new()
+    foreach ($p in $Paths) {
+        $fp = [IO.Path]::GetFullPath($p)
+        if (-not $textCache.ContainsKey($fp)) { $missing.Add($fp) }
+    }
+    if ($missing.Count -eq 0) { return }
+    $loaded = Read-FileDoTexts -Path $missing.ToArray() -MaxBytes '8MB'
+    foreach ($kv in $loaded.GetEnumerator()) { $textCache[$kv.Key] = $kv.Value }
+}
+function Read-CachedText([string]$Path) {
+    $fp = [IO.Path]::GetFullPath($Path)
+    if (-not $textCache.ContainsKey($fp)) { $textCache[$fp] = Read-FileDoText -Path $fp -MaxBytes '8MB' }
+    return $textCache[$fp]
+}
+
+$nativeConsumerDir = Split-Path $nativeConsumerPath -Parent
+$nativeConsumerFiles = @(Get-FileDoFiles -Path $nativeConsumerDir | Where-Object { [IO.Path]::GetExtension($_.name) -in '.vb', '.vbproj' })
+Warm-TextCache (@($consumers) + @($kitPath, $net48Path, $nugetConfig) + @($nativeConsumerFiles | ForEach-Object { $_.fullPath }))
 
 $problems = [Collections.Generic.List[string]]::new()
 
@@ -87,7 +112,7 @@ $rxKitProjectRef = '<ProjectReference\s+Include="[^"]*Sza\.UiKit\.vbproj"'
 $pinned = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($p in $consumers) {
     $rel = $p.Substring($Root.Length + 1)
-    $text = [IO.File]::ReadAllText($p)
+    $text = Read-CachedText $p
     $m = [regex]::Match($text, $rxPackage)
     if (-not $m.Success) {
         $problems.Add("${rel}: no PackageReference to Sza.UiKit - the kit must be consumed as the versioned package, not its source")
@@ -98,18 +123,17 @@ foreach ($p in $consumers) {
         $problems.Add("${rel}: project reference to the kit's source folder (src\UiKit) - a private fork of the package")
     }
 }
-$nativeConsumerDir = Split-Path $nativeConsumerPath -Parent
-foreach ($consumerFile in Get-ChildItem -LiteralPath $nativeConsumerDir -Recurse -File | Where-Object { $_.Extension -in '.vb', '.vbproj' }) {
-    $consumerText = [IO.File]::ReadAllText($consumerFile.FullName)
+foreach ($consumerFile in $nativeConsumerFiles) {
+    $consumerText = Read-CachedText $consumerFile.fullPath
     if ([regex]::IsMatch($consumerText, 'InternalsVisibleTo')) {
-        $rel = $consumerFile.FullName.Substring($Root.Length + 1)
+        $rel = $consumerFile.fullPath.Substring($Root.Length + 1)
         $problems.Add("${rel}: a consumer assembly must not receive an InternalsVisibleTo grant")
     }
 }
 if ($pinned.Count -gt 1) {
     $problems.Add("the pinned Sza.UiKit version splits across consumers: $(@($pinned | Sort-Object) -join ', ') - one version, everywhere")
 }
-$kitVersion = [regex]::Match([IO.File]::ReadAllText($kitPath), '<Version>\s*([^<\s]+)\s*</Version>')
+$kitVersion = [regex]::Match((Read-CachedText $kitPath), '<Version>\s*([^<\s]+)\s*</Version>')
 if (-not $kitVersion.Success) {
     Exit-Verdict 'Test-UiKitConsumption' 2 'src\UiKit\Sza.UiKit.vbproj declares no <Version> to compare the pins with'
 }
@@ -122,11 +146,11 @@ foreach ($pin in $pinned) {
 
 # --- No kit source compiled into the program ---------------------------------------------------
 
-$modernText = [IO.File]::ReadAllText($modernPath)
+$modernText = Read-CachedText $modernPath
 if (-not [regex]::IsMatch($modernText, 'Exclude="[^"]*\.\.\\UiKit\\\*\*')) {
     $problems.Add('src\Modern\FastMediaSorter.Modern.vbproj: the compile glob no longer excludes ..\UiKit\** - kit source would compile into the program')
 }
-$compText = [IO.File]::ReadAllText($compPath)
+$compText = Read-CachedText $compPath
 $rxIntoKitFolder = '(?i)<(?:Compile|Content|EmbeddedResource|None|Page|ApplicationDefinition|Resource)\s+Include="[^"]*\.\.\\UiKit\\'
 foreach ($m in [regex]::Matches($compText, $rxIntoKitFolder)) {
     $problems.Add("src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj: item include reaches into the kit source folder: $($m.Value)")
@@ -134,7 +158,7 @@ foreach ($m in [regex]::Matches($compText, $rxIntoKitFolder)) {
 
 # --- The fallback consumes no kit at all -------------------------------------------------------
 
-$net48Text = [IO.File]::ReadAllText($net48Path)
+$net48Text = Read-CachedText $net48Path
 $net48Hits = [regex]::Matches($net48Text, 'uikit', 'IgnoreCase').Count
 if ($net48Hits -gt 0) {
     $problems.Add("src\FastMediaSorter.vbproj: $net48Hits case-insensitive 'uikit' match(es) - the net48 fallback lists no kit file (FMSWIN-0576 criterion 8)")
@@ -142,7 +166,7 @@ if ($net48Hits -gt 0) {
 
 # --- The feed: registered additively, ignored by git, packed before the builds ------------------
 
-$nugetText = [IO.File]::ReadAllText($nugetConfig)
+$nugetText = Read-CachedText $nugetConfig
 if (-not [regex]::IsMatch($nugetText, 'value="dist\\nuget"')) {
     $problems.Add('nuget.config: the local feed dist\nuget is not registered - no consumer can restore Sza.UiKit')
 }
@@ -150,7 +174,7 @@ if ([regex]::IsMatch($nugetText, '(?s)<packageSources[^>]*>\s*<clear\s*/?>')) {
     $problems.Add('nuget.config: a <clear/> in packageSources hides machine-level sources (nuget.org included) - the feed must be additive')
 }
 
-$ignoreLines = [IO.File]::ReadAllLines($gitignore)
+$ignoreLines = Read-FileDoLines -Path $gitignore
 if (-not (@($ignoreLines | Where-Object { $_.Trim() -match '^dist/?$' }).Count)) {
     $problems.Add('.gitignore: dist/ is not ignored - the feed folder must never be committed (FMSWIN-0576: the pack script is the only writer)')
 }
@@ -162,7 +186,7 @@ function IndexOf-FirstMatch([string[]]$lines, [string]$pattern) {
     return -1
 }
 
-$buildLines = [IO.File]::ReadAllLines($buildPs1)
+$buildLines = Read-FileDoLines -Path $buildPs1
 $buildPack = IndexOf-FirstMatch $buildLines 'Pack-UiKit\.ps1'
 $buildRestore = IndexOf-FirstMatch $buildLines '\$nuget restore'
 if ($buildPack -lt 0) {
@@ -171,7 +195,7 @@ if ($buildPack -lt 0) {
     $problems.Add('build.ps1: the pack step runs after the first restore - the feed must exist before anything resolves Sza.UiKit')
 }
 
-$ymlLines = [IO.File]::ReadAllLines($releaseYml)
+$ymlLines = Read-FileDoLines -Path $releaseYml
 $ymlPack = IndexOf-FirstMatch $ymlLines 'Pack-UiKit\.ps1'
 $ymlRestore = IndexOf-FirstMatch $ymlLines 'Restore NuGet packages'
 if ($ymlPack -lt 0) {
@@ -194,22 +218,36 @@ foreach ($d in @('bin', 'obj', '.git', 'packages', 'node_modules', 'TestResults'
 
 function Find-ProjectFiles([string]$rootDir, [Collections.Generic.HashSet[string]]$skipDirs) {
     $found = [Collections.Generic.List[string]]::new()
-    $stack = [Collections.Generic.Stack[string]]::new()
-    $stack.Push($rootDir)
-    while ($stack.Count -gt 0) {
-        $dir = $stack.Pop()
-        $di = [IO.DirectoryInfo]::new($dir)
-        foreach ($entry in $di.EnumerateFileSystemInfos()) {
-            $attrs = $entry.Attributes
-            if (($attrs -band [IO.FileAttributes]::Directory) -ne 0) {
-                if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-                if ($skipDirs.Contains($entry.Name)) { continue }
-                $stack.Push($entry.FullName)
-            } else {
-                $ext = $entry.Extension
-                if ($ext -eq '.vbproj' -or $ext -eq '.csproj' -or $ext -eq '.sln') {
-                    $found.Add($entry.FullName)
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $normRoot = [IO.Path]::GetFullPath($rootDir).TrimEnd('\', '/')
+    foreach ($pattern in '*.vbproj', '*.csproj', '*.sln') {
+        foreach ($entry in (Get-FileDoFiles -Path $normRoot -Name $pattern)) {
+            $rel = ($entry.path -replace '\\', '/')
+            $segs = @($rel -split '/')
+            $skip = $false
+            for ($i = 0; $i -lt $segs.Count - 1; $i++) {
+                if ($skipDirs.Contains($segs[$i])) { $skip = $true; break }
+            }
+            if ($skip) { continue }
+            $full = $entry.fullPath
+            $cur = $full
+            $hasReparse = $false
+            try {
+                while ($cur -and $cur.Length -gt $normRoot.Length) {
+                    # Native FileAttributes check: FileDO does not expose ReparsePoint flags on ancestor directories.
+                    if (([IO.File]::GetAttributes($cur) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                        $hasReparse = $true
+                        break
+                    }
+                    $next = [IO.Path]::GetDirectoryName($cur)
+                    if ($next -eq $cur) { break }
+                    $cur = $next
                 }
+            } catch {
+                continue
+            }
+            if (-not $hasReparse -and $seen.Add($full)) {
+                $found.Add($full)
             }
         }
     }
@@ -217,19 +255,23 @@ function Find-ProjectFiles([string]$rootDir, [Collections.Generic.HashSet[string
 }
 
 $projectFiles = @(Find-ProjectFiles $Root $prunedDirs)
+Warm-TextCache $projectFiles
 foreach ($f in $projectFiles) {
     $rel = $f.Substring($Root.Length + 1)
-    $text = [IO.File]::ReadAllText($f)
+    $text = Read-CachedText $f
     if ($text.Contains('Sza.UiKit.vbproj') -and $allowed -cnotcontains $rel) {
         $problems.Add("${rel}: references the kit's source project - only the kit's own side (the solution, the gallery, the token generator) may do that")
     }
 }
-foreach ($a in $allowed) {
-    $full = Join-Path $Root $a
-    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) {
+$allowedFull = @($allowed | ForEach-Object { Join-Path $Root $_ })
+$allowedCheck = (Test-FileDoPaths -Path $allowedFull).paths
+for ($i = 0; $i -lt $allowed.Count; $i++) {
+    $a = $allowed[$i]
+    $full = $allowedFull[$i]
+    if (-not ($allowedCheck[$i].exists -and $allowedCheck[$i].kind -eq 'file')) {
         Exit-Verdict 'Test-UiKitConsumption' 2 "kit-side project missing, the fork scan has nothing to compare against: $a"
     }
-    if (-not ([IO.File]::ReadAllText($full).Contains('Sza.UiKit.vbproj'))) {
+    if (-not (Read-CachedText $full).Contains('Sza.UiKit.vbproj')) {
         $problems.Add("${a}: the kit's own side no longer references the kit's source project")
     }
 }

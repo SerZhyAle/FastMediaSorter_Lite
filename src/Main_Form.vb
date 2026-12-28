@@ -188,7 +188,7 @@ Public Class Main_Form
 #If Not NETFRAMEWORK Then
         ' The left button is held as a gesture stroke: whether this press was a click is decided at the release
         ' (a stroke ends the pending click, a plain release lets it run), so wait for it.
-        If gesture_Recognizer.IsTracking Then
+        If gesture_Recognizer.IsTracking OrElse IsSurfaceWindowDragArmed() Then
             pending_Single_Click_Timer.Start()
             Return
         End If
@@ -213,7 +213,7 @@ Public Class Main_Form
     ' clock, which stalls the throttle for an hour after a DST fall-back (audit B-10).
     Private last_Perspective_Draw_Ms As Long = -how_long_wait_before_draw_perspective
     ''' <summary>Held for the process lifetime; created in MyApplication_Startup.</summary>
-    Friend Shared Single_Instance_Mutex As Mutex
+    Friend Shared Single_Instance_Mutex As Sza.ActivationKit.SingleInstanceLock
     Private app_Run_Count As Integer
     Private media_View_Count As Integer
     Private is_Combo_Set_Auto As Boolean = False
@@ -410,7 +410,9 @@ Public Class Main_Form
                 descriptor = ResourceRegistry.Load().FirstOrDefault(Function(r) String.Equals(r.Id, resId, StringComparison.OrdinalIgnoreCase))
             End If
             If descriptor IsNot Nothing Then
-                ConnectAndEnterResource(descriptor, choice.FullPath)
+                ConnectAndEnterResource(descriptor, choice.DirectoryPath, selectRemotePath:=choice.FullPath)
+            Else
+                Notify(Localization.T("Ресурс удалён"), NotifyLevel.Warning)
             End If
         ElseIf Not String.IsNullOrEmpty(choice.LocalPath) Then
             ProcessArgument(choice.LocalPath)
@@ -420,8 +422,33 @@ Public Class Main_Form
 
     ''' <summary>The picture chosen in the triage list of the panel (slice 23-N).</summary>
     Private Sub ApplyTriageHandOff(triagePath As String)
-        If Not String.IsNullOrEmpty(triagePath) Then External_message(triagePath)
+        If String.IsNullOrEmpty(triagePath) Then Return
+#If Not NETFRAMEWORK Then
+        Dim listedIndex As Integer = IndexOfFileInListIgnoreCase(triagePath)
+        If listedIndex >= 0 Then
+            If Not TextEditorAllowsLeaving(Sub() ApplyTriageHandOff(triagePath)) Then Return
+            SlideShowStop()
+            current_File_Index = listedIndex
+            ReadShowMediaFile(Mode_SetFile, bypass_Throttle:=True)
+            Return
+        End If
+        ' Never forward an orphaned remote/archive cache copy to External_message: ApplyArgument
+        ' would leave the open session and try to open the cache folder as a local path.
+        If RemoteCachePaths.IsSessionCopy(triagePath) Then Return
+#End If
+        External_message(triagePath)
     End Sub
+
+#If Not NETFRAMEWORK Then
+    Private Function IndexOfFileInListIgnoreCase(file_Path As String) As Integer
+        If is_Files_Array_Active Then
+            If files_Array Is Nothing Then Return -1
+            Return Array.FindIndex(files_Array, Function(item) String.Equals(item, file_Path, StringComparison.OrdinalIgnoreCase))
+        End If
+        If files_List Is Nothing Then Return -1
+        Return files_List.FindIndex(Function(item) String.Equals(item, file_Path, StringComparison.OrdinalIgnoreCase))
+    End Function
+#End If
 
 
     ' Removed with the long-run stability sweep: a WM_USER+1 receiver that mapped a shared
@@ -632,6 +659,9 @@ Public Class Main_Form
 
 
     Private Sub FirstRun_Click(sender As Object, e As EventArgs) Handles lbl_Help_Info.Click
+#If Not NETFRAMEWORK Then
+        If ConsumeSurfaceWindowDragClick() Then Return
+#End If
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1820: lbl_Help_Info clicked and hidden")
         lbl_Help_Info.Visible = False
         lbl_Help_Info.Hide()
@@ -756,16 +786,17 @@ Public Class Main_Form
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w2130: cmbox_MediaFolder SelectedIndexChanged")
 
             If cmbox_Media_Folder.SelectedIndex >= 0 Then
+                Dim selected_Folder As String = cmbox_Media_Folder.SelectedItem.ToString()
 #If Not NETFRAMEWORK Then
                 ' Picking a recent folder leaves the archive, with its temporary directory
                 ' (§4.3) - and it has to happen before Current_Folder_Path is overwritten,
                 ' which is what the archive mode is recognised by.
                 LeaveArchive()
                 LeaveResource()
-                If TryOpenAsResourceLocator(cmbox_Media_Folder.SelectedItem.ToString()) Then Return
+                If TryOpenAsResourceLocator(selected_Folder) Then Return
 #End If
                 Is_No_Background_Tasks = False
-                Current_Folder_Path = cmbox_Media_Folder.SelectedItem.ToString()
+                Current_Folder_Path = selected_Folder
 
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w2140: currentFolderPath = " & Current_Folder_Path)
                 ReadShowMediaFile(Mode_FolderAndFile)
@@ -855,6 +886,21 @@ Public Class Main_Form
 #If NETFRAMEWORK Then
         Return Localization.TF("Ошибка операции: {0}", diagnostic_Code & " " & FailureText.Describe(ex))
 #Else
+        If TypeOf ex Is OperationCanceledException AndAlso FailureText.CauseOf(ex) <> FailureText.FailureCause.Network Then
+            Return FailureText.Describe(ex)
+        End If
+        Dim engine_Failure As FileEngineOperationException = TryCast(ex, FileEngineOperationException)
+        If engine_Failure IsNot Nothing Then
+            Select Case engine_Failure.OutcomeKind
+                Case Sza.FileEngineKit.FileEngineOutcomeKind.ContainerBusy,
+                     Sza.FileEngineKit.FileEngineOutcomeKind.PartialFailure
+                    Return FailureText.Describe(ex)
+                Case Sza.FileEngineKit.FileEngineOutcomeKind.FileInUse
+                    If engine_Failure.HolderNames IsNot Nothing AndAlso engine_Failure.HolderNames.Count > 0 Then
+                        Return FailureText.Describe(ex)
+                    End If
+            End Select
+        End If
         If Not String.IsNullOrEmpty(context_Folder) Then
             If FailureText.CauseOf(ex) = FailureText.FailureCause.DiskFull Then
                 Return FailureText.Sentence(FailureText.FailureCause.DiskFull)

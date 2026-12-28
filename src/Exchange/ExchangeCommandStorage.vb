@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -42,15 +42,12 @@ Friend NotInheritable Class ExchangeCommandFiles
     Public Shared Sub WriteAtomic(folder As String, fileName As String, bytes As Byte())
         Directory.CreateDirectory(folder)
         Dim target As String = Path.Combine(folder, fileName)
-        Dim temp As String = target & "." & Guid.NewGuid().ToString("N") & ".tmp"
         Try
-            File.WriteAllBytes(temp, bytes)
-            File.Move(temp, target, True)
-        Finally
-            Try
-                If File.Exists(temp) Then File.Delete(temp)
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            End Try
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(target, bytes)
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            ' Logged here for the callers that only turn it into a False or go on; it is rethrown unchanged.
+            ExchangeHost.Current.Log("Exchange: " & fileName & " could not be written: " & ex.GetType().Name)
+            Throw
         End Try
     End Sub
 
@@ -219,7 +216,7 @@ Friend NotInheritable Class ExchangeCommandLogFile
             Directory.CreateDirectory(_folder)
             Dim current As New FileInfo(FilePath)
             If current.Exists AndAlso current.Length > 0 AndAlso current.Length + bytes.Length > _maxBytes Then
-                File.Move(FilePath, RotatedFilePath, True)
+                ExchangeCompat.MoveFile(FilePath, RotatedFilePath, True)
             End If
             Using stream As New FileStream(FilePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite Or FileShare.Delete)
                 stream.Write(bytes, 0, bytes.Length)

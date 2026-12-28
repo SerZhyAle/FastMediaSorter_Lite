@@ -172,6 +172,49 @@ Public Class AppCommandsConformanceTests
         Assert.Contains("Not Enabled", busy)
     End Sub
 
+    <Fact>
+    Public Sub C6_status_reports_not_ready_and_busy_11_when_modal_window_blocks_commands()
+        Dim readyAnswer As CommandResponse = ViewerCommandTable.BuildStatusResponse(
+            "req-ready", "26.12.25.1231", 1234, "FastMediaSorter_LITE.exe",
+            busy:=False, acceptsRestrictedCommands:=True, listening:=False,
+            readyMessage:="ready", busyMessage:="busy")
+        Assert.Equal(CommandExit.Done, readyAnswer.ExitCode)
+        Assert.Equal(CommandStatus.Done, readyAnswer.Status)
+        Assert.Null(readyAnswer.Reason)
+        Assert.NotNull(readyAnswer.Data)
+        Assert.True(readyAnswer.Data.GetBool("ready", False))
+
+        Dim busyAnswer As CommandResponse = ViewerCommandTable.BuildStatusResponse(
+            "req-busy", "26.12.25.1231", 1234, "FastMediaSorter_LITE.exe",
+            busy:=True, acceptsRestrictedCommands:=True, listening:=False,
+            readyMessage:="ready", busyMessage:="busy")
+        Assert.Equal(CommandExit.NotReady, busyAnswer.ExitCode)
+        Assert.Equal(CommandStatus.Busy, busyAnswer.Status)
+        Assert.Equal(CommandReasons.Busy, busyAnswer.Reason)
+        Assert.NotNull(busyAnswer.Data)
+        Assert.False(busyAnswer.Data.GetBool("ready", True))
+
+        Dim roundTrip As CommandResponse = Nothing
+        Assert.True(CommandResponse.TryParse(busyAnswer.ToLine(), roundTrip))
+        Assert.Equal(CommandExit.NotReady, roundTrip.ExitCode)
+        Assert.Equal(CommandStatus.Busy, roundTrip.Status)
+        Assert.Equal(CommandReasons.Busy, roundTrip.Reason)
+        Assert.False(roundTrip.Data.GetBool("ready", True))
+
+        Dim receiver As String = TextOf("src", "Main_Form.AppCommands.vb")
+        Dim statusCase As String = Slice(receiver, "Case ""status""", "Case ""show""")
+        Assert.Contains("ViewerCommandTable.BuildStatusResponse(", statusCase)
+        Assert.Contains("AppCommandBusy()", statusCase)
+        Assert.DoesNotContain("data.Add(""ready"", True)", statusCase)
+
+        Dim lifecycle As String = TextOf("src", "Main_Form.Lifecycle.vb")
+        Assert.Contains("DismissAutoWelcomeForIncomingFile()", lifecycle)
+
+        Dim welcome As String = TextOf("src", "Main_Form.Welcome.vb")
+        Assert.Contains("ShowWelcomeInternal(autoLaunched:=True)", welcome)
+        Assert.Contains("New CancellationTokenSource()", welcome)
+    End Sub
+
     ' --- C7 ------------------------------------------------------------------------------------------
 
     <Fact>
@@ -234,7 +277,7 @@ Public Class AppCommandsConformanceTests
         Assert.Null(CommandDispatch.Decide(Req("status", callerElevated:=True), m, True, False, False).RefusalReason)
         ' A reply goes nowhere but the user's own temporary folder, named by the request id.
         Dim folder As String = CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder)
-        Assert.StartsWith(Path.GetFullPath(Path.GetTempPath()), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)
+        Assert.StartsWith(Path.GetFullPath(CommandFiles.AccountTempPath()), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase)
         Dim elsewhere As CommandRequest = Req("status")
         elsewhere.ReplyPath = Path.Combine(Path.GetPathRoot(Path.GetTempPath()), "other-place", elsewhere.RequestId & ".reply.json")
         Assert.False(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, elsewhere))
@@ -256,7 +299,7 @@ Public Class AppCommandsConformanceTests
     <Fact>
     Public Sub C10_start_verbs_bring_up_a_first_instance_that_runs_them()
         Assert.Equal({"show", "open", "phone-code receive", "settings open",
-                      "exchange sign-in", "exchange sign-out",
+                      "exchange sign-in", "exchange sign-out", "exchange device-remove", "exchange link", "exchange mode",
                       "setup allow-commands", "setup listen", "setup grant", "setup revoke",
                       "page open"}, VerbsOf("start"))
         For Each spec As CommandSpec In Manifest().Commands
@@ -271,7 +314,7 @@ Public Class AppCommandsConformanceTests
         ' The viewer it starts says when it can take the request, and ends when another one holds the claim.
         Dim entry As String = TextOf("src", "Application_Events.vb")
         Dim announceAt As Integer = entry.IndexOf("ColdStartHandOff.Announce(", StringComparison.Ordinal)
-        Assert.True(announceAt > 0 AndAlso announceAt < entry.IndexOf("New Mutex(", StringComparison.Ordinal), "the viewer takes the claim before it announces itself")
+        Assert.True(announceAt > 0 AndAlso announceAt < entry.IndexOf("Sza.ActivationKit.SingleInstanceLock.TryAcquire(Main_Form.app_Mutex_Name,", StringComparison.Ordinal), "the viewer takes the claim before it announces itself")
         Assert.Contains("ColdStartHandOff.Withdraw()", entry)
         Assert.Contains("ColdStartHandOff.AnnounceListening()", TextOf("src", "Main_Form.Lifecycle.vb"))
     End Sub
@@ -280,10 +323,11 @@ Public Class AppCommandsConformanceTests
     Public Sub C10_oneshot_verbs_are_decided_before_the_mutex_and_leave_nothing_behind()
         Assert.Equal({"commands", "version", "quit", "stream-catalog build", "stream-catalog check",
                       "exchange status", "resource list", "page status",
+                      "sort destinations", "sort set", "sort history",
                       "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"}, VerbsOf("oneshot"))
         Dim entry As String = TextOf("src", "Application_Events.vb")
         Dim callAt As Integer = entry.IndexOf("ViewerCommandClient.TryRun(", StringComparison.Ordinal)
-        Dim mutexAt As Integer = entry.IndexOf("New Mutex(", StringComparison.Ordinal)
+        Dim mutexAt As Integer = entry.IndexOf("Sza.ActivationKit.SingleInstanceLock.TryAcquire(Main_Form.app_Mutex_Name,", StringComparison.Ordinal)
         Assert.True(callAt > 0 AndAlso mutexAt > callAt, "the commands are decided after the mutex is taken")
         Dim noTarget As String = Slice(Client(), "Case Delivery.NoTarget", "Case Delivery.OlderCopy")
         Dim oneshot As String = Slice(noTarget, "Case ""oneshot""", "Case Else")
@@ -300,7 +344,7 @@ Public Class AppCommandsConformanceTests
         ' running viewer, never by starting it); FMSWIN-0630 adds `device screenshot` and `device exec` (0.12 rules 26 and 27).
         Dim refuse As String() = VerbsOf("refuse")
         Assert.Equal({"status", "file current", "file next", "file previous", "file first", "file last", "file goto",
-                      "slideshow start", "slideshow stop", "screenshot window", "setup status",
+                      "slideshow start", "slideshow stop", "screenshot window", "exchange devices", "setup status",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
                       "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",

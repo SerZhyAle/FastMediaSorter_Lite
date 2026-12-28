@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 ' Ticket 187 T-4. What a person gave the "Add from an exchange server.." dialog, classified once, purely: a connection string
@@ -54,6 +54,15 @@ Friend NotInheritable Class ExchangeConnectInput
             Return Kind = ExchangeConnectInputKind.ConnectionString AndAlso Value IsNot Nothing AndAlso Value.Invitation.Length > 0
         End Get
     End Property
+
+    ''' <summary>Wraps a pre-validated canonical value (e.g. a server address or a pinned input built programmatically).</summary>
+    Friend Shared Function FromValue(kind As ExchangeConnectInputKind, value As ExchangeConnectionStringValue) As ExchangeConnectInput
+        If value Is Nothing Then Throw New ArgumentNullException(NameOf(value))
+        If kind <> ExchangeConnectInputKind.ConnectionString AndAlso kind <> ExchangeConnectInputKind.Address Then
+            Throw New ArgumentOutOfRangeException(NameOf(kind))
+        End If
+        Return New ExchangeConnectInput(kind, value, "", "")
+    End Function
 
     ''' <summary>Classifies text from a clipboard, a field or a file's content.</summary>
     Public Shared Function Classify(text As String) As ExchangeConnectInput

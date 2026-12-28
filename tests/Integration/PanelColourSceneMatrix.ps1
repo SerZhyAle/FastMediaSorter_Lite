@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 
 function Get-InputNames {
     'black', 'white', 'mid-grey', 'green-0-205-90', 'black-white-split'
@@ -19,13 +20,16 @@ function Write-SceneMatrix([string] $Directory, [string] $Photo, [string] $Outpu
     $directoryPath = [IO.Path]::GetFullPath($Directory, $PWD.Path)
     $photoFullPath = [IO.Path]::GetFullPath($Photo, $PWD.Path)
     $outputFullPath = [IO.Path]::GetFullPath($Output, $PWD.Path)
-    if (Test-Path -LiteralPath $outputFullPath) { throw "Output already exists: $outputFullPath" }
-    if (-not (Test-Path -LiteralPath $photoFullPath -PathType Leaf)) { throw "Photo missing: $photoFullPath" }
+    if (Test-FileDoPath -Path $outputFullPath) { throw "Output already exists: $outputFullPath" }
+    if (-not (Test-FileDoPath -Path $photoFullPath -PathType Leaf)) { throw "Photo missing: $photoFullPath" }
     $inputs = [System.Collections.Generic.List[object]]::new()
-    foreach ($name in @(Get-InputNames)) {
-        $path = Join-Path $directoryPath ($name + '.png')
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Scene input missing: $path" }
-        $inputs.Add([pscustomobject]@{ Name = $name; Path = $path })
+    $inputNames = @(Get-InputNames)
+    $inputPaths = @($inputNames | ForEach-Object { Join-Path $directoryPath ($_ + '.png') })
+    $inputCheck = Test-FileDoPaths -Path $inputPaths
+    for ($ii = 0; $ii -lt $inputNames.Count; $ii++) {
+        $entry = $inputCheck.paths[$ii]
+        if (-not $entry.exists -or $entry.kind -ne 'file') { throw "Scene input missing: $($inputPaths[$ii])" }
+        $inputs.Add([pscustomobject]@{ Name = $inputNames[$ii]; Path = $inputPaths[$ii] })
     }
     $inputs.Add([pscustomobject]@{ Name = 'busy-photo'; Path = $photoFullPath })
     $scenes = foreach ($inputImage in $inputs) {
@@ -57,13 +61,13 @@ try {
     if ($SelfTest) {
         $root = Join-Path $repo ('temp/L0303/matrix-selftest-' + [guid]::NewGuid().ToString('N'))
         $inputs = Join-Path $root 'inputs'
-        New-Item -ItemType Directory -Path $inputs -Force | Out-Null
-        foreach ($name in @(Get-InputNames)) { [IO.File]::WriteAllText((Join-Path $inputs ($name + '.png')), '') }
+        [void](New-FileDoDirectory -Path $inputs)
+        foreach ($name in @(Get-InputNames)) { [void](Write-FileDoText -Path (Join-Path $inputs ($name + '.png')) -Text '' -Replace) }
         $photo = Join-Path $root 'photo.jpg'
-        [IO.File]::WriteAllText($photo, '')
+        [void](Write-FileDoText -Path $photo -Text '' -Replace)
         $out = Join-Path $root 'scenes.csv'
         if ((Write-SceneMatrix $inputs $photo $out) -ne 2160) { throw 'Wrong scene count.' }
-        $rows = @(Import-Csv -LiteralPath $out)
+        $rows = @(Read-FileDoText -Path $out -MaxBytes '8MB' | ConvertFrom-Csv)
         if ($rows.Count -ne 2160 -or @($rows.SceneId | Sort-Object -Unique).Count -ne 2160 -or
             @($rows | Where-Object { $_.SceneId -eq 'busy-photo_dynamic_0_dark_175' }).Count -ne 1 -or
             @($rows | Where-Object { $_.SceneId -eq 'patch-24_white_49_light_100' }).Count -ne 1) {
@@ -73,8 +77,8 @@ try {
         try { Write-SceneMatrix $inputs $photo $out | Out-Null } catch { $refused++ }
         try { Write-SceneMatrix $inputs (Join-Path $root 'missing.jpg') (Join-Path $root 'missing-photo.csv') | Out-Null } catch { $refused++ }
         try { Write-SceneMatrix (Join-Path $root 'missing') $photo (Join-Path $root 'missing-input.csv') | Out-Null } catch { $refused++ }
-        if ($refused -ne 3 -or (Test-Path -LiteralPath (Join-Path $root 'missing-photo.csv')) -or
-            (Test-Path -LiteralPath (Join-Path $root 'missing-input.csv'))) { throw 'Input or overwrite refusal failed.' }
+        if ($refused -ne 3 -or (Test-FileDoPath -Path (Join-Path $root 'missing-photo.csv')) -or
+            (Test-FileDoPath -Path (Join-Path $root 'missing-input.csv'))) { throw 'Input or overwrite refusal failed.' }
         Write-Output 'PanelColourSceneMatrix self-test: PASS (2160 unique scenes, axes and refusal checks)'
     } else {
         $count = Write-SceneMatrix $InputDirectory $PhotoPath $OutputPath

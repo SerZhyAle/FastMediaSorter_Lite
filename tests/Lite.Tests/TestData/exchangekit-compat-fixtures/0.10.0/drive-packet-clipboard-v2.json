@@ -1,0 +1,25 @@
+{
+  "packetId": "C20Vfo8GTwPCaJScr6UgGQ",
+  "schemaVersion": 2,
+  "createdAtEpochMs": 1798300000456,
+  "senderDeviceName": "Desk PC (FMS Viewer)",
+  "targetDeviceName": null,
+  "senderDeviceId": "cvICdUgbsDuahhItEKwSOg",
+  "payloadKind": "CLIPBOARD",
+  "fileNames": [
+    "clipboard.txt"
+  ],
+  "files": [
+    {
+      "name": "clipboard.txt",
+      "size": 12,
+      "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+      "mimeType": "text/plain",
+      "clipKind": "text"
+    }
+  ],
+  "totalSizeBytes": 12,
+  "ttlDays": 7,
+  "status": "PENDING",
+  "clipKind": "text"
+}

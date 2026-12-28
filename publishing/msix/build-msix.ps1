@@ -73,25 +73,32 @@ $Dist       = Join-Path $MsixDir 'dist'
 $Manifest   = Join-Path $MsixDir 'AppxManifest.xml'
 
 function Find-SdkTool([string] $name) {
-    $tool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\$name" -ErrorAction SilentlyContinue |
-        Sort-Object FullName -Descending | Select-Object -First 1
+    $kitsBin = 'C:\Program Files (x86)\Windows Kits\10\bin'
+    $tool = $null
+    if (Test-FileDoPath -Path $kitsBin -PathType Container) {
+        $tool = Get-FileDoDirectories -Path $kitsBin -Depth 1 |
+            Sort-Object name -Descending |
+            ForEach-Object { Join-Path $_.fullPath "x64\$name" } |
+            Where-Object { Test-FileDoPath -Path $_ -PathType Leaf } |
+            Select-Object -First 1
+    }
     if (-not $tool) { throw "$name not found. Install the Windows 10/11 SDK (winget install Microsoft.WindowsSDK)." }
-    return $tool.FullName
+    return $tool
 }
 
 function Resolve-MsBuild {
     $fromVsWhere = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
         -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe 2>$null |
         Select-Object -First 1
-    if ($fromVsWhere -and (Test-Path $fromVsWhere)) { return $fromVsWhere }
+    if ($fromVsWhere -and (Test-FileDoPath -Path $fromVsWhere)) { return $fromVsWhere }
     $fallback = "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe"
-    if (Test-Path $fallback) { return $fallback }
+    if (Test-FileDoPath -Path $fallback) { return $fallback }
     throw "MSBuild not found (install Visual Studio 2022 or the Build Tools)."
 }
 
 function Get-RelativePath([string] $BasePath, [string] $TargetPath) {
-    $baseResolved   = (Resolve-Path $BasePath).Path.TrimEnd('\') + '\'
-    $targetResolved = (Resolve-Path $TargetPath).Path
+    $baseResolved   = (Resolve-FileDoPath -Path $BasePath).TrimEnd('\') + '\'
+    $targetResolved = (Resolve-FileDoPath -Path $TargetPath)
     $baseUri   = New-Object System.Uri($baseResolved)
     $targetUri = New-Object System.Uri($targetResolved)
     return [System.Uri]::UnescapeDataString($baseUri.MakeRelativeUri($targetUri).ToString().Replace('/', '\'))
@@ -100,8 +107,8 @@ function Get-RelativePath([string] $BasePath, [string] $TargetPath) {
 # The product's Store identity is one machine-readable record beside this script. A missing or incomplete
 # file stops the run here, before any build step - a package must never be built under a guessed identity.
 function Read-StoreIdentity([string] $Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { throw "Store identity file not found: $Path" }
-    try { $identity = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json }
+    if (-not (Test-FileDoPath -Path $Path)) { throw "Store identity file not found: $Path" }
+    try { $identity = Read-FileDoText -Path $Path | ConvertFrom-Json }
     catch { throw "Store identity file $Path is not valid JSON: $($_.Exception.Message)" }
     foreach ($field in 'IdentityName', 'Publisher', 'PublisherDisplayName') {
         if ([string]::IsNullOrWhiteSpace([string]$identity.$field)) { throw "Store identity file $Path has no $field." }
@@ -149,17 +156,18 @@ if (-not $NoBuild) {
 $ModernProj    = Join-Path $RepoRoot 'src\Modern\FastMediaSorter.Modern.vbproj'
 $ModernPublish = Join-Path $MsixDir 'modern-publish-tmp'
 Write-Host 'Publishing the .NET 10 x64 viewer (self-contained single-file)...' -ForegroundColor Cyan
-if (Test-Path $ModernPublish) { Remove-FileDoItem -Path $ModernPublish -Permanent }
+if (Test-FileDoPath -Path $ModernPublish) { Remove-FileDoItem -Path $ModernPublish -Permanent }
 $versionArgs = @()
 if ($ReleaseVersion) { $versionArgs = @("-p:ReleaseVersion=$ReleaseVersion") }
 & dotnet publish $ModernProj -c Release -r win-x64 -o $ModernPublish -v minimal --nologo @versionArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish (modern viewer) failed (exit $LASTEXITCODE)." }
 $Exe = Join-Path $ModernPublish 'FastMediaSorter_LITE.exe'
-if (-not (Test-Path $Exe)) { throw "FastMediaSorter_LITE.exe not found at $Exe (modern publish failed?)." }
+if (-not (Test-FileDoPath -Path $Exe)) { throw "FastMediaSorter_LITE.exe not found at $Exe (modern publish failed?)." }
 
 # --- 2. Store-legal version (revision must be 0) ---------------------------
 # Exe is stamped YY.M.D.HHmm. Map to Major.Minor.Build.0 within the 0..65535 per-part limit:
 #   Major = YY, Minor = M*100+D, Build = HHmm, Revision = 0  (monotonic over time, unique per minute).
+# PE FileVersionInfo metadata not exposed by FileDO; keep native.
 $fileVer = (Get-Item $Exe).VersionInfo.FileVersion
 $p = $fileVer.Split('.')
 if ($p.Count -lt 4) { throw "Unexpected exe version '$fileVer' (want YY.M.D.HHmm)." }
@@ -171,8 +179,8 @@ $PackageStamp = if ($ReleaseVersion) { $ReleaseVersion } else { '{0}.{1}.{2}.{3:
 Write-Host "Exe version $fileVer  ->  MSIX version $MsixVersion" -ForegroundColor Green
 
 # --- 3. Stage the offline payload ------------------------------------------
-if (Test-Path $Stage) { Remove-FileDoItem -Path $Stage -Permanent }
-New-Item -ItemType Directory -Path (Join-Path $Stage 'Assets') -Force | Out-Null
+if (Test-FileDoPath -Path $Stage) { Remove-FileDoItem -Path $Stage -Permanent }
+[void](New-FileDoDirectory -Path (Join-Path $Stage 'Assets'))
 
 Write-Host 'Staging release payload (excluding *.pdb / *.xml)...'
 # This package is x64-only and carries no x86 viewer, so nothing that exists only for
@@ -186,7 +194,7 @@ $net48OnlyFiles = @(
     'Tesseract.dll', 'QRCoder.dll', 'System.Buffers.dll', 'System.Memory.dll',
     'System.Numerics.Vectors.dll', 'System.Runtime.CompilerServices.Unsafe.dll'
 )
-$x86OnlyTrees = @('x86\', 'libvlc\win-x86\', 'runtimes\win-x86\')
+$x86OnlyTrees = @('x86\', 'libvlc\win-x86\', 'runtimes\win-x86\', 'lib\net48\')
 # The exchange server (specification 133) is not part of the Store package in v1: the Store channel
 # is the viewer edition's and stays lean. A local build deploys its tree into bin\Release for
 # development, so it is excluded here by name rather than by luck.
@@ -195,16 +203,18 @@ $x86OnlyTrees = @('x86\', 'libvlc\win-x86\', 'runtimes\win-x86\')
 $notInThisPackageTrees = @('exchange\')
 # <name>.previous-<stamp>.exe is build.ps1's local rollback copy of an exe it replaced - an old
 # program, never part of a package (the same filter as Build-Installer.ps1).
-Get-ChildItem $ReleaseDir -Recurse -File |
-    Where-Object { $_.Extension -notin '.pdb', '.xml', '.log' -and $_.Name -notlike '*.log.old' -and $_.Name -notlike '*.previous-*.exe' } |
+$stageCreatedDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+Get-FileDoFiles -Path $ReleaseDir -ExcludeHidden |
+    Where-Object { [IO.Path]::GetExtension($_.name) -notin '.pdb', '.xml', '.log' -and $_.name -notlike '*.log.old' -and $_.name -notlike '*.previous-*.exe' } |
     ForEach-Object {
-        $rel  = Get-RelativePath $ReleaseDir $_.FullName
+        $rel  = Get-RelativePath $ReleaseDir $_.fullPath
         if ($net48OnlyFiles -contains $rel) { return }
         foreach ($tree in $x86OnlyTrees) { if ($rel.StartsWith($tree, [StringComparison]::OrdinalIgnoreCase)) { return } }
         foreach ($tree in $notInThisPackageTrees) { if ($rel.StartsWith($tree, [StringComparison]::OrdinalIgnoreCase)) { return } }
         $dest = Join-Path $Stage $rel
-        New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
-        Copy-FileDoItem -Source $_.FullName -Destination $dest -Replace -Permanent
+        $destParent = Split-Path $dest -Parent
+        if ($stageCreatedDirs.Add($destParent)) { [void](New-FileDoDirectory -Path $destParent) }
+        Copy-FileDoItem -Source $_.fullPath -Destination $dest -Replace -Permanent
     }
 
 # The mainline exe (published above, not an msbuild output) - the one the manifest
@@ -212,19 +222,26 @@ Get-ChildItem $ReleaseDir -Recurse -File |
 # publish output itself is more than the exe: IncludeNativeLibrariesForSelfExtract is
 # false, so Magick.Native-Q8-x64.dll stays loose beside it and is what decodes
 # AVIF/HEIC/HEIF. Copy the output, not a single name.
-Get-ChildItem $ModernPublish -File |
-    Where-Object { $_.Extension -notin '.pdb', '.xml' } |
-    ForEach-Object { Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $Stage $_.Name) -Replace -Permanent }
+Get-FileDoFiles -Path $ModernPublish -Depth 1 -ExcludeHidden |
+    Where-Object { [IO.Path]::GetExtension($_.name) -notin '.pdb', '.xml' } |
+    ForEach-Object { Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $Stage $_.name) -Replace -Permanent }
 # Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
 # The user data folder is per-user under %LOCALAPPDATA%, never the read-only install directory.
 $loader = Join-Path $ModernPublish 'webview2\win-x64\WebView2Loader.dll'
-if (-not (Test-Path -LiteralPath $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
-New-Item -ItemType Directory -Path (Join-Path $Stage 'webview2\win-x64') -Force | Out-Null
+if (-not (Test-FileDoPath -Path $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
+[void](New-FileDoDirectory -Path (Join-Path $Stage 'webview2\win-x64'))
 Copy-FileDoItem -Source $loader -Destination (Join-Path $Stage 'webview2\win-x64') -Replace -Permanent
+# FMSWIN-1266: keep LGPL LibVLCSharp bindings as separate loose files under lib\net10\.
+[void](New-FileDoDirectory -Path (Join-Path $Stage 'lib\net10'))
+foreach ($binding in @('LibVLCSharp.dll', 'LibVLCSharp.WinForms.dll')) {
+    $bindingSrc = Join-Path $ModernPublish "lib\net10\$binding"
+    if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The modern publish output has no lib\net10\$binding." }
+    Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $Stage "lib\net10\$binding") -Replace -Permanent
+}
 Remove-FileDoItem -Path $ModernPublish -Permanent -IgnoreErrors
 foreach ($extra in 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') {
     $src = Join-Path $RepoRoot $extra
-    if (Test-Path $src) { Copy-FileDoItem -Source $src -Destination $Stage -Replace -Permanent }
+    if (Test-FileDoPath -Path $src) { Copy-FileDoItem -Source $src -Destination $Stage -Replace -Permanent }
 }
 
 # Android Folder Share payload: the Companion app (Share Manager, net10) published
@@ -238,8 +255,8 @@ Write-Host 'Publishing Companion (Share Manager, net10 self-contained)...'
 # only and removed in finally, so nothing later in the script (or the shell) holds them.
 $driveId = ''; $driveSecret = ''
 if ($DriveClientJson) {
-    if (-not (Test-Path -LiteralPath $DriveClientJson)) { throw "The Google Drive client file named by -DriveClientJson does not exist. Name the client JSON downloaded from Google Cloud for the Desktop client." }
-    $installed = (Get-Content -LiteralPath $DriveClientJson -Raw -Encoding utf8 | ConvertFrom-Json).installed
+    if (-not (Test-FileDoPath -Path $DriveClientJson)) { throw "The Google Drive client file named by -DriveClientJson does not exist. Name the client JSON downloaded from Google Cloud for the Desktop client." }
+    $installed = (Read-FileDoText -Path $DriveClientJson | ConvertFrom-Json).installed
     if ($null -eq $installed) { throw "The Google Drive client file has no 'installed' section: it is not the file of a Desktop client. Download the JSON of the Desktop client from Google Cloud > Clients." }
     $driveId = [string]$installed.client_id; $driveSecret = [string]$installed.client_secret
 } elseif ($env:FMS_DRIVE_CLIENT_ID -and $env:FMS_DRIVE_CLIENT_SECRET) {
@@ -251,6 +268,7 @@ if ((-not $driveId -or -not $driveSecret) -and -not $AllowUnconfiguredDrive) {
 $priorDriveId = $env:FmsDriveClientId; $priorDriveSecret = $env:FmsDriveClientSecret
 try {
     if ($driveId -and $driveSecret) { $env:FmsDriveClientId = $driveId; $env:FmsDriveClientSecret = $driveSecret }
+    # Non-FS Env: provider; keep native.
     else { Remove-Item Env:FmsDriveClientId, Env:FmsDriveClientSecret -ErrorAction SilentlyContinue }
     & dotnet publish $companionProj -c Release -r win-x64 -o $companionPub -v minimal --nologo @versionArgs
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish (Companion) failed (exit $LASTEXITCODE)." }
@@ -260,7 +278,7 @@ try {
     $driveId = $null; $driveSecret = $null; $priorDriveId = $null; $priorDriveSecret = $null
 }
 $companionExe = Join-Path $companionPub 'FastMediaSorterCompanion.exe'
-if (-not (Test-Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
+if (-not (Test-FileDoPath -Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
 $driveExpect = if ($AllowUnconfiguredDrive) { $null } else { 'Configured' }
 if ($driveExpect) {
     & pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\Test-DriveClientArtifact.ps1') -Path $companionExe -Expect Configured
@@ -270,9 +288,9 @@ Copy-FileDoItem -Source $companionExe -Destination $Stage -Replace -Permanent
 Remove-FileDoItem -Path $companionPub -Permanent
 
 $workerSrc = Join-Path $RepoRoot 'payload\companion'
-if (-not (Test-Path (Join-Path $workerSrc 'fms-share-worker.exe'))) { throw "SFTP worker missing at $workerSrc (should be committed in the repo)." }
+if (-not (Test-FileDoPath -Path (Join-Path $workerSrc 'fms-share-worker.exe'))) { throw "SFTP worker missing at $workerSrc (should be committed in the repo)." }
 $stageCompanion = Join-Path $Stage 'companion'
-New-Item -ItemType Directory -Path $stageCompanion -Force | Out-Null
+[void](New-FileDoDirectory -Path $stageCompanion)
 Copy-FileDoItem -Source $workerSrc -Destination $stageCompanion -Replace -Permanent
 Write-Host 'Staged Companion exe + SFTP worker.'
 
@@ -280,7 +298,7 @@ Write-Host 'Staged Companion exe + SFTP worker.'
 # would also trim were already left out of the stage above - with -SkipOcrPayload
 # too, which used to keep ~100 MB of 32-bit natives in an x64-only package.
 if (-not $SkipOcrPayload) {
-    if (-not (Test-Path $OcrPayload)) { throw "OCR payload tool not found: $OcrPayload" }
+    if (-not (Test-FileDoPath -Path $OcrPayload)) { throw "OCR payload tool not found: $OcrPayload" }
     if ($IncludeBestOcr) { & $OcrPayload -StageDir $Stage -IncludeBest }
     else                 { & $OcrPayload -StageDir $Stage }
 }
@@ -290,27 +308,30 @@ if (-not $SkipOcrPayload) {
 # no exchange\ folder and no copy of the binary anywhere - so a future staging change that
 # bypasses the list cannot ship it unnoticed. It holds with the shipping gate open too: the gate
 # governs the GitHub and winget setups, never the MSIX.
-if (Test-Path -LiteralPath (Join-Path $Stage 'exchange')) {
+if (Test-FileDoPath -Path (Join-Path $Stage 'exchange')) {
     throw "The MSIX stage carries an exchange\ folder - the exchange server is not part of the Store package."
 }
-if (-not (Test-Path -LiteralPath (Join-Path $Stage 'filedo\filedo.exe'))) {
+if (-not (Test-FileDoPath -Path (Join-Path $Stage 'filedo\filedo.exe'))) {
     throw "The MSIX stage carries no filedo\filedo.exe - FileDO ships in every package (FMSWIN-0975)."
 }
 # Specification 270: no ImageSharp in the staged programs or bundles, Magick.Native beside the
-# mainline and inside the Share Manager's bundle, notices that name what ships.
+# mainline and the Share Manager as one separate file, notices that name what ships.
 & (Join-Path $RepoRoot 'scripts\Test-ImageBackendArtifacts.ps1') -Path $Stage
 if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the image backend of specification 270 (exit $LASTEXITCODE)." }
+& (Join-Path $RepoRoot 'scripts\Remove-ExcludedLibVlcPlugins.ps1') -RootDir $Stage -Quiet
 # Specification 275 section 9.2: one x64 WebView2 loader in webview2\win-x64, from the pinned SDK.
 & (Join-Path $RepoRoot 'scripts\Test-HtmlHostArtifacts.ps1') -Path $Stage
 if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the WebView2 host of specification 275 (exit $LASTEXITCODE)." }
-$strayExchange = @(Get-ChildItem -LiteralPath $Stage -Recurse -File -Filter 'fms-exchange-server*' -ErrorAction SilentlyContinue)
+& (Join-Path $RepoRoot 'scripts\Test-LibVlcComplianceArtifacts.ps1') -Path $Stage
+if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the LibVLC compliance rules of FMSWIN-1266 (exit $LASTEXITCODE)." }
+$strayExchange = @(Get-FileDoFiles -Path $Stage -Name 'fms-exchange-server*')
 if ($strayExchange.Count -gt 0) {
-    throw "The MSIX stage carries the exchange server binary ($($strayExchange[0].FullName)) - it is not part of the Store package."
+    throw "The MSIX stage carries the exchange server binary ($($strayExchange[0].fullPath)) - it is not part of the Store package."
 }
 
 # The logo PNGs are renditions of the product's master (PRODUCT-IDENTITY rule 2): rendered and hashed by
 # scripts\Build-ProductIdentity.ps1 into assets\identity\out\msix, copied here byte for byte, never resized here.
-$identity = Get-Content -LiteralPath $IdentityManifest -Raw | ConvertFrom-Json
+$identity = Read-FileDoText -Path $IdentityManifest | ConvertFrom-Json
 $logos = @($identity.renditions | Where-Object { $_.surface -like 'msix.*' })
 if ($logos.Count -eq 0) { throw "No MSIX renditions in $IdentityManifest." }
 $msixLogoDir = Join-Path $RepoRoot 'assets\identity\out\msix'
@@ -329,16 +350,16 @@ foreach ($logo in $logos) {
 Write-Host "Copied $($logos.Count) MSIX logo assets."
 
 # --- 4. Fill the manifest placeholders -------------------------------------
-$xml = Get-Content $Manifest -Raw
+$xml = Read-FileDoText -Path $Manifest
 $xml = $xml.Replace('__IDENTITY_NAME__',     $IdentityName)
 $xml = $xml.Replace('__PUBLISHER__',         $Publisher)
 $xml = $xml.Replace('__PUBLISHER_DISPLAY__', $PublisherDisplayName)
 $xml = $xml.Replace('__VERSION__',           $MsixVersion)
 # AppxManifest.xml must be at the package root.
-Set-Content -Path (Join-Path $Stage 'AppxManifest.xml') -Value $xml -Encoding UTF8
+[void](Write-FileDoText -Path (Join-Path $Stage 'AppxManifest.xml') -Text $xml -Encoding 'utf-8' -Replace)
 
 # --- 5. Pack ----------------------------------------------------------------
-New-Item -ItemType Directory -Path $Dist -Force | Out-Null
+[void](New-FileDoDirectory -Path $Dist)
 $MsixPath = Join-Path $Dist "FastMediaSorter_LITE-$MsixVersion-x64.msix"
 $makeappx = Find-SdkTool 'makeappx.exe'
 & $makeappx pack /d $Stage /p $MsixPath /o
@@ -369,6 +390,7 @@ if (-not $packageReadBack) {
 # --- 6. Optional self-sign for local sideload testing -----------------------
 if ($SelfSign) {
     Write-Host 'Self-signing for local testing...' -ForegroundColor Cyan
+    # Non-FS Cert: provider; keep native.
     $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -eq $Publisher } | Select-Object -First 1
     if (-not $cert) {
         $cert = New-SelfSignedCertificate -Type Custom -Subject $Publisher `

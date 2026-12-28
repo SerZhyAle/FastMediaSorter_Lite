@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -90,7 +90,7 @@ Friend NotInheritable Class ExchangeBridge
     End Function
 
     Private NotInheritable Class PumpState
-        Public LastActivity As Long = Environment.TickCount64
+        Public LastActivity As Long = ExchangeCompat.TickCount64
         Public UpBytes As Long
         Public DownBytes As Long
         Public Faulted As Boolean
@@ -103,7 +103,7 @@ Friend NotInheritable Class ExchangeBridge
         Try
             While Not cts.IsCancellationRequested
                 Await Task.Delay(tick, cts.Token).ConfigureAwait(False)
-                If Environment.TickCount64 - Volatile.Read(state.LastActivity) >= CLng(idle.TotalMilliseconds) Then
+                If ExchangeCompat.TickCount64 - Volatile.Read(state.LastActivity) >= CLng(idle.TotalMilliseconds) Then
                     state.TimedOut = True
                     cts.Cancel()
                     Return
@@ -125,7 +125,7 @@ Friend NotInheritable Class ExchangeBridge
                 End If
                 Await target.WriteAsync(buffer, 0, n, ct).ConfigureAwait(False)
                 Await target.FlushAsync(ct).ConfigureAwait(False)
-                Volatile.Write(state.LastActivity, Environment.TickCount64)
+                Volatile.Write(state.LastActivity, ExchangeCompat.TickCount64)
                 If isUp Then Interlocked.Add(state.UpBytes, n) Else Interlocked.Add(state.DownBytes, n)
             End While
         Catch ex As OperationCanceledException
@@ -146,7 +146,13 @@ Friend NotInheritable Class ExchangeBridge
             End If
             Dim net As NetworkStream = TryCast(stream, NetworkStream)
             If net IsNot Nothing Then
+#If NETFRAMEWORK Then
+                Dim sockProp As Reflection.PropertyInfo = GetType(NetworkStream).GetProperty("Socket", Reflection.BindingFlags.Instance Or Reflection.BindingFlags.NonPublic Or Reflection.BindingFlags.Public)
+                Dim sock As Socket = TryCast(sockProp?.GetValue(net, Nothing), Socket)
+                If sock IsNot Nothing Then sock.Shutdown(SocketShutdown.Send)
+#Else
                 net.Socket.Shutdown(SocketShutdown.Send)
+#End If
                 Return
             End If
             Dim half As IExchangeHalfClose = TryCast(stream, IExchangeHalfClose)

@@ -199,23 +199,10 @@ Friend Module ScheduledStoreFiles
 
     Friend Sub ReplaceBytes(target As String, content As Byte())
         Dim temp As String = TemporaryNameFor(target)
-        Try
-            Using stream As New FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+        Sza.AtomicFile.AtomicFile.Replace(target, temp,
+            Sub(stream As FileStream)
                 stream.Write(content, 0, content.Length)
-                stream.Flush(True)
-            End Using
-            If System.IO.File.Exists(target) Then
-                System.IO.File.Replace(temp, target, Nothing)
-            Else
-                System.IO.File.Move(temp, target)
-            End If
-        Catch
-            Try
-                If System.IO.File.Exists(temp) Then System.IO.File.Delete(temp)
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            End Try
-            Throw
-        End Try
+            End Sub)
     End Sub
 
     Friend Function ToText(root As JsonObject) As String

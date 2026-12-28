@@ -18,6 +18,21 @@ Public Enum ExchangeKitInputRefusal
     FileUnreadable = 4
 End Enum
 
+''' <summary>Result of checking a registration password against the DEVICE-EXCHANGE floor policy
+''' (at least 10 Unicode scalar values, with ASCII upper-case letter, lower-case letter and digit).</summary>
+Public Enum ExchangeKitPasswordIssue
+    ''' <summary>The password meets the floor policy.</summary>
+    None = -1
+    ''' <summary>Fewer than 10 characters (Unicode scalar values).</summary>
+    TooShort = 0
+    ''' <summary>No ASCII upper-case Latin letter (A-Z).</summary>
+    MissingUppercase = 1
+    ''' <summary>No ASCII lower-case Latin letter (a-z).</summary>
+    MissingLowercase = 2
+    ''' <summary>No ASCII digit (0-9).</summary>
+    MissingDigit = 3
+End Enum
+
 ''' <summary>What a person gave to sign in with: a connection string (or a typed host:port), a picture of its QR code, or an
 ''' invitation file (.fmsexch). The string may hold a one-time invitation: the object never shows its text.</summary>
 Public NotInheritable Class ExchangeKitSignInInput
@@ -62,6 +77,103 @@ Public NotInheritable Class ExchangeKitSignInInput
             Return IsUsable AndAlso Classified.HasPin
         End Get
     End Property
+
+    ''' <summary>Optional login hint carried by the connection string (lower-cased), or "" when absent or refused.</summary>
+    Public ReadOnly Property Login As String
+        Get
+            Return If(IsUsable, Classified.Value.Login, "")
+        End Get
+    End Property
+
+    ''' <summary>The canonical certificate fingerprint carried by the input ("SHA256:..."), or "" when absent or refused.</summary>
+    Public ReadOnly Property Fingerprint As String
+        Get
+            Return If(IsUsable, Classified.Value.Fingerprint, "")
+        End Get
+    End Property
+
+    ''' <summary>True when the connection string carries a one-time invitation code for account registration.</summary>
+    Public ReadOnly Property HasInvitation As Boolean
+        Get
+            Return IsUsable AndAlso Classified.HasInvitation
+        End Get
+    End Property
+
+    ''' <summary>True when <paramref name="text"/> is a valid host:port server address (IPv6 literals in brackets).</summary>
+    Public Shared Function IsValidServerAddress(text As String) As Boolean
+        Dim t As String = If(text, "").Trim()
+        If t.Length = 0 Then Return False
+        Return ExchangeConnectionString.Build(t, "", "", "").Succeeded
+    End Function
+
+    ''' <summary>True when <paramref name="text"/> is a canonical "SHA256:" leaf certificate fingerprint.</summary>
+    Public Shared Function IsValidFingerprint(text As String) As Boolean
+        Return ExchangeConnectionString.IsCanonicalFingerprint(If(text, "").Trim())
+    End Function
+
+    ''' <summary>Checks a registration password against the DEVICE-EXCHANGE floor policy (count in Unicode scalar values,
+    ''' ASCII character classes, matching the server rule).</summary>
+    Public Shared Function CheckRegistrationPassword(password As String) As ExchangeKitPasswordIssue
+        Dim text As String = If(password, "")
+        Dim count As Integer = 0
+        Dim hasUpper As Boolean = False
+        Dim hasLower As Boolean = False
+        Dim hasDigit As Boolean = False
+        For Each rune As System.Text.Rune In text.EnumerateRunes()
+            count += 1
+            Dim code As Integer = rune.Value
+            If code >= AscW("A"c) AndAlso code <= AscW("Z"c) Then
+                hasUpper = True
+            ElseIf code >= AscW("a"c) AndAlso code <= AscW("z"c) Then
+                hasLower = True
+            ElseIf code >= AscW("0"c) AndAlso code <= AscW("9"c) Then
+                hasDigit = True
+            End If
+        Next
+        If count < 10 Then Return ExchangeKitPasswordIssue.TooShort
+        If Not hasUpper Then Return ExchangeKitPasswordIssue.MissingUppercase
+        If Not hasLower Then Return ExchangeKitPasswordIssue.MissingLowercase
+        If Not hasDigit Then Return ExchangeKitPasswordIssue.MissingDigit
+        Return ExchangeKitPasswordIssue.None
+    End Function
+
+    ''' <summary>True when <paramref name="password"/> satisfies the registration password floor policy.</summary>
+    Public Shared Function IsValidRegistrationPassword(password As String) As Boolean
+        Return CheckRegistrationPassword(password) = ExchangeKitPasswordIssue.None
+    End Function
+
+    ''' <summary>A server address (host:port) with an optional canonical certificate fingerprint pin.</summary>
+    Public Shared Function FromServer(server As String, Optional fingerprint As String = "") As ExchangeKitSignInInput
+        Dim s As String = If(server, "").Trim()
+        If s.Length = 0 Then Return Refused(ExchangeKitInputRefusal.Empty)
+        Dim fp As String = If(fingerprint, "").Trim()
+        Dim built As ExchangeConnectionStringResult = ExchangeConnectionString.Build(s, fp, "", "")
+        If Not built.Succeeded Then
+            Return New ExchangeKitSignInInput(Nothing, ExchangeKitInputRefusal.NotAccepted, built.Reason, built.Looks)
+        End If
+        Dim kind As ExchangeConnectInputKind = If(fp.Length > 0, ExchangeConnectInputKind.ConnectionString, ExchangeConnectInputKind.Address)
+        Return New ExchangeKitSignInInput(ExchangeConnectInput.FromValue(kind, built.Value), ExchangeKitInputRefusal.None, "", "")
+    End Function
+
+    ''' <summary>Returns an input pinned to <paramref name="fingerprint"/>, preserving server name, login hint and invitation.
+    ''' Returns a refused input if <paramref name="fingerprint"/> is invalid or conflicts with an existing pin.</summary>
+    Public Function WithFingerprint(fingerprint As String) As ExchangeKitSignInInput
+        If Not IsUsable Then Return Me
+        Dim fp As String = If(fingerprint, "").Trim()
+        If Not ExchangeConnectionString.IsCanonicalFingerprint(fp) Then
+            Return New ExchangeKitSignInInput(Nothing, ExchangeKitInputRefusal.NotAccepted, ExchangeConnectionStringReason.BadFingerprint, "")
+        End If
+        If HasFingerprint Then
+            If String.Equals(Me.Fingerprint, fp, StringComparison.Ordinal) Then Return Me
+            Return New ExchangeKitSignInInput(Nothing, ExchangeKitInputRefusal.NotAccepted, ExchangeConnectionStringReason.BadFingerprint, "")
+        End If
+        Dim cur As ExchangeConnectionStringValue = Classified.Value
+        Dim built As ExchangeConnectionStringResult = ExchangeConnectionString.Build(cur.Endpoint, fp, cur.Name, cur.Login, cur.Invitation)
+        If Not built.Succeeded Then
+            Return New ExchangeKitSignInInput(Nothing, ExchangeKitInputRefusal.NotAccepted, built.Reason, built.Looks)
+        End If
+        Return New ExchangeKitSignInInput(ExchangeConnectInput.FromValue(ExchangeConnectInputKind.ConnectionString, built.Value), ExchangeKitInputRefusal.None, "", "")
+    End Function
 
     ''' <summary>A connection string or a host:port.</summary>
     Public Shared Function FromText(text As String) As ExchangeKitSignInInput
@@ -189,6 +301,10 @@ Public NotInheritable Class ExchangeKitEntry
     Public ReadOnly Property EntryId As String
     ''' <summary>The server's name, else its address.</summary>
     Public ReadOnly Property ServerLabel As String
+    ''' <summary>Normalized server address (&lt;host&gt;:&lt;port&gt;, IPv6 in brackets).</summary>
+    Public ReadOnly Property Server As String
+    ''' <summary>Account login of this entry.</summary>
+    Public ReadOnly Property Login As String
     Public ReadOnly Property DeviceId As String
     Public ReadOnly Property DeviceName As String
     ''' <summary>True when no token is stored any more (revoked, or unreadable): sign in again.</summary>
@@ -197,6 +313,8 @@ Public NotInheritable Class ExchangeKitEntry
     Friend Sub New(entry As ExchangeEntry, needsSignIn As Boolean)
         EntryId = entry.Id
         ServerLabel = entry.DisplayName
+        Server = entry.Server
+        Login = entry.Login
         DeviceId = entry.DeviceId
         DeviceName = entry.DeviceName
         Me.NeedsSignIn = needsSignIn
@@ -236,33 +354,99 @@ Public NotInheritable Class ExchangeKitSignInRequiredException
     End Sub
 End Class
 
+''' <summary>Outcome of changing the account password (DEVICE-EXCHANGE item AT and 1.43 item IW).</summary>
+Public Enum ExchangeKitPasswordChangeOutcome
+    Changed = ExchangePasswordChangeOutcome.Changed
+    Refused = ExchangePasswordChangeOutcome.Refused
+    NoStream = ExchangePasswordChangeOutcome.NoStream
+    Protocol = ExchangePasswordChangeOutcome.Protocol
+End Enum
+
+Public NotInheritable Class ExchangeKitPasswordChangeResult
+    Public ReadOnly Property Outcome As ExchangeKitPasswordChangeOutcome
+    Public ReadOnly Property RefusalReason As String
+
+    Friend Sub New(outcome As ExchangeKitPasswordChangeOutcome, refusalReason As String)
+        Me.Outcome = outcome
+        Me.RefusalReason = If(refusalReason, "")
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeKitPasswordChangeResult " & Outcome.ToString()
+    End Function
+End Class
+
 Partial Public NotInheritable Class ExchangeKitClient
 
     ''' <summary>Signs in (enroll) and stores the entry. Signing in again with the same server and login keeps the entry and its
     ''' device; a command listener of that entry is stopped, start it again.</summary>
     ''' <param name="confirmTrust">Asked with (host:port, fingerprint) only for an unknown certificate of an input without a
     ''' fingerprint; True trusts and remembers it. May run off the UI thread. Nothing: such a certificate is declined.</param>
-    Public Async Function SignInAsync(input As ExchangeKitSignInInput, login As String, password As String, deviceName As String,
-                                      Optional confirmTrust As Func(Of String, String, Boolean) = Nothing,
-                                      Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitSignInResult)
+    Public Function SignInAsync(input As ExchangeKitSignInInput, login As String, password As String, deviceName As String,
+                                Optional confirmTrust As Func(Of String, String, Boolean) = Nothing,
+                                Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitSignInResult)
+        Return SignInCoreAsync(input, login, password, deviceName, usePairingCode:=False, confirmTrust, ct)
+    End Function
+
+    ''' <summary>Signs in (enroll) using a one-time pairing code shown on another device of the account.
+    ''' Signing in again with the same server and login keeps the entry and its device; a command listener of that entry is stopped, start it again.</summary>
+    Public Function SignInWithPairingCodeAsync(input As ExchangeKitSignInInput, login As String, pairingCode As String, deviceName As String,
+                                               Optional confirmTrust As Func(Of String, String, Boolean) = Nothing,
+                                               Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitSignInResult)
+        Return SignInCoreAsync(input, login, pairingCode, deviceName, usePairingCode:=True, confirmTrust, ct)
+    End Function
+
+    ''' <summary>Registers a new account and enrolls this device using either the one-time invitation carried in
+    ''' <paramref name="input"/> or <paramref name="sharedInvitationWord"/> (mutually exclusive). Call
+    ''' <see cref="ExchangeKitSignInInput.CheckRegistrationPassword"/> beforehand for immediate floor-policy feedback.</summary>
+    Public Async Function RegisterAsync(input As ExchangeKitSignInInput, login As String, password As String, deviceName As String,
+                                        Optional sharedInvitationWord As String = "",
+                                        Optional confirmTrust As Func(Of String, String, Boolean) = Nothing,
+                                        Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitSignInResult)
+        If input Is Nothing Then Throw New ArgumentNullException(NameOf(input))
+        If Not input.IsUsable Then Return New ExchangeKitSignInResult(input)
+        Dim result As ExchangeConnectResult
+        Try
+            result = Await ExchangeConnectFlow.RegisterClassifiedAsync(input.Classified, login, password, If(sharedInvitationWord, ""),
+                                                                       deviceName, _ports, confirmTrust, ct).ConfigureAwait(False)
+        Catch ex As OperationCanceledException
+            result = New ExchangeConnectResult(ExchangeConnectResultKind.Cancelled, Nothing, input.Classified,
+                                               ExchangeConsumerEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, "", "")
+        End Try
+        If result.Kind = ExchangeConnectResultKind.Added Then
+            Await AfterSignInAddedAsync(result.Entry.Id).ConfigureAwait(False)
+        End If
+        Return New ExchangeKitSignInResult(input, result)
+    End Function
+
+    Private Async Function SignInCoreAsync(input As ExchangeKitSignInInput, login As String, secret As String, deviceName As String,
+                                           usePairingCode As Boolean, confirmTrust As Func(Of String, String, Boolean),
+                                           ct As CancellationToken) As Task(Of ExchangeKitSignInResult)
         If input Is Nothing Then Throw New ArgumentNullException(NameOf(input))
         If Not input.IsUsable Then Return New ExchangeKitSignInResult(input)
         ' signing in again: the entry's own fingerprint stays the trust anchor unless the input brings one
         Dim held As ExchangeEntry = _ports.Entries.FindByIdentity(input.Server, If(login, "").Trim())
         Dim result As ExchangeConnectResult
         Try
-            result = Await ExchangeConnectFlow.RunClassifiedAsync(input.Classified, login, password, If(held Is Nothing, "", held.Pin),
-                                                                  deviceName, _ports, confirmTrust, ct).ConfigureAwait(False)
+            result = Await ExchangeConnectFlow.RunClassifiedAsync(input.Classified, login, secret, If(held Is Nothing, "", held.Pin),
+                                                                  deviceName, _ports, confirmTrust, ct, usePairingCode:=usePairingCode).ConfigureAwait(False)
         Catch ex As OperationCanceledException
             result = New ExchangeConnectResult(ExchangeConnectResultKind.Cancelled, Nothing, input.Classified,
                                                ExchangeConsumerEnrollOutcome.Cancelled, ExchangeRefusal.Unknown, "", "")
         End Try
         If result.Kind = ExchangeConnectResultKind.Added Then
-            Dim listener As ExchangeKitCommandListener = ListenerOf(result.Entry.Id)
-            If listener IsNot Nothing Then Await listener.StopAsync().ConfigureAwait(False)
-            Await ReleasePublisherAsync(result.Entry.Id, 5000, CancellationToken.None).ConfigureAwait(False)
+            Await AfterSignInAddedAsync(result.Entry.Id).ConfigureAwait(False)
         End If
         Return New ExchangeKitSignInResult(input, result)
+    End Function
+
+    Private Async Function AfterSignInAddedAsync(entryId As String) As Task
+        Dim listener As ExchangeKitCommandListener = ListenerOf(entryId)
+        If listener IsNot Nothing Then Await listener.StopAsync().ConfigureAwait(False)
+        Await ReleaseCircleHandlesAsync(entryId).ConfigureAwait(False)
+        Await ReleasePublisherAsync(entryId, 5000, CancellationToken.None).ConfigureAwait(False)
+        Await ReleaseConnectionHoldsAsync(entryId).ConfigureAwait(False)
+        ClearConnectionState(entryId)
     End Function
 
     ''' <summary>The sign-ins this host holds, oldest first. Makes no network call and creates nothing.</summary>
@@ -284,7 +468,9 @@ Partial Public NotInheritable Class ExchangeKitClient
         Try
             Dim listener As ExchangeKitCommandListener = ListenerOf(entry.Id)
             If listener IsNot Nothing Then Await listener.StopAsync().ConfigureAwait(False)
+            Await ReleaseCircleHandlesAsync(entry.Id).ConfigureAwait(False)
             Await ReleasePublisherAsync(entry.Id, timeoutMs, ct).ConfigureAwait(False)
+            Await ReleaseConnectionHoldsAsync(entry.Id).ConfigureAwait(False)
             told = Await WithSessionAsync(Of Boolean)(entry, ct, Async Function(session)
                 Await session.GetDirectoryAsync(0, timeoutMs, ct).ConfigureAwait(False)
                 Dim asks As ExchangeKitSignInRequiredException = Await AsksAgainAsync(session, ct).ConfigureAwait(False)
@@ -307,7 +493,23 @@ Partial Public NotInheritable Class ExchangeKitClient
         SyncLock _hooks
             _hooks.Remove(entry.Id)
         End SyncLock
+        ClearConnectionState(entry.Id)
         Return New ExchangeKitSignOutResult(told)
+    End Function
+
+    ''' <summary>Changes the account password. With <paramref name="keepDevices"/> True on a 1.43+ server, other enrolled
+    ''' devices keep their active tokens and streams while this device's token rotates and pairing codes burn (item IW).</summary>
+    Public Async Function ChangePasswordAsync(entryId As String, oldPassword As String, newPassword As String,
+                                              Optional keepDevices As Boolean = False,
+                                              Optional timeoutMs As Integer = 15000,
+                                              Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitPasswordChangeResult)
+        Dim entry As ExchangeEntry = EntryOf(entryId)
+        Return Await WithSessionAsync(Of ExchangeKitPasswordChangeResult)(entry, ct, Async Function(session)
+            Await DirectoryOfAsync(session, timeoutMs, ct).ConfigureAwait(False)
+            Dim res As ExchangePasswordChangeResult = Await session.ChangePasswordAsync(oldPassword, newPassword, ct, keepDevices).ConfigureAwait(False)
+            Dim reason As String = If(res.Refusal = ExchangeRefusal.Unknown, "", ExchangeRefusals.WireName(res.Refusal))
+            Return New ExchangeKitPasswordChangeResult(CType(res.Outcome, ExchangeKitPasswordChangeOutcome), reason)
+        End Function).ConfigureAwait(False)
     End Function
 
     ''' <summary>Waits for the entry's directory and throws when the session stopped because the person must sign in again.</summary>

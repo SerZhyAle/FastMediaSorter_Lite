@@ -85,6 +85,20 @@ Partial Public NotInheritable Class Localization
             "مشترک فولڈرز: {0}۔",
             "共享文件夹：{0}。")
 
+        Add("Общих дисков: {0}.",
+            "Shared disks: {0}.",
+            "Спільних дисків: {0}.",
+            "Freigegebene Datenträger: {0}.",
+            "Dischi condivisi: {0}.",
+            "Discos compartidos: {0}.",
+            "Disques partagés : {0}.",
+            "Discos compartilhados: {0}.",
+            "الأقراص المشاركة: {0}.",
+            "साझा की गई डिस्क: {0}।",
+            "শেয়ার করা ডিস্ক: {0}।",
+            "مشترک ڈسکیں: {0}۔",
+            "共享磁盘：{0}。")
+
         Add("Служба общего доступа не отвечает.",
             "The sharing service is not answering.",
             "Служба спільного доступу не відповідає.",
@@ -142,6 +156,64 @@ Partial Public NotInheritable Class Localization
             "কমান্ড দিয়ে চালু করা হয়েছে: «{0}»। সেটিংসের «{1}» পৃষ্ঠায় এটি বন্ধ করা যায়।",
             "کمانڈ کے ذریعے آن کیا گیا: «{0}»۔ اسے ترتیبات کے صفحہ «{1}» پر بند کیا جا سکتا ہے۔",
             "已由命令开启：「{0}」。可在设置的「{1}」页面关闭。")
+
+        ' --- the three switch verbs (ticket FMSWIN-1102) ---
+
+        Add("Компонент общего доступа не установлен - включать нечего.",
+            "The sharing component is not installed - there is nothing to turn on.",
+            "Компонент спільного доступу не встановлено - вмикати нічого.",
+            "Die Freigabekomponente ist nicht installiert - es gibt nichts einzuschalten.",
+            "Il componente di condivisione non è installato: non c'è nulla da attivare.",
+            "El componente para compartir no está instalado: no hay nada que activar.",
+            "Le composant de partage n'est pas installé - il n'y a rien à activer.",
+            "O componente de compartilhamento não está instalado - não há nada para ativar.",
+            "مكوّن المشاركة غير مثبّت - لا يوجد ما يمكن تشغيله.",
+            "साझा करने वाला घटक स्थापित नहीं है - चालू करने के लिए कुछ नहीं है।",
+            "শেয়ার করার উপাদানটি ইনস্টল করা নেই - চালু করার কিছু নেই।",
+            "شیئرنگ کا جزو انسٹال نہیں ہے - آن کرنے کے لیے کچھ نہیں۔",
+            "未安装共享组件，没有可开启的内容。")
+
+        Add("Функции сервера здесь включены службой Windows или пакетом программы и командой не выключаются.",
+            "Server features here are turned on by a Windows service or by the app package, and a command cannot turn them off.",
+            "Функції сервера тут увімкнено службою Windows або пакетом програми, і командою вони не вимикаються.",
+            "Die Serverfunktionen sind hier durch einen Windows-Dienst oder das App-Paket eingeschaltet und lassen sich nicht per Befehl ausschalten.",
+            "Qui le funzioni server sono attivate da un servizio Windows o dal pacchetto dell'app e non si disattivano con un comando.",
+            "Aquí las funciones de servidor están activadas por un servicio de Windows o por el paquete de la aplicación y no se desactivan con un comando.",
+            "Ici, les fonctions serveur sont activées par un service Windows ou par le paquet de l'application et une commande ne peut pas les désactiver.",
+            "Aqui as funções de servidor são ligadas por um serviço do Windows ou pelo pacote do aplicativo e um comando não as desliga.",
+            "وظائف الخادم هنا مفعّلة بواسطة خدمة Windows أو حزمة التطبيق، ولا يمكن إيقافها بأمر.",
+            "यहाँ सर्वर सुविधाएँ Windows सेवा या ऐप पैकेज द्वारा चालू हैं और कमांड से बंद नहीं की जा सकतीं।",
+            "এখানে সার্ভার ফিচার Windows পরিষেবা বা অ্যাপ প্যাকেজ দ্বারা চালু, কমান্ড দিয়ে বন্ধ করা যায় না।",
+            "یہاں سرور کی خصوصیات Windows سروس یا ایپ پیکیج سے آن ہیں اور کمانڈ سے بند نہیں ہوتیں۔",
+            "此处的服务器功能由 Windows 服务或应用包开启，无法通过命令关闭。")
+
+        Add("Работающая раздача не приняла изменение. Настройка осталась прежней.",
+            "The running share did not accept the change. The setting is as it was.",
+            "Робоча роздача не прийняла зміну. Налаштування залишилося попереднім.",
+            "Die laufende Freigabe hat die Änderung nicht angenommen. Die Einstellung ist unverändert.",
+            "La condivisione in corso non ha accettato la modifica. L'impostazione è rimasta com'era.",
+            "El uso compartido en curso no aceptó el cambio. El ajuste sigue como estaba.",
+            "Le partage en cours n'a pas accepté la modification. Le réglage reste inchangé.",
+            "O compartilhamento em andamento não aceitou a alteração. A configuração continua como estava.",
+            "لم تقبل المشاركة الجارية التغيير. بقي الإعداد كما كان.",
+            "चल रही साझेदारी ने बदलाव स्वीकार नहीं किया। सेटिंग पहले जैसी है।",
+            "চলমান শেয়ার পরিবর্তনটি গ্রহণ করেনি। সেটিং আগের মতোই আছে।",
+            "جاری شیئرنگ نے تبدیلی قبول نہیں کی۔ ترتیب پہلے جیسی ہے۔",
+            "正在运行的共享未接受更改，设置保持不变。")
+
+        Add("Сначала остановите трансляцию: порт не меняется во время эфира.",
+            "Stop the broadcast first: the port cannot change while on air.",
+            "Спочатку зупиніть трансляцію: порт не змінюється під час ефіру.",
+            "Beenden Sie zuerst die Übertragung: Der Port lässt sich während der Sendung nicht ändern.",
+            "Interrompi prima la trasmissione: la porta non si cambia durante la diretta.",
+            "Detenga primero la emisión: el puerto no se puede cambiar en directo.",
+            "Arrêtez d'abord la diffusion : le port ne change pas pendant le direct.",
+            "Pare primeiro a transmissão: a porta não muda durante a transmissão ao vivo.",
+            "أوقف البث أولاً: لا يمكن تغيير المنفذ أثناء البث.",
+            "पहले प्रसारण रोकें: प्रसारण के दौरान पोर्ट नहीं बदलता।",
+            "আগে সম্প্রচার বন্ধ করুন: সম্প্রচার চলাকালীন পোর্ট বদলানো যায় না।",
+            "پہلے نشریات روکیں: نشریات کے دوران پورٹ تبدیل نہیں ہوتا۔",
+            "请先停止直播：直播期间无法更改端口。")
 
         Add("Выключено командой: «{0}».",
             "Turned off by a command: «{0}».",
@@ -330,62 +402,7 @@ Partial Public NotInheritable Class Localization
             "未找到活动广播「{0}」。")
 
         ' --- exchange account page CLI verbs (ticket FMSWIN-0753) ---
-
-        Add("Устройств в учётной записи: {0}.",
-            "Devices in the account: {0}.",
-            "Пристроїв в обліковому записі: {0}.",
-            "Geräte im Konto: {0}.",
-            "Dispositivi nell'account: {0}.",
-            "Dispositivos en la cuenta: {0}.",
-            "Appareils dans le compte : {0}.",
-            "Dispositivos na conta: {0}.",
-            "الأجهزة في الحساب: {0}.",
-            "खाते में डिवाइस: {0}।",
-            "অ্যাকাউন্টে ডিভাইস: {0}।",
-            "اکاؤنٹ میں آلات: {0}۔",
-            "账户中的设备：{0}。")
-
-        Add("Это устройство нельзя удалить этой командой. Используйте exchange sign-out.",
-            "This device cannot be removed with this command. Use exchange sign-out.",
-            "Цей пристрій не можна видалити цією командою. Використайте exchange sign-out.",
-            "Dieses Gerät kann mit diesem Befehl nicht entfernt werden. Verwenden Sie exchange sign-out.",
-            "Questo dispositivo non può essere rimosso con questo comando. Usa exchange sign-out.",
-            "Este dispositivo no se puede quitar con este comando. Use exchange sign-out.",
-            "Cet appareil ne peut pas être supprimé avec cette commande. Utilisez exchange sign-out.",
-            "Este dispositivo não pode ser removido com este comando. Use exchange sign-out.",
-            "لا يمكن إزالة هذا الجهاز بهذا الأمر. استخدم exchange sign-out.",
-            "इस कमांड से यह डिवाइस हटाया नहीं जा सकता। exchange sign-out का उपयोग करें।",
-            "এই কমান্ড দিয়ে এই ডিভাইস সরানো যাবে না। exchange sign-out ব্যবহার করুন।",
-            "اس کمانڈ سے یہ آلہ ہٹایا نہیں جا سکتا۔ exchange sign-out استعمال کریں۔",
-            "无法使用此命令移除此设备。请使用 exchange sign-out。")
-
-        Add("Найдено несколько устройств с именем «{0}». Укажите идентификатор устройства.",
-            "Multiple devices match «{0}». Specify the device id.",
-            "Знайдено кілька пристроїв з іменем «{0}». Укажіть ідентифікатор пристрою.",
-            "Mehrere Geräte heißen «{0}». Geben Sie die Geräte-ID an.",
-            "Più dispositivi corrispondono a «{0}». Specifica l'ID del dispositivo.",
-            "Varios dispositivos coinciden con «{0}». Especifique el identificador del dispositivo.",
-            "Plusieurs appareils portent le nom «{0}». Indiquez l'identifiant de l'appareil.",
-            "Vários dispositivos correspondem a «{0}». Informe o identificador do dispositivo.",
-            "تطابق عدة أجهزة الاسم «{0}». حدد معرف الجهاز.",
-            "«{0}» नाम के कई डिवाइस मिले। डिवाइस आईडी निर्दिष्ट करें।",
-            "«{0}» নামের একাধিক ডিভাইস পাওয়া গেছে। ডিভাইস আইডি উল্লেখ করুন।",
-            "«{0}» نام کے متعدد آلات ملے۔ آلے کی آئی ڈی بتائیں۔",
-            "多个设备匹配「{0}」，请指定设备 ID。")
-
-        Add("Устройство «{0}» удалено из учётной записи обмена.",
-            "Device «{0}» was removed from the exchange account.",
-            "Пристрій «{0}» видалено з облікового запису обміну.",
-            "Das Gerät «{0}» wurde aus dem Austauschkonto entfernt.",
-            "Il dispositivo «{0}» è stato rimosso dall'account di scambio.",
-            "Se quitó el dispositivo «{0}» de la cuenta de intercambio.",
-            "L'appareil «{0}» a été supprimé du compte d'échange.",
-            "O dispositivo «{0}» foi removido da conta de troca.",
-            "تمت إزالة الجهاز «{0}» من حساب التبادل.",
-            "डिवाइस «{0}» एक्सचेंज खाते से हटा दिया गया।",
-            "এক্সচেঞ্জ অ্যাকাউন্ট থেকে ডিভাইস «{0}» সরানো হয়েছে।",
-            "آلہ «{0}» ایکسچینج اکاؤنٹ سے ہٹا دیا گیا۔",
-            "已从交换账户移除设备「{0}」。")
+        ' Device listing/removal strings moved to shared Localization.AppCommands.vb (FMSWIN-1320).
 
         Add("Одноразовый код записан в файл.",
             "One-time code written to file.",

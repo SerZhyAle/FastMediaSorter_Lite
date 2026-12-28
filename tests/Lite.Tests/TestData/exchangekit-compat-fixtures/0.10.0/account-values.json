@@ -1,0 +1,10 @@
+{
+  "Exchange_DeviceId": "cvICdUgbsDuahhItEKwSOg",
+  "Exchange_DeviceName": "Desk PC (FMS Viewer)",
+  "Exchange_AccountServer": "exchange.example.test:8443",
+  "Exchange_AccountLogin": "alice",
+  "Exchange_AccountPin": "SHA256:Ul2rC03A44auS8B7ibLjJaAApHooIx/4R+SSgDTXUtY",
+  "Exchange_AccountKeyPin": "SHA256:++++////NA+xR01JbXXB5CJm2pgMG7SRVTB8msjcGFw",
+  "Exchange_AccountCertificate": "pinned",
+  "Exchange_AccountKind": "member"
+}

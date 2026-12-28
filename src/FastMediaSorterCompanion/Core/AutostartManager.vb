@@ -53,26 +53,12 @@ Public Module AutostartManager
     ''' <see cref="IsBlockedByShell"/>. Same value name as under Run.</summary>
     Private Const StartupApprovedPath As String = "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
-    ' GetCurrentPackageFullName returns this when the process has no package identity.
-    Private Const APPMODEL_ERROR_NO_PACKAGE As Integer = 15700
-
-    <DllImport("kernel32.dll", CharSet:=CharSet.Unicode, SetLastError:=False)>
-    Private Function GetCurrentPackageFullName(ByRef packageFullNameLength As Integer, packageFullName As Char()) As Integer
-    End Function
-
     ''' <summary>
-    ''' True when running inside an MSIX/AppX package (the Store build). Uses the
-    ''' documented GetCurrentPackageFullName probe; on pre-Windows-8 the export is
-    ''' absent (throws) and we treat the process as unpackaged.
+    ''' True when running inside an MSIX/AppX package (the Store build). Delegates to
+    ''' <see cref="Sza.ActivationKit.PackageInfo.IsPackaged"/>.
     ''' </summary>
     Public Function IsPackaged() As Boolean
-        Try
-            Dim length As Integer = 0
-            Dim rc As Integer = GetCurrentPackageFullName(length, Nothing)
-            Return rc <> APPMODEL_ERROR_NO_PACKAGE
-        Catch
-            Return False
-        End Try
+        Return Sza.ActivationKit.PackageInfo.IsPackaged
     End Function
 
     ''' <summary>

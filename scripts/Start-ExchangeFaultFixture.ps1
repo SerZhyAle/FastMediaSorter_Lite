@@ -22,14 +22,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 function Resolve-Go64 {
     $candidates = @()
-    foreach ($root in @($env:ProgramW6432, $env:ProgramFiles)) {
-        if ($root) {
-            $p = Join-Path $root 'Go\bin\go.exe'
-            if (Test-Path -LiteralPath $p) { $candidates += $p }
-        }
+    foreach ($root in (@($env:ProgramW6432, $env:ProgramFiles) | Where-Object { $_ } | Select-Object -Unique)) {
+        $p = Join-Path $root 'Go\bin\go.exe'
+        if (Test-FileDoPath -Path $p -PathType Leaf) { $candidates += $p }
     }
     foreach ($c in @(Get-Command go -All -ErrorAction SilentlyContinue)) { $candidates += $c.Source }
     foreach ($c in ($candidates | Select-Object -Unique)) {
@@ -73,6 +72,7 @@ try {
     $env:GOARCH = 'amd64'
     $env:CGO_ENABLED = '0'
     $env:GOFLAGS = '-buildvcs=false'
+    # native: interactive foreground Go fixture streaming console output directly.
     & $go @argsList
     exit $LASTEXITCODE
 } finally {

@@ -1,0 +1,13 @@
+{
+  "release": "0.1.0",
+  "registryRoot": "Software\\SZA\\Programs",
+  "records": [
+    {
+      "ProductId": "SZA.FileDO",
+      "Exe": "C:\\Tools\\FileDO\\filedo.exe",
+      "Channel": "copy",
+      "Version": "1.2",
+      "ManifestVersion": "1"
+    }
+  ]
+}

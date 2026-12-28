@@ -247,6 +247,18 @@ Public Module ExternalControlFirstSignIn
         Return newlyJoined.AsReadOnly()
     End Function
 
+    ''' <summary>Records device ids as already seen so auto-inherited devices do not raise a duplicate join question.</summary>
+    Public Sub MarkSeen(store As IExternalControlOnboardingStore, deviceIds As IEnumerable(Of String))
+        If store Is Nothing OrElse deviceIds Is Nothing Then Return
+        Dim ids As New List(Of String)()
+        For Each id As String In deviceIds
+            If Not String.IsNullOrEmpty(id) Then ids.Add(id)
+        Next
+        If ids.Count = 0 Then Return
+        Dim state As ExternalControlOnboardingState = store.Load()
+        store.Save(state.WithSeen(ids))
+    End Sub
+
     Public Function ApplyNewDeviceAnswer(accepted As Boolean,
                                          updateSettings As Func(Of Func(Of RemoteControlSettings, RemoteControlSettings), Boolean),
                                          entryId As String,

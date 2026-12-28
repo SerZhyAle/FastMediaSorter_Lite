@@ -11,8 +11,10 @@ Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Text.Encodings.Web
 Imports System.Text.Json
+Imports System.Text.RegularExpressions
 Imports System.Windows.Forms
 Imports Microsoft.Win32
+Imports Sza.DiagnosticsKit
 
 ''' <summary>
 ''' Builds the ZIP a user sends to the author from Settings -> About
@@ -47,9 +49,12 @@ Public Module LogPackage
     Public Const MaxPackageBytes As Long = 20L * 1024L * 1024L
 
     ''' <summary>The report's own version key (DIAGNOSTIC-REPORT 0.12 section 8 B; absent would mean 1).</summary>
-    Friend Const EnvironmentSchemaVersion As Integer = 1
+    Friend Const EnvironmentSchemaVersion As Integer = EnvironmentSummary.SchemaVersion
 
     Private Const PackagePrefix As String = "fms-logs-"
+    Private ReadOnly SessionLogFilePattern As New Regex(
+        "^(?:viewer|companion)-\d{8}-\d{6}-\d{3}-\d+-\d+\.log$",
+        RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant)
 
     Public Structure LogPackageResult
         ''' <summary>Full path of the ZIP, or "" when building failed.</summary>
@@ -85,8 +90,12 @@ Public Module LogPackage
         Public TempDir As String
         ''' <summary>FMS_EXCHANGE_DATA_DIR, the exchange server's own override, or "".</summary>
         Public ExchangeDataDirOverride As String
-        ''' <summary>The running program's own log (current.log in the viewer, companion.log in the Share Manager), or "".</summary>
+        ''' <summary>The running program's own log (session viewer-*.log / companion-*.log, or legacy current.log / companion.log), or "".</summary>
         Public OwnLogPath As String
+        ''' <summary>The running program's crash.log path (from AppFileLogger.CrashLogFilePath), or "".</summary>
+        Public CrashLogPath As String
+        ''' <summary>True when the active session log failed to initialize (emits session_log=unavailable in environment.txt).</summary>
+        Public SessionLogUnavailable As Boolean
         Public ExchangeServiceDataDir As String
         Public RoamingAppData As String
         Public SystemTempDir As String
@@ -283,13 +292,26 @@ Public Module LogPackage
                 Throw New IOException("Failed to reserve a unique log package file in " & destDir)
             End If
 
-            Using zipStream
-                Using archive As New ZipArchive(zipStream, ZipArchiveMode.Create)
-                    ' Server mode streams one sanitized source at a time; the report follows the sources.
-                    ' The viewer retains its fixed source list and its existing report-first entry order.
+            Dim tempDiagDir As String = Nothing
+            Try
+                If zipStream IsNot Nothing Then
                     Dim effectiveRoots As LogSourceRoots = If(roots.HasValue, roots.Value, CurrentLogRoots())
+                    Dim envSummary As EnvironmentSummary = BuildEnvironmentSummary(currentTime.ToUniversalTime(), effectiveRoots.SessionLogUnavailable)
+                    Dim reportArchive As New ReportArchive(envSummary, DiagnosticRedactor.KitRedactor) With {
+                        .MaxArchiveBytes = ReportArchive.DefaultMaxArchiveBytes,
+                        .LogLimits = New LogLimits With {
+                            .MaxFileBytes = MaxEntryBytes + 4096L,
+                            .HeadBytes = HeadKeepBytes,
+                            .TailBytes = MaxEntryBytes - HeadKeepBytes,
+                            .MaxSourceBytes = MaxSourceBytes
+                        }
+                    }
+
                     Dim reads As New List(Of LogSourceRead)()
                     Dim readByName As New Dictionary(Of String, LogSourceRead)(StringComparer.OrdinalIgnoreCase)
+                    Dim pendingLogDocs As New List(Of KeyValuePair(Of String, String))()
+                    Dim pendingSessionLogs As New List(Of String)()
+                    Dim logOutcomes As New List(Of LogEntryOutcome)()
                     Dim plan As List(Of LogSourceSpec) = If(allServerLogs,
                         ServerLogSources.Discover(effectiveRoots, enumerateSources), PlanLogSources(effectiveRoots))
                     For Each planned As LogSourceSpec In plan
@@ -303,21 +325,35 @@ Public Module LogPackage
                         End If
                         Dim read As LogSourceRead = ReadLogSource(spec, openSource)
                         If planned.IsServer AndAlso planned.Discovered Then result.ServerSourcesFound = True
-                        If allServerLogs Then
-                            Dim outcome As LogEntryOutcome = WriteLogSource(archive, read)
-                            If outcome.State <> LogSourceState.Missing Then
-                                result.Sources.Add(outcome)
-                                If outcome.Line IsNot Nothing Then result.Entries.Add(outcome.Line)
+
+                        Dim archiveRead As LogSourceRead = read
+                        Dim useArchiveAddLog As Boolean = False
+                        Dim sessionFileName As String = Path.GetFileName(If(read.SourcePath, read.EntryName))
+                        If read.State = LogSourceState.Included AndAlso IsSessionLogFileName(sessionFileName) Then
+                            archiveRead.EntryName = ReportArchive.LogFolder & sessionFileName
+                            useArchiveAddLog = True
+                        End If
+
+                        If archiveRead.State <> LogSourceState.Missing Then
+                            Dim outcome As LogEntryOutcome = BuildLogOutcome(archiveRead, pendingLogDocs, pendingSessionLogs, useArchiveAddLog, sessionFileName, tempDiagDir)
+                            logOutcomes.Add(outcome)
+                            If allServerLogs Then
                                 result.IsPartial = result.IsPartial OrElse outcome.State = LogSourceState.Unreadable OrElse outcome.Cut OrElse outcome.Omitted OrElse outcome.IncompleteSnapshot
                             End If
-                            ' Keep only metadata after writing; memory does not grow by 2 MiB per source.
-                            read.ContentBytes = read.Content.KeptBytes
-                            read.Content.HeadBytes = Nothing
-                            read.Content.TailBytes = Nothing
+                            ' Keep only metadata after staging text; memory does not retain 2 MiB byte buffers per source.
+                            archiveRead.ContentBytes = archiveRead.Content.KeptBytes
+                            archiveRead.Content.HeadBytes = Nothing
+                            archiveRead.Content.TailBytes = Nothing
+                            reads.Add(archiveRead)
                         End If
                         readByName(spec.EntryName) = read
-                        If read.State <> LogSourceState.Missing Then reads.Add(read)
                     Next
+
+                    Dim crashPath As String = ResolveCrashLogPath(effectiveRoots)
+                    Dim crashOutcome As LogEntryOutcome = AddCrashLogSource(reportArchive, crashPath, openSource, reads, tempDiagDir)
+                    If allServerLogs AndAlso crashOutcome.State <> LogSourceState.Missing Then
+                        result.IsPartial = result.IsPartial OrElse crashOutcome.State = LogSourceState.Unreadable OrElse crashOutcome.Cut OrElse crashOutcome.Omitted OrElse crashOutcome.IncompleteSnapshot
+                    End If
 
                     Dim reportText As String = If(reportGenerator IsNot Nothing,
                                                   reportGenerator(effectiveSettingsSource),
@@ -331,23 +367,47 @@ Public Module LogPackage
                             "remote_logs=not collected" & Environment.NewLine
                     End If
 
-                    WriteTextEntry(archive, "report.txt", RedactText(reportText))
-                    result.Entries.Insert(0, "report.txt")
+                    ' ReportArchive.Write places environment.txt first, then documents in insertion order,
+                    ' then logs/crash.log (ahead of session logs), then AddLog session logs (or logs/session.log).
+                    result.Entries.Add(ReportArchive.EnvironmentEntryName)
+                    reportArchive.AddDocument("report.txt", RedactText(reportText))
+                    result.Entries.Add("report.txt")
+                    WriteExtraTextEntries(reportArchive, extraTextEntries, reads, readByName.Keys, result.Entries)
 
-                    ' The machine-readable summary a parser reads (the report above is for a person):
-                    ' KEY=value, UTC, schema_version first. Facts and counts only (DIAGNOSTIC-REPORT rule 2).
-                    WriteTextEntry(archive, "environment.txt", BuildEnvironment(currentTime.ToUniversalTime()))
-                    result.Entries.Insert(1, "environment.txt")
-                    WriteExtraTextEntries(archive, extraTextEntries, reads, result.Entries)
-                    If Not allServerLogs Then
-                        For Each read As LogSourceRead In reads
-                            Dim outcome As LogEntryOutcome = WriteLogSource(archive, read)
-                            result.Sources.Add(outcome)
-                            If outcome.Line IsNot Nothing Then result.Entries.Add(outcome.Line)
-                        Next
+                    If crashOutcome.State <> LogSourceState.Missing Then
+                        result.Sources.Add(crashOutcome)
+                        If crashOutcome.Line IsNot Nothing Then result.Entries.Add(crashOutcome.Line)
                     End If
-                End Using
-            End Using
+                    For Each outcome As LogEntryOutcome In logOutcomes
+                        result.Sources.Add(outcome)
+                        If outcome.Line IsNot Nothing Then result.Entries.Add(outcome.Line)
+                    Next
+                    For Each doc As KeyValuePair(Of String, String) In pendingLogDocs
+                        reportArchive.AddDocument(doc.Key, doc.Value)
+                    Next
+                    For Each sessionPath As String In pendingSessionLogs
+                        reportArchive.AddLog(sessionPath)
+                    Next
+                    ' Without a session log the archive writes a logs/session.log note; the consent list names it too.
+                    If pendingSessionLogs.Count = 0 Then result.Entries.Add(ReportArchive.LogFolder & "session.log")
+
+                    ' Release the .partial reservation handle so ReportArchive.Write can atomically populate it.
+                    zipStream.Dispose()
+                    zipStream = Nothing
+                    reportArchive.Write(pendingPath)
+                End If
+            Finally
+                If zipStream IsNot Nothing Then
+                    zipStream.Dispose()
+                    zipStream = Nothing
+                End If
+                If Not String.IsNullOrEmpty(tempDiagDir) Then
+                    Try
+                        If Directory.Exists(tempDiagDir) Then Directory.Delete(tempDiagDir, True)
+                    Catch
+                    End Try
+                End If
+            End Try
 
             File.Move(pendingPath, reservedPath)
             Dim info As New FileInfo(reservedPath)
@@ -431,9 +491,12 @@ Public Module LogPackage
         Try : roots.ExeDir = If(AppContext.BaseDirectory, "") : Catch : End Try
         Try : roots.LocalAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) : Catch : End Try
         Try : roots.CommonAppData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) : Catch : End Try
-        Try : roots.TempDir = Path.GetTempPath() : Catch : End Try
+        ' The account's folder, not this process's: the elevated helpers never see a user's TempFolder override.
+        Try : roots.TempDir = AppCommands.CommandFiles.AccountTempPath() : Catch : End Try
         Try : roots.ExchangeDataDirOverride = If(Environment.GetEnvironmentVariable("FMS_EXCHANGE_DATA_DIR"), "") : Catch : End Try
         Try : roots.OwnLogPath = If(AppFileLogger.LogFilePath, "") : Catch : End Try
+        Try : roots.CrashLogPath = If(AppFileLogger.CrashLogFilePath, "") : Catch : End Try
+        Try : roots.SessionLogUnavailable = AppFileLogger.SessionLogUnavailable : Catch : End Try
         Try : roots.RoamingAppData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) : Catch : End Try
         Try : roots.SystemTempDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp") : Catch : End Try
         Try
@@ -706,9 +769,10 @@ Public Module LogPackage
     ''' <see cref="MaxEntryBytes"/> of tail (DIAGNOSTIC-REPORT 0.12 section 8 C: a tail that begins in the middle
     ''' of a multi-line secret defeats every line pattern, so nothing is cut before its text is clean). The
     ''' length is captured once and the read is bounded by it, so a file that keeps growing - or is truncated or
-    ''' replaced - underneath us ends in a short read, never a long one. Memory stays at the cap: the head is kept
-    ''' as it arrives and the tail is a queue that gives its oldest lines up. A source longer than
-    ''' <see cref="MaxSourceBytes"/> is not read at all (<see cref="CompactedLog.Omitted"/>).
+    ''' replaced - underneath us ends in a short read, never a long one. Kept streaming instead of
+    ''' <c>ReportArchive.ReadRedactedLog</c> (<c>ReadToEnd</c>) or <c>LogCompaction.Compact</c> (contiguous buffer)
+    ''' so 64 MB sources stay bounded at the 2 MB entry cap. A source longer than <see cref="MaxSourceBytes"/>
+    ''' is not read at all (<see cref="CompactedLog.Omitted"/>).
     ''' </summary>
     Friend Function CompactRedacted(source As Stream) As CompactedLog
         Dim result As New CompactedLog With {.HeadBytes = New Byte() {}, .TailBytes = New Byte() {}}
@@ -761,16 +825,127 @@ Public Module LogPackage
         Return result
     End Function
 
-    ''' <summary>The line that stands where the middle of a cut log was, in the contract's own words.</summary>
+    ''' <summary>The line that stands where the middle of a cut log was, formatted via <see cref="DiagnosticMarkers"/>.</summary>
     Friend Function TruncationMarker(content As CompactedLog) As String
-        Return "[Diag] LOG TRUNCATED | dropped_middle_bytes=" & content.DroppedMiddleBytes.ToString(CultureInfo.InvariantCulture) &
-               " | kept_head_bytes=" & content.HeadBytes.Length.ToString(CultureInfo.InvariantCulture) &
-               " | kept_tail_bytes=" & content.TailBytes.Length.ToString(CultureInfo.InvariantCulture)
+        Return DiagnosticMarkers.FormatCompacted(DiagnosticMarkers.Truncated,
+                                                 content.DroppedMiddleBytes,
+                                                 content.HeadBytes.Length,
+                                                 content.TailBytes.Length)
     End Function
 
-    ''' <summary>The line that replaces a source too long to be redacted before it is cut.</summary>
+    ''' <summary>The line that replaces a source too long to be redacted before it is cut, formatted via <see cref="DiagnosticMarkers"/>.</summary>
     Friend Function OmissionMarker(content As CompactedLog) As String
-        Return "[Diag] LOG OMITTED | reason=oversized_untrusted | source_bytes=" & content.SourceLength.ToString(CultureInfo.InvariantCulture)
+        Return DiagnosticMarkers.FormatOmitted(DiagnosticMarkers.ReasonOversizedUntrusted, content.SourceLength)
+    End Function
+
+    Friend Function IsSessionLogFileName(fileName As String) As Boolean
+        If String.IsNullOrEmpty(fileName) Then Return False
+        Return SessionLogFilePattern.IsMatch(fileName)
+    End Function
+
+    Friend Function ResolveCrashLogPath(roots As LogSourceRoots) As String
+        If Not String.IsNullOrWhiteSpace(roots.CrashLogPath) Then Return roots.CrashLogPath
+        If Not String.IsNullOrWhiteSpace(roots.OwnLogPath) Then
+            Dim dir As String = Path.GetDirectoryName(roots.OwnLogPath)
+            If Not String.IsNullOrEmpty(dir) Then Return Path.Combine(dir, CrashLog.FileName)
+        End If
+        Return ""
+    End Function
+
+    Private Function FormatCompactedLog(content As CompactedLog) As String
+        If content.Omitted Then Return OmissionMarker(content) & vbLf
+        Dim utf8 As New UTF8Encoding(False)
+        Dim sb As New StringBuilder()
+        If content.HeadBytes IsNot Nothing AndAlso content.HeadBytes.Length > 0 Then
+            sb.Append(utf8.GetString(content.HeadBytes))
+        End If
+        If content.Cut Then
+            sb.Append(TruncationMarker(content)).Append(vbLf)
+        End If
+        If content.TailBytes IsNot Nothing AndAlso content.TailBytes.Length > 0 Then
+            sb.Append(utf8.GetString(content.TailBytes))
+        End If
+        Return sb.ToString()
+    End Function
+
+    Private Function WriteTempDiagnosticFile(ByRef tempDiagDir As String, fileName As String, content As String) As String
+        If String.IsNullOrEmpty(tempDiagDir) Then
+            tempDiagDir = Path.Combine(Path.GetTempPath(), "fms-diag-" & Guid.NewGuid().ToString("N"))
+            Directory.CreateDirectory(tempDiagDir)
+        End If
+        Dim target As String = Path.Combine(tempDiagDir, fileName)
+        File.WriteAllText(target, content, New UTF8Encoding(False))
+        Return target
+    End Function
+
+    Private Function BuildLogOutcome(read As LogSourceRead,
+                                     pendingLogDocs As List(Of KeyValuePair(Of String, String)),
+                                     pendingSessionLogs As List(Of String),
+                                     useArchiveAddLog As Boolean,
+                                     sessionFileName As String,
+                                     ByRef tempDiagDir As String) As LogEntryOutcome
+        Dim outcome As New LogEntryOutcome With {
+            .EntryName = read.EntryName, .State = read.State, .SourcePath = read.SourcePath,
+            .Failure = read.Failure, .FailureType = read.FailureType, .Bytes = 0, .Line = Nothing,
+            .Cut = read.Content.Cut, .Omitted = read.Content.Omitted, .IncompleteSnapshot = read.Content.IncompleteSnapshot}
+        Select Case read.State
+            Case LogSourceState.Included
+                Dim text As String = FormatCompactedLog(read.Content)
+                Dim written As Long = Encoding.UTF8.GetByteCount(text)
+                If useArchiveAddLog Then
+                    ' Never hand AddLog the live file: the ZIP must hold what was read and measured for the consent list.
+                    pendingSessionLogs.Add(WriteTempDiagnosticFile(tempDiagDir, sessionFileName, text))
+                Else
+                    pendingLogDocs.Add(New KeyValuePair(Of String, String)(read.EntryName, text))
+                End If
+                outcome.Bytes = CInt(Math.Min(written, CLng(Integer.MaxValue)))
+                outcome.Line = FormatIncludedLine(read.EntryName, written, read.Content)
+            Case LogSourceState.Unreadable
+                outcome.Line = UnreadableLine(read.EntryName, read.Failure)
+        End Select
+        Return outcome
+    End Function
+
+    Private Function FormatIncludedLine(entryName As String, written As Long, content As CompactedLog) As String
+        Dim line As String = entryName & "  (" & DescribeSize(written) & ")"
+        If content.Cut Then line = Localization.TF("{0} - сокращён: сохранены начало и конец", line)
+        If content.Omitted Then line = Localization.TF("{0} - пропущен: превышен предел чтения", entryName)
+        If content.IncompleteSnapshot Then line = Localization.TF("{0} - файл сократился во время сбора", line)
+        Return line
+    End Function
+
+    Private Function AddCrashLogSource(reportArchive As ReportArchive,
+                                       crashPath As String,
+                                       openSource As Func(Of String, Stream),
+                                       reads As List(Of LogSourceRead),
+                                       ByRef tempDiagDir As String) As LogEntryOutcome
+        Dim empty As New LogEntryOutcome With {.EntryName = ReportArchive.CrashLogEntryName, .State = LogSourceState.Missing, .SourcePath = "", .Failure = LogReadFailure.None, .FailureType = ""}
+        If String.IsNullOrEmpty(crashPath) Then Return empty
+
+        ' The same bounded read as every other log: never AddCrashLog on the live file, which the kit would read
+        ' whole and cut without telling the consent list.
+        If Not File.Exists(crashPath) Then Return empty
+        Dim read As LogSourceRead = ReadLogSource(New LogSourceSpec With {
+            .EntryName = ReportArchive.CrashLogEntryName, .Candidates = New String() {crashPath}, .Discovered = True}, openSource)
+        Dim outcome As New LogEntryOutcome With {
+            .EntryName = read.EntryName, .State = read.State, .SourcePath = read.SourcePath,
+            .Failure = read.Failure, .FailureType = read.FailureType,
+            .Cut = read.Content.Cut, .Omitted = read.Content.Omitted, .IncompleteSnapshot = read.Content.IncompleteSnapshot}
+        If read.State = LogSourceState.Included Then
+            Dim text As String = FormatCompactedLog(read.Content)
+            Dim written As Long = Encoding.UTF8.GetByteCount(text)
+            ' ReportArchive.AddDocument reserves logs/*; stage bounded text so AddCrashLog places it at logs/crash.log.
+            reportArchive.AddCrashLog(WriteTempDiagnosticFile(tempDiagDir, CrashLog.FileName, text))
+            outcome.Bytes = CInt(Math.Min(written, CLng(Integer.MaxValue)))
+            outcome.Line = FormatIncludedLine(read.EntryName, written, read.Content)
+        Else
+            outcome.Line = UnreadableLine(read.EntryName, read.Failure)
+        End If
+        read.ContentBytes = read.Content.KeptBytes
+        read.Content.HeadBytes = Nothing
+        read.Content.TailBytes = Nothing
+        reads.Insert(0, read)
+        Return outcome
     End Function
 
     ''' <summary>
@@ -1000,13 +1175,6 @@ Public Module LogPackage
         End Sub
     End Class
 
-    Private Sub WriteTextEntry(archive As ZipArchive, entryName As String, text As String)
-        Dim entry As ZipArchiveEntry = archive.CreateEntry(entryName, CompressionLevel.Optimal)
-        Using writer As New StreamWriter(entry.Open(), New UTF8Encoding(False))
-            writer.Write(text)
-        End Using
-    End Sub
-
     ' --- extra text entries the caller adds (ticket FMSWIN-0379 P3) --------------------------------------
 
     ''' <summary>The redaction every text of the archive that is not a log takes (report.txt, the extra entries):
@@ -1027,17 +1195,22 @@ Public Module LogPackage
         Return ""
     End Function
 
-    ''' <summary>Writes the caller's extra text entries right after environment.txt and lists each by name in
-    ''' <paramref name="entries"/> (after report.txt and environment.txt, before the logs), for the consent list.
+    ''' <summary>Writes the caller's extra text entries right after environment.txt and report.txt, listing each by name in
+    ''' <paramref name="entries"/> (before the logs), for the consent list.
     ''' A refused or unredactable entry is skipped and logged with its position and reason only: the name is the
     ''' caller's and the text is never logged.</summary>
-    Private Sub WriteExtraTextEntries(archive As ZipArchive, extras As IReadOnlyList(Of KeyValuePair(Of String, String)),
-                                      reads As List(Of LogSourceRead), entries As List(Of String))
+    Private Sub WriteExtraTextEntries(reportArchive As ReportArchive, extras As IReadOnlyList(Of KeyValuePair(Of String, String)),
+                                      reads As List(Of LogSourceRead), plannedNames As IEnumerable(Of String), entries As List(Of String))
         If extras Is Nothing OrElse extras.Count = 0 Then Return
-        Dim used As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {"report.txt", "environment.txt"}
+        Dim used As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {ReportArchive.EnvironmentEntryName, "report.txt"}
         For Each read As LogSourceRead In reads
             used.Add(read.EntryName)
         Next
+        If plannedNames IsNot Nothing Then
+            For Each name As String In plannedNames
+                used.Add(name)
+            Next
+        End If
         Dim insertAt As Integer = 2
         For index As Integer = 0 To extras.Count - 1
             Dim extra As KeyValuePair(Of String, String) = extras(index)
@@ -1054,7 +1227,7 @@ Public Module LogPackage
                 AppFileLogger.WriteLine("LogPackage: extra entry #" & index.ToString(CultureInfo.InvariantCulture) & " refused; reason=" & refusal)
                 Continue For
             End If
-            WriteTextEntry(archive, extra.Key, redacted)
+            reportArchive.AddDocument(extra.Key, redacted)
             used.Add(extra.Key)
             entries.Insert(Math.Min(insertAt, entries.Count), extra.Key)
             insertAt += 1
@@ -1236,21 +1409,27 @@ Public Module LogPackage
     ''' the metric set is stated as unavailable (<c>volume_metrics=unavailable</c>, DIAGNOSTIC-REPORT 0.15 item 3) rather than filled from anything the user
     ''' authored. Values are single-line and never carry a path; the account name does not appear.
     ''' </summary>
-    Friend Function BuildEnvironment(generatedUtc As DateTime) As String
-        Dim lines As New List(Of String) From {
-            "schema_version=" & EnvironmentSchemaVersion.ToString(CultureInfo.InvariantCulture),
-            "generated_utc=" & generatedUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-            "app_id=FastMediaSorter",
-            "app_version=" & OneLine(AppVersion()),
-            "runtime=" & OneLine(RuntimeInformation.FrameworkDescription),
-            "os=" & OneLine(RuntimeInformation.OSDescription),
-            "os_arch=" & RuntimeInformation.OSArchitecture.ToString(),
-            "process_arch=" & RuntimeInformation.ProcessArchitecture.ToString(),
-            "ui_language=" & OneLine(Localization.CurrentCode),
-            "media_backend=LibVlc",
-            "packaged=" & IsPackaged().ToString(),
-            "volume_metrics=unavailable"}
-        Return String.Join(vbLf, lines) & vbLf
+    Friend Function BuildEnvironmentSummary(generatedUtc As DateTime, Optional sessionLogUnavailable As Boolean? = Nothing) As EnvironmentSummary
+        Dim utc As DateTime = If(generatedUtc.Kind = DateTimeKind.Local, generatedUtc.ToUniversalTime(), DateTime.SpecifyKind(generatedUtc, DateTimeKind.Utc))
+        Dim summary As New EnvironmentSummary(DiagnosticRedactor.KitRedactor)
+        summary.AddUtc("generated_utc", New DateTimeOffset(utc, TimeSpan.Zero))
+        summary.Add("app_id", "FastMediaSorter")
+        summary.Add("app_version", OneLine(AppVersion()))
+        summary.Add("runtime", OneLine(RuntimeInformation.FrameworkDescription))
+        summary.Add("os", OneLine(RuntimeInformation.OSDescription))
+        summary.Add("os_arch", RuntimeInformation.OSArchitecture.ToString())
+        summary.Add("process_arch", RuntimeInformation.ProcessArchitecture.ToString())
+        summary.Add("ui_language", OneLine(Localization.CurrentCode))
+        summary.Add("media_backend", "LibVlc")
+        summary.Add("packaged", IsPackaged().ToString())
+        summary.AddUnavailable("volume_metrics")
+        Dim unavailable As Boolean = If(sessionLogUnavailable.HasValue, sessionLogUnavailable.Value, AppFileLogger.SessionLogUnavailable)
+        If unavailable Then summary.AddSessionLogUnavailable()
+        Return summary
+    End Function
+
+    Friend Function BuildEnvironment(generatedUtc As DateTime, Optional sessionLogUnavailable As Boolean? = Nothing) As String
+        Return BuildEnvironmentSummary(generatedUtc, sessionLogUnavailable).ToText()
     End Function
 
     ''' <summary>One line, for a KEY=value file: control characters become spaces.</summary>

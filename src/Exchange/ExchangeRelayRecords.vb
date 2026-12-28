@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Globalization
@@ -48,7 +48,7 @@ Friend NotInheritable Class ExchangeRelayRecords
 
     ''' <summary>A new group key or epoch key: 32 random bytes.</summary>
     Public Shared Function NewKey() As Byte()
-        Return RandomNumberGenerator.GetBytes(KeyLength)
+        Return ExchangeCompat.RandomBytes(KeyLength)
     End Function
 
     ''' <summary>The first 8 bytes of SHA-256 over the ASCII bytes `fmsx-relay-v1 key-id` and the group key.</summary>
@@ -56,7 +56,7 @@ Friend NotInheritable Class ExchangeRelayRecords
         Dim input(KeyIdPrefix.Length + groupKey.Length - 1) As Byte
         Buffer.BlockCopy(KeyIdPrefix, 0, input, 0, KeyIdPrefix.Length)
         Buffer.BlockCopy(groupKey, 0, input, KeyIdPrefix.Length, groupKey.Length)
-        Dim hash As Byte() = SHA256.HashData(input)
+        Dim hash As Byte() = ExchangeCompat.Sha256(input)
         Dim r(KeyIdLength - 1) As Byte
         Buffer.BlockCopy(hash, 0, r, 0, KeyIdLength)
         Array.Clear(input, 0, input.Length)
@@ -161,10 +161,10 @@ Friend NotInheritable Class ExchangeRelayRing
             Dim gk As Byte() = groupKeys(i)
             If gk Is Nothing OrElse gk.Length <> ExchangeRelayRecords.KeyLength Then Throw New ArgumentException("groupKeys", NameOf(groupKeys))
             Dim id As Byte() = ExchangeRelayRecords.KeyId(gk)
-            Dim idText As String = Convert.ToHexString(id)
+            Dim idText As String = ExchangeCompat.ToHexString(id)
             If written.Contains(idText) Then Continue For
             written.Add(idText)
-            Dim nonce As Byte() = If(nonces Is Nothing, RandomNumberGenerator.GetBytes(ExchangeRelayRecords.NonceLength), nonces(i))
+            Dim nonce As Byte() = If(nonces Is Nothing, ExchangeCompat.RandomBytes(ExchangeRelayRecords.NonceLength), nonces(i))
             body.AddRange(id)
             body.AddRange(nonce)
             body.AddRange(ExchangeAead.Seal(gk, nonce, aad, epochKey))
@@ -309,7 +309,7 @@ Friend NotInheritable Class ExchangeRelaySender
         If media Is Nothing Then Throw New ArgumentNullException(NameOf(media))
         If flag > 2 Then Throw New ArgumentException("flag", NameOf(flag))
         If IsExhausted Then Throw New InvalidOperationException("the epoch key has sealed all the records it may; open a new epoch")
-        Dim nonce As Byte() = If(fixedNonce, RandomNumberGenerator.GetBytes(ExchangeRelayRecords.NonceLength))
+        Dim nonce As Byte() = If(fixedNonce, ExchangeCompat.RandomBytes(ExchangeRelayRecords.NonceLength))
         Dim sealedMedia As Byte() = ExchangeAead.Seal(_epochKey, nonce, ExchangeRelayRecords.MediaAad(_broadcastId, _epoch, flag), media)
         Dim body As New List(Of Byte)(4 + nonce.Length + sealedMedia.Length)
         ExchangeRelayRecords.AppendUInt32(body, _epoch)

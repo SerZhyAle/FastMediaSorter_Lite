@@ -17,25 +17,80 @@ Partial Public Class Main_Form
     Private Sub StartRemoteCommands(sender As Object, e As EventArgs) Handles MyBase.Shown
         If Not ExchangeFeatures.IsEnabled() Then Return
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        ExchangeViewerCommands.Start(RemoteVerbCatalogue.Build(manifest), New ViewerRemoteCommandRunner(Me, manifest),
+        Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
+        _remoteVerbCatalogue = catalogue
+        ExchangeViewerCommands.Start(catalogue, New ViewerRemoteCommandRunner(Me, manifest),
             New RemoteConsentPrompt(ProductNames.Compact, AddressOf PostRemoteCommand, Function() Me),
             Sub(line) AppFileLogger.WriteLine(line),
-            onNewDevices:=AddressOf OnNewRemoteCommandDevices)
+            onNewDevices:=AddressOf OnNewRemoteCommandDevices,
+            onInheritedDevices:=AddressOf OnInheritedRemoteCommandDevices)
         ' FMSWIN-0625: the device verbs' host - the program's notice surface and the power guard of rule 22.
         ' FMSWIN-0630: the received-files folder of `device screenshot` (rule 26), read at the moment the verb runs.
         _deviceVerbHost = New DeviceVerbHost(ProductNames.Compact, AddressOf PostRemoteCommand,
                                              New ViewerDeviceVerbSurface(), New RemotePowerGuard(AddressOf PostRemoteCommand),
                                              AddressOf DeviceVerbs.ReceivedFilesFolder)
         DeviceVerbHosts.Register(_deviceVerbHost)
+        StartViewerCircleRuntime()
     End Sub
 
     Private _deviceVerbHost As DeviceVerbHost
+    Private _remoteVerbCatalogue As RemoteControlVerbCatalogue
+    Private _circleStartupCts As CancellationTokenSource
+
+    Private Sub StartViewerCircleRuntime()
+        ViewerCircleRuntime.Current.InstallHubHooks()
+        AddHandler ViewerCircleRuntime.Current.NoticeRaised, AddressOf OnViewerCircleNoticeRaised
+        AddHandler ViewerCircleRuntime.Current.FoldersChanged, AddressOf OnViewerCircleFoldersChanged
+        _circleStartupCts = New CancellationTokenSource()
+        Dim ct As CancellationToken = _circleStartupCts.Token
+        Dim unused As Task = Task.Run(Function() ViewerCircleRuntime.Current.StartOnViewerShownAsync(ct))
+    End Sub
+
+    Private Sub StopViewerCircleRuntime()
+        RemoveHandler ViewerCircleRuntime.Current.NoticeRaised, AddressOf OnViewerCircleNoticeRaised
+        RemoveHandler ViewerCircleRuntime.Current.FoldersChanged, AddressOf OnViewerCircleFoldersChanged
+        Dim cts As CancellationTokenSource = Interlocked.Exchange(_circleStartupCts, Nothing)
+        If cts IsNot Nothing Then
+            Try : cts.Cancel() : Catch : End Try
+            Try : cts.Dispose() : Catch : End Try
+        End If
+    End Sub
+
+    Private Sub OnViewerCircleFoldersChanged(sender As Object, e As EventArgs)
+        PostRemoteCommand(Sub() ApplyResourceChanges(Array.Empty(Of String)()))
+    End Sub
+
+    Private Sub OnViewerCircleNoticeRaised(sender As Object, notice As ViewerJoinNotice)
+        If notice Is Nothing Then Return
+        PostRemoteCommand(
+            Sub()
+                If IsDisposed OrElse Disposing Then Return
+                Dim cmds As Sza.UiKit.Model.KitCommand() = Array.Empty(Of Sza.UiKit.Model.KitCommand)()
+                If notice.ActionElementId.Length > 0 AndAlso notice.ActionCaption.Length > 0 Then
+                    Dim captured As ViewerJoinNotice = notice
+                    cmds = New Sza.UiKit.Model.KitCommand() {
+                        New Sza.UiKit.Model.KitCommand(captured.ActionElementId, captured.ActionCaption,
+                            Async Function(c)
+                                If captured.IsSamePc Then
+                                    Await ViewerCircleRuntime.Current.UndoSamePcJoinAsync(captured.EntryId, CancellationToken.None)
+                                Else
+                                    Await ViewerCircleRuntime.Current.RemoveCircleMemberAsync(captured.EntryId, captured.TargetDeviceId, CancellationToken.None)
+                                End If
+                            End Function)}
+                End If
+                Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec(
+                    notice.ElementId, Sza.UiKit.Model.NoticeKind.Toast, Function() notice.Text) With {
+                    .Commands = cmds,
+                    .Timeout = TimeSpan.FromSeconds(12)})
+            End Sub)
+    End Sub
 
     Private Sub StopDeviceVerbs(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
         DeviceVerbHosts.Unregister(_deviceVerbHost)
     End Sub
 
     Private Sub StopRemoteCommands(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
+        StopViewerCircleRuntime()
         ExchangeViewerCommands.Stop()
     End Sub
 
@@ -65,6 +120,22 @@ Partial Public Class Main_Form
                         Me, ExternalControlDialogs.NewDeviceJoinedQuestion(device.DeviceName))
                     Dim accepted As Boolean = outcome IsNot Nothing AndAlso String.Equals(outcome.AnswerId, "yes", StringComparison.Ordinal)
                     ExternalControlFirstSignIn.ApplyNewDeviceAnswer(accepted, Function(edit) host.UpdateSettings(entryId, edit), entryId, device)
+                Next
+            End Sub)
+    End Sub
+
+    Private Sub OnInheritedRemoteCommandDevices(entryId As String, grants As IReadOnlyList(Of RemoteControlGrant))
+        If grants Is Nothing OrElse grants.Count = 0 Then Return
+        Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = If(_remoteVerbCatalogue Is Nothing, Array.Empty(Of RemoteControlVerbInfo)(), _remoteVerbCatalogue.Verbs())
+        PostRemoteCommand(
+            Sub()
+                If IsDisposed OrElse Disposing Then Return
+                For Each grant As RemoteControlGrant In grants
+                    If grant Is Nothing Then Continue For
+                    Dim summary As ExternalControlDeviceSummary = ExternalControlAccessModel.SummarizeDevice(grant, verbs)
+                    Dim text As String = ExternalControlWords.InheritedNoticeText(grant.DeviceName, summary)
+                    Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec("ec-new-device-inherited", Sza.UiKit.Model.NoticeKind.Toast,
+                                                                                     Function() text) With {.Timeout = TimeSpan.FromSeconds(10)})
                 Next
             End Sub)
     End Sub

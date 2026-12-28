@@ -75,6 +75,9 @@ Public Class SetupCommandTests
     <InlineData("setup listen on")>
     <InlineData("setup ticket-receive on")>
     <InlineData("setup ticket-receive on --folder C:\Inbox")>
+    <InlineData("setup server-features on")>
+    <InlineData("setup lan-only off")>
+    <InlineData("setup lan-viewers on --port 8765")>
     Public Sub Turning_a_switch_on_needs_yes_by_name(line As String)
         Dim refusal As ParseRefusal = RefusalOf(False, line.Split(" "c))
         Assert.NotNull(refusal)
@@ -100,6 +103,9 @@ Public Class SetupCommandTests
     <InlineData("setup listen off")>
     <InlineData("setup revoke dev-ctl-1")>
     <InlineData("setup ticket-receive off")>
+    <InlineData("setup server-features off")>
+    <InlineData("setup lan-only on")>
+    <InlineData("setup lan-viewers off")>
     <InlineData("setup status")>
     Public Sub Narrowing_and_reading_need_no_yes(line As String)
         Assert.Null(RefusalOf(False, line.Split(" "c)))
@@ -119,10 +125,21 @@ Public Class SetupCommandTests
         Assert.Equal(CommandReasons.UnknownVerb, refusal.Reason)
     End Sub
 
+    <Theory>
+    <InlineData("exchange link --out C:\link.fmslink")>
+    <InlineData("exchange device-remove --device dev-ctl-1 --yes")>
+    <InlineData("exchange mode personal --yes")>
+    Public Sub A_shell_opened_for_another_device_has_no_personal_mode_verb(line As String)
+        Dim refusal As ParseRefusal = Nothing
+        ShareManagerAccountCli.ValidateArguments(Parse(line.Split(" "c)), refusal, fromRemoteShell:=True)
+        Assert.NotNull(refusal)
+        Assert.Equal(CommandReasons.UnknownVerb, refusal.Reason)
+    End Sub
+
     <Fact>
-    Public Sub No_setup_verb_is_offered_to_another_device_and_four_work_with_the_setting_off()
+    Public Sub No_setup_verb_is_offered_to_another_device_and_all_but_status_work_with_the_setting_off()
         Dim specs As List(Of CommandSpec) = ShareManagerCommandTable.Build().Commands.Where(Function(c) c.Name.StartsWith("setup ", StringComparison.Ordinal)).ToList()
-        Assert.Equal(6, specs.Count)
+        Assert.Equal(9, specs.Count)
         For Each spec As CommandSpec In specs
             Assert.True(spec.Remote Is Nothing, spec.Name & " is remote")
             Assert.True(ShareManagerSetupCli.IsSetupVerb(spec.Name))
@@ -270,6 +287,7 @@ Public Class SetupCommandTests
                 Assert.False(answer.Data.GetBool("listening", True))
                 Assert.Contains(DeviceId, line)
                 Assert.Contains(DeviceName, line)
+                Assert.Contains("""product"":""""", line)
                 Assert.Contains("""safe"":""always""", line)
                 Assert.DoesNotContain(key.Kem, line)
                 ' A device that holds a grant and has left the list is still named, so that it can be revoked.
@@ -278,6 +296,39 @@ Public Class SetupCommandTests
             End Using
         End Using
     End Function
+
+    ' ---------------------------------------------------------------- an elevated program (FMSWIN-1321)
+
+    <Fact>
+    Public Async Function Grant_from_an_elevated_program_saves_and_says_what_is_still_refused() As Task
+        Using rig As New ExchangeDeviceAgentTests.Rig(), key As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            rig.Ports.CommandRunner = New RemoteCommandBindingTests.CountingRunner()
+            Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                Dim answer As CommandResponse = Await ShareManagerSetupCli.GrantAsync(
+                    Parse("setup", "grant", DeviceId, "--class", "runs-code", "--consent", "always", "--yes"), "r1", agent,
+                    Function() Devices(key.Kem), elevated:=True)
+                Assert.Equal(CommandExit.Done, answer.ExitCode)
+                Assert.True(answer.Data.GetBool("elevated", False))
+                Assert.Contains(ShareManagerSetupCli.ElevationWarning(), answer.Message)
+                ' A verb an elevated program still answers carries no warning.
+                Dim answered As CommandResponse = Await ShareManagerSetupCli.GrantAsync(
+                    Parse("setup", "grant", DeviceId, "--verb", "device status", "--consent", "always", "--yes"), "r2", agent,
+                    Function() Devices(key.Kem), elevated:=True)
+                Assert.True(answered.Data.GetBool("elevated", False))
+                Assert.DoesNotContain(ShareManagerSetupCli.ElevationWarning(), answered.Message)
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Status_says_whether_the_program_is_elevated()
+        Dim elevated As CommandResponse = ShareManagerSetupCli.Status("r1", Nothing, True, True, elevated:=True)
+        Assert.True(elevated.Data.GetBool("elevated", False))
+        Assert.Contains(ShareManagerSetupCli.ElevationWarning(), elevated.Message)
+        Dim plain As CommandResponse = ShareManagerSetupCli.Status("r2", Nothing, True, True)
+        Assert.False(plain.Data.GetBool("elevated", True))
+        Assert.DoesNotContain(ShareManagerSetupCli.ElevationWarning(), plain.Message)
+    End Sub
 
     ' ---------------------------------------------------------------- ticket receiving (FMSWIN-0754)
 
@@ -487,11 +538,12 @@ Public Class SetupCommandTests
                 Assert.Equal("server", serverOnly.Data.GetString("transport"))
                 Assert.True(agent.CommandSnapshot().Controller(Entry, DeviceId).IsGranted(RemoteControlRisk.ReadsUserData))
 
-                ' setup status reports both carriers with distinct transport tokens and no key material.
+                ' setup status reports both carriers with distinct transport tokens, product, and no key material.
                 Dim status As CommandResponse = ShareManagerSetupCli.Status("r-st", agent, True, True, dualCandidates)
                 Dim statusLine As String = status.ToLine()
                 Assert.Contains("""transport"":""server""", statusLine)
                 Assert.Contains("""transport"":""drive""", statusLine)
+                Assert.Contains("""product"":""fms-android""", statusLine)
                 Assert.DoesNotContain(serverKey.Kem, statusLine)
                 Assert.DoesNotContain(driveKey.Kem, statusLine)
 
@@ -588,4 +640,169 @@ Public Class SetupCommandTests
         End Using
     End Function
 
+    <Theory>
+    <InlineData("setup lan-viewers off --port 8765")>
+    <InlineData("setup lan-viewers on --port 80 --yes")>
+    <InlineData("setup lan-viewers on --port 70000 --yes")>
+    Public Sub A_port_out_of_range_or_given_with_off_is_refused_by_name(line As String)
+        Dim refusal As ParseRefusal = RefusalOf(False, line.Split(" "c))
+        Assert.Equal("--port", refusal.Token)
+    End Sub
+
+    <Fact>
+    Public Async Function Server_features_ask_for_the_prompt_once_and_a_declined_one_changes_nothing() As Task
+        Dim enabled As Boolean = False
+        Dim prompts As Integer = 0
+        Dim answer As ServerFeatures.EnableResult = ServerFeatures.EnableResult.Declined
+        Dim ports As New SetupSwitchPorts With {
+            .SharingInstalled = Function() True,
+            .CanEnable = Function() True,
+            .FeaturesEnabled = Function() enabled,
+            .HostMode = Function() ServerFeatures.ServerHostMode.UserSession,
+            .Enable = Function()
+                          prompts += 1
+                          enabled = answer = ServerFeatures.EnableResult.Enabled
+                          Return Task.FromResult(answer)
+                      End Function}
+        Dim declined As CommandResponse = Await ShareManagerSetupSwitchesCli.ServerFeaturesAsync(True, "r1", ports)
+        Assert.Equal(CommandExit.Stopped, declined.ExitCode)
+        answer = ServerFeatures.EnableResult.Enabled
+        Dim done As CommandResponse = Await ShareManagerSetupSwitchesCli.ServerFeaturesAsync(True, "r2", ports)
+        Assert.True(done.Data.GetBool("changed", False))
+        Dim again As CommandResponse = Await ShareManagerSetupSwitchesCli.ServerFeaturesAsync(True, "r3", ports)
+        Assert.False(again.Data.GetBool("changed", True))
+        Assert.Equal(2, prompts)
+    End Function
+
+    <Fact>
+    Public Async Function Server_features_of_a_service_or_a_package_are_not_turned_off() As Task
+        Dim ports As New SetupSwitchPorts With {
+            .FeaturesEnabled = Function() True,
+            .CanWithdraw = Function() False}
+        Dim response As CommandResponse = Await ShareManagerSetupSwitchesCli.ServerFeaturesAsync(False, "r1", ports)
+        Assert.Equal(CommandExit.NotReady, response.ExitCode)
+    End Function
+
+    <Fact>
+    Public Async Function A_refused_network_policy_is_a_failure_and_an_unchanged_one_is_not_applied() As Task
+        Dim applied As Integer = 0
+        Dim ports As New SetupSwitchPorts With {
+            .ReadLanOnly = Function() False,
+            .ApplyLanOnly = Function(value)
+                                applied += 1
+                                Return Task.FromResult(False)
+                            End Function}
+        Dim same As CommandResponse = Await ShareManagerSetupSwitchesCli.LanOnlyAsync(False, "r1", ports)
+        Assert.False(same.Data.GetBool("changed", True))
+        Dim refused As CommandResponse = Await ShareManagerSetupSwitchesCli.LanOnlyAsync(True, "r2", ports)
+        Assert.Equal(CommandExit.Failed, refused.ExitCode)
+        Assert.Equal(1, applied)
+    End Function
+
+    <Fact>
+    Public Sub Viewers_and_port_are_written_off_air_and_the_port_is_refused_on_air()
+        Dim allowed As Boolean = False
+        Dim port As Integer = 8000
+        Dim onAir As Boolean = True
+        Dim ports As New SetupSwitchPorts With {
+            .ReadLanViewers = Function() allowed,
+            .ReadViewerPort = Function() port,
+            .OnAir = Function() onAir,
+            .WriteViewerPort = Sub(value) port = value,
+            .WriteLanViewers = Function(value)
+                                   allowed = value
+                                   Return New LiveStartResult With {.Ok = True}
+                               End Function}
+        Dim busy As CommandResponse = ShareManagerSetupSwitchesCli.LanViewers(True, 8765, "r1", ports)
+        Assert.Equal(CommandExit.NotReady, busy.ExitCode)
+        Assert.False(allowed)
+        onAir = False
+        Dim done As CommandResponse = ShareManagerSetupSwitchesCli.LanViewers(True, 8765, "r2", ports)
+        Assert.Equal(CommandExit.Done, done.ExitCode)
+        Assert.True(allowed)
+        Assert.Equal(8765, port)
+        Assert.True(done.Data.GetBool("changed", False))
+    End Sub
+
+    <Fact>
+    Public Sub Setup_cli_shell_refresh_triggers_only_on_changed_share_main_switches()
+        Dim changedData As New JsonObject()
+        changedData.Add("changed", True)
+        Dim unchangedData As New JsonObject()
+        unchangedData.Add("changed", False)
+
+        For Each verb As String In {ShareManagerSetupSwitchesCli.ServerFeaturesVerb,
+                                    ShareManagerSetupSwitchesCli.LanOnlyVerb,
+                                    ShareManagerSetupSwitchesCli.LanViewersVerb,
+                                    ShareManagerSetupCli.AllowVerb}
+            Assert.True(ShareManagerSetupCli.ShouldRefreshShell(verb, CommandResponse.Done("r1", "ok", changedData)), verb)
+            Assert.False(ShareManagerSetupCli.ShouldRefreshShell(verb, CommandResponse.Done("r2", "ok", unchangedData)), verb)
+            Assert.False(ShareManagerSetupCli.ShouldRefreshShell(verb, CommandResponse.ForReason("r3", CommandReasons.OperationFailed, "err")), verb)
+        Next
+        For Each verb As String In {ShareManagerSetupCli.ListenVerb, ShareManagerSetupCli.GrantVerb,
+                                    ShareManagerSetupCli.RevokeVerb, ShareManagerSetupCli.TicketReceiveVerb,
+                                    ShareManagerSetupCli.StatusVerb}
+            Assert.False(ShareManagerSetupCli.ShouldRefreshShell(verb, CommandResponse.Done("r4", "ok", changedData)), verb)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Notify_live_parts_changed_rebuilds_open_folders_gate_and_publishing_availability()
+        Dim serverOn As Boolean = False
+        Dim ctx As New ManagerPageContext With {
+            .IsFixture = True,
+            .ReadServerFeatures = Function() serverOn,
+            .ReadWorkerAvailable = Function() True,
+            .ReadExchangeGate = Function() True,
+            .ReadAccountStatus = Function() New ExchangeDeviceStatus(True, ExchangeAgentState.Online, "", Array.Empty(Of String)(),
+                                                                     "d1", "PC", "user", "https://example.invalid",
+                                                                     ExchangeCertificateKind.CaSigned, ""),
+            .Parts = New FixedInstalledParts("sharing", "exchange-account")
+        }
+
+        Dim beforeTree As Sza.UiKit.Model.NavTree = ManagerUiCatalog.ShareMainTree(ctx)
+        Dim foldersBefore As Sza.UiKit.Model.PageNode = FindPage(beforeTree, "folders")
+        Dim pubBefore As Sza.UiKit.Model.PageNode = FindPage(beforeTree, "exchange-publishing")
+        Assert.IsType(Of Sza.UiKit.Model.SettingsPage)(foldersBefore.Content.Invoke())
+        Assert.Equal(Sza.UiKit.Model.PartState.Absent, pubBefore.Availability.Invoke().State)
+
+        serverOn = True
+        ManagerPageContext.NotifyLivePartsChanged()
+
+        Dim afterTree As Sza.UiKit.Model.NavTree = ManagerUiCatalog.ShareMainTree(ctx)
+        Dim foldersAfter As Sza.UiKit.Model.PageNode = FindPage(afterTree, "folders")
+        Dim pubAfter As Sza.UiKit.Model.PageNode = FindPage(afterTree, "exchange-publishing")
+        Assert.IsType(Of Sza.UiKit.Model.ListPage)(foldersAfter.Content.Invoke())
+        Assert.Equal(Sza.UiKit.Model.PartState.Ready, pubAfter.Availability.Invoke().State)
+    End Sub
+
+    Private Shared Function FindPage(tree As Sza.UiKit.Model.NavTree, pageId As String) As Sza.UiKit.Model.PageNode
+        For Each section As Sza.UiKit.Model.NavSection In tree.Sections
+            For Each entry As Sza.UiKit.Model.NavEntry In section.Entries
+                Dim page As Sza.UiKit.Model.PageNode = TryCast(entry, Sza.UiKit.Model.PageNode)
+                If page IsNot Nothing AndAlso String.Equals(page.Id, pageId, StringComparison.Ordinal) Then Return page
+            Next
+        Next
+        Throw New Xunit.Sdk.XunitException("Page not found: " & pageId)
+    End Function
+
+    Private NotInheritable Class FixedInstalledParts
+        Implements Sza.UiKit.Host.IInstalledParts
+
+        Private ReadOnly _ids As HashSet(Of String)
+
+        Friend Sub New(ParamArray ids As String())
+            _ids = New HashSet(Of String)(ids, StringComparer.Ordinal)
+        End Sub
+
+        Public ReadOnly Property SetId As String Implements Sza.UiKit.Host.IInstalledParts.SetId
+            Get
+                Return "fixture"
+            End Get
+        End Property
+
+        Public Function Has(partId As String) As Boolean Implements Sza.UiKit.Host.IInstalledParts.Has
+            Return _ids.Contains(partId)
+        End Function
+    End Class
 End Class

@@ -345,13 +345,19 @@ Partial Public Class Main_Form
         Dim row As TextRow = text_Rows(Math.Max(0, Math.Min(text_Scroll_Offset, text_Rows.Count - 1)))
         Dim memory As TextPositionMemory = TextPositionMemory.Current
         memory.Remember(text_Place_Identity, New TextPlace(text_Pager.CurrentWindowIndex, text_Pager.WindowSize, row.Line, row.Start))
-        Task.Run(AddressOf memory.Save)
+        Task.Run(Sub() SaveTextPlaces(memory))
     End Sub
 
     ''' <summary>The last write at exit, on the closing thread: a pool thread does not outlive the process.</summary>
     Private Sub FlushTextPlaces()
         If modern_Preferences Is Nothing OrElse Not modern_Preferences.TextRememberPosition Then Return
-        TextPositionMemory.Current.Save()
+        SaveTextPlaces(TextPositionMemory.Current)
+    End Sub
+
+    ' Save never throws: a failed write is only the Diagnostic, so it is logged here.
+    Private Shared Sub SaveTextPlaces(memory As TextPositionMemory)
+        memory.Save()
+        If memory.Diagnostic.Length > 0 Then AppFileLogger.LogMessage("Text position memory: " & memory.Diagnostic)
     End Sub
 
     ''' <summary>The status line under the file name right after the load; a paged file also says why it cannot

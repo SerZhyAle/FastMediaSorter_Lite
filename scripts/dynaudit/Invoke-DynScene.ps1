@@ -87,6 +87,7 @@ if ($ControlFile) { $ControlFile = [IO.Path]::GetFullPath($ControlFile, $callerP
 if ($RuntimeTree) { $RuntimeTree = [IO.Path]::GetFullPath($RuntimeTree, $callerPwd) }
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 . (Join-Path $dynauditDir 'lib\DynAudit.Probes.ps1')
 . (Join-Path $dynauditDir 'lib\DynAudit.Slope.ps1')
 . (Join-Path $dynauditDir 'lib\DynAudit.Profile.ps1')
@@ -114,6 +115,13 @@ trap {
 function New-DynAuditRunFolder {
     param([string]$Base)
     return Join-Path $Base ("fms-dynaudit-{0}" -f (Get-Date -Format 'yyMMdd-HHmmss'))
+}
+
+function Get-DynAuditHostExePath {
+    $selfRow = @(Get-FileDoProcessDetails -ProcessId $PID) | Select-Object -First 1
+    if ($selfRow -and $selfRow.path) { return [string]$selfRow.path }
+    # native: in-memory self-process fallback.
+    return (Get-Process -Id $PID).Path
 }
 
 # --- helpers -------------------------------------------------------------------------
@@ -363,7 +371,7 @@ function Invoke-DynAuditScene {
 
     # --- what the scene needs before anything is launched --------------------------
     if (-not $ExePath) { $ExePath = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
-    if (-not (Test-Path -LiteralPath $ExePath)) {
+    if (-not (Test-FileDoPath -Path $ExePath -PathType Leaf)) {
         Exit-Verdict $name 2 "the viewer exe was not found - build it or pass -ExePath; could not verify, never a pass"
     }
     if ($SecondsOverride -gt 0) { $scene.durationSec = $SecondsOverride }
@@ -371,18 +379,17 @@ function Invoke-DynAuditScene {
     $unmet = @(Resolve-DynAuditRequirements -Scene $scene -ExePath $ExePath -RepoRoot $repoRoot -SftpFake $SftpFake -RuntimeTree $RuntimeTree -ConfirmSwitches $Confirm)
     if ($unmet.Count -gt 0) { Exit-Verdict $name 2 ('unmet requirements: ' + ($unmet -join '; ')) }
 
-    if (-not $ControlFile -or -not (Test-Path -LiteralPath $ControlFile)) {
+    if (-not $ControlFile -or -not (Test-FileDoPath -Path $ControlFile -PathType Leaf)) {
         Exit-Verdict $name 2 'no control run recorded for this campaign (DynAudit.ps1 -Control writes it); a number without a control is worse than no number'
     }
-    $control = Get-Content -LiteralPath $ControlFile -Raw | ConvertFrom-Json
+    $control = Read-FileDoText -Path $ControlFile | ConvertFrom-Json
     if (-not $control.valid) { Exit-Verdict $name 2 'the campaign control run is marked invalid (its own ceilings were exceeded) - rerun it on a quieter machine' }
 
     # --- the run folder and the one-time profile ------------------------------------
     if (-not $RunFolder) { $RunFolder = New-DynAuditRunFolder $env:TEMP }
-    New-Item -ItemType Directory -Path $RunFolder -Force | Out-Null
     $script:ActiveRunFolder = $RunFolder
     $sceneDir = Join-Path $RunFolder ('scenes\' + $SceneId)
-    New-Item -ItemType Directory -Path $sceneDir -Force | Out-Null
+    New-FileDoDirectory -Path @($RunFolder, $sceneDir) | Out-Null
 
     # Step 0: backup BEFORE, no exceptions (section 5). Failure exits 2 before the
     # product exe is ever launched: no backup, no run (the 169 precedent).
@@ -393,8 +400,9 @@ function Invoke-DynAuditScene {
     }
 
     $exeDir = Split-Path $ExePath -Parent
-    $logPaths = @((Join-Path $exeDir 'current.log'))
-    if (@($scene.requirements) -contains 'companion') { $logPaths += (Join-Path $exeDir 'companion\logs\companion.log') }
+    $companionLogPath = if (@($scene.requirements) -contains 'companion') { Join-Path $exeDir 'companion\logs\companion.log' } else { $null }
+    $logPaths = @(Resolve-ViewerLogPath -Directory $exeDir)
+    if ($companionLogPath) { $logPaths += $companionLogPath }
 
     $summaries = @{}
     $artifacts = @{ pingCsv = $null; sampCsv = $null; isSoak = $false; minimized = $false }
@@ -420,7 +428,11 @@ function Invoke-DynAuditScene {
             # --- pre-scene state ---------------------------------------------------
             $invBefore = Get-InventorySnapshot -LogPaths $logPaths
             $logBefore = @{}
-            foreach ($lp in $logPaths) { if (Test-Path -LiteralPath $lp) { $logBefore[$lp] = @(Get-Content -LiteralPath $lp -ErrorAction SilentlyContinue) } }
+            foreach ($lp in $logPaths) {
+                if (Test-FileDoPath -Path $lp -PathType Leaf) {
+                    try { $logBefore[$lp] = @(Read-FileDoLines -Path $lp) } catch { $logBefore[$lp] = @() }
+                }
+            }
 
             # --- launch ------------------------------------------------------------
             $launchArgs = @(Resolve-DynAuditArgs -ArgsIn @($scene.launch.args) -Corpus $corpus)
@@ -428,6 +440,7 @@ function Invoke-DynAuditScene {
             if ($probeSet -contains 'start') {
                 $startSummary = Invoke-StartProbe -ExePath $ExePath -Arguments $launchArgs -TimeoutSec 90
                 if ($startSummary) {
+                    # native: start probe returns PID of interactive viewer window.
                     $proc = Get-Process -Id $startSummary.Pid -ErrorAction SilentlyContinue
                     $hwnd = $startSummary.Hwnd
                     $summaries['start'] = $startSummary
@@ -439,6 +452,7 @@ function Invoke-DynAuditScene {
                     [Environment]::SetEnvironmentVariable($k.Name, [string]$k.Value, 'Process')
                 }
                 try {
+                    # native: interactive GUI viewer launch preserves normal WindowStyle and MainWindowHandle polling (Invoke-FileDoCommand -Detach uses Hidden).
                     $proc = if ($launchArgs.Count -gt 0) {
                         Start-Process -FilePath $ExePath -ArgumentList ($launchArgs -join ' ') -PassThru -WorkingDirectory $exeDir
                     } else {
@@ -446,7 +460,8 @@ function Invoke-DynAuditScene {
                     }
                     $deadline = (Get-Date).AddSeconds(90)
                     while ((Get-Date) -lt $deadline -and $hwnd -eq [IntPtr]::Zero) {
-                        Start-Sleep -Milliseconds 150
+                        [void](Wait-FileDoDuration -Duration '150ms')
+                        # native: MainWindowHandle polling loop for interactive viewer startup.
                         $p = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
                         if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) { $hwnd = $p.MainWindowHandle }
                     }
@@ -469,23 +484,25 @@ function Invoke-DynAuditScene {
                 $artifacts.minimized = (@(@($scene.actions) | Where-Object { $_.do -eq 'minimize' }).Count -gt 0)
 
                 # The samper child samples the product for the whole scene.
-                $samper = $null
+                $samperPid = 0
                 if ($probeSet -contains 'samp') {
                     $alsoIds = @(Get-FileDoProcesses -Name 'FastMediaSorterCompanion' | Select-Object -First 1 | ForEach-Object { $_.pid })
                     $samperScript = Join-Path $dynauditDir 'lib\DynAudit-Samper.ps1'
-                    $pwshPath = (Get-Process -Id $PID).Path
+                    $pwshPath = Get-DynAuditHostExePath
                     $samperArgs = @('-NoProfile', '-File', $samperScript, '-ProcId', "$($proc.Id)", '-Seconds', "$duration", '-CsvPath', $sampCsv)
                     if ($alsoIds.Count -gt 0) { $samperArgs += @('-AlsoProcIds', ($alsoIds -join ',')) }
-                    $samper = Start-Process -FilePath $pwshPath -ArgumentList $samperArgs -PassThru -WindowStyle Hidden
+                    $samperRun = Invoke-FileDoCommand -Program $pwshPath -ArgumentList $samperArgs -Detach
+                    $samperPid = [int]$samperRun.id
                 }
 
                 # The cohost child runs the whole scene when coh is in the set.
                 $cohJson = Join-Path $sceneDir 'coh.json'
-                $cohProc = $null
+                $cohPid = 0
                 if ($probeSet -contains 'coh' -and $corpus.workload) {
                     $cohostScript = Join-Path $dynauditDir 'lib\DynAudit-Cohost.ps1'
-                    $pwshPath = (Get-Process -Id $PID).Path
-                    $cohProc = Start-Process -FilePath $pwshPath -ArgumentList @('-NoProfile', '-File', $cohostScript, '-Seconds', "$duration", '-WorkloadFile', $corpus.workload, '-OutJsonPath', $cohJson) -PassThru -WindowStyle Hidden
+                    $pwshPath = Get-DynAuditHostExePath
+                    $cohRun = Invoke-FileDoCommand -Program $pwshPath -ArgumentList @('-NoProfile', '-File', $cohostScript, '-Seconds', "$duration", '-WorkloadFile', $corpus.workload, '-OutJsonPath', $cohJson) -Detach
+                    $cohPid = [int]$cohRun.id
                 }
 
                 # --- the interactive engine ----------------------------------------
@@ -587,12 +604,13 @@ function Invoke-DynAuditScene {
                                 }
                             }
                             'kill-worker' {
-                                foreach ($w in @(Get-FileDoProcesses -Name 'fms-share-worker')) { try { Stop-Process -Id $w.pid -Force -ErrorAction SilentlyContinue } catch { } }
+                                foreach ($w in @(Get-FileDoProcesses -Name 'fms-share-worker')) { try { [void](Stop-FileDoProcess -ProcessId $w.pid -Name 'fms-share-worker' -Force) } catch { } }
                                 $u.Done = $true
                             }
                             'harness-lock' {
                                 $path = $corpus.lockTarget
-                                if ($path -and (Test-Path -LiteralPath $path)) { $script:HarnessLockStream = [IO.File]::Open($path, 'Open', 'ReadWrite', 'None') }
+                                # native: deliberate exclusive file lock held for harness-lock scene action.
+                                if ($path -and (Test-FileDoPath -Path $path -PathType Leaf)) { $script:HarnessLockStream = [IO.File]::Open($path, 'Open', 'ReadWrite', 'None') }
                                 $u.Done = $true
                             }
                             'harness-unlock' {
@@ -612,11 +630,11 @@ function Invoke-DynAuditScene {
                             default { $u.Done = $true }
                         }
                     }
-                    Start-Sleep -Milliseconds 10
+                    Start-Sleep -Milliseconds 10   # native: scene-clock tick, a subprocess per tick would overrun the clock
                 }
 
                 if ($script:HarnessLockStream) { $script:HarnessLockStream.Dispose(); $script:HarnessLockStream = $null }
-                $aliveAtEnd = [bool](Get-Process -Id $proc.Id -ErrorAction SilentlyContinue)
+                $aliveAtEnd = (@(Get-FileDoProcesses | Where-Object { [int]$_.pid -eq $proc.Id }).Count -gt 0)
 
                 # Schedule overrun: the engine itself must hold the scene's clock; a stretch
                 # means the probes were starved and the series is not comparable. The S3
@@ -641,7 +659,7 @@ function Invoke-DynAuditScene {
                 if ($probeSet -contains 'lock') {
                     $lockPath = $corpus.video
                     if (-not $lockPath) { $lockPath = $corpus.lockTarget }
-                    if ($lockPath -and (Test-Path -LiteralPath $lockPath)) {
+                    if ($lockPath -and (Test-FileDoPath -Path $lockPath -PathType Leaf)) {
                         $release = { [void][DynAudit.Native]::PostClose($hwnd) }
                         $summaries['lock'] = Invoke-LockProbe -Path $lockPath -SampleSeconds ([Math]::Min(10, $duration)) -Hz 5 -ReleaseScript $release -ReleaseTimeoutSec 30
                     }
@@ -658,21 +676,22 @@ function Invoke-DynAuditScene {
                     $summaries['key'] = Get-LatencySummary 'key' $keyLatencies.ToArray() 0 $keyLatencies.Count $keyLatencies.Count
                 }
 
-                if ($probeSet -contains 'ping' -and (Test-Path -LiteralPath $pingCsv)) {
-                    $pingMs = @(Get-Content -LiteralPath $pingCsv | Select-Object -Skip 1 | ForEach-Object { [double](($_ -split ',')[1]) })
-                    $timeouts = @(Get-Content -LiteralPath $pingCsv | Select-Object -Skip 1 | Where-Object { (($_ -split ',')[2]) -eq '0' }).Count
+                if ($probeSet -contains 'ping' -and (Test-FileDoPath -Path $pingCsv -PathType Leaf)) {
+                    $pingLines = @(Read-FileDoLines -Path $pingCsv | Select-Object -Skip 1)
+                    $pingMs = @($pingLines | ForEach-Object { [double](($_ -split ',')[1]) })
+                    $timeouts = @($pingLines | Where-Object { (($_ -split ',')[2]) -eq '0' }).Count
                     $expected = [int][Math]::Floor($duration * 10)
                     $summaries['ping'] = Get-LatencySummary 'ping' $pingMs $timeouts $expected $pingMs.Count
                 }
 
-                if ($samper) {
-                    if (-not $samper.HasExited) { try { $samper | Stop-Process -Force } catch { } }
-                    $samper = $null
+                if ($samperPid -gt 0) {
+                    if (@(Get-FileDoProcessDetails -ProcessId $samperPid).Count -gt 0) { try { [void](Stop-FileDoProcess -ProcessId $samperPid -Force -Wait '5s') } catch { } }
+                    $samperPid = 0
                 }
-                if ($cohProc) {
-                    if (-not $cohProc.HasExited) { try { $cohProc | Stop-Process -Force } catch { } }
-                    if (Test-Path -LiteralPath $cohJson) { $summaries['coh'] = Get-Content -LiteralPath $cohJson -Raw | ConvertFrom-Json }
-                    $cohProc = $null
+                if ($cohPid -gt 0) {
+                    if (@(Get-FileDoProcessDetails -ProcessId $cohPid).Count -gt 0) { try { [void](Stop-FileDoProcess -ProcessId $cohPid -Force -Wait '5s') } catch { } }
+                    if (Test-FileDoPath -Path $cohJson -PathType Leaf) { $summaries['coh'] = Read-FileDoText -Path $cohJson | ConvertFrom-Json }
+                    $cohPid = 0
                 }
 
                 # Close the product and wait; never force-kill it - a product that will
@@ -681,17 +700,21 @@ function Invoke-DynAuditScene {
                     [void][DynAudit.Native]::PostClose($hwnd)
                     [void](Wait-FileDoPid -ProcessId $proc.Id -Timeout '30s')
                 }
-                $productExited = -not [bool](Get-Process -Id $proc.Id -ErrorAction SilentlyContinue)
+                $productExited = (@(Get-FileDoProcesses | Where-Object { [int]$_.pid -eq $proc.Id }).Count -eq 0)
                 if (-not $productExited) { $invalidRun.Add('the product did not exit within 30 s of WM_CLOSE - recorded, never force-killed; the L end-state is not measurable') }
+
+                $logPathsAfter = @(Resolve-ViewerLogPath -Directory $exeDir)
+                if ($companionLogPath) { $logPathsAfter += $companionLogPath }
 
                 # err: the wrap criteria from what came out
                 if ($probeSet -contains 'err') {
                     $newLines = [System.Collections.Generic.List[string]]::new()
-                    foreach ($lp in $logPaths) {
-                        if (-not (Test-Path -LiteralPath $lp)) { continue }
-                        if (-not $logBefore.ContainsKey($lp)) { $newLines.AddRange(@(Get-Content -LiteralPath $lp -ErrorAction SilentlyContinue)); continue }
+                    foreach ($lp in $logPathsAfter) {
+                        if (-not (Test-FileDoPath -Path $lp -PathType Leaf)) { continue }
+                        $currentLines = try { @(Read-FileDoLines -Path $lp) } catch { @() }
+                        if (-not $logBefore.ContainsKey($lp)) { $newLines.AddRange([string[]]$currentLines); continue }
                         $before = $logBefore[$lp]
-                        foreach ($l in @(Get-Content -LiteralPath $lp -ErrorAction SilentlyContinue)) { if ($before -notcontains $l) { $newLines.Add($l) } }
+                        foreach ($l in $currentLines) { if ($before -notcontains $l) { $newLines.Add($l) } }
                     }
                     $newLogLines = $newLines.ToArray()
                     if ($newLogLines.Count -gt 0) { Write-ScrubbedLines (Join-Path $sceneDir 'log-delta.txt') $newLogLines }
@@ -711,7 +734,7 @@ function Invoke-DynAuditScene {
                     }
                 }
 
-                $invAfter = Get-InventorySnapshot -LogPaths $logPaths
+                $invAfter = Get-InventorySnapshot -LogPaths $logPathsAfter
                 $inventoryDelta = Get-InventoryDelta -Before $invBefore -After $invAfter
             }
         }
@@ -764,9 +787,9 @@ function Invoke-DynAuditSelfTest {
     function Fail([string]$what) { $script:ST_FAIL++; Write-Host "  FAIL: $what" -ForegroundColor Red }
 
     $selfFolder = Join-Path $env:TEMP ("fms-dynaudit-selftest-{0}" -f (Get-Date -Format 'HHmmssfff'))
-    New-Item -ItemType Directory -Path $selfFolder -Force | Out-Null
+    New-FileDoDirectory -Path $selfFolder | Out-Null
     $lockFile = Join-Path $selfFolder 'fixture-lock.png'
-    Set-Content -LiteralPath $lockFile -Value 'x'
+    [void](Write-FileDoText -Path $lockFile -Text "x`r`n" -Replace)
 
     # (b) + (c): the data files first - they gate everything else and cost nothing.
     $data = Test-DynAuditData $repoRoot -SkipAnchorCheck:$SkipAnchorCheck
@@ -800,7 +823,7 @@ function Invoke-DynAuditSelfTest {
         $gdiBefore = -1
         if ($h -ne [IntPtr]::Zero) { $gdiBefore = [long][DynAudit.Native]::GuiResources($h, 0); [void][DynAudit.Native]::CloseProc($h) }
         [void](Send-DynAuditFixtureMessage -Hwnd $hwnd -Msg 0x8001 -WParam 50)
-        Start-Sleep -Milliseconds 500
+        [void](Wait-FileDoDuration -Duration '500ms')
         $h = [DynAudit.Native]::OpenProc($fixturePid)
         $gdiAfter = -1
         if ($h -ne [IntPtr]::Zero) { $gdiAfter = [long][DynAudit.Native]::GuiResources($h, 0); [void][DynAudit.Native]::CloseProc($h) }
@@ -820,8 +843,10 @@ function Invoke-DynAuditSelfTest {
         # legitimately, and that must not gate the probes' own verification.
         $workload = Join-Path $selfFolder 'workload-20mb.bin'
         $buf = [byte[]]::new(1MB); (New-Object Random 3).NextBytes($buf)
+        # native: 20 MB binary random-bytes workload creation and cache pre-warm.
         $fs = [IO.File]::Create($workload)
         try { for ($i = 0; $i -lt 20; $i++) { $fs.Write($buf, 0, $buf.Length) } } finally { $fs.Dispose() }
+        # native: 20 MB binary random-bytes workload creation and cache pre-warm.
         $warmFs = [IO.File]::OpenRead($workload); try { $null = $warmFs.Read($buf, 0, $buf.Length) } finally { $warmFs.Dispose() }
         $coh1 = Invoke-CohProbe -Seconds 10 -WorkloadFile $workload -OutJsonPath (Join-Path $selfFolder 'st-coh1.json') -RunFolder $selfFolder
         $coh2 = Invoke-CohProbe -Seconds 10 -WorkloadFile $workload -OutJsonPath (Join-Path $selfFolder 'st-coh2.json') -RunFolder $selfFolder
@@ -842,7 +867,7 @@ function Invoke-DynAuditSelfTest {
         $backText = $null
         try { $backText = [DynAudit.Native]::GetClipText() } catch { }
         if ($hadText -and $null -eq $backText) {
-            Start-Sleep -Milliseconds 250   # a clipboard listener can lag the read-back
+            [void](Wait-FileDoDuration -Duration '250ms')   # a clipboard listener can lag the read-back
             try { $backText = [DynAudit.Native]::GetClipText() } catch { }
         }
         $clipOk = ($clip.Failures -eq 0)
@@ -874,12 +899,12 @@ function Invoke-DynAuditSelfTest {
 
         # inv sees a marked temp file come and go (unique name: a leftover from an aborted
         # run must not sit in both snapshots and hide the delta)
-        foreach ($oldMarked in @(Get-ChildItem -LiteralPath $env:TEMP -Filter 'fms-dynaudit-selftest-marked*.tmp' -Force -ErrorAction SilentlyContinue)) {
-            Remove-FileDoItem -Path $oldMarked.FullName -Permanent -IgnoreErrors
+        foreach ($oldMarked in @(Get-FileDoFiles -Path $env:TEMP -Depth 1 -Name 'fms-dynaudit-selftest-marked*.tmp')) {
+            Remove-FileDoItem -Path $oldMarked.fullPath -Permanent -IgnoreErrors
         }
         $inv1 = Get-InventorySnapshot -LogPaths @()
         $marked = Join-Path $env:TEMP ("fms-dynaudit-selftest-marked-{0}.tmp" -f (Get-Date -Format 'HHmmssfff'))
-        Set-Content -LiteralPath $marked -Value 'x'
+        [void](Write-FileDoText -Path $marked -Text "x`r`n" -Replace)
         $inv2 = Get-InventorySnapshot -LogPaths @()
         Remove-FileDoItem -Path $marked -Permanent
         $invDeltaFiles = $inv2.tempFiles - $inv1.tempFiles
@@ -894,13 +919,13 @@ function Invoke-DynAuditSelfTest {
         # pix: identical frames are identical; a change is a change
         $p0 = Join-Path $selfFolder 'st-pix-0.png'
         $null = Invoke-PixCapture -Hwnd $hwnd -OutPngPath $p0
-        Start-Sleep -Milliseconds 300
+        [void](Wait-FileDoDuration -Duration '300ms')
         $p1 = Join-Path $selfFolder 'st-pix-1.png'
         $null = Invoke-PixCapture -Hwnd $hwnd -OutPngPath $p1
         $sameDiff = Get-PixDiff $p0 $p1
         [void][DynAudit.Native]::SetForegroundWindow($hwnd)
         [void][DynAudit.Native]::SendKey(0x74)
-        Start-Sleep -Milliseconds 300
+        [void](Wait-FileDoDuration -Duration '300ms')
         $p2 = Join-Path $selfFolder 'st-pix-2.png'
         $null = Invoke-PixCapture -Hwnd $hwnd -OutPngPath $p2
         $changeDiff = Get-PixDiff $p0 $p2
@@ -939,7 +964,7 @@ function Invoke-DynAuditSelfTest {
 
     # (d) the verdict contract: exit 2 - never 0 - when the viewer exe is absent, and an
     # unknown scene is never a pass either. Child runs, each with its own exit code.
-    $pwshPath = (Get-Process -Id $PID).Path
+    $pwshPath = Get-DynAuditHostExePath
     $self = Join-Path $dynauditDir 'Invoke-DynScene.ps1'
     $absent = Join-Path $selfFolder 'no-such-viewer.exe'
     $out1 = & $pwshPath -NoProfile -File $self -Scene 'S2.1' -ExePath $absent 2>&1

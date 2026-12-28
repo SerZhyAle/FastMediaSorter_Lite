@@ -15,7 +15,11 @@ Partial Public Class Main_Form
 
     Private Sub Button6_Click(sender As Object, e As EventArgs) Handles btn_Slideshow.Click
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1880: btn_Slideshow")
+#If Not NETFRAMEWORK Then
+        HandleSlideshowToolbarClick(clickedRandomButton:=False)
+#Else
         SetSlideShow()
+#End If
     End Sub
 
     ''' <summary>Starts (or re-starts) the sequential slideshow. was_Running is what the
@@ -90,7 +94,11 @@ Partial Public Class Main_Form
     End Sub
 
     Private Sub Button9_Click(sender As Object, e As EventArgs) Handles btn_Random_Slideshow.Click
+#If Not NETFRAMEWORK Then
+        HandleSlideshowToolbarClick(clickedRandomButton:=True)
+#Else
         SetRandomSlideShow()
+#End If
     End Sub
 
     Private Sub SlideShowStart()
@@ -143,6 +151,28 @@ Partial Public Class Main_Form
     End Sub
 
 #If Not NETFRAMEWORK Then
+
+    ''' <summary>
+    ''' Toolbar toggle click handler for <c>btn_Slideshow</c> and <c>btn_Random_Slideshow</c> (FMSWIN-1062).
+    ''' Clicking the active toggle stops the slideshow cleanly on the current photo; clicking the inactive
+    ''' toggle starts or switches to that mode at the configured base interval without halving.
+    ''' Repeated-start interval halving stays on the keyboard shortcuts (<c>S</c>, <c>I</c>/<c>F5</c>).
+    ''' </summary>
+    Private Sub HandleSlideshowToolbarClick(clickedRandomButton As Boolean)
+        Dim orderedUsesRandom As Boolean = modern_Preferences IsNot Nothing AndAlso modern_Preferences.SlideshowRandomOrder <> "natural"
+        Dim action As SlideshowToolbarClickAction = SlideshowToolbarRules.ResolveToolbarClick(
+            clickedRandomButton, Is_slide_show_mode, is_Slide_Show_Random_Mode, orderedUsesRandom)
+        Select Case action
+            Case SlideshowToolbarClickAction.StopSlideshow
+                SlideShowStop()
+            Case SlideshowToolbarClickAction.StartRandom
+                If Is_slide_show_mode Then SlideShowStop()
+                SetRandomSlideShow(was_Running:=False)
+            Case SlideshowToolbarClickAction.StartOrdered
+                If Is_slide_show_mode Then SlideShowStop()
+                SetSlideShow(was_Running:=False)
+        End Select
+    End Sub
 
     ''' <summary>
     ''' The interface a running slideshow hides (§5.2), and the temporary reveal that

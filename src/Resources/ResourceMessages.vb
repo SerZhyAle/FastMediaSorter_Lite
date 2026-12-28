@@ -39,6 +39,22 @@ Friend Module ResourceMessages
     Private Const SftpNoSuchFile As Integer = 2
     Private Const SftpPermissionDenied As Integer = 3
 
+    ''' <summary>Win32 device-not-ready codes reported for <see cref="ResourceFailureKind.LocalIO"/>.</summary>
+    Private Const ErrorNotReady As Integer = 21
+    Private Const ErrorWrongDisk As Integer = 34
+    Private Const ErrorNoMediaInDrive As Integer = 1112
+    Private Const ErrorDeviceNotConnected As Integer = 1167
+
+    Private Function IsDeviceNotReady(statusCode As Integer?) As Boolean
+        If Not statusCode.HasValue Then Return False
+        Select Case statusCode.Value
+            Case ErrorNotReady, ErrorWrongDisk, ErrorNoMediaInDrive, ErrorDeviceNotConnected
+                Return True
+            Case Else
+                Return False
+        End Select
+    End Function
+
     Friend Function ForFailure(failure As ResourceFailure) As String
         If failure Is Nothing Then Return Localization.T("Не удалось подключиться к ресурсу")
         ' a refusal through Google Drive says the channel's own sentence: no server is involved, and "the server does not answer" would mislead
@@ -70,6 +86,9 @@ Friend Module ResourceMessages
             Case ResourceFailureKind.Unsupported
                 Return Localization.T("Этот вид ресурса здесь не поддерживается")
             Case ResourceFailureKind.LocalIO
+                If IsDeviceNotReady(failure.StatusCode) Then
+                    Return Localization.T("Устройство не готово: нет диска или носитель отключён")
+                End If
                 Return Localization.T("Не удалось сохранить файл на этом компьютере")
             Case Else
                 Return Localization.T("Не удалось подключиться к ресурсу")

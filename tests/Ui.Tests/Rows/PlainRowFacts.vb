@@ -54,6 +54,51 @@ Public NotInheritable Class PlainRowFacts
     End Sub
 
     <Fact>
+    Public Sub Step_command_visibility_and_can_run_refresh_with_the_row()
+        Sta.Run(
+            Sub()
+                Dim done As Boolean = False
+                Dim visible As Boolean = True
+                Dim canRun As Boolean = False
+                Dim cmd As New KitCommand("step-act", "Enable", Function(c) Task.CompletedTask) With {
+                    .Visible = Function() visible,
+                    .CanRun = Function(c) canRun}
+                Dim setting As New StepSetting("step.autostart", "Start at logon") With {
+                    .Done = Function() done,
+                    .Command = cmd}
+                Dim scope As New RowScope(ListTestHost.EnsureHost(dark:=False, factor:=1.0), Nothing, "overview")
+                Dim row As New StepRowModel(setting, scope)
+                Dim changedProps As New List(Of String)()
+                AddHandler row.PropertyChanged, Sub(s, e) changedProps.Add(e.PropertyName)
+
+                Dim strip = Assert.IsType(Of RowCommandStrip)(row.StepCommandHost)
+                Dim button As Button = Assert.Single(strip.Buttons)
+                Assert.False(row.IsDone)
+                Assert.False(button.IsEnabled)
+
+                canRun = True
+                row.Refresh()
+                Assert.True(button.IsEnabled)
+
+                done = True
+                visible = False
+                changedProps.Clear()
+                row.Refresh()
+                Assert.True(row.IsDone)
+                Assert.Null(row.StepCommandHost)
+                Assert.Contains("StepCommandHost", changedProps)
+
+                done = False
+                visible = True
+                changedProps.Clear()
+                row.Refresh()
+                Assert.False(row.IsDone)
+                Assert.NotNull(row.StepCommandHost)
+                Assert.Contains("StepCommandHost", changedProps)
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Wrapped_command_lines_keep_a_common_start_and_gap()
         Sta.Run(
             Sub()
@@ -538,6 +583,33 @@ Public NotInheritable Class PlainRowFacts
                 Dim captionStart As Double = ReadingStartX(addrCap, screenAxes, rtl)
                 Assert.True(Math.Abs(introStart - captionStart) <= 1.0,
                             $"Unlabeled info start {introStart} differed from caption start {captionStart}")
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub List_search_only_caption_hides_row_caption_while_preserving_accessible_name()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost(dark:=False, factor:=1.0)
+                Dim scope As New RowScope(host, Nothing, "preview")
+                Dim spec As New ListSpec(Of String)("items", Function(s) s, Function(ct) Task.FromResult(Of IReadOnlyList(Of String))(Array.Empty(Of String)())) With {
+                    .Columns = New ListColumn(Of String)() {
+                        New ListColumn(Of String)("name", "Files", Function(s) s)}}
+
+                Dim hiddenSetting As New ListSetting("preview-list", "Files") With {
+                    .List = spec,
+                    .SearchOnlyCaption = True}
+                Dim hiddenRow As New ListRowModel(hiddenSetting, scope)
+                Assert.False(hiddenRow.HasCaption)
+                Assert.Equal("Files", hiddenRow.PlainCaption)
+                Assert.NotNull(hiddenRow.Element)
+                Assert.Equal("Files", AutomationProperties.GetName(hiddenRow.Control))
+
+                Dim visibleSetting As New ListSetting("visible-list", "Files") With {
+                    .List = spec}
+                Dim visibleRow As New ListRowModel(visibleSetting, scope)
+                Assert.True(visibleRow.HasCaption)
+                Assert.Equal("Files", visibleRow.PlainCaption)
             End Sub)
     End Sub
 

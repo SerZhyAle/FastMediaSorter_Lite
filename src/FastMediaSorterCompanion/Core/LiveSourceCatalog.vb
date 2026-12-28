@@ -5,6 +5,7 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.Linq
 Imports System.Threading.Tasks
 
 ''' <summary>One plain choice row for <see cref="LiveSourceCatalog"/> (no UI or kit type).</summary>
@@ -33,6 +34,7 @@ Friend NotInheritable Class LiveSourceCatalog
 
     Private _monitors As List(Of LiveScreenMonitor) = New List(Of LiveScreenMonitor)()
     Private _windows As List(Of LiveWindowChoice) = New List(Of LiveWindowChoice)()
+    Private _windowsFilled As Boolean
     Private _cameras As List(Of LiveCameraDevice) = New List(Of LiveCameraDevice)()
     Private ReadOnly _modesByCamera As New Dictionary(Of Integer, List(Of LiveCameraMode))()
 
@@ -81,8 +83,11 @@ Friend NotInheritable Class LiveSourceCatalog
                 ' Absent windows stay out of the list; the caller falls back to "" ("Нет, весь экран").
             End If
         End If
+        ' The title alone is what a person knows a window by; the program name only separates two equal titles.
         For i As Integer = 0 To snap.Count - 1
-            list.Add(New ChoiceRecord(i.ToString(CultureInfo.InvariantCulture), snap(i).Label))
+            Dim title As String = snap(i).Title
+            Dim duplicated As Boolean = snap.Where(Function(w) String.Equals(w.Title, title, StringComparison.Ordinal)).Skip(1).Any()
+            list.Add(New ChoiceRecord(i.ToString(CultureInfo.InvariantCulture), If(duplicated, snap(i).Label, title)))
         Next
         Return list
     End Function
@@ -95,6 +100,29 @@ Friend NotInheritable Class LiveSourceCatalog
             If idx < 0 OrElse idx >= _windows.Count Then Return Nothing
             Return _windows(idx)
         End SyncLock
+    End Function
+
+    ''' <summary>True once <see cref="FillScreenAsync"/> (or <see cref="SeedForTest"/>) has populated the window list.</summary>
+    Friend ReadOnly Property HasWindowsSnapshot As Boolean
+        Get
+            SyncLock _gate
+                Return _windowsFilled
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Returns the choice id matching the stored window identity (title exact, process case-insensitive),
+    ''' or "" when no window is stored or the window is absent from the snapshot.</summary>
+    Friend Function FindWindowId(title As String, processName As String) As String
+        If String.IsNullOrEmpty(title) Then Return ""
+        Dim snap As List(Of LiveWindowChoice)
+        SyncLock _gate
+            snap = New List(Of LiveWindowChoice)(_windows)
+        End SyncLock
+        Dim matched As LiveWindowChoice = LiveWindowCatalog.Find(snap, title, processName)
+        If matched Is Nothing Then Return ""
+        Dim idx As Integer = snap.IndexOf(matched)
+        Return If(idx >= 0, idx.ToString(CultureInfo.InvariantCulture), "")
     End Function
 
     Friend Function Cameras() As IReadOnlyList(Of ChoiceRecord)
@@ -138,6 +166,7 @@ Friend NotInheritable Class LiveSourceCatalog
                 SyncLock _gate
                     _monitors = monitors
                     _windows = windows
+                    _windowsFilled = True
                 End SyncLock
                 RaiseEvent Filled()
             End Sub)
@@ -173,7 +202,10 @@ Friend NotInheritable Class LiveSourceCatalog
                            Optional modes As IEnumerable(Of LiveCameraMode) = Nothing)
         SyncLock _gate
             If monitors IsNot Nothing Then _monitors = New List(Of LiveScreenMonitor)(monitors)
-            If windows IsNot Nothing Then _windows = New List(Of LiveWindowChoice)(windows)
+            If windows IsNot Nothing Then
+                _windows = New List(Of LiveWindowChoice)(windows)
+                _windowsFilled = True
+            End If
             If cameras IsNot Nothing Then _cameras = New List(Of LiveCameraDevice)(cameras)
             If modes IsNot Nothing Then _modesByCamera(cameraIndex) = New List(Of LiveCameraMode)(modes)
         End SyncLock

@@ -129,6 +129,9 @@ Partial Public NotInheritable Class Localization
         Add("Все устройства ({0})", "All devices ({0})", "Усі пристрої ({0})", "Alle Geräte ({0})",
             "Tutti i dispositivi ({0})", "Todos los dispositivos ({0})", "Tous les appareils ({0})", "Todos os dispositivos ({0})",
             "جميع الأجهزة ({0})", "सभी डिवाइस ({0})", "সব ডিভাইস ({0})", "تمام آلات ({0})", "所有设备 ({0})")
+        Add("Новые устройства (по умолчанию)", "New devices (default)", "Нові пристрої (типово)", "Neue Geräte (Standard)",
+            "Nuovi dispositivi (predefinito)", "Nuevos dispositivos (predeterminado)", "Nouveaux appareils (par défaut)", "Novos dispositivos (padrão)",
+            "الأجهزة الجديدة (افتراضي)", "नए डिवाइस (डिफ़ॉल्ट)", "নতুন ডিভাইস (ডিফল্ট)", "نئے آلات (طے شدہ)", "新设备（默认）")
         Add("только безопасные", "safe only", "лише безпечні", "nur sichere",
             "solo sicuri", "solo seguros", "sûres uniquement", "apenas seguros",
             "الآمنة فقط", "केवल सुरक्षित", "শুধু নিরাপদ", "صرف محفوظ", "仅限安全")
@@ -165,6 +168,9 @@ Partial Public NotInheritable Class Localization
         Add("Так же для всех устройств", "Same for all devices", "Так само для всіх пристроїв", "Gleich für alle Geräte",
             "Uguale per tutti i dispositivi", "Igual para todos los dispositivos", "Identique pour tous les appareils", "Igual para todos os dispositivos",
             "نفس الشيء لجميع الأجهزة", "सभी डिवाइसों के लिए समान", "সব ডিভাইসের জন্য একই", "تمام آلات کے لیے یکساں", "所有设备均相同")
+        Add("Разрешить всё всем устройствам", "Allow everything to all devices", "Дозволити все всім пристроям", "Allen Geräten alles erlauben",
+            "Consenti tutto a tutti i dispositivi", "Permitir todo a todos los dispositivos", "Tout autoriser à tous les appareils", "Permitir tudo a todos os dispositivos",
+            "السماح بكل شيء لجميع الأجهزة", "सभी डिवाइसों को सब कुछ अनुमति दें", "সব ডিভাইসকে সব কিছুর অনুমতি দিন", "تمام آلات کو سب کچھ کی اجازت دیں", "允许所有设备执行全部操作")
         Add("Изменено: {0}", "Changed: {0}", "Змінено: {0}", "Geändert: {0}",
             "Modificati: {0}", "Cambiados: {0}", "Modifiés : {0}", "Alterados: {0}",
             "تم التغيير: {0}", "बदला गया: {0}", "পরিবর্তিত: {0}", "تبدیل شدہ: {0}", "已更改：{0}")
@@ -205,6 +211,12 @@ Partial Public NotInheritable Class Localization
         Add("{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.", "{0}: these commands will run on this device without asking you: {1}.", "{0}: такі команди виконуватимуться на цьому пристрої без запитання до вас: {1}.", "{0}: Diese Befehle werden auf diesem Gerät ausgeführt, ohne Sie zu fragen: {1}.",
             "{0}: questi comandi verranno eseguiti su questo dispositivo senza chiederti conferma: {1}.", "{0}: estos comandos se ejecutarán en este dispositivo sin preguntarte: {1}.", "{0} : ces commandes s’exécuteront sur cet appareil sans vous demander : {1}.", "{0}: estes comandos serão executados neste dispositivo sem perguntar a você: {1}.",
             "{0}: ستُنفَّذ هذه الأوامر على هذا الجهاز دون أن تسألك: {1}.", "{0}: ये कमांड आपसे पूछे बिना इस डिवाइस पर चलेंगे: {1}।", "{0}: এই কমান্ডগুলো আপনাকে জিজ্ঞাসা না করেই এই ডিভাইসে চলবে: {1}।", "{0}: یہ کمانڈز آپ سے پوچھے بغیر اس آلے پر چلیں گی: {1}۔", "{0}：这些命令将在不询问您的情况下在此设备上运行：{1}。")
+        Add("Все устройства из списка и новые устройства этого аккаунта будут выполнять на этом устройстве без вопроса к вам: {0}.", "All listed devices and new devices joining this account will run these commands on this device without asking you: {0}.", "Усі пристрої зі списку та нові пристрої цього акаунта виконуватимуть на цьому пристрої без запитання до вас: {0}.", "Alle aufgeführten Geräte und neue Geräte dieses Kontos führen diese Befehle auf diesem Gerät aus, ohne Sie zu fragen: {0}.",
+            "Tutti i dispositivi nell'elenco e i nuovi dispositivi aggiunti a questo account eseguiranno questi comandi su questo dispositivo senza chiederti conferma: {0}.", "Todos los dispositivos de la lista y los nuevos dispositivos que se unan a esta cuenta ejecutarán estos comandos en este dispositivo sin preguntarte: {0}.", "Tous les appareils répertoriés et les nouveaux appareils rejoignant ce compte exécuteront ces commandes sur cet appareil sans vous demander : {0}.", "Todos os dispositivos listados e os novos dispositivos que entrarem nesta conta executarão estes comandos neste dispositivo sem perguntar a você: {0}.",
+            "ستنفّذ جميع الأجهزة المدرجة والأجهزة الجديدة المنضمة إلى هذا الحساب هذه الأوامر على هذا الجهاز دون أن تسألك: {0}.", "सूची में मौजूद सभी डिवाइस और इस खाते से जुड़ने वाले नए डिवाइस ये कमांड इस डिवाइस पर आपसे पूछे बिना चलाएंगे: {0}।", "তালিকাভুক্ত সব ডিভাইস এবং এই অ্যাকাউন্টে যুক্ত হওয়া নতুন ডিভাইসগুলো আপনাকে জিজ্ঞাসা না করেই এই ডিভাইসে এই কমান্ডগুলো চালাবে: {0}।", "فہرست میں موجود تمام آلات اور اس اکاؤنٹ میں شامل ہونے والے نئے آلات یہ کمانڈز اس آلے پر آپ سے پوچھے بغیر چلائیں گے: {0}۔", "列表中所有设备及加入此账户的新设备都将在此设备上运行这些命令，而不会询问您：{0}。")
+        Add("Новое устройство {0} получило доступ по умолчанию: {1}.", "New device {0} received default access: {1}.", "Новий пристрій {0} отримав доступ за замовчуванням: {1}.", "Das neue Gerät {0} hat Standardzugriff erhalten: {1}.",
+            "Il nuovo dispositivo {0} ha ricevuto l'accesso predefinito: {1}.", "El nuevo dispositivo {0} recibió acceso predeterminado: {1}.", "Le nouvel appareil {0} a reçu l'accès par défaut : {1}.", "O novo dispositivo {0} recebeu acesso padrão: {1}.",
+            "حصل الجهاز الجديد {0} على الوصول الافتراضي: {1}.", "नए डिवाइस {0} को डिफ़ॉल्ट पहुँच प्राप्त हुई: {1}।", "নতুন ডিভাইস {0} ডিফল্ট অ্যাক্সেস পেয়েছে: {1}।", "نئے آلے {0} کو طے شدہ رسائی مل گئی: {1}۔", "新设备 {0} 已获得默认访问权限：{1}。")
         Add("Изменение не сохранено. Попробуйте ещё раз.", "This change was not saved. Try again.", "Зміну не збережено. Спробуйте ще раз.", "Diese Änderung wurde nicht gespeichert. Versuchen Sie es erneut.",
             "La modifica non è stata salvata. Riprova.", "No se guardó este cambio. Inténtalo de nuevo.", "Cette modification n’a pas été enregistrée. Réessayez.", "Esta alteração não foi salva. Tente novamente.",
             "لم يُحفظ هذا التغيير. حاول مرة أخرى.", "यह बदलाव सहेजा नहीं गया। फिर से कोशिश करें।", "এই পরিবর্তন সংরক্ষণ করা হয়নি। আবার চেষ্টা করুন।", "یہ تبدیلی محفوظ نہیں ہوئی۔ دوبارہ کوشش کریں۔", "此更改未保存。请重试。")
@@ -245,7 +257,14 @@ Partial Public NotInheritable Class Localization
         Add("Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Поки жоден пристрій вашого акаунта не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд.", "Noch kein Gerät Ihres Kontos akzeptiert Befehle. Öffnen Sie auf dem Gerät die externe Steuerung und aktivieren Sie den Empfang.",
             "Nessun dispositivo del tuo account accetta ancora comandi. Apri il controllo esterno su quel dispositivo e attiva la ricezione.", "Todavía ningún dispositivo de tu cuenta acepta comandos. Abre el control externo en ese dispositivo y activa la recepción.", "Aucun appareil de votre compte n’accepte encore de commandes. Ouvrez le contrôle externe sur cet appareil et activez la réception.", "Nenhum dispositivo da sua conta aceita comandos ainda. Abra o controle externo nele e ative o recebimento.",
             "لا يقبل أي جهاز في حسابك الأوامر بعد. افتح التحكم الخارجي على ذلك الجهاز وفعّل استقبال الأوامر.", "आपके खाते का कोई डिवाइस अभी कमांड स्वीकार नहीं करता। उस डिवाइस पर बाहरी नियंत्रण खोलें और कमांड स्वीकार करना चालू करें।", "আপনার অ্যাকাউন্টের কোনো ডিভাইস এখনও কমান্ড গ্রহণ করে না। সেই ডিভাইসে বাহ্যিক নিয়ন্ত্রণ খুলুন এবং কমান্ড গ্রহণ চালু করুন।", "آپ کے اکاؤنٹ کا کوئی آلہ ابھی کمانڈز قبول نہیں کرتا۔ اس آلے پر بیرونی کنٹرول کھولیں اور کمانڈز وصول کرنا فعال کریں۔", "您的账户中还没有设备接受命令。请在该设备上打开外部控制并开启接收命令。")
-        Add("Команды", "Commands", "Команди", "Befehle",
+        ' 0.27 rows (FMSWIN-1201, WINDOW.md 0.27 section 6): C1 with no exchange account in use.
+        Add("Сначала войдите на сервер обмена: настройки, страница «Сервер обмена».", "Sign in to an exchange server first, on the Exchange server page of the settings.", "Спочатку увійдіть на сервер обміну: налаштування, сторінка «Сервер обміну».", "Melden Sie sich zuerst bei einem Austauschserver an, auf der Seite «Austauschserver» der Einstellungen.",
+            "Prima accedi a un server di scambio, nella pagina «Server di scambio» delle impostazioni.", "Primero inicia sesión en un servidor de intercambio, en la página «Servidor de intercambio» de los ajustes.", "Connectez-vous d’abord à un serveur d’échange, sur la page «Serveur d’échange» des paramètres.", "Primeiro entre em um servidor de troca, na página «Servidor de troca» das configurações.",
+            "سجّل الدخول أولاً إلى خادم تبادل، من صفحة «خادم التبادل» في الإعدادات.", "पहले किसी एक्सचेंज सर्वर में साइन इन करें, सेटिंग्स के «एक्सचेंज सर्वर» पेज पर।", "প্রথমে একটি এক্সচেঞ্জ সার্ভারে সাইন ইন করুন, সেটিংসের «এক্সচেঞ্জ সার্ভার» পৃষ্ঠায়।", "پہلے کسی ایکسچینج سرور میں سائن ان کریں، ترتیبات کے «ایکسچینج سرور» صفحے پر۔", "请先在设置的「交换服务器」页面登录交换服务器。")
+        Add("Сначала войдите на сервер обмена или в Google Drive: настройки обмена.", "Sign in to an exchange server or Google Drive first, in the exchange settings.", "Спочатку увійдіть на сервер обміну або в Google Drive: налаштування обміну.", "Melden Sie sich zuerst bei einem Austauschserver oder bei Google Drive an, in den Austauscheinstellungen.",
+            "Prima accedi a un server di scambio o a Google Drive, nelle impostazioni di scambio.", "Primero inicia sesión en un servidor de intercambio o en Google Drive, en los ajustes de intercambio.", "Connectez-vous d’abord à un serveur d’échange ou à Google Drive, dans les paramètres d’échange.", "Primeiro entre em um servidor de troca ou no Google Drive, nas configurações de troca.",
+            "سجّل الدخول أولاً إلى خادم تبادل أو إلى Google Drive، من إعدادات التبادل.", "पहले किसी एक्सचेंज सर्वर या Google Drive में साइन इन करें, एक्सचेंज सेटिंग्स में।", "প্রথমে একটি এক্সচেঞ্জ সার্ভারে বা Google Drive-এ সাইন ইন করুন, এক্সচেঞ্জ সেটিংসে।", "پہلے کسی ایکسچینج سرور یا Google Drive میں سائن ان کریں، ایکسچینج کی ترتیبات میں۔", "请先在交换设置中登录交换服务器或 Google Drive。")
+        Add("Команды","Commands", "Команди", "Befehle",
             "Comandi", "Comandos", "Commandes", "Comandos",
             "الأوامر", "कमांड", "কমান্ড", "کمانڈز", "命令")
         Add("Ждём ответа..", "Waiting for the answer..", "Чекаємо на відповідь..", "Warten auf die Antwort..",
@@ -862,6 +881,133 @@ Partial Public NotInheritable Class Localization
             "একটি প্রশ্ন লিখুন (সর্বোচ্চ {0} অক্ষর) এবং {1} থেকে {2}টি আলাদা উত্তর (সর্বোচ্চ {3} অক্ষর)। অপেক্ষা {4} থেকে {5} সেকেন্ড হতে পারে।",
             "ایک سوال لکھیں (زیادہ سے زیادہ {0} حروف) اور {1} سے {2} مختلف جوابات (زیادہ سے زیادہ {3} حروف)۔ انتظار {4} سے {5} سیکنڈ تک ہو سکتا ہے۔",
             "请写一个问题（最多 {0} 个字符）和 {1} 到 {2} 个不同的回答（最多 {3} 个字符）。等待时间可为 {4} 到 {5} 秒。")
+        ' WINDOW.md 0.29 / PERSONAL-ACCESS-WORDS.md (39 keys, 37 distinct rows; "Удалить" shared by 3 remove keys).
+        AddC("ExternalControlPersonal", "Мои устройства", "My devices", "Мої пристрої", "Meine Geräte",
+             "I miei dispositivi", "Mis dispositivos", "Mes appareils", "Meus dispositivos",
+             "أجهزتي", "मेरे डिवाइस", "আমার ডিভাইসগুলো", "میرے آلات", "我的设备")
+        AddC("ExternalControlPersonal", "Добавить устройство", "Add device", "Додати пристрій", "Gerät hinzufügen",
+             "Aggiungi dispositivo", "Añadir dispositivo", "Ajouter un appareil", "Adicionar dispositivo",
+             "إضافة جهاز", "डिवाइस जोड़ें", "ডিভাইস যোগ করুন", "آلہ شامل کریں", "添加设备")
+        AddC("ExternalControlPersonal", "Открыть файлы", "Open files", "Відкрити файли", "Dateien öffnen",
+             "Apri file", "Abrir archivos", "Ouvrir les fichiers", "Abrir arquivos",
+             "فتح الملفات", "फ़ाइलें खोलें", "ফাইল খুলুন", "فائلیں کھولیں", "打开文件")
+        AddC("ExternalControlPersonal", "Управлять", "Control", "Керувати", "Steuern",
+             "Controlla", "Controlar", "Contrôler", "Controlar",
+             "تحكم", "नियंत्रित करें", "নিয়ন্ত্রণ করুন", "کنٹرول کریں", "控制")
+        AddC("ExternalControlPersonal", "Удалить", "Remove", "Вилучити", "Entfernen",
+             "Rimuovi", "Quitar", "Retirer", "Remover",
+             "إزالة", "हटाएं", "সরান", "ہٹائیں", "移除")
+        AddC("ExternalControlPersonal", "Связанных устройств пока нет. Добавьте устройство, чтобы открывать его файлы и управлять им.", "No linked devices yet. Add a device to open its files and control it.", "Пов'язаних пристроїв поки немає. Додайте пристрій, щоб відкривати його файли й керувати ним.", "Noch keine verknüpften Geräte. Fügen Sie ein Gerät hinzu, um seine Dateien zu öffnen und es zu steuern.",
+             "Nessun dispositivo collegato. Aggiungi un dispositivo per aprire i suoi file e controllarlo.", "Aún no hay dispositivos vinculados. Añade un dispositivo para abrir sus archivos y controlarlo.", "Aucun appareil associé pour le moment. Ajoutez un appareil pour ouvrir ses fichiers et le contrôler.", "Ainda não há dispositivos vinculados. Adicione um dispositivo para abrir os arquivos dele e controlá-lo.",
+             "لا توجد أجهزة مرتبطة بعد. أضف جهازا لفتح ملفاته والتحكم فيه.", "अभी कोई लिंक किया गया डिवाइस नहीं है। किसी डिवाइस की फ़ाइलें खोलने और उसे नियंत्रित करने के लिए उसे जोड़ें।", "এখনও কোনো লিঙ্ক করা ডিভাইস নেই। ফাইল খুলতে এবং নিয়ন্ত্রণ করতে একটি ডিভাইস যোগ করুন।", "ابھی کوئی منسلک آلہ نہیں ہے۔ کسی آلے کی فائلیں کھولنے اور اسے کنٹرول کرنے کے لیے اسے شامل کریں۔", "还没有已关联的设备。添加设备即可打开其文件并控制它。")
+        AddC("ExternalControlPersonal", "Сделать так, чтобы ваши устройства работали вместе без вопросов", "Make your devices work together without questions", "Зробити так, щоб ваші пристрої працювали разом без запитань", "Ihre Geräte ohne Nachfragen zusammenarbeiten lassen",
+             "Fai lavorare insieme i tuoi dispositivi senza domande", "Haz que tus dispositivos trabajen juntos sin preguntas", "Faire fonctionner vos appareils ensemble sans questions", "Fazer seus dispositivos trabalharem juntos sem perguntas",
+             "اجعل أجهزتك تعمل معا دون أسئلة", "अपने डिवाइस को बिना सवालों के एक साथ काम करने दें", "আপনার ডিভাইসগুলোকে কোনো প্রশ্ন ছাড়াই একসাথে কাজ করতে দিন", "اپنے آلات کو بغیر سوالات کے ایک ساتھ کام کرنے دیں", "让你的设备无需询问即可协同工作")
+        AddC("ExternalControlPersonal", "Обновите программу на этом устройстве, чтобы связать его", "Update the program on this device to link it", "Оновіть програму на цьому пристрої, щоб пов'язати його", "Aktualisieren Sie das Programm auf diesem Gerät, um es zu verknüpfen",
+             "Aggiorna il programma su questo dispositivo per collegarlo", "Actualiza el programa en este dispositivo para vincularlo", "Mettez à jour le programme sur cet appareil pour l'associer", "Atualize o programa neste dispositivo para vinculá-lo",
+             "حدّث البرنامج على هذا الجهاز لربطه", "इसे लिंक करने के लिए इस डिवाइस पर प्रोग्राम अपडेट करें", "এটি লিঙ্ক করতে এই ডিভাইসে প্রোগ্রামটি আপডেট করুন", "اسے منسلک کرنے کے لیے اس آلے پر پروگرام اپ ڈیٹ کریں", "更新此设备上的程序以关联它")
+        AddC("ExternalControlPersonal", "Серверу нужно обновление для личного режима. Программа продолжает работать как раньше.", "This server needs an update for personal mode. The program keeps working as before.", "Серверу потрібне оновлення для особистого режиму. Програма продовжує працювати як раніше.", "Dieser Server benötigt ein Update für den persönlichen Modus. Das Programm arbeitet wie bisher weiter.",
+             "Questo server richiede un aggiornamento per la modalità personale. Il programma continua a funzionare come prima.", "Este servidor necesita una actualización para el modo personal. El programa sigue funcionando como antes.", "Ce serveur nécessite une mise à jour pour le mode personnel. Le programme continue de fonctionner comme avant.", "Este servidor precisa de uma atualização para o modo pessoal. O programa continua funcionando como antes.",
+             "يحتاج هذا الخادم إلى تحديث للوضع الشخصي. يستمر البرنامج في العمل كما كان من قبل.", "व्यक्तिगत मोड के लिए इस सर्वर को अपडेट की आवश्यकता है। प्रोग्राम पहले की तरह काम करता रहता है।", "ব্যক্তিগত মোডের জন্য এই সার্ভারে একটি আপডেট প্রয়োজন। প্রোগ্রামটি আগের মতোই কাজ করতে থাকবে।", "ذاتی موڈ کے لیے اس سرور کو اپ ڈیٹ کی ضرورت ہے۔ پروگرام پہلے کی طرح کام کرتا رہے گا۔", "此服务器需要更新才能支持个人模式。程序仍像以前一样正常工作。")
+        AddC("ExternalControlPersonal", "Последние запросы", "Recent requests", "Останні запити", "Letzte Anfragen",
+             "Richieste recenti", "Solicitudes recientes", "Demandes récentes", "Solicitações recentes",
+             "الطلبات الأخيرة", "हाल के अनुरोध", "সাম্প্রতিক অনুরোধ", "حالیہ درخواستیں", "最近的请求")
+        AddC("ExternalControlPersonal", "Режим доступа", "Access mode", "Режим доступу", "Zugriffsmodus",
+             "Modalità di accesso", "Modo de acceso", "Mode d'accès", "Modo de acesso",
+             "وضع الوصول", "एक्सेस मोड", "অ্যাক্সেস মোড", "رسائی کا موڈ", "访问模式")
+        AddC("ExternalControlPersonal", "Личный", "Personal", "Особистий", "Persönlich",
+             "Personale", "Personal", "Personnel", "Pessoal",
+             "شخصي", "व्यक्तिगत", "ব্যক্তিগত", "ذاتی", "个人")
+        AddC("ExternalControlPersonal", "Строгий", "Strict", "Суворий", "Streng",
+             "Rigoroso", "Estricto", "Strict", "Rigoroso",
+             "صارم", "सख्त", "কঠোর", "سخت", "严格")
+        AddC("ExternalControlPersonal", "В личном режиме связанные устройства открывают файлы и выполняют команды без вопросов. В строгом режиме каждое разрешение проверяется и запрашивается отдельно.", "Personal mode lets your linked devices open files and run commands without questions. Strict mode asks and checks each permission.", "В особистому режимі пов'язані пристрої відкривають файли й виконують команди без запитань. У суворому режимі кожен дозвіл перевіряється і запитується окремо.", "Im persönlichen Modus können Ihre verknüpften Geräte Dateien öffnen und Befehle ohne Nachfragen ausführen. Im strengen Modus wird jede Berechtigung einzeln abgefragt und geprüft.",
+             "La modalità personale consente ai dispositivi collegati di aprire file ed eseguire comandi senza domande. La modalità rigorosa chiede e controlla ogni autorizzazione.", "El modo personal permite que tus dispositivos vinculados abran archivos y ejecuten comandos sin preguntas. El modo estricto pregunta y comprueba cada permiso.", "Le mode personnel permet à vos appareils associés d'ouvrir des fichiers et d'exécuter des commandes sans questions. Le mode strict demande et vérifie chaque autorisation.", "O modo pessoal permite que seus dispositivos vinculados abram arquivos e executem comandos sem perguntas. O modo rigoroso pergunta e verifica cada permissão.",
+             "يتيح الوضع الشخصي لأجهزتك المرتبطة فتح الملفات وتنفيذ الأوامر دون أسئلة. أما الوضع الصارم فيسأل ويتحقق من كل إذن على حدة.", "व्यक्तिगत मोड आपके लिंक किए गए डिवाइस को बिना सवालों के फ़ाइलें खोलने और कमांड चलाने देता है। सख्त मोड हर अनुमति को अलग से पूछता और जांचता है।", "ব্যক্তিগত মোডে আপনার লিঙ্ক করা ডিভাইসগুলো কোনো প্রশ্ন ছাড়াই ফাইল খুলতে এবং কমান্ড চালাতে পারে। কঠোর মোডে প্রতিটি অনুমতি জিজ্ঞাসা করে যাচাই করা হয়।", "ذاتی موڈ آپ کے منسلک آلات کو بغیر سوالات کے فائلیں کھولنے اور کمانڈز چلانے دیتا ہے۔ سخت موڈ ہر اجازت پوچھتا اور چیک کرتا ہے۔", "个人模式允许已关联的设备无需询问即可打开文件和运行命令。严格模式会逐项询问并检查权限。")
+        AddC("ExternalControlPersonal", "Связать устройство", "Link a device", "Пов'язати пристрій", "Gerät verknüpfen",
+             "Collega un dispositivo", "Vincular un dispositivo", "Associer un appareil", "Vincular um dispositivo",
+             "ربط جهاز", "डिवाइस लिंक करें", "একটি ডিভাইস লিঙ্ক করুন", "آلہ منسلک کریں", "关联设备")
+        AddC("ExternalControlPersonal", "Ваши связанные устройства смогут открывать файлы на этом устройстве и управлять им.", "Your linked devices will be able to open the files on this one and control it.", "Ваші пов'язані пристрої зможуть відкривати файли на цьому пристрої та керувати ним.", "Ihre verknüpften Geräte können die Dateien auf diesem Gerät öffnen und es steuern.",
+             "I tuoi dispositivi collegati potranno aprire i file su questo dispositivo e controllarlo.", "Tus dispositivos vinculados podrán abrir los archivos de este dispositivo y controlarlo.", "Vos appareils associés pourront ouvrir les fichiers de cet appareil et le contrôler.", "Seus dispositivos vinculados poderão abrir os arquivos deste dispositivo e controlá-lo.",
+             "ستتمكن أجهزتك المرتبطة من فتح الملفات على هذا الجهاز والتحكم فيه.", "आपके लिंक किए गए डिवाइस इस डिवाइस पर फ़ाइलें खोल सकेंगे और इसे नियंत्रित कर सकेंगे।", "আপনার লিঙ্ক করা ডিভাইসগুলো এই ডিভাইসের ফাইল খুলতে এবং এটি নিয়ন্ত্রণ করতে পারবে।", "آپ کے منسلک آلات اس آلے پر فائلیں کھول سکیں گے اور اسے کنٹرول کر سکیں گے۔", "你的已关联设备将能够打开此设备上的文件并控制它。")
+        AddC("ExternalControlPersonal", "Отсканируйте этот QR-код на новом устройстве.", "Scan this QR code on the new device.", "Відскануйте цей QR-код на новому пристрої.", "Scannen Sie diesen QR-Code auf dem neuen Gerät.",
+             "Scansiona questo codice QR sul nuovo dispositivo.", "Escanea este código QR en el nuevo dispositivo.", "Scannez ce code QR sur le nouvel appareil.", "Escaneie este código QR no novo dispositivo.",
+             "امسح رمز QR هذا على الجهاز الجديد.", "नए डिवाइस पर इस QR कोड को स्कैन करें।", "নতুন ডিভাইসে এই QR কোডটি স্ক্যান করুন।", "نئے آلے پر اس QR کوڈ کو اسکین کریں۔", "在新设备上扫描此二维码。")
+        AddC("ExternalControlPersonal", "Сохранить файл связки", "Save link file", "Зберегти файл зв'язки", "Verknüpfungsdatei speichern",
+             "Salva file di collegamento", "Guardar archivo de vínculo", "Enregistrer le fichier d'association", "Salvar arquivo de vínculo",
+             "حفظ ملف الربط", "लिंक फ़ाइल सहेजें", "লিঙ্ক ফাইল সংরক্ষণ করুন", "لنک فائل محفوظ کریں", "保存关联文件")
+        AddC("ExternalControlPersonal", "Открыть файл связки", "Open link file", "Відкрити файл зв'язки", "Verknüpfungsdatei öffnen",
+             "Apri file di collegamento", "Abrir archivo de vínculo", "Ouvrir le fichier d'association", "Abrir arquivo de vínculo",
+             "فتح ملف الربط", "लिंक फ़ाइल खोलें", "লিঙ্ক ফাইল খুলুন", "لنک فائل کھولیں", "打开关联文件")
+        AddC("ExternalControlPersonal", "Добавить {0} в ваши устройства?", "Add {0} to your devices?", "Додати {0} до ваших пристроїв?", "{0} zu Ihren Geräten hinzufügen?",
+             "Aggiungere {0} ai tuoi dispositivi?", "¿Añadir {0} a tus dispositivos?", "Ajouter {0} à vos appareils ?", "Adicionar {0} aos seus dispositivos?",
+             "هل تريد إضافة {0} إلى أجهزتك؟", "क्या {0} को अपने डिवाइस में जोड़ें?", "আপনার ডিভাইসে {0} যোগ করবেন?", "کیا {0} کو اپنے آلات میں شامل کریں؟", "要将 {0} 添加到你的设备吗？")
+        AddC("ExternalControlPersonal", "Проверьте, что на обоих устройствах один и тот же 6-значный код: {0}", "Check that both devices show the same 6-digit code: {0}", "Перевірте, що на обох пристроях однаковий 6-значний код: {0}", "Prüfen Sie, ob beide Geräte denselben 6-stelligen Code anzeigen: {0}",
+             "Verifica che entrambi i dispositivi mostrino lo stesso codice a 6 cifre: {0}", "Comprueba que ambos dispositivos muestran el mismo código de 6 dígitos: {0}", "Vérifiez que les deux appareils affichent le même code à 6 chiffres : {0}", "Verifique se ambos os dispositivos mostram o mesmo código de 6 dígitos: {0}",
+             "تحقق من أن كلا الجهازين يعرضان نفس الرمز المكون من 6 أرقام: {0}", "जांचें कि दोनों डिवाइस एक ही 6 अंकों का कोड दिखा रहे हैं: {0}", "উভয় ডিভাইসে একই 6 সংখ্যার কোড দেখাচ্ছে কি না তা যাচাই করুন: {0}", "تصدیق کریں کہ دونوں آلات پر ایک ہی 6 ہندسوں کا کوڈ دکھائی دے رہا ہے: {0}", "请确认两台设备显示相同的 6 位代码：{0}")
+        AddC("ExternalControlPersonal", "Связать это устройство", "Link this device", "Пов'язати цей пристрій", "Dieses Gerät verknüpfen",
+             "Collega questo dispositivo", "Vincular este dispositivo", "Associer cet appareil", "Vincular este dispositivo",
+             "ربط هذا الجهاز", "इस डिवाइस को लिंक करें", "এই ডিভাইসটি লিঙ্ক করুন", "اس آلے کو منسلک کریں", "关联此设备")
+        AddC("ExternalControlPersonal", "Устройство {0} добавлено в ваши устройства.", "{0} was added to your devices.", "Пристрій {0} додано до ваших пристроїв.", "{0} wurde zu Ihren Geräten hinzugefügt.",
+             "{0} è stato aggiunto ai tuoi dispositivi.", "{0} se añadió a tus dispositivos.", "{0} a été ajouté à vos appareils.", "{0} foi adicionado aos seus dispositivos.",
+             "تمت إضافة {0} إلى أجهزتك.", "{0} को आपके डिवाइस में जोड़ा गया।", "{0} আপনার ডিভাইসে যোগ করা হয়েছে।", "{0} کو آپ کے آلات میں شامل کر دیا گیا۔", "{0} 已添加到你的设备。")
+        AddC("ExternalControlPersonal", "Добавлено в ваши устройства: {0}.", "Added to your devices: {0}.", "Додано до ваших пристроїв: {0}.", "Zu Ihren Geräten hinzugefügt: {0}.",
+             "Aggiunti ai tuoi dispositivi: {0}.", "Añadidos a tus dispositivos: {0}.", "Ajoutés à vos appareils : {0}.", "Adicionados aos seus dispositivos: {0}.",
+             "تمت إضافتهم إلى أجهزتك: {0}.", "आपके डिवाइस में जोड़े गए: {0}।", "আপনার ডিভাইসে যোগ করা হয়েছে: {0}।", "آپ کے آلات میں شامل کیے گئے: {0}۔", "已添加到你的设备：{0}。")
+        AddC("ExternalControlPersonal", "Программа {0} на этом устройстве присоединилась к вашим устройствам.", "{0} on this device joined your devices.", "Програма {0} на цьому пристрої приєдналася до ваших пристроїв.", "{0} auf diesem Gerät ist Ihren Geräten beigetreten.",
+             "{0} su questo dispositivo si è unito ai tuoi dispositivi.", "{0} en este dispositivo se unió a tus dispositivos.", "{0} sur cet appareil a rejoint vos appareils.", "{0} neste dispositivo entrou nos seus dispositivos.",
+             "انضم {0} على هذا الجهاز إلى أجهزتك.", "इस डिवाइस पर {0} आपके डिवाइस में शामिल हो गया।", "এই ডিভাইসে {0} আপনার ডিভাইসগুলোতে যুক্ত হয়েছে।", "اس آلے پر {0} آپ کے آلات میں شامل ہو گیا۔", "此设备上的 {0} 已加入你的设备。")
+        AddC("ExternalControlPersonal", "Отменить", "Undo", "Скасувати", "Rückgängig",
+             "Annulla", "Deshacer", "Annuler", "Desfazer",
+             "تراجع", "पूर्ववत करें", "পূর্বাবস্থায় ফেরান", "کالعدم کریں", "撤销")
+        AddC("ExternalControlPersonal", "Что открыто моим устройствам", "What is open to my devices", "Що відкрито моїм пристроям", "Was für meine Geräte geöffnet ist",
+             "Cosa è aperto ai miei dispositivi", "Qué está abierto a mis dispositivos", "Ce qui est ouvert à mes appareils", "O que está aberto para meus dispositivos",
+             "ما هو متاح لأجهزتي", "मेरे डिवाइस के लिए क्या खुला है", "আমার ডিভাইসগুলোর জন্য কী খোলা আছে", "میرے آلات کے لیے کیا کھلا ہے", "对我的设备开放的内容")
+        AddC("ExternalControlPersonal", "Открытые диски и папки", "Offered drives and folders", "Відкриті диски й теки", "Freigegebene Laufwerke und Ordner",
+             "Unità e cartelle condivise", "Unidades y carpetas abiertas", "Lecteurs et dossiers ouverts", "Unidades e pastas abertas",
+             "الأقراص والمجلدات المفتوحة", "खुले ड्राइव और फ़ोल्डर", "খোলা ড্রাইভ ও ফোল্ডার", "کھلے ڈرائیوز اور فولڈرز", "已开放的驱动器和文件夹")
+        AddC("ExternalControlPersonal", "Добавить диск", "Add drive", "Додати диск", "Laufwerk hinzufügen",
+             "Aggiungi unità", "Añadir unidad", "Ajouter un lecteur", "Adicionar unidade",
+             "إضافة قرص", "ड्राइव जोड़ें", "ড্রাইভ যোগ করুন", "ڈرائیو شامل کریں", "添加驱动器")
+        AddC("ExternalControlPersonal", "Добавить папку", "Add folder", "Додати теку", "Ordner hinzufügen",
+             "Aggiungi cartella", "Añadir carpeta", "Ajouter un dossier", "Adicionar pasta",
+             "إضافة مجلد", "फ़ोल्डर जोड़ें", "ফোল্ডার যোগ করুন", "فولڈر شامل کریں", "添加文件夹")
+        AddC("ExternalControlPersonal", "Переименовать", "Rename", "Перейменувати", "Umbenennen",
+             "Rinomina", "Renombrar", "Renommer", "Renomear",
+             "إعادة تسمية", "नाम बदलें", "নাম পরিবর্তন করুন", "نام تبدیل کریں", "重命名")
+        AddC("ExternalControlPersonal", "Только чтение", "Read only", "Лише читання", "Schreibgeschützt",
+             "Solo lettura", "Solo lectura", "Lecture seule", "Somente leitura",
+             "للقراءة فقط", "केवल पढ़ने के लिए", "শুধুমাত্র পঠনযোগ্য", "صرف پڑھنے کے لیے", "只读")
+        AddC("ExternalControlPersonal", "Добавить все диски", "Add all drives", "Додати всі диски", "Alle Laufwerke hinzufügen",
+             "Aggiungi tutte le unità", "Añadir todas las unidades", "Ajouter tous les lecteurs", "Adicionar todas as unidades",
+             "إضافة جميع الأقراص", "सभी ड्राइव जोड़ें", "সব ড্রাইভ যোগ করুন", "تمام ڈرائیوز شامل کریں", "添加所有驱动器")
+        AddC("ExternalControlPersonal", "Снова показывать все диски", "Show all drives again", "Знову показувати всі диски", "Alle Laufwerke wieder anzeigen",
+             "Mostra di nuovo tutte le unità", "Volver a mostrar todas las unidades", "Afficher à nouveau tous les lecteurs", "Mostrar todas as unidades novamente",
+             "إظهار جميع الأقراص مجددا", "सभी ड्राइव फिर से दिखाएं", "আবার সব ড্রাইভ দেখান", "تمام ڈرائیوز دوبارہ دکھائیں", "重新显示所有驱动器")
+        AddC("ExternalControlPersonal", "Снова показывать все хранилища", "Show all storages again", "Знову показувати всі сховища", "Alle Speicher wieder anzeigen",
+             "Mostra di nuovo tutte le memorie", "Volver a mostrar todos los almacenamientos", "Afficher à nouveau tous les stockages", "Mostrar todos os armazenamentos novamente",
+             "إظهار جميع مساحات التخزين مجددا", "सभी स्टोरेज फिर से दिखाएं", "আবার সব স্টোরেজ দেখান", "تمام اسٹوریجز دوبارہ دکھائیں", "重新显示所有存储")
+        AddC("ExternalControlPersonal", "Подключён новый диск: {0}. Добавить его?", "New drive connected: {0}. Add it?", "Під'єднано новий диск: {0}. Додати його?", "Neues Laufwerk verbunden: {0}. Hinzufügen?",
+             "Nuova unità collegata: {0}. Aggiungerla?", "Nueva unidad conectada: {0}. ¿Añadirla?", "Nouveau lecteur connecté : {0}. L'ajouter ?", "Nova unidade conectada: {0}. Adicionar?",
+             "تم توصيل قرص جديد: {0}. هل تريد إضافته؟", "नया ड्राइव जुड़ा: {0}। क्या इसे जोड़ें?", "নতুন ড্রাইভ সংযুক্ত হয়েছে: {0}। এটি যোগ করবেন?", "نئی ڈرائیو منسلک ہوئی: {0}۔ کیا اسے شامل کریں؟", "已连接新驱动器：{0}。要添加它吗？")
+        AddC("ExternalControlPersonal", "Вашим связанным устройствам ничего не открыто.", "Nothing is open to your linked devices.", "Вашим пов'язаним пристроям нічого не відкрито.", "Für Ihre verknüpften Geräte ist nichts geöffnet.",
+             "Nulla è aperto ai tuoi dispositivi collegati.", "No hay nada abierto a tus dispositivos vinculados.", "Rien n'est ouvert à vos appareils associés.", "Nada está aberto para seus dispositivos vinculados.",
+             "لا يوجد شيء مفتوح لأجهزتك المرتبطة.", "आपके लिंक किए गए डिवाइस के लिए कुछ भी खुला नहीं है।", "আপনার লিঙ্ক করা ডিভাইসগুলোর জন্য কিছুই খোলা নেই।", "آپ کے منسلک آلات کے لیے کچھ بھی کھلا نہیں ہے۔", "没有对你的已关联设备开放任何内容。")
+
+        ' FMSWIN-1321 / FMSWIN-1379: the elevation warning, said by both programs.
+        Add("Программа работает с правами администратора, поэтому команды с другого устройства отклоняются (кроме списка команд, версии и управления устройством без терминала). Перезапустите её без этих прав. Если контроль учётных записей Windows (UAC) выключен, сначала включите его и перезагрузите компьютер.",
+            "This program runs with administrator rights, so commands from another device are refused (except the command list, the version and device control without a terminal). Restart it without those rights. If Windows User Account Control (UAC) is off, turn it on and restart the computer first.",
+            "Програма працює з правами адміністратора, тому команди з іншого пристрою відхиляються (крім списку команд, версії та керування пристроєм без термінала). Перезапустіть її без цих прав. Якщо контроль облікових записів Windows (UAC) вимкнено, спочатку увімкніть його та перезавантажте комп'ютер.",
+            "Dieses Programm läuft mit Administratorrechten, deshalb werden Befehle von einem anderen Gerät abgelehnt (außer der Befehlsliste, der Version und der Gerätesteuerung ohne Terminal). Starten Sie es ohne diese Rechte neu. Ist die Windows-Benutzerkontensteuerung (UAC) ausgeschaltet, schalten Sie sie zuerst ein und starten Sie den Computer neu.",
+            "Questo programma è in esecuzione con i diritti di amministratore, quindi i comandi da un altro dispositivo vengono rifiutati (tranne l'elenco dei comandi, la versione e il controllo del dispositivo senza terminale). Riavvialo senza questi diritti. Se il controllo dell'account utente di Windows (UAC) è disattivato, prima attivalo e riavvia il computer.",
+            "Este programa se ejecuta con derechos de administrador, por lo que se rechazan los comandos de otro dispositivo (excepto la lista de comandos, la versión y el control del dispositivo sin terminal). Reinícielo sin esos derechos. Si el Control de cuentas de usuario de Windows (UAC) está desactivado, actívelo primero y reinicie el equipo.",
+            "Ce programme s'exécute avec les droits d'administrateur, les commandes d'un autre appareil sont donc refusées (sauf la liste des commandes, la version et le contrôle de l'appareil sans terminal). Redémarrez-le sans ces droits. Si le contrôle de compte d'utilisateur Windows (UAC) est désactivé, activez-le d'abord et redémarrez l'ordinateur.",
+            "Este programa está sendo executado com direitos de administrador, por isso os comandos de outro dispositivo são recusados (exceto a lista de comandos, a versão e o controle do dispositivo sem terminal). Reinicie-o sem esses direitos. Se o Controle de Conta de Usuário do Windows (UAC) estiver desativado, ative-o primeiro e reinicie o computador.",
+            "يعمل هذا البرنامج بصلاحيات المسؤول، لذلك تُرفض الأوامر الواردة من جهاز آخر (باستثناء قائمة الأوامر والإصدار والتحكم في الجهاز بدون طرفية). أعد تشغيله بدون هذه الصلاحيات. إذا كان التحكم في حساب المستخدم في Windows (UAC) متوقفًا، فشغّله أولًا وأعد تشغيل الكمبيوتر.",
+            "यह प्रोग्राम व्यवस्थापक अधिकारों के साथ चल रहा है, इसलिए दूसरे डिवाइस से आए कमांड अस्वीकार किए जाते हैं (कमांड सूची, संस्करण और टर्मिनल के बिना डिवाइस नियंत्रण को छोड़कर)। इसे इन अधिकारों के बिना फिर से शुरू करें। यदि Windows उपयोगकर्ता खाता नियंत्रण (UAC) बंद है, तो पहले उसे चालू करें और कंप्यूटर को फिर से शुरू करें।",
+            "এই প্রোগ্রামটি অ্যাডমিনিস্ট্রেটর অধিকার নিয়ে চলছে, তাই অন্য ডিভাইস থেকে আসা কমান্ড প্রত্যাখ্যান করা হয় (কমান্ডের তালিকা, সংস্করণ এবং টার্মিনাল ছাড়া ডিভাইস নিয়ন্ত্রণ বাদে)। এই অধিকার ছাড়া এটি আবার চালু করুন। Windows ব্যবহারকারী অ্যাকাউন্ট নিয়ন্ত্রণ (UAC) বন্ধ থাকলে আগে সেটি চালু করে কম্পিউটার রিস্টার্ট করুন।",
+            "یہ پروگرام منتظم کے اختیارات کے ساتھ چل رہا ہے، اس لیے دوسرے آلے سے آنے والی کمانڈز مسترد کر دی جاتی ہیں (کمانڈز کی فہرست، ورژن اور ٹرمینل کے بغیر آلے کے کنٹرول کے علاوہ)۔ اسے ان اختیارات کے بغیر دوبارہ شروع کریں۔ اگر Windows کا یوزر اکاؤنٹ کنٹرول (UAC) بند ہے تو پہلے اسے آن کریں اور کمپیوٹر کو دوبارہ شروع کریں۔",
+            "本程序正以管理员权限运行，因此会拒绝来自其他设备的命令（命令列表、版本和无终端的设备控制除外）。请在不带这些权限的情况下重新启动程序。如果 Windows 用户帐户控制（UAC）已关闭，请先开启它并重启计算机。")
     End Sub
 End Class
 #End If

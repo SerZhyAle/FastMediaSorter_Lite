@@ -50,7 +50,18 @@ Friend NotInheritable Class LiveSessionState
     Friend Property SourceTitle As String = ""
     Friend Property ScreenAudio As LiveVideoAudioSource = LiveVideoAudioSource.SystemAudio
     Friend Property CameraAudio As LiveVideoAudioSource = LiveVideoAudioSource.Microphone
-    Friend Property LinkPassword As String = ""
+
+    ''' <summary>The link password of this process, never stored. It starts generated: LIVE-BROADCAST items R and Z.1 say an
+    ''' empty field is not the choice "no password", which is <see cref="NoPassword"/> alone.</summary>
+    Friend Property LinkPassword As String = LiveBroadcastSession.NewPassword()
+    Friend Property NoPassword As Boolean
+
+    ''' <summary>What the broadcast is protected with: "" when the person chose no password.</summary>
+    Friend ReadOnly Property EffectiveLinkPassword As String
+        Get
+            Return If(NoPassword, "", If(LinkPassword, "").Trim())
+        End Get
+    End Property
 
     Friend Shared Function DefaultVideoAudioFor(kind As LiveSessionKind) As LiveVideoAudioSource
         Select Case kind
@@ -145,6 +156,18 @@ Friend NotInheritable Class LiveSessionState
         settings.CameraDeviceIndex = Math.Max(0, CameraIndex)
         settings.CameraModeIndex = CameraModeIndex
         settings.OnAirChip = OnAirChip
+        settings.Save(Sub(key, value) SaveSetting(App_name, Second_App_Name, key, value))
+    End Sub
+
+    ''' <summary>Clears only the remembered screen window in memory and optionally in the hive (FMSWIN-1402),
+    ''' reloading first so unrelated stored keys are never overwritten.</summary>
+    Friend Sub ClearScreenWindow(Optional persist As Boolean = False)
+        WindowTitle = ""
+        WindowProcess = ""
+        If Not persist Then Return
+        Dim settings As LiveProducerSettings = LiveBroadcastOptions.ForHive().Load()
+        settings.ScreenWindowTitle = ""
+        settings.ScreenWindowProcess = ""
         settings.Save(Sub(key, value) SaveSetting(App_name, Second_App_Name, key, value))
     End Sub
 

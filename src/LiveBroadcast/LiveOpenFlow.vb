@@ -63,6 +63,14 @@ Friend NotInheritable Class LiveOpenFlow
         Return New LiveOpenRequest(refusal:=LiveBroadcastMessages.ForReadStatus(parsed.Status))
     End Function
 
+    ''' <summary>After a refusal: ask for the password again only when the password was the reason (a wrong pair is 401;
+    ''' a certificate that does not match or a broken seal is refused without it) and only where a person types it. The
+    ''' account's own pair comes out of the sealed record, not from anyone's memory (LIVE-BROADCAST item BF).</summary>
+    Friend Shared Function AsksPasswordAgain(descriptor As LiveBroadcastDescriptor, httpStatus As Integer) As Boolean
+        Return httpStatus = 401 AndAlso descriptor IsNot Nothing AndAlso descriptor.AuthScheme.Length > 0 AndAlso
+               Not String.Equals(descriptor.AuthUser, LiveCredentialPairs.OwnUser, StringComparison.Ordinal)
+    End Function
+
     Friend Shared Function RecentRows(Optional store As LiveBroadcastStore = Nothing) As List(Of LiveBroadcastDescriptor)
         Return If(store, New LiveBroadcastStore()).LoadAll()
     End Function

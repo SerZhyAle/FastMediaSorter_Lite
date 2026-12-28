@@ -465,13 +465,17 @@ Friend NotInheritable Class ExchangeAccountPage
             .Columns = New ListColumn(Of ExchangeDeviceRecord)() {
                 New ListColumn(Of ExchangeDeviceRecord)("device", Localization.T("Устройство"),
                     Function(r) ExchangeDeviceText.DeviceName(NameOfDevice(r), r.DeviceId = myId())) With {
-                    .Weight = 3, .Required = True, .Sortable = False},
+                    .MinWidth = 140, .Weight = 3, .Required = True, .Trim = ColumnTrim.End, .Sortable = False},
+                New ListColumn(Of ExchangeDeviceRecord)("program", Localization.T("Программа"),
+                    Function(r) ExternalControlWords.ProgramDisplayName(r.Product)) With {
+                    .MinWidth = 120, .Weight = 2, .Trim = ColumnTrim.End, .Sortable = False},
                 New ListColumn(Of ExchangeDeviceRecord)("state", Localization.T("Состояние"),
                     Function(r) ExchangeDeviceText.PresenceText(r)) With {
-                    .Tone = Function(r) If(r.IsOnline, Tone.Ok, Tone.Neutral), .Sortable = False},
+                    .MinWidth = 100, .MaxWidth = 180, .Weight = 1, .Trim = ColumnTrim.End, .MaxLines = 1,
+                    .Tone = Function(r) If(r.IsOnline, Tone.Ok, If(r.IsSharePaused, Tone.Warning, Tone.Neutral)), .Sortable = False},
                 New ListColumn(Of ExchangeDeviceRecord)("last-seen", Localization.T("Последний раз в сети"),
                     Function(r) ExchangeDeviceText.DeviceLastSeen(r)) With {
-                    .Align = ColumnAlign.End, .Priority = 1, .LtrValue = True, .Sortable = False}},
+                    .MinWidth = 110, .MaxWidth = 190, .Weight = 1, .Align = ColumnAlign.End, .Priority = 1, .LtrValue = True, .Sortable = False}},
             .Empty = Function() New EmptyState(Localization.T("В учётной записи нет устройств.")) With {
                 .Detail = Localization.T("Добавьте устройство кнопкой «Добавить устройство» ниже.")},
             .Commands = New KitCommand() {
@@ -495,7 +499,7 @@ Friend NotInheritable Class ExchangeAccountPage
             .Rows = New SettingBase() {
                 New ListSetting("acc-devices", Localization.T("Устройства")) With {
                     .Description = Localization.T("Устройства, на которых вы вошли в эту учётную запись. Этот компьютер отмечен. Отозванное устройство теряет доступ к учётной записи."),
-                    .List = spec, .MaxRows = 8,
+                    .List = spec, .MaxRows = 8, .SearchOnlyCaption = True,
                     .VisibleWhen = Function() m().ShowDevices},
                 New InfoSetting("acc-devices-offline", "") With {
                     .Value = Function() Localization.T("Нет связи с сервером. Список устройств появится, когда связь восстановится."),
@@ -517,9 +521,11 @@ Friend NotInheritable Class ExchangeAccountPage
         Return ExchangeDeviceListModel.Order(s, ctx.AccountDevices())
     End Function
 
-    ''' <summary>The device's name, or its product while it has none.</summary>
+    ''' <summary>The device's name, or its program display label / id while it has none.</summary>
     Private Shared Function NameOfDevice(r As ExchangeDeviceRecord) As String
-        Return If(String.IsNullOrEmpty(r.DeviceName), r.Product, r.DeviceName)
+        If Not String.IsNullOrEmpty(r.DeviceName) Then Return r.DeviceName
+        Dim program As String = ExternalControlWords.ProgramDisplayName(r.Product)
+        Return If(program.Length > 0, program, r.DeviceId)
     End Function
 
     ''' <summary>Revoking this device is leaving the account: the PC forgets it whether or not the server was told, so only

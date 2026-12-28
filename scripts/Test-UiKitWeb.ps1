@@ -40,6 +40,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 $Root = [IO.Path]::GetFullPath($Root).TrimEnd('\', '/')
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 $lib = Join-Path $Root 'src/UiKitWeb'
 $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -51,12 +52,18 @@ function Cannot([string]$why) { Exit-Verdict 'Test-UiKitWeb' 2 $why }
 # ---------- 1. the drop-in assets exist ----------
 $assets = @('tokens.css', 'glyphs.css', 'sza-uikit.css', 'sza-uikit.js', 'sza-uikit.mjs',
             'gallery.html', 'COVERAGE.md', 'README.md', 'VERSION.json', 'LICENSE.txt')
-foreach ($a in $assets) {
-    if (!(Test-Path -LiteralPath (Join-Path $lib $a) -PathType Leaf)) { Cannot "missing asset: $a" }
+$assetPaths = @($assets | ForEach-Object { Join-Path $lib $_ })
+$assetCheck = (Test-FileDoPaths -Path $assetPaths).paths
+for ($i = 0; $i -lt $assets.Count; $i++) {
+    if (-not ($assetCheck[$i].exists -and $assetCheck[$i].kind -eq 'file')) { Cannot "missing asset: $($assets[$i])" }
 }
 
 # ---------- 2. offline purity: no external URL, no module-only construct on the classic path ----------
-function Get-Body([string]$name) { return [IO.File]::ReadAllText((Join-Path $lib $name)) }
+$bodyCache = @{}
+function Get-Body([string]$name) {
+    if (-not $bodyCache.ContainsKey($name)) { $bodyCache[$name] = Read-FileDoText -Path (Join-Path $lib $name) -MaxBytes '8MB' }
+    return $bodyCache[$name]
+}
 function Strip-DataUris([string]$text) { return ($text -replace 'data:image/svg\+xml,[^")]+', '') }
 $offlineTargets = @('tokens.css', 'glyphs.css', 'sza-uikit.css', 'sza-uikit.js', 'sza-uikit.mjs')
 foreach ($a in $offlineTargets) {
@@ -103,17 +110,14 @@ if ($gallery -match 'max-width:\s*(?!100%)[0-9]') { Fail 'the gallery caps its o
 
 # ---------- 5. the generated files match a fresh regeneration ----------
 $tokenFile = Join-Path $Root 'dist/nuget/uikit-tokens.json'
-if (!(Test-Path -LiteralPath $tokenFile -PathType Leaf)) { Cannot 'no token file in dist/nuget (a fresh clone holds no feed)' }
+if (!(Test-FileDoPath -Path $tokenFile -PathType Leaf)) { Cannot 'no token file in dist/nuget (a fresh clone holds no feed)' }
 $genDir = Join-Path $Root 'temp/FMSWIN-0578/token-check'
 & (Join-Path $PSScriptRoot 'Build-UiKitWebTokens.ps1') -Root $Root -OutDir $genDir | Out-Null
 if ($LASTEXITCODE -ne 0) { Fail 'the token generator failed (see its own verdict line)' }
 foreach ($f in @('tokens.css', 'glyphs.css')) {
-    $fresh = [IO.File]::ReadAllBytes((Join-Path $genDir $f))
-    $kept = [IO.File]::ReadAllBytes((Join-Path $lib $f))
-    if ($fresh.Length -ne $kept.Length) { Fail "$f drifted from a fresh regeneration" }
-    for ($b = 0; $b -lt $fresh.Length; $b++) {
-        if ($fresh[$b] -ne $kept[$b]) { Fail "$f drifted from a fresh regeneration (byte $b)" }
-    }
+    $freshHash = Get-FileDoSha256 -Path (Join-Path $genDir $f)
+    $keptHash = Get-FileDoSha256 -Path (Join-Path $lib $f)
+    if ($freshHash -ne $keptHash) { Fail "$f drifted from a fresh regeneration" }
 }
 
 # ---------- 6. the local-file smoke run in headless Edge, network neutralized ----------
@@ -125,7 +129,7 @@ $edges = @(
     "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
     "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
     "$env:LOCALAPPDATA\Microsoft\Edge\Application\msedge.exe"
-) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+) | Where-Object { $_ -and (Test-FileDoPath -Path $_ -PathType Leaf) } | Select-Object -First 1
 if (!$edges) { Cannot 'no Edge found for the headless local-file run' }
 
 $url = 'file:///' + ($lib -replace '\\', '/').TrimStart('/') + '/gallery.html?smoke=1'
@@ -139,7 +143,7 @@ $args = @(
     "--dump-dom", $url
 )
 $dom = & $edges @args 2>$null | Out-String
-[IO.File]::WriteAllText($outDom, $dom, [Text.UTF8Encoding]::new($false))
+[void](Write-FileDoText -Path $outDom -Text $dom -Replace -Encoding 'utf-8')
 $sw.Stop()
 if ($dom -notmatch 'UiKitWebSmoke: PASS \(\d+/\d+\)') {
     $line = ''

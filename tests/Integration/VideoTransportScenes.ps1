@@ -20,14 +20,14 @@ trap { Exit-Verdict 'VideoTransportScenes' 2 $_.Exception.Message }
 Write-Subject 'VideoTransportScenes' $(if ($BuildOnly) { "build-only harness in $WorkDir" } elseif ($FrameOnly) { 'silent frame playback and decoded forward/backward frame identities' } else { 'the modern video viewer: real LibVLC playback, pointer transport, full-screen round trips, menu exit, speeds, auto-hide and frame playback' })
 
 function Build-VideoTransportHarness([string]$targetDir) {
-    New-Item -ItemType Directory -Path $targetDir -Force | Out-Null
+    New-FileDoDirectory -Path $targetDir | Out-Null
     $project = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Modern/FastMediaSorter.Modern.vbproj'))
     @"
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><PlatformTarget>x64</PlatformTarget><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
  <ItemGroup><Compile Include="VideoTransportScenes.cs"/><ProjectReference Include="$project" /></ItemGroup>
 </Project>
-"@ | Set-Content -LiteralPath (Join-Path $targetDir 'VideoTransportScenes.csproj') -Encoding utf8
+"@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $targetDir 'VideoTransportScenes.csproj') -Text $_ -Replace) }
     Copy-FileDoItem -Source (Join-Path $PSScriptRoot 'VideoTransportScenes.cs') -Destination $targetDir -Replace -Permanent
     & dotnet build (Join-Path $targetDir 'VideoTransportScenes.csproj') -v:q
     if ($LASTEXITCODE -ne 0) { Exit-Verdict 'VideoTransportScenes' 2 'scene harness could not build' }
@@ -41,7 +41,7 @@ if ($BuildOnly) {
 
 $ffmpegExe = if ($Ffmpeg) {
     $resolvedFfmpeg = [IO.Path]::GetFullPath($Ffmpeg, $callerPwd)
-    if (Test-Path -LiteralPath $resolvedFfmpeg -PathType Leaf) { $resolvedFfmpeg } else { '' }
+    if (Test-FileDoPath -Path $resolvedFfmpeg -PathType Leaf) { $resolvedFfmpeg } else { '' }
 } else {
     $cmd = Get-Command ffmpeg -ErrorAction SilentlyContinue
     if ($cmd) { $cmd.Source } else { '' }
@@ -52,18 +52,18 @@ if (-not $ffmpegExe) {
 
 $native = if ($NativeLibVlcDir) {
     [IO.Path]::GetFullPath($NativeLibVlcDir, $callerPwd)
-} elseif (Test-Path (Join-Path $repo 'bin/ModernPublish/libvlc/win-x64/libvlc.dll')) {
+} elseif (Test-FileDoPath -Path (Join-Path $repo 'bin/ModernPublish/libvlc/win-x64/libvlc.dll')) {
     Join-Path $repo 'bin/ModernPublish/libvlc/win-x64'
 } else {
     Join-Path $repo 'bin/Release/libvlc/win-x64'
 }
-if (-not (Test-Path (Join-Path $native 'libvlc.dll'))) {
+if (-not (Test-FileDoPath -Path (Join-Path $native 'libvlc.dll'))) {
     Exit-Verdict 'VideoTransportScenes' 2 "native LibVLC payload not found at $native - build the modern viewer or pass -NativeLibVlcDir"
 }
 
 $exeToRun = ''
 if ($HarnessExe) {
-    if (-not (Test-Path -LiteralPath $HarnessExe -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $HarnessExe -PathType Leaf)) {
         Exit-Verdict 'VideoTransportScenes' 2 "harness exe not found: $HarnessExe"
     }
     $exeToRun = $HarnessExe
@@ -71,7 +71,7 @@ if ($HarnessExe) {
     $exeToRun = Build-VideoTransportHarness $WorkDir
 }
 
-New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
+New-FileDoDirectory -Path $WorkDir | Out-Null
 $clip = Join-Path $WorkDir 'clip.mp4'
 & $ffmpegExe -hide_banner -loglevel error -f lavfi -i 'color=c=blue:s=320x180:r=25' -t 4 -c:v mpeg4 -y $clip
 if ($LASTEXITCODE -ne 0) { Exit-Verdict 'VideoTransportScenes' 2 'could not generate the test clip' }

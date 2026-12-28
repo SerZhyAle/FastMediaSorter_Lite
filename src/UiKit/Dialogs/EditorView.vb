@@ -25,6 +25,8 @@ Namespace Dialogs
         Private _rows As KitRows
         Private _answers As DialogAnswer()
         Private _saveCts As CancellationTokenSource
+        Private _refusalText As String
+        Private _refusalRowId As String
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
@@ -248,9 +250,24 @@ Namespace Dialogs
                 _rows.Reveal(first.RowId)
             End If
             _dialog?.ShowLine(first.Message, Tone.Danger)
+            _refusalText = first.Message
+            _refusalRowId = first.RowId
+        End Sub
+
+        ''' <summary>An edit of the refused row (of any row, when the refusal names none) takes the refusal line away.</summary>
+        Private Sub ClearResolvedRefusal()
+            If String.IsNullOrEmpty(_refusalText) Then Return
+            If Not String.IsNullOrEmpty(_refusalRowId) AndAlso
+               Not String.Equals(_refusalRowId, _draft.LastChangedId, StringComparison.Ordinal) Then Return
+            ' A later notice in the same line is not ours to erase.
+            If _dialog IsNot Nothing AndAlso String.Equals(_dialog.LineText, _refusalText, StringComparison.Ordinal) Then
+                _dialog.ShowLine("", Tone.Neutral)
+            End If
+            _refusalText = Nothing
         End Sub
 
         Private Sub OnDraftChanged(sender As Object, e As EventArgs)
+            ClearResolvedRefusal()
             RefreshLeadingCommands()
             Dim nextAnswers = BuildAnswers()
             If AnswersDiffer(_answers, nextAnswers) Then
@@ -347,8 +364,8 @@ Namespace Dialogs
                                 Await capturedCmd.Run.Invoke(_session)
                             End If
                         Catch ex As Exception
-                            System.Diagnostics.Trace.TraceError("EditorCommand {0}: {1}", capturedCmd.Id, ex.GetType().Name)
-                            _dialog?.ShowLine(If(_host?.Strings?.CommandFailed, "Command failed."), Tone.Danger)
+                            Dim failureMessage As String = KitErrorReporting.ReportCommandFailure(_host, $"EditorCommand {capturedCmd.Id}", capturedCmd.Id, ex, "Command failed.")
+                            _dialog?.ShowLine(failureMessage, Tone.Danger)
                         Finally
                             RefreshLeadingCommands()
                         End Try

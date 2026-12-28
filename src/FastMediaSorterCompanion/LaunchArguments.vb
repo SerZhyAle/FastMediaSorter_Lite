@@ -28,6 +28,8 @@ Friend NotInheritable Class LaunchPlan
     Friend Property BroadcastPayload As String = ""
     ''' <summary>A folder to share (consent first), or Nothing.</summary>
     Friend Property Folder As String
+    ''' <summary>FMSWIN-1140: True when <see cref="Folder"/> arrived with <see cref="CompanionCommand.ViewerShareCommandPrefix"/>.</summary>
+    Friend Property FromViewer As Boolean
     ''' <summary>Optional target page from <c>show --page &lt;id&gt;</c> (spec 10-G2).</summary>
     Friend Property PageId As String = ""
     ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3).</summary>
@@ -40,7 +42,7 @@ Friend NotInheritable Class LaunchPlan
     Friend Function ForwardPayload() As String
         Dim clipboardPayload As String = Program.ClipboardPayloadOf(ClipboardSendRequested, ClipboardGetRequested)
         If clipboardPayload.Length > 0 Then Return clipboardPayload
-        If Not String.IsNullOrEmpty(Folder) Then Return Folder
+        If Not String.IsNullOrEmpty(Folder) Then Return If(FromViewer, CompanionCommand.ViewerShareCommandPrefix & Folder, Folder)
         If AddResourceCameraRequested Then Return Program.AddResourceCameraCommand
         If AddResourceRequested Then Return Program.AddResourceCommand
         If SchedulePayload.Length > 0 Then Return SchedulePayload
@@ -108,6 +110,12 @@ Friend Module LaunchArguments
                    String.Equals(a, "/show", StringComparison.OrdinalIgnoreCase) OrElse
                    String.Equals(a, Program.ShowWindowCommand, StringComparison.Ordinal) Then
                 plan.WindowRequested = True
+            ElseIf a.StartsWith(CompanionCommand.ViewerShareCommandPrefix, StringComparison.Ordinal) Then
+                Dim parsedViewer As CompanionCommand = CompanionCommand.Parse(a)
+                If parsedViewer.Kind = CompanionCommandKind.ShareFolder AndAlso plan.Folder Is Nothing Then
+                    plan.Folder = parsedViewer.Folder
+                    plan.FromViewer = True
+                End If
             ElseIf plan.Folder Is Nothing AndAlso Not String.IsNullOrWhiteSpace(a) AndAlso Not a.StartsWith("-", StringComparison.Ordinal) Then
                 plan.Folder = a
             End If

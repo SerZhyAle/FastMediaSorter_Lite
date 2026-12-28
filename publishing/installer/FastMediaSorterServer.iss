@@ -274,6 +274,9 @@ Name: "exchange"; Description: "{cm:CompExchange}"; Flags: dontinheritcheck
 ; (unticked by default): this package's job is an always-on file share on a machine that may
 ; well have no interactive user at all.
 Source: "{#SourceDir}\{#CompanionExe}"; DestDir: "{app}"; Flags: ignoreversion
+; The native image library the Share Manager loads from beside itself (FMSWIN-1268): it has LGPL parts, so it is a
+; separate file the user can replace. The optional viewer below lays down the same file.
+Source: "{#SourceDir}\Magick.Native-Q8-x64.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\assets\identity\out\server.ico"; DestDir: "{app}"; DestName: "server-edition.ico"; Flags: ignoreversion
 Source: "{#SourceDir}\companion\*"; DestDir: "{app}\companion"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#SourceDir}\filedo\*"; DestDir: "{app}\filedo"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: filedo
@@ -353,8 +356,8 @@ Type: files; Name: "{group}\* {#AppShortcutName}.lnk"
 ; SIBLING-INVOCATION 0.1 rule 1 (FMSWIN-0907): one per-user install record per program, removed by the
 ; uninstaller. ManifestVersion is the program's APP-COMMANDS cliVersion; keep these two defines equal to
 ; ViewerCommandTable.CliVersion and ShareManagerCommandTable.CliVersion (SiblingInstallRecordTests holds it).
-#define ViewerCliVersion "1.14"
-#define ShareManagerCliVersion "1.28"
+#define ViewerCliVersion "1.19"
+#define ShareManagerCliVersion "1.34"
 [Registry]
 #if FileExists(AddBackslash(SourceDir) + "viewer\FastMediaSorter_LITE.exe")
 Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\{#ViewerExe}"; Flags: uninsdeletekey; Components: viewer
@@ -372,6 +375,7 @@ Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManage
 ; nothing else removes it (ticket 055 I-03, the same entries as the User installer).
 Type: files; Name: "{app}\companion.log"
 Type: files; Name: "{app}\companion.log.old"
+Type: files; Name: "{app}\companion\firewall-prepared.marker"
 #ifndef NoExchange
 ; The exchange tree is wholly ours. Its DATA (certificate identity, settings, log) lives under
 ; %ProgramData%\FastMediaSorterExchange and is NEVER listed: it holds the identity paired
@@ -498,6 +502,145 @@ begin
     Result := 'The folder-share service could not be registered or started. The files are installed; open the Share Manager and use "Manager settings.." -> "Hosting" -> "Repair the service registration". Details are in install-share-service.log under ProgramData\FastMediaSorterCompanion.';
 end;
 
+#ifdef NoExchange
+{ --- preserving an existing Media Exchange Server selection (FMSWIN-1120) ---------------
+  Release builds compile with /DNoExchange while the shipping gate is shut, so Inno Setup
+  does not declare the `exchange` component or the `exchangeservice` task. Upgrading an
+  installation that already carries them would silently overwrite Inno's ARP values and
+  drop both tokens - hiding the local server UI in Share Manager and making the next
+  exchange-enabled setup skip it. Capture the prior ARP selection in ssInstall before Inno
+  overwrites it, inform an interactive user plainly that the exchange server is not
+  updated, and merge the recorded tokens back into ARP in ssPostInstall (before ssDone
+  relaunches the Share Manager). }
+var
+  PrevExchangeComponentSelected: Boolean;
+  PrevExchangeServiceTaskSelected: Boolean;
+
+function ServerUninstallKey: String;
+begin
+  Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\' + ServerEditionAppId;
+end;
+
+function CsvListHasToken(const Csv, Token: String): Boolean;
+var
+  Rest, Item: String;
+  CommaPos: Integer;
+begin
+  Result := False;
+  Rest := Csv;
+  while Rest <> '' do
+  begin
+    CommaPos := Pos(',', Rest);
+    if CommaPos > 0 then
+    begin
+      Item := Trim(Copy(Rest, 1, CommaPos - 1));
+      Delete(Rest, 1, CommaPos);
+    end
+    else
+    begin
+      Item := Trim(Rest);
+      Rest := '';
+    end;
+    if (Item <> '') and (CompareText(Item, Token) = 0) then
+    begin
+      Result := True;
+      exit;
+    end;
+  end;
+end;
+
+function CsvListEnsureToken(const Csv, Token: String): String;
+begin
+  Result := Trim(Csv);
+  if CsvListHasToken(Result, Token) then
+    exit;
+  if Result = '' then
+    Result := Token
+  else
+    Result := Result + ',' + Token;
+end;
+
+function PreviousServerHasExchangeSelection: Boolean;
+var
+  SelectedComponents, SelectedTasks: String;
+begin
+  Result := False;
+  if RegQueryStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Components', SelectedComponents) and
+     CsvListHasToken(SelectedComponents, 'exchange') then
+  begin
+    Result := True;
+    exit;
+  end;
+  if RegQueryStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Tasks', SelectedTasks) and
+     CsvListHasToken(SelectedTasks, 'exchangeservice') then
+    Result := True;
+end;
+
+function ExchangeNotIncludedNoticeText: String;
+begin
+  if IsLanguage('russian') then
+    Result := 'На этом компьютере уже установлен {#ExchangeServerName}, но эта сборка установщика его не включает.' + #13#10#13#10 +
+              'Установленный {#ExchangeServerName} и его служба останутся без обновления, а их отметка в списке установленных компонентов будет сохранена для следующих обновлений.' + #13#10#13#10 +
+              'Продолжить обновление остальных компонентов?'
+  else if IsLanguage('ukrainian') then
+    Result := 'На цьому комп''ютері вже встановлено {#ExchangeServerName}, але ця збірка інсталятора його не містить.' + #13#10#13#10 +
+              'Встановлений {#ExchangeServerName} і його служба залишаться без оновлення, а їхня позначка у списку встановлених компонентів буде збережена для наступних оновлень.' + #13#10#13#10 +
+              'Продовжити оновлення решти компонентів?'
+  else
+    Result := '{#ExchangeServerName} is already installed on this computer, but this setup package does not include it.' + #13#10#13#10 +
+              'The installed {#ExchangeServerName} and its service will not be updated, and their recorded component selection will be kept for future upgrades.' + #13#10#13#10 +
+              'Continue updating the other components?';
+end;
+
+procedure CapturePreviousExchangeSelection;
+var
+  PrevDir, TargetDir, SelectedComponents, SelectedTasks: String;
+begin
+  PrevExchangeComponentSelected := False;
+  PrevExchangeServiceTaskSelected := False;
+  if RegQueryStringValue(HKLM, ServerUninstallKey, 'InstallLocation', PrevDir) then
+  begin
+    PrevDir := RemoveBackslashUnlessRoot(Trim(PrevDir));
+    TargetDir := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{app}')));
+    if (PrevDir <> '') and (CompareText(PrevDir, TargetDir) <> 0) and
+       (not FileExists(ExpandConstant('{app}\exchange\fms-exchange-server.exe'))) then
+      exit;
+  end;
+  if RegQueryStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Components', SelectedComponents) then
+    PrevExchangeComponentSelected := CsvListHasToken(SelectedComponents, 'exchange');
+  if RegQueryStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Tasks', SelectedTasks) then
+    PrevExchangeServiceTaskSelected := CsvListHasToken(SelectedTasks, 'exchangeservice');
+  if PrevExchangeComponentSelected or PrevExchangeServiceTaskSelected then
+    Log('This setup does not include {#ExchangeServerName}; preserving prior ARP selection without updating exchange files.');
+end;
+
+procedure RestorePreviousExchangeSelection;
+var
+  CurrentValue, UpdatedValue: String;
+begin
+  if PrevExchangeComponentSelected then
+  begin
+    CurrentValue := '';
+    RegQueryStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Components', CurrentValue);
+    UpdatedValue := CsvListEnsureToken(CurrentValue, 'exchange');
+    if RegWriteStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Components', UpdatedValue) then
+      Log('Preserved exchange in Inno Setup: Selected Components (' + UpdatedValue + ').')
+    else
+      Log('WARNING: failed to preserve exchange in Inno Setup: Selected Components.');
+  end;
+  if PrevExchangeServiceTaskSelected then
+  begin
+    CurrentValue := '';
+    RegQueryStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Tasks', CurrentValue);
+    UpdatedValue := CsvListEnsureToken(CurrentValue, 'exchangeservice');
+    if RegWriteStringValue(HKLM, ServerUninstallKey, 'Inno Setup: Selected Tasks', UpdatedValue) then
+      Log('Preserved exchangeservice in Inno Setup: Selected Tasks (' + UpdatedValue + ').')
+    else
+      Log('WARNING: failed to preserve exchangeservice in Inno Setup: Selected Tasks.');
+  end;
+end;
+#endif
+
 function MachineDataDir: String;
 begin
   Result := ExpandConstant('{commonappdata}\FastMediaSorterCompanion');
@@ -551,27 +694,36 @@ end;
 function InitializeSetup: Boolean;
 begin
   Result := True;
-  if not UserEditionInstalled then
-    exit;
-
-  { Silent installs must fail clearly rather than migrate state unattended (spec §1.4),
-    except when updating a Server edition that is already installed on this machine:
-    install-share-service.ps1 runs Copy-State with -OnlyWhenTargetIsFresh so the live
-    machine state is kept untouched. A first silent Server install next to a User
-    edition still stops unless /MIGRATEFROMUSER is passed. }
-  if WizardSilent then
+  if UserEditionInstalled then
   begin
-    if PreviousServerInstallationExists then
-      exit;
-    if not MigrationAllowed then
+    { Silent installs must fail clearly rather than migrate state unattended (spec §1.4),
+      except when updating a Server edition that is already installed on this machine:
+      install-share-service.ps1 runs Copy-State with -OnlyWhenTargetIsFresh so the live
+      machine state is kept untouched. A first silent Server install next to a User
+      edition still stops unless /MIGRATEFROMUSER is passed. }
+    if WizardSilent then
     begin
-      SuppressibleMsgBox(SilentConflictText, mbError, MB_OK, IDOK);
+      if (not PreviousServerInstallationExists) and (not MigrationAllowed) then
+      begin
+        SuppressibleMsgBox(SilentConflictText, mbError, MB_OK, IDOK);
+        Result := False;
+        exit;
+      end;
+    end
+    else if SuppressibleMsgBox(MigrationNoticeText, mbConfirmation, MB_YESNO, IDYES) <> IDYES then
+    begin
       Result := False;
+      exit;
     end;
-    exit;
   end;
-
-  Result := SuppressibleMsgBox(MigrationNoticeText, mbConfirmation, MB_YESNO, IDYES) = IDYES;
+#ifdef NoExchange
+  if PreviousServerHasExchangeSelection then
+  begin
+    Log('Existing Server installation includes {#ExchangeServerName}, which is not part of this setup and will not be updated.');
+    if not WizardSilent then
+      Result := SuppressibleMsgBox(ExchangeNotIncludedNoticeText, mbInformation, MB_OKCANCEL, IDOK) = IDOK;
+  end;
+#endif
 end;
 
 procedure RunHelperScript(const ScriptPath, Action: String; var ResultCode: Integer);
@@ -812,10 +964,40 @@ begin
     ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
 end;
 
+procedure PrepareInstalledWorkerFirewallRule;
+var
+  ResultCode: Integer;
+  Exe: String;
+begin
+  { REMOTE-CONTROL 0.29 rule 34 (Q3) + canon invariant 11: prepare the program-scoped rule
+    for the installed worker copy (distinct from the service's staged copy under
+    ProgramData\FastMediaSorterCompanion\bin\) so personal-mode linking needs zero UAC
+    prompts. NEVER delete by rule name alone (FMSWIN-0372), and NEVER open a listening
+    port or write server-features.enabled here. }
+  Exe := WorkerPath;
+  if not FileExists(Exe) then
+    exit;
+  Exec('netsh', 'advfirewall firewall delete rule name=all program="' + Exe + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=TCP profile=domain,private,public enable=yes',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+  begin
+    SaveStringToFile(ExpandConstant('{app}\companion\firewall-prepared.marker'),
+      'prepared ' + GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':') + #13#10, False);
+    Log('Prepared program-scoped firewall rule for installed fms-share-worker.exe.');
+  end
+  else
+    Log('WARNING: could not prepare program-scoped firewall rule for installed fms-share-worker.exe (code ' + IntToStr(ResultCode) + ').');
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
 begin
+#ifdef NoExchange
+  if CurStep = ssInstall then
+    CapturePreviousExchangeSelection;
+#endif
   if CurStep = ssPostInstall then
   begin
     { ONE call does the whole transaction in the documented order: stop the User
@@ -826,8 +1008,12 @@ begin
     RunHelperScript(ExpandConstant('{app}\install-share-service.ps1'), 'migrate-to-server', ResultCode);
     if ResultCode <> 0 then
       SuppressibleMsgBox(ServiceFailedText, mbError, MB_OK, IDOK);
+    PrepareInstalledWorkerFirewallRule;
 #ifndef NoExchange
     ApplyExchangeService;
+#endif
+#ifdef NoExchange
+    RestorePreviousExchangeSelection;
 #endif
   end;
 
@@ -889,6 +1075,9 @@ begin
     the identity paired phones pinned, and deleting it is a separate explicit choice
     documented on the Server page. }
   RunHelperScript(ExpandConstant('{app}\install-share-service.ps1'), 'remove', ResultCode);
+  if FileExists(WorkerPath) then
+    Exec('netsh', 'advfirewall firewall delete rule name=all program="' + WorkerPath + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 #ifndef NoExchange
   RemoveExchangeServiceAndRule;
 #endif

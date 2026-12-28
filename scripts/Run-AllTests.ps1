@@ -8,6 +8,7 @@
     2b. Malformed images (net10)    -> tests/Integration/MagickMalformedProbes.ps1 (specification 270: crafted BigTIFF/ICC/
                                        over-budget files through the mainline's Magick.NET entry points, each in
                                        its own bounded child process; reads the Debug build the viewer suite made)
+    2c. File Engine Kit (net48 + net8 + net10) -> tests/FileEngineKit.Tests (dotnet test / xUnit)
     3. SFTP worker (Go)             -> the fms_companion repository (go test ./...)
     3b. Exchange server (Go)        -> exchange-server\ of this repository: its unit suite (and the
                                        manual-proof tool's module) with a 64-bit Go, plus a
@@ -140,6 +141,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 # An unexpected terminating error in the runner itself must not surface as exit 1, which reads as
 # "a suite failed".
@@ -151,7 +153,7 @@ trap {
 if (-not $WorkerRepo) { $WorkerRepo = $env:FMS_WORKER_REPO }
 if (-not $WorkerRepo) { $WorkerRepo = Join-Path (Split-Path $root -Parent) 'fms_companion' }
 
-$plan = @('viewer', 'share-manager', $(if ($SkipGo) { 'worker-go (skipped)' } else { 'worker-go' }),
+$plan = @('viewer', 'share-manager', 'fileengine-kit', $(if ($SkipGo) { 'worker-go (skipped)' } else { 'worker-go' }),
           $(if ($SkipExchangeGo) { 'exchange-go (skipped)' } else { 'exchange-go' }),
           $(if ($SkipExchangeGo) { 'exchange-conformance (skipped)' } else { 'exchange-conformance' }),
           'feature-gates-fixture', 'server-share-payload', 'installer-stage-filter',
@@ -175,7 +177,7 @@ function Add-Result([string]$id, [string]$name, $code, [string]$detail, [int]$sk
 
 function Invoke-DotnetTest([string]$id, [string]$name, [string]$proj, [string]$extraFilter = '') {
     Write-Host "`n=== $name ($proj) ===" -ForegroundColor Cyan
-    if (-not (Test-Path $proj)) { Add-Result $id $name 2 'project not found'; return }
+    if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) { Add-Result $id $name 2 'project not found'; return }
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Add-Result $id $name 2 'dotnet not found'; return }
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'   # dotnet writes warnings to stderr; they are output here
@@ -225,6 +227,7 @@ function Invoke-ScriptSuite([string]$id, [string]$name, [string]$script, [string
 Invoke-DotnetTest 'viewer'        'Viewer (net48 + net10)' (Join-Path $root 'tests\Lite.Tests\Lite.Tests.vbproj')
 Invoke-DotnetTest 'share-manager' 'Share Manager (net10)'  (Join-Path $root 'tests\Companion.Tests\Companion.Tests.vbproj')
 Invoke-DotnetTest 'ui-kit'        'UI kit (net10)'         (Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj') 'Kind!=UiLayout&Kind!=UiTiming'
+Invoke-DotnetTest 'fileengine-kit' 'File Engine Kit (net48 + net8 + net10)' (Join-Path $root 'tests\FileEngineKit.Tests\FileEngineKit.Tests.vbproj')
 
 # --- 2b: malformed images through the real decoder (specification 270 section 5) ---------
 # Loads the Lite.Tests build the viewer suite just made; each crafted file runs in its own child process,
@@ -247,9 +250,9 @@ if ($SkipGo) {
     Write-Host "`n=== SFTP worker (Go) ($WorkerRepo) ===" -ForegroundColor Cyan
     $go = (Get-Command go -ErrorAction SilentlyContinue).Source
     if (-not $go) { $go = Join-Path $env:ProgramFiles 'Go\bin\go.exe' }
-    if (-not (Test-Path $WorkerRepo)) {
+    if (-not (Test-FileDoPath -Path $WorkerRepo -PathType Container)) {
         Add-Result 'worker-go' 'SFTP worker (Go)' 2 "repository not found ($WorkerRepo; pass -WorkerRepo or set FMS_WORKER_REPO)"
-    } elseif (-not (Test-Path $go)) {
+    } elseif (-not (Test-FileDoPath -Path $go -PathType Leaf)) {
         Add-Result 'worker-go' 'SFTP worker (Go)' 2 'go.exe not found'
     } else {
         Push-Location $WorkerRepo
@@ -283,7 +286,7 @@ function Resolve-Go64 {
     foreach ($base in @($env:ProgramW6432, $env:ProgramFiles)) {
         if ($base) {
             $p = Join-Path $base 'Go\bin\go.exe'
-            if (Test-Path $p) { $candidates += $p }
+            if (Test-FileDoPath -Path $p -PathType Leaf) { $candidates += $p }
         }
     }
     foreach ($c in @(Get-Command go -All -ErrorAction SilentlyContinue)) { $candidates += $c.Source }
@@ -318,7 +321,7 @@ if ($SkipExchangeGo) {
     $exchangeDir = Join-Path $root 'exchange-server'
     Write-Host "`n=== Exchange server (Go) ($exchangeDir) ===" -ForegroundColor Cyan
     $go64 = Resolve-Go64
-    if (-not (Test-Path (Join-Path $exchangeDir 'go.mod'))) {
+    if (-not (Test-FileDoPath -Path (Join-Path $exchangeDir 'go.mod') -PathType Leaf)) {
         Add-Result 'exchange-go' 'Exchange server (Go)' 2 'exchange-server\go.mod not found'
     } elseif (-not $go64) {
         Add-Result 'exchange-go' 'Exchange server (Go)' 2 'no 64-bit go.exe found'
@@ -335,9 +338,9 @@ if ($SkipExchangeGo) {
         $gccCmd = Get-Command gcc -ErrorAction SilentlyContinue
         if ($gccCmd) { $gccDir = Split-Path $gccCmd.Source } else {
             $pkgRoot = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-            if (Test-Path $pkgRoot) {
-                $found = Get-ChildItem $pkgRoot -Recurse -Filter gcc.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($found) { $gccDir = $found.DirectoryName }
+            if (Test-FileDoPath -Path $pkgRoot -PathType Container) {
+                $found = Get-FileDoFiles -Path $pkgRoot -Name 'gcc.exe' -Limit 1 | Select-Object -First 1
+                if ($found) { $gccDir = Split-Path -Parent $found.fullPath }
             }
         }
         $raceNote = 'race not run (no C compiler)'

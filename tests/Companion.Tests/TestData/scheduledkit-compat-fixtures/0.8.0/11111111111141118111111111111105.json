@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "id": "11111111111141118111111111111105",
+  "name": "Resource archive to Drive",
+  "enabled": true,
+  "action": "archive",
+  "source": {
+    "kind": "resource",
+    "path": "/Camera/2026",
+    "resourceId": "res-phone-1",
+    "resourceName": "Pixel phone",
+    "recursive": true,
+    "driveResourceId": "",
+    "driveDeviceName": ""
+  },
+  "destination": {
+    "kind": "drive",
+    "path": "Inbox",
+    "resourceId": "dev-peer-1",
+    "resourceName": "Home PC",
+    "recursive": true,
+    "driveResourceId": "drv-res-1",
+    "driveDeviceName": "Home PC"
+  },
+  "conditions": {
+    "types": "documents,audio",
+    "time": "lastDay",
+    "includeHidden": false
+  },
+  "startDate": "2026-12-15",
+  "anchorMinutes": 0,
+  "intervalMinutes": 120,
+  "conflict": "overwrite",
+  "deleteOriginalsAfterVerify": true,
+  "retryMissedRunsAtStart": true,
+  "showBalloonOnError": false,
+  "halt": "none",
+  "haltDetail": "",
+  "createdAt": "2026-12-15T14:30:00",
+  "revision": 3,
+  "record": {
+    "lastOutcome": "ok",
+    "lastTrigger": "runAll",
+    "lastFileCount": 7,
+    "lastFailedCount": 0,
+    "lastRunAt": "2026-12-22T14:00:00",
+    "lastSuccessAt": "2026-12-22T14:00:00",
+    "nextRunAt": "2026-12-22T16:00:00",
+    "driveMark": "dev-peer-1/res-phone-1/Camera/2026|2026-12-22T14:00:00Z"
+  }
+}

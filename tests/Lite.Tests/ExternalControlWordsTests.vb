@@ -59,6 +59,7 @@ Public Class ExternalControlWordsTests
         Cells("allow-device", "Allow this device", "Разрешить это устройство", "Дозволити цей пристрій"),
         Cells("t3-for", "Set up for", "Настроить для", "Налаштувати для"),
         Cells("all-devices", "All devices ({0})", "Все устройства ({0})", "Усі пристрої ({0})"),
+        Cells("new-devices", "New devices (default)", "Новые устройства (по умолчанию)", "Нові пристрої (типово)"),
         Cells("sum-none", "no access", "нет доступа", "немає доступу"),
         Cells("sum-safe", "safe only", "только безопасные", "лише безпечні"),
         Cells("sum-all", "everything allowed", "разрешено всё", "дозволено все"),
@@ -74,6 +75,7 @@ Public Class ExternalControlWordsTests
         Cells("bulk-ask", "Ask about everything", "Спрашивать обо всём", "Питати про все"),
         Cells("bulk-always", "Allow everything", "Разрешить всё", "Дозволити все"),
         Cells("bulk-copy", "Same for all devices", "Так же для всех устройств", "Так само для всіх пристроїв"),
+        Cells("bulk-all-to-all", "Allow everything to all devices", "Разрешить всё всем устройствам", "Дозволити все всім пристроям"),
         Cells("bulk-done", "Changed: {0}", "Изменено: {0}", "Змінено: {0}"),
         Cells("undo", "Put it back", "Вернуть как было", "Повернути як було"),
         Cells("class-safe", "Safe commands", "Безопасные команды", "Безпечні команди"),
@@ -90,6 +92,7 @@ Public Class ExternalControlWordsTests
         Cells("always-title", "Always allow this kind?", "Разрешать такие команды всегда?", "Дозволяти такі команди завжди?"),
         Cells("always-body", "{0} will run commands of this kind on this device without asking you.", "{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.", "{0} виконуватиме такі команди на цьому пристрої, не питаючи вас."),
         Cells("bulk-always-body", "{0}: these commands will run on this device without asking you: {1}.", "{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.", "{0}: такі команди виконуватимуться на цьому пристрої без запитання до вас: {1}."),
+        Cells("bulk-all-to-all-body", "All listed devices and new devices joining this account will run these commands on this device without asking you: {0}.", "Все устройства из списка и новые устройства этого аккаунта будут выполнять на этом устройстве без вопроса к вам: {0}.", "Усі пристрої зі списку та нові пристрої цього акаунта виконуватимуть на цьому пристрої без запитання до вас: {0}."),
         Cells("cancel", "Cancel", "Отмена", "Скасувати"),
         Cells("save-failed", "This change was not saved. Try again.", "Изменение не сохранено. Попробуйте ещё раз.", "Зміну не збережено. Спробуйте ще раз."),
         Cells("t4", "Commands this program accepts", "Команды, которые принимает эта программа", "Команди, які приймає ця програма"),
@@ -107,7 +110,9 @@ Public Class ExternalControlWordsTests
         Cells("power-cancel", "Cancel", "Отменить", "Скасувати"),
         Cells("c1", "Devices you can control", "Устройства, которыми можно управлять", "Пристрої, якими можна керувати"),
         Cells("c1-empty", "No device of your account accepts commands yet. On that device open External control and turn on listening.", "Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.", "Поки жоден пристрій вашого акаунта не приймає команди. На тому пристрої відкрийте зовнішнє керування й увімкніть приймання команд."),
-        Cells("c2", "Commands", "Команды", "Команди"),
+        Cells("c1-no-account", "Sign in to an exchange server first, on the Exchange server page of the settings.", "Сначала войдите на сервер обмена: настройки, страница «Сервер обмена».", "Спочатку увійдіть на сервер обміну: налаштування, сторінка «Сервер обміну»."),
+        Cells("c1-no-account-channel", "Sign in to an exchange server or Google Drive first, in the exchange settings.", "Сначала войдите на сервер обмена или в Google Drive: настройки обмена.", "Спочатку увійдіть на сервер обміну або в Google Drive: налаштування обміну."),
+        Cells("c2","Commands", "Команды", "Команди"),
         Cells("send", "Send", "Отправить", "Надіслати"),
         Cells("waiting", "Waiting for the answer..", "Ждём ответа..", "Чекаємо на відповідь.."),
         Cells("waiting-gd", "Waiting for the answer via GD, up to {0} min..", "Ждём ответа через GD, до {0} мин..", "Чекаємо на відповідь через GD, до {0} хв.."),
@@ -131,7 +136,46 @@ Public Class ExternalControlWordsTests
         Cells("g-terminal", "Terminal", "Терминал", "Термінал"),
         Cells("more", "More", "Ещё", "Ще"),
         Cells("not-allowed-there", "Not allowed on that device: {0}", "Не разрешено на том устройстве: {0}", "Не дозволено на тому пристрої: {0}"),
-        Cells("connected-to", "connected to {0}", "подключено к {0}", "під'єднано до {0}")}).AsReadOnly()
+        Cells("connected-to", "connected to {0}", "подключено к {0}", "під'єднано до {0}"),
+        Cells("my-devices", "My devices", "Мои устройства", "Мої пристрої"),
+        Cells("my-devices-add", "Add device", "Добавить устройство", "Додати пристрій"),
+        Cells("my-devices-open-files", "Open files", "Открыть файлы", "Відкрити файли"),
+        Cells("my-devices-control", "Control", "Управлять", "Керувати"),
+        Cells("my-devices-remove", "Remove", "Удалить", "Вилучити"),
+        Cells("my-devices-empty", "No linked devices yet. Add a device to open its files and control it.", "Связанных устройств пока нет. Добавьте устройство, чтобы открывать его файлы и управлять им.", "Пов'язаних пристроїв поки немає. Додайте пристрій, щоб відкривати його файли й керувати ним."),
+        Cells("my-devices-upgrade-offer", "Make your devices work together without questions", "Сделать так, чтобы ваши устройства работали вместе без вопросов", "Зробити так, щоб ваші пристрої працювали разом без запитань"),
+        Cells("my-devices-update-device", "Update the program on this device to link it", "Обновите программу на этом устройстве, чтобы связать его", "Оновіть програму на цьому пристрої, щоб пов'язати його"),
+        Cells("my-devices-server-update", "This server needs an update for personal mode. The program keeps working as before.", "Серверу нужно обновление для личного режима. Программа продолжает работать как раньше.", "Серверу потрібне оновлення для особистого режиму. Програма продовжує працювати як раніше."),
+        Cells("my-devices-log", "Recent requests", "Последние запросы", "Останні запити"),
+        Cells("access-mode", "Access mode", "Режим доступа", "Режим доступу"),
+        Cells("access-mode.personal", "Personal", "Личный", "Особистий"),
+        Cells("access-mode.strict", "Strict", "Строгий", "Суворий"),
+        Cells("access-mode-note", "Personal mode lets your linked devices open files and run commands without questions. Strict mode asks and checks each permission.", "В личном режиме связанные устройства открывают файлы и выполняют команды без вопросов. В строгом режиме каждое разрешение проверяется и запрашивается отдельно.", "В особистому режимі пов'язані пристрої відкривають файли й виконують команди без запитань. У суворому режимі кожен дозвіл перевіряється і запитується окремо."),
+        Cells("link-screen", "Link a device", "Связать устройство", "Пов'язати пристрій"),
+        Cells("link-opt-in-note", "Your linked devices will be able to open the files on this one and control it.", "Ваши связанные устройства смогут открывать файлы на этом устройстве и управлять им.", "Ваші пов'язані пристрої зможуть відкривати файли на цьому пристрої та керувати ним."),
+        Cells("link-qr", "Scan this QR code on the new device.", "Отсканируйте этот QR-код на новом устройстве.", "Відскануйте цей QR-код на новому пристрої."),
+        Cells("link-file-save", "Save link file", "Сохранить файл связки", "Зберегти файл зв'язки"),
+        Cells("link-file-open", "Open link file", "Открыть файл связки", "Відкрити файл зв'язки"),
+        Cells("link-sas-prompt", "Add {0} to your devices?", "Добавить {0} в ваши устройства?", "Додати {0} до ваших пристроїв?"),
+        Cells("link-sas-code", "Check that both devices show the same 6-digit code: {0}", "Проверьте, что на обоих устройствах один и тот же 6-значный код: {0}", "Перевірте, що на обох пристроях однаковий 6-значний код: {0}"),
+        Cells("link-confirm", "Link this device", "Связать это устройство", "Пов'язати цей пристрій"),
+        Cells("notice-device-added", "{0} was added to your devices.", "Устройство {0} добавлено в ваши устройства.", "Пристрій {0} додано до ваших пристроїв."),
+        Cells("notice-devices-added", "Added to your devices: {0}.", "Добавлено в ваши устройства: {0}.", "Додано до ваших пристроїв: {0}."),
+        Cells("notice-device-added-remove", "Remove", "Удалить", "Вилучити"),
+        Cells("notice-same-pc-joined", "{0} on this device joined your devices.", "Программа {0} на этом устройстве присоединилась к вашим устройствам.", "Програма {0} на цьому пристрої приєдналася до ваших пристроїв."),
+        Cells("notice-same-pc-undo", "Undo", "Отменить", "Скасувати"),
+        Cells("offered-screen", "What is open to my devices", "Что открыто моим устройствам", "Що відкрито моїм пристроям"),
+        Cells("offered-list", "Offered drives and folders", "Открытые диски и папки", "Відкриті диски й теки"),
+        Cells("offered-add-drive", "Add drive", "Добавить диск", "Додати диск"),
+        Cells("offered-add-folder", "Add folder", "Добавить папку", "Додати теку"),
+        Cells("offered-rename", "Rename", "Переименовать", "Перейменувати"),
+        Cells("offered-read-only", "Read only", "Только чтение", "Лише читання"),
+        Cells("offered-remove", "Remove", "Удалить", "Вилучити"),
+        Cells("offered-add-all-drives", "Add all drives", "Добавить все диски", "Додати всі диски"),
+        Cells("offered-show-all-drives", "Show all drives again", "Снова показывать все диски", "Знову показувати всі диски"),
+        Cells("offered-show-all-storages", "Show all storages again", "Снова показывать все хранилища", "Знову показувати всі сховища"),
+        Cells("offered-new-drive-offer", "New drive connected: {0}. Add it?", "Подключён новый диск: {0}. Добавить его?", "Під'єднано новий диск: {0}. Додати його?"),
+        Cells("offered-empty", "Nothing is open to your linked devices.", "Вашим связанным устройствам ничего не открыто.", "Вашим пов'язаним пристроям нічого не відкрито.")}).AsReadOnly()
 
     ''' <summary>The outcome words: token, English, Russian, Ukrainian. <c>timeout</c> is the controller's (C3) and is not a target word.</summary>
     Private Shared ReadOnly Outcomes As IReadOnlyList(Of String()) = New List(Of String())({
@@ -155,6 +199,7 @@ Public Class ExternalControlWordsTests
         {"bulk-done", New Object() {4}},
         {"always-body", New Object() {"VAL-A"}},
         {"bulk-always-body", New Object() {"VAL-A", "VAL-B"}},
+        {"bulk-all-to-all-body", New Object() {"VAL-A"}},
         {"prompt-title", New Object() {"VAL-A", "VAL-B"}},
         {"prompt-kind", New Object() {"VAL-A"}},
         {"prompt-countdown", New Object() {"VAL-A"}},
@@ -163,7 +208,13 @@ Public Class ExternalControlWordsTests
         {"waiting-gd", New Object() {"VAL-A"}},
         {"send-title-named", New Object() {"VAL-A", "VAL-B"}},
         {"not-allowed-there", New Object() {2}},
-        {"connected-to", New Object() {"exchange.example.net"}}}
+        {"connected-to", New Object() {"exchange.example.net"}},
+        {"link-sas-prompt", New Object() {"Laptop"}},
+        {"link-sas-code", New Object() {"123 456"}},
+        {"notice-device-added", New Object() {"Laptop"}},
+        {"notice-devices-added", New Object() {3}},
+        {"notice-same-pc-joined", New Object() {"FMS Viewer"}},
+        {"offered-new-drive-offer", New Object() {"E:"}}}
 
     Private Shared ReadOnly Cyrillic As New Regex("[Ѐ-ӿ]")
 
@@ -197,9 +248,21 @@ Public Class ExternalControlWordsTests
     Public Sub TheKeyLists_AreTheCatalogLists_InTheCatalogOrder()
         Assert.Equal(Words.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.TargetKeys.ToArray())
         Assert.Equal(Outcomes.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.OutcomeTokens.ToArray())
-        Assert.Equal(99, ExternalControlKeys.TargetKeys.Count)
+        Assert.Equal(143, ExternalControlKeys.TargetKeys.Count)
+        Assert.Equal(39, ExternalControlKeys.PersonalAccessKeys.Count)
         Assert.DoesNotContain("timeout", ExternalControlKeys.OutcomeTokens)
         Assert.Equal(ExternalControlKeys.TargetKeys.Count, ExternalControlKeys.TargetKeys.Distinct(StringComparer.Ordinal).Count())
+    End Sub
+
+    <Fact>
+    Public Sub TheNoAccountKeyAndTheWindow027ElementIds_AreTheCatalogOnes()
+        Assert.Equal("c1-no-account", ExternalControlKeys.C1NoAccountKey(False))
+        Assert.Equal("c1-no-account-channel", ExternalControlKeys.C1NoAccountKey(True))
+        Assert.Equal("view-state", ExternalControlElementIds.ViewState)
+        Assert.Equal("c1-open-exchange", ExternalControlElementIds.C1OpenExchange)
+        Assert.Equal({"accepted-class.safe", "accepted-class.reads-user-data", "accepted-class.writes-user-data",
+                      "accepted-class.leaves-machine", "accepted-class.device-power", "accepted-class.runs-code"},
+                     RemoteControlRisks.All.Select(Function(r) ExternalControlElementIds.AcceptedClass(r)).ToArray())
     End Sub
 
     <Theory>
@@ -318,6 +381,7 @@ Public Class ExternalControlWordsTests
                                    Assert.Equal("Changed: 4", ExternalControlWords.TextF("bulk-done", 4))
                                    Assert.Equal("Phone will run commands of this kind on this device without asking you.", ExternalControlWords.TextF("always-body", "Phone"))
                                    Assert.Equal("Phone: these commands will run on this device without asking you: Safe commands.", ExternalControlWords.TextF("bulk-always-body", "Phone", "Safe commands"))
+                                   Assert.Equal("All listed devices and new devices joining this account will run these commands on this device without asking you: Safe commands.", ExternalControlWords.TextF("bulk-all-to-all-body", "Safe commands"))
                                    Assert.Equal("Phone asks Fast Media Sorter", ExternalControlWords.TextF("prompt-title", "Phone", "Fast Media Sorter"))
                                    Assert.Equal("Kind: Safe commands", ExternalControlWords.TextF("prompt-kind", "Safe commands"))
                                    Assert.Equal("Answer within 60 s. Without an answer the command is not run.", ExternalControlWords.TextF("prompt-countdown", 60))
@@ -524,6 +588,7 @@ Public Class ExternalControlWordsTests
                                              Assert.Equal("StreamsPlayer for Android", ExternalControlWords.ProgramDisplayName("streamsplayer-android"))
                                              Assert.Equal("StreamsPlayer for Windows", ExternalControlWords.ProgramDisplayName("streamsplayer-windows"))
                                              Assert.Equal("CyrFlip for Windows", ExternalControlWords.ProgramDisplayName("cyrflip-windows"))
+                                             Assert.Equal("FileDO Commander", ExternalControlWords.ProgramDisplayName("filedo-windows"))
                                              Assert.Equal("Fast Media Sorter & Organizer for Android", ExternalControlWords.ProgramDisplayName("  FMS-ANDROID  "))
                                              Assert.Equal(String.Empty, ExternalControlWords.ProgramDisplayName(Nothing))
                                              Assert.Equal(String.Empty, ExternalControlWords.ProgramDisplayName("   "))
@@ -552,6 +617,70 @@ Public Class ExternalControlWordsTests
                                                    Assert.DoesNotMatch(Cyrillic, spWear)
                                                End If
                                            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub PersonalAccessMode_WordsElementIdsHouseStyle_AndVisibilityHelpers()
+        Assert.Equal("my-devices", ExternalControlElementIds.MyDevices)
+        Assert.Equal("my-devices-add", ExternalControlElementIds.MyDevicesAdd)
+        Assert.Equal("my-devices-empty", ExternalControlElementIds.MyDevicesEmpty)
+        Assert.Equal("my-devices-upgrade-offer", ExternalControlElementIds.MyDevicesUpgradeOffer)
+        Assert.Equal("my-devices-update-device", ExternalControlElementIds.MyDevicesUpdateDevice)
+        Assert.Equal("my-devices-server-update", ExternalControlElementIds.MyDevicesServerUpdate)
+        Assert.Equal("my-devices-log", ExternalControlElementIds.MyDevicesLog)
+        Assert.Equal("my-device.1", ExternalControlElementIds.MyDevice(1))
+        Assert.Equal("my-device.1.open-files", ExternalControlElementIds.MyDeviceOpenFiles(1))
+        Assert.Equal("my-device.1.control", ExternalControlElementIds.MyDeviceControl(1))
+        Assert.Equal("my-device.1.remove", ExternalControlElementIds.MyDeviceRemove(1))
+        Assert.Equal("access-mode", ExternalControlElementIds.AccessMode)
+        Assert.Equal("access-mode.personal", ExternalControlElementIds.AccessModePersonal)
+        Assert.Equal("access-mode.strict", ExternalControlElementIds.AccessModeStrict)
+        Assert.Equal("access-mode-note", ExternalControlElementIds.AccessModeNote)
+        Assert.Equal("link-screen", ExternalControlElementIds.LinkScreen)
+        Assert.Equal("link-opt-in-note", ExternalControlElementIds.LinkOptInNote)
+        Assert.Equal("link-qr", ExternalControlElementIds.LinkQr)
+        Assert.Equal("link-file-save", ExternalControlElementIds.LinkFileSave)
+        Assert.Equal("link-file-open", ExternalControlElementIds.LinkFileOpen)
+        Assert.Equal("link-sas-prompt", ExternalControlElementIds.LinkSasPrompt)
+        Assert.Equal("link-sas-code", ExternalControlElementIds.LinkSasCode)
+        Assert.Equal("link-confirm", ExternalControlElementIds.LinkConfirm)
+        Assert.Equal("notice-device-added", ExternalControlElementIds.NoticeDeviceAdded)
+        Assert.Equal("notice-devices-added", ExternalControlElementIds.NoticeDevicesAdded)
+        Assert.Equal("notice-device-added-remove", ExternalControlElementIds.NoticeDeviceAddedRemove)
+        Assert.Equal("notice-same-pc-joined", ExternalControlElementIds.NoticeSamePcJoined)
+        Assert.Equal("notice-same-pc-undo", ExternalControlElementIds.NoticeSamePcUndo)
+        Assert.Equal("offered-screen", ExternalControlElementIds.OfferedScreen)
+        Assert.Equal("offered-list", ExternalControlElementIds.OfferedList)
+        Assert.Equal("offered-entry.2", ExternalControlElementIds.OfferedEntry(2))
+        Assert.Equal("offered-entry.2.read-only", ExternalControlElementIds.OfferedEntryReadOnly(2))
+        Assert.Equal("offered-entry.2.rename", ExternalControlElementIds.OfferedEntryRename(2))
+        Assert.Equal("offered-entry.2.remove", ExternalControlElementIds.OfferedEntryRemove(2))
+        Assert.Equal("offered-add-drive", ExternalControlElementIds.OfferedAddDrive)
+        Assert.Equal("offered-add-folder", ExternalControlElementIds.OfferedAddFolder)
+        Assert.Equal("offered-add-all-drives", ExternalControlElementIds.OfferedAddAllDrives)
+        Assert.Equal("offered-show-all-drives", ExternalControlElementIds.OfferedShowAllDrives)
+        Assert.Equal("offered-show-all-storages", ExternalControlElementIds.OfferedShowAllStorages)
+        Assert.Equal("offered-new-drive-offer", ExternalControlElementIds.OfferedNewDriveOffer)
+        Assert.Equal("offered-empty", ExternalControlElementIds.OfferedEmpty)
+
+        InEachLanguage(Localization.Codes, Sub(code)
+                                               For Each key As String In ExternalControlKeys.PersonalAccessKeys
+                                                   Dim text As String = ExternalControlWords.Text(key)
+                                                   Assert.DoesNotContain("...", text)
+                                                   Assert.DoesNotContain("paranoid", text, StringComparison.OrdinalIgnoreCase)
+                                                   Assert.DoesNotContain(ChrW(&H2014).ToString(), text)
+                                                   Assert.DoesNotContain(ChrW(&H2013).ToString(), text)
+                                               Next
+                                           End Sub)
+
+        Assert.False(ExternalControlModel.ShowsStrictGrantTable(RemoteControlAccessMode.Personal))
+        Assert.True(ExternalControlModel.ShowsStrictGrantTable(RemoteControlAccessMode.Strict))
+        Assert.False(ExternalControlModel.ShowsTargetConsentSection(RemoteControlAccessMode.Personal))
+        Assert.True(ExternalControlModel.ShowsRecentRequestsLog(RemoteControlAccessMode.Personal))
+        Assert.True(ExternalControlModel.ShowsUpgradeOffer(RemoteControlAccessMode.Strict, hasActiveCircle:=False))
+        Assert.False(ExternalControlModel.ShowsUpgradeOffer(RemoteControlAccessMode.Personal, hasActiveCircle:=True))
+        Assert.True(ExternalControlModel.EffectiveListening(False, RemoteControlAccessMode.Personal, hasActiveCircle:=True))
+        Assert.False(ExternalControlModel.EffectiveListening(False, RemoteControlAccessMode.Personal, hasActiveCircle:=False))
     End Sub
 
 End Class

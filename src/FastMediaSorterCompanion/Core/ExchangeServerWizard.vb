@@ -267,7 +267,7 @@ Friend NotInheritable Class ExchangeServerWizard
         ct.ThrowIfCancellationRequested()
         Notify(progress, ExchangeWizardStep.EnrollingThisPc)
         Dim request As New ExchangeEnrollRequest With {.Server = result.LocalAddress, .Login = result.Login, .Password = password,
-            .PlatformValid = probe.PlatformValid, .AcceptedFingerprint = probe.Fingerprint, .DeviceName = ports.MachineName()}
+            .PlatformValid = probe.PlatformValid, .AcceptedFingerprint = probe.Fingerprint, .DeviceName = ExchangeDeviceAgent.DefaultDeviceName(ports.MachineName())}
         Try
             result.EnrollResult = Await ports.EnrollAsync(request, ct).ConfigureAwait(False)
         Finally

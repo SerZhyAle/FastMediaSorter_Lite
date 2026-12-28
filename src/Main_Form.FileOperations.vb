@@ -118,6 +118,8 @@ Partial Public Class Main_Form
         ''' <summary>FileDO undo run number returned by a local FileDO move, rename, or Recycle Bin
         ''' delete (0 when none or when executed via in-process fallback) (FMSWIN-0977).</summary>
         Public Property FileDoUndoRunId As Long
+        ''' <summary>Logical source path captured before a recipient move/copy for sort history (FMSWIN-1233).</summary>
+        Public Property SortSourcePath As String = ""
 #End If
     End Class
 
@@ -207,8 +209,8 @@ Partial Public Class Main_Form
                 ' record is matched against this within a two-second tolerance, and an op
                 ' that waited behind a slow copy would otherwise be too old to find it.
                 op.DeletedAtUtc = DateTime.UtcNow
-                ' Routed through filedo.exe --json (capturing FileDO's undo run number), with
-                ' RecycleBinIo STA fallback when filedo.exe is missing or blocked (FMSWIN-0977).
+                ' Routed through Sza.FileEngineKit (FileEngineBridge, capturing FileDO's undo run number), with
+                ' RecycleBinIo STA fallback when filedo.exe is missing or blocked (FMSWIN-0977, FMSWIN-1310).
                 Dim deleteUndoRunId As Long = 0L
                 op.RecycleFellThrough = RecycleDeleteViaFileDo(op.Source, op.DeletedAtUtc, deleteUndoRunId)
                 op.FileDoUndoRunId = deleteUndoRunId
@@ -1068,6 +1070,7 @@ Partial Public Class Main_Form
                 op.NavigateAfterSuccess = afterOperation <> "stay"
             End If
             op.CloseIfEmptyAfterSuccess = afterOperation = "closeIfEmpty"
+            op.SortSourcePath = LogicalPathOf(source_Path)
 #End If
 
             If is_Copy Then
@@ -1823,6 +1826,12 @@ Partial Public Class Main_Form
             ' Only now, and only for what actually happened.
             RecordUndo(op)
 
+            ' FMSWIN-1233: record completed recipient-slot moves/copies in bounded sort history (no UI-thread disk I/O).
+            If (op.Kind = FileOpKind.Move OrElse op.Kind = FileOpKind.Copy) AndAlso Not String.IsNullOrEmpty(op.SlotKey) Then
+                Dim historySource As String = If(String.IsNullOrEmpty(op.SortSourcePath), op.Source, op.SortSourcePath)
+                AppCommands.SortHistoryStore.RecordCompleted(historySource, op.Destination, op.SlotKey, isCopy:=(op.Kind = FileOpKind.Copy))
+            End If
+
             ' A copy advances only now that it has happened (a failed copy is still the file
             ' on screen), and only if the user is still looking at the file that was copied:
             ' a copy finishing after the user moved on used to flip once more, skipping a
@@ -1841,7 +1850,7 @@ Partial Public Class Main_Form
                total_File_Count <= 0 Then
                 Current_File_Name = ""
                 Current_Image_Path = ""
-                lbl_File_Number.Text = "0"
+                lbl_File_Number.Text = Localization.TF("Файлов: {0}", 0)
                 lbl_Status.Text &= Localization.T("; файлов больше нет")
             End If
 #End If

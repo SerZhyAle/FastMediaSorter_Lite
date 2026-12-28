@@ -7,6 +7,7 @@ Option Compare Binary
 Imports System
 Imports System.Collections.Generic
 Imports System.IO
+Imports System.Text
 Imports System.Text.Json
 
 ''' <summary>The result-shaping choices of one document job (specification 276 sections 5 and 7.2), beside the mode.
@@ -140,9 +141,7 @@ Public NotInheritable Class DocHtmlJobCache
     Public Shared Function WriteTicket(jobRoot As String, ticket As DocHtmlJobTicket) As Boolean
         Try
             Dim target = Path.Combine(jobRoot, TicketFileName)
-            Dim temp = target & ".tmp"
-            IO.File.WriteAllText(temp, Serialize(ticket))
-            IO.File.Move(temp, target, overwrite:=True)
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(target, New UTF8Encoding(False).GetBytes(Serialize(ticket)))
             Return True
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
                                    TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException

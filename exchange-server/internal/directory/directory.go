@@ -175,6 +175,8 @@ type DeviceInfo struct {
 	LastSeen                                             time.Time
 	// E2EKey is the device's public sealing key (27 item DF), shown in its record. nil: the device has none.
 	E2EKey *wire.E2EKey
+	// Circle is the opaque personal-access-circle membership record (DEVICE-EXCHANGE 1.43 item IT).
+	Circle json.RawMessage
 }
 
 type devState struct {
@@ -293,6 +295,9 @@ func (d *Dir) renderDevice(h *hub, s *devState) {
 	if s.info.E2EKey != nil {
 		b, _ := json.Marshal(s.info.E2EKey)
 		r.SetRaw("e2eKey", b)
+	}
+	if len(s.info.Circle) > 0 {
+		r.SetRaw("circle", s.info.Circle)
 	}
 	r.SetStr("presence", presence(s.online))
 	if !s.online && s.offlineReason != "" {

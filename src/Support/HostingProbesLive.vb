@@ -6,6 +6,8 @@ Imports System.Diagnostics
 Imports System.Globalization
 Imports System.IO
 Imports System.Linq
+Imports System.Net
+Imports System.Net.Sockets
 Imports System.Reflection
 Imports System.Runtime.InteropServices
 Imports System.Text.Json
@@ -80,16 +82,34 @@ Friend Module HostingProbesLive
             .Known = True, .ProductName = "", .Version = "", .Build = "", .EditionId = "", .InstallationType = "",
             .SystemDrive = "", .SystemDriveFreeMb = -1, .SystemDriveTotalMb = 0,
             .ProcessorCount = Environment.ProcessorCount, .Is64BitOs = Environment.Is64BitOperatingSystem}
-        Try
-            Dim v As Version = Environment.OSVersion.Version
-            os.Version = v.Major.ToString(Invariant) & "." & v.Minor.ToString(Invariant) & "." & v.Build.ToString(Invariant)
-            os.Build = v.Build.ToString(Invariant)
-        Catch
-        End Try
+
+        Dim sysInfo As FileEngineSystemInfo = Nothing
+        If FileEngineBridge.TryQuerySystem(sysInfo) AndAlso sysInfo IsNot Nothing Then
+            If Not String.IsNullOrEmpty(sysInfo.OsVersion) Then
+                os.Version = sysInfo.OsVersion
+                Dim parts As String() = sysInfo.OsVersion.Split("."c)
+                If parts.Length >= 3 AndAlso parts(2).Length > 0 Then os.Build = parts(2)
+            End If
+            If Not String.IsNullOrEmpty(sysInfo.OsCaption) Then os.ProductName = sysInfo.OsCaption
+            If sysInfo.LogicalProcessors > 0 Then os.ProcessorCount = sysInfo.LogicalProcessors
+            If Not String.IsNullOrEmpty(sysInfo.Architecture) Then
+                os.Is64BitOs = sysInfo.Architecture.IndexOf("64", StringComparison.OrdinalIgnoreCase) >= 0
+            End If
+            If sysInfo.TotalPhysicalBytes > 0L Then
+                os.TotalMemoryMb = sysInfo.TotalPhysicalBytes \ (1024L * 1024L)
+            End If
+        Else
+            Try
+                Dim v As Version = Environment.OSVersion.Version
+                os.Version = v.Major.ToString(Invariant) & "." & v.Minor.ToString(Invariant) & "." & v.Build.ToString(Invariant)
+                os.Build = v.Build.ToString(Invariant)
+            Catch
+            End Try
+        End If
         Try
             Using key As RegistryKey = Registry.LocalMachine.OpenSubKey("SOFTWARE\Microsoft\Windows NT\CurrentVersion", False)
                 If key IsNot Nothing Then
-                    os.ProductName = Str(key.GetValue("ProductName"))
+                    If String.IsNullOrEmpty(os.ProductName) Then os.ProductName = Str(key.GetValue("ProductName"))
                     os.EditionId = Str(key.GetValue("EditionID"))
                     os.InstallationType = Str(key.GetValue("InstallationType"))
                     Dim build As String = Str(key.GetValue("CurrentBuildNumber"))
@@ -101,18 +121,41 @@ Friend Module HostingProbesLive
         End Try
         os.IsServer = IsServerEdition(os.InstallationType, os.ProductName)
 
-        Try
-            Dim status As New MemoryStatusEx With {.dwLength = CUInt(Marshal.SizeOf(GetType(MemoryStatusEx)))}
-            If GlobalMemoryStatusEx(status) Then os.TotalMemoryMb = CLng(status.ullTotalPhys \ (1024UL * 1024UL))
-        Catch
-        End Try
+        Dim memInfo As FileEngineMemoryInfo = Nothing
+        If FileEngineBridge.TryQueryMemory(memInfo) AndAlso memInfo IsNot Nothing AndAlso memInfo.TotalPhysicalBytes > 0L Then
+            os.TotalMemoryMb = memInfo.TotalPhysicalBytes \ (1024L * 1024L)
+        ElseIf os.TotalMemoryMb <= 0L Then
+            Try
+                Dim status As New MemoryStatusEx With {.dwLength = CUInt(Marshal.SizeOf(GetType(MemoryStatusEx)))}
+                If GlobalMemoryStatusEx(status) Then os.TotalMemoryMb = CLng(status.ullTotalPhys \ (1024UL * 1024UL))
+            Catch
+            End Try
+        End If
         Try
             Dim root As String = Path.GetPathRoot(Environment.SystemDirectory)
             If Not String.IsNullOrEmpty(root) Then
-                Dim drive As New DriveInfo(root)
                 os.SystemDrive = root.TrimEnd("\"c)
-                os.SystemDriveFreeMb = drive.AvailableFreeSpace \ (1024L * 1024L)
-                os.SystemDriveTotalMb = drive.TotalSize \ (1024L * 1024L)
+                Dim normalizedRoot As String = root
+                If Not normalizedRoot.EndsWith("\", StringComparison.Ordinal) Then normalizedRoot &= "\"
+                Dim filledFromEngine As Boolean = False
+                Dim drives As IReadOnlyList(Of FileEngineDriveEntry) = Nothing
+                If FileEngineBridge.TryQueryDrives(drives) AndAlso drives IsNot Nothing Then
+                    For Each d As FileEngineDriveEntry In drives
+                        If d Is Nothing OrElse Not d.IsReady OrElse d.TotalBytes <= 0L Then Continue For
+                        If String.Equals(d.Root, normalizedRoot, StringComparison.OrdinalIgnoreCase) Then
+                            Dim avail As Long = If(d.AvailableBytes >= 0L, d.AvailableBytes, d.FreeBytes)
+                            os.SystemDriveFreeMb = avail \ (1024L * 1024L)
+                            os.SystemDriveTotalMb = d.TotalBytes \ (1024L * 1024L)
+                            filledFromEngine = True
+                            Exit For
+                        End If
+                    Next
+                End If
+                If Not filledFromEngine Then
+                    Dim drive As New DriveInfo(root)
+                    os.SystemDriveFreeMb = drive.AvailableFreeSpace \ (1024L * 1024L)
+                    os.SystemDriveTotalMb = drive.TotalSize \ (1024L * 1024L)
+                End If
             End If
         Catch
         End Try
@@ -187,6 +230,77 @@ Friend Module HostingProbesLive
     ''' and exit codes from the SCM with SERVICE_QUERY_STATUS only. An SCM that refuses the question leaves the
     ''' state "unknown" but does not lose the registration.</summary>
     Friend Function ReadService(name As String) As ServiceFacts
+        Dim services As IReadOnlyList(Of FileEngineServiceEntry) = Nothing
+        Dim refusedCount As Long = 0L
+        If FileEngineBridge.TryQueryServices(name, services, refusedCount) AndAlso services IsNot Nothing Then
+            For Each entry As FileEngineServiceEntry In services
+                If entry IsNot Nothing AndAlso String.Equals(entry.Name, name, StringComparison.OrdinalIgnoreCase) Then
+                    Dim fact As New ServiceFacts With {
+                        .Name = name,
+                        .Registered = True,
+                        .State = MapFileEngineServiceState(entry.State),
+                        .StartType = MapFileEngineServiceStartup(entry.Startup),
+                        .Account = If(entry.Account, "")}
+                    TryFillServiceExitCodes(name, fact)
+                    Return fact
+                End If
+            Next
+            If refusedCount = 0L Then
+                Return New ServiceFacts With {.Name = name, .Registered = False, .State = "", .StartType = "", .Account = ""}
+            End If
+        End If
+        Return ReadServiceNative(name)
+    End Function
+
+    Friend Function MapFileEngineServiceState(rawState As String) As String
+        If String.IsNullOrWhiteSpace(rawState) Then Return "unknown"
+        Select Case rawState.Trim().ToLowerInvariant()
+            Case "stopped" : Return "Stopped"
+            Case "starting" : Return "Starting"
+            Case "stopping" : Return "Stopping"
+            Case "running" : Return "Running"
+            Case "resuming", "continue-pending", "continue pending" : Return "Continue pending"
+            Case "pausing", "pause-pending", "pause pending" : Return "Pause pending"
+            Case "paused" : Return "Paused"
+            Case Else : Return "unknown"
+        End Select
+    End Function
+
+    Friend Function MapFileEngineServiceStartup(rawStartup As String) As String
+        If String.IsNullOrWhiteSpace(rawStartup) Then Return ""
+        Select Case rawStartup.Trim().ToLowerInvariant()
+            Case "boot" : Return "Boot"
+            Case "system" : Return "System"
+            Case "automatic-delayed", "automatic (delayed)" : Return "Automatic (delayed)"
+            Case "automatic" : Return "Automatic"
+            Case "manual" : Return "Manual"
+            Case "disabled" : Return "Disabled"
+            Case Else : Return ""
+        End Select
+    End Function
+
+    Private Sub TryFillServiceExitCodes(name As String, ByRef fact As ServiceFacts)
+        Dim scm As IntPtr = IntPtr.Zero
+        Dim svc As IntPtr = IntPtr.Zero
+        Try
+            scm = OpenSCManagerW(Nothing, Nothing, SC_MANAGER_CONNECT)
+            If scm = IntPtr.Zero Then Return
+            svc = OpenServiceW(scm, name, SERVICE_QUERY_STATUS)
+            If svc = IntPtr.Zero Then Return
+            Dim status As New ServiceStatusProcess()
+            Dim needed As Integer
+            If QueryServiceStatusEx(svc, SC_STATUS_PROCESS_INFO, status, Marshal.SizeOf(GetType(ServiceStatusProcess)), needed) Then
+                fact.Win32ExitCode = CInt(status.dwWin32ExitCode)
+                fact.ServiceSpecificExitCode = CInt(status.dwServiceSpecificExitCode)
+            End If
+        Catch
+        Finally
+            If svc <> IntPtr.Zero Then CloseServiceHandle(svc)
+            If scm <> IntPtr.Zero Then CloseServiceHandle(scm)
+        End Try
+    End Sub
+
+    Private Function ReadServiceNative(name As String) As ServiceFacts
         Dim fact As New ServiceFacts With {.Name = name, .State = "", .StartType = "", .Account = "", .Registered = False}
         Dim inRegistry As Boolean = False
         Try
@@ -503,13 +617,67 @@ Friend Module HostingProbesLive
     Friend ReadOnly OurProcessNames As String() = {"FastMediaSorterCompanion", "fms-share-worker", "fms-exchange-server"}
 
     Friend Function ReadSockets() As List(Of SocketFacts)
+        Dim ports As IReadOnlyList(Of FileEnginePortEntry) = Nothing
+        If FileEngineBridge.TryQueryListeningPorts(ports) AndAlso ports IsNot Nothing Then
+            Dim list As New List(Of SocketFacts)()
+            For Each entry As FileEnginePortEntry In ports
+                If entry Is Nothing Then Continue For
+                If Not String.Equals(entry.Protocol, "tcp", StringComparison.OrdinalIgnoreCase) Then Continue For
+                If Not String.Equals(entry.State, "LISTEN", StringComparison.OrdinalIgnoreCase) Then Continue For
+                Dim procName As String = If(entry.ProcessName, "").Trim()
+                If procName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) Then
+                    procName = procName.Substring(0, procName.Length - 4)
+                End If
+                For Each ours As String In OurProcessNames
+                    If String.Equals(procName, ours, StringComparison.OrdinalIgnoreCase) Then
+                        list.Add(New SocketFacts With {
+                            .Process = ours,
+                            .ProcessId = entry.Pid,
+                            .Port = entry.LocalPort,
+                            .Scope = ScopeOfAddressText(entry.LocalAddress)})
+                        Exit For
+                    End If
+                Next
+            Next
+            Return list
+        End If
+
         Dim names As Dictionary(Of Integer, String) = OurProcessesById()
-        Dim list As New List(Of SocketFacts)()
-        If names.Count = 0 Then Return list
+        Dim fallbackList As New List(Of SocketFacts)()
+        If names.Count = 0 Then Return fallbackList
         For Each family As Integer In {AF_INET, AF_INET6}
-            ReadListeners(family, names, list)
+            ReadListeners(family, names, fallbackList)
         Next
-        Return list
+        Return fallbackList
+    End Function
+
+    ''' <summary>Maps an IP address string to "any IPv4", "any IPv6", "loopback" or "one address" - never keeping the address itself.</summary>
+    Friend Function ScopeOfAddressText(addressText As String) As String
+        If String.IsNullOrWhiteSpace(addressText) Then Return "one address"
+        Dim trimmed As String = addressText.Trim()
+        Dim zoneIdx As Integer = trimmed.IndexOf("%"c)
+        If zoneIdx >= 0 Then trimmed = trimmed.Substring(0, zoneIdx)
+        If String.Equals(trimmed, "0.0.0.0", StringComparison.Ordinal) Then Return "any IPv4"
+        If String.Equals(trimmed, "::", StringComparison.Ordinal) OrElse String.Equals(trimmed, "::0", StringComparison.Ordinal) Then Return "any IPv6"
+        Dim ip As IPAddress = Nothing
+        If IPAddress.TryParse(trimmed, ip) Then
+            If ip.AddressFamily = AddressFamily.InterNetwork Then
+                If ip.Equals(IPAddress.Any) Then Return "any IPv4"
+                If IPAddress.IsLoopback(ip) Then Return "loopback"
+                Return "one address"
+            ElseIf ip.AddressFamily = AddressFamily.InterNetworkV6 Then
+                If ip.IsIPv4MappedToIPv6 Then
+                    Dim mapped As IPAddress = ip.MapToIPv4()
+                    If mapped.Equals(IPAddress.Any) Then Return "any IPv4"
+                    If IPAddress.IsLoopback(mapped) Then Return "loopback"
+                    Return "one address"
+                End If
+                If ip.Equals(IPAddress.IPv6Any) Then Return "any IPv6"
+                If IPAddress.IsLoopback(ip) Then Return "loopback"
+                Return "one address"
+            End If
+        End If
+        Return "one address"
     End Function
 
     Private Function OurProcessesById() As Dictionary(Of Integer, String)

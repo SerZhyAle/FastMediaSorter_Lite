@@ -623,5 +623,27 @@ Public Class ExchangeDriveQueueTests
         Assert.True(File.ReadAllLines(path).Length <= 2000)
     End Sub
 
+    <Fact>
+    Public Sub Compacting_the_handled_file_writes_the_bytes_WriteAllLines_wrote_and_leaves_no_temporary()
+        Dim folder As String = NewFolder()
+        Directory.CreateDirectory(folder)
+        Dim path As String = System.IO.Path.Combine(folder, "drive-handled.txt")
+        Dim ids As New System.Collections.Generic.List(Of String)
+        For index As Integer = 1 To 2000
+            ids.Add("p" & index.ToString(Globalization.CultureInfo.InvariantCulture))
+        Next
+        File.WriteAllLines(path, ids, Encoding.UTF8)
+
+        Dim store As New ExchangeDriveFileHandledStore(path)
+        store.Add("p2001")
+
+        ids.RemoveAt(0)
+        ids.Add("p2001")
+        Dim expected As String = System.IO.Path.Combine(folder, "expected.txt")
+        File.WriteAllLines(expected, ids, Encoding.UTF8)
+        Assert.Equal(File.ReadAllBytes(expected), File.ReadAllBytes(path))
+        Assert.Equal(2, Directory.GetFiles(folder).Length)
+    End Sub
+
 End Class
 #End If

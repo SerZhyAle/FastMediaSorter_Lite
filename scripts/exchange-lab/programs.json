@@ -33,7 +33,7 @@
     {
       "id": "fms-web", "project": "fms-web", "name": "FMS_Web", "platform": "browser",
       "control": { "remote": "REMOTE-CONTROL as the person's controller; a target where the page declares command-v1", "outer": "Chrome DevTools Protocol on the lab profile" },
-      "window": { "target": false, "controller": true, "drive": true, "strings": [ { "glob": "web/app/strings.js", "format": "literals" } ] },
+      "window": { "target": false, "controller": true, "drive": false, "exchangeSurface": true, "strings": [ { "glob": "web/app/strings.js", "format": "literals" } ] },
       "strings": [ { "glob": "web/app/*-strings.js", "format": "literals" } ]
     },
     {

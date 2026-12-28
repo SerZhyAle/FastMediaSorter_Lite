@@ -16,19 +16,44 @@
     <OptionInfer>On</OptionInfer>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <!-- SemVer over the catalog's compatibility rules: below 1.0 the kit is a draft that may still change shape. -->
-    <Version>0.7.0</Version>
+    <!-- FMSWIN-0900 / FMSWIN-1391 / FMSWIN-1357: package identity. Version follows the date-time YY.MMDD.HHmm
+         release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4); older 0.x SemVer
+         versions stay below every date-time version. No leading zeros in MMdd/HHmm so NuGet
+         normalization matches consumer pins verbatim. -->
+    <Version>26.1228.1943</Version>
     <PackageId>Sza.ExchangeKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>The exchange client of the SZA product family: account, device records, sealed boxes, entries and the Drive channel of the DEVICE-EXCHANGE contract.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <EnablePackageValidation>true</EnablePackageValidation>
     <!-- the list of the two viewer projects on 2026-11-25; when it changes there, it changes here -->
     <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
   </PropertyGroup>
+  <!-- FMSWIN-1393: baseline package validation against the previous release when present in dist/nuget/
+       (clean-checkout safe). scripts/Pack-ExchangeKit.ps1 resolves the highest strictly older baseline dynamically. -->
+  <PropertyGroup Condition="'$(PackageValidationBaselinePath)' == '' and Exists('..\..\dist\nuget\Sza.ExchangeKit.0.15.0.nupkg')">
+    <PackageValidationBaselineVersion>0.15.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselinePath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)..\..\dist\nuget\Sza.ExchangeKit.0.15.0.nupkg'))</PackageValidationBaselinePath>
+  </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\Exchange\*.vb" Link="Exchange\%(Filename)%(Extension)" />
+    <!-- FMSWIN-1354: core protocol, crypto, Drive channel, remote-control, and diagnosis types live in Sza.ExchangeKit.Core. -->
+    <ProjectReference Include="..\ExchangeKitCore\Sza.ExchangeKit.Core.vbproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-1354: files that require System.Windows.Forms or ZXing.Net stay in Sza.ExchangeKit, compiled in place. -->
+    <Compile Include="..\Exchange\ExchangeQrDecoder.vb" Link="Exchange\ExchangeQrDecoder.vb" />
+    <Compile Include="..\Exchange\Connection_Diagnosis_Dialog.vb" Link="Exchange\Connection_Diagnosis_Dialog.vb" />
+    <Compile Include="..\Exchange\ConnectionDiagnosisActions.vb" Link="Exchange\ConnectionDiagnosisActions.vb" />
+    <!-- FMSWIN-1354: type forwards for public types moved to Sza.ExchangeKit.Core (binary compatibility). -->
+    <Compile Include="CoreTypeForwards.vb" />
+    <!-- FMSWIN-1289: public personal access circle API, My devices read model, local sibling handover -->
+    <Compile Include="ExchangeKitCircle.vb" />
     <!-- FMSWIN-0902: the public surface for a host that has only the package -->
     <Compile Include="ExchangeKitClient.vb" />
+    <!-- FMSWIN-1337: the per-entry access mode (REMOTE-CONTROL rule 32) -->
+    <Compile Include="ExchangeKitAccessMode.vb" />
+    <Compile Include="ExchangeKitConnectionState.vb" />
+    <Compile Include="ExchangeKitConnectionHold.vb" />
     <Compile Include="ExchangeKitCommands.vb" />
     <!-- FMSWIN-0925: sign-in input and outcome, stored entries, sign-out, the sign-in-again signal -->
     <Compile Include="ExchangeKitSignIn.vb" />
@@ -40,17 +65,15 @@
     <Compile Include="ExchangeKitPublish.vb" />
     <!-- FMSWIN-0924: the one bounded, verified control-pipe exchange; the Share Manager's WorkerIpc goes through it too -->
     <Compile Include="ShareWorkerPipe.vb" />
-    <!-- FMSWIN-0962: the Drive channel's records and FILES packets, the manifest reader and the in-memory store -->
-    <Compile Include="ExchangeKitDrive.vb" />
-    <Compile Include="ExchangeKitMemoryDrive.vb" />
-    <!-- the remote-command vocabulary the exchange command channel carries (same three consumers, same in-place rule) -->
-    <Compile Include="..\RemoteControl\*.vb" Link="RemoteControl\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- the same versions as the viewer project (QR pairing image read) -->
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
+    <!-- FMSWIN-1357: build-time-only MIT metadata writer for EmitTypeForwards.targets (Roslyn vbc drops TypeForwardedTo). -->
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" PrivateAssets="all" ExcludeAssets="compile;runtime" GeneratePathProperty="true" />
   </ItemGroup>
+  <Import Project="EmitTypeForwards.targets" />
   <ItemGroup>
     <InternalsVisibleTo Include="FastMediaSorter_LITE" />
     <InternalsVisibleTo Include="FastMediaSorterCompanion" />
@@ -62,6 +85,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\dist\nuget\LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    <!-- FMSWIN-1391: LIBRARY-PACKAGE 0.1 manifest written by scripts/Pack-ExchangeKit.ps1 before packing. -->
+    <None Include="..\..\dist\nuget\exchangekit\sza-library.json" Condition="Exists('..\..\dist\nuget\exchangekit\sza-library.json')" Pack="true" PackagePath="sza-library.json" Visible="false" />
     <!-- FMSWIN-0957: prebuilt share worker carried in the package for hosts without FMS_Win -->
     <None Include="..\..\payload\companion\fms-share-worker.exe" Pack="true" PackagePath="tools\fms-share-worker\" CopyToOutputDirectory="Never" Visible="false" />
     <None Include="..\..\payload\companion\fms-share-worker.exe.sha256" Pack="true" PackagePath="tools\fms-share-worker\" CopyToOutputDirectory="Never" Visible="false" />

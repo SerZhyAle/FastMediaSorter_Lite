@@ -74,7 +74,7 @@ Public Module LiveFfmpegRuntime
         Try
             Await DownloadWithInactivityTimeoutAsync(RuntimeInstallPlan.FfmpegUrl, tempFile, onProgress, cancel).ConfigureAwait(False)
 
-            Dim actualHash As String = Sha256OfFile(tempFile)
+            Dim actualHash As String = Sha256OfFile(tempFile, cancel)
             If Not String.Equals(actualHash, RuntimeInstallPlan.FfmpegSha256, StringComparison.OrdinalIgnoreCase) Then
                 Throw New InvalidDataException("Checksum mismatch.")
             End If
@@ -158,7 +158,10 @@ Public Module LiveFfmpegRuntime
         End Using
     End Function
 
-    Private Function Sha256OfFile(filePath As String) As String
+    Friend Function Sha256OfFile(filePath As String, Optional ct As CancellationToken = Nothing) As String
+        If Environment.Is64BitProcess Then
+            Return Convert.ToHexString(FileEngineBridge.ComputeFileSha256(filePath, ct)).ToLowerInvariant()
+        End If
         Using hasher As SHA256 = SHA256.Create()
             Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                 Dim digest As Byte() = hasher.ComputeHash(stream)

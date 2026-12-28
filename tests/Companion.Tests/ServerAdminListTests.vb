@@ -53,6 +53,39 @@ Public NotInheritable Class ServerAdminListTests
     End Sub
 
     <Fact>
+    Public Sub Devices_rows_map_known_product_slugs_and_keep_unknown_values_even_with_parentheses()
+        Dim view As New ExchangeAccountsView With {
+            .Reached = True,
+            .DevicesOf = "alice",
+            .Devices = {
+                New ExchangeAdminDevice With {.DeviceId = "d1", .Name = "MARK (FMS Share)", .Product = "fms-windows", .ProductVersion = "26.12", .Platform = "Windows", .Online = True},
+                New ExchangeAdminDevice With {.DeviceId = "d2", .Name = "Box (Work)", .Product = "filedo-windows", .Platform = "Windows", .Online = True},
+                New ExchangeAdminDevice With {.DeviceId = "d3", .Name = "Mystery", .Product = "CustomApp", .Platform = "Linux", .Online = False}
+            },
+            .Resources = {
+                New ExchangeAdminResource With {.ResourceId = "r1", .Name = "Photos", .DeviceId = "d1", .DeviceName = "MARK (FMS Share)"}
+            },
+            .Broadcasts = {
+                New ExchangeAdminBroadcast With {.BroadcastId = "b1", .Account = "alice", .DeviceId = "d2", .DeviceName = "Box (Work)"}
+            },
+            .ClipboardSlot = New ExchangeAdminClipboardInfo With {.Present = True, .Kind = "text", .SizeBytes = 64, .SourceDeviceId = "d1", .SourceDeviceName = "MARK (FMS Share)"}
+        }
+
+        Dim rows = ExchangeServerRows.Devices(view, "")
+        Dim dev1 = rows.Single(Function(r) r.Key = "device/alice/d1")
+        Assert.Contains(ProductNames.Full & " 26.12", dev1.DetailText)
+        Assert.DoesNotContain("fms-windows", dev1.DetailText)
+        Dim dev2 = rows.Single(Function(r) r.Key = "device/alice/d2")
+        Assert.Contains("FileDO Commander", dev2.DetailText)
+        Assert.DoesNotContain("filedo-windows", dev2.DetailText)
+        Dim dev3 = rows.Single(Function(r) r.Key = "device/alice/d3")
+        Assert.Contains("CustomApp", dev3.DetailText)
+        Assert.Contains(ProductNames.Full, rows.Single(Function(r) r.Key = "resource/alice/r1").DetailText)
+        Assert.Contains("FileDO Commander", rows.Single(Function(r) r.Key = "broadcast/alice/b1").Name)
+        Assert.Contains(ProductNames.Full, rows.Single(Function(r) r.Key = "clipboard/alice/").DetailText)
+    End Sub
+
+    <Fact>
     Public Sub Accounts_LimitsText_lists_only_set_limits()
         Dim limits As New ExchangeAccountLimits With {
             .DevicesPerAccount = 5,

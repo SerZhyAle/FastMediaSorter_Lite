@@ -42,7 +42,7 @@ const (
 // envelope for a missing role: the role is information, not a gate. `ticket-inbox` (1.21 item GI: a device that
 // receives sealed ticket packets) is the exception: it is a gate for the receiver's frames and for the
 // existence of a receiver (`no-receiver`).
-var KnownRoles = []string{"resource-producer", "resource-consumer", "broadcaster", "receiver", "clipboard", "notes", RoleTicketInbox, RoleFileInbox}
+var KnownRoles = []string{"resource-producer", "resource-consumer", "broadcaster", "receiver", "clipboard", "notes", RoleTicketInbox, RoleFileInbox, RoleStreamMarks}
 
 // validate on Head is the default: an envelope with no required member.
 func (h *Head) validate() error { return nil }
@@ -104,6 +104,9 @@ func (e *Enroll) validate() error {
 			return errors.New("a capability is out of bounds")
 		}
 	}
+	if HasCapability(e.Capabilities, CapabilityCircle) && !HasCapability(e.Capabilities, E2ECapability) {
+		return errors.New("circle-v1 requires e2e-v1")
+	}
 	if len(e.Roles) > maxRoles {
 		return errors.New("too many roles")
 	}
@@ -126,6 +129,14 @@ func (e *Enroll) validate() error {
 			return err
 		}
 	}
+	if t := bytes.TrimSpace(e.Circle); string(t) == "null" {
+		e.Circle = nil
+	}
+	if len(e.Circle) > 0 {
+		if err := CheckCircleRecord(e.Circle); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -142,7 +153,30 @@ func (e *Hello) validate() error {
 	return nil
 }
 
-func (e *Enrolled) validate() error { return required("deviceToken", e.DeviceToken, maxToken) }
+func (w *WelcomeBody) validate() error {
+	if HasCapability(w.Features, FeatureCircle) && !HasCapability(w.Features, FeatureSealed) {
+		return errors.New("feature circle requires feature sealed")
+	}
+	if HasCapability(w.Features, FeatureFileResume) && (!HasCapability(w.Features, FeatureFiles) || !HasCapability(w.Features, FeatureSealed)) {
+		return errors.New("feature file-resume requires features files and sealed")
+	}
+	if w.CircleBoxesPerAccount != nil && *w.CircleBoxesPerAccount < 0 {
+		return errors.New("circleBoxesPerAccount must be 0 or more")
+	}
+	if w.CircleBytesPerAccount != nil && *w.CircleBytesPerAccount < 0 {
+		return errors.New("circleBytesPerAccount must be 0 or more")
+	}
+	return nil
+}
+
+func (e *Enrolled) validate() error {
+	if err := required("deviceToken", e.DeviceToken, maxToken); err != nil {
+		return err
+	}
+	return e.WelcomeBody.validate()
+}
+
+func (e *Welcome) validate() error { return e.WelcomeBody.validate() }
 
 func (e *Refused) validate() error {
 	if err := required("reason", e.Reason, 64); err != nil {
@@ -336,6 +370,9 @@ func (e *Register) validate() error {
 			return errors.New("a capability is out of bounds")
 		}
 	}
+	if HasCapability(e.Capabilities, CapabilityCircle) && !HasCapability(e.Capabilities, E2ECapability) {
+		return errors.New("circle-v1 requires e2e-v1")
+	}
 	if len(e.Roles) > maxRoles {
 		return errors.New("too many roles")
 	}
@@ -355,6 +392,14 @@ func (e *Register) validate() error {
 	// the same bounds as on enroll: the block becomes the device record's `receiver`
 	if len(e.Receiver) > 0 {
 		if err := CheckReceiver(e.Receiver); err != nil {
+			return err
+		}
+	}
+	if t := bytes.TrimSpace(e.Circle); string(t) == "null" {
+		e.Circle = nil
+	}
+	if len(e.Circle) > 0 {
+		if err := CheckCircleRecord(e.Circle); err != nil {
 			return err
 		}
 	}

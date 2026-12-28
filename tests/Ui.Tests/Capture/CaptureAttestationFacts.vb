@@ -478,6 +478,55 @@ Public NotInheritable Class CaptureAttestationFacts
         End Try
     End Sub
 
+    <Fact>
+    Public Sub Find_unknown_entries_reports_missing_page_or_dialog_beside_valid_ones()
+        Dim req As New CaptureRequest With {
+            .Window = "share-main",
+            .Pages = {"overview", "missing-page", "all"},
+            .Dialogs = {"about", "missing-dlg"}
+        }
+        Dim resolved As New List(Of Tuple(Of Boolean, String, String)) From {
+            Tuple.Create(False, "overview", "manager"),
+            Tuple.Create(True, "about", "manager")
+        }
+
+        Dim unknown As List(Of String) = ReviewCapture.FindUnknownEntries(req, resolved)
+
+        Assert.Equal(New String() {"page 'missing-page'", "dialog 'missing-dlg'"}, unknown.ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub Find_unknown_entries_returns_empty_when_all_ids_resolve()
+        Dim req As New CaptureRequest With {
+            .Window = "settings",
+            .Pages = {"general"},
+            .Dialogs = {"about"}
+        }
+        Dim resolved As New List(Of Tuple(Of Boolean, String, String)) From {
+            Tuple.Create(False, "general", "viewer"),
+            Tuple.Create(True, "about", "viewer")
+        }
+
+        Assert.Empty(ReviewCapture.FindUnknownEntries(req, resolved))
+    End Sub
+
+    <Fact>
+    Public Sub Find_unknown_entries_distinguishes_page_and_dialog_kinds_and_dedupes()
+        Dim req As New CaptureRequest With {
+            .Window = "ask",
+            .Pages = {"about", "about"},
+            .Dialogs = {"general"}
+        }
+        Dim resolved As New List(Of Tuple(Of Boolean, String, String)) From {
+            Tuple.Create(True, "about", "viewer"),
+            Tuple.Create(False, "general", "viewer")
+        }
+
+        Dim unknown As List(Of String) = ReviewCapture.FindUnknownEntries(req, resolved)
+
+        Assert.Equal(New String() {"page 'about'", "dialog 'general'"}, unknown.ToArray())
+    End Sub
+
     Private Shared Function Solid(level As Byte) As BitmapSource
         Const side As Integer = 16
         Dim pixels(side * side * 4 - 1) As Byte

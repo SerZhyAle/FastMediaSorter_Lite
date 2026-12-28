@@ -85,13 +85,22 @@ Public NotInheritable Class ExternalControlEntry
     ''' <summary>Which carrier this entry belongs to (Server by default; Drive for the Google Drive channel).</summary>
     Public ReadOnly Property Transport As RemoteControlTransportKind
 
+    ''' <summary>Optional backing-store group id; entries sharing one non-empty value commit in a single atomic UpdateSettings call.</summary>
+    Public ReadOnly Property StorageGroup As String
+
+    ''' <summary>True when the entry's account is a guest one (WINDOW.md case W24). Nothing is never.</summary>
+    Public ReadOnly Property IsGuest As Func(Of Boolean)
+
     Public Sub New(id As String, displayName As String,
                    controllers As Func(Of IReadOnlyList(Of ExternalControlController)),
                    readSettings As Func(Of RemoteControlSettings),
                    updateSettings As Func(Of Func(Of RemoteControlSettings, RemoteControlSettings), Boolean),
                    Optional needsSignIn As Func(Of Boolean) = Nothing,
                    Optional hasLiveStream As Func(Of Boolean) = Nothing,
-                   Optional transport As RemoteControlTransportKind = RemoteControlTransportKind.Server)
+                   Optional transport As RemoteControlTransportKind = RemoteControlTransportKind.Server,
+                   Optional storageGroup As String = Nothing,
+                   Optional isGuest As Func(Of Boolean) = Nothing)
+        Me.IsGuest = isGuest
         Me.Id = If(id, String.Empty)
         Me.DisplayName = If(displayName, String.Empty)
         Me.Controllers = controllers
@@ -100,6 +109,7 @@ Public NotInheritable Class ExternalControlEntry
         Me.NeedsSignIn = needsSignIn
         Me.HasLiveStream = hasLiveStream
         Me.Transport = transport
+        Me.StorageGroup = If(storageGroup, String.Empty)
     End Sub
 
     Public Overrides Function ToString() As String

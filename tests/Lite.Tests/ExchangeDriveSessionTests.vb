@@ -603,5 +603,72 @@ Public Class ExchangeDriveSessionTests
         Assert.Equal("ExchangeDriveTokenResponse", ok.ToString()) ' a log line never carries a token
     End Sub
 
+    Private NotInheritable Class PassthroughDriveCipher
+        Implements IExchangeSecretCipher
+
+        Public Function Protect(plain As Byte()) As Byte() Implements IExchangeSecretCipher.Protect
+            Return CType(plain.Clone(), Byte())
+        End Function
+
+        Public Function Unprotect(blob As Byte()) As Byte() Implements IExchangeSecretCipher.Unprotect
+            Return CType(blob.Clone(), Byte())
+        End Function
+    End Class
+
+    <Fact>
+    Public Sub Token_store_pre_change_format_reads_and_writes_byte_identically()
+        Dim dir As String = NewFolder()
+        Dim freshDir As String = NewFolder()
+        Const tokenValue As String = "1//0gFixtureDriveToken-abc_123"
+        Dim fixtureBytes As Byte() = Encoding.UTF8.GetBytes("FMSXGDT1" & vbLf & ExchangeDriveTokenStore.ClientTag(ClientId) & vbLf & tokenValue)
+        Dim cipher As New PassthroughDriveCipher()
+        Dim store As New ExchangeDriveTokenStore(dir, cipher)
+        File.WriteAllBytes(store.FilePath, fixtureBytes)
+
+        Dim loaded As String = ""
+        Assert.True(store.TryLoad(ClientId, loaded))
+        Assert.Equal(tokenValue, loaded)
+
+        Dim fresh As New ExchangeDriveTokenStore(freshDir, cipher)
+        Assert.True(fresh.Save(ClientId, loaded))
+        Assert.Equal(fixtureBytes, File.ReadAllBytes(fresh.FilePath))
+        Assert.Empty(Directory.GetFiles(freshDir, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Token_store_save_retries_transient_lock_and_fails_safely_on_persistent_lock()
+        Dim store As ExchangeDriveTokenStore = NewStore(New ReversingCipher())
+        Assert.True(store.Save(ClientId, "first-token"))
+        Dim locked As New ManualResetEventSlim(False)
+        Dim release As New ManualResetEventSlim(False)
+        Dim holder As Task = Task.Run(
+            Sub()
+                Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    locked.Set()
+                    release.Wait(2000)
+                End Using
+            End Sub)
+        Assert.True(locked.Wait(2000))
+        Dim releaser As Task = Task.Run(
+            Sub()
+                Thread.Sleep(120)
+                release.Set()
+            End Sub)
+        Assert.True(store.Save(ClientId, "second-token"))
+        Task.WaitAll(holder, releaser)
+        Dim loaded As String = ""
+        Assert.True(store.TryLoad(ClientId, loaded))
+        Assert.Equal("second-token", loaded)
+        Dim dir As String = Path.GetDirectoryName(store.FilePath)
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+
+        Dim before As Byte() = File.ReadAllBytes(store.FilePath)
+        Using persistent As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Assert.False(store.Save(ClientId, "third-token"))
+        End Using
+        Assert.Equal(before, File.ReadAllBytes(store.FilePath))
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+    End Sub
+
 End Class
 #End If

@@ -8,7 +8,10 @@ Imports System.IO
 Imports System.Linq
 Imports System.Text.Json
 Imports System.Windows.Forms
+Imports Sza.UiKit.About
+Imports Sza.UiKit.Help
 Imports Sza.UiKit.Host
+Imports Sza.UiKit.Theme
 Imports Microsoft.Win32
 
 ''' <summary>IKitHost over the services both modern programs share. One instance per process.</summary>
@@ -20,6 +23,46 @@ Friend MustInherit Class KitHost
 
     Private Shared _current As KitHost
     Private Shared ReadOnly CurrentLock As New Object()
+    Private Shared ReadOnly ShippedHelpMap As New Lazy(Of KitHelpMap)(AddressOf LoadHelpMap)
+    Private Shared ReadOnly ShippedIdentity As New Lazy(Of KitProductIdentity)(AddressOf LoadProductIdentity)
+
+    Friend Shared ReadOnly Property HelpMap As KitHelpMap
+        Get
+            Return ShippedHelpMap.Value
+        End Get
+    End Property
+
+    Friend Shared ReadOnly Property ProductIdentity As KitProductIdentity
+        Get
+            Return ShippedIdentity.Value
+        End Get
+    End Property
+
+    Friend Shared Function ProductDisplayName() As String
+        Dim identity As KitProductIdentity = ShippedIdentity.Value
+        If identity.IsLoaded AndAlso Not String.IsNullOrWhiteSpace(identity.Product) Then
+            Return identity.Product.Trim()
+        End If
+        Return ProductNames.Full
+    End Function
+
+    Private Shared Function LoadHelpMap() As KitHelpMap
+        Dim map As KitHelpMap = KitHelpMap.LoadFromResource(GetType(KitHost).Assembly, KitHelpMap.DefaultResourceName)
+        If map.IsLoaded Then Return map
+        Dim diskPath As String = ContextHelp.FindHelpMapFile()
+        If Not String.IsNullOrEmpty(diskPath) Then
+            Return KitHelpMap.LoadFromFile(diskPath)
+        End If
+        Return map
+    End Function
+
+    Private Shared Function LoadProductIdentity() As KitProductIdentity
+        Dim asm As System.Reflection.Assembly = GetType(KitHost).Assembly
+        Using stream As Stream = asm.GetManifestResourceStream("identity-manifest.json")
+            If stream IsNot Nothing Then Return KitProductIdentity.LoadFromStream(stream)
+        End Using
+        Return KitProductIdentity.EmptyDegraded("Embedded identity manifest resource not found: identity-manifest.json")
+    End Function
 
     Private ReadOnly _strings As IKitStrings = New KitStrings()
     Private _lastTextFactor As Single = UiSizing.CurrentTextFactor()
@@ -80,30 +123,58 @@ Friend MustInherit Class KitHost
     Public Event LanguageChanged As EventHandler Implements IKitHost.LanguageChanged
 
     Public Function Palette() As KitPalette Implements IKitHost.Palette
-        Dim src As ThemePalette = ThemeService.Palette
-        Dim hc As Boolean = SystemInformation.HighContrast
-        Dim base As New Dictionary(Of String, System.Windows.Media.Color)(18, StringComparer.Ordinal)
+        Return BuildPaletteBridge().Palette()
+    End Function
 
+    ''' <summary>The live bridge behind <see cref="Palette"/> (FMSWIN-1414): the 18 base roles of every
+    ''' resolved theme come from the WinForms <see cref="ThemePalette"/> table - live SystemColors in
+    ''' light and in a contrast session, the charcoal ladder with the darkened accent in dark - while the
+    ''' kit owns the assembly (mode resolution, the contrast state mapping, derived roles). Rebuilt per
+    ''' call so a system colour change is read the moment a surface paints, exactly as the WinForms
+    ''' ThemeService reads its table live.</summary>
+    Private Function BuildPaletteBridge() As KitPaletteBridge
+        Dim perTheme As New Dictionary(Of String, IReadOnlyDictionary(Of String, System.Windows.Media.Color))(StringComparer.Ordinal)
+        perTheme("light") = LiveThemeRoles(ThemePalette.Light, useLightSelected:=True, statusRolesAsTextPrimary:=False)
+        perTheme("dark") = LiveThemeRoles(ThemePalette.Dark, useLightSelected:=False, statusRolesAsTextPrimary:=False)
+        ' High contrast always resolves to the system colours (spec 060 rule 6): the live SystemColors
+        ' of the contrast session themselves, and the four state roles take the live window-text colour
+        ' (APP-STYLE 0.13 - a contrast theme never sees the product status literals; the state is told
+        ' by glyph and accessible word). The host maps them itself because the bridge applies
+        ' HighContrastBase before the per-theme overrides.
+        perTheme("contrast") = LiveThemeRoles(ThemePalette.Light, useLightSelected:=False, statusRolesAsTextPrimary:=True)
+        Dim bridge As New KitPaletteBridge(keyMap:=Nothing,
+                                           themeRoleOverrides:=perTheme,
+                                           extraResources:=AddressOf FmsEditorPalette.Populate)
+        Dim mode As KitThemeMode
+        Select Case ThemeService.Mode
+            Case ThemeMode.Light : mode = KitThemeMode.Light
+            Case ThemeMode.Dark : mode = KitThemeMode.Dark
+            Case Else : mode = KitThemeMode.System
+        End Select
+        bridge.SetState(mode, Not ThemeService.IsDark, SystemInformation.HighContrast, force:=True)
+        Return bridge
+    End Function
+
+    ''' <summary>The live base roles of one WinForms palette column, converted once to WPF colours.
+    ''' The light column also takes the kit's selected surface (FMSWIN-0628: the value's one declaration
+    ''' is <see cref="KitPalette.LightSelectedSurface"/>). A contrast column passes the live window-text
+    ''' colour in the four state roles.</summary>
+    Private Shared Function LiveThemeRoles(src As ThemePalette, useLightSelected As Boolean, statusRolesAsTextPrimary As Boolean) As IReadOnlyDictionary(Of String, System.Windows.Media.Color)
+        Dim roles As New Dictionary(Of String, System.Windows.Media.Color)(18, StringComparer.Ordinal)
+        Dim windowText As System.Drawing.Color = src.ColorOf(ThemeRole.TextPrimary)
         For Each roleObj As Object In [Enum].GetValues(GetType(ThemeRole))
             Dim role As ThemeRole = DirectCast(roleObj, ThemeRole)
             If role = ThemeRole.None Then Continue For
-            Dim c As Color = src.ColorOf(role)
-            base(role.ToString()) = System.Windows.Media.Color.FromArgb(c.A, c.R, c.G, c.B)
+            Dim c As System.Drawing.Color = src.ColorOf(role)
+            If statusRolesAsTextPrimary AndAlso
+               (role = ThemeRole.Success OrElse role = ThemeRole.Info OrElse
+                role = ThemeRole.Warning OrElse role = ThemeRole.Danger) Then
+                c = windowText
+            End If
+            roles(role.ToString()) = System.Windows.Media.Color.FromArgb(c.A, c.R, c.G, c.B)
         Next
-
-        If hc Then
-            ' A Windows contrast theme never sees the product status literals (APP-STYLE 0.13): the four
-            ' state roles resolve to the system window-text role the table already carries, and the state
-            ' is told by glyph and accessible word.
-            Return New KitPalette(src.IsDark, hc, KitPalette.HighContrastBase(base))
-        End If
-        If Not src.IsDark Then
-            ' The kit's light selected surface, declared once in KitPalette and read here (FMSWIN-0628):
-            ' no themed colour is declared a second time outside the one table.
-            base("SurfaceSelected") = KitPalette.LightSelectedSurface
-        End If
-
-        Return New KitPalette(src.IsDark, hc, base)
+        If useLightSelected Then roles("SurfaceSelected") = KitPalette.LightSelectedSurface
+        Return roles
     End Function
 
     Public ReadOnly Property IsHighContrast As Boolean Implements IKitHost.IsHighContrast
@@ -134,14 +205,18 @@ Friend MustInherit Class KitHost
     Public Event PartsChanged As EventHandler Implements IKitHost.PartsChanged
 
     Public Function HelpExists(surfaceId As String, anchor As String) As Boolean Implements IKitHost.HelpExists
-        Return ContextHelp.HasTarget(ContextHelp.Inventory, surfaceId, anchor)
+        Return ShippedHelpMap.Value.HasTarget(surfaceId, anchor)
     End Function
 
     Public Sub OpenHelp(surfaceId As String, anchor As String) Implements IKitHost.OpenHelp
         If String.IsNullOrWhiteSpace(surfaceId) Then Return
+        Dim target As KitHelpTarget = ShippedHelpMap.Value.Resolve(surfaceId, anchor)
+        If target Is Nothing Then Return
+        Dim hasLocal As Boolean = False
+        Dim resolvedPage As String = ContextHelp.ResolveTopicRelative(target.HelpId, LanguageCode, target.Anchor, hasLocal)
         ' Device-check probe: delete when FMSWIN-0465 leaves BlockNeedUserTest.
-        AppFileLogger.WriteLine($"FMSWIN-0465 help: surface={surfaceId} anchor={anchor} page={ContextHelp.Resolve(surfaceId, LanguageCode, anchor)}")
-        ContextHelp.Open(surfaceId, LanguageCode, anchor)
+        AppFileLogger.WriteLine($"FMSWIN-0465 help: surface={surfaceId} anchor={anchor} page={resolvedPage}")
+        ContextHelp.OpenResolved(resolvedPage, hasLocal)
     End Sub
 
     Public Function LoadNavState(contextKey As String) As NavState Implements IKitHost.LoadNavState
@@ -471,11 +546,14 @@ Friend MustInherit Class KitHost
     End Function
 
     Public Function PaletteKeyMap() As IReadOnlyDictionary(Of String, String) Implements IKitPaletteBridge.PaletteKeyMap
-        Return Nothing
+        ' The live bridge carries no host key aliases (FMSWIN-1414): every WPF surface reads Theme.* names.
+        Return BuildPaletteBridge().PaletteKeyMap()
     End Function
 
     Public Sub PopulateExtraResources(palette As KitPalette, target As System.Windows.ResourceDictionary) Implements IKitPaletteBridge.PopulateExtraResources
-        FmsEditorPalette.Populate(palette, target)
+        ' The FMS editor surround (FMSWIN-0715) rides the bridge's one configuration point
+        ' (extraResources in BuildPaletteBridge); the kit reaches it through this host-as-bridge method.
+        BuildPaletteBridge().PopulateExtraResources(palette, target)
     End Sub
 
     Protected Sub OnScaleChanged()

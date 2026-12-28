@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -246,18 +246,10 @@ Friend NotInheritable Class ExchangeSealedTrustStore
         End Using
         Try
             Directory.CreateDirectory(_directory)
-            Dim temp As String = Path.Combine(_directory, FileName & "." & Guid.NewGuid().ToString("N") & ".tmp")
-            Try
-                File.WriteAllBytes(temp, ms.ToArray())
-                File.Move(temp, FilePath, True)
-            Finally
-                Try
-                    If File.Exists(temp) Then File.Delete(temp)
-                Catch
-                End Try
-            End Try
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(FilePath, ms.ToArray())
             Return True
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            ExchangeHost.Current.Log("Exchange: the sealed trust file could not be written: " & ex.GetType().Name)
             Return False
         End Try
     End Function

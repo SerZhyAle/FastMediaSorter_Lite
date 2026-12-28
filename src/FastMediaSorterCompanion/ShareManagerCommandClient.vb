@@ -35,6 +35,7 @@ Friend Module ShareManagerCommandClient
     Private Const RetryPauseMs As Integer = 100
     Private Const SMTO_ABORTIFHUNG As UInteger = &H2UI
     Private Const STD_OUTPUT_HANDLE As Integer = -11
+    Private Const STD_ERROR_HANDLE As Integer = -12
     Private Const ATTACH_PARENT_PROCESS As Integer = -1
 
     Private Enum Delivery
@@ -119,17 +120,16 @@ Friend Module ShareManagerCommandClient
             Return True
         End If
 
+        Dim fromRemoteShell As Boolean = Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable))
         Dim accountRefusal As ParseRefusal = Nothing
-        If Not ShareManagerAccountCli.ValidateArguments(parsed, accountRefusal) Then
+        If Not ShareManagerAccountCli.ValidateArguments(parsed, accountRefusal, fromRemoteShell) Then
             exitCode = Emit(CommandResponse.ForReason(requestId, accountRefusal.Reason, ShareManagerCommandText.ForRefusal(accountRefusal)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
 
         ' FMSWIN-0747: a shell that device exec opened carries the mark, and the setup verbs do not exist in it.
         Dim setupRefusal As ParseRefusal = Nothing
-        If Not ShareManagerSetupCli.ValidateArguments(parsed, setupRefusal,
-                Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable)),
-                Environment.CurrentDirectory) Then
+        If Not ShareManagerSetupCli.ValidateArguments(parsed, setupRefusal, fromRemoteShell, Environment.CurrentDirectory) Then
             exitCode = Emit(CommandResponse.ForReason(requestId, setupRefusal.Reason, ShareManagerCommandText.ForRefusal(setupRefusal)), wantsJson, resultPath, parsed.Spec.Name)
             Return True
         End If
@@ -174,61 +174,144 @@ Friend Module ShareManagerCommandClient
         request.Args.AddRange(parsed.RawArgs)
         If resultPath IsNot Nothing Then request.ResultPath = SafeFullPath(resultPath)
 
-        ' Item AC: a command of cold start "start" finds a manager or brings one up, and one bound covers the start, the
-        ' wait for it and the command itself.
-        Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
-        Dim waitBoundMs As Long = Math.Max(CLng(parsed.Spec.CompletionMs()),
-                                           Math.Max(ShareManagerFileCli.ClientWaitBoundMs(parsed),
-                                                    ShareManagerRemoteScheduleCli.ClientWaitBoundMs(parsed)))
-        Dim deadlineMs As Long = CommandRequest.MonotonicMs() + waitBoundMs
-        ' FMSWIN-0980: a same-user manager in another Windows session already holds the account
-        ' connection, and its window is unreachable from here (no cold start can merge it). Answer
-        ' that it runs elsewhere instead of starting a second connection for the same device.
-        ' This return sits ahead of every StartDetached: the already-running path never starts one.
-        If mayStart AndAlso CrossSessionGuard.SameUserCopyInOtherSession() AndAlso
-           ColdStartHandOff.Observe(Program.MutexName) = InstanceState.None Then
-            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Busy,
-                                                      ShareManagerCommandText.AlreadyRunningInAnotherSession()),
-                            wantsJson, resultPath, parsed.Spec.Name)
+        ' APP-COMMANDS 0.15 item AO.5: when --secret-stdin is supplied, read stdin once here and stage it in a
+        ' private temp file under this program's reply folder (deleted and zeroed in Finally).
+        Dim stdinSecretTemp As String = Nothing
+        If String.Equals(parsed.Spec.Name, ShareManagerAccountCli.SignInVerb, StringComparison.Ordinal) AndAlso parsed.Flag("secret-stdin") Then
+            Dim stdinSecret As String = Nothing
+            If Not CommandFiles.TryReadSecretFromStdin(stdinSecret) OrElse String.IsNullOrWhiteSpace(stdinSecret) Then
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                    ShareManagerCommandText.BadValue("--secret-stdin")), wantsJson, resultPath, parsed.Spec.Name)
+                Return True
+            End If
+            Try
+                Dim secretDir As String = CommandFiles.ReplyDirectory(ShareManagerCommandTable.ReplyFolder)
+                Directory.CreateDirectory(secretDir)
+                stdinSecretTemp = Path.Combine(secretDir, "stdin-" & requestId & ".secret")
+                Dim rawBytes As Byte() = New UTF8Encoding(False).GetBytes(stdinSecret)
+                Try
+                    File.WriteAllBytes(stdinSecretTemp, rawBytes)
+                    TryApplyCurrentUserFileAcl(stdinSecretTemp)
+                Finally
+                    Array.Clear(rawBytes, 0, rawBytes.Length)
+                End Try
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                CleanupTempSecret(stdinSecretTemp)
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.IoError, ShareManagerCommandText.WriteFailed()), wantsJson, resultPath, parsed.Spec.Name)
+                Return True
+            Finally
+                stdinSecret = Nothing
+            End Try
+            RewriteStdinArgToSecretFile(request.Args, stdinSecretTemp)
+        End If
+
+        Try
+            ' Item AC: a command of cold start "start" finds a manager or brings one up, and one bound covers the start, the
+            ' wait for it and the command itself.
+            Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
+            Dim waitBoundMs As Long = Math.Max(CLng(parsed.Spec.CompletionMs()),
+                                               Math.Max(ShareManagerFileCli.ClientWaitBoundMs(parsed),
+                                                        ShareManagerRemoteScheduleCli.ClientWaitBoundMs(parsed)))
+            Dim deadlineMs As Long = CommandRequest.MonotonicMs() + waitBoundMs
+            ' FMSWIN-0980: a same-user manager in another Windows session already holds the account
+            ' connection, and its window is unreachable from here (no cold start can merge it). Answer
+            ' that it runs elsewhere instead of starting a second connection for the same device.
+            ' This return sits ahead of every StartDetached: the already-running path never starts one.
+            If mayStart AndAlso CrossSessionGuard.SameUserCopyInOtherSession() AndAlso
+               ColdStartHandOff.Observe(Program.MutexName) = InstanceState.None Then
+                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Busy,
+                                                          ShareManagerCommandText.AlreadyRunningInAnotherSession()),
+                                wantsJson, resultPath, parsed.Spec.Name)
+                Return True
+            End If
+            Dim startManager As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
+                Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag, ColdStartHandOff.MarkPlain))
+            If mayStart AndAlso Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
+
+            Dim outcome As Delivery = Deliver(request)
+            While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
+                ' The manager that held the claim a moment ago has gone (a quit under way). Nothing was written to it, so the
+                ' request may still go to the next one.
+                Thread.Sleep(RetryPauseMs)
+                If Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
+                outcome = Deliver(request)
+            End While
+            Select Case outcome
+                Case Delivery.NoTarget
+                    exitCode = ColdStart(parsed, request, wantsJson, resultPath)
+                    Return True
+                Case Delivery.OlderCopy
+                    exitCode = AnswerOlderCopy(parsed, requestId, target, wantsJson)
+                    Return True
+                Case Delivery.NoAnswer
+                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
+                                                              ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
+                    Return True
+                Case Delivery.Elevation
+                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Elevation,
+                                                              ShareManagerCommandText.ForReason(CommandReasons.Elevation)), wantsJson, Nothing, parsed.Spec.Name)
+                    Return True
+            End Select
+
+            Dim replyMs As Integer = If(mayStart, CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())), CInt(Math.Min(CLng(Integer.MaxValue), waitBoundMs)))
+            Dim response As CommandResponse = WaitForReply(request.ReplyPath, replyMs, requestId)
+            If response Is Nothing Then
+                response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
+            End If
+            exitCode = Emit(response, wantsJson, If(response.Data IsNot Nothing, request.ResultPath, Nothing), parsed.Spec.Name)
             Return True
-        End If
-        Dim startManager As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
-            Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, Program.TrayFlag, ColdStartHandOff.MarkPlain))
-        If mayStart AndAlso Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
-
-        Dim outcome As Delivery = Deliver(request)
-        While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
-            ' The manager that held the claim a moment ago has gone (a quit under way). Nothing was written to it, so the
-            ' request may still go to the next one.
-            Thread.Sleep(RetryPauseMs)
-            If Not TryBringUpManager(requestId, wantsJson, startManager, deadlineMs, exitCode, parsed.Spec.Name) Then Return True
-            outcome = Deliver(request)
-        End While
-        Select Case outcome
-            Case Delivery.NoTarget
-                exitCode = ColdStart(parsed, request, wantsJson, resultPath)
-                Return True
-            Case Delivery.OlderCopy
-                exitCode = AnswerOlderCopy(parsed, requestId, target, wantsJson)
-                Return True
-            Case Delivery.NoAnswer
-                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
-                                                          ShareManagerCommandText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
-                Return True
-            Case Delivery.Elevation
-                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Elevation,
-                                                          ShareManagerCommandText.ForReason(CommandReasons.Elevation)), wantsJson, Nothing, parsed.Spec.Name)
-                Return True
-        End Select
-
-        Dim replyMs As Integer = If(mayStart, CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())), CInt(Math.Min(CLng(Integer.MaxValue), waitBoundMs)))
-        Dim response As CommandResponse = WaitForReply(request.ReplyPath, replyMs, requestId)
-        If response Is Nothing Then
-            response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
-        End If
-        exitCode = Emit(response, wantsJson, If(response.Data IsNot Nothing, request.ResultPath, Nothing), parsed.Spec.Name)
-        Return True
+        Finally
+            CleanupTempSecret(stdinSecretTemp)
+        End Try
     End Function
+
+    Private Sub RewriteStdinArgToSecretFile(argsList As List(Of String), secretPath As String)
+        If argsList Is Nothing Then Return
+        For i As Integer = argsList.Count - 1 To 0 Step -1
+            Dim tok As String = argsList(i)
+            If String.Equals(tok, "--secret-stdin", StringComparison.OrdinalIgnoreCase) OrElse
+               tok.StartsWith("--secret-stdin=", StringComparison.OrdinalIgnoreCase) Then
+                argsList.RemoveAt(i)
+            End If
+        Next
+        Dim sepIndex As Integer = argsList.IndexOf("--")
+        If sepIndex >= 0 Then
+            argsList.Insert(sepIndex, secretPath)
+            argsList.Insert(sepIndex, "--secret-file")
+        Else
+            argsList.Add("--secret-file")
+            argsList.Add(secretPath)
+        End If
+    End Sub
+
+    Private Sub TryApplyCurrentUserFileAcl(path As String)
+        Try
+            Dim user As System.Security.Principal.SecurityIdentifier = System.Security.Principal.WindowsIdentity.GetCurrent().User
+            If user Is Nothing Then Return
+            Dim sec As New System.Security.AccessControl.FileSecurity()
+            sec.SetAccessRuleProtection(True, False)
+            sec.AddAccessRule(New System.Security.AccessControl.FileSystemAccessRule(
+                user, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow))
+            Dim fileInfo As New FileInfo(path)
+            System.IO.FileSystemAclExtensions.SetAccessControl(fileInfo, sec)
+        Catch
+        End Try
+    End Sub
+
+    Private Sub CleanupTempSecret(path As String)
+        If String.IsNullOrEmpty(path) Then Return
+        Try
+            If File.Exists(path) Then
+                Dim info As New FileInfo(path)
+                If info.Length > 0 AndAlso info.Length <= CommandBounds.MaxSecretBytes Then
+                    Dim zeros(CInt(info.Length) - 1) As Byte
+                    File.WriteAllBytes(path, zeros)
+                End If
+                File.Delete(path)
+            End If
+        Catch
+        End Try
+    End Sub
 
     ''' <summary>
     ''' APP-COMMANDS 0.4 item AC, for a command of cold start <c>start</c>. True: a manager is there to take the request,
@@ -456,22 +539,67 @@ Friend Module ShareManagerCommandClient
 
     Private attached As Boolean
 
-    ''' <summary>A window program has no console of its own: use a redirected standard output when there is one, otherwise the
-    ''' console of the process that started us (rule 9).</summary>
+    ''' <summary>A window program has no console of its own: use a redirected standard output/error with UTF-8 without
+    ''' BOM when redirected, otherwise attach to the parent's console without changing its code page (rule 9).</summary>
     Private Sub AttachOutput()
         If attached Then Return
         attached = True
+        Dim utf8 As New UTF8Encoding(False)
+        Dim outHandle As IntPtr = IntPtr.Zero
+        Dim errHandle As IntPtr = IntPtr.Zero
         Try
-            Dim handle As IntPtr = GetStdHandle(STD_OUTPUT_HANDLE)
-            If handle = IntPtr.Zero OrElse handle = New IntPtr(-1) Then
-                ' The parent's console keeps its own code page: it is not ours to change.
-                AttachConsole(ATTACH_PARENT_PROCESS)
-            Else
-                ' Redirected into a file or a pipe: UTF-8, as every file of this profile.
-                Console.OutputEncoding = New UTF8Encoding(False)
-            End If
+            outHandle = GetStdHandle(STD_OUTPUT_HANDLE)
         Catch ex As Exception
         End Try
+        Try
+            errHandle = GetStdHandle(STD_ERROR_HANDLE)
+        Catch ex As Exception
+        End Try
+
+        Dim hasOutHandle As Boolean = (outHandle <> IntPtr.Zero AndAlso outHandle <> New IntPtr(-1))
+        Dim hasErrHandle As Boolean = (errHandle <> IntPtr.Zero AndAlso errHandle <> New IntPtr(-1))
+
+        If Not hasOutHandle Then
+            ' No redirected stdout handle: attach to the parent's console and keep its code page.
+            Try
+                AttachConsole(ATTACH_PARENT_PROCESS)
+            Catch ex As Exception
+            End Try
+        End If
+
+        Dim outRedirected As Boolean = False
+        Dim errRedirected As Boolean = False
+        If hasOutHandle Then
+            Try
+                outRedirected = Console.IsOutputRedirected
+            Catch ex As Exception
+            End Try
+        End If
+        If hasErrHandle Then
+            Try
+                errRedirected = Console.IsErrorRedirected
+            Catch ex As Exception
+            End Try
+        End If
+
+        If outRedirected Then
+            ' Redirected into a file or a pipe: UTF-8 without BOM, as every file of this profile.
+            Try
+                Console.OutputEncoding = utf8
+            Catch ex As Exception
+            End Try
+            Try
+                Console.SetOut(New StreamWriter(Console.OpenStandardOutput(), utf8) With {.AutoFlush = True})
+            Catch ex As Exception
+            End Try
+        End If
+
+        If errRedirected Then
+            Try
+                Console.SetError(New StreamWriter(Console.OpenStandardError(), utf8) With {.AutoFlush = True})
+            Catch ex As Exception
+            End Try
+        End If
     End Sub
 
 End Module

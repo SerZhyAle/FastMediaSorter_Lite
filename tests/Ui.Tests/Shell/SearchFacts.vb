@@ -2,6 +2,7 @@ Option Strict On
 
 Imports System.Diagnostics
 Imports System.Linq
+Imports System.Windows.Threading
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Shell
 Imports Ui.Tests.Fixtures
@@ -20,7 +21,8 @@ Public NotInheritable Class SearchFacts
                     New SettingGroup("g1", "Network") With {
                         .Rows = New SettingBase() {
                             New BoolSetting("r1", "Порт сервера") With {
-                                .Availability = If(offReason IsNot Nothing, Function() Availability.Off(offReason, Nothing), Nothing)
+                                .Availability = If(offReason IsNot Nothing, Function() Availability.Off(offReason, Nothing), Nothing),
+                                .Keywords = New String() {"alpha"}
                             }
                         }
                     }
@@ -104,6 +106,15 @@ Public NotInheritable Class SearchFacts
                 Assert.Equal("", w.SearchBoxControl.Text)
                 Assert.True(w.Rail.Rows.First(Function(r) r.Id = "p1").IsOpen)
 
+                ' FMSWIN-1217: a page hit reveals the first row of that page the query matches.
+                w.Navigate("p3")
+                stubs("p1").RevealedIds.Clear()
+                w.SearchBoxControl.Text = "alpha"
+                w.Rail.Activate(w.Rail.Rows.First(Function(r) r.Kind = RailRowKind.Hit AndAlso
+                                                              r.Hit.PageId = "p1" AndAlso r.Hit.RowId Is Nothing))
+                Assert.Equal("p1", w.CurrentPageId)
+                Assert.Contains("r1", stubs("p1").RevealedIds)
+
                 w.SearchBoxControl.Text = "расписание"
                 Dim jumpHit = w.Rail.Rows.First(Function(r) r.Kind = RailRowKind.Hit AndAlso r.Hit.Jump IsNot Nothing)
                 w.Rail.Activate(jumpHit)
@@ -149,6 +160,91 @@ Public NotInheritable Class SearchFacts
         times.Sort()
         Dim median As Double = times(10)
         Assert.True(median < 50.0, $"Search median over 400 entries was {median:F2} ms >= 50 ms")
+    End Sub
+
+    <Fact>
+    Public Sub Drop_AbortsPendingIdleCallback()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                Dim contentCalls As Integer = 0
+                Dim p1 As New PageNode("p1", "Alpha", "app.info") With {
+                    .Content = Function()
+                                   contentCalls += 1
+                                   Return New SettingsPage()
+                               End Function
+                }
+                Dim p2 As New PageNode("p2", "Beta", "app.help") With {
+                    .Content = Function()
+                                   contentCalls += 1
+                                   Return New SettingsPage()
+                               End Function
+                }
+                Dim tree As New NavTree With {
+                    .Sections = New NavSection() {
+                        New NavSection("s1", "S1") With {.Entries = New NavEntry() {p1, p2}}
+                    }
+                }
+                Dim idx As New SearchIndex(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim disp As Dispatcher = Dispatcher.CurrentDispatcher
+
+                idx.Begin(tree, disp)
+                idx.Drop()
+                DrainIdle(disp)
+                Assert.Equal(0, contentCalls)
+                Assert.Equal(0, idx.Count)
+                Assert.False(idx.IsComplete)
+
+                idx.Begin(tree, disp)
+                DrainIdle(disp)
+                Assert.Equal(2, contentCalls)
+                Assert.True(idx.IsComplete)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub ToRows_DeduplicatesSubtitle_PageHitEmpty_And_EmptyCaptionFallback()
+        Dim host As New ShellFixtureHost()
+        Dim idx As New SearchIndex(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+        Dim hits As SearchHit() = {
+            New SearchHit("p.main", Nothing, Nothing) With {.Caption = "Основные", .PageCaption = "Основные"},
+            New SearchHit("j.sched", Nothing, Nothing) With {.Caption = "Schedule", .PageCaption = "Schedule"},
+            New SearchHit("p.srv", "g.srv", "r.port") With {.Caption = "Порт", .PageCaption = "Сервер обмена", .GroupCaption = "Сервер обмена"},
+            New SearchHit("p.srv", "g.net", "r.host") With {.Caption = "Адрес", .PageCaption = "Сервер обмена", .GroupCaption = "Сеть"},
+            New SearchHit("p.srv", "g.net", "r.blank1") With {.Caption = "", .PageCaption = "Сервер обмена", .GroupCaption = "Сеть"},
+            New SearchHit("p.srv", "g.srv", "r.blank2") With {.Caption = "   ", .PageCaption = "Сервер обмена", .GroupCaption = "Сервер обмена"},
+            New SearchHit("p.srv", "g.none", "r.blank3") With {.Caption = "", .PageCaption = "Сервер обмена", .GroupCaption = ""}
+        }
+
+        Dim rows = idx.ToRows(hits, "")
+        Assert.Equal(7, rows.Count)
+
+        Assert.Equal("Основные", rows(0).Caption)
+        Assert.Equal("", rows(0).DetailText)
+
+        Assert.Equal("Schedule", rows(1).Caption)
+        Assert.Equal("", rows(1).DetailText)
+
+        Assert.Equal("Порт", rows(2).Caption)
+        Assert.Equal("Сервер обмена", rows(2).DetailText)
+
+        Assert.Equal("Адрес", rows(3).Caption)
+        Assert.Equal("Сервер обмена " & ChrW(&HB7) & " Сеть", rows(3).DetailText)
+
+        Assert.Equal("Сеть", rows(4).Caption)
+        Assert.Equal("Сервер обмена", rows(4).DetailText)
+
+        Assert.Equal("Сервер обмена", rows(5).Caption)
+        Assert.Equal("", rows(5).DetailText)
+
+        Assert.Equal("Сервер обмена", rows(6).Caption)
+        Assert.Equal("", rows(6).DetailText)
+    End Sub
+
+    Private Shared Sub DrainIdle(disp As Dispatcher)
+        Dim frame As New DispatcherFrame()
+        disp.BeginInvoke(DispatcherPriority.SystemIdle, New Action(Sub() frame.Continue = False))
+        Dispatcher.PushFrame(frame)
     End Sub
 
 End Class

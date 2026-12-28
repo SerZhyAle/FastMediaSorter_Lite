@@ -21,30 +21,34 @@ $Icon = Join-Path $Root 'assets/identity/master/mark-dark.svg'
 $Wordmark = Join-Path $Root 'assets/identity/master/wordmark.svg'
 $Palette = Join-Path $Root 'assets/identity/family/fastmediasorter/tokens.json'
 $Stamp = Join-Path $Root 'assets/social-card.json'
-$Sizes = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'site-facts.json') | ConvertFrom-Json).discoverability.socialCard.sizes
-$Tokens = (Get-Content -Raw -LiteralPath $Palette | ConvertFrom-Json -AsHashtable).tokens
-$inputs = @($PSCommandPath, $Art | ForEach-Object { [IO.File]::ReadAllText($_).Replace("`r`n", "`n") })
+$Sizes = (Read-FileDoText -Path (Join-Path $PSScriptRoot 'site-facts.json') -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json).discoverability.socialCard.sizes
+$Tokens = (Read-FileDoText -Path $Palette -Encoding 'utf-8' | ConvertFrom-Json -AsHashtable).tokens
+$inputs = @($PSCommandPath, $Art | ForEach-Object { (Read-FileDoText -Path $_ -Encoding 'utf-8').Replace("`r`n", "`n") })
 $inputs += @($Icon, $Wordmark, $Palette | ForEach-Object {
     Get-FileDoSha256 -Path $_ -Upper
 }) + ($Sizes | ConvertTo-Json -Compress)
 $InputsHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inputs -join "`n"))).ToLowerInvariant()
 
 if ($Check) {
-    if (-not [IO.File]::Exists($Stamp) -or
-        (Get-Content -Raw -LiteralPath $Stamp | ConvertFrom-Json).inputsSha256 -ne $InputsHash) {
+    if (-not (Test-FileDoPath -Path $Stamp -PathType Leaf) -or
+        (Read-FileDoText -Path $Stamp -Encoding 'utf-8' | ConvertFrom-Json).inputsSha256 -ne $InputsHash) {
         Write-Host 'New-SocialCard: FAIL (stale input stamp)'
         exit 1
     }
-    foreach ($size in $Sizes) {
-        $path = Join-Path $Root $size.file
-        if (-not [IO.File]::Exists($path)) {
+    $sizePaths = @($Sizes | ForEach-Object { Join-Path $Root $_.file })
+    $sizeCheck = Test-FileDoPaths -Path $sizePaths
+    for ($si = 0; $si -lt $Sizes.Count; $si++) {
+        $size = $Sizes[$si]
+        $path = $sizePaths[$si]
+        $entry = $sizeCheck.paths[$si]
+        if (-not ($entry.exists -and $entry.kind -eq 'file')) {
             Write-Host "New-SocialCard: FAIL (missing $($size.file))"
             exit 1
         }
         $image = [Drawing.Image]::FromFile($path)
         try {
             if ($image.Width -ne $size.width -or $image.Height -ne $size.height -or
-                ($size.maxBytes -and (Get-Item -LiteralPath $path).Length -ge $size.maxBytes)) {
+                ($size.maxBytes -and [int64]$entry.sizeBytes -ge $size.maxBytes)) {
                 Write-Host "New-SocialCard: FAIL (dimension or byte limit of $($size.file))"
                 exit 1
             }
@@ -90,6 +94,7 @@ try {
 
             $bytes = Convert-IdentityPng $image
             if ($size.maxBytes -and $bytes.Length -ge $size.maxBytes) { throw "$($size.file) exceeds its byte limit." }
+            # native: binary PNG byte write
             [IO.File]::WriteAllBytes((Join-Path $Root $size.file), $bytes)
             Write-Host "  $($size.file) $($size.width)x$($size.height), $($bytes.Length) bytes"
         } finally { $graphics.Dispose(); $image.Dispose() }
@@ -104,4 +109,4 @@ $stampDoc = [ordered]@{
     inputsSha256 = $InputsHash
     renderings = @($Sizes | ForEach-Object { [ordered]@{ file = $_.file; width = $_.width; height = $_.height } })
 }
-[IO.File]::WriteAllText($Stamp, (($stampDoc | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n")
+[void](Write-FileDoText -Path $Stamp -Text ((($stampDoc | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n") -Replace -Encoding 'utf-8')

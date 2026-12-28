@@ -19,17 +19,19 @@
                             Background="{TemplateBinding Background}"
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{DynamicResource Metric.CornerRadius}"
-                            Padding="{TemplateBinding Padding}">
+                            CornerRadius="{DynamicResource Metric.CornerRadius}">
                         <Grid>
-                            <ContentPresenter RecognizesAccessKey="True"
+                            <ContentPresenter Margin="{TemplateBinding Padding}"
+                                              RecognizesAccessKey="True"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center" />
                             <Rectangle x:Name="FocusRect"
+                                       Margin="2,1,2,1"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.TextPrimary}"
                                        StrokeThickness="{DynamicResource Metric.Border}"
                                        StrokeDashArray="1 2"
+                                       SnapsToDevicePixels="True"
                                        Visibility="Collapsed"
                                        IsHitTestVisible="False" />
                         </Grid>
@@ -46,7 +48,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter TargetName="Face" Property="BorderThickness" Value="{DynamicResource Metric.BorderThickness}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
@@ -63,6 +65,13 @@
     <Style x:Key="Dialog.DestructiveAnswer" TargetType="{x:Type Button}" BasedOn="{StaticResource Dialog.AnswerButton}">
         <Setter Property="BorderBrush" Value="{DynamicResource Theme.Danger}" />
         <Setter Property="Foreground" Value="{DynamicResource Theme.DangerInk}" />
+    </Style>
+
+    <Style x:Key="Dialog.HelpButton" TargetType="{x:Type Button}" BasedOn="{StaticResource Dialog.AnswerButton}">
+        <Setter Property="MinWidth" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Width" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Height" Value="{DynamicResource Metric.ControlHeight}" />
+        <Setter Property="Padding" Value="0" />
     </Style>
     <!-- 04-O end: DialogFrame -->
 

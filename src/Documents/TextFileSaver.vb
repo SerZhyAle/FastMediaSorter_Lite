@@ -12,8 +12,9 @@ Imports System.Text
 
 ' Specification 277 section 7.3 (decision D05): a save either replaces the file whole or leaves it exactly
 ' as it was. The text is encoded strictly first, the file is compared with what was opened, the bytes go to a
-' sibling temporary file flushed to the disk, and the swap is File.Replace. No WinForms reference: everything
-' here runs on the pool and Main_Form.TextEditor.vb says the outcome.
+' sibling temporary file flushed to the disk, and the swap uses Sza.AtomicFile.AtomicFile.Replace when
+' BackupVersions <= 0 or File.Replace (with RotateBackups and move-aside fallback) when BackupVersions > 0.
+' No WinForms reference: everything here runs on the pool and Main_Form.TextEditor.vb says the outcome.
 
 ''' <summary>What the file looked like when it was opened or last saved: the reference of the conflict check.</summary>
 Public NotInheritable Class TextFileSnapshot
@@ -198,24 +199,53 @@ Public Module TextFileSaver
                 outcome.TargetMissing = missing
                 Return outcome
             End If
-            Using stream As New FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                stream.Write(bytes, 0, bytes.Length)
-                stream.Flush(True)
-            End Using
-            If File.Exists(target) Then
-                ' Held for a moment without sharing: another program writing right now is told apart from a
-                ' file that was merely opened, and the facts are read again as late as they can be.
-                File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None).Dispose()
-                If request.Snapshot IsNot Nothing AndAlso Not MatchesSnapshot(request.Snapshot, target, missing) Then
+            If request.BackupVersions <= 0 Then
+                ' Sza.AtomicFile.AtomicFile.Replace takes no backup path, so only BackupVersions <= 0 routes
+                ' through it (with the custom .fms-tmp sibling path); BackupVersions > 0 retains File.Replace,
+                ' RotateBackups, and the move-aside fallback below. The exclusive-open probe and second snapshot
+                ' check run inside the write callback after writing bytes so a conflict or lock aborts before
+                ' flushing/renaming and lets AtomicFile delete the temporary file.
+                Try
+                    Sza.AtomicFile.AtomicFile.Replace(target, temporary,
+                        Sub(stream As FileStream)
+                            stream.Write(bytes, 0, bytes.Length)
+                            If File.Exists(target) Then
+                                ' Held for a moment without sharing: another program writing right now is told apart from a
+                                ' file that was merely opened, and the facts are read again as late as they can be.
+                                File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None).Dispose()
+                                If request.Snapshot IsNot Nothing AndAlso Not MatchesSnapshot(request.Snapshot, target, missing) Then
+                                    Throw New SaveConflictSignal()
+                                End If
+                            ElseIf request.Snapshot IsNot Nothing Then
+                                missing = True
+                                Throw New SaveConflictSignal()
+                            End If
+                        End Sub)
+                Catch ex As SaveConflictSignal
                     outcome.Status = TextSaveStatus.Conflict
                     outcome.TargetMissing = missing
                     Return outcome
-                End If
-                Dim backup As String = BackupName(target, request.BackupVersions)
-                ReplaceTarget(temporary, target, backup)
-                outcome.BackupPath = RotateBackups(target, request.BackupVersions, backup)
+                End Try
             Else
-                File.Move(temporary, target)
+                Using stream As New FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                    stream.Write(bytes, 0, bytes.Length)
+                    stream.Flush(True)
+                End Using
+                If File.Exists(target) Then
+                    ' Held for a moment without sharing: another program writing right now is told apart from a
+                    ' file that was merely opened, and the facts are read again as late as they can be.
+                    File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None).Dispose()
+                    If request.Snapshot IsNot Nothing AndAlso Not MatchesSnapshot(request.Snapshot, target, missing) Then
+                        outcome.Status = TextSaveStatus.Conflict
+                        outcome.TargetMissing = missing
+                        Return outcome
+                    End If
+                    Dim backup As String = BackupName(target, request.BackupVersions)
+                    ReplaceTarget(temporary, target, backup)
+                    outcome.BackupPath = RotateBackups(target, request.BackupVersions, backup)
+                Else
+                    File.Move(temporary, target)
+                End If
             End If
             outcome.Status = TextSaveStatus.Saved
             outcome.BytesWritten = bytes.Length
@@ -242,6 +272,10 @@ Public Module TextFileSaver
         Return TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse
             TypeOf ex Is NotSupportedException OrElse TypeOf ex Is System.Security.SecurityException
     End Function
+
+    Private NotInheritable Class SaveConflictSignal
+        Inherits Exception
+    End Class
 
     ''' <summary>The name the old version goes to during the swap. Nothing keeps no version; of several versions it waits
     ''' under a name of its own until the swap has worked.</summary>

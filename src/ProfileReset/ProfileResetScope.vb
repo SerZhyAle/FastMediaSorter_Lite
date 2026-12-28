@@ -239,6 +239,7 @@ Public NotInheritable Class ProfileResetScope
         "FilesPaneModeB",
         "FilesShowTree",
         "Exchange_CommandSwitchViewer",
+        "Exchange_AccessModeViewer",
         "ExplorerMenuEnabled",
         "ExplorerMenuOpenImages",
         "ExplorerMenuOpenVideoAudio",
@@ -291,7 +292,9 @@ Public NotInheritable Class ProfileResetScope
         "mediaViewedCount",
         "UserAlreadyAskedForAssociations",
         "AnimatedViaVideoFfmpegAsked",
-        "Exchange_CommandSwitchShareManager"
+        "Exchange_CommandSwitchShareManager",
+        "Exchange_AccessModeShareManager",
+        "TempFolder"
     })
 
     ''' <summary>4.3: Transient names (operation marker).</summary>

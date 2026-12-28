@@ -40,11 +40,27 @@ Partial Public Class Main_Form
     Friend Sub InitializeOpenUrlEntryPoint()
     End Sub
 
-    ''' <summary>Retained for localization compatibility; ChromeMenu entries localize on open.</summary>
+    ''' <summary>Re-reads the address button's words; the menu entries localize on open.</summary>
     Friend Sub LocalizeOpenUrlEntryPoint()
+        If btn_Open_Url Is Nothing Then Return
+        Dim caption As String = Localization.T("Открыть URL или трансляцию..")
+        btn_Open_Url.Text = caption
+        btn_Open_Url.AccessibleName = caption
+        toolTip?.SetToolTip(btn_Open_Url, caption)
     End Sub
 
-    ''' <summary>Builds the painted ChromeMenu entries for the choose-file button's right-click.</summary>
+    ''' <summary>The visible door to the same menu: a right-click alone is found by nobody.</summary>
+    Private btn_Open_Url As Button
+
+    ''' <summary>Must run before BuildChromePanels: a Nothing carrier is skipped for the whole session.</summary>
+    Friend Sub EnsureOpenUrlButton()
+        If btn_Open_Url IsNot Nothing Then Return
+        btn_Open_Url = New Button With {.Name = "btn_Open_Url", .TabStop = False, .Visible = False}
+        LocalizeOpenUrlEntryPoint()
+        flow_Toolbar.Controls.Add(btn_Open_Url)
+    End Sub
+
+    ''' <summary>Builds the painted ChromeMenu entries of the address button and the choose-file button's right-click.</summary>
     Friend Function BuildOpenUrlMenuEntries() As List(Of ChromeMenuItem)
         Dim entries As New List(Of ChromeMenuItem) From {
             New ChromeMenuItem("open_url") With {

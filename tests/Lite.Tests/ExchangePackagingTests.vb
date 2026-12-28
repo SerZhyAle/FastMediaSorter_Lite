@@ -206,6 +206,45 @@ Public Class ExchangePackagingTests
         Assert.Contains("$exchangeServicePid", text)
     End Sub
 
+    <Fact>
+    Public Sub GateShutSetupsPreserveRecordedExchangeSelectionInArp()
+        For Each name As String In {"FastMediaSorterServer.iss", "FastMediaSorter.iss"}
+            Dim iss As String = ReadText("publishing", "installer", name)
+            AssertInsideIfdefNoExchangeGuard(iss, "procedure CapturePreviousExchangeSelection;")
+            AssertInsideIfdefNoExchangeGuard(iss, "procedure RestorePreviousExchangeSelection;")
+            AssertInsideIfdefNoExchangeGuard(iss, "function ExchangeNotIncludedNoticeText: String;")
+            AssertInsideIfdefNoExchangeGuard(iss, "CapturePreviousExchangeSelection;")
+            AssertInsideIfdefNoExchangeGuard(iss, "RestorePreviousExchangeSelection;")
+            Assert.Contains("if CurStep = ssInstall then", iss)
+            Assert.Contains("if not WizardSilent then", iss)
+            Assert.Contains("CsvListHasToken(", iss)
+            Assert.Contains("CsvListEnsureToken(", iss)
+        Next
+
+        Dim server As String = ReadText("publishing", "installer", "FastMediaSorterServer.iss")
+        Assert.Contains("CsvListEnsureToken(CurrentValue, 'exchange')", server)
+        Assert.Contains("CsvListEnsureToken(CurrentValue, 'exchangeservice')", server)
+        Dim serverStep As String = server.Substring(server.IndexOf("procedure CurStepChanged(CurStep: TSetupStep);", StringComparison.Ordinal))
+        Assert.True(serverStep.IndexOf("CapturePreviousExchangeSelection;", StringComparison.Ordinal) > 0 AndAlso
+                    serverStep.IndexOf("CapturePreviousExchangeSelection;", StringComparison.Ordinal) <
+                    serverStep.IndexOf("RestorePreviousExchangeSelection;", StringComparison.Ordinal) AndAlso
+                    serverStep.IndexOf("RestorePreviousExchangeSelection;", StringComparison.Ordinal) <
+                    serverStep.IndexOf("RelaunchShareManagerToTray;", StringComparison.Ordinal),
+                    "Server CurStepChanged must capture in ssInstall, restore in ssPostInstall, and do both before relaunching Share Manager")
+
+        Dim user As String = ReadText("publishing", "installer", "FastMediaSorter.iss")
+        Assert.Contains("CsvListEnsureToken(CurrentValue, 'share\exchange')", user)
+        Assert.Contains("WizardIsComponentSelected('share')", user)
+        Assert.Contains("IsAdminInstallMode", user)
+        Dim userStep As String = user.Substring(user.IndexOf("procedure CurStepChanged(CurStep: TSetupStep);", StringComparison.Ordinal))
+        Assert.True(userStep.IndexOf("CapturePreviousExchangeSelection;", StringComparison.Ordinal) > 0 AndAlso
+                    userStep.IndexOf("CapturePreviousExchangeSelection;", StringComparison.Ordinal) <
+                    userStep.IndexOf("RestorePreviousExchangeSelection;", StringComparison.Ordinal) AndAlso
+                    userStep.IndexOf("RestorePreviousExchangeSelection;", StringComparison.Ordinal) <
+                    userStep.IndexOf("RelaunchShareManagerToTray;", StringComparison.Ordinal),
+                    "User CurStepChanged must capture in ssInstall, restore in ssPostInstall, and do both before relaunching Share Manager")
+    End Sub
+
     ' --- the Store package ---------------------------------------------------------------
 
     <Fact>
@@ -262,6 +301,29 @@ Public Class ExchangePackagingTests
             If t.StartsWith("#endif", StringComparison.Ordinal) AndAlso depth > 0 Then depth -= 1
         Next
         Assert.True(depth > 0, $"{prefix} is not inside '#ifndef NoExchange'")
+    End Sub
+
+    Private Shared Sub AssertInsideIfdefNoExchangeGuard(iss As String, needle As String)
+        Dim lines As String() = iss.Split(vbLf(0)).Select(Function(l) l.TrimEnd(vbCr(0))).ToArray()
+        Dim index As Integer = Array.FindIndex(lines, Function(l) l.Trim().Equals(needle, StringComparison.Ordinal))
+        Assert.True(index >= 0, $"no line equals {needle}")
+        Dim ifdefDepth As Integer = 0
+        Dim ifndefDepth As Integer = 0
+        For i As Integer = 0 To index
+            Dim t As String = lines(i).Trim()
+            If t.StartsWith("#ifdef NoExchange", StringComparison.Ordinal) Then
+                ifdefDepth += 1
+            ElseIf t.StartsWith("#ifndef NoExchange", StringComparison.Ordinal) Then
+                ifndefDepth += 1
+            ElseIf t.StartsWith("#endif", StringComparison.Ordinal) Then
+                If ifdefDepth > 0 Then
+                    ifdefDepth -= 1
+                ElseIf ifndefDepth > 0 Then
+                    ifndefDepth -= 1
+                End If
+            End If
+        Next
+        Assert.True(ifdefDepth > 0 AndAlso ifndefDepth = 0, $"{needle} must sit inside '#ifdef NoExchange' outside '#ifndef NoExchange'")
     End Sub
 
     Private Shared Function ReadText(ParamArray parts As String()) As String

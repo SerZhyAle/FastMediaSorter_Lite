@@ -155,16 +155,35 @@ Friend NotInheritable Class ManagerSnapshotService
         UpdateTickSchedule()
     End Sub
 
+    ''' <summary>True when a newly observed worker status changes reachability or rail capability flags relative
+    ''' to the current snapshot and previously observed status.</summary>
+    Friend Shared Function ShouldRefreshSnapshotOnWorkerStatus(current As ManagerSnapshot,
+                                                               previousStatus As WorkerStatus,
+                                                               nextStatus As WorkerStatus) As Boolean
+        If nextStatus Is Nothing Then Return False
+        Dim prevBroadcasts As Boolean = If(current IsNot Nothing, current.BroadcastsOffered, False)
+        Dim prevDisks As Boolean = DiskSharing.Supported(previousStatus)
+        Dim prevReachable As Boolean = current IsNot Nothing AndAlso current.Counters IsNot Nothing AndAlso current.Counters.Reachable
+        Return (BroadcastPage.ShouldOffer(nextStatus) <> prevBroadcasts) OrElse
+               (DiskSharing.Supported(nextStatus) <> prevDisks) OrElse
+               (Not prevReachable)
+    End Function
+
     ''' <summary>Records a worker status read by another surface (e.g. legacy MainWindow 10 s tick) so local ticks
     ''' reuse it within the 5 s window.</summary>
     Friend Sub NoteWorkerStatus(st As WorkerStatus)
         If _isTestDouble Then Return
+        Dim shouldRefreshSnapshot As Boolean = False
         SyncLock _gate
+            shouldRefreshSnapshot = ShouldRefreshSnapshotOnWorkerStatus(_current, _lastWorkerStatus, st)
             _lastWorkerStatus = st
             _lastWorkerStatusAt = DateTime.Now
             If st IsNot Nothing Then _workerAnsweredOnce = True
         End SyncLock
         UpdateTickSchedule()
+        If shouldRefreshSnapshot Then
+            Dim ignored As Task = RefreshLocalAsync(CancellationToken.None)
+        End If
     End Sub
 
     ''' <summary>Local reads only: no network, no internet probe, no local exchange binary inspect. One

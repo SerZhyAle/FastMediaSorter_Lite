@@ -14,41 +14,43 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib/Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib/FileDoCli.ps1')
 try {
     if (-not $LagScript) {
         if ($env:SZA_HARNESS_ROOT) { $LagScript = Join-Path (Split-Path (Split-Path $env:SZA_HARNESS_ROOT -Parent) -Parent) 'tools/contract-lag.ps1' }
         else {
             # Newest installed plugin version, compared as versions (the lookup of scripts/harness.ps1).
-            $LagScript = Get-ChildItem (Join-Path $HOME '.claude/plugins/cache/sza-unified-rules/sza') -Directory -ErrorAction SilentlyContinue |
-                Where-Object { ($_.Name -as [version]) -and (Test-Path -LiteralPath (Join-Path $_.FullName 'tools/contract-lag.ps1') -PathType Leaf) } |
-                Sort-Object { [version]$_.Name } -Descending |
+            $LagScript = Get-FileDoDirectories -Path (Join-Path $HOME '.claude/plugins/cache/sza-unified-rules/sza') -Depth 1 |
+                Where-Object { ($_.name -as [version]) -and (Test-FileDoPath -Path (Join-Path $_.fullPath 'tools/contract-lag.ps1') -PathType Leaf) } |
+                Sort-Object { [version]$_.name } -Descending |
                 Select-Object -First 1 |
-                ForEach-Object { Join-Path $_.FullName 'tools/contract-lag.ps1' }
+                ForEach-Object { Join-Path $_.fullPath 'tools/contract-lag.ps1' }
             if (-not $LagScript) {
-                $candidates = @(Get-ChildItem (Join-Path $HOME '.codex/plugins/cache') -Filter contract-lag.ps1 -Recurse -File -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)
+                $candidates = @(Get-FileDoFiles -Path (Join-Path $HOME '.codex/plugins/cache') -Name 'contract-lag.ps1' | Select-Object -ExpandProperty fullPath)
                 if ($candidates.Count -eq 1) { $LagScript = $candidates[0] }
             }
         }
     }
-    if (-not $LagScript -or -not (Test-Path -LiteralPath $LagScript -PathType Leaf)) { throw 'canon contract-lag.ps1 not found; supply -LagScript' }
-    if (-not (Test-Path -LiteralPath (Join-Path $PointersRoot 'README.md') -PathType Leaf)) { throw 'pointer index not found' }
+    if (-not $LagScript -or -not (Test-FileDoPath -Path $LagScript -PathType Leaf)) { throw 'canon contract-lag.ps1 not found; supply -LagScript' }
+    if (-not (Test-FileDoPath -Path (Join-Path $PointersRoot 'README.md') -PathType Leaf)) { throw 'pointer index not found' }
     $argsList = @('-NoProfile', '-File', $LagScript, '-Product', 'fms-lite', '-Json')
     if ($CatalogRoot) { $argsList += @('-CatalogRoot', $CatalogRoot) }
+    # Native self-process executable lookup for re-invoking the current PowerShell host.
     $json = & (Get-Process -Id $PID).Path @argsList
     if ($LASTEXITCODE -ne 0) { throw "contract-lag failed with exit $LASTEXITCODE" }
     $rows = @((($json -join "`n") | ConvertFrom-Json).rows)
     if (-not $rows.Count) { throw 'registry returned no rows' }
-    $index = @(Get-Content -LiteralPath (Join-Path $PointersRoot 'README.md') -Encoding UTF8)
+    $index = @(Read-FileDoLines -Path (Join-Path $PointersRoot 'README.md') -Encoding 'utf-8')
     $map = @{}
-    foreach ($file in Get-ChildItem -LiteralPath $PointersRoot -Filter '*.md' -File) {
-        if ($file.Name -in @('README.md', 'NO-ROLE.md')) { continue }
-        $lines = @(Get-Content -LiteralPath $file.FullName -Encoding UTF8)
+    foreach ($file in (Get-FileDoFiles -Path $PointersRoot -Name '*.md' -Depth 1)) {
+        if ($file.name -in @('README.md', 'NO-ROLE.md')) { continue }
+        $lines = @(Read-FileDoLines -Path $file.fullPath -Encoding 'utf-8')
         $idLine = @($lines | Where-Object { $_ -match '^\|\s*\*\*Ids?\*\*\s*\|' })
         if ($idLine.Count -ne 1) { continue }
         foreach ($match in [regex]::Matches($idLine[0], '`([^`]+)`')) {
             $id = $match.Groups[1].Value
             if ($map.ContainsKey($id)) { throw "duplicate pointer for $id" }
-            $map[$id] = @{ File = $file.Name; Lines = $lines }
+            $map[$id] = @{ File = $file.name; Lines = $lines }
         }
     }
     $issues = [Collections.Generic.List[string]]::new()

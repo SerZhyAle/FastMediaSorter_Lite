@@ -76,6 +76,7 @@ Public NotInheritable Class ExternalControlKeys
     Public Const AllowDevice As String = "allow-device"
     Public Const T3For As String = "t3-for"
     Public Const AllDevices As String = "all-devices"
+    Public Const NewDevices As String = "new-devices"
     Public Const SumNone As String = "sum-none"
     Public Const SumSafe As String = "sum-safe"
     Public Const SumAll As String = "sum-all"
@@ -91,6 +92,7 @@ Public NotInheritable Class ExternalControlKeys
     Public Const BulkAsk As String = "bulk-ask"
     Public Const BulkAlways As String = "bulk-always"
     Public Const BulkCopy As String = "bulk-copy"
+    Public Const BulkAllToAll As String = "bulk-all-to-all"
     Public Const BulkDone As String = "bulk-done"
     Public Const Undo As String = "undo"
     Public Const ClassSafe As String = "class-safe"
@@ -107,6 +109,7 @@ Public NotInheritable Class ExternalControlKeys
     Public Const AlwaysTitle As String = "always-title"
     Public Const AlwaysBody As String = "always-body"
     Public Const BulkAlwaysBody As String = "bulk-always-body"
+    Public Const BulkAllToAllBody As String = "bulk-all-to-all-body"
     Public Const Cancel As String = "cancel"
     Public Const SaveFailed As String = "save-failed"
     Public Const T4 As String = "t4"
@@ -124,6 +127,8 @@ Public NotInheritable Class ExternalControlKeys
     Public Const PowerCancel As String = "power-cancel"
     Public Const C1 As String = "c1"
     Public Const C1Empty As String = "c1-empty"
+    Public Const C1NoAccount As String = "c1-no-account"
+    Public Const C1NoAccountChannel As String = "c1-no-account-channel"
     Public Const C2 As String = "c2"
     Public Const Send As String = "send"
     Public Const Waiting As String = "waiting"
@@ -149,6 +154,47 @@ Public NotInheritable Class ExternalControlKeys
     Public Const More As String = "more"
     Public Const NotAllowedThere As String = "not-allowed-there"
     Public Const ConnectedTo As String = "connected-to"
+
+    ' WINDOW.md 0.29 / PERSONAL-ACCESS-WORDS.md (39 keys, 37 distinct Russian rows; "Удалить" shared by 3 remove keys).
+    Public Const MyDevices As String = "my-devices"
+    Public Const MyDevicesAdd As String = "my-devices-add"
+    Public Const MyDevicesOpenFiles As String = "my-devices-open-files"
+    Public Const MyDevicesControl As String = "my-devices-control"
+    Public Const MyDevicesRemove As String = "my-devices-remove"
+    Public Const MyDevicesEmpty As String = "my-devices-empty"
+    Public Const MyDevicesUpgradeOffer As String = "my-devices-upgrade-offer"
+    Public Const MyDevicesUpdateDevice As String = "my-devices-update-device"
+    Public Const MyDevicesServerUpdate As String = "my-devices-server-update"
+    Public Const MyDevicesLog As String = "my-devices-log"
+    Public Const AccessMode As String = "access-mode"
+    Public Const AccessModePersonal As String = "access-mode.personal"
+    Public Const AccessModeStrict As String = "access-mode.strict"
+    Public Const AccessModeNote As String = "access-mode-note"
+    Public Const LinkScreen As String = "link-screen"
+    Public Const LinkOptInNote As String = "link-opt-in-note"
+    Public Const LinkQr As String = "link-qr"
+    Public Const LinkFileSave As String = "link-file-save"
+    Public Const LinkFileOpen As String = "link-file-open"
+    Public Const LinkSasPrompt As String = "link-sas-prompt"
+    Public Const LinkSasCode As String = "link-sas-code"
+    Public Const LinkConfirm As String = "link-confirm"
+    Public Const NoticeDeviceAdded As String = "notice-device-added"
+    Public Const NoticeDevicesAdded As String = "notice-devices-added"
+    Public Const NoticeDeviceAddedRemove As String = "notice-device-added-remove"
+    Public Const NoticeSamePcJoined As String = "notice-same-pc-joined"
+    Public Const NoticeSamePcUndo As String = "notice-same-pc-undo"
+    Public Const OfferedScreen As String = "offered-screen"
+    Public Const OfferedList As String = "offered-list"
+    Public Const OfferedAddDrive As String = "offered-add-drive"
+    Public Const OfferedAddFolder As String = "offered-add-folder"
+    Public Const OfferedRename As String = "offered-rename"
+    Public Const OfferedReadOnly As String = "offered-read-only"
+    Public Const OfferedRemove As String = "offered-remove"
+    Public Const OfferedAddAllDrives As String = "offered-add-all-drives"
+    Public Const OfferedShowAllDrives As String = "offered-show-all-drives"
+    Public Const OfferedShowAllStorages As String = "offered-show-all-storages"
+    Public Const OfferedNewDriveOffer As String = "offered-new-drive-offer"
+    Public Const OfferedEmpty As String = "offered-empty"
 
     ' The outcome words (WINDOW.md section 6, "The outcome words"): the tokens are the log's own. `timeout` is C3 only, a target has none.
     Public Const OutcomeDone As String = "done"
@@ -178,19 +224,43 @@ Public NotInheritable Class ExternalControlKeys
     Public Shared ReadOnly TargetKeys As IReadOnlyList(Of String) = New List(Of String)({
         Name, [Switch], SwitchNote, [Open], [Close], T1, StateOff, StateNoServer, StateNoChannel, OpenExchange, StateSignIn, SignIn, StateOffline, StateOfflineChannel, StateReady,
         T2, T3, T3Off, T3Empty, T3EmptyChannel, Online, OfflineSince, LastSeen, AllowDevice,
-        T3For, AllDevices, SumNone, SumSafe, SumAll, SumCustom,
+        T3For, AllDevices, NewDevices, SumNone, SumSafe, SumAll, SumCustom,
         ColCommand, ColNone, ColAsk, ColAlways, Mixed, RowBasics,
-        BulkNone, BulkSafe, BulkAsk, BulkAlways, BulkCopy, BulkDone, Undo,
+        BulkNone, BulkSafe, BulkAsk, BulkAlways, BulkCopy, BulkAllToAll, BulkDone, Undo,
         ClassSafe, ClassReadsUserData, ClassWritesUserData, ClassLeavesMachine,
         ClassDevicePower, ClassRunsCode, TransportServer, TransportViaGd,
-        NoAccess, Ask, Always, AlwaysTitle, AlwaysBody, BulkAlwaysBody, Cancel, SaveFailed, T4, AsksHere, T5, T5Empty, OpenLog,
+        NoAccess, Ask, Always, AlwaysTitle, AlwaysBody, BulkAlwaysBody, BulkAllToAllBody, Cancel, SaveFailed, T4, AsksHere, T5, T5Empty, OpenLog,
         PromptTitle, PromptKind, PromptCountdown, Allow, Decline,
-        PowerTitle, PowerCountdown, PowerCancel, C1, C1Empty, C2, Send, Waiting, WaitingGd, SendTitle,
+        PowerTitle, PowerCountdown, PowerCancel, C1, C1Empty, C1NoAccount, C1NoAccountChannel, C2,Send, Waiting, WaitingGd, SendTitle,
         SendTitleNamed, SendClassLeavesMachine, SendClassDevicePower, SendClassRunsCode, SendRestartAfterSignIn,
         C3, C3Empty,
         ViewControl, ViewThis,
         GSound, GScreen, GPower, GFind, GBroadcasts, GShares, GSchedule, GTerminal,
-        More, NotAllowedThere, ConnectedTo}).AsReadOnly()
+        More, NotAllowedThere, ConnectedTo,
+        MyDevices, MyDevicesAdd, MyDevicesOpenFiles, MyDevicesControl, MyDevicesRemove,
+        MyDevicesEmpty, MyDevicesUpgradeOffer, MyDevicesUpdateDevice, MyDevicesServerUpdate, MyDevicesLog,
+        AccessMode, AccessModePersonal, AccessModeStrict, AccessModeNote,
+        LinkScreen, LinkOptInNote, LinkQr, LinkFileSave, LinkFileOpen, LinkSasPrompt, LinkSasCode, LinkConfirm,
+        NoticeDeviceAdded, NoticeDevicesAdded, NoticeDeviceAddedRemove, NoticeSamePcJoined, NoticeSamePcUndo,
+        OfferedScreen, OfferedList, OfferedAddDrive, OfferedAddFolder, OfferedRename, OfferedReadOnly,
+        OfferedRemove, OfferedAddAllDrives, OfferedShowAllDrives, OfferedShowAllStorages, OfferedNewDriveOffer,
+        OfferedEmpty}).AsReadOnly()
+
+    ''' <summary>All 39 personal access mode keys in the order of PERSONAL-ACCESS-WORDS.md (WINDOW.md 0.29 section 6).</summary>
+    Public Shared ReadOnly PersonalAccessKeys As IReadOnlyList(Of String) = New List(Of String)({
+        MyDevices, MyDevicesAdd, MyDevicesOpenFiles, MyDevicesControl, MyDevicesRemove,
+        MyDevicesEmpty, MyDevicesUpgradeOffer, MyDevicesUpdateDevice, MyDevicesServerUpdate, MyDevicesLog,
+        AccessMode, AccessModePersonal, AccessModeStrict, AccessModeNote,
+        LinkScreen, LinkOptInNote, LinkQr, LinkFileSave, LinkFileOpen, LinkSasPrompt, LinkSasCode, LinkConfirm,
+        NoticeDeviceAdded, NoticeDevicesAdded, NoticeDeviceAddedRemove, NoticeSamePcJoined, NoticeSamePcUndo,
+        OfferedScreen, OfferedList, OfferedAddDrive, OfferedAddFolder, OfferedRename, OfferedReadOnly,
+        OfferedRemove, OfferedAddAllDrives, OfferedShowAllDrives, OfferedShowAllStorages, OfferedNewDriveOffer,
+        OfferedEmpty}).AsReadOnly()
+
+    ''' <summary>The word key for a target access mode (REMOTE-CONTROL 0.29 rule 32 P4).</summary>
+    Public Shared Function AccessModeKey(mode As RemoteControlAccessMode) As String
+        Return If(mode = RemoteControlAccessMode.Personal, AccessModePersonal, AccessModeStrict)
+    End Function
 
     ''' <summary>The fixed non-program intent group keys of C2 (WINDOW.md 0.20 section 4 C2).</summary>
     Public Shared ReadOnly PanelGroupKeys As IReadOnlyList(Of String) = New List(Of String)({
@@ -264,6 +334,11 @@ Public NotInheritable Class ExternalControlKeys
         Return If(supportsDrive, T3EmptyChannel, T3Empty)
     End Function
 
+    ''' <summary>The key of the C1 line of a controller with no exchange account in use (WINDOW.md 0.27 section 4).</summary>
+    Public Shared Function C1NoAccountKey(supportsDrive As Boolean) As String
+        Return If(supportsDrive, C1NoAccountChannel, C1NoAccount)
+    End Function
+
     ''' <summary>The key of the T1 action button, or Nothing for no action.</summary>
     Public Shared Function ActionKey(action As ExternalControlActionKind) As String
         Select Case action
@@ -281,6 +356,88 @@ Public NotInheritable Class ExternalControlElementIds
 
     Private Sub New()
     End Sub
+
+    ''' <summary>The state line under the view switch (WINDOW.md 0.27 section 3).</summary>
+    Public Const ViewState As String = "view-state"
+
+    ''' <summary>The action `open-exchange` when it stands in C1 (WINDOW.md 0.27 section 3).</summary>
+    Public Const C1OpenExchange As String = "c1-open-exchange"
+
+    ''' <summary>A class heading of section T4 (WINDOW.md 0.27 section 3).</summary>
+    Public Shared Function AcceptedClass(risk As RemoteControlRisk) As String
+        Return "accepted-class." & RemoteControlRisks.Token(risk)
+    End Function
+
+    ' WINDOW.md 0.29 section 3 stable element ids (personal access mode, My devices, link screen, notices, P10a offered folders).
+    Public Const MyDevices As String = "my-devices"
+    Public Const MyDevicesAdd As String = "my-devices-add"
+    Public Const MyDevicesEmpty As String = "my-devices-empty"
+    Public Const MyDevicesUpgradeOffer As String = "my-devices-upgrade-offer"
+    Public Const MyDevicesUpdateDevice As String = "my-devices-update-device"
+    Public Const MyDevicesServerUpdate As String = "my-devices-server-update"
+    Public Const MyDevicesLog As String = "my-devices-log"
+
+    Public Const AccessMode As String = "access-mode"
+    Public Const AccessModePersonal As String = "access-mode.personal"
+    Public Const AccessModeStrict As String = "access-mode.strict"
+    Public Const AccessModeNote As String = "access-mode-note"
+
+    Public Const LinkScreen As String = "link-screen"
+    Public Const LinkOptInNote As String = "link-opt-in-note"
+    Public Const LinkQr As String = "link-qr"
+    Public Const LinkFileSave As String = "link-file-save"
+    Public Const LinkFileOpen As String = "link-file-open"
+    Public Const LinkSasPrompt As String = "link-sas-prompt"
+    Public Const LinkSasCode As String = "link-sas-code"
+    Public Const LinkConfirm As String = "link-confirm"
+
+    Public Const NoticeDeviceAdded As String = "notice-device-added"
+    Public Const NoticeDevicesAdded As String = "notice-devices-added"
+    Public Const NoticeDeviceAddedRemove As String = "notice-device-added-remove"
+    Public Const NoticeSamePcJoined As String = "notice-same-pc-joined"
+    Public Const NoticeSamePcUndo As String = "notice-same-pc-undo"
+
+    Public Const OfferedScreen As String = "offered-screen"
+    Public Const OfferedList As String = "offered-list"
+    Public Const OfferedAddDrive As String = "offered-add-drive"
+    Public Const OfferedAddFolder As String = "offered-add-folder"
+    Public Const OfferedAddAllDrives As String = "offered-add-all-drives"
+    Public Const OfferedShowAllDrives As String = "offered-show-all-drives"
+    Public Const OfferedShowAllStorages As String = "offered-show-all-storages"
+    Public Const OfferedNewDriveOffer As String = "offered-new-drive-offer"
+    Public Const OfferedEmpty As String = "offered-empty"
+
+    Public Shared Function MyDevice(oneBasedIndex As Integer) As String
+        Return "my-device." & oneBasedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    Public Shared Function MyDeviceOpenFiles(oneBasedIndex As Integer) As String
+        Return MyDevice(oneBasedIndex) & ".open-files"
+    End Function
+
+    Public Shared Function MyDeviceControl(oneBasedIndex As Integer) As String
+        Return MyDevice(oneBasedIndex) & ".control"
+    End Function
+
+    Public Shared Function MyDeviceRemove(oneBasedIndex As Integer) As String
+        Return MyDevice(oneBasedIndex) & ".remove"
+    End Function
+
+    Public Shared Function OfferedEntry(oneBasedIndex As Integer) As String
+        Return "offered-entry." & oneBasedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)
+    End Function
+
+    Public Shared Function OfferedEntryReadOnly(oneBasedIndex As Integer) As String
+        Return OfferedEntry(oneBasedIndex) & ".read-only"
+    End Function
+
+    Public Shared Function OfferedEntryRename(oneBasedIndex As Integer) As String
+        Return OfferedEntry(oneBasedIndex) & ".rename"
+    End Function
+
+    Public Shared Function OfferedEntryRemove(oneBasedIndex As Integer) As String
+        Return OfferedEntry(oneBasedIndex) & ".remove"
+    End Function
 
     Public Shared Function VerbSlug(verbName As String) As String
         If String.IsNullOrWhiteSpace(verbName) Then Return String.Empty

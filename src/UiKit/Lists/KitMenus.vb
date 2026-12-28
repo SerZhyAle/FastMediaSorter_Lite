@@ -126,12 +126,20 @@ Namespace Lists
 
             Dim header As New DockPanel With {.LastChildFill = True}
             ' The chevron of a parent follows the menu's direction; a typed shortcut always reads left to right.
-            Dim shortcut As New TextBlock With {.Text = If(isParent, ChrW(&H203A).ToString(), command.Shortcut),
+            Dim shortcutText As String = If(isParent, ChrW(&H203A).ToString(), command.Shortcut)
+            Dim shortcut As New TextBlock With {.Text = shortcutText,
                 .VerticalAlignment = VerticalAlignment.Center}
             If Not isParent Then shortcut.FlowDirection = FlowDirection.LeftToRight
             shortcut.SetResourceReference(FrameworkElement.StyleProperty, "Kit.MenuMutedText")
             DockPanel.SetDock(shortcut, Dock.Right)
             header.Children.Add(shortcut)
+            ' A separate Dock.Right spacer inherits header.FlowDirection so the gap always sits between caption and shortcut in both LTR and RTL.
+            If Not String.IsNullOrEmpty(shortcutText) Then
+                Dim shortcutGap As New Border With {.IsHitTestVisible = False}
+                shortcutGap.SetResourceReference(FrameworkElement.WidthProperty, "Metric.Gutter")
+                DockPanel.SetDock(shortcutGap, Dock.Right)
+                header.Children.Add(shortcutGap)
+            End If
             ' A checkable row keeps the place of its mark in MenuItem.Icon; SharedSizeGroup aligns glyph and glyph-less rows.
             Dim mark As FrameworkElement = Nothing
             If command.Checked IsNot Nothing Then

@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Globalization
@@ -236,6 +236,24 @@ Friend NotInheritable Class ExchangeDriveRecords
                     Return False
                 End If
 
+                ' Validate Drive-only shapes here. The shared directory reader also handles server and cast records.
+                Select Case kind
+                    Case ExchangeDriveRecordKind.Broadcast
+                        Dim descriptor As JsonElement = Nothing
+                        If String.IsNullOrWhiteSpace(ReadText(recordEl, "mode")) OrElse
+                           Not recordEl.TryGetProperty("descriptor", descriptor) OrElse descriptor.ValueKind <> JsonValueKind.Object Then
+                            refusal = ExchangeDriveRecordRefusal.Malformed
+                            Return False
+                        End If
+                    Case ExchangeDriveRecordKind.Request
+                        ' DEVICE-EXCHANGE 8.3 directory actions are separate from file packet verbs.
+                        Dim action As String = ReadText(recordEl, "action")
+                        If action <> "announce" AndAlso action <> "register" Then
+                            refusal = ExchangeDriveRecordRefusal.Malformed
+                            Return False
+                        End If
+                End Select
+
                 Dim ttl As Integer = 0
                 Dim ttlEl As JsonElement = Nothing
                 If Not root.TryGetProperty("ttlSeconds", ttlEl) OrElse ttlEl.ValueKind <> JsonValueKind.Number OrElse Not ttlEl.TryGetInt32(ttl) _
@@ -276,6 +294,58 @@ Friend NotInheritable Class ExchangeDriveRecords
         Dim ttl As Integer = If(ttlSeconds > 0, ttlSeconds, 1)
         Dim age As TimeSpan = driveNow - modified
         Return If(age >= TimeSpan.FromSeconds(ttl), ExchangeDriveRecordState.Expired, ExchangeDriveRecordState.Live)
+    End Function
+
+    ' ------------------------------------------------------------------------------------------ circle (item IX / P23)
+
+    ''' <summary>Builds a Drive-scoped `circle` member (scopeBytes = exact 5 ASCII bytes "drive").</summary>
+    Public Shared Function BuildDriveCircleRecord(state As ExchangeCircleState, deviceId As String, kem As String) As ExchangeCircleRecord
+        Return ExchangeCircleCrypto.BuildCircleRecord(state, ExchangeCircleCrypto.DriveScope(), deviceId, kem)
+    End Function
+
+    ''' <summary>Verifies a peer Drive device record's `circle` member using scopeBytes = "drive".</summary>
+    Public Shared Function VerifyDriveCircleMember(localState As ExchangeCircleState, device As ExchangeDeviceRecord,
+                                                   isKeyChanged As Boolean) As ExchangeCircleMemberStatus
+        If device Is Nothing Then Return ExchangeCircleMemberStatus.MissingCircleRecord
+        Return ExchangeCircleCrypto.VerifyMember(localState, ExchangeCircleCrypto.DriveScope(),
+                                                 device.DeviceId, device.E2eKem, device.Capabilities,
+                                                 isKeyChanged, device.Circle)
+    End Function
+
+    ''' <summary>Adds/replaces (or removes when <paramref name="circle"/> is Nothing) the optional `circle` member on a Drive
+    ''' device record JSON without changing any other member (leaving unsealed Drive access opt-in unchanged).</summary>
+    Public Shared Function WithCircleMember(deviceRecordJson As String, circle As ExchangeCircleRecord) As String
+        If String.IsNullOrWhiteSpace(deviceRecordJson) Then Return ""
+        Dim obj As JsonObject
+        Try
+            obj = TryCast(JsonNode.Parse(deviceRecordJson), JsonObject)
+        Catch ex As JsonException
+            Return ""
+        End Try
+        If obj Is Nothing Then Return ""
+        If circle Is Nothing Then
+            obj.Remove("circle")
+        Else
+            obj("circle") = JsonNode.Parse(circle.ToJson())
+        End If
+        Dim result As String = obj.ToJsonString()
+        Return If(Encoding.UTF8.GetByteCount(result) <= ExchangeWire.MaxRecordBytes, result, "")
+    End Function
+
+    Public Shared Function TryReadCircleMember(deviceRecordJson As String, ByRef circle As ExchangeCircleRecord) As Boolean
+        circle = Nothing
+        If String.IsNullOrWhiteSpace(deviceRecordJson) Then Return False
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(deviceRecordJson)
+                Dim root As JsonElement = doc.RootElement
+                If root.ValueKind <> JsonValueKind.Object Then Return False
+                Dim circleEl As JsonElement = Nothing
+                If Not root.TryGetProperty("circle", circleEl) OrElse circleEl.ValueKind <> JsonValueKind.Object Then Return False
+                Return ExchangeCircleRecord.TryRead(circleEl, circle)
+            End Using
+        Catch ex As JsonException
+            Return False
+        End Try
     End Function
 
 End Class

@@ -47,7 +47,7 @@ function Resolve-Go64 {
     foreach ($base in @($env:ProgramW6432, $env:ProgramFiles)) {
         if ($base) {
             $p = Join-Path $base 'Go\bin\go.exe'
-            if (Test-Path $p) { $candidates += $p }
+            if (Test-FileDoPath -Path $p -PathType Leaf) { $candidates += $p }
         }
     }
     foreach ($c in @(Get-Command go -All -ErrorAction SilentlyContinue)) { $candidates += $c.Source }
@@ -59,15 +59,15 @@ function Resolve-Go64 {
     return $null
 }
 
-if (-not (Test-Path -LiteralPath (Join-Path $module 'go.mod'))) { Exit-Verdict 'Test-ExchangeConformance' 2 'exchange-server\go.mod not found' }
+if (-not (Test-FileDoPath -Path (Join-Path $module 'go.mod') -PathType Leaf)) { Exit-Verdict 'Test-ExchangeConformance' 2 'exchange-server\go.mod not found' }
 $go = Resolve-Go64
 if (-not $go) { Exit-Verdict 'Test-ExchangeConformance' 2 'no 64-bit go.exe found' }
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-exchange-conformance-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 $saved = @{}
 foreach ($k in 'GOARCH', 'CGO_ENABLED', 'GOFLAGS', 'FMS_EXCHANGE_DATA_DIR') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
-$server = $null
+$serverPid = 0
 $script:code = 0
 $script:detail = ''
 # the steps run in a script block so that a failed step can `return` out of them and still reach the cleanup below
@@ -116,20 +116,21 @@ try {
 
     $outFile = Join-Path $work 'server.out'
     $errFile = Join-Path $work 'server.err'
-    $server = Start-Process -FilePath $serverExe -ArgumentList 'serve' -RedirectStandardOutput $outFile -RedirectStandardError $errFile -PassThru -WindowStyle Hidden
+    $serverRun = Invoke-FileDoCommand -Program $serverExe -ArgumentList @('serve') -LogPath $outFile -ErrLogPath $errFile -Detach
+    $serverPid = [int]$serverRun.id
     $fingerprint = $null
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline -and -not $fingerprint) {
-        Start-Sleep -Milliseconds 200
-        if ($server.HasExited) { break }
-        if (Test-Path -LiteralPath $outFile) {
+        [void](Wait-FileDoDuration -Duration '200ms')
+        if ($serverPid -le 0 -or @(Get-FileDoProcessDetails -ProcessId $serverPid).Count -eq 0) { break }
+        if (Test-FileDoPath -Path $outFile -PathType Leaf) {
             $m = Select-String -LiteralPath $outFile -Pattern '^tls fingerprint (SHA256:\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
             if ($m) { $fingerprint = $m.Matches[0].Groups[1].Value }
         }
     }
     if (-not $fingerprint) {
         $script:code = 2; $script:detail = 'the server did not start on loopback (no fingerprint line)'
-        if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $_" } }
+        if (Test-FileDoPath -Path $errFile -PathType Leaf) { Read-FileDoLines -Path $errFile -MaxBytes '4MB' | ForEach-Object { Write-Host "  $_" } }
         return
     }
 
@@ -148,7 +149,7 @@ try {
 }
 finally {
     Pop-Location
-    if ($server -and -not $server.HasExited) { try { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue; $server.WaitForExit(5000) | Out-Null } catch { } }
+    if ($serverPid -gt 0) { try { [void](Stop-FileDoProcess -ProcessId $serverPid -Name 'fms-exchange-server.exe' -Force -Wait '5s') } catch { } }
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
     try { Remove-FileDoItem -Path $work -Permanent -IgnoreErrors } catch { }
 }

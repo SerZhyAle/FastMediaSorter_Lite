@@ -161,6 +161,31 @@ Namespace Shell
             Return Math.Floor(Math.Max(0.0, result))
         End Function
 
+        ''' <summary>Clamps a window's logical minimum size to the monitor's logical work area so
+        ''' WM_GETMINMAXINFO never overrides DefaultSize or WindowPlacer.ClampToWorkArea (FMSWIN-1257).
+        ''' When a scaled minimum fits inside whole units of the work area, it is kept as-is; otherwise
+        ''' it is cut to 90 % of the work area (matching DefaultSize).</summary>
+        Friend Shared Function ClampMinSize(spec As WindowSpec, factor As Double,
+                                            workArea As Size) As Size
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            Dim f As Double = Math.Max(0.5, factor)
+            Dim w As Double = ClampMinAxis(spec.MinWidth * f, workArea.Width)
+            Dim h As Double = ClampMinAxis(spec.MinHeight * f, workArea.Height)
+            Return New Size(w, h)
+        End Function
+
+        Friend Shared Function ClampMinAxis(desiredMin As Double, work As Double) As Double
+            Dim cleanMin As Double = If(Double.IsNaN(desiredMin) OrElse Double.IsInfinity(desiredMin) OrElse desiredMin < 0.0, 0.0, desiredMin)
+            If Double.IsNaN(work) OrElse Double.IsInfinity(work) OrElse work <= 0.0 Then
+                Return cleanMin
+            End If
+            Dim wholeWork As Double = Math.Floor(work)
+            If cleanMin <= wholeWork Then
+                Return cleanMin
+            End If
+            Return Math.Floor(work * 0.9)
+        End Function
+
     End Class
 
 End Namespace

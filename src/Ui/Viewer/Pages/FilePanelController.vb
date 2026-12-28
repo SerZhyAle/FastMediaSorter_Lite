@@ -36,6 +36,7 @@ Partial Friend NotInheritable Class FilePanelController
 
     Private _resources As List(Of ResourceDescriptor) = New List(Of ResourceDescriptor)()
     Private _localPlaces As List(Of ManagerPlace) = New List(Of ManagerPlace)()
+    Private _localDriveInfo As Dictionary(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = New Dictionary(Of String, FilePanelPlaces.LocalDriveDisplayInfo)(StringComparer.Ordinal)
     Private _exchange As ManagerExchangePlaces
     Private _exchangeNodes As IReadOnlyList(Of ManagerExchangeNode) = Array.Empty(Of ManagerExchangeNode)()
     Private _exchangeLoading As Boolean
@@ -53,7 +54,12 @@ Partial Friend NotInheritable Class FilePanelController
     Private _probeThumbnailSize As Integer
 
     ' The three things outside the program a pane reaches; a fact puts its own in their place.
+    Private Shared ReadOnly DefaultLogicalDrivesSource As Func(Of String()) = AddressOf SafeLogicalDrives
+    Private Shared ReadOnly DefaultDriveInfoSource As Func(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = AddressOf ReadDriveDisplayInfoSafe
+
     Friend Property ResourceSource As Func(Of List(Of ResourceDescriptor)) = AddressOf LoadResourcesSafe
+    Friend Property LogicalDrivesSource As Func(Of String()) = DefaultLogicalDrivesSource
+    Friend Property DriveInfoSource As Func(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = DefaultDriveInfoSource
     Friend Property ExchangeSource As Func(Of ManagerExchangePlaces) = Function() ManagerExchangePlaces.CreateDefault()
     ''' <summary>How a pane connects a place; Nothing is the application's own opener.</summary>
     Friend Property PlaceOpener As Func(Of ManagerPlace, CancellationToken, ManagerOpenResult)
@@ -146,6 +152,13 @@ Partial Friend NotInheritable Class FilePanelController
         End Get
     End Property
 
+    Friend Function LocalDriveInfoOf(placeId As String) As FilePanelPlaces.LocalDriveDisplayInfo
+        If String.IsNullOrEmpty(placeId) OrElse _localDriveInfo Is Nothing Then Return Nothing
+        Dim info As FilePanelPlaces.LocalDriveDisplayInfo = Nothing
+        If _localDriveInfo.TryGetValue(placeId, info) Then Return info
+        Return Nothing
+    End Function
+
     Friend ReadOnly Property Resources As IReadOnlyList(Of ResourceDescriptor)
         Get
             Return _resources
@@ -198,8 +211,13 @@ Partial Friend NotInheritable Class FilePanelController
 
     Friend Sub MarkPlaceFailed(placeId As String, failed As Boolean)
         If String.IsNullOrEmpty(placeId) Then Return
-        Dim changed As Boolean = If(failed, _failedPlaces.Add(placeId), _failedPlaces.Remove(placeId))
-        If changed Then NotifyRootsChanged()
+        ' Do not call NotifyRootsChanged() here: KitTree.ReloadRoots rebuilds root nodes collapsed
+        ' and does not read TreeNodeSpec.State, so reloading collapses "This PC" on any failed drive.
+        If failed Then
+            _failedPlaces.Add(placeId)
+        Else
+            _failedPlaces.Remove(placeId)
+        End If
     End Sub
 
     Friend Sub Attach(session As IPageSession)
@@ -301,6 +319,7 @@ Partial Friend NotInheritable Class FilePanelController
         If _session IsNot Nothing AndAlso Not String.IsNullOrEmpty(text) Then
             _session.Notify(text, tone)
         End If
+        RefreshPaneStatusLines()
         RaiseStateChanged()
     End Sub
 
@@ -311,7 +330,13 @@ Partial Friend NotInheritable Class FilePanelController
         _statusOverrideCommand = Nothing
         _statusIsRefusal = False
         RepaintStatus()
+        RefreshPaneStatusLines()
         RaiseStateChanged()
+    End Sub
+
+    Private Sub RefreshPaneStatusLines()
+        _paneA.RefreshStatusLine()
+        _paneB.RefreshStatusLine()
     End Sub
 
     Friend Function SubscribeRoots(callback As Action) As IDisposable
@@ -346,6 +371,10 @@ Partial Friend NotInheritable Class FilePanelController
                 ManagerPlace.ForDrive("C:\", "C:"),
                 ManagerPlace.ForDrive("D:\", "D:")
             }
+            _localDriveInfo = New Dictionary(Of String, FilePanelPlaces.LocalDriveDisplayInfo)(StringComparer.Ordinal) From {
+                {"local:C:\", New FilePanelPlaces.LocalDriveDisplayInfo(DriveType.Fixed, True, "Windows")},
+                {"local:D:\", New FilePanelPlaces.LocalDriveDisplayInfo(DriveType.CDRom, False, "")}
+            }
             If _probeForceDevices OrElse If(KitApp.Host?.Parts?.Has("exchange-account"), False) Then
                 _exchangeNodes = BuildProbeExchangeNodes()
             Else
@@ -355,9 +384,36 @@ Partial Friend NotInheritable Class FilePanelController
         End If
 
         _resources = ResourceSource.Invoke()
-        Dim drives As String() = SafeLogicalDrives()
+        Dim drives As String()
+        Dim preloadedInfo As Dictionary(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = Nothing
+        Dim useDefaultDrives As Boolean = Object.ReferenceEquals(LogicalDrivesSource, DefaultLogicalDrivesSource) AndAlso
+                                          Object.ReferenceEquals(DriveInfoSource, DefaultDriveInfoSource)
+        If useDefaultDrives Then
+            FilePanelPlaces.ReadLocalDrives(drives, preloadedInfo)
+        Else
+            Dim drivesReader As Func(Of String()) = LogicalDrivesSource
+            If drivesReader Is Nothing Then drivesReader = DefaultLogicalDrivesSource
+            drives = drivesReader.Invoke()
+        End If
         Dim built As List(Of ManagerPlace) = ManagerAddress.BuildPlaces(drives, _resources, prefs.FileManagerShowLocalPlaces, False)
         _localPlaces = built.Where(Function(p) p.Kind = ResourceKind.Local).ToList()
+        Dim driveInfoMap As New Dictionary(Of String, FilePanelPlaces.LocalDriveDisplayInfo)(StringComparer.Ordinal)
+        Dim reader As Func(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = DriveInfoSource
+        If reader Is Nothing Then reader = DefaultDriveInfoSource
+        For Each place As ManagerPlace In _localPlaces
+            Try
+                Dim info As FilePanelPlaces.LocalDriveDisplayInfo = Nothing
+                If preloadedInfo IsNot Nothing AndAlso preloadedInfo.TryGetValue(place.RootPath, info) AndAlso info IsNot Nothing Then
+                    driveInfoMap(place.Id) = info
+                Else
+                    info = reader.Invoke(place.RootPath)
+                    If info IsNot Nothing Then driveInfoMap(place.Id) = info
+                End If
+            Catch
+                driveInfoMap(place.Id) = New FilePanelPlaces.LocalDriveDisplayInfo(DriveType.Unknown, False, "")
+            End Try
+        Next
+        _localDriveInfo = driveInfoMap
     End Sub
 
     Friend Function NetworkResources() As IReadOnlyList(Of ResourceDescriptor)
@@ -379,7 +435,7 @@ Partial Friend NotInheritable Class FilePanelController
             Dim placeId As String = nodeId.Substring(FilePanelPlaces.DriveNodePrefix.Length)
             Dim place As ManagerPlace = _localPlaces.FirstOrDefault(Function(p) String.Equals(p.Id, placeId, StringComparison.Ordinal))
             If place IsNot Nothing Then
-                Await target.NavigateAsync(ManagerIntent.Go, EntryLocation(target, place))
+                Await target.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(place))
             End If
             Return
         End If
@@ -396,7 +452,7 @@ Partial Friend NotInheritable Class FilePanelController
             Dim desc As ResourceDescriptor = _resources.FirstOrDefault(Function(r) String.Equals(r.Id, resId, StringComparison.OrdinalIgnoreCase))
             If desc IsNot Nothing Then
                 Dim place As ManagerPlace = ManagerPlace.ForResource(desc)
-                Await target.NavigateAsync(ManagerIntent.Go, EntryLocation(target, place))
+                Await target.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(place))
             End If
             Return
         End If
@@ -407,34 +463,6 @@ Partial Friend NotInheritable Class FilePanelController
                 Await OpenExchangeNodeAsync(node, target)
             End If
         End If
-    End Function
-
-    ''' <summary>Where a place opens. A pane that leaves the viewing list for the place the viewer stands in lands in the
-    ''' viewer's folder, as the old panel's switch to the manager did; asking for the same node again goes to its root.</summary>
-    Private Function EntryLocation(target As PaneModel, place As ManagerPlace) As ManagerLocation
-        If Not target.IsManagerMode Then
-            Dim start As ManagerLocation = ViewerStartLocation()
-            If start IsNot Nothing AndAlso String.Equals(start.Place.Id, place.Id, StringComparison.Ordinal) Then Return start
-        End If
-        Return ManagerLocation.AtRoot(place)
-    End Function
-
-    ''' <summary>The folder the viewer stands in as a manager location; Nothing when it has none.</summary>
-    Private Function ViewerStartLocation() As ManagerLocation
-        Dim resourceId As String = ""
-        Dim folder As String = ""
-        _host.ManagerStartFolder(resourceId, folder)
-        If Not String.IsNullOrEmpty(resourceId) Then
-            Dim descriptor As ResourceDescriptor = _resources.FirstOrDefault(
-                Function(r) String.Equals(r.Id, resourceId, StringComparison.OrdinalIgnoreCase))
-            If descriptor IsNot Nothing Then
-                Dim place As ManagerPlace = ManagerPlace.ForResource(descriptor)
-                Return New ManagerLocation(place, If(String.IsNullOrEmpty(folder), place.RootPath, folder))
-            End If
-        End If
-        If String.IsNullOrWhiteSpace(folder) Then Return Nothing
-        Dim resolved As ManagerAddressResult = ManagerAddress.Resolve(folder, _resources)
-        Return If(resolved.Kind = ManagerAddressKind.Ok, resolved.Location, Nothing)
     End Function
 
     Friend Async Function OpenExchangeNodeAsync(node As ManagerExchangeNode, pane As PaneModel) As Task
@@ -462,9 +490,16 @@ Partial Friend NotInheritable Class FilePanelController
             Return
         End If
 
-        Dim confirm As QuestionDialog = FilePanelWindow.ExchangeAttachQuestion(node.Title)
-        Dim outcome As DialogOutcome = Await _session.ShowAsync(confirm)
-        If Not String.Equals(outcome.AnswerId, "yes", StringComparison.Ordinal) Then Return
+        Dim skipConfirm As Boolean = ViewerCircleFolderPolicy.ShouldSkipManualAttachConfirm(
+            ExchangeAccessModes.Viewer.Mode,
+            ViewerCircleRuntime.Current.HasAnyActiveCircle(),
+            ViewerCircleRuntime.Current.IsPersonalCircleResource(node.EntryId, node.DeviceId),
+            node.PinProtected)
+        If Not skipConfirm Then
+            Dim confirm As QuestionDialog = FilePanelWindow.ExchangeAttachQuestion(node.Title)
+            Dim outcome As DialogOutcome = Await _session.ShowAsync(confirm)
+            If Not String.Equals(outcome.AnswerId, "yes", StringComparison.Ordinal) Then Return
+        End If
 
         Try
             Await AttachDeviceAsync(pane, node)
@@ -539,6 +574,10 @@ Partial Friend NotInheritable Class FilePanelController
         Try
             Dim adapter As ManagerExchangePlaces = _exchange
             Dim ct As CancellationToken = If(_session IsNot Nothing, _session.Cancel, CancellationToken.None)
+            If ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal AndAlso
+               ViewerCircleRuntime.Current.HasAnyActiveCircle() Then
+                Await Task.Run(Function() ViewerCircleRuntime.Current.AutoSyncAllActiveCirclesAsync(ct), ct)
+            End If
             Dim snapshot As ManagerExchangeSnapshot = Await Task.Run(Function() adapter.RefreshAsync(ct), ct)
             If _disposed Then Return
             _exchangeNodes = If(snapshot?.Nodes, DirectCast(Array.Empty(Of ManagerExchangeNode)(), IReadOnlyList(Of ManagerExchangeNode)))
@@ -761,6 +800,38 @@ Partial Friend NotInheritable Class FilePanelController
         Catch
             Return Array.Empty(Of String)()
         End Try
+    End Function
+
+    Private Shared Function ReadDriveDisplayInfoSafe(rootPath As String) As FilePanelPlaces.LocalDriveDisplayInfo
+        If String.IsNullOrWhiteSpace(rootPath) Then
+            Return New FilePanelPlaces.LocalDriveDisplayInfo(DriveType.Unknown, False, "")
+        End If
+        Dim kind As DriveType = DriveType.Unknown
+        Dim isReady As Boolean = False
+        Dim label As String = ""
+        Try
+            Dim info As New DriveInfo(rootPath)
+            Try
+                kind = info.DriveType
+            Catch
+                kind = DriveType.Unknown
+            End Try
+            Try
+                isReady = info.IsReady
+            Catch
+                isReady = False
+            End Try
+            If isReady Then
+                Try
+                    label = If(info.VolumeLabel, "").Trim()
+                Catch
+                    label = ""
+                End Try
+            End If
+        Catch
+            Return New FilePanelPlaces.LocalDriveDisplayInfo(kind, isReady, "")
+        End Try
+        Return New FilePanelPlaces.LocalDriveDisplayInfo(kind, isReady, label)
     End Function
 
     Private Shared Function BuildProbeExchangeNodes() As IReadOnlyList(Of ManagerExchangeNode)
@@ -1002,7 +1073,8 @@ Partial Friend NotInheritable Class PaneModel
 
     ''' <summary>A copy: the kit walks it off the UI thread while the model may change.</summary>
     Private Function ShownRows() As IReadOnlyList(Of PanelFileRow)
-        _shownFolder = If(_isManagerMode, If(_nav.Current?.DirectoryPath, ""), Nothing)
+        _shownFolder = If(_isManagerMode, If(_nav.Current?.DirectoryPath, ""),
+                          If(Not _triageIsLocalDisk AndAlso _triageFolder.Length > 0, _triageFolder, Nothing))
         Return VisibleRows().ToList()
     End Function
 
@@ -1276,10 +1348,10 @@ Partial Friend NotInheritable Class PaneModel
                 _lastFailureText = said
                 If target.Place.ExchangeEntryId.Length > 0 Then _exchangeUnavailable = True
                 _controller.MarkPlaceFailed(target.Place.Id, True)
-                UpdateStatusText(_selectedCount)
                 If Not _controller.HasUncleanReport Then
                     _controller.SetStatus(said, Tone.Warning)
                 End If
+                UpdateStatusText(_selectedCount)
                 If _nav.Current Is Nothing AndAlso _refreshListAsync IsNot Nothing Then
                     _listModel.Load(Array.Empty(Of PanelFileRow)())
                     Await _refreshListAsync.Invoke()
@@ -1395,12 +1467,12 @@ Partial Friend NotInheritable Class PaneModel
         Dim text As String = If(said, "")
         Dim changed As Boolean = Not String.Equals(_lastFailureText, text, StringComparison.Ordinal)
         _lastFailureText = text
+        If Not _controller.HasUncleanReport Then
+            _controller.SetStatus(said, Tone.Warning)
+        End If
         If changed Then
             UpdateStatusText(_selectedCount)
             _controller.RaiseStateChanged()
-        End If
-        If Not _controller.HasUncleanReport Then
-            _controller.SetStatus(said, Tone.Warning)
         End If
     End Sub
 
@@ -1500,6 +1572,11 @@ Partial Friend NotInheritable Class PaneModel
         _selectedCount = selectedCount
         _statusSetter?.Invoke(CurrentStatusSummary())
         _controller.PaneCountsChanged(Me)
+    End Sub
+
+    ''' <summary>Repaints this pane's footer without notifying the window status band.</summary>
+    Friend Sub RefreshStatusLine()
+        _statusSetter?.Invoke(CurrentStatusSummary())
     End Sub
 
     Friend ReadOnly Property SelectedCount As Integer

@@ -17,10 +17,22 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+
+function Stop-SampleWorkers([string]$PipeSubstring) {
+    # Filtered here, not by -Cmdline: a FileDO build without --cmdline would answer every worker.
+    $matchedPids = @(Get-FileDoProcessDetails -Name 'fms-share-worker.exe' |
+        Where-Object { ([string]$_.commandLine).Contains($PipeSubstring) } |
+        ForEach-Object { [int]$_.pid })
+    foreach ($workerPid in $matchedPids) {
+        try { [void](Stop-FileDoProcess -ProcessId $workerPid -Name 'fms-share-worker' -Force) } catch { }
+        [void](Wait-FileDoPid -ProcessId $workerPid -Timeout '5s')
+    }
+}
 
 $go = @(@($env:ProgramW6432, $env:ProgramFiles) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Go\bin\go.exe' }) +
       @(Get-Command go -All -ErrorAction SilentlyContinue | ForEach-Object Source) |
-      Where-Object { (Test-Path -LiteralPath $_) -and ((& $_ env GOHOSTARCH) -eq 'amd64') } | Select-Object -First 1
+      Where-Object { (Test-FileDoPath -Path $_ -PathType Leaf) -and ((& $_ env GOHOSTARCH) -eq 'amd64') } | Select-Object -First 1
 if (-not $go -or -not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Write-Host 'Run-ExchangeKitSample: COULD NOT VERIFY (dotnet or a 64-bit Go toolchain is missing)'
     exit 2
@@ -32,9 +44,9 @@ if ($LASTEXITCODE -ne 0) { Write-Host 'Run-ExchangeKitSample: FAIL (pack)'; exit
 $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
 $work = Join-Path $root "temp\exchange-kit-sample-$id"
 $registryKey = "Software\SZA\ExchangeKitSample-$id"
-New-Item -ItemType Directory -Force $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 $fixtureExe = Join-Path $work 'fixture.exe'
-$fixture = $null
+$fixturePid = 0
 $code = 1
 try {
     $saved = @{ GOARCH = $env:GOARCH; CGO_ENABLED = $env:CGO_ENABLED }
@@ -64,27 +76,25 @@ try {
     # lanOnly is seeded so the worker never asks the router for a port mapping.
     $workerData = Join-Path $work 'worker-data'
     $sharedFolder = Join-Path $work 'shared'
-    New-Item -ItemType Directory -Force $workerData, $sharedFolder | Out-Null
-    Set-Content -LiteralPath (Join-Path $workerData 'settings.json') -Value '{"lanOnly":true}' -Encoding utf8NoBOM
+    [void](New-FileDoDirectory -Path @($workerData, $sharedFolder))
+    [void](Write-FileDoText -Path (Join-Path $workerData 'settings.json') -Text '{"lanOnly":true}' -Replace)
     $pipeName = "fms-kit-sample-$id"
     $defaultShares = @($env:ProgramData, $env:LOCALAPPDATA) |
         ForEach-Object { Join-Path $_ 'FastMediaSorterCompanion\shares.json' }
     $snapshot = {
-        $pipe = [bool](@([IO.Directory]::GetFiles('\\.\pipe\')) -match '\\fms-companion$')
-        $hashes = $defaultShares | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { (Get-FileHash -LiteralPath $_).Hash }
+        $pipe = [bool](@([IO.Directory]::GetFiles('\\.\pipe\')) -match '\\fms-companion$') # native: Windows named-pipe namespace \\.\pipe\ is not a regular filesystem directory
+        $hashes = $defaultShares | Where-Object { Test-FileDoPath -Path $_ -PathType Leaf } | ForEach-Object { Get-FileDoSha256 -Path $_ -Upper }
         "pipe=$pipe shares=$($hashes -join ',')"
     }
     $before = & $snapshot
     try {
         & $sampleExe --share-worker (Join-Path $root 'payload\companion\fms-share-worker.exe') $workerData $pipeName $sharedFolder
         if ($LASTEXITCODE -ne 0) { throw "share worker check failed (exit $LASTEXITCODE)" }
-        if (-not (Test-Path -LiteralPath (Join-Path $workerData 'shares.json'))) { throw 'the sample worker kept no state in its own data folder' }
+        if (-not (Test-FileDoPath -Path (Join-Path $workerData 'shares.json') -PathType Leaf)) { throw 'the sample worker kept no state in its own data folder' }
         $after = & $snapshot
         if ($after -ne $before) { throw "the Share Manager's worker changed: before [$before] after [$after]" }
     } finally {
-        Get-CimInstance Win32_Process -Filter "Name='fms-share-worker.exe'" |
-            Where-Object { $_.CommandLine -and $_.CommandLine.Contains($pipeName) } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false; Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue }
+        Stop-SampleWorkers $pipeName
     }
 
     $probe = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
@@ -94,17 +104,24 @@ try {
     $startFixture = {
         param([string]$Name)
         $readyFile = Join-Path $work "$Name-ready.json"
-        $process = Start-Process -FilePath $fixtureExe -PassThru -WindowStyle Hidden -ArgumentList @(
+        $runRes = Invoke-FileDoCommand -Program $fixtureExe -Detach -ArgumentList @(
             '--listen', "127.0.0.1:$port", '--public-endpoint', "127.0.0.1:$port", '--emulator-host', '127.0.0.1',
-            '--control', '127.0.0.1:0', '--data-dir', "`"$(Join-Path $work $Name)`"", '--ready-file', "`"$readyFile`"")
-        for ($i = 0; $i -lt 100 -and -not (Test-Path -LiteralPath $readyFile); $i++) {
-            if ($process.HasExited) { throw "the fixture exited with $($process.ExitCode)" }
-            Start-Sleep -Milliseconds 100
+            '--control', '127.0.0.1:0', '--data-dir', (Join-Path $work $Name), '--ready-file', $readyFile)
+        $procId = [int]$runRes.id
+        if ($procId -le 0) { throw 'the fixture did not report a process id' }
+        for ($i = 0; $i -lt 100 -and -not (Test-FileDoPath -Path $readyFile -PathType Leaf); $i++) {
+            if (@(Get-FileDoProcessDetails -ProcessId $procId).Count -eq 0) {
+                throw "the fixture (pid $procId) exited before writing ready file"
+            }
+            [void](Wait-FileDoDuration -Duration '100ms')
         }
-        $process
-        Get-Content -LiteralPath $readyFile -Raw | ConvertFrom-Json
+        if (-not (Test-FileDoPath -Path $readyFile -PathType Leaf)) {
+            throw "the fixture did not write $readyFile in time"
+        }
+        $procId
+        Read-FileDoText -Path $readyFile | ConvertFrom-Json
     }
-    $fixture, $info = & $startFixture 'server'
+    $fixturePid, $info = & $startFixture 'server'
 
     $info.password | & $sampleExe $info.connectionString $info.login $registryKey (Join-Path $work 'secrets')
     if ($LASTEXITCODE -ne 0) { throw "the sample run failed (exit $LASTEXITCODE)" }
@@ -115,20 +132,21 @@ try {
 
     # FMSWIN-0957: publish a folder via the packaged worker, browse and list files from a second device over the tunnel, then unpublish
     $packagedWorker = Join-Path $out 'fms-share-worker\fms-share-worker.exe'
-    if (-not (Test-Path -LiteralPath $packagedWorker -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $packagedWorker -PathType Leaf)) {
         throw "packaged worker missing beside sample host output: $packagedWorker"
     }
     $pubData = Join-Path $work 'pub-worker-data'
     $pubFolder = Join-Path $work 'pub-shared'
-    New-Item -ItemType Directory -Force $pubData, $pubFolder | Out-Null
-    Set-Content -LiteralPath (Join-Path $pubData 'settings.json') -Value '{"lanOnly":true}' -Encoding utf8NoBOM
-    Set-Content -LiteralPath (Join-Path $pubFolder 'hello.txt') -Value 'published through Sza.ExchangeKit' -Encoding utf8NoBOM
+    [void](New-FileDoDirectory -Path @($pubData, $pubFolder))
+    [void](Write-FileDoText -Path (Join-Path $pubData 'settings.json') -Text '{"lanOnly":true}' -Replace)
+    [void](Write-FileDoText -Path (Join-Path $pubFolder 'hello.txt') -Text 'published through Sza.ExchangeKit' -Replace)
     $pubPipe = "fms-kit-pub-$id"
     $pubReady = Join-Path $work 'pub-ready.txt'
     $pubStop = Join-Path $work 'pub-stop.txt'
     $pubGone = Join-Path $work 'pub-gone.txt'
     $pubProc = $null
     try {
+        # native: requires redirected StandardInput password pipe and StandardError capture
         $psi = [System.Diagnostics.ProcessStartInfo]::new($sampleExe)
         $psi.UseShellExecute = $false
         $psi.RedirectStandardInput = $true
@@ -141,44 +159,49 @@ try {
         $pubProc = [System.Diagnostics.Process]::Start($psi)
         $pubProc.StandardInput.WriteLine($info.password)
         $pubProc.StandardInput.Close()
-        for ($i = 0; $i -lt 200 -and -not (Test-Path -LiteralPath $pubReady); $i++) {
+        for ($i = 0; $i -lt 200 -and -not (Test-FileDoPath -Path $pubReady -PathType Leaf); $i++) {
             if ($pubProc.HasExited) {
                 $errOut = $pubProc.StandardError.ReadToEnd()
                 throw "publish host exited early ($($pubProc.ExitCode)): $errOut"
             }
-            Start-Sleep -Milliseconds 100
+            [void](Wait-FileDoDuration -Duration '100ms')
         }
-        if (-not (Test-Path -LiteralPath $pubReady)) { throw 'publish host did not publish in time' }
-        $publishedId = (Get-Content -LiteralPath $pubReady -Raw).Trim()
+        if (-not (Test-FileDoPath -Path $pubReady -PathType Leaf)) { throw 'publish host did not publish in time' }
+        $publishedId = (Read-FileDoText -Path $pubReady).Trim()
         $info.password | & $sampleExe --browse-published $publishedId 'hello.txt' $info.connectionString $info.login "$registryKey\pub-peer" (Join-Path $work 'pub-peer-secrets') $pubStop $pubGone
         if ($LASTEXITCODE -ne 0) { throw "second-device browse/unpublish check failed (exit $LASTEXITCODE)" }
-        if (-not $pubProc.WaitForExit(15000)) { throw 'publish host did not exit after unpublish' }
+        if (-not $pubProc.WaitForExit(15000)) { throw 'publish host did not exit after unpublish' } # native: in-memory Process handle wait needed for ExitCode and StandardError
         if ($pubProc.ExitCode -ne 0) {
             $errOut = $pubProc.StandardError.ReadToEnd()
             throw "publish host failed (exit $($pubProc.ExitCode)): $errOut"
         }
     } finally {
-        if ($pubProc -and -not $pubProc.HasExited) { $pubProc.Kill(); $pubProc.WaitForExit(5000) | Out-Null }
-        Get-CimInstance Win32_Process -Filter "Name='fms-share-worker.exe'" |
-            Where-Object { $_.CommandLine -and $_.CommandLine.Contains($pubPipe) } |
-            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false; Wait-Process -Id $_.ProcessId -Timeout 5 -ErrorAction SilentlyContinue }
+        if ($pubProc -and -not $pubProc.HasExited) { try { [void](Stop-FileDoProcess -ProcessId $pubProc.Id -Force) } catch { $pubProc.Kill() }; [void](Wait-FileDoPid -ProcessId $pubProc.Id -Timeout '5s') }
+        Stop-SampleWorkers $pubPipe
     }
 
     # FMSWIN-0925: sign-in inputs, entries, revocation and sign-out; then the same address with a new certificate
     $account = @($info.connectionString, $info.login, "$registryKey\account", (Join-Path $work 'account-secrets'))
     $info.password | & $sampleExe --account $info.controlAddr @account
     if ($LASTEXITCODE -ne 0) { throw "the account check failed (exit $LASTEXITCODE)" }
-    $fixture.Kill(); $fixture.WaitForExit(5000) | Out-Null
+    if ($fixturePid -gt 0) {
+        try { [void](Stop-FileDoProcess -ProcessId $fixturePid -Force) } catch { }
+        [void](Wait-FileDoPid -ProcessId $fixturePid -Timeout '5s')
+        $fixturePid = 0
+    }
     $password = $info.password
-    $fixture, $null = & $startFixture 'server-new-key'
+    $fixturePid, $null = & $startFixture 'server-new-key'
     $password | & $sampleExe --changed-key - @account
     $code = $LASTEXITCODE
 } catch {
     Write-Host "  $($_.Exception.Message)"
 } finally {
-    if ($fixture -and -not $fixture.HasExited) { $fixture.Kill(); $fixture.WaitForExit(5000) | Out-Null }
-    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($registryKey, $false)
-    Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    if ($fixturePid -gt 0) {
+        try { [void](Stop-FileDoProcess -ProcessId $fixturePid -Force) } catch { }
+        [void](Wait-FileDoPid -ProcessId $fixturePid -Timeout '5s')
+    }
+    [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($registryKey, $false) # native: delete test HKCU subkey tree (registry provider)
+    Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
 
 if ($code -ne 0) { Write-Host "Run-ExchangeKitSample: FAIL (exit $code)"; exit 1 }

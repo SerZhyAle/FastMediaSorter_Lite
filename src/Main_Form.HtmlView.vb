@@ -844,7 +844,11 @@ Partial Public Class Main_Form
         If html_View_Host Is Nothing Then Return
         Try
             RecordHtmlViewState()
-            If html_View_StateTouched Then HtmlReaderState.Current.Save()
+            If html_View_StateTouched Then
+                HtmlReaderState.Current.Save()
+                Dim problem As String = HtmlReaderState.Current.Diagnostic
+                If problem.Length > 0 Then AppFileLogger.LogMessage("HTML reading state: " & problem)
+            End If
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is InvalidOperationException
         End Try
         ' Other readers' load paths release this one too: the panel goes only when it is this reader's.

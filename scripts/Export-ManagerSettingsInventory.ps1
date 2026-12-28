@@ -36,6 +36,7 @@ param([switch]$Check)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -51,7 +52,7 @@ $mode = if ($Check) { 'check' } else { 'write' }
 Write-Subject 'Export-ManagerSettingsInventory' "${mode}: the kit model of share-main and exchange-server against docs/guides/SHARE_MANAGER_SETTINGS_INVENTORY.md; $(Get-TreeLabel $root)"
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Exit-Verdict 'Export-ManagerSettingsInventory' 2 'dotnet not found' }
-if (-not (Test-Path -LiteralPath $project)) { Exit-Verdict 'Export-ManagerSettingsInventory' 2 'tests\Ui.Tests\Ui.Tests.vbproj not found' }
+if (-not (Test-FileDoPath -Path $project -PathType Leaf)) { Exit-Verdict 'Export-ManagerSettingsInventory' 2 'tests\Ui.Tests\Ui.Tests.vbproj not found' }
 
 $dotnetArgs = @('test', $project, '-v', 'minimal', '--nologo', '--filter', 'FullyQualifiedName~ManagerSettingsInventoryTests')
 $previous = [Environment]::GetEnvironmentVariable($variable, 'Process')
@@ -75,7 +76,7 @@ if ($exit -ne 0) {
     Exit-Verdict 'Export-ManagerSettingsInventory' 1 $why
 }
 if (-not $Check) {
-    $written = if (Test-Path -LiteralPath $document) { [IO.File]::ReadAllText($document) } else { '' }
+    $written = if (Test-FileDoPath -Path $document -PathType Leaf) { Read-FileDoText -Path $document -Encoding 'utf-8' -MaxBytes '8MB' } else { '' }
     if (-not $written -or $written.Contains('<!-- inventory:not-generated -->')) {
         Exit-Verdict 'Export-ManagerSettingsInventory' 2 'the fact passed but the document was not written'
     }

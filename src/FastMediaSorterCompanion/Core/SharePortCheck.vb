@@ -264,6 +264,86 @@ Public Module SharePortCheck
         Return WorkerProcess.WorkerExePath()
     End Function
 
+    ''' <summary>Pure: may an inbound TCP connection reach <paramref name="programPath"/> on any port
+    ''' (program-scoped rule, as prepared by the installer per REMOTE-CONTROL 0.29 rule 34) under
+    ''' <paramref name="policy"/>? Unlike <see cref="Judge"/>, this never requires a specific port
+    ''' to be listening and never matches port-narrowed rules.</summary>
+    Friend Function JudgeFirewallPrepared(policy As FirewallPolicyFacts, programPath As String,
+                                          Optional serviceName As String = "") As PortVerdict
+        If policy Is Nothing OrElse String.IsNullOrWhiteSpace(programPath) Then Return PortVerdict.Unknown
+        If policy.ActiveProfiles = 0 Then Return PortVerdict.Unknown
+        If policy.LocalPolicyModifyState = ModifyStateInboundBlocked Then Return PortVerdict.Blocked
+        If policy.LocalPolicyModifyState = ModifyStateGroupPolicyOverride Then Return PortVerdict.Unknown
+        Dim wanted As String = NormalizeProgram(programPath)
+        For Each mask As Integer In {ProfileDomain, ProfilePrivate, ProfilePublic}
+            If (policy.ActiveProfiles And mask) = 0 Then Continue For
+            Dim found As Boolean = False
+            Dim profile As FirewallProfileFacts = Nothing
+            For Each p As FirewallProfileFacts In policy.Profiles
+                If p.Mask = mask Then profile = p : found = True : Exit For
+            Next
+            If Not found Then Return PortVerdict.Unknown
+            If Not ProfilePreparedForProgram(profile, policy.Rules, wanted, serviceName) Then Return PortVerdict.Blocked
+        Next
+        Return PortVerdict.Open
+    End Function
+
+    Private Function ProfilePreparedForProgram(profile As FirewallProfileFacts, rules As List(Of FirewallRuleFacts),
+                                               wanted As String, serviceName As String) As Boolean
+        If Not profile.Enabled Then Return True
+        If profile.BlockAllInbound Then Return False
+        Dim allowed As Boolean = False
+        If rules IsNot Nothing Then
+            For Each rule As FirewallRuleFacts In rules
+                If Not RuleAppliesForPreparedProgram(rule, profile.Mask, wanted, serviceName) Then Continue For
+                If Not rule.Allow Then Return False
+                allowed = True
+            Next
+        End If
+        Return allowed OrElse profile.DefaultInboundAllow
+    End Function
+
+    ''' <summary>Pure: the rule is enabled, inbound, in force on this profile, for TCP (or any),
+    ''' unrestricted on local and remote ports (program-scoped), for this program (or every program),
+    ''' for this service (or every one), and covers connections from the local network.</summary>
+    Friend Function RuleAppliesForPreparedProgram(rule As FirewallRuleFacts, profileMask As Integer,
+                                                  wantedProgram As String, serviceName As String) As Boolean
+        If Not rule.Enabled OrElse Not rule.Inbound Then Return False
+        If Not String.IsNullOrWhiteSpace(rule.PackageId) OrElse Not String.IsNullOrWhiteSpace(rule.Owner) Then Return False
+        If (rule.Profiles And profileMask) = 0 Then Return False
+        If rule.Protocol <> ProtocolTcp AndAlso rule.Protocol <> ProtocolAny Then Return False
+        If Not AnyPort(rule.LocalPorts) Then Return False
+        If Not AnyPort(rule.RemotePorts) Then Return False
+        If Not ProgramMatches(rule.Program, wantedProgram) Then Return False
+        If Not ServiceMatches(rule.ServiceName, serviceName) Then Return False
+        Return RemoteCoversLan(rule.RemoteAddresses)
+    End Function
+
+    ''' <summary>Pure: decides whether the program-scoped firewall rule is ready for direct LAN
+    ''' activation in personal mode without UAC. A live Blocked policy overrides any stale marker
+    ''' so callers fall back transparently to relay.</summary>
+    Friend Function ResolveFirewallPrepared(policyVerdict As PortVerdict, hasPreparedMarker As Boolean,
+                                            isPackaged As Boolean, isServiceHost As Boolean) As Boolean
+        If isPackaged OrElse isServiceHost Then Return True
+        If policyVerdict = PortVerdict.Open Then Return True
+        If policyVerdict = PortVerdict.Blocked Then Return False
+        Return hasPreparedMarker
+    End Function
+
+    ''' <summary>Non-elevated check of whether a program-scoped inbound firewall rule is prepared
+    ''' for the listening worker. Never opens a socket, never starts the worker, and never elevates.</summary>
+    Public Function CheckFirewallPrepared() As PortVerdict
+        Try
+            Dim service As String = ""
+            Dim program As String = ListeningProgram(service)
+            Dim policy As FirewallPolicyFacts = ReadPolicy()
+            Return JudgeFirewallPrepared(policy, program, service)
+        Catch ex As Exception
+            AppFileLogger.LogStamped("Port check: firewall preparedness could not be read (" & ex.GetType().Name & ")")
+            Return PortVerdict.Unknown
+        End Try
+    End Function
+
     ''' <summary>Runs the check for <paramref name="port"/> (blocking: the policy read and a local
     ''' connect, up to a couple of seconds - call it off the UI thread) and keeps the answer.</summary>
     Public Function Run(port As Integer, Optional lanAddress As String = "") As PortCheckResult

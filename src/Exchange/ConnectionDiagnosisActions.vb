@@ -7,12 +7,20 @@ Friend NotInheritable Class ConnectionDiagnosisActions
     End Sub
 
     Friend Shared Function SettingsStep(result As ConnectionDiagnosisResult) As ConnectionDiagnosisStep?
-        If result.FirstFailedStep.HasValue AndAlso HasSettings(result.FirstFailedStep.Value) Then
-            Return result.FirstFailedStep.Value
+        If result Is Nothing Then Return Nothing
+        Dim failed As Nullable(Of ConnectionDiagnosisStep) = result.ConfirmedFailedStep()
+        If failed.HasValue AndAlso HasSettings(failed.Value) Then
+            Return failed.Value
         End If
-        For Each stepValue In result.WalkedSteps
-            If HasSettings(stepValue) Then Return stepValue
-        Next
+        If result.WalkedSteps IsNot Nothing Then
+            For Each stepValue In result.WalkedSteps
+                Dim outcome As ProbeOutcome = Nothing
+                If result.StepOutcomes IsNot Nothing AndAlso result.StepOutcomes.TryGetValue(stepValue, outcome) AndAlso outcome = ProbeOutcome.Passed Then
+                    Continue For
+                End If
+                If HasSettings(stepValue) Then Return stepValue
+            Next
+        End If
         Return Nothing
     End Function
 

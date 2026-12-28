@@ -63,6 +63,8 @@ Namespace AppCommands
                     Return Localization.T("Не хватает места для файла.")
                 Case CommandReasons.Exists
                     Return Localization.TF("Файл уже существует; чтобы заменить его, добавьте параметр «{0}».", "--overwrite")
+                Case CommandReasons.UntrustedCert
+                    Return Localization.T("Сертификат сервера не подтверждён. Проверьте отпечаток и передайте «--fingerprint».")
                 Case CommandReasons.OperationFailed, CommandReasons.ResponseTooLarge
                     Return Localization.T("Команда не выполнена.")
                 Case Else
@@ -106,6 +108,14 @@ Namespace AppCommands
 
         Friend Function PictureUnreadable(fileName As String) As String
             Return Localization.TF("Не удалось прочитать изображение «{0}».", fileName)
+        End Function
+
+        Friend Function PictureWriteDenied() As String
+            Return Localization.T("Нет прав на запись по указанному пути. Выберите папку, доступную для записи.")
+        End Function
+
+        Friend Function PictureReadDenied() As String
+            Return Localization.T("Нет прав на чтение указанного файла или папки. Проверьте доступ и повторите.")
         End Function
 
         Friend Function PictureInfoSingle(fileName As String, width As Integer, height As Integer,

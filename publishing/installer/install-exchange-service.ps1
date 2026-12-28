@@ -231,6 +231,22 @@ function Fail([string]$message, [int]$code = 1) {
     exit $code
 }
 
+# --- module-path reset (ticket FMSWIN-1025) -----------------------------------
+#
+# Inno Setup runs powershell.exe, which inherits PSModulePath from whatever launched
+# it. Launched elevated from PowerShell 7, that is the PS7 module list, and Windows
+# PowerShell 5.1 then cannot load Microsoft.PowerShell.Security at all: every Get-Acl
+# call throws "the module could not be loaded", the owner reads fail, and a state
+# directory Administrators owns is refused as belonging to '(unknown)'. The helper
+# needs only built-in modules, so the inherited list is replaced with the machine
+# location before anything touches a filesystem ACL - which also keeps user-writable
+# module directories out of this elevated session.
+$previousModulePath = $env:PSModulePath
+$env:PSModulePath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
+if ($previousModulePath -ne $env:PSModulePath) {
+    Write-Log ("PSModulePath reset to the system module location (was: '{0}')" -f $previousModulePath)
+}
+
 # --- guards -------------------------------------------------------------------
 
 function Assert-Elevated {
@@ -300,7 +316,19 @@ function Remove-TreeNoFollow([string]$path) {
 }
 
 function Get-OwnerSid([string]$path) {
-    try { return (Get-Acl -LiteralPath $path).GetOwner([System.Security.Principal.SecurityIdentifier]).Value } catch { return $null }
+    try {
+        # The .NET ACL API, not Get-Acl: it needs no PowerShell module, so a broken
+        # module path cannot turn a readable owner into '(unknown)' (ticket FMSWIN-1025).
+        # Same shape as install-share-service.ps1 and enable-exchange-server.ps1.
+        $info = New-Object System.IO.DirectoryInfo($path)
+        $security = if ($script:IsDesktopEdition) { $info.GetAccessControl() } else { [System.IO.FileSystemAclExtensions]::GetAccessControl($info) }
+        return $security.GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+    } catch {
+        # Never silent (ticket FMSWIN-1025): the caller reports '(unknown)', so the
+        # reason belongs in the log next to it.
+        Write-Log ("could not read the owner of '{0}': {1}" -f $path, $_.Exception.Message)
+        return $null
+    }
 }
 
 function Get-SidDisplay([string]$sid) {

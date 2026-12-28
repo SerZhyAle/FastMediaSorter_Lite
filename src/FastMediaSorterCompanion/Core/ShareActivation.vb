@@ -74,10 +74,14 @@ Friend NotInheritable Class CompanionCommand
     Public Const ScheduleBackupCommandPrefix As String = "::fms-schedule-backup::"
     ''' <summary>FMSWIN-0521: "::fms-exchange::" opens the Media Exchange Server window (W3).</summary>
     Public Const ExchangeCommand As String = "::fms-exchange::"
+    ''' <summary>FMSWIN-1140: "::fms-viewer-share::" plus a folder marks a share request originating from our own viewer.</summary>
+    Public Const ViewerShareCommandPrefix As String = "::fms-viewer-share::"
 
     Friend ReadOnly Property Kind As CompanionCommandKind
     ''' <summary>The canonical folder or target path (fully qualified, no trailing separator) for ShareFolder / Broadcast.</summary>
     Friend ReadOnly Property TargetPath As String
+    ''' <summary>True when a <see cref="CompanionCommandKind.ShareFolder"/> request carried <see cref="ViewerShareCommandPrefix"/>.</summary>
+    Friend ReadOnly Property FromViewer As Boolean
     ''' <summary>The canonical folder (fully qualified, no trailing separator) for ShareFolder.</summary>
     Friend ReadOnly Property Folder As String
         Get
@@ -85,9 +89,10 @@ Friend NotInheritable Class CompanionCommand
         End Get
     End Property
 
-    Private Sub New(kind As CompanionCommandKind, targetPath As String)
+    Private Sub New(kind As CompanionCommandKind, targetPath As String, Optional fromViewer As Boolean = False)
         Me.Kind = kind
         Me.TargetPath = targetPath
+        Me.FromViewer = fromViewer
     End Sub
 
     Friend Shared ReadOnly Invalid As New CompanionCommand(CompanionCommandKind.Invalid, "")
@@ -141,6 +146,12 @@ Friend NotInheritable Class CompanionCommand
             If canonicalBroadcast.Length = 0 Then Return Invalid
             Return New CompanionCommand(CompanionCommandKind.Broadcast, canonicalBroadcast)
         End If
+        If payload.StartsWith(ViewerShareCommandPrefix, StringComparison.Ordinal) Then
+            Dim rawViewerFolder As String = payload.Substring(ViewerShareCommandPrefix.Length).Trim()
+            Dim canonicalViewer As String = CanonicalFolder(rawViewerFolder)
+            If canonicalViewer.Length = 0 Then Return Invalid
+            Return New CompanionCommand(CompanionCommandKind.ShareFolder, canonicalViewer, fromViewer:=True)
+        End If
         Dim canonical As String = CanonicalFolder(payload)
         If canonical.Length = 0 Then Return Invalid
         Return New CompanionCommand(CompanionCommandKind.ShareFolder, canonical)
@@ -186,6 +197,17 @@ Friend Enum ProposalVerdict
     Full = 3
 End Enum
 
+''' <summary>One queued folder proposal with its origin.</summary>
+Friend Structure FolderProposal
+    Public ReadOnly Folder As String
+    Public ReadOnly FromViewer As Boolean
+
+    Friend Sub New(folder As String, fromViewer As Boolean)
+        Me.Folder = If(folder, "")
+        Me.FromViewer = fromViewer
+    End Sub
+End Structure
+
 ''' <summary>
 ''' Folders another process asked this one to share. A request is a PROPOSAL until the user has
 ''' answered it (108 H01): it is queued, de-duplicated by canonical folder for a retry window on a
@@ -199,7 +221,7 @@ Friend NotInheritable Class FolderProposalQueue
 
     Private ReadOnly clock As Func(Of Long)
     Private ReadOnly gate As New Object()
-    Private ReadOnly pending As New Queue(Of String)()
+    Private ReadOnly pending As New Queue(Of FolderProposal)()
     Private ReadOnly seen As New Dictionary(Of String, Long)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly outstanding As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
@@ -226,7 +248,8 @@ Friend NotInheritable Class FolderProposalQueue
         End Get
     End Property
 
-    Friend Function Offer(canonicalFolder As String, isAlreadyShared As Func(Of String, Boolean)) As ProposalVerdict
+    Friend Function Offer(canonicalFolder As String, isAlreadyShared As Func(Of String, Boolean),
+                          Optional fromViewer As Boolean = False) As ProposalVerdict
         SyncLock gate
             Dim now As Long = clock()
             Dim expired As New List(Of String)()
@@ -243,7 +266,7 @@ Friend NotInheritable Class FolderProposalQueue
                 Return ProposalVerdict.AlreadyShared
             End If
             If pending.Count >= MaxPending Then Return ProposalVerdict.Full
-            pending.Enqueue(canonicalFolder)
+            pending.Enqueue(New FolderProposal(canonicalFolder, fromViewer))
             outstanding.Add(canonicalFolder)
             seen(canonicalFolder) = now
             Return ProposalVerdict.Queued
@@ -252,8 +275,13 @@ Friend NotInheritable Class FolderProposalQueue
 
     ''' <summary>The next pending proposal for the UI to put to the user, or "" when none.</summary>
     Friend Function TakeNext() As String
+        Return TakeNextProposal().Folder
+    End Function
+
+    ''' <summary>The next pending proposal with its origin, or an empty Folder when none.</summary>
+    Friend Function TakeNextProposal() As FolderProposal
         SyncLock gate
-            If pending.Count = 0 Then Return ""
+            If pending.Count = 0 Then Return New FolderProposal("", False)
             Return pending.Dequeue()
         End SyncLock
     End Function

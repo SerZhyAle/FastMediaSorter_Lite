@@ -7,6 +7,8 @@ Option Compare Binary
 Imports System
 Imports System.IO
 Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ' Specification 277 section 12.1, TextRememberPosition: the store. Bringing the place back on screen is WinForms glue and
@@ -178,6 +180,68 @@ Public Class TextPositionMemoryTests
     <Fact>
     Public Sub A_negative_place_counts_as_the_start()
         Assert.True(New TextPlace(-1, -1, -1, -1).IsStart)
+    End Sub
+
+    <Fact>
+    Public Sub A_pre_change_fixture_reads_and_saves_byte_identically()
+        Dim fixtureBytes As Byte() = New UTF8Encoding(False).GetBytes("fms-text-positions 1" & vbLf & "3" & vbTab & "4096" & vbTab & "120" & vbTab & "7" & vbTab & "archive:1" & vbTab & "C:\a.txt" & vbLf)
+        File.WriteAllBytes(store, fixtureBytes)
+        Dim memory As New TextPositionMemory(store)
+        memory.Load()
+        Assert.Equal("", memory.Diagnostic)
+        Dim place As TextPlace = memory.Lookup(Doc("C:\a.txt", "archive:1"))
+        Assert.NotNull(place)
+        Assert.Equal(3, place.Window)
+        Assert.Equal(120, place.Line)
+        memory.Remember(Doc("C:\a.txt", "archive:1"), New TextPlace(3, 4096, 120, 7))
+        memory.Save()
+        Assert.Equal("", memory.Diagnostic)
+        Assert.Equal(fixtureBytes, File.ReadAllBytes(store))
+    End Sub
+
+    <Fact>
+    Public Sub Save_retries_a_transient_lock_and_leaves_no_temp()
+        Dim memory As New TextPositionMemory(store)
+        memory.Remember(Doc("C:\a.txt"), New TextPlace(0, 0, 1, 0))
+        memory.Save()
+        Dim locked As New ManualResetEventSlim(False)
+        Dim release As New ManualResetEventSlim(False)
+        Dim holder As Task = Task.Run(
+            Sub()
+                Using fs As New FileStream(store, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    locked.Set()
+                    release.Wait(2000)
+                End Using
+            End Sub)
+        Assert.True(locked.Wait(2000))
+        Dim releaser As Task = Task.Run(
+            Sub()
+                Thread.Sleep(120)
+                release.Set()
+            End Sub)
+        memory.Remember(Doc("C:\a.txt"), New TextPlace(0, 0, 42, 0))
+        memory.Save()
+        Task.WaitAll(holder, releaser)
+        Assert.Equal("", memory.Diagnostic)
+        Dim reloaded As New TextPositionMemory(store)
+        reloaded.Load()
+        Assert.Equal(42, reloaded.Lookup(Doc("C:\a.txt")).Line)
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Save_on_a_persistently_locked_file_keeps_old_bytes_sets_diagnostic_and_leaks_no_temp()
+        Dim memory As New TextPositionMemory(store)
+        memory.Remember(Doc("C:\a.txt"), New TextPlace(0, 0, 1, 0))
+        memory.Save()
+        Dim original As Byte() = File.ReadAllBytes(store)
+        Using holder As New FileStream(store, FileMode.Open, FileAccess.Read, FileShare.Read)
+            memory.Remember(Doc("C:\a.txt"), New TextPlace(0, 0, 99, 0))
+            memory.Save()
+        End Using
+        Assert.StartsWith("save-failed", memory.Diagnostic)
+        Assert.Equal(original, File.ReadAllBytes(store))
+        Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
     End Sub
 End Class
 #End If

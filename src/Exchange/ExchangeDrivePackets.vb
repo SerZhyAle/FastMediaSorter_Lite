@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Globalization
@@ -31,6 +31,12 @@ Friend Enum ExchangeDrivePayloadKind
     ''' <summary>FMSWIN-0625, item HH: the target's sealed answer to a COMMAND_REQUEST. Payload-less; the one manifest member `result`
     ''' is the sealed box, `inReplyTo` the request's id.</summary>
     CommandResult
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: payload-less circle join request carrying `linkId` and `proof` (600 s TTL).</summary>
+    CircleJoinRequest
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: payload-less circle join box carrying `contextRef` and `box` (600 s TTL).</summary>
+    CircleJoinBox
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: payload-less circle secret rotation box carrying `contextRef`, `epoch`, and `box` (30 d TTL).</summary>
+    CircleSecretBox
     ''' <summary>A kind this program does not know: skipped, never applied to the wrong subsystem (item CN).</summary>
     Unknown
 End Enum
@@ -123,6 +129,16 @@ Friend NotInheritable Class ExchangeDrivePacketManifest
     Public Property AsOf As String = ""
     ''' <summary>`final` of a REPLY: the last of several replies to one request.</summary>
     Public Property Final As Boolean
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: `linkId` of a CIRCLE_JOIN_REQUEST.</summary>
+    Public Property LinkId As String = ""
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: `proof` of a CIRCLE_JOIN_REQUEST (43-char base64url).</summary>
+    Public Property Proof As String = ""
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: `contextRef` of a CIRCLE_JOIN_BOX or CIRCLE_SECRET_BOX.</summary>
+    Public Property ContextRef As String = ""
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: `epoch` of a CIRCLE_SECRET_BOX.</summary>
+    Public Property Epoch As UInteger?
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: raw `box` JSON of a CIRCLE_JOIN_BOX or CIRCLE_SECRET_BOX.</summary>
+    Public Property BoxJson As String = ""
 
     Public Overrides Function ToString() As String
         Return "ExchangeDrivePacketManifest"
@@ -157,6 +173,8 @@ Friend NotInheritable Class ExchangeDrivePackets
     Public Const DefaultTtlDays As Integer = 7
     Public Const DefaultRequestTtlSeconds As Integer = 900
     Public Const DefaultReplyTtlSeconds As Integer = 24 * 60 * 60
+    Public Const DefaultCircleJoinTtlSeconds As Integer = 600
+    Public Const DefaultCircleSecretTtlSeconds As Integer = 2592000
     ''' <summary>Item CR: a packet folder with no manifest this old is an upload that never finished.</summary>
     Public Const OrphanFolderDays As Integer = 7
     ''' <summary>Item CP: a CLIPBOARD packet that is not the value is deleted only when this much older than the value.</summary>
@@ -232,6 +250,9 @@ Friend NotInheritable Class ExchangeDrivePackets
             Case ExchangeDrivePayloadKind.Reply : Return "REPLY"
             Case ExchangeDrivePayloadKind.CommandRequest : Return "COMMAND_REQUEST"
             Case ExchangeDrivePayloadKind.CommandResult : Return "COMMAND_RESULT"
+            Case ExchangeDrivePayloadKind.CircleJoinRequest : Return "CIRCLE_JOIN_REQUEST"
+            Case ExchangeDrivePayloadKind.CircleJoinBox : Return "CIRCLE_JOIN_BOX"
+            Case ExchangeDrivePayloadKind.CircleSecretBox : Return "CIRCLE_SECRET_BOX"
             Case Else : Return ""
         End Select
     End Function
@@ -246,8 +267,18 @@ Friend NotInheritable Class ExchangeDrivePackets
             Case "REPLY" : Return ExchangeDrivePayloadKind.Reply
             Case "COMMAND_REQUEST" : Return ExchangeDrivePayloadKind.CommandRequest
             Case "COMMAND_RESULT" : Return ExchangeDrivePayloadKind.CommandResult
+            Case "CIRCLE_JOIN_REQUEST" : Return ExchangeDrivePayloadKind.CircleJoinRequest
+            Case "CIRCLE_JOIN_BOX" : Return ExchangeDrivePayloadKind.CircleJoinBox
+            Case "CIRCLE_SECRET_BOX" : Return ExchangeDrivePayloadKind.CircleSecretBox
             Case Else : Return ExchangeDrivePayloadKind.Unknown
         End Select
+    End Function
+
+    ''' <summary>DEVICE-EXCHANGE 1.43 item IX / P23: payload-less circle packet kinds (always schema version 2).</summary>
+    Public Shared Function IsCircleKind(kind As ExchangeDrivePayloadKind) As Boolean
+        Return kind = ExchangeDrivePayloadKind.CircleJoinRequest OrElse
+               kind = ExchangeDrivePayloadKind.CircleJoinBox OrElse
+               kind = ExchangeDrivePayloadKind.CircleSecretBox
     End Function
 
     ''' <summary>FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HH: the command kinds, sealed and payload-less. A writer sends them only with
@@ -283,6 +314,27 @@ Friend NotInheritable Class ExchangeDrivePackets
                     If manifest.CommandJson.Length = 0 OrElse manifest.ResultJson.Length > 0 Then Return Nothing
                 Case Else
                     If manifest.ResultJson.Length = 0 OrElse manifest.CommandJson.Length > 0 Then Return Nothing
+            End Select
+        End If
+        If IsCircleKind(manifest.PayloadKind) Then
+            If manifest.FileNames.Count > 0 Then Return Nothing
+            If manifest.CommandJson.Length > 0 OrElse manifest.ResultJson.Length > 0 Then Return Nothing
+            Select Case manifest.PayloadKind
+                Case ExchangeDrivePayloadKind.CircleJoinRequest
+                    Dim proofRaw As Byte() = Nothing
+                    If Not ExchangeIds.IsValidId(manifest.LinkId) Then Return Nothing
+                    If Not ExchangeCircleCrypto.TryDecodeBase64Url(manifest.Proof, ExchangeCircleConstants.HashBytes, proofRaw) Then Return Nothing
+                    If manifest.BoxJson.Length > 0 OrElse manifest.Epoch.HasValue Then Return Nothing
+                Case ExchangeDrivePayloadKind.CircleJoinBox
+                    If Not ExchangeIds.IsValidId(manifest.ContextRef) Then Return Nothing
+                    If manifest.Epoch.HasValue OrElse manifest.BoxJson.Length = 0 Then Return Nothing
+                    If Encoding.UTF8.GetByteCount(manifest.BoxJson) > ExchangeWire.MaxCircleBoxBytes Then Return Nothing
+                Case ExchangeDrivePayloadKind.CircleSecretBox
+                    If Not manifest.Epoch.HasValue OrElse manifest.Epoch.Value < ExchangeCircleConstants.MinEpoch Then Return Nothing
+                    Dim expectedRef As String = manifest.Epoch.Value.ToString(CultureInfo.InvariantCulture)
+                    If Not String.Equals(manifest.ContextRef, expectedRef, StringComparison.Ordinal) Then Return Nothing
+                    If manifest.BoxJson.Length = 0 Then Return Nothing
+                    If Encoding.UTF8.GetByteCount(manifest.BoxJson) > ExchangeWire.MaxCircleBoxBytes Then Return Nothing
             End Select
         End If
         For Each name As String In manifest.FileNames
@@ -324,11 +376,30 @@ Friend NotInheritable Class ExchangeDrivePackets
         root("totalSizeBytes") = manifest.TotalSizeBytes
         ' ttlDays is written beside ttlSeconds so the shipped reader, which knows only days, still has an expiry.
         root("ttlDays") = If(manifest.TtlDays > 0, manifest.TtlDays, DefaultTtlDays)
-        If manifest.TtlSeconds > 0 Then root("ttlSeconds") = manifest.TtlSeconds
+        Dim effectiveTtlSeconds As Integer = manifest.TtlSeconds
+        If effectiveTtlSeconds <= 0 AndAlso IsCircleKind(manifest.PayloadKind) Then
+            effectiveTtlSeconds = If(manifest.PayloadKind = ExchangeDrivePayloadKind.CircleSecretBox,
+                                     DefaultCircleSecretTtlSeconds, DefaultCircleJoinTtlSeconds)
+        End If
+        If effectiveTtlSeconds > 0 Then root("ttlSeconds") = effectiveTtlSeconds
         root("status") = "PENDING"
         If manifest.InReplyTo.Length > 0 Then root("inReplyTo") = manifest.InReplyTo
         ' also at the top level: the readers this program shipped before FMSWIN-0972 look only there
         If manifest.ClipKind.Length > 0 Then root("clipKind") = manifest.ClipKind
+        If manifest.LinkId.Length > 0 Then root("linkId") = manifest.LinkId
+        If manifest.Proof.Length > 0 Then root("proof") = manifest.Proof
+        If manifest.ContextRef.Length > 0 Then root("contextRef") = manifest.ContextRef
+        If manifest.Epoch.HasValue Then root("epoch") = manifest.Epoch.Value
+        If manifest.BoxJson.Length > 0 Then
+            Dim boxNode As JsonNode = Nothing
+            Try
+                boxNode = JsonNode.Parse(manifest.BoxJson)
+            Catch ex As JsonException
+                Return Nothing
+            End Try
+            If TypeOf boxNode IsNot JsonObject Then Return Nothing
+            root("box") = boxNode
+        End If
         If manifest.RequestJson.Length > 0 Then
             Dim request As JsonNode = Nothing
             Try
@@ -404,6 +475,16 @@ Friend NotInheritable Class ExchangeDrivePackets
                 result.TtlSeconds = CInt(Math.Max(0L, Math.Min(ReadNumber(root, "ttlSeconds", 0), Integer.MaxValue)))
                 result.InReplyTo = ReadText(root, "inReplyTo")
                 result.ClipKind = ReadText(root, "clipKind")
+                result.LinkId = ReadText(root, "linkId")
+                result.Proof = ReadText(root, "proof")
+                result.ContextRef = ReadText(root, "contextRef")
+                Dim epochEl As JsonElement = Nothing
+                Dim epochVal As UInteger = 0UI
+                If root.TryGetProperty("epoch", epochEl) AndAlso epochEl.ValueKind = JsonValueKind.Number AndAlso epochEl.TryGetUInt32(epochVal) Then
+                    result.Epoch = epochVal
+                End If
+                Dim boxEl As JsonElement = Nothing
+                If root.TryGetProperty("box", boxEl) AndAlso boxEl.ValueKind <> JsonValueKind.Null Then result.BoxJson = boxEl.GetRawText()
                 result.Outcome = ReadText(root, "outcome")
                 result.Reason = ReadText(root, "reason")
                 result.AsOf = ReadText(root, "asOf")
@@ -513,6 +594,10 @@ Friend NotInheritable Class ExchangeDrivePackets
             ' FMSWIN-0625, DEVICE-EXCHANGE 1.30 item HJ: 900 seconds for a COMMAND_REQUEST, 1 day for a COMMAND_RESULT
             Case ExchangeDrivePayloadKind.CommandRequest : Return DefaultRequestTtlSeconds
             Case ExchangeDrivePayloadKind.CommandResult : Return DefaultReplyTtlSeconds
+            ' DEVICE-EXCHANGE 1.43 item IX / P23: 600 s for join packets, 30 days for secret rotation boxes
+            Case ExchangeDrivePayloadKind.CircleJoinRequest : Return DefaultCircleJoinTtlSeconds
+            Case ExchangeDrivePayloadKind.CircleJoinBox : Return DefaultCircleJoinTtlSeconds
+            Case ExchangeDrivePayloadKind.CircleSecretBox : Return DefaultCircleSecretTtlSeconds
             Case Else : Return CLng(DefaultTtlDays) * 86400L
         End Select
     End Function

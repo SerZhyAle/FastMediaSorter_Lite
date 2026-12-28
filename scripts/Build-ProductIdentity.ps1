@@ -117,20 +117,28 @@ function Get-Sha256Hex([byte[]]$Bytes) {
 }
 
 $script:OnDiskHashCache = $null
-function Get-OnDiskSha256([string]$FullPath) {
-    $norm = [IO.Path]::GetFullPath($FullPath)
-    if ($null -eq $script:OnDiskHashCache) {
-        $script:OnDiskHashCache = @{}
-        foreach ($dirRel in @('assets', 'docs/help')) {
-            $dirFull = Get-FullPath $dirRel
-            if (Test-Path -LiteralPath $dirFull -PathType Container) {
-                $dirMap = Get-FileDoDirSha256Map -Path $dirFull
-                foreach ($k in $dirMap.Keys) {
-                    if ([IO.Path]::IsPathRooted($k)) { $script:OnDiskHashCache[$k] = $dirMap[$k] }
-                }
+function Initialize-OnDiskHashCache {
+    if ($null -ne $script:OnDiskHashCache) { return }
+    $script:OnDiskHashCache = @{}
+    foreach ($dirRel in @('assets', 'docs/help')) {
+        $dirFull = Get-FullPath $dirRel
+        if (Test-FileDoPath -Path $dirFull -PathType Container) {
+            $dirMap = Get-FileDoDirSha256Map -Path $dirFull
+            foreach ($k in $dirMap.Keys) {
+                if ([IO.Path]::IsPathRooted($k)) { $script:OnDiskHashCache[$k] = $dirMap[$k] }
             }
         }
     }
+}
+function Test-IdentityFileExists([string]$FullPath) {
+    Initialize-OnDiskHashCache
+    $norm = [IO.Path]::GetFullPath($FullPath)
+    if ($script:OnDiskHashCache.ContainsKey($norm)) { return $true }
+    return (Test-FileDoPath -Path $norm -PathType Leaf)
+}
+function Get-OnDiskSha256([string]$FullPath) {
+    Initialize-OnDiskHashCache
+    $norm = [IO.Path]::GetFullPath($FullPath)
     if ($script:OnDiskHashCache.ContainsKey($norm)) { return $script:OnDiskHashCache[$norm] }
     $hex = Get-FileDoSha256 -Path $norm
     $script:OnDiskHashCache[$norm] = $hex
@@ -223,16 +231,17 @@ function Invoke-SocialCardCheck {
 function Sync-IdentityFile([string]$Path, [byte[]]$Bytes) {
     $full = Get-FullPath $Path
     $wantHex = Get-Sha256Hex $Bytes
-    $same = [IO.File]::Exists($full) -and (Get-OnDiskSha256 $full) -eq $wantHex
+    $same = (Test-IdentityFileExists $full) -and (Get-OnDiskSha256 $full) -eq $wantHex
     if ($same) { return }
     if ($Check) { $findings.Add("$Path differs from a fresh generation"); return }
-    [void][IO.Directory]::CreateDirectory((Split-Path -Parent $full))
+    New-FileDoDirectory -Path (Split-Path -Parent $full) | Out-Null
+    # native: binary byte array write (.ico/.png/.svg/manifest)
     [IO.File]::WriteAllBytes($full, $Bytes)
     if ($null -ne $script:OnDiskHashCache) { $script:OnDiskHashCache[[IO.Path]::GetFullPath($full)] = $wantHex }
 }
 
 function Sync-WingetIcon([string]$Path, [string]$IconPath, [string]$Hash) {
-    $text = [IO.File]::ReadAllText((Get-FullPath $Path))
+    $text = Read-FileDoText -Path (Get-FullPath $Path) -Encoding 'utf-8'
     $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $anchor = [regex]::new('(?m)^ManifestType: defaultLocale\r?$')
     if ($anchor.Matches($text).Count -ne 1) { throw "Missing defaultLocale anchor in $Path." }
@@ -256,14 +265,13 @@ $renditionOut = @{}
 $Shapes = @{}
 if ($Check) { Write-Subject $CheckName "Windows identity assets against the vendored family master and shared catalog" }
 $familyFile = Get-FullPath "$FamilyRel/family-mark.json"
-$familyBytes = [IO.File]::ReadAllBytes($familyFile)
 $FamilySha = Get-OnDiskSha256 $familyFile
-$family = [Text.Encoding]::UTF8.GetString($familyBytes) | ConvertFrom-Json -AsHashtable
+$family = (Read-FileDoText -Path $familyFile -Encoding 'utf-8') | ConvertFrom-Json -AsHashtable
 if ($family.schemaVersion -ne 1 -or $family.family -cne 'fastmediasorter') { throw 'Unexpected family manifest schema or key.' }
 if (-not $CatalogRoot) { $CatalogRoot = $env:FMS_CONTRACTS_ROOT }
 if (-not $CatalogRoot) { $CatalogRoot = [Environment]::GetEnvironmentVariable('FMS_CONTRACTS_ROOT', 'User') }
 $catalogFile = if ($CatalogRoot) { Join-Path $CatalogRoot 'product-identity/family/fastmediasorter/family-mark.json' }
-$catalogAvailable = $catalogFile -and [IO.File]::Exists($catalogFile)
+$catalogAvailable = $catalogFile -and (Test-FileDoPath -Path $catalogFile -PathType Leaf)
 if ($Check -and $catalogAvailable -and (Get-FileDoSha256 -Path $catalogFile) -ne $FamilySha) {
     $findings.Add('The vendored family manifest SHA-256 differs from the shared catalog.')
 }
@@ -275,12 +283,12 @@ $masterDark = 'assets/identity/master/mark-dark.svg'
 try {
     foreach ($entry in $family.files.GetEnumerator()) {
         $path = Get-FullPath "$FamilyRel/$($entry.Key)"
-        if (-not [IO.File]::Exists($path) -or (Get-OnDiskSha256 $path) -ne $entry.Value) {
+        if (-not (Test-IdentityFileExists $path) -or (Get-OnDiskSha256 $path) -ne $entry.Value) {
             throw "The vendored family file '$($entry.Key)' does not match family-mark.json."
         }
         if ($entry.Key -match '^(masters/|signifiers/win\.svg$|badges/)') { $Shapes[$entry.Key] = Import-IdentityShape $path }
     }
-    $Tokens = ([IO.File]::ReadAllText((Get-FullPath "$FamilyRel/tokens.json")) | ConvertFrom-Json -AsHashtable).tokens
+    $Tokens = ((Read-FileDoText -Path (Get-FullPath "$FamilyRel/tokens.json") -Encoding 'utf-8') | ConvertFrom-Json -AsHashtable).tokens
     $DarkColors = @{}
     foreach ($token in 'family.blue.lit', 'family.blue.base', 'family.blue.shade') {
         $DarkColors[$Tokens[$token].light] = $Tokens[$token].dark
@@ -312,7 +320,8 @@ try {
                         if ($LASTEXITCODE -ne 0) { throw "New-SocialCard.ps1 exited $LASTEXITCODE" }
                     }
                 }
-                if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $findings.Add("$($r.Path) does not exist - run scripts\New-SocialCard.ps1"); continue }
+                if (-not (Test-IdentityFileExists $full)) { $findings.Add("$($r.Path) does not exist - run scripts\New-SocialCard.ps1"); continue }
+                # native: binary PNG byte read
                 $bytes = [IO.File]::ReadAllBytes($full); $size = Get-PictureSize $full; $w = $size[0]; $h = $size[1]
             }
         }
@@ -330,12 +339,10 @@ try {
         $want = $renditionOut[$e.Source]
         if (-not $want) { throw "embedded copy in $($e.Path) names $($e.Source), which is no rendition of this generator" }
         $full = Get-FullPath $e.Path
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $findings.Add("$($e.Path) does not exist"); continue }
-        $raw = [IO.File]::ReadAllBytes($full)
-        $hasBom = $raw.Length -ge 3 -and $raw[0] -eq 0xEF -and $raw[1] -eq 0xBB -and $raw[2] -eq 0xBF
-        $skip = 0; if ($hasBom) { $skip = 3 }
-        $encoding = [Text.UTF8Encoding]::new($hasBom)
-        $text = $encoding.GetString($raw, $skip, $raw.Length - $skip)
+        if (-not (Test-FileDoPath -Path $full -PathType Leaf)) { $findings.Add("$($e.Path) does not exist"); continue }
+        $resxObj = Read-FileDoText -Path $full -Encoding 'utf-8' -MaxBytes '8MB' -AsObject
+        $hasBom = [bool]$resxObj.bom
+        $text = [string]$resxObj.text
         $m = Get-ResxDataMatch $text $e.Data
         if (-not $m.Success) { $findings.Add("$($e.Path) has no bytearray.base64 resource '$($e.Data)'"); continue }
         $current = $null
@@ -348,10 +355,7 @@ try {
             $newLine = "`n"; if ($text.Contains("`r`n")) { $newLine = "`r`n" }
             $value = $m.Groups[2]
             $newText = $text.Substring(0, $value.Index) + (Format-ResxBase64 $want.Bytes $newLine) + $text.Substring($value.Index + $value.Length)
-            $out = [IO.MemoryStream]::new()
-            $preamble = $encoding.GetPreamble(); $out.Write($preamble, 0, $preamble.Length)
-            $body = $encoding.GetBytes($newText); $out.Write($body, 0, $body.Length)
-            [IO.File]::WriteAllBytes($full, $out.ToArray())
+            [void](Write-FileDoText -Path $full -Text $newText -Replace -Encoding 'utf-8' -Bom:$hasBom)
             Write-Host "Wrote $($e.Data) of $($e.Path) from $($e.Source)."
         }
     }
@@ -374,7 +378,7 @@ try {
 
     foreach ($o in $OtherImages) {
         $full = Get-FullPath $o.Path
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { $findings.Add("$($o.Path) (rule 16 record) does not exist"); continue }
+        if (-not (Test-IdentityFileExists $full)) { $findings.Add("$($o.Path) (rule 16 record) does not exist"); continue }
         $size = Get-PictureSize $full
         if ($Check) { $inspected++ }
         $rows.Add([ordered]@{ surface = $o.Surface; path = $o.Path; format = [IO.Path]::GetExtension($o.Path).TrimStart('.').ToLowerInvariant()

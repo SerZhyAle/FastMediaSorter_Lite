@@ -23,6 +23,7 @@ Public Enum ExternalControlBulkOperation
     AskAll = 2
     AllowAll = 3
     CopyToAll = 4
+    AllowAllToAll = 5
 End Enum
 
 ''' <summary>One candidate device row in the T3 picker (bound to one entry/carrier scope).</summary>
@@ -123,6 +124,9 @@ Public NotInheritable Class ExternalControlAccessChangePlan
     Public ReadOnly Property SingleDeviceEntryId As String
     Public ReadOnly Property SingleDeviceId As String
     Public ReadOnly Property SingleRisk As RemoteControlRisk?
+    Public ReadOnly Property IsBulkAllToAll As Boolean
+    Public ReadOnly Property IsNewDevicesTarget As Boolean
+    Public ReadOnly Property TemplateChangedEntries As IReadOnlyCollection(Of String)
 
     Public Sub New(previousByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
                    nextByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
@@ -133,7 +137,10 @@ Public NotInheritable Class ExternalControlAccessChangePlan
                    singleDeviceName As String,
                    singleDeviceEntryId As String,
                    singleDeviceId As String,
-                   singleRisk As RemoteControlRisk?)
+                   singleRisk As RemoteControlRisk?,
+                   Optional isBulkAllToAll As Boolean = False,
+                   Optional isNewDevicesTarget As Boolean = False,
+                   Optional templateChangedEntries As IEnumerable(Of String) = Nothing)
         Me.PreviousByEntry = previousByEntry
         Me.NextByEntry = nextByEntry
         Me.ChangedLevelsCount = changedLevelsCount
@@ -144,6 +151,9 @@ Public NotInheritable Class ExternalControlAccessChangePlan
         Me.SingleDeviceEntryId = If(singleDeviceEntryId, String.Empty)
         Me.SingleDeviceId = If(singleDeviceId, String.Empty)
         Me.SingleRisk = singleRisk
+        Me.IsBulkAllToAll = isBulkAllToAll
+        Me.IsNewDevicesTarget = isNewDevicesTarget
+        Me.TemplateChangedEntries = New List(Of String)(If(templateChangedEntries, Enumerable.Empty(Of String)())).AsReadOnly()
     End Sub
 
 End Class
@@ -151,7 +161,12 @@ End Class
 Public NotInheritable Class ExternalControlAccessModel
 
     Public Const AllDevicesPickerId As String = "all"
+    Public Const NewDevicesPickerId As String = "new-devices"
     Public Const BasicsRowId As String = "row-basics"
+
+    Public Shared Function IsNewDevicesPick(selectedPickerId As String) As Boolean
+        Return String.Equals(selectedPickerId, NewDevicesPickerId, StringComparison.Ordinal)
+    End Function
     Public Const ColNoneId As String = "none"
     Public Const ColAskId As String = "ask"
     Public Const ColAlwaysId As String = "always"
@@ -257,12 +272,34 @@ Public NotInheritable Class ExternalControlAccessModel
         Return ExternalControlDeviceSummary.Custom
     End Function
 
+    ''' <summary>Summarizes the local <c>new-devices</c> template across the active entries; returns Custom when entries diverge.</summary>
+    Public Shared Function SummarizeNewDevices(entryIds As IEnumerable(Of String),
+                                               settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
+                                               verbs As IEnumerable(Of RemoteControlVerbInfo)) As ExternalControlDeviceSummary
+        Dim list As List(Of RemoteControlVerbInfo) = NormalizeVerbs(verbs)
+        Dim ids As List(Of String) = NormalizeEntryIds(entryIds)
+        If list.Count = 0 OrElse ids.Count = 0 Then Return ExternalControlDeviceSummary.None
+
+        Dim firstTpl As RemoteControlGrant = TemplateOf(ids(0), settingsByEntry)
+        Dim firstSummary As ExternalControlDeviceSummary = SummarizeDevice(firstTpl, list)
+        For i As Integer = 1 To ids.Count - 1
+            Dim otherTpl As RemoteControlGrant = TemplateOf(ids(i), settingsByEntry)
+            For Each v As RemoteControlVerbInfo In list
+                Dim l1 As RemoteControlGrantLevel = If(firstTpl Is Nothing, RemoteControlGrantLevel.NoAccess, firstTpl.LevelFor(v, list))
+                Dim l2 As RemoteControlGrantLevel = If(otherTpl Is Nothing, RemoteControlGrantLevel.NoAccess, otherTpl.LevelFor(v, list))
+                If l1 <> l2 Then Return ExternalControlDeviceSummary.Custom
+            Next
+        Next
+        Return firstSummary
+    End Function
+
     ''' <summary>WINDOW.md T3: opens on <c>all-devices</c> when no device is allowed yet, otherwise on the first allowed device;
-    ''' keeps the person's current pick while it remains in <paramref name="slots"/>.</summary>
+    ''' keeps the person's current pick (<c>all-devices</c>, <c>new-devices</c>, or a listed device) while it remains valid.</summary>
     Public Shared Function ResolveSelection(currentPick As String,
                                             slots As IReadOnlyList(Of ExternalControlDeviceSlot),
                                             settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
                                             verbs As IEnumerable(Of RemoteControlVerbInfo)) As String
+        If String.Equals(currentPick, NewDevicesPickerId, StringComparison.Ordinal) Then Return NewDevicesPickerId
         If slots Is Nothing OrElse slots.Count = 0 Then Return AllDevicesPickerId
         If String.Equals(currentPick, AllDevicesPickerId, StringComparison.Ordinal) Then Return AllDevicesPickerId
         If Not String.IsNullOrEmpty(currentPick) Then
@@ -306,6 +343,26 @@ Public NotInheritable Class ExternalControlAccessModel
         Return New ExternalControlRowState(ColumnIdFor(first), False)
     End Function
 
+    Public Shared Function RowState(selectedPickerId As String,
+                                    row As ExternalControlCommandRow,
+                                    targetSlots As IReadOnlyList(Of ExternalControlDeviceSlot),
+                                    entryIds As IEnumerable(Of String),
+                                    settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
+                                    verbs As IEnumerable(Of RemoteControlVerbInfo)) As ExternalControlRowState
+        If Not IsNewDevicesPick(selectedPickerId) Then Return RowState(row, targetSlots, settingsByEntry, verbs)
+        Dim ids As List(Of String) = NormalizeEntryIds(entryIds)
+        If row Is Nothing OrElse row.Verbs.Count = 0 OrElse ids.Count = 0 Then
+            Return New ExternalControlRowState(Nothing, False)
+        End If
+        Dim list As List(Of RemoteControlVerbInfo) = NormalizeVerbs(verbs)
+        Dim first As RemoteControlGrantLevel = LevelOfRow(row, TemplateOf(ids(0), settingsByEntry), list)
+        For i As Integer = 1 To ids.Count - 1
+            Dim lvl As RemoteControlGrantLevel = LevelOfRow(row, TemplateOf(ids(i), settingsByEntry), list)
+            If lvl <> first Then Return New ExternalControlRowState(Nothing, True)
+        Next
+        Return New ExternalControlRowState(ColumnIdFor(first), False)
+    End Function
+
     Public Shared Function GroupState(group As ExternalControlCommandGroup,
                                       targetSlots As IReadOnlyList(Of ExternalControlDeviceSlot),
                                       settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
@@ -314,11 +371,39 @@ Public NotInheritable Class ExternalControlAccessModel
             Return New ExternalControlRowState(Nothing, False)
         End If
         Dim list As List(Of RemoteControlVerbInfo) = NormalizeVerbs(verbs)
+        Dim grants As New List(Of RemoteControlGrant)(targetSlots.Count)
+        For Each s As ExternalControlDeviceSlot In targetSlots
+            grants.Add(GrantOf(s, settingsByEntry))
+        Next
+        Return GroupStateForGrants(group, grants, list)
+    End Function
+
+    Public Shared Function GroupState(selectedPickerId As String,
+                                      group As ExternalControlCommandGroup,
+                                      targetSlots As IReadOnlyList(Of ExternalControlDeviceSlot),
+                                      entryIds As IEnumerable(Of String),
+                                      settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
+                                      verbs As IEnumerable(Of RemoteControlVerbInfo)) As ExternalControlRowState
+        If Not IsNewDevicesPick(selectedPickerId) Then Return GroupState(group, targetSlots, settingsByEntry, verbs)
+        Dim ids As List(Of String) = NormalizeEntryIds(entryIds)
+        If group Is Nothing OrElse group.Rows.Count = 0 OrElse ids.Count = 0 Then
+            Return New ExternalControlRowState(Nothing, False)
+        End If
+        Dim list As List(Of RemoteControlVerbInfo) = NormalizeVerbs(verbs)
+        Dim grants As New List(Of RemoteControlGrant)(ids.Count)
+        For Each entryId As String In ids
+            grants.Add(TemplateOf(entryId, settingsByEntry))
+        Next
+        Return GroupStateForGrants(group, grants, list)
+    End Function
+
+    Private Shared Function GroupStateForGrants(group As ExternalControlCommandGroup,
+                                                grants As IReadOnlyList(Of RemoteControlGrant),
+                                                list As IReadOnlyList(Of RemoteControlVerbInfo)) As ExternalControlRowState
         Dim allNone As Boolean = True
         Dim allAsk As Boolean = True
         Dim allMax As Boolean = Not group.AllDeviceConfirm
-        For Each s As ExternalControlDeviceSlot In targetSlots
-            Dim g As RemoteControlGrant = GrantOf(s, settingsByEntry)
+        For Each g As RemoteControlGrant In grants
             For Each r As ExternalControlCommandRow In group.Rows
                 Dim lvl As RemoteControlGrantLevel = LevelOfRow(r, g, list)
                 If lvl <> RemoteControlGrantLevel.NoAccess Then allNone = False
@@ -339,18 +424,23 @@ Public NotInheritable Class ExternalControlAccessModel
                                          slots As IReadOnlyList(Of ExternalControlDeviceSlot),
                                          settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
                                          verbs As IEnumerable(Of RemoteControlVerbInfo),
-                                         groups As IReadOnlyList(Of ExternalControlCommandGroup)) As ExternalControlAccessChangePlan
+                                         groups As IReadOnlyList(Of ExternalControlCommandGroup),
+                                         Optional entryIds As IEnumerable(Of String) = Nothing) As ExternalControlAccessChangePlan
         Dim targetLevel As RemoteControlGrantLevel = LevelForColumn(targetColumnId)
+        Dim transform As Func(Of RemoteControlGrant, IReadOnlyList(Of RemoteControlVerbInfo), RemoteControlGrant) =
+            Function(grant, verbList)
+                Dim updated As RemoteControlGrant = grant
+                For Each v As RemoteControlVerbInfo In row.Verbs
+                    updated = updated.WithVerb(v, targetLevel, verbList)
+                Next
+                Return updated
+            End Function
+        If IsNewDevicesPick(selectedPickerId) Then
+            Return BuildTemplatePlan(ResolveEntryIds(entryIds, slots, settingsByEntry), settingsByEntry, verbs, groups, showsUndo:=True, transform:=transform)
+        End If
         Dim targets As IReadOnlyList(Of ExternalControlDeviceSlot) = TargetSlots(selectedPickerId, slots)
         Dim showsUndo As Boolean = String.Equals(selectedPickerId, AllDevicesPickerId, StringComparison.Ordinal)
-        Return BuildPlan(targets, settingsByEntry, verbs, groups, showsUndo,
-                         Function(grant, verbList)
-                             Dim updated As RemoteControlGrant = grant
-                             For Each v As RemoteControlVerbInfo In row.Verbs
-                                 updated = updated.WithVerb(v, targetLevel, verbList)
-                             Next
-                             Return updated
-                         End Function)
+        Return BuildPlan(targets, settingsByEntry, verbs, groups, showsUndo, transform)
     End Function
 
     Public Shared Function PlanGroupChange(group As ExternalControlCommandGroup,
@@ -359,11 +449,16 @@ Public NotInheritable Class ExternalControlAccessModel
                                            slots As IReadOnlyList(Of ExternalControlDeviceSlot),
                                            settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
                                            verbs As IEnumerable(Of RemoteControlVerbInfo),
-                                           groups As IReadOnlyList(Of ExternalControlCommandGroup)) As ExternalControlAccessChangePlan
+                                           groups As IReadOnlyList(Of ExternalControlCommandGroup),
+                                           Optional entryIds As IEnumerable(Of String) = Nothing) As ExternalControlAccessChangePlan
         Dim targetLevel As RemoteControlGrantLevel = LevelForColumn(targetColumnId)
+        Dim transform As Func(Of RemoteControlGrant, IReadOnlyList(Of RemoteControlVerbInfo), RemoteControlGrant) =
+            Function(grant, verbList) grant.WithClassLevel(group.Risk, targetLevel, verbList)
+        If IsNewDevicesPick(selectedPickerId) Then
+            Return BuildTemplatePlan(ResolveEntryIds(entryIds, slots, settingsByEntry), settingsByEntry, verbs, groups, showsUndo:=True, transform:=transform)
+        End If
         Dim targets As IReadOnlyList(Of ExternalControlDeviceSlot) = TargetSlots(selectedPickerId, slots)
-        Return BuildPlan(targets, settingsByEntry, verbs, groups, showsUndo:=True,
-                         Function(grant, verbList) grant.WithClassLevel(group.Risk, targetLevel, verbList))
+        Return BuildPlan(targets, settingsByEntry, verbs, groups, showsUndo:=True, transform:=transform)
     End Function
 
     Public Shared Function PlanBulkOperation(op As ExternalControlBulkOperation,
@@ -371,10 +466,16 @@ Public NotInheritable Class ExternalControlAccessModel
                                              slots As IReadOnlyList(Of ExternalControlDeviceSlot),
                                              settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
                                              verbs As IEnumerable(Of RemoteControlVerbInfo),
-                                             groups As IReadOnlyList(Of ExternalControlCommandGroup)) As ExternalControlAccessChangePlan
+                                             groups As IReadOnlyList(Of ExternalControlCommandGroup),
+                                             Optional entryIds As IEnumerable(Of String) = Nothing) As ExternalControlAccessChangePlan
         Dim list As List(Of RemoteControlVerbInfo) = NormalizeVerbs(verbs)
+        If op = ExternalControlBulkOperation.AllowAllToAll Then
+            Return BuildAllToAllPlan(slots, ResolveEntryIds(entryIds, slots, settingsByEntry), settingsByEntry, list, groups)
+        End If
         If op = ExternalControlBulkOperation.CopyToAll Then
-            If slots Is Nothing OrElse slots.Count <= 1 OrElse String.Equals(selectedPickerId, AllDevicesPickerId, StringComparison.Ordinal) Then
+            If slots Is Nothing OrElse slots.Count <= 1 OrElse
+               String.Equals(selectedPickerId, AllDevicesPickerId, StringComparison.Ordinal) OrElse
+               IsNewDevicesPick(selectedPickerId) Then
                 Return EmptyPlan()
             End If
             Dim sourceSlot As ExternalControlDeviceSlot = Nothing
@@ -404,17 +505,192 @@ Public NotInheritable Class ExternalControlAccessModel
                              End Function)
         End If
 
+        Dim transform As Func(Of RemoteControlGrant, IReadOnlyList(Of RemoteControlVerbInfo), RemoteControlGrant) =
+            Function(grant, verbList)
+                Select Case op
+                    Case ExternalControlBulkOperation.DenyAll : Return grant.WithAllLevels(RemoteControlGrantLevel.NoAccess, verbList)
+                    Case ExternalControlBulkOperation.SafeOnly : Return grant.WithSafeOnly(verbList)
+                    Case ExternalControlBulkOperation.AskAll : Return grant.WithAllLevels(RemoteControlGrantLevel.Ask, verbList)
+                    Case ExternalControlBulkOperation.AllowAll : Return grant.WithAllLevels(RemoteControlGrantLevel.Always, verbList)
+                    Case Else : Return grant
+                End Select
+            End Function
+        If IsNewDevicesPick(selectedPickerId) Then
+            Return BuildTemplatePlan(ResolveEntryIds(entryIds, slots, settingsByEntry), settingsByEntry, list, groups, showsUndo:=True, transform:=transform)
+        End If
         Dim targets As IReadOnlyList(Of ExternalControlDeviceSlot) = TargetSlots(selectedPickerId, slots)
-        Return BuildPlan(targets, settingsByEntry, list, groups, showsUndo:=True,
-                         Function(grant, verbList)
-                             Select Case op
-                                 Case ExternalControlBulkOperation.DenyAll : Return grant.WithAllLevels(RemoteControlGrantLevel.NoAccess, verbList)
-                                 Case ExternalControlBulkOperation.SafeOnly : Return grant.WithSafeOnly(verbList)
-                                 Case ExternalControlBulkOperation.AskAll : Return grant.WithAllLevels(RemoteControlGrantLevel.Ask, verbList)
-                                 Case ExternalControlBulkOperation.AllowAll : Return grant.WithAllLevels(RemoteControlGrantLevel.Always, verbList)
-                                 Case Else : Return grant
-                             End Select
-                         End Function)
+        Return BuildPlan(targets, settingsByEntry, list, groups, showsUndo:=True, transform:=transform)
+    End Function
+
+    Private Shared Function BuildTemplatePlan(entryIds As IReadOnlyList(Of String),
+                                              settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
+                                              verbs As IEnumerable(Of RemoteControlVerbInfo),
+                                              groups As IReadOnlyList(Of ExternalControlCommandGroup),
+                                              showsUndo As Boolean,
+                                              transform As Func(Of RemoteControlGrant, IReadOnlyList(Of RemoteControlVerbInfo), RemoteControlGrant)) As ExternalControlAccessChangePlan
+        If entryIds Is Nothing OrElse entryIds.Count = 0 OrElse groups Is Nothing Then Return EmptyPlan()
+        Dim verbList As List(Of RemoteControlVerbInfo) = NormalizeVerbs(verbs)
+        If verbList.Count = 0 Then Return EmptyPlan()
+
+        Dim prevMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal)
+        Dim nextMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal)
+        Dim templateChanged As New List(Of String)()
+        Dim changedRowsTotal As Integer = 0
+        Dim raisedRiskSet As New HashSet(Of RemoteControlRisk)()
+
+        For Each entryId As String In entryIds
+            Dim entryPrev As RemoteControlSettings = Nothing
+            If settingsByEntry IsNot Nothing Then settingsByEntry.TryGetValue(entryId, entryPrev)
+            If entryPrev Is Nothing Then entryPrev = RemoteControlSettings.Off
+            Dim currentTpl As RemoteControlGrant = entryPrev.NewDeviceTemplate(entryId)
+            Dim seedTpl As RemoteControlGrant = If(currentTpl,
+                RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbList))
+            Dim updatedTpl As RemoteControlGrant = transform.Invoke(seedTpl, verbList)
+            Dim entryChangedRows As Integer = CountChangedRows(groups, currentTpl, updatedTpl, verbList, raisedRiskSet)
+            If entryChangedRows > 0 Then
+                changedRowsTotal += entryChangedRows
+                prevMap(entryId) = entryPrev
+                nextMap(entryId) = entryPrev.WithNewDeviceTemplate(entryId, updatedTpl)
+                templateChanged.Add(entryId)
+            End If
+        Next
+
+        If changedRowsTotal = 0 Then Return EmptyPlan()
+
+        Dim orderedRaised As List(Of RemoteControlRisk) = OrderRisks(raisedRiskSet)
+        Return New ExternalControlAccessChangePlan(prevMap, nextMap, changedRowsTotal, orderedRaised.AsReadOnly(),
+                                                   showsUndo, isMultiCommandOrMultiDevice:=True,
+                                                   String.Empty, String.Empty, String.Empty, Nothing,
+                                                   isBulkAllToAll:=False, isNewDevicesTarget:=True,
+                                                   templateChangedEntries:=templateChanged)
+    End Function
+
+    Private Shared Function BuildAllToAllPlan(slots As IReadOnlyList(Of ExternalControlDeviceSlot),
+                                              entryIds As IReadOnlyList(Of String),
+                                              settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings),
+                                              verbList As IReadOnlyList(Of RemoteControlVerbInfo),
+                                              groups As IReadOnlyList(Of ExternalControlCommandGroup)) As ExternalControlAccessChangePlan
+        If groups Is Nothing OrElse verbList.Count = 0 Then Return EmptyPlan()
+        If (slots Is Nothing OrElse slots.Count = 0) AndAlso (entryIds Is Nothing OrElse entryIds.Count = 0) Then Return EmptyPlan()
+
+        Dim prevMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal)
+        Dim nextMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal)
+        Dim templateChanged As New List(Of String)()
+        Dim changedRowsTotal As Integer = 0
+        Dim raisedRiskSet As New HashSet(Of RemoteControlRisk)()
+
+        If slots IsNot Nothing Then
+            For Each s As ExternalControlDeviceSlot In slots
+                Dim entryCurrent As RemoteControlSettings = Nothing
+                If Not nextMap.TryGetValue(s.EntryId, entryCurrent) Then
+                    If settingsByEntry IsNot Nothing Then settingsByEntry.TryGetValue(s.EntryId, entryCurrent)
+                    If entryCurrent Is Nothing Then entryCurrent = RemoteControlSettings.Off
+                End If
+                Dim currentGrant As RemoteControlGrant = ExternalControlModel.GrantOf(entryCurrent, s.EntryId, s.Controller.DeviceId, s.Controller.KeyId)
+                Dim seedGrant As RemoteControlGrant = If(currentGrant,
+                    RemoteControlGrant.EmptyController(s.Controller.DeviceId, s.Controller.KeyId, s.Controller.DeviceName, verbList))
+                Dim updatedGrant As RemoteControlGrant = seedGrant.WithAllLevels(RemoteControlGrantLevel.Always, verbList)
+                Dim slotChanged As Integer = CountChangedRows(groups, currentGrant, updatedGrant, verbList, raisedRiskSet)
+                If slotChanged > 0 Then
+                    changedRowsTotal += slotChanged
+                    If Not prevMap.ContainsKey(s.EntryId) Then prevMap(s.EntryId) = entryCurrent
+                    nextMap(s.EntryId) = entryCurrent.WithControllerOrDrop(s.EntryId, updatedGrant)
+                End If
+            Next
+        End If
+
+        If entryIds IsNot Nothing Then
+            For Each entryId As String In entryIds
+                Dim origEntry As RemoteControlSettings = Nothing
+                If settingsByEntry IsNot Nothing Then settingsByEntry.TryGetValue(entryId, origEntry)
+                If origEntry Is Nothing Then origEntry = RemoteControlSettings.Off
+                Dim entryCurrent As RemoteControlSettings = Nothing
+                If Not nextMap.TryGetValue(entryId, entryCurrent) Then entryCurrent = origEntry
+                Dim currentTpl As RemoteControlGrant = entryCurrent.NewDeviceTemplate(entryId)
+                Dim seedTpl As RemoteControlGrant = If(currentTpl,
+                    RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbList))
+                Dim updatedTpl As RemoteControlGrant = seedTpl.WithAllLevels(RemoteControlGrantLevel.Always, verbList)
+                Dim tplChanged As Integer = CountChangedRows(groups, currentTpl, updatedTpl, verbList, raisedRiskSet)
+                If tplChanged > 0 Then
+                    changedRowsTotal += tplChanged
+                    If Not prevMap.ContainsKey(entryId) Then prevMap(entryId) = origEntry
+                    nextMap(entryId) = entryCurrent.WithNewDeviceTemplate(entryId, updatedTpl)
+                    templateChanged.Add(entryId)
+                End If
+            Next
+        End If
+
+        If changedRowsTotal = 0 Then Return EmptyPlan()
+
+        Dim orderedRaised As List(Of RemoteControlRisk) = OrderRisks(raisedRiskSet)
+        Return New ExternalControlAccessChangePlan(prevMap, nextMap, changedRowsTotal, orderedRaised.AsReadOnly(),
+                                                   showsUndo:=True, isMultiCommandOrMultiDevice:=True,
+                                                   String.Empty, String.Empty, String.Empty, Nothing,
+                                                   isBulkAllToAll:=True, isNewDevicesTarget:=False,
+                                                   templateChangedEntries:=templateChanged)
+    End Function
+
+    Private Shared Function CountChangedRows(groups As IReadOnlyList(Of ExternalControlCommandGroup),
+                                             beforeGrant As RemoteControlGrant,
+                                             afterGrant As RemoteControlGrant,
+                                             verbList As IReadOnlyList(Of RemoteControlVerbInfo),
+                                             raisedRiskSet As HashSet(Of RemoteControlRisk)) As Integer
+        Dim changed As Integer = 0
+        For Each g As ExternalControlCommandGroup In groups
+            For Each r As ExternalControlCommandRow In g.Rows
+                Dim beforeLvl As RemoteControlGrantLevel = LevelOfRow(r, beforeGrant, verbList)
+                Dim afterLvl As RemoteControlGrantLevel = LevelOfRow(r, afterGrant, verbList)
+                If beforeLvl <> afterLvl Then
+                    changed += 1
+                    If afterLvl = RemoteControlGrantLevel.Always AndAlso beforeLvl <> RemoteControlGrantLevel.Always AndAlso g.Risk <> RemoteControlRisk.Safe Then
+                        raisedRiskSet.Add(g.Risk)
+                    End If
+                End If
+            Next
+        Next
+        Return changed
+    End Function
+
+    Private Shared Function OrderRisks(riskSet As HashSet(Of RemoteControlRisk)) As List(Of RemoteControlRisk)
+        Dim ordered As New List(Of RemoteControlRisk)()
+        For Each r As RemoteControlRisk In RemoteControlRisks.All
+            If riskSet.Contains(r) Then ordered.Add(r)
+        Next
+        Return ordered
+    End Function
+
+    Private Shared Function NormalizeEntryIds(entryIds As IEnumerable(Of String)) As List(Of String)
+        Dim list As New List(Of String)()
+        If entryIds Is Nothing Then Return list
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each id As String In entryIds
+            If Not String.IsNullOrEmpty(id) AndAlso seen.Add(id) Then list.Add(id)
+        Next
+        list.Sort(StringComparer.Ordinal)
+        Return list
+    End Function
+
+    Private Shared Function ResolveEntryIds(entryIds As IEnumerable(Of String),
+                                            slots As IReadOnlyList(Of ExternalControlDeviceSlot),
+                                            settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings)) As IReadOnlyList(Of String)
+        Dim explicitIds As List(Of String) = NormalizeEntryIds(entryIds)
+        If explicitIds.Count > 0 Then Return explicitIds.AsReadOnly()
+        Dim inferred As New List(Of String)()
+        If settingsByEntry IsNot Nothing Then inferred.AddRange(settingsByEntry.Keys)
+        If slots IsNot Nothing Then
+            For Each s As ExternalControlDeviceSlot In slots
+                If s IsNot Nothing Then inferred.Add(s.EntryId)
+            Next
+        End If
+        Return NormalizeEntryIds(inferred).AsReadOnly()
+    End Function
+
+    Private Shared Function TemplateOf(entryId As String,
+                                       settingsByEntry As IReadOnlyDictionary(Of String, RemoteControlSettings)) As RemoteControlGrant
+        If String.IsNullOrEmpty(entryId) OrElse settingsByEntry Is Nothing Then Return Nothing
+        Dim settings As RemoteControlSettings = Nothing
+        If Not settingsByEntry.TryGetValue(entryId, settings) OrElse settings Is Nothing Then Return Nothing
+        Return settings.NewDeviceTemplate(entryId)
     End Function
 
     Private Shared Function BuildPlan(targetSlots As IReadOnlyList(Of ExternalControlDeviceSlot),
@@ -483,7 +759,10 @@ Public NotInheritable Class ExternalControlAccessModel
     End Function
 
     Private Shared Function DisplayNameOf(controller As ExternalControlController) As String
-        Return If(String.IsNullOrWhiteSpace(controller.DeviceName), ExternalControlModel.CutWithDots(controller.DeviceId, 8), controller.DeviceName)
+        Dim baseName As String = If(String.IsNullOrWhiteSpace(controller.DeviceName), ExternalControlModel.CutWithDots(controller.DeviceId, 8), controller.DeviceName)
+        Dim programLabel As String = ExternalControlWords.ProgramDisplayName(controller.Program)
+        If programLabel.Length = 0 Then Return baseName
+        Return baseName & " - " & programLabel
     End Function
 
     Private Shared Function EmptyPlan() As ExternalControlAccessChangePlan

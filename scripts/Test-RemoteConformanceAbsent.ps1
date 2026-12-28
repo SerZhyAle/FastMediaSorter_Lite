@@ -36,14 +36,20 @@
 param([string[]]$Path)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+$repo = Resolve-FileDoPath -Path (Join-Path $PSScriptRoot '..')
 $check = 'Test-RemoteConformanceAbsent'
 
 $subjects = @($Path | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($subjects.Count -eq 0) { $subjects = @(Join-Path $repo 'bin\Release') }
-foreach ($s in $subjects) { if (-not (Test-Path -LiteralPath $s)) { Exit-Verdict $check 2 "not found: $s" } }
+$subjectCheck = (Test-FileDoPaths -Path $subjects -Resolve).paths
+$subjectInfo = @()
+for ($i = 0; $i -lt $subjects.Count; $i++) {
+    $row = $subjectCheck[$i]
+    if (-not $row.exists) { Exit-Verdict $check 2 "not found: $($subjects[$i])" }
+    $subjectInfo += $row
+}
 Write-Subject $check ($subjects -join ', ')
 
 $verbs = @('conformance read', 'conformance confirm')
@@ -98,13 +104,14 @@ public static class FmsConformanceScan
 
 $needleArray = $needles.ToArray()
 function Find-InFile([string]$File) {
+    # Native streaming binary scan: reads 4 MB overlapping chunks for raw ASCII/UTF-16 byte needles.
     $stream = [IO.File]::Open($File, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
     try { return [FmsConformanceScan]::Find($stream, $needleArray) } finally { $stream.Dispose() }
 }
 
 # --- The positive control: the scanner sees what it looks for, and nothing else -------------------
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("fms-conformance-control-" + [Guid]::NewGuid().ToString('N'))
-[void](New-Item -ItemType Directory -Path $scratch)
+[void](New-FileDoDirectory -Path $scratch)
 try {
     $controls = @(
         @{ Name = 'read-ascii.bin';    Bytes = [Text.Encoding]::ASCII.GetBytes('xx conformance read yy');      Expect = 0 },
@@ -114,6 +121,7 @@ try {
     )
     foreach ($c in $controls) {
         $file = Join-Path $scratch $c.Name
+        # Native binary write: creates synthetic binary positive-control payloads.
         [IO.File]::WriteAllBytes($file, $c.Bytes)
         $found = Find-InFile $file
         if ($found -ne $c.Expect) { Exit-Verdict $check 2 "the scanner failed its own control $($c.Name): found $found, expected $($c.Expect)" }
@@ -121,10 +129,12 @@ try {
     # A needle that straddles two 4 MB chunks.
     $straddle = Join-Path $scratch 'straddle.bin'
     $padding = New-Object byte[] (4 * 1024 * 1024 - 7)
+    # Native binary write: creates synthetic 4 MB straddling positive-control payload.
     $stream = [IO.File]::Create($straddle)
     try { $stream.Write($padding, 0, $padding.Length); $b = [Text.Encoding]::ASCII.GetBytes('conformance confirm'); $stream.Write($b, 0, $b.Length); $stream.Write($padding, 0, 16) } finally { $stream.Dispose() }
     if ((Find-InFile $straddle) -ne 2) { Exit-Verdict $check 2 'the scanner failed its own control straddle.bin (a needle across two chunks)' }
     $empty = Join-Path $scratch 'nothing.bin'
+    # Native binary write: creates synthetic negative-control payload.
     [IO.File]::WriteAllBytes($empty, [Text.Encoding]::ASCII.GetBytes('a build with no test verb: status, version, show, quit'))
     if ((Find-InFile $empty) -ne -1) { Exit-Verdict $check 2 'the scanner reported a verb in a file that has none' }
 } finally {
@@ -137,46 +147,47 @@ $unreadable = New-Object 'System.Collections.Generic.List[string]'
 $inspectedFiles = 0
 $inspectedBytes = [long]0
 
-foreach ($subject in $subjects) {
-    $item = Get-Item -LiteralPath $subject
-    if ($item.PSIsContainer) {
-        $root = $item.FullName
-        $files = @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)
+foreach ($entryRow in $subjectInfo) {
+    $subjectPath = if ($entryRow.finalPath) { [string]$entryRow.finalPath } else { [string]$entryRow.path }
+    if ($entryRow.kind -eq 'folder') {
+        $root = $subjectPath
+        $files = @(Get-FileDoFiles -Path $root)
         if ($files.Count -eq 0) { Exit-Verdict $check 2 "no file in $root" }
         foreach ($file in $files) {
-            $rel = $file.FullName.Substring($root.Length).TrimStart('\')
+            $rel = $file.fullPath.Substring($root.Length).TrimStart('\')
             try {
-                $hit = Find-InFile $file.FullName
-                $inspectedFiles++; $inspectedBytes += $file.Length
+                $hit = Find-InFile $file.fullPath
+                $inspectedFiles++; $inspectedBytes += $file.sizeBytes
                 if ($hit -ge 0) { $findings.Add("${root}: $rel carries $($labels[$hit])") }
             } catch {
                 $unreadable.Add("${root}: $rel ($($_.Exception.Message))")
             }
         }
-    } elseif ($item.Extension -in '.zip', '.msix', '.appx') {
+    } elseif ([IO.Path]::GetExtension($subjectPath) -in '.zip', '.msix', '.appx') {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $zip = [IO.Compression.ZipFile]::OpenRead($item.FullName)
+        # Native zip on purpose: every entry is scanned as a stream; FileDO would extract each one to disk first.
+        $zip = [IO.Compression.ZipFile]::OpenRead($subjectPath)
         try {
-            if ($zip.Entries.Count -eq 0) { Exit-Verdict $check 2 "no entry in $($item.FullName)" }
+            if ($zip.Entries.Count -eq 0) { Exit-Verdict $check 2 "no entry in $subjectPath" }
             foreach ($entry in $zip.Entries) {
                 if ($entry.Length -eq 0) { continue }
                 try {
                     $entryStream = $entry.Open()
                     try { $hit = [FmsConformanceScan]::Find($entryStream, $needleArray) } finally { $entryStream.Dispose() }
                     $inspectedFiles++; $inspectedBytes += $entry.Length
-                    if ($hit -ge 0) { $findings.Add("$($item.FullName): $($entry.FullName) carries $($labels[$hit])") }
+                    if ($hit -ge 0) { $findings.Add("${subjectPath}: $($entry.FullName) carries $($labels[$hit])") }
                 } catch {
-                    $unreadable.Add("$($item.FullName): $($entry.FullName) ($($_.Exception.Message))")
+                    $unreadable.Add("${subjectPath}: $($entry.FullName) ($($_.Exception.Message))")
                 }
             }
         } finally { $zip.Dispose() }
     } else {
         try {
-            $hit = Find-InFile $item.FullName
-            $inspectedFiles++; $inspectedBytes += $item.Length
-            if ($hit -ge 0) { $findings.Add("$($item.FullName) carries $($labels[$hit])") }
+            $hit = Find-InFile $subjectPath
+            $inspectedFiles++; $inspectedBytes += [long]$entryRow.sizeBytes
+            if ($hit -ge 0) { $findings.Add("$subjectPath carries $($labels[$hit])") }
         } catch {
-            $unreadable.Add("$($item.FullName) ($($_.Exception.Message))")
+            $unreadable.Add("$subjectPath ($($_.Exception.Message))")
         }
     }
 }

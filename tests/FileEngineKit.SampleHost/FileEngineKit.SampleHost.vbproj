@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-1389: standalone UI-free sample consumer referencing ONLY the Sza.FileEngineKit NuGet package.
+       scripts/Run-FileEngineKitSample.ps1 compiles it against the previous release from dist\nuget\,
+       swaps in the newly built Sza.FileEngineKit.dll, runs it offline, and asserts exit 0. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <MyType>Empty</MyType>
+    <RootNamespace>FileEngineKitSample</RootNamespace>
+    <AssemblyName>FileEngineKit.SampleHost</AssemblyName>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sza.FileEngineKit" Version="26.1227.1036" />
+  </ItemGroup>
+</Project>

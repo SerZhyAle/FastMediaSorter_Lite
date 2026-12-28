@@ -5,13 +5,15 @@ Option Infer On
 
 Imports System.IO
 Imports System.Windows.Forms
+Imports Sza.ClipboardGuard
 
 ''' <summary>
 ''' The one door a credential takes onto the clipboard (contract <c>CLIPBOARD-GUARD</c> rules 2 and 6,
 ''' ticket 041). A password copied with a plain <c>Clipboard.SetText</c> is offered to Win+V history and
 ''' to the cloud clipboard, where it outlives the moment it was needed and reaches other devices; the
-''' three privacy formats below tell Windows not to. They are advisory - a clipboard manager may
-''' ignore them - which is why the password stays masked on screen as well.
+''' four privacy formats below (<see cref="TransientMarks.Secret"/>) tell Windows and legacy clipboard
+''' viewers not to. They are advisory - a clipboard manager may ignore them - which is why the password
+''' stays masked on screen as well.
 '''
 ''' Everything in the Share Manager that puts a secret (the SFTP password, login + password, the
 ''' <c>.fmscfg</c> QR image) goes through here, and a test holds that no other
@@ -23,25 +25,28 @@ Friend NotInheritable Class SecureClipboard
     End Sub
 
     ''' <summary>Keeps the content out of clipboard-monitoring software that honours the flag.</summary>
-    Friend Const ExcludeFromMonitorFormat As String = "ExcludeClipboardContentFromMonitorProcessing"
+    Friend Const ExcludeFromMonitorFormat As String = ClipboardPrivacy.ExcludeFromMonitorFormat
+    ''' <summary>Legacy clipboard-viewer ignore marker written by <see cref="TransientMarks.Secret"/>.</summary>
+    Friend Const ViewerIgnoreFormat As String = ClipboardPrivacy.ViewerIgnoreFormat
     ''' <summary>DWORD 0 = do not record in the Win+V history.</summary>
-    Friend Const HistoryFormat As String = "CanIncludeInClipboardHistory"
+    Friend Const HistoryFormat As String = ClipboardPrivacy.CanIncludeInHistoryFormat
     ''' <summary>DWORD 0 = do not sync to the user's other devices.</summary>
-    Friend Const CloudFormat As String = "CanUploadToCloudClipboard"
+    Friend Const CloudFormat As String = ClipboardPrivacy.CanUploadToCloudFormat
 
     ''' <summary>Bounded: a clipboard held by another process is common and short-lived, an unbounded
     ''' wait would freeze the window. Three tries, 120 ms apart, is under half a second.</summary>
     Friend Const MaxAttempts As Integer = 3
     Friend Const RetryDelayMs As Integer = 120
 
-    ''' <summary>The formats every secret carries, in the order they are written.</summary>
-    Friend Shared ReadOnly PrivacyFormats As String() = {ExcludeFromMonitorFormat, HistoryFormat, CloudFormat}
+    ''' <summary>The formats every secret carries, matching <see cref="ClipboardPrivacy.BuildMarkers"/> order.</summary>
+    Friend Shared ReadOnly PrivacyFormats As String() = {ExcludeFromMonitorFormat, ViewerIgnoreFormat, HistoryFormat, CloudFormat}
 
-    ''' <summary>Adds the three privacy formats to <paramref name="data"/>. Each is a 4-byte zero
-    ''' (a little-endian DWORD 0), written as a stream so it reaches the clipboard as raw bytes.</summary>
+    ''' <summary>Adds the four <see cref="TransientMarks.Secret"/> privacy formats to <paramref name="data"/>.
+    ''' Each is a 4-byte zero (a little-endian DWORD 0 from <see cref="Win32Clipboard.DwordBytes"/>), written
+    ''' as a stream so it reaches the clipboard as raw bytes.</summary>
     Friend Shared Sub ApplyPrivacyFlags(data As DataObject)
         For Each format As String In PrivacyFormats
-            data.SetData(format, False, New MemoryStream(New Byte() {0, 0, 0, 0}))
+            data.SetData(format, False, New MemoryStream(Win32Clipboard.DwordBytes(0UI)))
         Next
     End Sub
 

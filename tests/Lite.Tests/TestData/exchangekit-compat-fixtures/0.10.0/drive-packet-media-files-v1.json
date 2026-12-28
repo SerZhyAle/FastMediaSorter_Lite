@@ -1,0 +1,15 @@
+{
+  "packetId": "4f1c0a52-7d0e-4c3e-9d0b-1a2b3c4d5e6f",
+  "createdAtEpochMs": 1790000000000,
+  "senderDeviceName": "Pixel",
+  "targetDeviceName": null,
+  "payloadKind": "MEDIA_FILES",
+  "fileNames": [
+    "a.jpg",
+    "b.mp4"
+  ],
+  "totalSizeBytes": 12345,
+  "ttlDays": 3,
+  "status": "CLAIMED",
+  "someFutureMember": true
+}

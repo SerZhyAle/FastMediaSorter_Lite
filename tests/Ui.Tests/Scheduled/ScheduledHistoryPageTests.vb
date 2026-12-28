@@ -114,7 +114,9 @@ Public Class ScheduledHistoryPageTests
             Assert.DoesNotContain("за 7 дн.", cellText, StringComparison.Ordinal)
             Assert.Contains(ScheduledText.FileCountText(7870), cellText, StringComparison.Ordinal)
 
-            Dim detailRows = list.Details.Invoke(entry).Single().Rows
+            Dim detailGroup As SettingGroup = list.Details.Invoke(entry).Single()
+            Assert.False(detailGroup.ShowRowCount)
+            Dim detailRows = detailGroup.Rows
             Dim verdictRow As InfoSetting = DirectCast(detailRows.Single(Function(r) r.Id = "entryBin"), InfoSetting)
             Assert.Equal(Localization.T("Резервная копия"), verdictRow.Caption)
             Assert.True(verdictRow.VisibleWhen.Invoke())

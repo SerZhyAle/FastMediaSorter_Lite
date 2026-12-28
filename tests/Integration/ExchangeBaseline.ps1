@@ -78,6 +78,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 $check = 'ExchangeBaseline'
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -126,12 +127,12 @@ function Get-RunningOf([string[]]$Names) {
 function Get-ValueNames([string]$PsPath) {
     # Value names only, recursively ("subkey\name"); never a datum.
     $names = New-Object System.Collections.Generic.List[string]
-    if (-not (Test-Path -LiteralPath $PsPath)) { return ,@() }
+    if (-not (Test-Path -LiteralPath $PsPath)) { return ,@() } # Native: registry provider (HKCU:)
     $stack = New-Object System.Collections.Generic.Stack[string]
     $stack.Push($PsPath)
     while ($stack.Count -gt 0) {
         $p = $stack.Pop()
-        $key = Get-Item -LiteralPath $p
+        $key = Get-Item -LiteralPath $p # Native: registry provider (HKCU:)
         $rel = $p.Substring($PsPath.Length).TrimStart('\')
         foreach ($n in $key.GetValueNames()) {
             $label = if ($n -eq '') { '(default)' } else { $n }
@@ -143,17 +144,16 @@ function Get-ValueNames([string]$PsPath) {
 }
 
 function Export-Hive([string]$File) {
-    if (Test-Path -LiteralPath $File) { Remove-FileDoItem -Path $File -Permanent }
+    if (Test-FileDoPath -Path $File) { Remove-FileDoItem -Path $File -Permanent }
     & reg.exe export $hiveReg $File /y 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
-    return (Test-Path -LiteralPath $File) -and ((Get-Item -LiteralPath $File).Length -gt 0)
+    return (Test-FileDoPath -Path $File) -and ((Get-FileDoInfo -Path $File).sizeBytes -gt 0)
 }
 
 function Get-FileNames([string]$Root) {
-    if (-not (Test-Path -LiteralPath $Root)) { return ,@() }
-    $base = (Resolve-Path -LiteralPath $Root).Path
-    return ,@(Get-ChildItem -LiteralPath $Root -Recurse -Force -File -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName.Substring($base.Length).TrimStart('\') } | Sort-Object)
+    if (-not (Test-FileDoPath -Path $Root)) { return ,@() }
+    return ,@(Get-FileDoFiles -Path $Root -FullWalk |
+        ForEach-Object { $_.path -replace '/', '\' } | Sort-Object)
 }
 
 # ---- sampling -------------------------------------------------------------------------------
@@ -164,13 +164,45 @@ function Get-Descendants([int]$RootPid) {
     })
     return ,$found
 }
-function Get-Endpoints([int]$ProcId) {
-    $list = New-Object System.Collections.Generic.List[string]
-    foreach ($c in @(Get-NetTCPConnection -OwningProcess $ProcId -ErrorAction SilentlyContinue)) {
-        $list.Add("tcp $($c.State) local=$($c.LocalAddress):$($c.LocalPort) remote=$($c.RemoteAddress):$($c.RemotePort)")
+function ConvertTo-CanonicalTcpState([string]$State) {
+    switch ($State.ToUpperInvariant()) {
+        'LISTEN'      { return 'Listen' }
+        'BOUND'       { return 'Bound' }
+        'ESTABLISHED' { return 'Established' }
+        'CLOSE_WAIT'  { return 'CloseWait' }
+        'CLOSEWAIT'   { return 'CloseWait' }
+        'TIME_WAIT'   { return 'TimeWait' }
+        'TIMEWAIT'    { return 'TimeWait' }
+        'SYN_SENT'    { return 'SynSent' }
+        'SYNSENT'     { return 'SynSent' }
+        'SYN_RECV'    { return 'SynReceived' }
+        'SYNRECEIVED' { return 'SynReceived' }
+        'FIN_WAIT_1'  { return 'FinWait1' }
+        'FINWAIT1'    { return 'FinWait1' }
+        'FIN_WAIT_2'  { return 'FinWait2' }
+        'FINWAIT2'    { return 'FinWait2' }
+        'LAST_ACK'    { return 'LastAck' }
+        'LASTACK'     { return 'LastAck' }
+        'CLOSING'     { return 'Closing' }
+        'CLOSED'      { return 'Closed' }
+        'DELETE_TCB'  { return 'DeleteTcb' }
+        'DELETETCB'   { return 'DeleteTcb' }
+        default       { return $State }
     }
-    foreach ($u in @(Get-NetUDPEndpoint -OwningProcess $ProcId -ErrorAction SilentlyContinue)) {
-        $list.Add("udp local=$($u.LocalAddress):$($u.LocalPort)")
+}
+function Get-Endpoints([int]$ProcId) {
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $list = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @(Get-FileDoPorts -ProcessId $ProcId)) {
+        $line = if ($p.protocol -eq 'tcp') {
+            $st = ConvertTo-CanonicalTcpState ([string]$p.state)
+            "tcp $st local=$($p.localAddress):$($p.localPort) remote=$($p.remoteAddress):$($p.remotePort)"
+        } elseif ($p.protocol -eq 'udp') {
+            "udp local=$($p.localAddress):$($p.localPort)"
+        } else {
+            continue
+        }
+        if ($seen.Add($line)) { [void]$list.Add($line) }
     }
     return ,@($list)
 }
@@ -195,7 +227,7 @@ $scratchRoot = Join-Path ([IO.Path]::GetTempPath()) ('fms-dualmode-' + [Guid]::N
 
 function Build-Scratch([string]$Project, [string]$Name, [string]$ExeName) {
     $out = Join-Path $scratchRoot $Name
-    New-Item -ItemType Directory -Force -Path $out | Out-Null
+    New-FileDoDirectory -Path $out | Out-Null
     Write-Host "  building a scratch Debug copy of $Name .." -ForegroundColor Cyan
     $log = & dotnet build (Join-Path $repoRoot $Project) -c Debug -o $out --nologo -v:q 2>&1
     if ($LASTEXITCODE -ne 0) {
@@ -203,7 +235,7 @@ function Build-Scratch([string]$Project, [string]$Name, [string]$ExeName) {
         throw "the scratch build of $Name failed"
     }
     $exe = Join-Path $out $ExeName
-    if (-not (Test-Path -LiteralPath $exe)) { throw "the scratch build of $Name produced no $ExeName" }
+    if (-not (Test-FileDoPath -Path $exe)) { throw "the scratch build of $Name produced no $ExeName" }
     return $exe
 }
 
@@ -218,14 +250,14 @@ function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bo
             reason  = "$who is already running: its single-instance mutex is machine-session wide (a second copy would forward its launch to it and exit) and the settings key is shared"
         }
     }
-    if (-not (Test-Path -LiteralPath $Exe)) {
+    if (-not (Test-FileDoPath -Path $Exe)) {
         return [ordered]@{ program = $Name; captured = $false; reason = "no executable at $Exe" }
     }
 
     $work = Join-Path $scratchRoot "run-$Name"
-    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    New-FileDoDirectory -Path $work | Out-Null
     $backup = Join-Path $work 'hive-backup.reg'
-    $hiveExisted = Test-Path -LiteralPath $hivePs
+    $hiveExisted = Test-Path -LiteralPath $hivePs # Native: registry provider (HKCU:)
     if ($hiveExisted) {
         if (-not (Export-Hive $backup)) { throw "could not export $hiveReg before the run - nothing was changed" }
     }
@@ -234,13 +266,13 @@ function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bo
     $proc = $null
     $result = $null
     try {
-        if ($hiveExisted) { Remove-Item -LiteralPath $hivePs -Recurse -Force }   # the clean profile
+        if ($hiveExisted) { Remove-Item -LiteralPath $hivePs -Recurse -Force } # Native: registry provider (HKCU:)   # the clean profile
         $namesBefore = Get-ValueNames $hivePs
 
         $startInfo = @{ FilePath = $Exe; PassThru = $true; WorkingDirectory = (Split-Path -Parent $Exe) }
         if ($ProgramArgs -and $ProgramArgs.Count -gt 0) { $startInfo.ArgumentList = $ProgramArgs }
-        $proc = Start-Process @startInfo
-        $exeVersion = (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion
+        $proc = Start-Process @startInfo # Native: requires Process handle for CloseMainWindow/WaitForExit/HasExited
+        $exeVersion = (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
 
         $endpoints = New-Object 'System.Collections.Generic.HashSet[string]'
         $children  = New-Object 'System.Collections.Generic.HashSet[string]'
@@ -255,7 +287,7 @@ function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bo
             if ($conn -gt $maxConn) { $maxConn = $conn }
             foreach ($e in $now) { [void]$endpoints.Add((ConvertTo-EndpointKind $e)); [void]$rawSeen.Add($e) }
             foreach ($c in (Get-Descendants $proc.Id)) { [void]$children.Add($c.Name) }
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 500 # Native: sub-second sample/flush interval
         }
         foreach ($r in @($rawSeen | Select-Object -First 6)) { Write-Host "    endpoint seen ($Name): $r" -ForegroundColor DarkGray }
         if ($proc.HasExited) { throw "$Name exited by itself after $([int]((Get-Date) - $proc.StartTime).TotalSeconds) s (code $($proc.ExitCode))" }
@@ -267,15 +299,16 @@ function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bo
             [void]$proc.CloseMainWindow()
             $closedGracefully = $proc.WaitForExit(15000)
         }
-        if (-not $proc.HasExited) { $proc.Kill(); [void]$proc.WaitForExit(10000) }
-        Start-Sleep -Milliseconds 400   # settings are flushed on the way out
+        if (-not $proc.HasExited) { $null = Stop-FileDoProcess -ProcessId $proc.Id -Force; [void]$proc.WaitForExit(10000) }
+        Start-Sleep -Milliseconds 400 # Native: sub-second sample/flush interval   # settings are flushed on the way out
 
         $namesAfter = Get-ValueNames $hivePs
         $runAfter = Get-ValueNames $runPs
         $filesAfter = Get-FileNames $szaLocal
         $logText = ''
-        $logPath = Join-Path (Split-Path -Parent $Exe) $(if ($Name -like 'viewer*') { 'current.log' } else { 'companion.log' })
-        if (Test-Path -LiteralPath $logPath) { $logText = Get-Content -LiteralPath $logPath -Raw -ErrorAction SilentlyContinue }
+        $exeDir = Split-Path -Parent $Exe
+        $logPath = if ($Name -like 'viewer*') { Resolve-ViewerLogPath -Directory $exeDir } else { Join-Path $exeDir 'companion.log' }
+        if (Test-FileDoPath -Path $logPath) { try { $logText = Read-FileDoText -Path $logPath } catch { $logText = '' } }
         if ($null -eq $logText) { $logText = '' }
 
         $added = @($namesAfter | Where-Object { $namesBefore -notcontains $_ })
@@ -306,7 +339,7 @@ function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bo
             childProcesses   = @($children | Sort-Object)
             log              = [ordered]@{
                 file           = (Split-Path -Leaf $logPath)
-                present        = (Test-Path -LiteralPath $logPath)
+                present        = (Test-FileDoPath -Path $logPath)
                 lines          = @($logText -split "`n" | Where-Object { $_.Trim().Length -gt 0 }).Count
                 # The Share Manager's "State:" header (HostingReport, ticket 182 L-3) always names the exchange SERVER service
                 # (`exchangeService=absent`); it reads the service manager and is not the device client, so that one field
@@ -318,19 +351,19 @@ function Invoke-Capture([string]$Name, [string]$Exe, [string[]]$ProgramArgs, [bo
         $result.registry.forbiddenValueNames = $badNames
     }
     finally {
-        if ($proc -and -not $proc.HasExited) { try { $proc.Kill() } catch { } }
+        if ($proc -and -not $proc.HasExited) { try { $null = Stop-FileDoProcess -ProcessId $proc.Id -Force } catch { } }
         # put the run key back: only the values THIS run added are removed
         try {
             foreach ($n in @(Get-ValueNames $runPs | Where-Object { $runBefore -notcontains $_ })) {
-                Remove-ItemProperty -LiteralPath $runPs -Name $n -ErrorAction SilentlyContinue
+                Remove-ItemProperty -LiteralPath $runPs -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
             }
         } catch { }
         # put the settings key back, byte for byte
-        if (Test-Path -LiteralPath $hivePs) { Remove-Item -LiteralPath $hivePs -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $hivePs) { Remove-Item -LiteralPath $hivePs -Recurse -Force -ErrorAction SilentlyContinue } # Native: registry provider (HKCU:)
         if ($hiveExisted) {
             & reg.exe import $backup 2>&1 | Out-Null
             $verify = Join-Path $work 'hive-verify.reg'
-            if ((Export-Hive $verify) -and ((Get-Content -LiteralPath $backup -Raw) -eq (Get-Content -LiteralPath $verify -Raw))) {
+            if ((Export-Hive $verify) -and ((Read-FileDoText -Path $backup) -eq (Read-FileDoText -Path $verify))) {
                 Write-Host "  $hiveReg restored and verified identical." -ForegroundColor DarkGray
             } else {
                 Write-Host "  !! $hiveReg could NOT be verified identical after the restore. The backup is $backup - run: reg import `"$backup`"" -ForegroundColor Red
@@ -350,17 +383,17 @@ function Write-Provenance([string]$Dir) {
         "# written: $([DateTime]::UtcNow.ToString('yyyy-MM-dd HH:mm')) UTC",
         '# FILE<TAB>SHA-256')
     $hashMap = Get-FileDoDirSha256Map -Path $Dir
-    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File | Where-Object { $_.Name -ne 'PROVENANCE.txt' } | Sort-Object Name)) {
-        $h = if ($hashMap.ContainsKey($f.FullName)) { $hashMap[$f.FullName] } else { Get-FileDoSha256 -Path $f.FullName }
-        $lines += "$($f.Name)`t$h"
+    foreach ($f in @(Get-FileDoFiles -Path $Dir -Depth 1 -FullWalk -ExcludeHidden | Where-Object { $_.name -ne 'PROVENANCE.txt' } | Sort-Object name)) {
+        $h = if ($hashMap.ContainsKey($f.fullPath)) { $hashMap[$f.fullPath] } else { Get-FileDoSha256 -Path $f.fullPath }
+        $lines += "$($f.name)`t$h"
     }
-    [IO.File]::WriteAllText((Join-Path $Dir 'PROVENANCE.txt'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
+    [void](Write-FileDoText -Path (Join-Path $Dir 'PROVENANCE.txt') -Text (($lines -join "`n") + "`n") -Replace)
     Write-Host "  wrote PROVENANCE.txt ($(@($lines | Where-Object { $_ -notmatch '^#' }).Count) file hash(es))" -ForegroundColor Green
 }
 # ---- run ----------------------------------------------------------------------------------------
 
 if ($Mode -eq 'Provenance') {
-    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    New-FileDoDirectory -Path $OutDir | Out-Null
     Write-Provenance $OutDir
     Exit-Verdict $check 0 "provenance of $OutDir rewritten"
 }
@@ -388,13 +421,13 @@ if ($script:restoreFailed) { Exit-Verdict $check 2 'a settings key could not be 
 
 function Write-Json([string]$Path, $Object) {
     $text = ($Object | ConvertTo-Json -Depth 10) -replace "`r`n", "`n"
-    [IO.File]::WriteAllText($Path, $text + "`n", (New-Object Text.UTF8Encoding($false)))
+    [void](Write-FileDoText -Path $Path -Text ($text + "`n") -Replace)
 }
 
 $fileFor = @{ viewer = 'viewer-baseline.json'; 'viewer-x86' = 'viewer-x86-baseline.json'; sharemanager = 'sharemanager-baseline.json' }
 
 if ($Mode -eq 'Capture') {
-    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    New-FileDoDirectory -Path $OutDir | Out-Null
     $notCaptured = @()
     foreach ($k in $captures.Keys) {
         $c = $captures[$k]
@@ -422,7 +455,7 @@ $notRun = @()
 foreach ($k in $captures.Keys) {
     $basePath = Join-Path $BaselineDir $fileFor[$k]
     $fresh = $captures[$k]
-    if (-not (Test-Path -LiteralPath $basePath)) {
+    if (-not (Test-FileDoPath -Path $basePath)) {
         Write-Host "  no committed baseline for $k ($($fileFor[$k])) - nothing to compare against" -ForegroundColor DarkGray
         $notRun += "$k (no committed baseline)"
         continue
@@ -436,7 +469,7 @@ foreach ($k in $captures.Keys) {
     Write-Host ("  observed {0}: listeners/UDP={1}, connections={2}, children={3}, exchange values={4}, new files={5}" -f
         $k, $fresh.network.maxListeningOrUdpEndpoints, $fresh.network.maxConnections,
         @($fresh.childProcesses).Count, @($fresh.registry.forbiddenValueNames).Count, @($fresh.files.created).Count)
-    $base = Get-Content -LiteralPath $basePath -Raw | ConvertFrom-Json
+    $base = Read-FileDoText -Path $basePath | ConvertFrom-Json
     foreach ($n in @($fresh.registry.added)) {
         if (@($base.registry.added) -notcontains $n) { $problems.Add("${k}: new registry value name '$n'") }
     }

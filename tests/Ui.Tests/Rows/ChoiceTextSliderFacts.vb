@@ -209,6 +209,178 @@ Public NotInheritable Class ChoiceTextSliderFacts
     End Sub
 
     <Fact>
+    Public Sub Non_live_slider_commits_on_track_uia_wheel_and_focus_loss_without_drag_spam()
+        Sta.Run(
+            Sub()
+                Dim stored As Integer = 50
+                Dim writes As New List(Of Integer)()
+                Dim rejectNext As Boolean = False
+
+                Dim grp As New SettingGroup("g_nonlive_sld", "Non-live") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New SliderSetting("s_nl", "Opacity") With {
+                            .Minimum = 0,
+                            .Maximum = 100,
+                            .TickEvery = 10,
+                            .Live = False,
+                            .Read = Function() stored,
+                            .Write = Sub(v)
+                                         writes.Add(v)
+                                         stored = v
+                                     End Sub,
+                            .Validate = Function(v) If(rejectNext AndAlso v = 90, "Blocked", Nothing)
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim win = ListTestHost.ShowElement(bench.Root, 760.0, 400.0)
+                Try
+                    ListTestHost.Pump(win.Dispatcher)
+                    Dim model As SliderRowModel = DirectCast(bench.Groups(0).Find("s_nl"), SliderRowModel)
+                    Dim sld As Slider = RowBench.Descendants(Of Slider)(bench.FindSettingRow("s_nl")).First()
+                    Dim thumb As Thumb = TryCast(sld.Template.FindName("PART_Thumb", sld), Thumb)
+                    Assert.NotNull(thumb)
+
+                    ' External Refresh() must not echo a Write back.
+                    stored = 40
+                    model.Refresh()
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Empty(writes)
+                    Assert.Equal(40.0, sld.Value)
+
+                    ' Setting model.Position directly while loaded must wait for CommitEdit().
+                    model.Position = 45
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Empty(writes)
+                    Assert.True(model.IsEditing)
+                    model.CancelEdit()
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Empty(writes)
+                    Assert.Equal(40.0, sld.Value)
+
+                    ' Track commands commit once per execution on a non-live slider.
+                    Slider.IncreaseLarge.Execute(Nothing, sld)
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(New Integer() {50}, writes.ToArray())
+                    Assert.Equal(50, stored)
+                    Slider.DecreaseLarge.Execute(Nothing, sld)
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(New Integer() {50, 40}, writes.ToArray())
+                    Assert.Equal(40, stored)
+
+                    ' UIA RangeValuePattern.SetValue commits immediately once.
+                    Dim peer = UIElementAutomationPeer.CreatePeerForElement(sld)
+                    Assert.NotNull(peer)
+                    Dim range = TryCast(peer.GetPattern(PatternInterface.RangeValue), IRangeValueProvider)
+                    Assert.NotNull(range)
+                    range.SetValue(75)
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(New Integer() {50, 40, 75}, writes.ToArray())
+                    Assert.Equal(75, stored)
+
+                    ' Mouse wheel handler changing Value commits once.
+                    Dim wheelHandler As MouseWheelEventHandler = Sub(s, e)
+                                                                     sld.Value = Math.Min(sld.Maximum, sld.Value + 5)
+                                                                     e.Handled = True
+                                                                 End Sub
+                    sld.AddHandler(UIElement.MouseWheelEvent, wheelHandler)
+                    Try
+                        sld.RaiseEvent(New MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) With {
+                            .RoutedEvent = UIElement.MouseWheelEvent
+                        })
+                        ListTestHost.Pump(win.Dispatcher)
+                    Finally
+                        sld.RemoveHandler(UIElement.MouseWheelEvent, wheelHandler)
+                    End Try
+                    Assert.Equal(New Integer() {50, 40, 75, 80}, writes.ToArray())
+                    Assert.Equal(80, stored)
+
+                    ' Active thumb drag does not spam writes; commits once on DragCompleted.
+                    Dim dragStart As New DragStartedEventArgs(0, 0) With {.RoutedEvent = Thumb.DragStartedEvent}
+                    thumb.RaiseEvent(dragStart)
+                    sld.Value = 60
+                    sld.Value = 65
+                    sld.Value = 70
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(4, writes.Count)
+                    Assert.Equal(80, stored)
+                    thumb.RaiseEvent(New DragCompletedEventArgs(0, 0, False) With {.RoutedEvent = Thumb.DragCompletedEvent})
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(New Integer() {50, 40, 75, 80, 70}, writes.ToArray())
+                    Assert.Equal(70, stored)
+
+                    ' Escape during drag cancels cleanly and DragCompleted writes nothing.
+                    thumb.RaiseEvent(New DragStartedEventArgs(0, 0) With {.RoutedEvent = Thumb.DragStartedEvent})
+                    sld.Value = 55
+                    ListTestHost.Pump(win.Dispatcher)
+                    sld.RaiseEvent(New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(sld), 0, Key.Escape) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    })
+                    thumb.RaiseEvent(New DragCompletedEventArgs(0, 0, True) With {.RoutedEvent = Thumb.DragCompletedEvent})
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(5, writes.Count)
+                    Assert.Equal(70, stored)
+                    Assert.Equal(70.0, sld.Value)
+
+                    ' Held navigation key batches repeats and commits once on PreviewKeyUp.
+                    sld.RaiseEvent(New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(sld), 0, Key.Right) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    })
+                    Slider.IncreaseSmall.Execute(Nothing, sld)
+                    Slider.IncreaseSmall.Execute(Nothing, sld)
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(5, writes.Count)
+                    sld.RaiseEvent(New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(sld), 0, Key.Right) With {
+                        .RoutedEvent = Keyboard.PreviewKeyUpEvent
+                    })
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(New Integer() {50, 40, 75, 80, 70, 72}, writes.ToArray())
+                    Assert.Equal(72, stored)
+
+                    ' LostKeyboardFocus commits an in-progress edit, and is a no-op when untouched.
+                    sld.RaiseEvent(New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(sld), 0, Key.Right) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    })
+                    Slider.IncreaseSmall.Execute(Nothing, sld)
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(6, writes.Count)
+                    sld.RaiseEvent(New KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, sld, Nothing) With {
+                        .RoutedEvent = Keyboard.LostKeyboardFocusEvent
+                    })
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(New Integer() {50, 40, 75, 80, 70, 72, 73}, writes.ToArray())
+                    Assert.Equal(73, stored)
+                    sld.RaiseEvent(New KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, sld, Nothing) With {
+                        .RoutedEvent = Keyboard.LostKeyboardFocusEvent
+                    })
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(7, writes.Count)
+
+                    ' Validation refusal on LostKeyboardFocus reverts position and clears refusal.
+                    rejectNext = True
+                    sld.RaiseEvent(New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(sld), 0, Key.Right) With {
+                        .RoutedEvent = Keyboard.PreviewKeyDownEvent
+                    })
+                    sld.Value = 90
+                    ListTestHost.Pump(win.Dispatcher)
+                    sld.RaiseEvent(New KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, sld, Nothing) With {
+                        .RoutedEvent = Keyboard.LostKeyboardFocusEvent
+                    })
+                    ListTestHost.Pump(win.Dispatcher)
+                    Assert.Equal(7, writes.Count)
+                    Assert.Equal(73, stored)
+                    Assert.Equal(73.0, sld.Value)
+                    Assert.False(model.IsRefused)
+                    Assert.False(model.IsEditing)
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Choice_items_and_row_containers_expose_visible_UIA_names_not_type_names()
         Sta.Run(
             Sub()

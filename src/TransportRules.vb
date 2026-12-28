@@ -156,7 +156,9 @@ Friend Module TransportRules
         If showRemaining AndAlso lengthMs > 0 AndAlso positionMs >= 0 Then
             Return "-" & FormatMediaTime(Math.Max(0L, lengthMs - positionMs)) & " / " & FormatMediaTime(lengthMs)
         End If
-        Return FormatMediaTime(positionMs) & " / " & FormatMediaTime(lengthMs)
+        ' Past the end (e.g. a sub-second clip whose player clock lands at 1 s) never reads past the length.
+        Dim shownMs As Long = If(lengthMs >= 0 AndAlso positionMs > lengthMs, lengthMs, positionMs)
+        Return FormatMediaTime(shownMs) & " / " & FormatMediaTime(lengthMs)
     End Function
 
     ''' <summary>The widest string the clock can show for a file of this length, every digit an "8" and the minus

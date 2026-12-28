@@ -9,6 +9,7 @@ Imports Xunit
 ''' Ticket 170 rules 1-5 and 8, the pure half: what the producer wants on the server for a given worker status, the user's two choices, the
 ''' server's public endpoint and the kept ids - and, when nothing, why not. No I/O, no clock.
 ''' </summary>
+<Collection(UiLanguageCollection.Name)>
 Public Class ExchangePublishPlanTests
     <Fact>
     Public Sub Protected_and_public_roots_publish_only_with_verified_worker_enforcement()

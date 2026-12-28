@@ -11,6 +11,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Sza.UiKit.Model
+Imports Ui.Tests.Fixtures
 Imports Xunit
 
 ''' <summary>Targeted model and command checks for pages <c>exchange-clipboard</c>, <c>external-control</c>
@@ -122,10 +123,9 @@ Public Class ClipboardExternalDrivePageTests
             Assert.False(allowCmd.CanRun.Invoke(commandContext))
             Assert.Single(controllersGroup.DynamicRows.Invoke().Where(Function(r) r.Id = "bulk-done"))
 
-            Dim verbsList = DirectCast(page.Groups.Single(Function(g) g.Id = "t4").Rows.Single(Function(r) r.Id = "t4-list"), ListSetting)
-            Dim verbsLoaded = Await verbsList.List.CreateSource().LoadAsync(CancellationToken.None)
-            Assert.NotEmpty(verbsLoaded)
-
+            Dim verbRows = page.Groups.Single(Function(g) g.Id = "t4").DynamicRows.Invoke()
+            Assert.Contains(verbRows, Function(r) r.Id.StartsWith("accepted-class.", StringComparison.Ordinal))
+            Assert.Contains(verbRows, Function(r) r.Id.StartsWith("t4-verb.", StringComparison.Ordinal))
             Dim logList = DirectCast(page.Groups.Single(Function(g) g.Id = "t5").Rows.Single(Function(r) r.Id = "t5-list"), ListSetting)
             Dim logLoaded = Await logList.List.CreateSource().LoadAsync(CancellationToken.None)
             Assert.Equal(12, logLoaded.Count)
@@ -162,6 +162,89 @@ Public Class ClipboardExternalDrivePageTests
             Assert.NotNull(settings.Controller(ExchangeDeviceAgent.DriveCommandEntryId, "dev-pixel-drive"))
         End Using
     End Function
+
+    <Fact>
+    Public Async Function External_control_page_supports_new_devices_and_bulk_all_to_all_atomically_across_server_and_drive() As Task
+        Using SceneLanguage.Apply("en")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim sharedSettings As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True)
+            Dim saveCalls As Integer = 0
+            Dim serverControllers As ExternalControlController() = {New ExternalControlController("srv-1", "ks-1", "Laptop", True, String.Empty, "fms-windows", RemoteControlTransportKind.Server)}
+            Dim driveControllers As ExternalControlController() = {New ExternalControlController("drv-1", "kd-1", "Phone", True, String.Empty, "fms-android", RemoteControlTransportKind.Drive)}
+            Dim serverEntry As New ExternalControlEntry(ExchangeDeviceAgent.CommandEntryId, "exchange.example",
+                Function() serverControllers, Function() sharedSettings,
+                Function(edit)
+                    saveCalls += 1
+                    sharedSettings = edit(sharedSettings)
+                    Return True
+                End Function,
+                transport:=RemoteControlTransportKind.Server, storageGroup:="share-manager-store")
+            Dim driveEntry As New ExternalControlEntry(ExchangeDeviceAgent.DriveCommandEntryId, "Google Drive",
+                Function() driveControllers, Function() sharedSettings,
+                Function(edit)
+                    saveCalls += 1
+                    sharedSettings = edit(sharedSettings)
+                    Return True
+                End Function,
+                transport:=RemoteControlTransportKind.Drive, storageGroup:="share-manager-store")
+            Dim ports As New ExternalControlPorts With {
+                .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.ShareManager, New InMemoryExchangeSettingsPort("1")),
+                .Entries = Function() New ExternalControlEntry() {serverEntry, driveEntry},
+                .Verbs = Function() New RemoteControlVerbInfo() {
+                    New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)()),
+                    New RemoteControlVerbInfo("device lock", RemoteControlRisk.DevicePower, RemoteControlConfirm.Grant, Array.Empty(Of String)())},
+                .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+                .ReadLog = Function(n) Array.Empty(Of String)()}
+            ctx.ReadExternalControlPorts = Function() ports
+
+            Dim page = DirectCast(ExternalControlPage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
+            Dim ctrlRows = controllersGroup.DynamicRows.Invoke()
+            Dim picker = DirectCast(ctrlRows.Single(Function(r) r.Id = "t3-for"), ChoiceSetting)
+            Assert.Equal(ExternalControlKeys.NewDevices, picker.Choices.Invoke()(1).AutomationId)
+
+            Dim bulkRow = DirectCast(ctrlRows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
+            Dim allToAllCmd = bulkRow.Commands.Single(Function(c) c.Id = ExternalControlKeys.BulkAllToAll)
+            Dim session As New FixtureSession()
+            Await allToAllCmd.Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), session))
+
+            ' Shared StorageGroup commits BOTH server and Drive carriers in ONE atomic write.
+            Assert.Equal(1, saveCalls)
+            Assert.NotNull(sharedSettings.Controller(ExchangeDeviceAgent.CommandEntryId, "srv-1"))
+            Assert.NotNull(sharedSettings.Controller(ExchangeDeviceAgent.DriveCommandEntryId, "drv-1"))
+            Assert.NotNull(sharedSettings.NewDeviceTemplate(ExchangeDeviceAgent.CommandEntryId))
+            Assert.NotNull(sharedSettings.NewDeviceTemplate(ExchangeDeviceAgent.DriveCommandEntryId))
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub W24_c1_in_share_manager_offers_exchange_until_an_account_or_drive_exists()
+        Using SceneLanguage.Apply("en")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim entries As ExternalControlEntry() = Array.Empty(Of ExternalControlEntry)()
+            Dim ports As New ExternalControlPorts With {
+                .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.ShareManager, New InMemoryExchangeSettingsPort("1")),
+                .Entries = Function() entries,
+                .Controller = New ExternalControlControllerHost With {
+                    .Devices = Function() Array.Empty(Of RemoteControlTargetDevice)(),
+                    .LoadLastTargetId = Function() Nothing,
+                    .CurrentLanguage = Function() "en"}}
+            ctx.ReadExternalControlPorts = Function() ports
+
+            Dim page = DirectCast(ExternalControlPage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim c1 = page.Groups.Single(Function(g) g.Id = "c1")
+
+            Dim empty = DirectCast(Assert.Single(c1.DynamicRows.Invoke()), InfoSetting)
+            Assert.Equal("c1-no-account-channel", empty.Id)
+            Assert.Equal("c1-open-exchange", empty.Command.Id)
+
+            entries = New ExternalControlEntry() {
+                New ExternalControlEntry(ExchangeDeviceAgent.DriveCommandEntryId, "Google Drive",
+                    Function() Array.Empty(Of ExternalControlController)(), Function() RemoteControlSettings.Off,
+                    Function(edit) True, transport:=RemoteControlTransportKind.Drive)}
+            Assert.Equal("c1-empty", Assert.Single(c1.DynamicRows.Invoke()).Id)
+        End Using
+    End Sub
 
     <Fact>
     Public Async Function Drive_page_reflects_states_loads_queue_and_routes_commands() As Task

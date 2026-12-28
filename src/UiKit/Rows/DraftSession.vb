@@ -127,8 +127,9 @@ Namespace Rows
         Friend Sub AttachBars(groups As IEnumerable(Of GroupModel))
             If _frameValues IsNot Nothing OrElse groups Is Nothing Then Return
             Dim groupList As List(Of GroupModel) = groups.ToList()
+            Dim wanted As New Dictionary(Of GroupModel, List(Of DraftBarRowModel))()
             For Each g As GroupModel In groupList
-                g.DraftBars.Clear()
+                wanted(g) = New List(Of DraftBarRowModel)()
             Next
             For Each setId As String In _setOrder
                 Dim ownerGroup As GroupModel = Nothing
@@ -141,8 +142,30 @@ Namespace Rows
                 Next
                 If ownerGroup IsNot Nothing Then
                     Dim bar As DraftBarRowModel = BarFor(setId)
-                    If bar IsNot Nothing Then ownerGroup.DraftBars.Add(bar)
+                    If bar IsNot Nothing Then wanted(ownerGroup).Add(bar)
                 End If
+            Next
+            ' Every page refresh comes here; update each group's DraftBars in place so surviving bars keep their
+            ' visual containers. Clearing and re-adding creates a new container while WPF keeps the automation peer
+            ' of the old one with the children it had when the bar was hidden (FMSWIN-1103).
+            For Each g As GroupModel In groupList
+                Dim desired As List(Of DraftBarRowModel) = wanted(g)
+                For i As Integer = g.DraftBars.Count - 1 To 0 Step -1
+                    If Not desired.Contains(g.DraftBars(i)) Then g.DraftBars.RemoveAt(i)
+                Next
+            Next
+            For Each g As GroupModel In groupList
+                Dim desired As List(Of DraftBarRowModel) = wanted(g)
+                For i As Integer = 0 To desired.Count - 1
+                    Dim target As DraftBarRowModel = desired(i)
+                    If i < g.DraftBars.Count AndAlso Object.ReferenceEquals(g.DraftBars(i), target) Then Continue For
+                    Dim oldIdx As Integer = g.DraftBars.IndexOf(target)
+                    If oldIdx >= 0 Then
+                        g.DraftBars.Move(oldIdx, i)
+                    Else
+                        g.DraftBars.Insert(i, target)
+                    End If
+                Next
             Next
         End Sub
 

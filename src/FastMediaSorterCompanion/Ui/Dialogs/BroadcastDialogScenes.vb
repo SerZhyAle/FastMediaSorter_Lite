@@ -50,9 +50,6 @@ Friend NotInheritable Class BroadcastDialogScenes
                                 Function() SampleLiveBarcode,
                                 Function() QrPng.Render(SampleLiveBarcode))) With {
                 .States = New String() {"default"}},
-            New DialogScene("live_pick_save", "share-main",
-                            Function(state) LivePageSource.SaveFilePicker("broadcast-1.fmsbcast")) With {
-                .States = New String() {"default"}},
             New DialogScene("live_cast_broadcast_pick", "share-main",
                             Function(state) LivePageSource.BroadcastPicker(SampleCastBroadcasts())) With {
                 .States = New String() {"default"}},

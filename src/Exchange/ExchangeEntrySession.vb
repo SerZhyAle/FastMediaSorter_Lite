@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -40,9 +40,12 @@ Friend NotInheritable Class ExchangeEntrySession
     Private _run As Task
     Private _adoptedReady As Task
     Private _leases As Integer
-    Private _closeCompletion As TaskCompletionSource
+    Private _closeCompletion As TaskCompletionSource(Of Boolean)
     Private _idleState As ExchangeAgentState = ExchangeAgentState.Stopped
     Private _idleReason As String = ""
+    Private _lastReportedState As ExchangeAgentState = ExchangeAgentState.Stopped
+    Private _lastReportedReason As String = ""
+    Private _hasReportedState As Boolean
     Private _disposed As Boolean
     Private _waiter As TaskCompletionSource(Of Boolean)
     Private ReadOnly _upgradeGate As New ExchangeKeyUpgradeGate()
@@ -50,8 +53,12 @@ Friend NotInheritable Class ExchangeEntrySession
     Private ReadOnly _declarationGate As New ExchangeKeyUpgradeGate()
     ''' <summary>The old stream is gone and the new one is being enrolled: nobody may start another session meanwhile.</summary>
     Private _swapping As Boolean
-    Private _swapCompletion As TaskCompletionSource
+    Private _swapCompletion As TaskCompletionSource(Of Boolean)
     Private _trust As IExchangeSealedTrustStore
+    Private _retainedPeers As IExchangeRetainedPeersStore
+
+    ''' <summary>Raised outside the session lock when the entry's effective state or reason code changes.</summary>
+    Friend Event ConnectionStateChanged As EventHandler(Of ExchangeAgentStateInfo)
 
     ''' <summary>Longest an access request waits for the session and for a producer to seal to this device. A test shortens it.</summary>
     Friend Property AccessWaitMs As Integer = AccessOpenWaitMs
@@ -83,11 +90,13 @@ Friend NotInheritable Class ExchangeEntrySession
 
     ''' <summary>A hold on the session: it opens with the first lease and closes (with `bye`) when the last one is disposed.</summary>
     Friend Function Lease() As IDisposable
+        Dim pending As ExchangeAgentStateInfo = Nothing
         SyncLock _gate
             If _disposed OrElse _closeCompletion IsNot Nothing Then Return New LeaseToken(Nothing)
             _leases += 1
-            If _session Is Nothing AndAlso Not _swapping Then StartLocked()
+            If _session Is Nothing AndAlso Not _swapping Then pending = StartLocked()
         End SyncLock
+        RaiseStateChange(pending)
         Return New LeaseToken(Me)
     End Function
 
@@ -120,14 +129,14 @@ Friend NotInheritable Class ExchangeEntrySession
     ' ---- the session ----------------------------------------------------------------------------------------
 
     ''' <param name="adopted">A stream `enroll` just opened: the session's first connection, instead of a `hello`. This method owns it.</param>
-    Private Sub StartLocked(Optional adopted As ExchangeOpenResult = Nothing)
+    Private Function StartLocked(Optional adopted As ExchangeOpenResult = Nothing) As ExchangeAgentStateInfo
         Dim address As ExchangeServerAddress = Nothing
         Dim token As String = ""
         If Not _entry.TryGetAddress(address) OrElse Not _ports.Entries.TokenStoreFor(_entry.Id).TryLoad(_entry.DeviceId, token) Then
             _idleState = ExchangeAgentState.SignInAgain
             _idleReason = "no-token"
             If adopted IsNot Nothing Then adopted.Dispose()
-            Return
+            Return CaptureStateChangeLocked(_idleState, _idleReason)
         End If
         Dim keys As IExchangeDeviceKeyStore = _ports.Entries.DeviceKeysFor(_entry.Id)
         Dim ownKem As String = ""
@@ -137,10 +146,13 @@ Friend NotInheritable Class ExchangeEntrySession
         Dim options As New ExchangeControlOptions With {
             .Server = address, .Pin = _entry.Pin, .Credentials = New ExchangeDeviceCredentials(_entry.DeviceId, token),
             .ProductVersion = _ports.ProductVersion, .Transport = _ports.Entries.TransportFor(_entry, _ports.Transport), .Log = _ports.Log,
-            .OwnKem = ownKem, .SealedTrust = TrustStore(), .OwnKey = Function() keys.TryLoad(_entry.DeviceId)}
+            .OwnKem = ownKem, .SealedTrust = TrustStore(), .RetainedPeers = RetainedPeersStore(), .OwnKey = Function() keys.TryLoad(_entry.DeviceId),
+            .Login = _entry.Login, .CircleStore = _ports.Entries.CircleStoreFor(_entry.Id),
+            .AccessMode = If(_ports.AccessModeFor Is Nothing, _ports.AccessMode, _ports.AccessModeFor.Invoke(_entry)),
+            .OnCircleBoxesPickedUpAsync = _ports.OnCircleBoxesPickedUpAsync}
         If _configure IsNot Nothing Then _configure.Invoke(options)
         Dim session As New ExchangeControlSession(options, HooksForSession())
-        AddHandler session.StateChanged, AddressOf OnChanged
+        AddHandler session.StateChanged, AddressOf OnStateChanged
         AddHandler session.DirectoryChanged, AddressOf OnChanged
         AddHandler session.DeviceRevoked, AddressOf OnRevoked
         _idleState = ExchangeAgentState.Connecting
@@ -150,13 +162,13 @@ Friend NotInheritable Class ExchangeEntrySession
         Dim cts As CancellationTokenSource = _cts
         If adopted Is Nothing Then
             _run = Task.Run(Function() session.RunAsync(cts.Token))
-            Return
+            Return CaptureStateChangeLocked(_idleState, _idleReason)
         End If
 
         ' The adopted stream is already authenticated. Close can arrive before its writer is installed.
-        Dim ready As New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+        Dim ready As New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
         Dim markReady As EventHandler = Sub(sender, args)
-                                            If session.State = ExchangeAgentState.Online Then ready.TrySetResult()
+                                            If session.State = ExchangeAgentState.Online Then ready.TrySetResult(True)
                                         End Sub
         AddHandler session.StateChanged, markReady
         _adoptedReady = ready.Task
@@ -165,10 +177,11 @@ Friend NotInheritable Class ExchangeEntrySession
                                 Await session.RunAsync(cts.Token, adopted).ConfigureAwait(False)
                             Finally
                                 RemoveHandler session.StateChanged, markReady
-                                ready.TrySetResult()
+                                ready.TrySetResult(True)
                             End Try
                         End Function)
-    End Sub
+        Return CaptureStateChangeLocked(_idleState, _idleReason)
+    End Function
 
     ''' <summary>The hooks the program's factory (<see cref="ExchangeConsumerPorts.SessionHooks"/>) makes for a session of this entry, or Nothing
     ''' (no factory, or a factory that failed: the session then runs as before, without hooks).</summary>
@@ -197,13 +210,22 @@ Friend NotInheritable Class ExchangeEntrySession
         End SyncLock
     End Function
 
+    ''' <summary>The entry's write-once retained-peers snapshot (DEVICE-EXCHANGE 1.46 item JG), one object per entry.</summary>
+    Private Function RetainedPeersStore() As IExchangeRetainedPeersStore
+        SyncLock _gate
+            If _retainedPeers Is Nothing Then _retainedPeers = _ports.Entries.RetainedPeersFor(_entry.Id)
+            Return _retainedPeers
+        End SyncLock
+    End Function
+
     Private Async Function StopAsync() As Task
         Dim session As ExchangeControlSession
         Dim cts As CancellationTokenSource
         Dim run As Task
         Dim adoptedReady As Task
         Dim swap As Task
-        Dim completion As TaskCompletionSource
+        Dim completion As TaskCompletionSource(Of Boolean)
+        Dim wasIdleTerminal As Boolean
         SyncLock _gate
             If _leases > 0 Then Return
             completion = _closeCompletion
@@ -216,6 +238,7 @@ Friend NotInheritable Class ExchangeEntrySession
             cts = _cts
             run = _run
             adoptedReady = _adoptedReady
+            wasIdleTerminal = IsTerminalState(_idleState)
             _adoptedReady = Nothing
             _session = Nothing
             _cts = Nothing
@@ -224,6 +247,7 @@ Friend NotInheritable Class ExchangeEntrySession
             _idleReason = ""
         End SyncLock
         Try
+            Dim pendingState As ExchangeAgentStateInfo = Nothing
             If session IsNot Nothing Then
                 If completion IsNot Nothing AndAlso adoptedReady IsNot Nothing Then Await adoptedReady.ConfigureAwait(False)
                 Try
@@ -231,13 +255,31 @@ Friend NotInheritable Class ExchangeEntrySession
                 Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is ObjectDisposedException
                 End Try
                 Await EndLoopAsync(session, cts, run).ConfigureAwait(False)
+                Dim endedState As ExchangeAgentState = session.State
+                Dim endedReason As String = session.LastReason
+                SyncLock _gate
+                    If _session Is Nothing Then
+                        If IsTerminalState(endedState) Then
+                            pendingState = CaptureStateChangeLocked(endedState, endedReason)
+                        Else
+                            pendingState = CaptureStateChangeLocked(ExchangeAgentState.Stopped, "")
+                        End If
+                    End If
+                End SyncLock
+            ElseIf Not wasIdleTerminal Then
+                SyncLock _gate
+                    If _session Is Nothing AndAlso Not _swapping Then
+                        pendingState = CaptureStateChangeLocked(ExchangeAgentState.Stopped, "")
+                    End If
+                End SyncLock
             End If
+            RaiseStateChange(pendingState)
             If completion IsNot Nothing Then
                 If swap IsNot Nothing Then Await swap.ConfigureAwait(False)
                 If _ports.CommandSwitch IsNot Nothing Then RemoveHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
             End If
             WakeWaiters()
-            completion?.TrySetResult()
+            completion?.TrySetResult(True)
         Catch ex As Exception When completion IsNot Nothing
             completion.TrySetException(ex)
         End Try
@@ -250,7 +292,7 @@ Friend NotInheritable Class ExchangeEntrySession
             If run IsNot Nothing Then Await Task.WhenAny(run, Task.Delay(2000)).ConfigureAwait(False)
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is ObjectDisposedException
         End Try
-        RemoveHandler session.StateChanged, AddressOf OnChanged
+        RemoveHandler session.StateChanged, AddressOf OnStateChanged
         RemoveHandler session.DirectoryChanged, AddressOf OnChanged
         RemoveHandler session.DeviceRevoked, AddressOf OnRevoked
         Try : cts?.Dispose() : Catch ex As ObjectDisposedException : End Try
@@ -262,7 +304,7 @@ Friend NotInheritable Class ExchangeEntrySession
         If Not ExchangeKeyUpgrade.IsDue(session) Then Return
         SyncLock _gate
             If _disposed OrElse _swapping OrElse Not Object.ReferenceEquals(session, _session) Then Return
-            If Not _upgradeGate.TryBegin(Environment.TickCount64) Then Return
+            If Not _upgradeGate.TryBegin(ExchangeCompat.TickCount64) Then Return
         End SyncLock
         Dim t As Task = Task.Run(Function() UpgradeAsync(session))
     End Sub
@@ -273,7 +315,7 @@ Friend NotInheritable Class ExchangeEntrySession
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
             _ports.Log.Invoke("Exchange: presenting the device key did not finish: " & ex.GetType().Name)
         Finally
-            _upgradeGate.Finish(Environment.TickCount64)
+            _upgradeGate.Finish(ExchangeCompat.TickCount64)
             WakeWaiters()
         End Try
     End Function
@@ -300,7 +342,7 @@ Friend NotInheritable Class ExchangeEntrySession
         If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue() Then Return
         SyncLock _gate
             If _disposed OrElse _swapping OrElse Not Object.ReferenceEquals(session, _session) Then Return
-            If Not _declarationGate.TryBegin(Environment.TickCount64) Then Return
+            If Not _declarationGate.TryBegin(ExchangeCompat.TickCount64) Then Return
         End SyncLock
         Dim t As Task = Task.Run(Function() DeclareAsync(session))
     End Sub
@@ -313,7 +355,7 @@ Friend NotInheritable Class ExchangeEntrySession
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
             _ports.Log.Invoke("Exchange: presenting the declaration did not finish: " & ex.GetType().Name)
         Finally
-            If done Then _declarationGate.FinishSucceeded() Else _declarationGate.Finish(Environment.TickCount64)
+            If done Then _declarationGate.FinishSucceeded() Else _declarationGate.Finish(ExchangeCompat.TickCount64)
             WakeWaiters()
         End Try
         Return done
@@ -342,8 +384,8 @@ Friend NotInheritable Class ExchangeEntrySession
     Friend Async Function RefreshDeclarationAsync(ct As CancellationToken) As Task(Of Boolean)
         If Not IsCommandDeclarationDue() Then Return True
         Using hold As IDisposable = Lease()
-            Dim deadline As Long = Environment.TickCount64 + AccessWaitMs
-            While Environment.TickCount64 < deadline
+            Dim deadline As Long = ExchangeCompat.TickCount64 + AccessWaitMs
+            While ExchangeCompat.TickCount64 < deadline
                 ct.ThrowIfCancellationRequested()
                 ' the waiter before the look: a change right after the look must end this wait
                 Dim waiter As TaskCompletionSource(Of Boolean) = RegisterWaiter()
@@ -354,13 +396,13 @@ Friend NotInheritable Class ExchangeEntrySession
                 ElseIf ExchangeKeyUpgrade.CanPresentDeclaration(session) Then
                     Dim started As Boolean
                     SyncLock _gate
-                        started = Not _disposed AndAlso Not _swapping AndAlso Object.ReferenceEquals(session, _session) AndAlso _declarationGate.TryBegin(Environment.TickCount64)
+                        started = Not _disposed AndAlso Not _swapping AndAlso Object.ReferenceEquals(session, _session) AndAlso _declarationGate.TryBegin(ExchangeCompat.TickCount64)
                     End SyncLock
                     If started Then
                         Await DeclareAsync(session).ConfigureAwait(False)
                         Return Not IsCommandDeclarationDue()
                     End If
-                    If Not _declarationGate.IsPending(Environment.TickCount64) Then Return False   ' paused after a try: the next start asks again
+                    If Not _declarationGate.IsPending(ExchangeCompat.TickCount64) Then Return False   ' paused after a try: the next start asks again
                 End If
                 Await Task.WhenAny(waiter.Task, Task.Delay(500, ct)).ConfigureAwait(False)
             End While
@@ -395,7 +437,7 @@ Friend NotInheritable Class ExchangeEntrySession
         ' the old stream goes first and without `bye`: to the server this device stays what it was until `enrolled`
         Dim oldCts As CancellationTokenSource
         Dim oldRun As Task
-        Dim swap As New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+        Dim swap As New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
         SyncLock _gate
             If Not Object.ReferenceEquals(session, _session) Then Return False
             oldCts = _cts
@@ -445,26 +487,29 @@ Friend NotInheritable Class ExchangeEntrySession
 
     ''' <summary>The swap is over. With somebody still interested the session starts again - on the stream `enroll` opened, or on the kept token;
     ''' with nobody the new stream says `bye` and goes (rule 8).</summary>
-    Private Async Function ResumeAfterSwapAsync(adopted As ExchangeOpenResult, swap As TaskCompletionSource) As Task
+    Private Async Function ResumeAfterSwapAsync(adopted As ExchangeOpenResult, swap As TaskCompletionSource(Of Boolean)) As Task
         Try
             Dim toClose As ExchangeOpenResult = Nothing
+            Dim pendingState As ExchangeAgentStateInfo = Nothing
             SyncLock _gate
                 _swapping = False
                 If _disposed OrElse _leases = 0 Then
                     _idleState = ExchangeAgentState.Stopped
                     _idleReason = ""
+                    pendingState = CaptureStateChangeLocked(_idleState, _idleReason)
                     toClose = adopted
                 Else
-                    StartLocked(adopted)
+                    pendingState = StartLocked(adopted)
                 End If
             End SyncLock
+            RaiseStateChange(pendingState)
             If toClose IsNot Nothing Then Await SayByeAndCloseAsync(toClose).ConfigureAwait(False)
             WakeWaiters()
         Finally
             SyncLock _gate
                 If Object.ReferenceEquals(_swapCompletion, swap) Then _swapCompletion = Nothing
             End SyncLock
-            swap.TrySetResult()
+            swap.TrySetResult(True)
         End Try
     End Function
 
@@ -491,7 +536,7 @@ Friend NotInheritable Class ExchangeEntrySession
             If session Is Nothing Then Return True
             Dim own As ExchangeDeviceRecord = ExchangeKeyUpgrade.OwnRecordOf(session)
             If own IsNot Nothing AndAlso own.E2eKem.Length > 0 Then Return False
-            Return Not (ExchangeKeyUpgrade.IsDue(session) AndAlso _upgradeGate.IsPending(Environment.TickCount64))
+            Return Not (ExchangeKeyUpgrade.IsDue(session) AndAlso _upgradeGate.IsPending(ExchangeCompat.TickCount64))
         End Get
     End Property
 
@@ -510,10 +555,66 @@ Friend NotInheritable Class ExchangeEntrySession
         _ports.Log.Invoke("Exchange: a device of the viewer was revoked - the token was discarded")
     End Sub
 
+    Private Sub OnStateChanged(sender As Object, e As EventArgs)
+        Dim session As ExchangeControlSession = TryCast(sender, ExchangeControlSession)
+        If session IsNot Nothing Then PublishConnectionState(session)
+        OnChanged(sender, e)
+    End Sub
+
+    Private Sub PublishConnectionState(session As ExchangeControlSession)
+        Dim state As ExchangeAgentState = session.State
+        Dim reason As String = session.LastReason
+        Dim pending As ExchangeAgentStateInfo = Nothing
+        SyncLock _gate
+            If Not Object.ReferenceEquals(session, _session) Then Return
+            If state = ExchangeAgentState.Stopped AndAlso _run IsNot Nothing AndAlso Not _run.IsCompleted Then
+                state = ExchangeAgentState.Connecting
+            End If
+            pending = CaptureStateChangeLocked(state, reason)
+        End SyncLock
+        RaiseStateChange(pending)
+    End Sub
+
+    Private Function CaptureStateChangeLocked(state As ExchangeAgentState, reason As String) As ExchangeAgentStateInfo
+        Dim normalizedReason As String = If(reason, "")
+        If _hasReportedState AndAlso _lastReportedState = state AndAlso
+           String.Equals(_lastReportedReason, normalizedReason, StringComparison.Ordinal) Then
+            Return Nothing
+        End If
+        _hasReportedState = True
+        _lastReportedState = state
+        _lastReportedReason = normalizedReason
+        Return New ExchangeAgentStateInfo(True, state, Array.Empty(Of String)(), _entry.DeviceId, _entry.DeviceName, normalizedReason)
+    End Function
+
+    Private Sub RaiseStateChange(info As ExchangeAgentStateInfo)
+        If info Is Nothing Then Return
+        RaiseEvent ConnectionStateChanged(Me, info)
+    End Sub
+
+    Private Shared Function IsTerminalState(state As ExchangeAgentState) As Boolean
+        Return state = ExchangeAgentState.SignInAgain OrElse
+               state = ExchangeAgentState.PinMismatch OrElse
+               state = ExchangeAgentState.UpdateNeeded OrElse
+               state = ExchangeAgentState.Defect
+    End Function
+
     Private Sub OnChanged(sender As Object, e As EventArgs)
+        RecordAccountKind(TryCast(sender, ExchangeControlSession))
         ConsiderKeyUpgrade(TryCast(sender, ExchangeControlSession))
         ConsiderCommandDeclaration(TryCast(sender, ExchangeControlSession))
         WakeWaiters()
+    End Sub
+
+    ''' <summary>The `accountKind` of a live welcome goes into the stored entry, so guest status holds while offline.</summary>
+    Private Sub RecordAccountKind(session As ExchangeControlSession)
+        Dim kind As String = ""
+        If session Is Nothing OrElse Not session.TryGetAccountKind(kind) Then Return
+        Try
+            _ports.Entries.RecordAccountKind(_entry.Id, kind)
+        Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is System.Security.SecurityException
+            _ports.Log.Invoke("Exchange: the account kind could not be kept: " & ex.GetType().Name)
+        End Try
     End Sub
 
     Private Sub WakeWaiters()
@@ -541,9 +642,9 @@ Friend NotInheritable Class ExchangeEntrySession
 
     ''' <summary>Releases the kit's lease and waits for goodbye and shutdown after the remaining leases end.</summary>
     Friend Function CloseAsync(lease As IDisposable) As Task
-        Dim completion As TaskCompletionSource
+        Dim completion As TaskCompletionSource(Of Boolean)
         SyncLock _gate
-            If _closeCompletion Is Nothing Then _closeCompletion = New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+            If _closeCompletion Is Nothing Then _closeCompletion = New TaskCompletionSource(Of Boolean)(TaskCreationOptions.RunContinuationsAsynchronously)
             completion = _closeCompletion
         End SyncLock
         lease.Dispose()
@@ -591,7 +692,7 @@ Friend NotInheritable Class ExchangeEntrySession
 
     Public Async Function GetDirectoryAsync(sinceRevision As Long, waitMs As Integer, ct As CancellationToken) As Task(Of ExchangeAgentDirectoryResult)
         Dim notReady As New ExchangeAgentDirectoryResult(New ExchangeAgentReply(ExchangeAgentReplyKind.NotRunning, "", ""), Nothing)
-        Dim deadline As Long = Environment.TickCount64 + Math.Max(0, waitMs)
+        Dim deadline As Long = ExchangeCompat.TickCount64 + Math.Max(0, waitMs)
         While True
             ct.ThrowIfCancellationRequested()
             ' the waiter before the look: a change right after the look must end this wait
@@ -604,7 +705,7 @@ Friend NotInheritable Class ExchangeEntrySession
             ElseIf StateOf(session) <> ExchangeAgentState.Online AndAlso StateOf(session) <> ExchangeAgentState.Connecting AndAlso StateOf(session) <> ExchangeAgentState.Reconnecting Then
                 Return notReady     ' stopped for a reason (sign in again, a pin mismatch, update): nothing will arrive
             End If
-            Dim remaining As Long = deadline - Environment.TickCount64
+            Dim remaining As Long = deadline - ExchangeCompat.TickCount64
             If remaining <= 0 Then
                 If session IsNot Nothing AndAlso StateOf(session) = ExchangeAgentState.Online AndAlso session.Model.HasSnapshot Then Return Answer(session)
                 Return notReady
@@ -624,8 +725,8 @@ Friend NotInheritable Class ExchangeEntrySession
         Dim lastRefusal As String = ""
         ' a session opened just for this: a lease for the length of the question (rule 8), the first directory awaited
         Using lease As IDisposable = Me.Lease()
-            Dim started As Long = Environment.TickCount64
-            While Environment.TickCount64 - started < AccessWaitMs
+            Dim started As Long = ExchangeCompat.TickCount64
+            While ExchangeCompat.TickCount64 - started < AccessWaitMs
                 ct.ThrowIfCancellationRequested()
                 ' the waiter before the look: a change right after the look must end this wait
                 Dim waiter As TaskCompletionSource(Of Boolean) = RegisterWaiter()
@@ -664,7 +765,7 @@ Friend NotInheritable Class ExchangeEntrySession
     Private Function IsSettling(session As ExchangeControlSession, record As ExchangeResourceRecord, resolved As ExchangeSealedAccessResult) As Boolean
         ConsiderKeyUpgrade(session)
         If IsSwapping() Then Return True
-        If ExchangeKeyUpgrade.IsDue(session) AndAlso _upgradeGate.IsPending(Environment.TickCount64) Then Return True
+        If ExchangeKeyUpgrade.IsDue(session) AndAlso _upgradeGate.IsPending(ExchangeCompat.TickCount64) Then Return True
         If Not session.Sealed.HasOwnKey OrElse Not record.CanAuthorize Then Return False
         If Not String.Equals(record.Presence, ExchangeWire.PresenceOnline, StringComparison.Ordinal) Then Return False
         If resolved.State Is Nothing Then Return True
@@ -691,10 +792,11 @@ Friend NotInheritable Class ExchangeEntrySession
     ''' replaces the stored one (224 rule 9: THIS device stays signed in), and the account's other devices are signed out - the
     ''' surface's sentence says so. The caller rebuilds the session afterwards, so a later reconnect speaks with the fresh key.
     ''' Nothing is deleted on a refusal, and the agent never retries it on its own (218: one outcome per failure class).</summary>
-    Friend Async Function ChangePasswordAsync(oldPassword As String, newPassword As String, ct As CancellationToken) As Task(Of ExchangePasswordChangeResult)
+    Friend Async Function ChangePasswordAsync(oldPassword As String, newPassword As String, ct As CancellationToken,
+                                              Optional keepDevices As Boolean = False) As Task(Of ExchangePasswordChangeResult)
         Dim session As ExchangeControlSession = Current()
         If session Is Nothing Then Return New ExchangePasswordChangeResult(ExchangePasswordChangeOutcome.NoStream, ExchangeRefusal.Unknown, "")
-        Dim result As ExchangePasswordChangeResult = Await session.ChangePasswordAsync(oldPassword, newPassword, ct).ConfigureAwait(False)
+        Dim result As ExchangePasswordChangeResult = Await session.ChangePasswordAsync(oldPassword, newPassword, ct, keepDevices).ConfigureAwait(False)
         If result.Outcome = ExchangePasswordChangeOutcome.Changed Then
             If Not _ports.Entries.TokenStoreFor(_entry.Id).Save(_entry.DeviceId, result.FreshToken) Then
                 _ports.Log.Invoke("Exchange: the account's key changed, but the new one could not be stored on this computer")
@@ -703,6 +805,17 @@ Friend NotInheritable Class ExchangeEntrySession
             _ports.Log.Invoke("Exchange: this account's key was changed - the other devices sign in again")
         End If
         Return result
+    End Function
+
+    ''' <summary>True while this entry's live connection lists both `circle` and `sealed` (DEVICE-EXCHANGE 1.43 item IS).</summary>
+    Friend Function OffersCircle() As Boolean
+        Dim session As ExchangeControlSession = Current()
+        Return session IsNot Nothing AndAlso session.State = ExchangeAgentState.Online AndAlso session.OffersCircle()
+    End Function
+
+    ''' <summary>The DPAPI circle secret store for this entry.</summary>
+    Friend Function CircleStore() As IExchangeCircleStore
+        Return _ports.Entries.CircleStoreFor(_entry.Id)
     End Function
 
     ''' <summary>Ticket L0296: True while this entry's live connection lists `settings` (item EO); the settings actions show only then.</summary>

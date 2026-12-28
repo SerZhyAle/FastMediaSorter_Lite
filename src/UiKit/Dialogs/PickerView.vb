@@ -17,6 +17,10 @@ Namespace Dialogs
     Friend NotInheritable Class PickerView
         Implements IDialogView
 
+        ''' <summary>Rows of height a candidate list asks for before the user sizes the dialog. A finite height keeps
+        ''' the list virtualized: the dialog is measured by content, which offers unbounded height.</summary>
+        Private Const CandidateRowsCap As Integer = 18
+
         Private ReadOnly _spec As PickerDialog
         Private ReadOnly _host As IKitHost
         Private ReadOnly _root As Grid
@@ -173,11 +177,12 @@ Namespace Dialogs
         Public Sub Opened(dialog As KitDialog) Implements IDialogView.Opened
             _dialog = dialog
             If _spec.Kind = PickerKind.Candidates Then
-                UpdateOkEnabled()
                 If _dialog IsNot Nothing Then
+                    _dialog.LetBodyFill()
                     AddHandler _dialog.SizeChanged, AddressOf OnDialogSizeChanged
                     ArrangePreviewLayout()
                 End If
+                UpdateOkEnabled()
                 If _list IsNot Nothing AndAlso Not _candidatesLoadStarted Then
                     _candidatesLoadStarted = True
                     Dim unused = RefreshAndSelectInitialAsync()
@@ -260,7 +265,7 @@ Namespace Dialogs
                         .Orientation = Orientation.Horizontal,
                         .VerticalAlignment = VerticalAlignment.Center
                     }
-                    Dim glyphId = If(String.IsNullOrEmpty(place.Image), "nav.folder", place.Image)
+                    Dim glyphId = If(String.IsNullOrEmpty(place.Image), "content.folder", place.Image)
                     Dim placeGlyph As New KitGlyph With {
                         .GlyphId = glyphId,
                         .Side = m.Glyph,
@@ -311,7 +316,8 @@ Namespace Dialogs
             If _spec.Candidates IsNot Nothing Then
                 _list = New KitList(_spec.Candidates, Nothing, Nothing, If(_host, Shell.KitApp.Host)) With {
                     .MaxRows = 0,
-                    .MinHeight = m.RowHeight * 5
+                    .MinHeight = m.RowHeight * 5,
+                    .MaxHeight = m.RowHeight * CandidateRowsCap
                 }
                 System.Windows.Automation.AutomationProperties.SetName(_list, If(_spec.Title, ""))
                 AddHandler _list.Selection.Changed, AddressOf OnCandidateSelectionChanged
@@ -361,25 +367,55 @@ Namespace Dialogs
         End Function
 
         Private Sub OnBrowseClick(sender As Object, e As RoutedEventArgs)
-            If _spec.PathKind = PathKind.Folder Then
-                Dim dlg As New OpenFolderDialog()
-                If Not String.IsNullOrWhiteSpace(_pathBox.Text) Then
-                    dlg.InitialDirectory = _pathBox.Text
-                End If
-                Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
-                If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FolderName) Then
-                    _pathBox.Text = dlg.FolderName
-                    ShowError("")
-                End If
-            Else
-                Dim dlg As New OpenFileDialog()
-                Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
-                If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FileName) Then
-                    _pathBox.Text = dlg.FileName
-                    ShowError("")
+            Select Case _spec.PathKind
+                Case PathKind.Folder
+                    Dim dlg As New OpenFolderDialog()
+                    If Not String.IsNullOrWhiteSpace(_pathBox.Text) Then
+                        dlg.InitialDirectory = _pathBox.Text
+                    End If
+                    Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
+                    If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FolderName) Then
+                        _pathBox.Text = dlg.FolderName
+                        ShowError("")
+                    End If
+                Case PathKind.SaveFile
+                    Dim dlg As SaveFileDialog = CreateSaveFileDialog(_pathBox.Text)
+                    Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
+                    If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FileName) Then
+                        _pathBox.Text = dlg.FileName
+                        ShowError("")
+                    End If
+                Case Else
+                    Dim dlg As New OpenFileDialog()
+                    Dim accepted As Boolean? = If(_dialog IsNot Nothing, dlg.ShowDialog(_dialog), dlg.ShowDialog())
+                    If accepted.GetValueOrDefault() AndAlso Not String.IsNullOrEmpty(dlg.FileName) Then
+                        _pathBox.Text = dlg.FileName
+                        ShowError("")
+                    End If
+            End Select
+        End Sub
+
+        Friend Shared Function CreateSaveFileDialog(currentPath As String) As SaveFileDialog
+            Dim dlg As New SaveFileDialog With {
+                .OverwritePrompt = True
+            }
+            If Not String.IsNullOrWhiteSpace(currentPath) Then
+                Dim trimmed As String = currentPath.Trim()
+                If IO.Path.IsPathFullyQualified(trimmed) AndAlso IO.Directory.Exists(trimmed) Then
+                    dlg.InitialDirectory = trimmed
+                Else
+                    Dim dir As String = IO.Path.GetDirectoryName(trimmed)
+                    If Not String.IsNullOrEmpty(dir) AndAlso IO.Path.IsPathFullyQualified(dir) AndAlso IO.Directory.Exists(dir) Then
+                        dlg.InitialDirectory = dir
+                    End If
+                    Dim fileName As String = IO.Path.GetFileName(trimmed)
+                    If Not String.IsNullOrEmpty(fileName) Then
+                        dlg.FileName = fileName
+                    End If
                 End If
             End If
-        End Sub
+            Return dlg
+        End Function
 
         Private Sub OnCandidateSelectionChanged(sender As Object, e As EventArgs)
             ShowError("")
@@ -409,13 +445,22 @@ Namespace Dialogs
         End Sub
 
         Private Sub OnDialogSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            ' A dialog the user sized has a finite height of its own: the list fills it.
+            If _list IsNot Nothing AndAlso _dialog IsNot Nothing AndAlso
+               (_dialog.SizeToContent = SizeToContent.Manual OrElse _dialog.WindowState = WindowState.Maximized) Then
+                _list.MaxHeight = Double.PositiveInfinity
+            End If
             ArrangePreviewLayout()
         End Sub
 
         Private Sub ArrangePreviewLayout()
             If _previewHost Is Nothing OrElse _candidatesGrid Is Nothing Then Return
             Dim m = CurrentMetrics()
-            Dim w As Double = If(_dialog IsNot Nothing AndAlso _dialog.ActualWidth > 0, _dialog.ActualWidth, m.DialogMedium)
+            Dim w As Double = If(_dialog IsNot Nothing AndAlso _dialog.ActualWidth > 0,
+                                 _dialog.ActualWidth,
+                                 If(_dialog IsNot Nothing AndAlso Not Double.IsNaN(_dialog.Width) AndAlso _dialog.Width > 0,
+                                    _dialog.Width,
+                                    m.DialogMedium))
             Dim beside As Boolean = (w >= m.DialogWide)
             If beside = _previewBeside AndAlso _previewHost.Child IsNot Nothing Then Return
             _previewBeside = beside
@@ -453,7 +498,12 @@ Namespace Dialogs
                     g.OpenForVisit()
                 Next
             End If
-            _previewHost.Child = rows
+            _previewHost.Child = New ScrollViewer With {
+                .Focusable = False,
+                .HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                .VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                .Content = rows
+            }
             _previewHost.Visibility = Visibility.Visible
             ArrangePreviewLayout()
         End Sub

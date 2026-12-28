@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -144,6 +144,16 @@ Public NotInheritable Class RemoteControlGrant
         Me.HasVerbGrants = hasVerbGrants
     End Sub
 
+    ''' <summary>In-memory grant for a verified DEVICE-EXCHANGE 1.43 circle member in personal mode (REMOTE-CONTROL 0.29 rule 32):
+    ''' Always across all six risk classes, never persisted to disk.</summary>
+    Public Shared Function PersonalMember(deviceId As String, keyId As String, deviceName As String) As RemoteControlGrant
+        Dim classes As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
+        For Each risk As RemoteControlRisk In RemoteControlRisks.All
+            classes(risk) = RemoteControlConsent.Always
+        Next
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, classes, New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal), False)
+    End Function
+
     ''' <summary>Rule 9: a newly ticked controller gets safe and nothing else, with the default consent of rule 10.</summary>
     Public Shared Function NewController(deviceId As String, keyId As String, deviceName As String) As RemoteControlGrant
         Dim classes As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
@@ -173,6 +183,26 @@ Public NotInheritable Class RemoteControlGrant
             verbs(info.Name) = RemoteControlGrantLevel.NoAccess
         Next
         Return New RemoteControlGrant(deviceId, keyId, deviceName, New Dictionary(Of RemoteControlRisk, RemoteControlConsent)(), verbs, True)
+    End Function
+
+    ''' <summary>Copies this grant's per-command levels onto a target controller (clamping confirm: device to ask/no-access).</summary>
+    Public Function ForController(deviceId As String, keyId As String, deviceName As String,
+                                  catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
+        If catList.Count = 0 Then
+            Return New RemoteControlGrant(deviceId, keyId, deviceName,
+                                          CopyClasses(Classes),
+                                          CopyVerbs(VerbLevels),
+                                          HasVerbGrants)
+        End If
+        Dim migrated As RemoteControlGrant = Migrate(catList)
+        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal)
+        For Each info As RemoteControlVerbInfo In catList
+            Dim lvl As RemoteControlGrantLevel = migrated.LevelFor(info, catList)
+            nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, lvl)
+        Next
+        Dim nextClasses As Dictionary(Of RemoteControlRisk, RemoteControlConsent) = ComputeLowestClasses(nextVerbs, catList)
+        Return New RemoteControlGrant(deviceId, keyId, deviceName, nextClasses, nextVerbs, True)
     End Function
 
     ''' <summary>A grant with exactly the given classes (used by the parser of the settings file).</summary>
@@ -284,7 +314,7 @@ Public NotInheritable Class RemoteControlGrant
         Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
         If catList.Count = 0 Then Return Me
 
-        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(VerbLevels, StringComparer.Ordinal)
+        Dim nextVerbs As Dictionary(Of String, RemoteControlGrantLevel) = CopyVerbs(VerbLevels)
         For Each info As RemoteControlVerbInfo In catList
             Dim current As RemoteControlGrantLevel = LevelFor(info, catList)
             nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, current)
@@ -300,7 +330,7 @@ Public NotInheritable Class RemoteControlGrant
         If verb Is Nothing Then Return Me
         Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
         Dim migrated As RemoteControlGrant = Migrate(catList)
-        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        Dim nextVerbs As Dictionary(Of String, RemoteControlGrantLevel) = CopyVerbs(migrated.VerbLevels)
         Dim clamped As RemoteControlGrantLevel = RemoteControlGrantLevels.ClampFor(verb.Confirm, level)
         If RemoteControlBaseVerbs.IsBaseVerb(verb.Name) Then
             For Each baseName As String In RemoteControlBaseVerbs.Names
@@ -327,7 +357,7 @@ Public NotInheritable Class RemoteControlGrant
             Return WithClass(risk, If(level = RemoteControlGrantLevel.Always, RemoteControlConsent.Always, RemoteControlConsent.Ask))
         End If
         Dim migrated As RemoteControlGrant = Migrate(catList)
-        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        Dim nextVerbs As Dictionary(Of String, RemoteControlGrantLevel) = CopyVerbs(migrated.VerbLevels)
         For Each info As RemoteControlVerbInfo In catList
             If info.Risk = risk Then
                 nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, level)
@@ -341,7 +371,7 @@ Public NotInheritable Class RemoteControlGrant
     Public Function WithAllLevels(level As RemoteControlGrantLevel, catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
         Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
         Dim migrated As RemoteControlGrant = Migrate(catList)
-        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        Dim nextVerbs As Dictionary(Of String, RemoteControlGrantLevel) = CopyVerbs(migrated.VerbLevels)
         For Each info As RemoteControlVerbInfo In catList
             nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, level)
         Next
@@ -353,7 +383,7 @@ Public NotInheritable Class RemoteControlGrant
     Public Function WithSafeOnly(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlGrant
         Dim catList As List(Of RemoteControlVerbInfo) = ToVerbList(catalogue)
         Dim migrated As RemoteControlGrant = Migrate(catList)
-        Dim nextVerbs As New Dictionary(Of String, RemoteControlGrantLevel)(migrated.VerbLevels, StringComparer.Ordinal)
+        Dim nextVerbs As Dictionary(Of String, RemoteControlGrantLevel) = CopyVerbs(migrated.VerbLevels)
         For Each info As RemoteControlVerbInfo In catList
             Dim raw As RemoteControlGrantLevel = If(info.Risk = RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, RemoteControlGrantLevel.NoAccess)
             nextVerbs(info.Name) = RemoteControlGrantLevels.ClampFor(info.Confirm, raw)
@@ -389,7 +419,7 @@ Public NotInheritable Class RemoteControlGrant
             copy(pair.Key) = pair.Value
         Next
         copy(risk) = consent
-        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy, New Dictionary(Of String, RemoteControlGrantLevel)(VerbLevels, StringComparer.Ordinal), HasVerbGrants)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy, CopyVerbs(VerbLevels), HasVerbGrants)
     End Function
 
     Public Function WithoutClass(risk As RemoteControlRisk) As RemoteControlGrant
@@ -397,11 +427,31 @@ Public NotInheritable Class RemoteControlGrant
         For Each pair As KeyValuePair(Of RemoteControlRisk, RemoteControlConsent) In Classes
             If pair.Key <> risk Then copy(pair.Key) = pair.Value
         Next
-        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy, New Dictionary(Of String, RemoteControlGrantLevel)(VerbLevels, StringComparer.Ordinal), HasVerbGrants)
+        Return New RemoteControlGrant(DeviceId, KeyId, DeviceName, copy, CopyVerbs(VerbLevels), HasVerbGrants)
     End Function
 
     Public Overrides Function ToString() As String
         Return NameOf(RemoteControlGrant)
+    End Function
+
+    Private Shared Function CopyClasses(source As IReadOnlyDictionary(Of RemoteControlRisk, RemoteControlConsent)) As Dictionary(Of RemoteControlRisk, RemoteControlConsent)
+        Dim copy As New Dictionary(Of RemoteControlRisk, RemoteControlConsent)()
+        If source IsNot Nothing Then
+            For Each pair As KeyValuePair(Of RemoteControlRisk, RemoteControlConsent) In source
+                copy(pair.Key) = pair.Value
+            Next
+        End If
+        Return copy
+    End Function
+
+    Private Shared Function CopyVerbs(source As IReadOnlyDictionary(Of String, RemoteControlGrantLevel)) As Dictionary(Of String, RemoteControlGrantLevel)
+        Dim copy As New Dictionary(Of String, RemoteControlGrantLevel)(StringComparer.Ordinal)
+        If source IsNot Nothing Then
+            For Each pair As KeyValuePair(Of String, RemoteControlGrantLevel) In source
+                copy(pair.Key) = pair.Value
+            Next
+        End If
+        Return copy
     End Function
 
     Private Shared Function ToVerbList(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As List(Of RemoteControlVerbInfo)
@@ -465,21 +515,46 @@ End Class
 
 ''' <summary>
 ''' The persisted state of the listening feature of one program: the switch of rule 8 (OFF by default and after every
-''' reset) and, per account entry, the ticked controllers with their grants (rule 9). Immutable.
+''' reset) and, per account entry, the ticked controllers with their grants (rule 9), the local new-device default
+''' template, and durable per-carrier first-sight / blocked-device history. Immutable.
 ''' </summary>
 Public NotInheritable Class RemoteControlSettings
 
+    ''' <summary>Synthetic device id held by local per-carrier new-device default templates (never stored in controllers[]).</summary>
+    Public Const NewDeviceTemplateDeviceId As String = "__new-devices__"
+
     Private ReadOnly _entries As IReadOnlyDictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant))
+    Private ReadOnly _newDeviceTemplates As IReadOnlyDictionary(Of String, RemoteControlGrant)
+    Private ReadOnly _knownDevices As IReadOnlyDictionary(Of String, IReadOnlyDictionary(Of String, String))
+    Private ReadOnly _blockedDevices As IReadOnlyDictionary(Of String, HashSet(Of String))
 
     ''' <summary>Rule 8: "listen to commands from my other devices".</summary>
     Public ReadOnly Property ListeningOn As Boolean
 
-    Private Sub New(listeningOn As Boolean, entries As Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant)))
+    ''' <summary>REMOTE-CONTROL 0.29 rule 32 (P1): local-only target access mode (never serialized, never imported, defaults to Strict).</summary>
+    Public ReadOnly Property AccessMode As RemoteControlAccessMode
+
+    Private Sub New(listeningOn As Boolean,
+                    entries As Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant)),
+                    Optional newDeviceTemplates As Dictionary(Of String, RemoteControlGrant) = Nothing,
+                    Optional knownDevices As Dictionary(Of String, IReadOnlyDictionary(Of String, String)) = Nothing,
+                    Optional blockedDevices As Dictionary(Of String, HashSet(Of String)) = Nothing,
+                    Optional accessMode As RemoteControlAccessMode = RemoteControlAccessMode.Strict)
         Me.ListeningOn = listeningOn
+        Me.AccessMode = accessMode
         _entries = entries
+        _newDeviceTemplates = If(newDeviceTemplates, New Dictionary(Of String, RemoteControlGrant)(StringComparer.Ordinal))
+        _knownDevices = If(knownDevices, New Dictionary(Of String, IReadOnlyDictionary(Of String, String))(StringComparer.Ordinal))
+        _blockedDevices = If(blockedDevices, New Dictionary(Of String, HashSet(Of String))(StringComparer.Ordinal))
     End Sub
 
-    ''' <summary>Off on install and after every reset; no entry, no controller.</summary>
+    ''' <summary>Sets the local-only access mode while preserving all strict grants, templates, and device history.</summary>
+    Public Function WithAccessMode(mode As RemoteControlAccessMode) As RemoteControlSettings
+        If Me.AccessMode = mode Then Return Me
+        Return New RemoteControlSettings(ListeningOn, CopyEntries(Nothing, Nothing), CopyTemplates(), CopyKnown(), CopyBlocked(), mode)
+    End Function
+
+    ''' <summary>Off on install and after every reset; no entry, no controller, empty templates and history.</summary>
     Public Shared ReadOnly Property Off As RemoteControlSettings
         Get
             Return New RemoteControlSettings(False, New Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant))(StringComparer.Ordinal))
@@ -488,7 +563,14 @@ Public NotInheritable Class RemoteControlSettings
 
     Public ReadOnly Property EntryIds As IReadOnlyList(Of String)
         Get
-            Return New List(Of String)(_entries.Keys).AsReadOnly()
+            Dim union As New HashSet(Of String)(StringComparer.Ordinal)
+            For Each k As String In _entries.Keys : union.Add(k) : Next
+            For Each k As String In _newDeviceTemplates.Keys : union.Add(k) : Next
+            For Each k As String In _knownDevices.Keys : union.Add(k) : Next
+            For Each k As String In _blockedDevices.Keys : union.Add(k) : Next
+            Dim list As New List(Of String)(union)
+            list.Sort(StringComparer.Ordinal)
+            Return list.AsReadOnly()
         End Get
     End Property
 
@@ -507,8 +589,114 @@ Public NotInheritable Class RemoteControlSettings
         Return Nothing
     End Function
 
+    ''' <summary>The local new-device default template for <paramref name="entryId"/>, or Nothing when every command is at no-access.</summary>
+    Public Function NewDeviceTemplate(entryId As String) As RemoteControlGrant
+        Dim tpl As RemoteControlGrant = Nothing
+        If _newDeviceTemplates.TryGetValue(If(entryId, String.Empty), tpl) Then Return tpl
+        Return Nothing
+    End Function
+
+    ''' <summary>Sets or clears the local new-device default template for <paramref name="entryId"/>.</summary>
+    Public Function WithNewDeviceTemplate(entryId As String, template As RemoteControlGrant) As RemoteControlSettings
+        Dim key As String = If(entryId, String.Empty)
+        Dim nextTemplates As Dictionary(Of String, RemoteControlGrant) = CopyTemplates()
+        If template Is Nothing OrElse Not template.HasAnyGrant() Then
+            nextTemplates.Remove(key)
+        Else
+            Dim normalized As RemoteControlGrant = If(template.HasVerbGrants,
+                RemoteControlGrant.WithVerbLevels(NewDeviceTemplateDeviceId, String.Empty, String.Empty, template.VerbLevels, template.Classes),
+                RemoteControlGrant.WithClasses(NewDeviceTemplateDeviceId, String.Empty, String.Empty, template.Classes))
+            nextTemplates(key) = normalized
+        End If
+        Return New RemoteControlSettings(ListeningOn, CopyEntries(Nothing, Nothing), nextTemplates, CopyKnown(), CopyBlocked(), AccessMode)
+    End Function
+
+    ''' <summary>Clears the local new-device default template for <paramref name="entryId"/>.</summary>
+    Public Function WithoutNewDeviceTemplate(entryId As String) As RemoteControlSettings
+        Return WithNewDeviceTemplate(entryId, Nothing)
+    End Function
+
+    ''' <summary>Clears all local new-device default templates across every entry (e.g. profile reset).</summary>
+    Public Function WithoutAllNewDeviceTemplates() As RemoteControlSettings
+        If _newDeviceTemplates.Count = 0 Then Return Me
+        Return New RemoteControlSettings(ListeningOn, CopyEntries(Nothing, Nothing),
+                                         New Dictionary(Of String, RemoteControlGrant)(StringComparer.Ordinal),
+                                         CopyKnown(), CopyBlocked(), AccessMode)
+    End Function
+
+    ''' <summary>First-seen devices recorded for <paramref name="entryId"/> (deviceId -&gt; trusted keyId).</summary>
+    Public Function KnownDevices(entryId As String) As IReadOnlyDictionary(Of String, String)
+        Dim map As IReadOnlyDictionary(Of String, String) = Nothing
+        If _knownDevices.TryGetValue(If(entryId, String.Empty), map) Then Return map
+        Return New Dictionary(Of String, String)(StringComparer.Ordinal)
+    End Function
+
+    ''' <summary>Revoked or key-changed device ids for <paramref name="entryId"/> that must never auto-inherit new-devices.</summary>
+    Public Function BlockedDevices(entryId As String) As IReadOnlyCollection(Of String)
+        Dim setIds As HashSet(Of String) = Nothing
+        If _blockedDevices.TryGetValue(If(entryId, String.Empty), setIds) Then
+            Return New List(Of String)(setIds).AsReadOnly()
+        End If
+        Return Array.Empty(Of String)()
+    End Function
+
+    ''' <summary>Records currently listed devices as known for <paramref name="entryId"/> without overwriting existing keys.
+    ''' A deviceId already known under a different key is added to <see cref="BlockedDevices"/>.</summary>
+    Public Function WithKnownDevices(entryId As String, devices As IEnumerable(Of KeyValuePair(Of String, String))) As RemoteControlSettings
+        If devices Is Nothing Then Return Me
+        Dim key As String = If(entryId, String.Empty)
+        Dim nextKnown As Dictionary(Of String, IReadOnlyDictionary(Of String, String)) = CopyKnown()
+        Dim nextBlocked As Dictionary(Of String, HashSet(Of String)) = CopyBlocked()
+        Dim entryKnown As Dictionary(Of String, String) = CloneKnownForEntry(nextKnown, key)
+        Dim entryBlocked As HashSet(Of String) = CloneBlockedForEntry(nextBlocked, key)
+        Dim changed As Boolean = False
+        For Each pair As KeyValuePair(Of String, String) In devices
+            If String.IsNullOrEmpty(pair.Key) OrElse String.IsNullOrEmpty(pair.Value) Then Continue For
+            Dim existingKey As String = Nothing
+            If entryKnown.TryGetValue(pair.Key, existingKey) Then
+                If Not String.Equals(existingKey, pair.Value, StringComparison.Ordinal) AndAlso entryBlocked.Add(pair.Key) Then
+                    changed = True
+                End If
+            Else
+                entryKnown(pair.Key) = pair.Value
+                changed = True
+            End If
+        Next
+        If Not changed Then Return Me
+        nextKnown(key) = entryKnown
+        nextBlocked(key) = entryBlocked
+        Return New RemoteControlSettings(ListeningOn, CopyEntries(Nothing, Nothing), CopyTemplates(), nextKnown, nextBlocked, AccessMode)
+    End Function
+
+    ''' <summary>Adds device ids to <see cref="BlockedDevices"/> for <paramref name="entryId"/> without polluting <see cref="KnownDevices"/>.</summary>
+    Friend Function WithBlockedDevices(entryId As String, deviceIds As IEnumerable(Of String)) As RemoteControlSettings
+        If deviceIds Is Nothing Then Return Me
+        Dim key As String = If(entryId, String.Empty)
+        Dim nextBlocked As Dictionary(Of String, HashSet(Of String)) = CopyBlocked()
+        Dim entryBlocked As HashSet(Of String) = CloneBlockedForEntry(nextBlocked, key)
+        Dim changed As Boolean = False
+        For Each id As String In deviceIds
+            If Not String.IsNullOrEmpty(id) AndAlso entryBlocked.Add(id) Then changed = True
+        Next
+        If Not changed Then Return Me
+        nextBlocked(key) = entryBlocked
+        Return New RemoteControlSettings(ListeningOn, CopyEntries(Nothing, Nothing), CopyTemplates(), CopyKnown(), nextBlocked, AccessMode)
+    End Function
+
+    ''' <summary>True when any entry holds controller grants, a non-empty new-device template, or durable device history.</summary>
+    Public Function HasAnyPersistedData() As Boolean
+        For Each entryId As String In EntryIds
+            If Controllers(entryId).Count > 0 Then Return True
+            Dim tpl As RemoteControlGrant = NewDeviceTemplate(entryId)
+            If tpl IsNot Nothing AndAlso tpl.HasAnyGrant() Then Return True
+            If KnownDevices(entryId).Count > 0 Then Return True
+            If BlockedDevices(entryId).Count > 0 Then Return True
+        Next
+        Return False
+    End Function
+
     Public Function WithListening(isOn As Boolean) As RemoteControlSettings
-        Return New RemoteControlSettings(isOn, CopyEntries(Nothing, Nothing))
+        Return New RemoteControlSettings(isOn, CopyEntries(Nothing, Nothing), CopyTemplates(), CopyKnown(), CopyBlocked(), AccessMode)
     End Function
 
     ''' <summary>Ticks a controller: it gets the defaults of rule 9 and 10. Ticking one that is already ticked with the same key
@@ -530,7 +718,7 @@ Public NotInheritable Class RemoteControlSettings
     ''' <summary>Stores a grant (a new or a changed one) for its controller on that entry.</summary>
     Public Function WithController(entryId As String, grant As RemoteControlGrant) As RemoteControlSettings
         If grant Is Nothing Then Throw New ArgumentNullException(NameOf(grant))
-        Return New RemoteControlSettings(ListeningOn, CopyEntries(If(entryId, String.Empty), grant))
+        Return New RemoteControlSettings(ListeningOn, CopyEntries(If(entryId, String.Empty), grant), CopyTemplates(), CopyKnown(), CopyBlocked(), AccessMode)
     End Function
 
     ''' <summary>Stores <paramref name="grant"/> when at least one command or class is granted, or removes the controller when none is.</summary>
@@ -540,14 +728,9 @@ Public NotInheritable Class RemoteControlSettings
         Return WithController(entryId, grant)
     End Function
 
-    ''' <summary>Rule 9 (0.19): migrates all legacy class grants across every entry to per-command grants for <paramref name="catalogue"/>.</summary>
+    ''' <summary>Rule 9 (0.19/0.26): migrates all legacy class grants and new-device templates across every entry to per-command grants for <paramref name="catalogue"/>.</summary>
     Public Function MigrateForCatalogue(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As RemoteControlSettings
-        Dim catList As New List(Of RemoteControlVerbInfo)()
-        If catalogue IsNot Nothing Then
-            For Each info As RemoteControlVerbInfo In catalogue
-                If info IsNot Nothing AndAlso Not String.IsNullOrEmpty(info.Name) Then catList.Add(info)
-            Next
-        End If
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbListStatic(catalogue)
         If catList.Count = 0 Then Return Me
         Dim anyChanged As Boolean = False
         Dim nextEntries As New Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant))(StringComparer.Ordinal)
@@ -560,8 +743,14 @@ Public NotInheritable Class RemoteControlSettings
             Next
             nextEntries(entry.Key) = nextByDevice
         Next
+        Dim nextTemplates As New Dictionary(Of String, RemoteControlGrant)(StringComparer.Ordinal)
+        For Each pair As KeyValuePair(Of String, RemoteControlGrant) In _newDeviceTemplates
+            Dim migrated As RemoteControlGrant = pair.Value.Migrate(catList)
+            If Not Object.ReferenceEquals(migrated, pair.Value) Then anyChanged = True
+            nextTemplates(pair.Key) = migrated
+        Next
         If Not anyChanged Then Return Me
-        Return New RemoteControlSettings(ListeningOn, nextEntries)
+        Return New RemoteControlSettings(ListeningOn, nextEntries, nextTemplates, CopyKnown(), CopyBlocked(), AccessMode)
     End Function
 
     ''' <summary>Drops a controller and its grants at once (rule 9).</summary>
@@ -575,32 +764,192 @@ Public NotInheritable Class RemoteControlSettings
             Next
             copy(If(entryId, String.Empty)) = rest
         End If
-        Return New RemoteControlSettings(ListeningOn, copy)
+        Return New RemoteControlSettings(ListeningOn, copy, CopyTemplates(), CopyKnown(), CopyBlocked(), AccessMode)
     End Function
 
+    ''' <summary>Removes an entry's grants, new-device template, known history, and blocked history (carrier sign-out).</summary>
     Public Function WithoutEntry(entryId As String) As RemoteControlSettings
+        Dim key As String = If(entryId, String.Empty)
         Dim copy As Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant)) = CopyEntries(Nothing, Nothing)
-        copy.Remove(If(entryId, String.Empty))
-        Return New RemoteControlSettings(ListeningOn, copy)
+        copy.Remove(key)
+        Dim nextTemplates As Dictionary(Of String, RemoteControlGrant) = CopyTemplates()
+        nextTemplates.Remove(key)
+        Dim nextKnown As Dictionary(Of String, IReadOnlyDictionary(Of String, String)) = CopyKnown()
+        nextKnown.Remove(key)
+        Dim nextBlocked As Dictionary(Of String, HashSet(Of String)) = CopyBlocked()
+        nextBlocked.Remove(key)
+        Return New RemoteControlSettings(ListeningOn, copy, nextTemplates, nextKnown, nextBlocked, AccessMode)
     End Function
 
     ''' <summary>Rule 9: after a directory change a controller that is gone from the account, no longer holds e2e-v1 or presents
     ''' another key drops out of the list at once, and its grants with it.</summary>
     Public Function Reconcile(entryId As String, directory As IEnumerable(Of RemoteControlDirectoryDevice)) As RemoteControlSettings
+        Dim unused As IReadOnlyList(Of RemoteControlGrant) = Nothing
+        Return Reconcile(entryId, directory, Nothing, String.Empty, unused, allowInheritance:=False)
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: reconciles grants against <paramref name="directory"/>, records durable first-sight and
+    ''' revoked/key-changed history, and optionally inherits the entry's <c>new-devices</c> template onto genuinely first-seen e2e-v1 devices.</summary>
+    Public Function Reconcile(entryId As String,
+                              directory As IEnumerable(Of RemoteControlDirectoryDevice),
+                              catalogue As IEnumerable(Of RemoteControlVerbInfo),
+                              ownDeviceId As String,
+                              ByRef inherited As IReadOnlyList(Of RemoteControlGrant),
+                              Optional allowInheritance As Boolean = True) As RemoteControlSettings
+        Dim key As String = If(entryId, String.Empty)
+        Dim selfId As String = If(ownDeviceId, String.Empty)
+        Dim catList As List(Of RemoteControlVerbInfo) = ToVerbListStatic(catalogue)
         Dim live As New Dictionary(Of String, RemoteControlDirectoryDevice)(StringComparer.Ordinal)
         If directory IsNot Nothing Then
             For Each device As RemoteControlDirectoryDevice In directory
-                If device IsNot Nothing Then live(device.DeviceId) = device
+                If device IsNot Nothing AndAlso Not String.IsNullOrEmpty(device.DeviceId) Then
+                    live(device.DeviceId) = device
+                End If
             Next
         End If
-        Dim result As RemoteControlSettings = Me
-        For Each grant As RemoteControlGrant In Controllers(entryId)
-            Dim device As RemoteControlDirectoryDevice = Nothing
-            If Not live.TryGetValue(grant.DeviceId, device) OrElse Not device.HoldsE2e OrElse Not String.Equals(device.KeyId, grant.KeyId, StringComparison.Ordinal) Then
-                result = result.WithoutController(entryId, grant.DeviceId)
+
+        Dim nextEntries As Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant)) = CopyEntries(Nothing, Nothing)
+        Dim nextByDevice As New Dictionary(Of String, RemoteControlGrant)(StringComparer.Ordinal)
+        Dim existingByDevice As IReadOnlyDictionary(Of String, RemoteControlGrant) = Nothing
+        If nextEntries.TryGetValue(key, existingByDevice) Then
+            For Each pair As KeyValuePair(Of String, RemoteControlGrant) In existingByDevice
+                nextByDevice(pair.Key) = pair.Value
+            Next
+        End If
+
+        Dim nextKnown As Dictionary(Of String, IReadOnlyDictionary(Of String, String)) = CopyKnown()
+        Dim entryKnown As Dictionary(Of String, String) = CloneKnownForEntry(nextKnown, key)
+        Dim nextBlocked As Dictionary(Of String, HashSet(Of String)) = CopyBlocked()
+        Dim entryBlocked As HashSet(Of String) = CloneBlockedForEntry(nextBlocked, key)
+
+        Dim controllersChanged As Boolean = False
+        Dim knownChanged As Boolean = False
+        Dim blockedChanged As Boolean = False
+
+        ' Seed known history from any existing grants (upgrade safety).
+        For Each grant As RemoteControlGrant In nextByDevice.Values
+            If Not String.IsNullOrEmpty(grant.DeviceId) AndAlso Not String.IsNullOrEmpty(grant.KeyId) AndAlso Not entryKnown.ContainsKey(grant.DeviceId) Then
+                entryKnown(grant.DeviceId) = grant.KeyId
+                knownChanged = True
             End If
         Next
-        Return result
+
+        ' Drop grants whose device left the directory, lost e2e-v1, or changed key; block those ids permanently for auto-inheritance.
+        For Each grant As RemoteControlGrant In New List(Of RemoteControlGrant)(nextByDevice.Values)
+            Dim device As RemoteControlDirectoryDevice = Nothing
+            If Not live.TryGetValue(grant.DeviceId, device) OrElse Not device.HoldsE2e OrElse Not String.Equals(device.KeyId, grant.KeyId, StringComparison.Ordinal) Then
+                nextByDevice.Remove(grant.DeviceId)
+                controllersChanged = True
+                If entryBlocked.Add(grant.DeviceId) Then blockedChanged = True
+            End If
+        Next
+
+        ' Mark any previously known device that disappeared, lost e2e-v1, or changed key as blocked.
+        For Each pair As KeyValuePair(Of String, String) In New List(Of KeyValuePair(Of String, String))(entryKnown)
+            If selfId.Length > 0 AndAlso String.Equals(pair.Key, selfId, StringComparison.Ordinal) Then Continue For
+            Dim device As RemoteControlDirectoryDevice = Nothing
+            If Not live.TryGetValue(pair.Key, device) OrElse Not device.HoldsE2e OrElse
+               String.IsNullOrEmpty(device.KeyId) OrElse Not String.Equals(device.KeyId, pair.Value, StringComparison.Ordinal) Then
+                If entryBlocked.Add(pair.Key) Then blockedChanged = True
+            End If
+        Next
+
+        Dim template As RemoteControlGrant = NewDeviceTemplate(key)
+        If template IsNot Nothing AndAlso catList.Count > 0 Then
+            template = template.Migrate(catList)
+        End If
+        Dim canInherit As Boolean = allowInheritance AndAlso template IsNot Nothing AndAlso template.HasAnyGrant() AndAlso catList.Count > 0
+        Dim inheritedList As New List(Of RemoteControlGrant)()
+
+        For Each device As RemoteControlDirectoryDevice In live.Values
+            If selfId.Length > 0 AndAlso String.Equals(device.DeviceId, selfId, StringComparison.Ordinal) Then Continue For
+            If Not device.HoldsE2e OrElse String.IsNullOrEmpty(device.KeyId) Then Continue For
+            If entryBlocked.Contains(device.DeviceId) Then Continue For
+            If entryKnown.ContainsKey(device.DeviceId) Then Continue For
+
+            entryKnown(device.DeviceId) = device.KeyId
+            knownChanged = True
+
+            If canInherit AndAlso Not nextByDevice.ContainsKey(device.DeviceId) Then
+                Dim granted As RemoteControlGrant = template.ForController(device.DeviceId, device.KeyId, device.DeviceName, catList)
+                If granted.HasAnyGrant() Then
+                    nextByDevice(device.DeviceId) = granted
+                    controllersChanged = True
+                    inheritedList.Add(granted)
+                End If
+            End If
+        Next
+
+        inherited = inheritedList.AsReadOnly()
+        If Not controllersChanged AndAlso Not knownChanged AndAlso Not blockedChanged Then Return Me
+
+        If controllersChanged Then
+            If nextByDevice.Count > 0 OrElse nextEntries.ContainsKey(key) Then
+                nextEntries(key) = nextByDevice
+            End If
+        End If
+        If entryKnown.Count > 0 OrElse nextKnown.ContainsKey(key) Then nextKnown(key) = entryKnown
+        If entryBlocked.Count > 0 OrElse nextBlocked.ContainsKey(key) Then nextBlocked(key) = entryBlocked
+        Return New RemoteControlSettings(ListeningOn, nextEntries, CopyTemplates(), nextKnown, nextBlocked, AccessMode)
+    End Function
+
+    Private Shared Function ToVerbListStatic(catalogue As IEnumerable(Of RemoteControlVerbInfo)) As List(Of RemoteControlVerbInfo)
+        Dim list As New List(Of RemoteControlVerbInfo)()
+        If catalogue Is Nothing Then Return list
+        For Each info As RemoteControlVerbInfo In catalogue
+            If info IsNot Nothing AndAlso Not String.IsNullOrEmpty(info.Name) Then list.Add(info)
+        Next
+        Return list
+    End Function
+
+    Private Function CopyTemplates() As Dictionary(Of String, RemoteControlGrant)
+        Dim copy As New Dictionary(Of String, RemoteControlGrant)(StringComparer.Ordinal)
+        For Each pair As KeyValuePair(Of String, RemoteControlGrant) In _newDeviceTemplates
+            If pair.Value IsNot Nothing Then copy(pair.Key) = pair.Value
+        Next
+        Return copy
+    End Function
+
+    Private Function CopyKnown() As Dictionary(Of String, IReadOnlyDictionary(Of String, String))
+        Dim copy As New Dictionary(Of String, IReadOnlyDictionary(Of String, String))(StringComparer.Ordinal)
+        For Each entry As KeyValuePair(Of String, IReadOnlyDictionary(Of String, String)) In _knownDevices
+            Dim inner As New Dictionary(Of String, String)(StringComparer.Ordinal)
+            For Each pair As KeyValuePair(Of String, String) In entry.Value
+                inner(pair.Key) = pair.Value
+            Next
+            copy(entry.Key) = inner
+        Next
+        Return copy
+    End Function
+
+    Private Function CopyBlocked() As Dictionary(Of String, HashSet(Of String))
+        Dim copy As New Dictionary(Of String, HashSet(Of String))(StringComparer.Ordinal)
+        For Each entry As KeyValuePair(Of String, HashSet(Of String)) In _blockedDevices
+            copy(entry.Key) = New HashSet(Of String)(entry.Value, StringComparer.Ordinal)
+        Next
+        Return copy
+    End Function
+
+    Private Shared Function CloneKnownForEntry(allKnown As Dictionary(Of String, IReadOnlyDictionary(Of String, String)), entryId As String) As Dictionary(Of String, String)
+        Dim clone As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        Dim existing As IReadOnlyDictionary(Of String, String) = Nothing
+        If allKnown.TryGetValue(entryId, existing) Then
+            For Each pair As KeyValuePair(Of String, String) In existing
+                clone(pair.Key) = pair.Value
+            Next
+        End If
+        Return clone
+    End Function
+
+    Private Shared Function CloneBlockedForEntry(allBlocked As Dictionary(Of String, HashSet(Of String)), entryId As String) As HashSet(Of String)
+        Dim clone As New HashSet(Of String)(StringComparer.Ordinal)
+        Dim existing As HashSet(Of String) = Nothing
+        If allBlocked.TryGetValue(entryId, existing) Then
+            For Each id As String In existing
+                clone.Add(id)
+            Next
+        End If
+        Return clone
     End Function
 
     Private Function CopyEntries(replaceEntry As String, replaceGrant As RemoteControlGrant) As Dictionary(Of String, IReadOnlyDictionary(Of String, RemoteControlGrant))
@@ -654,23 +1003,32 @@ Public Module RemoteControlSettingsJson
                         writer.WriteString("deviceId", grant.DeviceId)
                         writer.WriteString("keyId", grant.KeyId)
                         writer.WriteString("name", grant.DeviceName)
-                        writer.WriteStartObject("classes")
-                        For Each risk As RemoteControlRisk In RemoteControlRisks.All
-                            If grant.IsGranted(risk) Then
-                                writer.WriteString(RemoteControlRisks.Token(risk), If(grant.ConsentFor(risk) = RemoteControlConsent.Always, "always", "ask"))
-                            End If
-                        Next
-                        writer.WriteEndObject()
-                        If grant.HasVerbGrants Then
-                            writer.WriteStartObject("verbs")
-                            For Each verbName As String In grant.VerbLevels.Keys.OrderBy(Function(k) k, StringComparer.Ordinal)
-                                writer.WriteString(verbName, RemoteControlGrantLevels.Token(grant.VerbLevels(verbName)))
-                            Next
-                            writer.WriteEndObject()
-                        End If
+                        WriteClassesAndVerbs(writer, grant)
                         writer.WriteEndObject()
                     Next
                     writer.WriteEndArray()
+                    Dim template As RemoteControlGrant = settings.NewDeviceTemplate(entryId)
+                    If template IsNot Nothing AndAlso template.HasAnyGrant() Then
+                        writer.WriteStartObject("newDevices")
+                        WriteClassesAndVerbs(writer, template)
+                        writer.WriteEndObject()
+                    End If
+                    Dim known As IReadOnlyDictionary(Of String, String) = settings.KnownDevices(entryId)
+                    If known.Count > 0 Then
+                        writer.WriteStartObject("knownDevices")
+                        For Each deviceId As String In known.Keys.OrderBy(Function(k) k, StringComparer.Ordinal)
+                            writer.WriteString(deviceId, known(deviceId))
+                        Next
+                        writer.WriteEndObject()
+                    End If
+                    Dim blocked As IReadOnlyCollection(Of String) = settings.BlockedDevices(entryId)
+                    If blocked.Count > 0 Then
+                        writer.WriteStartArray("blockedDevices")
+                        For Each deviceId As String In blocked.OrderBy(Function(k) k, StringComparer.Ordinal)
+                            writer.WriteStringValue(deviceId)
+                        Next
+                        writer.WriteEndArray()
+                    End If
                     writer.WriteEndObject()
                 Next
                 writer.WriteEndArray()
@@ -702,14 +1060,15 @@ Public Module RemoteControlSettingsJson
                 Dim listeningElement As JsonElement = Nothing
                 If root.TryGetProperty("listening", listeningElement) AndAlso listeningElement.ValueKind = JsonValueKind.True Then listening = True
 
-                Dim result As RemoteControlSettings = RemoteControlSettings.Off.WithListening(listening)
+                Dim result As RemoteControlSettings = RemoteControlSettings.Off.WithListening(listening).WithAccessMode(RemoteControlAccessMode.Strict)
                 Dim entries As JsonElement = Nothing
                 If root.TryGetProperty("entries", entries) AndAlso entries.ValueKind = JsonValueKind.Array Then
                     For Each entry As JsonElement In entries.EnumerateArray()
                         result = ReadEntry(result, entry)
                     Next
                 End If
-                settings = result
+                ' REMOTE-CONTROL 0.29 rule 32 (P1): ignore any imported/tampered accessMode/mode property; always parse as Strict.
+                settings = result.WithAccessMode(RemoteControlAccessMode.Strict)
                 Return True
             End Using
         Catch ex As JsonException
@@ -722,24 +1081,82 @@ Public Module RemoteControlSettingsJson
         Dim idElement As JsonElement = Nothing
         If Not entry.TryGetProperty("entry", idElement) OrElse idElement.ValueKind <> JsonValueKind.String Then Return settings
         Dim entryId As String = idElement.GetString()
-        Dim controllers As JsonElement = Nothing
-        If Not entry.TryGetProperty("controllers", controllers) OrElse controllers.ValueKind <> JsonValueKind.Array Then Return settings
         Dim result As RemoteControlSettings = settings
-        For Each controller As JsonElement In controllers.EnumerateArray()
-            Dim grant As RemoteControlGrant = ReadGrant(controller)
-            If grant IsNot Nothing Then result = result.WithController(entryId, grant)
-        Next
+        Dim controllers As JsonElement = Nothing
+        If entry.TryGetProperty("controllers", controllers) AndAlso controllers.ValueKind = JsonValueKind.Array Then
+            For Each controller As JsonElement In controllers.EnumerateArray()
+                Dim grant As RemoteControlGrant = ReadGrant(controller)
+                If grant IsNot Nothing Then result = result.WithController(entryId, grant)
+            Next
+        End If
+        Dim templateElement As JsonElement = Nothing
+        If entry.TryGetProperty("newDevices", templateElement) AndAlso templateElement.ValueKind = JsonValueKind.Object Then
+            Dim template As RemoteControlGrant = ReadTemplate(templateElement)
+            If template IsNot Nothing AndAlso template.HasAnyGrant() Then
+                result = result.WithNewDeviceTemplate(entryId, template)
+            End If
+        End If
+        Dim knownElement As JsonElement = Nothing
+        If entry.TryGetProperty("knownDevices", knownElement) AndAlso knownElement.ValueKind = JsonValueKind.Object Then
+            Dim known As New List(Of KeyValuePair(Of String, String))()
+            For Each prop As JsonProperty In knownElement.EnumerateObject()
+                If prop.Value.ValueKind = JsonValueKind.String Then
+                    Dim kem As String = prop.Value.GetString()
+                    If Not String.IsNullOrEmpty(prop.Name) AndAlso Not String.IsNullOrEmpty(kem) Then
+                        known.Add(New KeyValuePair(Of String, String)(prop.Name, kem))
+                    End If
+                End If
+            Next
+            If known.Count > 0 Then result = result.WithKnownDevices(entryId, known)
+        End If
+        Dim blockedElement As JsonElement = Nothing
+        If entry.TryGetProperty("blockedDevices", blockedElement) AndAlso blockedElement.ValueKind = JsonValueKind.Array Then
+            Dim blockedIds As New List(Of String)()
+            For Each item As JsonElement In blockedElement.EnumerateArray()
+                If item.ValueKind = JsonValueKind.String Then
+                    Dim id As String = item.GetString()
+                    If Not String.IsNullOrEmpty(id) Then blockedIds.Add(id)
+                End If
+            Next
+            If blockedIds.Count > 0 Then
+                result = result.WithBlockedDevices(entryId, blockedIds)
+            End If
+        End If
         Return result
     End Function
 
-    Private Function ReadGrant(controller As JsonElement) As RemoteControlGrant
-        If controller.ValueKind <> JsonValueKind.Object Then Return Nothing
-        Dim deviceId As String = ReadString(controller, "deviceId")
-        Dim keyId As String = ReadString(controller, "keyId")
-        If String.IsNullOrEmpty(deviceId) OrElse String.IsNullOrEmpty(keyId) Then Return Nothing
+    Private Sub WriteClassesAndVerbs(writer As Utf8JsonWriter, grant As RemoteControlGrant)
+        writer.WriteStartObject("classes")
+        For Each risk As RemoteControlRisk In RemoteControlRisks.All
+            If grant.IsGranted(risk) Then
+                writer.WriteString(RemoteControlRisks.Token(risk), If(grant.ConsentFor(risk) = RemoteControlConsent.Always, "always", "ask"))
+            End If
+        Next
+        writer.WriteEndObject()
+        If grant.HasVerbGrants Then
+            writer.WriteStartObject("verbs")
+            For Each verbName As String In grant.VerbLevels.Keys.OrderBy(Function(k) k, StringComparer.Ordinal)
+                writer.WriteString(verbName, RemoteControlGrantLevels.Token(grant.VerbLevels(verbName)))
+            Next
+            writer.WriteEndObject()
+        End If
+    End Sub
+
+    Private Function ReadTemplate(obj As JsonElement) As RemoteControlGrant
+        If obj.ValueKind <> JsonValueKind.Object Then Return Nothing
+        Dim classes As List(Of KeyValuePair(Of RemoteControlRisk, RemoteControlConsent)) = ReadClasses(obj)
+        Dim hasVerbs As Boolean = False
+        Dim verbs As List(Of KeyValuePair(Of String, RemoteControlGrantLevel)) = ReadVerbs(obj, hasVerbs)
+        If hasVerbs Then
+            Return RemoteControlGrant.WithVerbLevels(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbs, classes)
+        End If
+        Return RemoteControlGrant.WithClasses(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, classes)
+    End Function
+
+    Private Function ReadClasses(obj As JsonElement) As List(Of KeyValuePair(Of RemoteControlRisk, RemoteControlConsent))
         Dim classes As New List(Of KeyValuePair(Of RemoteControlRisk, RemoteControlConsent))()
         Dim classesElement As JsonElement = Nothing
-        If controller.TryGetProperty("classes", classesElement) AndAlso classesElement.ValueKind = JsonValueKind.Object Then
+        If obj.TryGetProperty("classes", classesElement) AndAlso classesElement.ValueKind = JsonValueKind.Object Then
             For Each member As JsonProperty In classesElement.EnumerateObject()
                 Dim risk As RemoteControlRisk
                 If RemoteControlRisks.TryParse(member.Name, risk) Then
@@ -749,10 +1166,14 @@ Public Module RemoteControlSettingsJson
                 End If
             Next
         End If
+        Return classes
+    End Function
+
+    Private Function ReadVerbs(obj As JsonElement, ByRef hasVerbs As Boolean) As List(Of KeyValuePair(Of String, RemoteControlGrantLevel))
         Dim verbs As New List(Of KeyValuePair(Of String, RemoteControlGrantLevel))()
-        Dim hasVerbs As Boolean = False
+        hasVerbs = False
         Dim verbsElement As JsonElement = Nothing
-        If controller.TryGetProperty("verbs", verbsElement) AndAlso verbsElement.ValueKind = JsonValueKind.Object Then
+        If obj.TryGetProperty("verbs", verbsElement) AndAlso verbsElement.ValueKind = JsonValueKind.Object Then
             hasVerbs = True
             For Each member As JsonProperty In verbsElement.EnumerateObject()
                 Dim level As RemoteControlGrantLevel = RemoteControlGrantLevel.NoAccess
@@ -762,6 +1183,17 @@ Public Module RemoteControlSettingsJson
                 verbs.Add(New KeyValuePair(Of String, RemoteControlGrantLevel)(member.Name, level))
             Next
         End If
+        Return verbs
+    End Function
+
+    Private Function ReadGrant(controller As JsonElement) As RemoteControlGrant
+        If controller.ValueKind <> JsonValueKind.Object Then Return Nothing
+        Dim deviceId As String = ReadString(controller, "deviceId")
+        Dim keyId As String = ReadString(controller, "keyId")
+        If String.IsNullOrEmpty(deviceId) OrElse String.IsNullOrEmpty(keyId) Then Return Nothing
+        Dim classes As List(Of KeyValuePair(Of RemoteControlRisk, RemoteControlConsent)) = ReadClasses(controller)
+        Dim hasVerbs As Boolean = False
+        Dim verbs As List(Of KeyValuePair(Of String, RemoteControlGrantLevel)) = ReadVerbs(controller, hasVerbs)
         Dim name As String = ReadString(controller, "name")
         If hasVerbs Then
             Return RemoteControlGrant.WithVerbLevels(deviceId, keyId, name, verbs, classes)

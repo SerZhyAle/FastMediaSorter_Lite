@@ -185,6 +185,15 @@ Partial Friend NotInheritable Class ScheduledPage
         Await RefreshOf(c)
     End Function
 
+    ''' <summary>The «О расписании» value: <see cref="FeatureSentence"/> without the running-program limit where the
+    ''' autostart row of the same group already states it (no service mode, not packaged).</summary>
+    Private Shared Function NoteSentence(ctx As ScheduledUiContext) As String
+        If String.IsNullOrEmpty(ctx.ServiceProgramFolder) AndAlso Not ctx.IsPackaged Then
+            Return Localization.TF("Файловые операции по расписанию - часть программы {0}: устанавливаются вместе с ней и выполняются ею.", Localization.HostName())
+        End If
+        Return FeatureSentence(ctx)
+    End Function
+
     ''' <summary>The sentence of spec 222 section 0: a host with service mode names the optional service.</summary>
     Private Shared Function FeatureSentence(ctx As ScheduledUiContext) As String
         If String.IsNullOrEmpty(ctx.ServiceProgramFolder) OrElse ctx.IsPackaged Then

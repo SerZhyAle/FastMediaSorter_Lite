@@ -464,6 +464,13 @@ Public Class ConnectionDiagnosisTests
         Assert.Equal(4, mockProbes.ExecutedSteps.Count)
         Assert.Contains(ConnectionDiagnosisStep.Vpn, mockProbes.ExecutedSteps)
         Assert.DoesNotContain(ConnectionDiagnosisStep.WindowsPublicNetwork, mockProbes.ExecutedSteps)
+        Assert.Equal(New ConnectionDiagnosisStep() {
+            ConnectionDiagnosisStep.PcAsleep,
+            ConnectionDiagnosisStep.AddressLan,
+            ConnectionDiagnosisStep.GuestNetwork,
+            ConnectionDiagnosisStep.Vpn
+        }, result.WalkedSteps.ToArray())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.Vpn}, result.RelevantSteps().ToArray())
     End Function
 
     <Fact>
@@ -486,7 +493,153 @@ Public Class ConnectionDiagnosisTests
         Assert.Equal(ProbeOutcome.CouldNotCheck, result.StepOutcomes(ConnectionDiagnosisStep.PcAsleep))
         Assert.Equal(ProbeOutcome.CouldNotCheck, result.StepOutcomes(ConnectionDiagnosisStep.GuestNetwork))
         Assert.Equal(ProbeOutcome.Failed, result.StepOutcomes(ConnectionDiagnosisStep.WindowsPublicNetwork))
+        Assert.Equal(5, result.WalkedSteps.Count)
+        Assert.Equal(ConnectionDiagnosisStep.WindowsPublicNetwork, result.WalkedSteps.Last())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.WindowsPublicNetwork}, result.RelevantSteps().ToArray())
     End Function
+
+    <Fact>
+    Public Async Function ReachabilityInconclusiveTrimsWalkedStepsAndNeverMarksPassedStepFailed() As Task
+        Dim mockOutcomes As New Dictionary(Of ConnectionDiagnosisStep, ProbeOutcome) From {
+            {ConnectionDiagnosisStep.PcAsleep, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.AddressLan, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.GuestNetwork, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.Vpn, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.WindowsPublicNetwork, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.IpFamily, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.DeviceClock, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.Certificate, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.Credentials, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.SignInRate, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.Invitation, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.DeviceRemoved, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.Operator, ProbeOutcome.CouldNotCheck}
+        }
+        Dim mockProbes As New MockProbeProvider(mockOutcomes)
+        Dim engine As New ConnectionDiagnosisEngine(mockProbes)
+
+        Dim secretHost As String = "192.168.1.188"
+        Dim ctx As New ConnectionDiagnosisContext(secretHost, 2222, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.UnreachableServer)
+        Dim result As ConnectionDiagnosisResult = Await engine.DiagnoseAsync(ctx, CancellationToken.None)
+
+        Assert.Equal(13, mockProbes.ExecutedSteps.Count)
+        Assert.Null(result.FirstFailedStep)
+        Assert.Null(result.ConfirmedFailedStep())
+        Assert.Equal(New ConnectionDiagnosisStep() {
+            ConnectionDiagnosisStep.PcAsleep,
+            ConnectionDiagnosisStep.AddressLan,
+            ConnectionDiagnosisStep.GuestNetwork
+        }, result.WalkedSteps.ToArray())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.GuestNetwork}, result.RelevantSteps().ToArray())
+        Assert.DoesNotContain(ConnectionDiagnosisStep.Credentials, result.WalkedSteps)
+        Assert.DoesNotContain(ConnectionDiagnosisStep.SignInRate, result.WalkedSteps)
+        Assert.DoesNotContain(ConnectionDiagnosisStep.Invitation, result.WalkedSteps)
+        Assert.DoesNotContain(ConnectionDiagnosisStep.DeviceRemoved, result.WalkedSteps)
+        Assert.DoesNotContain(ConnectionDiagnosisStep.DeviceClock, result.WalkedSteps)
+        Assert.DoesNotContain(ConnectionDiagnosisStep.Operator, result.WalkedSteps)
+
+        Dim diagnosticText As String = result.ToRedactedDiagnosticString()
+        Assert.Equal("msg=unreachable-server;target=server;route=network;fail=none;walk=pc-asleep:passed,address-lan:passed,guest-network:couldnotcheck", diagnosticText)
+        Assert.DoesNotContain("fail=pc-asleep", diagnosticText)
+        Assert.DoesNotContain(secretHost, diagnosticText)
+        Assert.DoesNotContain("2222", diagnosticText)
+    End Function
+
+    <Fact>
+    Public Async Function ReachabilityAllPassedEmitsFailNoneAndNoAdviceWall() As Task
+        Dim mockProbes As New MockProbeProvider(New Dictionary(Of ConnectionDiagnosisStep, ProbeOutcome)())
+        Dim engine As New ConnectionDiagnosisEngine(mockProbes)
+
+        Dim ctx As New ConnectionDiagnosisContext("192.168.1.50", 22, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.UnreachableServer)
+        Dim result As ConnectionDiagnosisResult = Await engine.DiagnoseAsync(ctx, CancellationToken.None)
+
+        Assert.Null(result.FirstFailedStep)
+        Assert.Null(result.ConfirmedFailedStep())
+        Assert.Empty(result.RelevantSteps())
+        Dim diagnosticText As String = result.ToRedactedDiagnosticString()
+        Assert.Contains(";fail=none;walk=pc-asleep:passed", diagnosticText)
+        Assert.DoesNotContain("fail=pc-asleep", diagnosticText)
+    End Function
+
+    <Fact>
+    Public Async Function InternetReachabilityInconclusiveStopsAtPortForwardWithoutAccountSteps() As Task
+        Dim mockOutcomes As New Dictionary(Of ConnectionDiagnosisStep, ProbeOutcome) From {
+            {ConnectionDiagnosisStep.PcAsleep, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.Vpn, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.IpFamily, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.ServerInternet, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.PortForward, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.DeviceClock, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.Certificate, ProbeOutcome.Passed},
+            {ConnectionDiagnosisStep.Credentials, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.SignInRate, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.Invitation, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.DeviceRemoved, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.Operator, ProbeOutcome.CouldNotCheck}
+        }
+        Dim mockProbes As New MockProbeProvider(mockOutcomes)
+        Dim engine As New ConnectionDiagnosisEngine(mockProbes)
+
+        Dim secretHost As String = "203.0.113.10"
+        Dim ctx As New ConnectionDiagnosisContext(secretHost, 8443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.UnreachableServer)
+        Dim result As ConnectionDiagnosisResult = Await engine.DiagnoseAsync(ctx, CancellationToken.None)
+
+        Assert.Null(result.FirstFailedStep)
+        Assert.Equal(New ConnectionDiagnosisStep() {
+            ConnectionDiagnosisStep.PcAsleep,
+            ConnectionDiagnosisStep.Vpn,
+            ConnectionDiagnosisStep.IpFamily,
+            ConnectionDiagnosisStep.ServerInternet,
+            ConnectionDiagnosisStep.PortForward
+        }, result.WalkedSteps.ToArray())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.PortForward}, result.RelevantSteps().ToArray())
+        Dim diagnosticText As String = result.ToRedactedDiagnosticString()
+        Assert.Equal("msg=unreachable-server;target=server;route=internet;fail=none;walk=pc-asleep:passed,vpn:passed,ip-family:passed,server-internet:passed,port-forward:couldnotcheck", diagnosticText)
+        Assert.DoesNotContain(secretHost, diagnosticText)
+        Assert.DoesNotContain("8443", diagnosticText)
+    End Function
+
+    <Fact>
+    Public Async Function NonWalkedMessageReflectsActualProbeOutcomeWithoutContradiction() As Task
+        Dim certProbes As New MockProbeProvider(New Dictionary(Of ConnectionDiagnosisStep, ProbeOutcome) From {
+            {ConnectionDiagnosisStep.Certificate, ProbeOutcome.Passed}
+        })
+        Dim certResult As ConnectionDiagnosisResult = Await New ConnectionDiagnosisEngine(certProbes).DiagnoseAsync(
+            New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.CertificateChanged),
+            CancellationToken.None)
+        Assert.Null(certResult.FirstFailedStep)
+        Assert.Equal("msg=certificate-changed;target=server;route=network;fail=none;walk=certificate:passed", certResult.ToRedactedDiagnosticString())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.Certificate}, certResult.RelevantSteps().ToArray())
+
+        Dim authProbes As New MockProbeProvider(New Dictionary(Of ConnectionDiagnosisStep, ProbeOutcome) From {
+            {ConnectionDiagnosisStep.Credentials, ProbeOutcome.Failed}
+        })
+        Dim authResult As ConnectionDiagnosisResult = Await New ConnectionDiagnosisEngine(authProbes).DiagnoseAsync(
+            New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.BadCredentials),
+            CancellationToken.None)
+        Assert.Equal(ConnectionDiagnosisStep.Credentials, authResult.FirstFailedStep)
+        Assert.Equal("msg=bad-credentials;target=server;route=network;fail=credentials;walk=credentials:failed", authResult.ToRedactedDiagnosticString())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.Credentials}, authResult.RelevantSteps().ToArray())
+    End Function
+
+    <Fact>
+    Public Sub ContradictoryManualFirstFailedStepIsSuppressedAndPassedSettingsSkipped()
+        Dim result As New ConnectionDiagnosisResult(ConnectionDiagnosisMessages.UnreachableServer,
+                                                    ConnectionDiagnosisTarget.Server,
+                                                    ConnectionDiagnosisApplies.Network)
+        result.WalkedSteps.Add(ConnectionDiagnosisStep.PcAsleep)
+        result.WalkedSteps.Add(ConnectionDiagnosisStep.WindowsPublicNetwork)
+        result.WalkedSteps.Add(ConnectionDiagnosisStep.DeviceClock)
+        result.StepOutcomes(ConnectionDiagnosisStep.PcAsleep) = ProbeOutcome.Passed
+        result.StepOutcomes(ConnectionDiagnosisStep.WindowsPublicNetwork) = ProbeOutcome.Passed
+        result.StepOutcomes(ConnectionDiagnosisStep.DeviceClock) = ProbeOutcome.CouldNotCheck
+        result.FirstFailedStep = ConnectionDiagnosisStep.PcAsleep
+
+        Assert.Null(result.ConfirmedFailedStep())
+        Assert.Equal("msg=unreachable-server;target=server;route=network;fail=none;walk=pc-asleep:passed,windows-public-network:passed,device-clock:couldnotcheck", result.ToRedactedDiagnosticString())
+        Assert.Equal(New ConnectionDiagnosisStep() {ConnectionDiagnosisStep.DeviceClock}, result.RelevantSteps().ToArray())
+        Assert.Equal(Of ConnectionDiagnosisStep?)(ConnectionDiagnosisStep.DeviceClock, ConnectionDiagnosisActions.SettingsStep(result))
+    End Sub
 
     <Fact>
     Public Async Function RedactedDiagnosticStringContainsNoSensitiveData() As Task
@@ -505,10 +658,7 @@ Public Class ConnectionDiagnosisTests
 
         Assert.DoesNotContain(secretHost, diagnosticText)
         Assert.DoesNotContain("8080", diagnosticText)
-        Assert.Contains("walk=pc-asleep:passed,address-lan:failed", diagnosticText)
-        Assert.Contains("fail=address-lan", diagnosticText)
-        Assert.Contains("msg=unreachable-server", diagnosticText)
-        Assert.Contains("route=network", diagnosticText)
+        Assert.Equal("msg=unreachable-server;target=server;route=network;fail=address-lan;walk=pc-asleep:passed,address-lan:failed", diagnosticText)
 
         Dim report As String = LogPackage.BuildReport(Function() New List(Of KeyValuePair(Of String, Object))(), Path.GetTempPath(), Array.Empty(Of String)(), "none")
         Assert.Contains("[connection diagnosis]", report)

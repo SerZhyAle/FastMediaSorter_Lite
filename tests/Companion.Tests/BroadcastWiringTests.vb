@@ -3,7 +3,10 @@ Option Strict On
 Imports System.IO
 Imports System.Linq
 Imports System.Text.RegularExpressions
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
+Imports Sza.UiKit.Model
 Imports Xunit
 
 ''' <summary>
@@ -57,6 +60,144 @@ Public Class BroadcastWiringTests
         Assert.Contains("Row(menu, ""trayBroadcasts"").Visible = snapshot.BroadcastsOffered", code)
         Dim snapshotInputs As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\ManagerSnapshotInputs.vb"))
         Assert.Contains("BroadcastPage.ShouldOffer", snapshotInputs)
+    End Sub
+
+    Private NotInheritable Class RecordingSyncContext
+        Inherits SynchronizationContext
+
+        Private ReadOnly _pending As New Queue(Of (Callback As SendOrPostCallback, State As Object))()
+
+        Public Overrides Sub Post(d As SendOrPostCallback, state As Object)
+            _pending.Enqueue((d, state))
+        End Sub
+
+        Friend Sub Drain()
+            While _pending.Count > 0
+                Dim item = _pending.Dequeue()
+                item.Callback.Invoke(item.State)
+            End While
+        End Sub
+    End Class
+
+    Private NotInheritable Class StubPageSession
+        Implements IPageSession
+
+        Friend Property RefreshCount As Integer
+
+        Public ReadOnly Property OwnerHandle As IntPtr Implements IPageSession.OwnerHandle
+            Get
+                Return IntPtr.Zero
+            End Get
+        End Property
+
+        Public ReadOnly Property Cancel As CancellationToken Implements IPageSession.Cancel
+            Get
+                Return CancellationToken.None
+            End Get
+        End Property
+
+        Public Function RefreshAsync() As Task Implements IPageSession.RefreshAsync
+            RefreshCount += 1
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub Notify(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.Notify
+        End Sub
+
+        Public Sub Navigate(pageId As String, Optional rowId As String = Nothing) Implements IPageSession.Navigate
+        End Sub
+
+        Public Sub OpenWindow(windowId As String, Optional pageId As String = Nothing) Implements IPageSession.OpenWindow
+        End Sub
+
+        Public Function ShowAsync(dialog As DialogSpec) As Task(Of DialogOutcome) Implements IPageSession.ShowAsync
+            Return Task.FromResult(Of DialogOutcome)(Nothing)
+        End Function
+
+        Public Function RunAsync(job As ProgressDialog) As Task(Of DialogOutcome) Implements IPageSession.RunAsync
+            Return Task.FromResult(Of DialogOutcome)(Nothing)
+        End Function
+
+        Public Sub CloseWindow(Optional result As Object = Nothing) Implements IPageSession.CloseWindow
+        End Sub
+
+        Public Function RunInStatusAsync(caption As String, work As Func(Of IProgressSink, CancellationToken, Task)) As Task Implements IPageSession.RunInStatusAsync
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub SetTitleDetail(text As String) Implements IPageSession.SetTitleDetail
+        End Sub
+
+        Public Sub SetStatus(text As String, Optional tone As Tone = Tone.Neutral) Implements IPageSession.SetStatus
+        End Sub
+    End Class
+
+    <Fact>
+    Public Sub ScheduleRefreshLater_uses_fallback_when_sync_context_is_missing_and_resolves_session_lazily()
+        Dim session As StubPageSession = Nothing
+        Dim posted As Action = Nothing
+        ManagerPageContext.ScheduleRefreshLater(
+            Function() session,
+            sync:=Nothing,
+            fallbackPost:=Sub(act) posted = act)
+
+        Assert.NotNull(posted)
+        session = New StubPageSession()
+        posted.Invoke()
+        Assert.Equal(1, session.RefreshCount)
+    End Sub
+
+    <Fact>
+    Public Async Function LoadFoldersAsync_schedules_refresh_when_broadcasts_offered_changes_without_rows() As Task
+        Dim stub As New StubPageSession()
+        Dim source As New FolderPageSource With {
+            .StatusRead = True,
+            .Status = New WorkerStatus With {.BroadcastSupported = False}
+        }
+        source.Reload = Function(ct)
+                            source.Status = New WorkerStatus With {.BroadcastSupported = True}
+                            Return Task.FromResult(Of IReadOnlyList(Of FolderRow))(Array.Empty(Of FolderRow)())
+                        End Function
+        Dim ctx As New ManagerPageContext With {
+            .IsFixture = True,
+            .Session = stub,
+            .Folders = source
+        }
+
+        Dim prevSync As SynchronizationContext = SynchronizationContext.Current
+        Dim recording As New RecordingSyncContext()
+        Try
+            SynchronizationContext.SetSynchronizationContext(recording)
+            Dim rows As IReadOnlyList(Of FolderRow) = Await ctx.LoadFoldersAsync(CancellationToken.None)
+            Assert.Empty(rows)
+            Assert.Equal(0, stub.RefreshCount)
+            recording.Drain()
+        Finally
+            SynchronizationContext.SetSynchronizationContext(prevSync)
+        End Try
+
+        Assert.Equal(1, stub.RefreshCount)
+    End Function
+
+    <Fact>
+    Public Sub NoteWorkerStatus_refreshes_snapshot_when_broadcast_or_reachability_changes()
+        Dim bcStatus As New WorkerStatus With {.BroadcastSupported = True}
+        Assert.False(ManagerSnapshotService.ShouldRefreshSnapshotOnWorkerStatus(ManagerSnapshot.Empty, Nothing, Nothing))
+        Assert.True(ManagerSnapshotService.ShouldRefreshSnapshotOnWorkerStatus(ManagerSnapshot.Empty, Nothing, bcStatus))
+
+        Dim inputs As New ManagerSnapshotInputs With {
+            .BroadcastsOffered = True,
+            .WorkerAnswered = True,
+            .Counters = New SharingCounters With {.Reachable = True}
+        }
+        Dim built As ManagerSnapshot = ManagerSnapshotBuilder.Build(inputs, DateTime.Now)
+        Assert.False(ManagerSnapshotService.ShouldRefreshSnapshotOnWorkerStatus(built, bcStatus, bcStatus))
+
+        Dim disksStatus As New WorkerStatus With {
+            .BroadcastSupported = True,
+            .Capabilities = New Dictionary(Of String, Boolean)(StringComparer.Ordinal) From {{"disk-sharing", True}}
+        }
+        Assert.True(ManagerSnapshotService.ShouldRefreshSnapshotOnWorkerStatus(built, bcStatus, disksStatus))
     End Sub
 
 End Class

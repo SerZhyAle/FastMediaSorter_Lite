@@ -1,357 +1,596 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports Sza.UiKit.Host
+Imports Sza.UiKit.Model
+
+''' <summary>Thin host adapter delegating all six kit string interfaces to <see cref="KitDefaultStrings"/>
+''' while tracking the active <see cref="Localization.CurrentCode"/> dynamically.</summary>
 Friend NotInheritable Class KitStrings
-    Implements Sza.UiKit.Host.IKitStrings
-    Implements Sza.UiKit.Host.IKitRailStrings
+    Implements IKitStrings
+    Implements IKitRailStrings
+    Implements IKitDetailsStrings
+    Implements IKitKeyTesterStrings
+    Implements IKitResetStrings
+    Implements IKitTransferStrings
 
-    Public ReadOnly Property Search As String Implements Sza.UiKit.Host.IKitStrings.Search
+    Private ReadOnly _defaults As New KitDefaultStrings(Function() Localization.CurrentCode)
+
+    ' --- IKitStrings -----------------------------------------------------------------------
+
+    Public ReadOnly Property Search As String Implements IKitStrings.Search
         Get
-            Return Localization.T("Поиск")
+            Return _defaults.Search
         End Get
     End Property
 
-    Public ReadOnly Property Help As String Implements Sza.UiKit.Host.IKitStrings.Help
+    Public ReadOnly Property Help As String Implements IKitStrings.Help
         Get
-            Return Localization.T("Справка")
+            Return _defaults.Help
         End Get
     End Property
 
-    Public ReadOnly Property More As String Implements Sza.UiKit.Host.IKitStrings.More
+    Public ReadOnly Property More As String Implements IKitStrings.More
         Get
-            Return Localization.T("Ещё")
+            Return _defaults.More
         End Get
     End Property
 
-    Public ReadOnly Property Loading As String Implements Sza.UiKit.Host.IKitStrings.Loading
+    Public ReadOnly Property Loading As String Implements IKitStrings.Loading
         Get
-            Return Localization.T("Загрузка..")
+            Return _defaults.Loading
         End Get
     End Property
 
-    Public ReadOnly Property Close As String Implements Sza.UiKit.Host.IKitStrings.Close
+    Public ReadOnly Property Close As String Implements IKitStrings.Close
         Get
-            Return Localization.T("Закрыть")
+            Return _defaults.Close
         End Get
     End Property
 
-    Public ReadOnly Property Cancel As String Implements Sza.UiKit.Host.IKitStrings.Cancel
+    Public ReadOnly Property Cancel As String Implements IKitStrings.Cancel
         Get
-            Return Localization.T("Отмена")
+            Return _defaults.Cancel
         End Get
     End Property
 
-    Public ReadOnly Property Ok As String Implements Sza.UiKit.Host.IKitStrings.Ok
+    Public ReadOnly Property Ok As String Implements IKitStrings.Ok
         Get
-            Return Localization.T("ОК")
+            Return _defaults.Ok
         End Get
     End Property
 
-    Public ReadOnly Property Apply As String Implements Sza.UiKit.Host.IKitStrings.Apply
+    Public ReadOnly Property Apply As String Implements IKitStrings.Apply
         Get
-            Return Localization.T("Применить")
+            Return _defaults.Apply
         End Get
     End Property
 
-    Public ReadOnly Property Retry As String Implements Sza.UiKit.Host.IKitStrings.Retry
+    Public ReadOnly Property Retry As String Implements IKitStrings.Retry
         Get
-            Return Localization.T("Повторить")
+            Return _defaults.Retry
         End Get
     End Property
 
-    Public ReadOnly Property Reset As String Implements Sza.UiKit.Host.IKitStrings.Reset
+    Public ReadOnly Property Reset As String Implements IKitStrings.Reset
         Get
-            Return Localization.T("Сбросить")
+            Return _defaults.Reset
         End Get
     End Property
 
-    Public ReadOnly Property ExpandAll As String Implements Sza.UiKit.Host.IKitStrings.ExpandAll
+    Public ReadOnly Property ExpandAll As String Implements IKitStrings.ExpandAll
         Get
-            Return Localization.T("Развернуть все")
+            Return _defaults.ExpandAll
         End Get
     End Property
 
-    Public ReadOnly Property CollapseAll As String Implements Sza.UiKit.Host.IKitStrings.CollapseAll
+    Public ReadOnly Property CollapseAll As String Implements IKitStrings.CollapseAll
         Get
-            Return Localization.T("Свернуть все")
+            Return _defaults.CollapseAll
         End Get
     End Property
 
-    Public ReadOnly Property Browse As String Implements Sza.UiKit.Host.IKitStrings.Browse
+    Public ReadOnly Property Browse As String Implements IKitStrings.Browse
         Get
-            Return Localization.T("Обзор..")
+            Return _defaults.Browse
         End Get
     End Property
 
-    Public ReadOnly Property Copy As String Implements Sza.UiKit.Host.IKitStrings.Copy
+    Public ReadOnly Property Copy As String Implements IKitStrings.Copy
         Get
-            Return Localization.T("Копировать")
+            Return _defaults.Copy
         End Get
     End Property
 
-    Public ReadOnly Property Columns As String Implements Sza.UiKit.Host.IKitStrings.Columns
+    Public ReadOnly Property Columns As String Implements IKitStrings.Columns
         Get
-            Return Localization.T("Столбцы..")
+            Return _defaults.Columns
         End Get
     End Property
 
-    Public ReadOnly Property NothingFound As String Implements Sza.UiKit.Host.IKitStrings.NothingFound
+    Public ReadOnly Property NothingFound As String Implements IKitStrings.NothingFound
         Get
-            Return Localization.T("Ничего не найдено")
+            Return _defaults.NothingFound
         End Get
     End Property
 
-    Public ReadOnly Property OpensWindow As String Implements Sza.UiKit.Host.IKitStrings.OpensWindow
+    Public ReadOnly Property OpensWindow As String Implements IKitStrings.OpensWindow
         Get
-            Return Localization.T("открывает окно")
+            Return _defaults.OpensWindow
         End Get
     End Property
 
-    Public ReadOnly Property Pending As String Implements Sza.UiKit.Host.IKitStrings.Pending
+    Public ReadOnly Property Pending As String Implements IKitStrings.Pending
         Get
-            Return Localization.T("Не применено")
+            Return _defaults.Pending
         End Get
     End Property
 
-    Public ReadOnly Property CommandFailed As String Implements Sza.UiKit.Host.IKitStrings.CommandFailed
+    Public ReadOnly Property CommandFailed As String Implements IKitStrings.CommandFailed
         Get
-            Return Localization.T("Не удалось выполнить действие.")
+            Return _defaults.CommandFailed
         End Get
     End Property
 
-    Public ReadOnly Property PageHelpTip As String Implements Sza.UiKit.Host.IKitStrings.PageHelpTip
+    Public ReadOnly Property PageHelpTip As String Implements IKitStrings.PageHelpTip
         Get
-            Return Localization.T("Справка по странице (F1)")
+            Return _defaults.PageHelpTip
         End Get
     End Property
 
-    Public ReadOnly Property SearchPrompt As String Implements Sza.UiKit.Host.IKitStrings.SearchPrompt
+    Public ReadOnly Property SearchPrompt As String Implements IKitStrings.SearchPrompt
         Get
-            Return Localization.T("Поиск (Ctrl+F)")
+            Return _defaults.SearchPrompt
         End Get
     End Property
 
-    Public ReadOnly Property ClearSearch As String Implements Sza.UiKit.Host.IKitStrings.ClearSearch
+    Public ReadOnly Property ClearSearch As String Implements IKitStrings.ClearSearch
         Get
-            Return Localization.T("Очистить поиск")
+            Return _defaults.ClearSearch
         End Get
     End Property
 
-    Public ReadOnly Property NavigationName As String Implements Sza.UiKit.Host.IKitStrings.NavigationName
+    Public ReadOnly Property NavigationName As String Implements IKitStrings.NavigationName
         Get
-            Return Localization.T("Разделы")
+            Return _defaults.NavigationName
         End Get
     End Property
 
-    Public ReadOnly Property RailResizeName As String Implements Sza.UiKit.Host.IKitRailStrings.RailResizeName
-        Get
-            Return Localization.T("Ширина списка разделов")
-        End Get
-    End Property
-
-    Public Function OpensWindowTip(windowTitle As String) As String Implements Sza.UiKit.Host.IKitStrings.OpensWindowTip
-        Return Localization.TF("Открывает окно «{0}»", windowTitle)
+    Public Function OpensWindowTip(windowTitle As String) As String Implements IKitStrings.OpensWindowTip
+        Return _defaults.OpensWindowTip(windowTitle)
     End Function
 
-    Public ReadOnly Property OptionalStep As String Implements Sza.UiKit.Host.IKitStrings.OptionalStep
+    Public ReadOnly Property OptionalStep As String Implements IKitStrings.OptionalStep
         Get
-            Return Localization.T("необязательно")
+            Return _defaults.OptionalStep
         End Get
     End Property
 
-    Public ReadOnly Property ChangeShortcut As String Implements Sza.UiKit.Host.IKitStrings.ChangeShortcut
+    Public ReadOnly Property ChangeShortcut As String Implements IKitStrings.ChangeShortcut
         Get
-            Return Localization.T("Изменить..")
+            Return _defaults.ChangeShortcut
         End Get
     End Property
 
-    Public ReadOnly Property PressChord As String Implements Sza.UiKit.Host.IKitStrings.PressChord
+    Public ReadOnly Property PressChord As String Implements IKitStrings.PressChord
         Get
-            Return Localization.T("Нажмите сочетание клавиш..")
+            Return _defaults.PressChord
         End Get
     End Property
 
-    Public ReadOnly Property SecretSet As String Implements Sza.UiKit.Host.IKitStrings.SecretSet
+    Public ReadOnly Property SecretSet As String Implements IKitStrings.SecretSet
         Get
-            Return Localization.T("задан")
+            Return _defaults.SecretSet
         End Get
     End Property
 
-    Public ReadOnly Property Clear As String Implements Sza.UiKit.Host.IKitStrings.Clear
+    Public ReadOnly Property Clear As String Implements IKitStrings.Clear
         Get
-            Return Localization.T("Очистить")
+            Return _defaults.Clear
         End Get
     End Property
 
-    Public ReadOnly Property OpenInExplorer As String Implements Sza.UiKit.Host.IKitStrings.OpenInExplorer
+    Public ReadOnly Property OpenInExplorer As String Implements IKitStrings.OpenInExplorer
         Get
-            Return Localization.T("Открыть в Проводнике")
+            Return _defaults.OpenInExplorer
         End Get
     End Property
 
-    Public ReadOnly Property PathNotFound As String Implements Sza.UiKit.Host.IKitStrings.PathNotFound
+    Public ReadOnly Property PathNotFound As String Implements IKitStrings.PathNotFound
         Get
-            Return Localization.T("Путь не найден")
+            Return _defaults.PathNotFound
         End Get
     End Property
 
-    Public ReadOnly Property ValueNotUnderstood As String Implements Sza.UiKit.Host.IKitStrings.ValueNotUnderstood
+    Public ReadOnly Property ValueNotUnderstood As String Implements IKitStrings.ValueNotUnderstood
         Get
-            Return Localization.T("Значение не распознано")
+            Return _defaults.ValueNotUnderstood
         End Get
     End Property
 
-    Public ReadOnly Property RevertDraft As String Implements Sza.UiKit.Host.IKitStrings.RevertDraft
+    Public ReadOnly Property RevertDraft As String Implements IKitStrings.RevertDraft
         Get
-            Return Localization.T("Отменить изменения")
+            Return _defaults.RevertDraft
         End Get
     End Property
 
-    Public ReadOnly Property StateOff As String Implements Sza.UiKit.Host.IKitStrings.StateOff
+    Public ReadOnly Property StateOff As String Implements IKitStrings.StateOff
         Get
-            Return Localization.T("Выключено")
+            Return _defaults.StateOff
         End Get
     End Property
 
-    Public ReadOnly Property StateBroken As String Implements Sza.UiKit.Host.IKitStrings.StateBroken
+    Public ReadOnly Property StateBroken As String Implements IKitStrings.StateBroken
         Get
-            Return Localization.T("Ошибка")
+            Return _defaults.StateBroken
         End Get
     End Property
 
-    Public ReadOnly Property StateRestricted As String Implements Sza.UiKit.Host.IKitStrings.StateRestricted
+    Public ReadOnly Property StateRestricted As String Implements IKitStrings.StateRestricted
         Get
-            Return Localization.T("Ограничено")
+            Return _defaults.StateRestricted
         End Get
     End Property
 
-    Public ReadOnly Property Refresh As String Implements Sza.UiKit.Host.IKitStrings.Refresh
+    Public ReadOnly Property Refresh As String Implements IKitStrings.Refresh
         Get
-            Return Localization.T("Обновить")
+            Return _defaults.Refresh
         End Get
     End Property
 
-    Public ReadOnly Property Filter As String Implements Sza.UiKit.Host.IKitStrings.Filter
+    Public ReadOnly Property Filter As String Implements IKitStrings.Filter
         Get
-            Return Localization.T("Фильтр")
+            Return _defaults.Filter
         End Get
     End Property
 
-    Public Function SelectedCount(selected As Integer, total As Integer) As String Implements Sza.UiKit.Host.IKitStrings.SelectedCount
-        Return Localization.TF("Выбрано {0} из {1}", selected, total)
+    Public Function SelectedCount(selected As Integer, total As Integer) As String Implements IKitStrings.SelectedCount
+        Return _defaults.SelectedCount(selected, total)
     End Function
 
-    Public ReadOnly Property NothingSelected As String Implements Sza.UiKit.Host.IKitStrings.NothingSelected
+    Public ReadOnly Property NothingSelected As String Implements IKitStrings.NothingSelected
         Get
-            Return Localization.T("Ничего не выбрано")
+            Return _defaults.NothingSelected
         End Get
     End Property
 
-    Public Function SelectedItems(count As Integer) As String Implements Sza.UiKit.Host.IKitStrings.SelectedItems
-        Return Localization.TF("Выбрано элементов: {0}", count)
+    Public Function SelectedItems(count As Integer) As String Implements IKitStrings.SelectedItems
+        Return _defaults.SelectedItems(count)
     End Function
 
-    Public ReadOnly Property LoadFailed As String Implements Sza.UiKit.Host.IKitStrings.LoadFailed
+    Public ReadOnly Property LoadFailed As String Implements IKitStrings.LoadFailed
         Get
-            Return Localization.T("Не удалось загрузить список.")
+            Return _defaults.LoadFailed
         End Get
     End Property
 
-    Public ReadOnly Property DetailsPane As String Implements Sza.UiKit.Host.IKitStrings.DetailsPane
+    Public ReadOnly Property DetailsPane As String Implements IKitStrings.DetailsPane
         Get
-            Return Localization.T("Сведения")
+            Return _defaults.DetailsPane
         End Get
     End Property
 
-    Public ReadOnly Property ViewDetails As String Implements Sza.UiKit.Host.IKitStrings.ViewDetails
+    Public ReadOnly Property ViewDetails As String Implements IKitStrings.ViewDetails
         Get
-            Return Localization.T("Таблица")
+            Return _defaults.ViewDetails
         End Get
     End Property
 
-    Public ReadOnly Property ViewCompact As String Implements Sza.UiKit.Host.IKitStrings.ViewCompact
+    Public ReadOnly Property ViewCompact As String Implements IKitStrings.ViewCompact
         Get
-            Return Localization.T("Список")
+            Return _defaults.ViewCompact
         End Get
     End Property
 
-    Public ReadOnly Property ViewTiles As String Implements Sza.UiKit.Host.IKitStrings.ViewTiles
+    Public ReadOnly Property ViewTiles As String Implements IKitStrings.ViewTiles
         Get
-            Return Localization.T("Плитка")
+            Return _defaults.ViewTiles
         End Get
     End Property
 
-    Public ReadOnly Property Save As String Implements Sza.UiKit.Host.IKitStrings.Save
+    Public ReadOnly Property Save As String Implements IKitStrings.Save
         Get
-            Return Localization.T("Сохранить")
+            Return _defaults.Save
         End Get
     End Property
 
-    Public ReadOnly Property Back As String Implements Sza.UiKit.Host.IKitStrings.Back
+    Public ReadOnly Property Back As String Implements IKitStrings.Back
         Get
-            Return Localization.T("Назад")
+            Return _defaults.Back
         End Get
     End Property
 
-    Public ReadOnly Property [Next] As String Implements Sza.UiKit.Host.IKitStrings.[Next]
+    Public ReadOnly Property [Next] As String Implements IKitStrings.[Next]
         Get
-            Return Localization.T("Далее")
+            Return _defaults.[Next]
         End Get
     End Property
 
-    Public ReadOnly Property Finish As String Implements Sza.UiKit.Host.IKitStrings.Finish
+    Public ReadOnly Property Finish As String Implements IKitStrings.Finish
         Get
-            Return Localization.T("Готово")
+            Return _defaults.Finish
         End Get
     End Property
 
-    Public ReadOnly Property Skip As String Implements Sza.UiKit.Host.IKitStrings.Skip
+    Public ReadOnly Property Skip As String Implements IKitStrings.Skip
         Get
-            Return Localization.T("Пропустить")
+            Return _defaults.Skip
         End Get
     End Property
 
-    Public Function StepOf(index As Integer, count As Integer) As String Implements Sza.UiKit.Host.IKitStrings.StepOf
-        Return Localization.TF("Шаг {0} из {1}", index, count)
+    Public Function StepOf(index As Integer, count As Integer) As String Implements IKitStrings.StepOf
+        Return _defaults.StepOf(index, count)
     End Function
 
-    Public ReadOnly Property SaveToFile As String Implements Sza.UiKit.Host.IKitStrings.SaveToFile
+    Public ReadOnly Property SaveToFile As String Implements IKitStrings.SaveToFile
         Get
-            Return Localization.T("Сохранить в файл..")
+            Return _defaults.SaveToFile
         End Get
     End Property
 
-    Public ReadOnly Property Checking As String Implements Sza.UiKit.Host.IKitStrings.Checking
+    Public ReadOnly Property Checking As String Implements IKitStrings.Checking
         Get
-            Return Localization.T("Проверка..")
+            Return _defaults.Checking
         End Get
     End Property
 
-    Public ReadOnly Property SecretRepeat As String Implements Sza.UiKit.Host.IKitStrings.SecretRepeat
+    Public ReadOnly Property SecretRepeat As String Implements IKitStrings.SecretRepeat
         Get
-            Return Localization.T("Повторите ввод")
+            Return _defaults.SecretRepeat
         End Get
     End Property
 
-    Public ReadOnly Property SecretMismatch As String Implements Sza.UiKit.Host.IKitStrings.SecretMismatch
+    Public ReadOnly Property SecretMismatch As String Implements IKitStrings.SecretMismatch
         Get
-            Return Localization.T("Значения не совпадают.")
+            Return _defaults.SecretMismatch
         End Get
     End Property
 
-    Public Function SecretTooShort(minLength As Integer) As String Implements Sza.UiKit.Host.IKitStrings.SecretTooShort
-        Return Localization.TF("Минимальная длина: {0}.", minLength)
+    Public Function SecretTooShort(minLength As Integer) As String Implements IKitStrings.SecretTooShort
+        Return _defaults.SecretTooShort(minLength)
     End Function
 
-    Public Function ExpiresIn(remaining As String) As String Implements Sza.UiKit.Host.IKitStrings.ExpiresIn
-        Return Localization.TF("Действует ещё {0}", remaining)
+    Public Function ExpiresIn(remaining As String) As String Implements IKitStrings.ExpiresIn
+        Return _defaults.ExpiresIn(remaining)
     End Function
 
-    Public ReadOnly Property Copied As String Implements Sza.UiKit.Host.IKitStrings.Copied
+    Public ReadOnly Property Copied As String Implements IKitStrings.Copied
         Get
-            Return Localization.T("Скопировано")
+            Return _defaults.Copied
         End Get
     End Property
+
+    ' --- IKitRailStrings -------------------------------------------------------------------
+
+    Public ReadOnly Property RailResizeName As String Implements IKitRailStrings.RailResizeName
+        Get
+            Return _defaults.RailResizeName
+        End Get
+    End Property
+
+    ' --- IKitDetailsStrings ----------------------------------------------------------------
+
+    Public ReadOnly Property DetailsResizeName As String Implements IKitDetailsStrings.DetailsResizeName
+        Get
+            Return _defaults.DetailsResizeName
+        End Get
+    End Property
+
+    ' --- IKitKeyTesterStrings --------------------------------------------------------------
+
+    Public ReadOnly Property TesterPrompt As String Implements IKitKeyTesterStrings.TesterPrompt
+        Get
+            Return _defaults.TesterPrompt
+        End Get
+    End Property
+
+    Public Function TesterNothing(key As String) As String Implements IKitKeyTesterStrings.TesterNothing
+        Return _defaults.TesterNothing(key)
+    End Function
+
+    Public ReadOnly Property TesterUnreadable As String Implements IKitKeyTesterStrings.TesterUnreadable
+        Get
+            Return _defaults.TesterUnreadable
+        End Get
+    End Property
+
+    ' --- IKitResetStrings ------------------------------------------------------------------
+
+    Public ReadOnly Property ResetPage As String Implements IKitResetStrings.ResetPage
+        Get
+            Return _defaults.ResetPage
+        End Get
+    End Property
+
+    Public ReadOnly Property UndoReset As String Implements IKitResetStrings.UndoReset
+        Get
+            Return _defaults.UndoReset
+        End Get
+    End Property
+
+    Public Function ResetQuestion(count As Integer) As String Implements IKitResetStrings.ResetQuestion
+        Return _defaults.ResetQuestion(count)
+    End Function
+
+    Public Function ResetChange(caption As String, current As String, target As String) As String Implements IKitResetStrings.ResetChange
+        Return _defaults.ResetChange(caption, current, target)
+    End Function
+
+    Public ReadOnly Property ResetNothing As String Implements IKitResetStrings.ResetNothing
+        Get
+            Return _defaults.ResetNothing
+        End Get
+    End Property
+
+    Public Function ResetDone(count As Integer) As String Implements IKitResetStrings.ResetDone
+        Return _defaults.ResetDone(count)
+    End Function
+
+    Public Function UndoDone(restored As Integer, total As Integer) As String Implements IKitResetStrings.UndoDone
+        Return _defaults.UndoDone(restored, total)
+    End Function
+
+    Public ReadOnly Property ValueOn As String Implements IKitResetStrings.ValueOn
+        Get
+            Return _defaults.ValueOn
+        End Get
+    End Property
+
+    Public ReadOnly Property ValueOff As String Implements IKitResetStrings.ValueOff
+        Get
+            Return _defaults.ValueOff
+        End Get
+    End Property
+
+    Public ReadOnly Property ValueEmpty As String Implements IKitResetStrings.ValueEmpty
+        Get
+            Return _defaults.ValueEmpty
+        End Get
+    End Property
+
+    ' --- IKitTransferStrings ---------------------------------------------------------------
+
+    Public ReadOnly Property ExportCaption As String Implements IKitTransferStrings.ExportCaption
+        Get
+            Return _defaults.ExportCaption
+        End Get
+    End Property
+
+    Public ReadOnly Property ImportCaption As String Implements IKitTransferStrings.ImportCaption
+        Get
+            Return _defaults.ImportCaption
+        End Get
+    End Property
+
+    Public ReadOnly Property UndoImportCaption As String Implements IKitTransferStrings.UndoImportCaption
+        Get
+            Return _defaults.UndoImportCaption
+        End Get
+    End Property
+
+    Public ReadOnly Property ExportTitle As String Implements IKitTransferStrings.ExportTitle
+        Get
+            Return _defaults.ExportTitle
+        End Get
+    End Property
+
+    Public ReadOnly Property ExportSubject As String Implements IKitTransferStrings.ExportSubject
+        Get
+            Return _defaults.ExportSubject
+        End Get
+    End Property
+
+    Public ReadOnly Property ExportNothing As String Implements IKitTransferStrings.ExportNothing
+        Get
+            Return _defaults.ExportNothing
+        End Get
+    End Property
+
+    Public Function ExportDone(count As Integer) As String Implements IKitTransferStrings.ExportDone
+        Return _defaults.ExportDone(count)
+    End Function
+
+    Public ReadOnly Property ExportFailed As String Implements IKitTransferStrings.ExportFailed
+        Get
+            Return _defaults.ExportFailed
+        End Get
+    End Property
+
+    Public ReadOnly Property ImportPickTitle As String Implements IKitTransferStrings.ImportPickTitle
+        Get
+            Return _defaults.ImportPickTitle
+        End Get
+    End Property
+
+    Public ReadOnly Property ImportPickSubject As String Implements IKitTransferStrings.ImportPickSubject
+        Get
+            Return _defaults.ImportPickSubject
+        End Get
+    End Property
+
+    Public Function Refused(fault As Sza.UiKit.Model.SettingsDocumentFault, detail As String) As String Implements IKitTransferStrings.Refused
+        Return _defaults.Refused(fault, detail)
+    End Function
+
+    Public ReadOnly Property ImportTitle As String Implements IKitTransferStrings.ImportTitle
+        Get
+            Return _defaults.ImportTitle
+        End Get
+    End Property
+
+    Public Function SourceLine(producer As String, exportedAt As String) As String Implements IKitTransferStrings.SourceLine
+        Return _defaults.SourceLine(producer, exportedAt)
+    End Function
+
+    Public ReadOnly Property ImportNothing As String Implements IKitTransferStrings.ImportNothing
+        Get
+            Return _defaults.ImportNothing
+        End Get
+    End Property
+
+    Public ReadOnly Property ModeCaption As String Implements IKitTransferStrings.ModeCaption
+        Get
+            Return _defaults.ModeCaption
+        End Get
+    End Property
+
+    Public ReadOnly Property ModeMerge As String Implements IKitTransferStrings.ModeMerge
+        Get
+            Return _defaults.ModeMerge
+        End Get
+    End Property
+
+    Public ReadOnly Property ModeReplace As String Implements IKitTransferStrings.ModeReplace
+        Get
+            Return _defaults.ModeReplace
+        End Get
+    End Property
+
+    Public ReadOnly Property PartsCaption As String Implements IKitTransferStrings.PartsCaption
+        Get
+            Return _defaults.PartsCaption
+        End Get
+    End Property
+
+    Public Function PartCaption(title As String, count As Integer) As String Implements IKitTransferStrings.PartCaption
+        Return _defaults.PartCaption(title, count)
+    End Function
+
+    Public Function ChangeLine(caption As String, current As String, target As String) As String Implements IKitTransferStrings.ChangeLine
+        Return _defaults.ChangeLine(caption, current, target)
+    End Function
+
+    Public Function ReplaceOnlyLine(caption As String, current As String, target As String) As String Implements IKitTransferStrings.ReplaceOnlyLine
+        Return _defaults.ReplaceOnlyLine(caption, current, target)
+    End Function
+
+    Public ReadOnly Property SkippedCaption As String Implements IKitTransferStrings.SkippedCaption
+        Get
+            Return _defaults.SkippedCaption
+        End Get
+    End Property
+
+    Public Function SkipText(reason As Sza.UiKit.Model.SkipReason, subject As String) As String Implements IKitTransferStrings.SkipText
+        Return _defaults.SkipText(reason, subject)
+    End Function
+
+    Public Function ImportButton(count As Integer) As String Implements IKitTransferStrings.ImportButton
+        Return _defaults.ImportButton(count)
+    End Function
+
+    Public Function ImportDone(count As Integer) As String Implements IKitTransferStrings.ImportDone
+        Return _defaults.ImportDone(count)
+    End Function
+
+    Public ReadOnly Property ImportFailed As String Implements IKitTransferStrings.ImportFailed
+        Get
+            Return _defaults.ImportFailed
+        End Get
+    End Property
+
+    Public Function UndoImportDone(restored As Integer, total As Integer) As String Implements IKitTransferStrings.UndoImportDone
+        Return _defaults.UndoImportDone(restored, total)
+    End Function
 
 End Class
 #End If

@@ -9,6 +9,9 @@ Namespace My
 
         Shared Sub New()
             RuntimeBootstrap.Initialize()
+#If Not NETFRAMEWORK Then
+            TempFolderSetting.Apply()
+#End If
 #If NETFRAMEWORK Then
             ' TLS 1.2 for every HTTPS call this process makes (050 D-07 = E-09). net48 uses
             ' SystemDefault, and on Windows 7 SP1 SChannel's client default is TLS 1.0 unless
@@ -25,25 +28,10 @@ Namespace My
             End Try
 #End If
             ' The logger is set up in Startup, but the application framework can fail
-            ' before Startup runs (its own single-instance pipe, 053 F-03). Without this a
-            ' crash there left nothing in current.log.
-            AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf EarlyUnhandledException
-        End Sub
-
-        ' System.UnhandledExceptionEventArgs: inside Namespace My the bare name is the
-        ' application framework's own type of the same name.
-        Private Shared Sub EarlyUnhandledException(sender As Object, e As System.UnhandledExceptionEventArgs)
-            ' Once Startup has initialised the logger, its own handler reports this.
-            If AppFileLogger.IsReady Then Return
-            Try
-                AppFileLogger.Initialize()
-                Dim ex As Exception = TryCast(e.ExceptionObject, Exception)
-                If ex IsNot Nothing Then
-                    AppFileLogger.LogException("Unhandled exception before Startup; IsTerminating=" & e.IsTerminating.ToString(), ex)
-                End If
-            Catch
-                ' Logging must never add a second failure to the first one.
-            End Try
+            ' before Startup runs (its own single-instance pipe, 053 F-03). Install
+            ' CrashCapture now so early faults go straight to crash.log without
+            ' double-subscribing UnhandledException / UnobservedTaskException later.
+            AppFileLogger.InstallEarlyCrashCapture()
         End Sub
 
         <DllImport("user32.dll", SetLastError:=True)>
@@ -256,12 +244,44 @@ Namespace My
                 Return
             End If
 
+            ' FMSWIN-1086: Windows desktop live wallpaper mode runs beside the viewer under its own mutex.
+            Dim wallpaper_Exit As Integer
+            If WallpaperRunner.TryHandleCommandLine(rawCmdArgs, wallpaper_Exit) Then
+                Environment.ExitCode = wallpaper_Exit
+                e.Cancel = True
+                Return
+            End If
+
             ' APP-COMMANDS 0.4 item AC (FMSWIN-0720): a viewer a command started carries a mark, and from before
             ' the claim on, a command that finds nothing listening yet waits for this process.
             AppCommands.ColdStartHandOff.TakeMark()
             AppCommands.ColdStartHandOff.Announce(Main_Form.app_Mutex_Name)
-            ' SIBLING-INVOCATION rule 1 (FMSWIN-0907): a hand-copied copy writes its install record at first start.
-            AppCommands.SiblingInstallRecord.EnsureAtFirstStart(AppCommands.SiblingInstallRecord.ViewerProductId, AppCommands.ViewerCommandTable.CliVersion)
+            ' SIBLING-INVOCATION rules 1 and 7 (FMSWIN-0907, FMSWIN-1363): write the install record via Sza.FileEngineKit.
+            Try
+                Dim exePath As String = System.IO.Path.GetFullPath(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName)
+                Dim isPackaged As Boolean = Sza.ActivationKit.PackageInfo.IsPackaged
+                Dim aliasPath As String = String.Empty
+                If isPackaged Then
+                    Dim family As String = Sza.ActivationKit.PackageInfo.FamilyName
+                    If Not String.IsNullOrEmpty(family) Then
+                        aliasPath = System.IO.Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                            "Microsoft", "WindowsApps", family, System.IO.Path.GetFileName(exePath))
+                    End If
+                End If
+                Dim self As New Sza.FileEngineKit.SiblingSelf With {
+                    .ProductId = AppCommands.ViewerCommandTable.ProductId,
+                    .ExePath = exePath,
+                    .Version = If(System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath).FileVersion, String.Empty),
+                    .ManifestVersion = AppCommands.ViewerCommandTable.CliVersion,
+                    .IsPackaged = isPackaged,
+                    .AliasPath = aliasPath,
+                    .Channel = If(isPackaged, "msix", "copy")
+                }
+                Sza.FileEngineKit.SiblingRecordWriter.EnsureOwnRecord(self)
+            Catch
+                ' A missing record only means a finder falls back to the later steps of rule 2.
+            End Try
 #End If
 
             ' VB's IsSingleInstance only works for same exe-path launches. The named
@@ -274,21 +294,27 @@ Namespace My
             ' its form, a second launch found nothing and became a second full instance.
             ' Both then wrote the same registry hive at exit, whoever was last winning.
             Dim created_New As Boolean = False
-            Dim mutex_Error As Exception = Nothing
-            Try
-                Main_Form.Single_Instance_Mutex = New Mutex(True, Main_Form.app_Mutex_Name, created_New)
-            Catch ex As UnauthorizedAccessException
+            Dim mutex_Denied As Boolean = False
+            ' Shared x64/x86 frozen mutex name via Sza.ActivationKit (abandoned takeover + AccessDenied).
+            Dim lock_Result As Sza.ActivationKit.SingleInstanceLockResult =
+                Sza.ActivationKit.SingleInstanceLock.TryAcquire(Main_Form.app_Mutex_Name, TimeSpan.Zero, Main_Form.Single_Instance_Mutex)
+            If lock_Result = Sza.ActivationKit.SingleInstanceLockResult.Acquired Then
+                created_New = True
+            ElseIf lock_Result = Sza.ActivationKit.SingleInstanceLockResult.AccessDenied Then
                 ' The mutex exists but belongs to an ELEVATED viewer: its token's default
                 ' DACL grants only Administrators and SYSTEM, so an ordinary launch may not
                 ' open it. That IS the answer "another instance exists" - forward to it; an
                 ' elevated primary admits WM_COPYDATA from us (Main_Form.DragDrop.vb). It
                 ' used to escape Startup and crash the new process (053 F-03).
                 created_New = False
-                mutex_Error = ex
-            End Try
+                mutex_Denied = True
+            End If
             MultiWindowPolicy.MarkInstanceRole(created_New)
             AppFileLogger.Initialize()
-            If mutex_Error IsNot Nothing Then
+#If Not NETFRAMEWORK Then
+            TempFolderSetting.LogFailure()
+#End If
+            If mutex_Denied Then
                 AppFileLogger.WriteLine("Single instance: the mutex belongs to an elevated viewer - forwarding to it")
             End If
 

@@ -16,7 +16,7 @@ Friend NotInheritable Class RecipientsPage
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
         Return New PageNode("recipients", Localization.T("Получатели"), "action.send-to") With {
             .IdentityInk = "settingsNavRecipients",
-            .Purpose = Localization.T("Папки, куда уходит файл по клавишам 0-9 и Delete, и таблица этих папок поверх изображения."),
+            .Purpose = Localization.T("Папки, куда уходит файл по клавишам 0-9 и Delete (Shift + цифра верхнего ряда копирует вместо переноса, оригинал остаётся на месте), и таблица этих папок поверх изображения."),
             .HelpId = "settings.destinations",
             .Content = Function() Build(ctx)}
     End Function
@@ -227,21 +227,20 @@ Friend NotInheritable Class RecipientsPage
             .EnabledWhen = isOn,
             .DisabledReason = why}
 
+        ' DisabledReason sits on the first dependent row only so the note appears once under the toggle (FMSWIN-1053).
         Dim width = PageRows.Number(ctx, "recipients_width", Localization.T("Ширина таблицы"),
             Localization.T("Ширина панели в пикселях."),
-            180, 520, 280, "px",
+            180, 520, 280, Localization.T("пикс."),
             Function(p) p.RecipientsOverlayWidth, Sub(p, v) p.RecipientsOverlayWidth = v)
         width.Key = "RecipientsOverlayWidth"
         width.EnabledWhen = isOn
-        width.DisabledReason = why
 
         Dim fontSize = PageRows.Number(ctx, "recipients_font", Localization.T("Размер текста"),
             Localization.T("Размер текста в пунктах."),
-            9, 18, 9, "pt",
+            9, 18, 9, Localization.T("пт"),
             Function(p) p.RecipientsOverlayFontSize, Sub(p, v) p.RecipientsOverlayFontSize = v)
         fontSize.Key = "RecipientsOverlayFontSize"
         fontSize.EnabledWhen = isOn
-        fontSize.DisabledReason = why
 
         Dim opacity = PageRows.Number(ctx, "recipients_opacity", Localization.T("Непрозрачность"),
             Localization.T("Непрозрачность фона таблицы в процентах: чем меньше, тем прозрачнее."),
@@ -249,7 +248,6 @@ Friend NotInheritable Class RecipientsPage
             Function(p) p.RecipientsOverlayOpacity, Sub(p, v) p.RecipientsOverlayOpacity = v)
         opacity.Key = "RecipientsOverlayOpacity"
         opacity.EnabledWhen = isOn
-        opacity.DisabledReason = why
 
         Dim rows = PageRows.Number(ctx, "recipients_rows", Localization.T("Видимые строки"),
             Localization.T("Лишние строки будут доступны прокруткой."),
@@ -257,7 +255,6 @@ Friend NotInheritable Class RecipientsPage
             Function(p) p.RecipientsOverlayVisibleRows, Sub(p, v) p.RecipientsOverlayVisibleRows = v)
         rows.Key = "RecipientsOverlayVisibleRows"
         rows.EnabledWhen = isOn
-        rows.DisabledReason = why
 
         Dim resetCommand As New KitCommand("recipients_position_reset", Localization.T("Сбросить"),
             Function(c)
@@ -267,8 +264,7 @@ Friend NotInheritable Class RecipientsPage
         Dim resetRow As New ActionSetting("recipients_position_reset", Localization.T("Сброс позиции панели получателей")) With {
             .Description = Localization.T("Возвращает панель в выбранный угол из любого состояния, включая потерянную позицию."),
             .Commands = New KitCommand() {resetCommand},
-            .EnabledWhen = isOn,
-            .DisabledReason = why}
+            .EnabledWhen = isOn}
 
         Return New SettingGroup("overlay", Localization.T("Таблица получателей поверх изображения")) With {
             .InitiallyOpen = True,

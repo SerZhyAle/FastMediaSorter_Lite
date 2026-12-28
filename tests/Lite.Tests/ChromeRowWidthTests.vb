@@ -55,7 +55,7 @@ Public Class ChromeRowWidthTests
             New ChromeItem("btn_Prev_File", ChromeItemKind.Button) With {.GlyphId = "media.previous", .ShowCaptionWithGlyph = True, .Caption = Word("Предыдущий файл", index)},
             New ChromeItem("btn_Next_File", ChromeItemKind.Button) With {.GlyphId = "media.next", .ShowCaptionWithGlyph = True, .Caption = Word("Следующий файл", index)},
             New ChromeItem("btn_Next_Random", ChromeItemKind.Button) With {.GlyphId = "media.random"},
-            New ChromeItem("btn_Random_Slideshow", ChromeItemKind.Button) With {.Caption = "⤮▶", .CaptionIsSymbol = True},
+            New ChromeItem("btn_Random_Slideshow", ChromeItemKind.Toggle) With {.Caption = "⤮▶", .CaptionIsSymbol = True},
             New ChromeItem("btn_Slideshow", ChromeItemKind.Toggle) With {.GlyphId = "media.slideshow"},
             New ChromeItem("btn_Rename", ChromeItemKind.Button) With {.GlyphId = "action.rename"},
             New ChromeItem("bt_Delete", ChromeItemKind.Button) With {.GlyphId = "action.delete", .ShowCaptionWithGlyph = True, .Caption = Word("Удалить", index)},

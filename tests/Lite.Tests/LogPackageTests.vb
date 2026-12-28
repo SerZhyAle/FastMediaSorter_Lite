@@ -276,11 +276,112 @@ Public Class LogPackageTests
             ' Facts, never a path or a name.
             Dim profile As String = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
             Assert.DoesNotContain(profile, text, StringComparison.OrdinalIgnoreCase)
-            ' It is the second entry, right after the report that a person reads.
+            ' ReportArchive places environment.txt first, followed by report.txt.
             Using archive As ZipArchive = ZipFile.OpenRead(result.Path)
-                Assert.Equal("report.txt", archive.Entries(0).FullName)
-                Assert.Equal("environment.txt", archive.Entries(1).FullName)
+                Assert.Equal("environment.txt", archive.Entries(0).FullName)
+                Assert.Equal("report.txt", archive.Entries(1).FullName)
             End Using
+        Finally
+            Try
+                If Directory.Exists(testDir) Then Directory.Delete(testDir, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Environment_txt_emits_session_log_unavailable_only_when_session_log_failed()
+        Dim fixedUtc As New DateTime(2026, 10, 1, 14, 0, 0, DateTimeKind.Utc)
+        Assert.Contains("session_log=unavailable", LogPackage.BuildEnvironment(fixedUtc, sessionLogUnavailable:=True))
+        Assert.DoesNotContain("session_log=unavailable", LogPackage.BuildEnvironment(fixedUtc, sessionLogUnavailable:=False))
+
+        Dim testDir As String = Path.Combine(Path.GetTempPath(), "fms-test-env-unavail-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(testDir)
+        Try
+            Dim roots As New LogPackage.LogSourceRoots With {.ExeDir = testDir, .SessionLogUnavailable = True}
+            Dim result As LogPackage.LogPackageResult = LogPackage.Build(AddressOf SeededSettings, fixedUtc, testDir, Nothing, roots:=roots)
+            Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
+            Dim envText As String = ReadEntry(result.Path, "environment.txt")
+            Assert.StartsWith("schema_version=1" & vbLf, envText)
+            Assert.Contains("volume_metrics=unavailable", envText)
+            Assert.Contains("session_log=unavailable", envText)
+        Finally
+            Try
+                If Directory.Exists(testDir) Then Directory.Delete(testDir, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Crash_log_is_included_ahead_of_session_logs_and_redacted()
+        Dim testDir As String = Path.Combine(Path.GetTempPath(), "fms-test-crash-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(testDir)
+        Dim sessionPath As String = Path.Combine(testDir, "viewer-20261001-140000-000-1234-0.log")
+        Dim crashPath As String = Path.Combine(testDir, "crash.log")
+        File.WriteAllText(sessionPath, "session line token=sess-secret-11" & vbLf)
+        File.WriteAllText(crashPath, "fatal line password=crash-secret-22" & vbLf)
+        Try
+            Dim roots As New LogPackage.LogSourceRoots With {.ExeDir = testDir, .OwnLogPath = sessionPath, .CrashLogPath = crashPath}
+            Dim result As LogPackage.LogPackageResult = LogPackage.Build(AddressOf SeededSettings, New DateTime(2026, 10, 1, 14, 0, 0, DateTimeKind.Utc), testDir, Nothing, roots:=roots)
+            Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
+            Using archive As ZipArchive = ZipFile.OpenRead(result.Path)
+                Dim names As List(Of String) = archive.Entries.Select(Function(e) e.FullName).ToList()
+                Dim crashIndex As Integer = names.IndexOf("logs/crash.log")
+                Dim sessionIndex As Integer = names.IndexOf("logs/viewer-20261001-140000-000-1234-0.log")
+                Assert.True(crashIndex >= 0, "logs/crash.log must be present")
+                Assert.True(sessionIndex > crashIndex, "logs/crash.log must precede session logs")
+                Assert.DoesNotContain("logs/session.log", names)
+            End Using
+            Dim crashText As String = ReadEntry(result.Path, "logs/crash.log")
+            Dim sessionText As String = ReadEntry(result.Path, "logs/viewer-20261001-140000-000-1234-0.log")
+            Assert.DoesNotContain("crash-secret-22", crashText)
+            Assert.Contains("[REDACTED]", crashText)
+            Assert.DoesNotContain("sess-secret-11", sessionText)
+            Assert.Contains("[REDACTED]", sessionText)
+        Finally
+            Try
+                If Directory.Exists(testDir) Then Directory.Delete(testDir, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Oversized_crash_log_is_omitted_without_reading_it()
+        Dim testDir As String = Path.Combine(Path.GetTempPath(), "fms-test-crash-big-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(testDir)
+        Dim crashPath As String = Path.Combine(testDir, "crash.log")
+        Using stream As New FileStream(crashPath, FileMode.Create, FileAccess.Write)
+            stream.SetLength(LogPackage.MaxSourceBytes + 1L)
+        End Using
+        Try
+            Dim roots As New LogPackage.LogSourceRoots With {.ExeDir = testDir, .CrashLogPath = crashPath}
+            Dim result As LogPackage.LogPackageResult = LogPackage.Build(AddressOf SeededSettings, New DateTime(2026, 10, 1, 14, 0, 0, DateTimeKind.Utc), testDir, Nothing, roots:=roots)
+            Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
+            Assert.Equal("[Diag] LOG OMITTED | reason=oversized_untrusted | source_bytes=" &
+                         (LogPackage.MaxSourceBytes + 1L).ToString(Globalization.CultureInfo.InvariantCulture) & vbLf,
+                         ReadEntry(result.Path, "logs/crash.log"))
+        Finally
+            Try
+                If Directory.Exists(testDir) Then Directory.Delete(testDir, True)
+            Catch
+            End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_long_crash_log_is_cut_and_the_result_says_so()
+        Dim testDir As String = Path.Combine(Path.GetTempPath(), "fms-test-crash-cut-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(testDir)
+        Dim crashPath As String = Path.Combine(testDir, "crash.log")
+        File.WriteAllText(crashPath, String.Concat(Enumerable.Repeat("crash line " & New String("x"c, 1000) & vbLf, 3000)))
+        Try
+            Dim roots As New LogPackage.LogSourceRoots With {.ExeDir = testDir, .CrashLogPath = crashPath}
+            Dim result As LogPackage.LogPackageResult = LogPackage.Build(AddressOf SeededSettings, New DateTime(2026, 10, 1, 14, 0, 0, DateTimeKind.Utc), testDir, Nothing, roots:=roots)
+            Assert.False(String.IsNullOrEmpty(result.Path), result.ErrorText)
+            Assert.Contains("[Diag] LOG TRUNCATED | dropped_middle_bytes=", ReadEntry(result.Path, "logs/crash.log"))
+            Assert.True(result.Sources.Single(Function(s) s.EntryName = "logs/crash.log").Cut)
         Finally
             Try
                 If Directory.Exists(testDir) Then Directory.Delete(testDir, True)
@@ -323,7 +424,8 @@ Public Class LogPackageTests
             Assert.Contains("[settings]", report)
             ' Whatever is in this machine's profile, the key itself is never written out.
             Assert.DoesNotContain("TranslateApiKey=" & vbTab, report)
-            If report.Contains("TranslateApiKey") Then Assert.Contains("TranslateApiKey=<hidden>", report)
+            ' The report builder writes <hidden>; the report.txt redaction pass turns it into the shared token.
+            If report.Contains("TranslateApiKey") Then Assert.Contains("TranslateApiKey=[REDACTED]", report)
         Finally
             If Not String.IsNullOrEmpty(result.Path) Then Delete(result.Path)
         End Try

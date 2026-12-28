@@ -24,6 +24,9 @@ Friend NotInheritable Class ResourceEditDialog
         ' so the viewer is told at once (R-7).
         ctx?.Host?.ApplyResourceChanges(Array.Empty(Of String)())
         Await session.RefreshAsync()
+        If existing Is Nothing AndAlso Not String.IsNullOrEmpty(saved.Id) AndAlso Not session.Cancel.IsCancellationRequested Then
+            session.Navigate("resources", saved.Id)
+        End If
     End Function
 
     Friend Shared Function Create(source As ResourceListSource, existing As ResourceDescriptor,

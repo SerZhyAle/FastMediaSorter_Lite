@@ -19,11 +19,12 @@ param()
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
-$uiKitVersion = ([xml][IO.File]::ReadAllText((Join-Path $root 'src\ScheduledKit\Sza.ScheduledKit.vbproj'))).SelectNodes(
+$uiKitVersion = ([xml](Read-FileDoText -Path (Join-Path $root 'src\ScheduledKit\Sza.ScheduledKit.vbproj'))).SelectNodes(
     "//PackageReference[@Include='Sza.UiKit']") | ForEach-Object Version | Select-Object -First 1
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue) -or
-    -not (Test-Path -LiteralPath (Join-Path $root "dist\nuget\Sza.UiKit.$uiKitVersion.nupkg"))) {
+    -not (Test-FileDoPath -Path (Join-Path $root "dist\nuget\Sza.UiKit.$uiKitVersion.nupkg") -PathType Leaf)) {
     Write-Host "Run-ScheduledKitSample: COULD NOT VERIFY (dotnet or dist\nuget\Sza.UiKit.$uiKitVersion.nupkg is missing)"
     exit 2
 }
@@ -34,7 +35,7 @@ foreach ($pack in 'Pack-ExchangeKit.ps1', 'Pack-ScheduledKit.ps1') {
 }
 
 $work = Join-Path $root ("temp\scheduled-kit-sample-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
-New-Item -ItemType Directory -Force $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 $code = 1
 try {
     $out = Join-Path $work 'sample'
@@ -50,7 +51,7 @@ try {
 } catch {
     Write-Host "Run-ScheduledKitSample: $($_.Exception.Message)"
 } finally {
-    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -Confirm:$false }
+    Remove-FileDoItem -Path $work -Permanent
 }
 
 Write-Host "Run-ScheduledKitSample: $(if ($code -eq 0) { 'PASS' } else { 'FAIL' })"

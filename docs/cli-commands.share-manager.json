@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.28",
+  "cliVersion": "1.34",
   "commands": [
     {
       "name": "commands",
@@ -171,6 +171,16 @@
           "name": "listening",
           "kind": "bool",
           "description": "whether this program listens to commands from the person's other devices (REMOTE-CONTROL rule 8)"
+        },
+        {
+          "name": "lastStartErrorKind",
+          "kind": "string",
+          "description": "why sharing did not start: in-use, excluded-range (a port range Windows reserves) or other; empty while it runs, when nothing failed or when the sharing worker did not answer"
+        },
+        {
+          "name": "lastStartErrorPort",
+          "kind": "int",
+          "description": "the port the failed start was to listen on; 0 when lastStartErrorKind is empty"
         }
       ],
       "risk": "safe",
@@ -240,6 +250,7 @@
             "exchange-publishing",
             "exchange-clipboard",
             "external-control",
+            "offered-screen",
             "drive",
             "live",
             "broadcasts",
@@ -260,7 +271,7 @@
             "jump-exchange",
             "jump-main"
           ],
-          "description": "the page to open: a page of the main window, of the scheduled operations window or of the exchange server window; a jump id opens the window it points to"
+          "description": "the page to open: a page of the main window, of the scheduled operations window, of the exchange server window or of a standalone window (external-control, offered-screen); a jump id opens the window it points to"
         }
       ],
       "returns": [],
@@ -472,13 +483,26 @@
         }
       ],
       "summary": "Propose a folder to share; the person answers the proposal in the manager before anything is shared.",
-      "synopsis": "share add <folder>",
+      "synopsis": "share add <folder> [--json] [--result <path>]",
       "args": [
         {
           "name": "folder",
           "kind": "path",
           "required": true,
           "description": "a folder by drive letter or UNC path, no .. segment and no wildcard"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
         }
       ],
       "returns": [
@@ -1184,6 +1208,21 @@
           "name": "shares",
           "kind": "array",
           "description": "one object per shared folder: folder (the path), state (serving or stopped) and writable (true when the folder accepts uploads); no password, PIN, token or address of a peer"
+        },
+        {
+          "name": "lastStartErrorKind",
+          "kind": "string",
+          "description": "why sharing did not start: in-use, excluded-range (a port range Windows reserves) or other; empty while it runs or when nothing failed"
+        },
+        {
+          "name": "lastStartErrorPort",
+          "kind": "int",
+          "description": "the port the failed start was to listen on; 0 when lastStartErrorKind is empty"
+        },
+        {
+          "name": "lastStartError",
+          "kind": "string",
+          "description": "the sharing worker's own text of that failure; empty when lastStartErrorKind is empty"
         }
       ],
       "risk": "reads-user-data",
@@ -1222,6 +1261,76 @@
         "confirm": "grant",
         "since": "1.11"
       }
+    },
+    {
+      "name": "disk list",
+      "aliases": [],
+      "summary": "Say whether shared FileDO .fdd disks can be served on this PC, why not, and list them.",
+      "synopsis": "disk list [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "available",
+          "kind": "bool",
+          "description": "true when the sharing worker can serve .fdd disks now"
+        },
+        {
+          "name": "reason",
+          "kind": "string",
+          "description": "why disk sharing is not available, as the sharing worker words it; empty when available"
+        },
+        {
+          "name": "disks",
+          "kind": "array",
+          "description": "one object per shared disk: path, name, state, holder, readOnly, autostart and error (empty when the disk has none); no password, PIN or key"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered, disk sharing available or not"
+        },
+        {
+          "code": 1,
+          "meaning": "the sharing worker did not answer"
+        },
+        {
+          "code": 11,
+          "meaning": "not running"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'disk list --result C:\\temp\\disks.json' -Wait; Get-Content C:\\temp\\disks.json -Raw | ConvertFrom-Json",
+          "expect": "an object with available, reason and a disks array"
+        }
+      ],
+      "since": "1.30"
     },
     {
       "name": "schedule list",
@@ -1395,7 +1504,7 @@
         {
           "name": "devices",
           "kind": "array",
-          "description": "one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null) and thisDevice (bool); no key, server or login"
+          "description": "one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null), thisDevice (bool), linked (bool) and optional circleEpoch (int when linked); no key, token, secret, server or login"
         }
       ],
       "risk": "reads-user-data",
@@ -1439,7 +1548,7 @@
       "name": "exchange sign-in",
       "aliases": [],
       "summary": "Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published.",
-      "synopsis": "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]",
+      "synopsis": "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] (--secret-file <path> | --secret-stdin) [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]",
       "args": [
         {
           "name": "server",
@@ -1462,15 +1571,22 @@
         {
           "name": "secret-file",
           "kind": "path",
-          "required": true,
+          "required": false,
           "description": "a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned"
+        },
+        {
+          "name": "secret-stdin",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "read the password or one-time code once from redirected standard input (UTF-8, single trailing LF/CRLF trimmed); mutually exclusive with --secret-file"
         },
         {
           "name": "code",
           "kind": "bool",
           "required": false,
           "default": false,
-          "description": "the secret file holds a one-time code shown on another device of the account, not the password"
+          "description": "the secret holds a one-time code shown on another device of the account, not the password"
         },
         {
           "name": "invitation-word-file",
@@ -1488,7 +1604,7 @@
           "name": "device-name",
           "kind": "string",
           "required": false,
-          "description": "name of this device in the account; the computer's name when left out"
+          "description": "name of this device in the account; <computer> (FMS Share) when left out"
         },
         {
           "name": "autostart",
@@ -1522,6 +1638,10 @@
         [
           "server",
           "connection-file"
+        ],
+        [
+          "secret-file",
+          "secret-stdin"
         ]
       ],
       "returns": [
@@ -1557,7 +1677,7 @@
         },
         {
           "code": 10,
-          "meaning": "invalid or missing option; also the answer when the certificate needs --fingerprint or another account needs --replace"
+          "meaning": "invalid or missing option, untrusted-cert (certificate needs --fingerprint or does not match), or another account needs --replace"
         },
         {
           "code": 11,
@@ -1663,7 +1783,7 @@
     {
       "name": "exchange device-remove",
       "aliases": [],
-      "summary": "Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
+      "summary": "Remove another device from this PC's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
       "synopsis": "exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]",
       "args": [
         {
@@ -1707,6 +1827,16 @@
           "name": "name",
           "kind": "string",
           "description": "name of the removed device"
+        },
+        {
+          "name": "circleRotated",
+          "kind": "bool",
+          "description": "true when a personal access circle secret was rotated after revocation"
+        },
+        {
+          "name": "circleEpoch",
+          "kind": "int",
+          "description": "new circle epoch when circleRotated is true"
         }
       ],
       "risk": "leaves-machine",
@@ -2031,6 +2161,237 @@
         }
       ],
       "since": "1.13"
+    },
+    {
+      "name": "exchange link",
+      "aliases": [],
+      "summary": "Create a one-time 600 s personal-access link file (--out) or link this device into a circle from a link file (--from). The link secret never appears in output, data, events or logs.",
+      "synopsis": "exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "out",
+          "kind": "path",
+          "required": false,
+          "description": "file to write a one-time FMSLINK1: link to (UTF-8, current-user-only ACL); parent folder must exist and an existing file is refused without --overwrite"
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "replace the file named by --out when it already exists"
+        },
+        {
+          "name": "from",
+          "kind": "path",
+          "required": false,
+          "description": "UTF-8 .fmslink file (max 4096 bytes) holding one FMSLINK1: invitation to enroll and link this device in personal mode"
+        },
+        {
+          "name": "device-name",
+          "kind": "string",
+          "required": false,
+          "description": "visible name of this device when linking with --from; <computer> (FMS Share) when left out"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "oneOf": [
+        [
+          "out",
+          "from"
+        ]
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "link-written or linked"
+        },
+        {
+          "name": "expiresAt",
+          "kind": "string",
+          "description": "with --out: UTC expiry time of the one-time link"
+        },
+        {
+          "name": "linkIdHash",
+          "kind": "string",
+          "description": "first 8 lower-case hex characters of SHA-256(UTF8(linkId))"
+        },
+        {
+          "name": "mode",
+          "kind": "string",
+          "description": "with --from: target access mode set after linking (personal)"
+        },
+        {
+          "name": "circleEpoch",
+          "kind": "int",
+          "description": "with --from: committed circle epoch"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "link file written or device linked into the circle"
+        },
+        {
+          "code": 1,
+          "meaning": "linking or writing failed, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid, missing or conflicting option, expired or malformed link file, or untrusted-cert"
+        },
+        {
+          "code": 11,
+          "meaning": "missing input file, missing parent folder of --out, existing file without --overwrite (reason exists), no account set up, busy, or exchange unavailable"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 13,
+          "meaning": "no space on the target disk"
+        },
+        {
+          "code": 14,
+          "meaning": "could not read or write the link file"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached or does not offer circle"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange link --out C:\\temp\\device.fmslink' -Wait -PassThru).ExitCode",
+          "expect": "0 and C:\\temp\\device.fmslink holds the one-time link"
+        },
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange link --from C:\\temp\\device.fmslink --device-name PC-2' -Wait -PassThru).ExitCode",
+          "expect": "0 when this device joined the circle in personal mode"
+        }
+      ],
+      "since": "1.31"
+    },
+    {
+      "name": "exchange mode",
+      "aliases": [],
+      "summary": "Switch this program's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants.",
+      "synopsis": "exchange mode personal --yes | strict [--yes] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "mode",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "personal",
+            "strict"
+          ],
+          "description": "target access mode: personal or strict"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: required when widening to personal mode"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "mode",
+          "kind": "string",
+          "description": "target access mode now (personal or strict)"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "true when the stored mode changed"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "mode applied or already set"
+        },
+        {
+          "code": 1,
+          "meaning": "the mode could not be stored, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid mode or missing --yes when switching to personal"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange mode personal --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and local access mode is personal"
+        },
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'exchange mode strict' -Wait -PassThru).ExitCode",
+          "expect": "0 and local access mode is strict"
+        }
+      ],
+      "since": "1.31"
     },
     {
       "name": "file send",
@@ -2481,7 +2842,7 @@
         {
           "name": "devices",
           "kind": "array",
-          "description": "one object per asked device: deviceId, name and outcome (answered, no-reply, withdrawn, unreachable or failed); no question text"
+          "description": "one object per asked device: deviceId, name, product and outcome (answered, no-reply, withdrawn, unreachable or failed); no question text"
         }
       ],
       "risk": "leaves-machine",
@@ -2579,7 +2940,7 @@
         {
           "name": "devices",
           "kind": "array",
-          "description": "one object per named device: deviceId, name and cancelled (bool, true when the device withdrew the question)"
+          "description": "one object per named device: deviceId, name, product and cancelled (bool, true when the device withdrew the question)"
         }
       ],
       "risk": "leaves-machine",
@@ -2933,6 +3294,11 @@
           "name": "changed",
           "kind": "bool",
           "description": "false when it already stood as asked"
+        },
+        {
+          "name": "elevated",
+          "kind": "bool",
+          "description": "whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted"
         }
       ],
       "risk": "safe",
@@ -3170,9 +3536,292 @@
       "since": "1.14"
     },
     {
+      "name": "setup server-features",
+      "aliases": [],
+      "summary": "Turn the sharing server features on or off. Windows asks for administrator confirmation; turning off stops sharing. The person sees on the screen that it was changed.",
+      "synopsis": "setup server-features on --yes | off [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "on",
+            "off"
+          ],
+          "description": "the state to set"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: open the Windows Firewall for the sharing server; needed with on"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "enabled",
+          "kind": "bool",
+          "description": "whether the server features are on now"
+        },
+        {
+          "name": "host",
+          "kind": "string",
+          "description": "who hosts the server: none, user or service"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "a dialog is open, the sharing component is not installed, or the features cannot be turned off here (Windows service or Store package)"
+        },
+        {
+          "code": 16,
+          "meaning": "the administrator confirmation was declined"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup server-features on --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and the server features are on"
+        }
+      ],
+      "since": "1.29"
+    },
+    {
+      "name": "setup lan-only",
+      "aliases": [],
+      "summary": "Turn 'Local network only (no internet access)' on or off. The person sees on the screen that it was changed.",
+      "synopsis": "setup lan-only on | off --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "on",
+            "off"
+          ],
+          "description": "the state to set"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: allow access from the internet again; needed with off"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "lanOnly",
+          "kind": "bool",
+          "description": "the switch now"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "no --yes given with off; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup lan-only on' -Wait -PassThru).ExitCode",
+          "expect": "0 and shared folders are reachable from the local network only"
+        }
+      ],
+      "since": "1.29"
+    },
+    {
+      "name": "setup lan-viewers",
+      "aliases": [],
+      "summary": "Turn 'Allow viewers on my network' of the live broadcast on or off, with the port viewers connect to. The person sees on the screen that it was changed.",
+      "synopsis": "setup lan-viewers on [--port <number>] --yes | off [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "state",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "on",
+            "off"
+          ],
+          "description": "the state to set"
+        },
+        {
+          "name": "port",
+          "kind": "int",
+          "required": false,
+          "description": "the port viewers connect to, 1024 to 65535; only with on, and not while a broadcast is on air"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: let devices of the local network watch this computer's video; needed with on"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "enabled",
+          "kind": "bool",
+          "description": "the switch now"
+        },
+        {
+          "name": "port",
+          "kind": "int",
+          "description": "the port now"
+        },
+        {
+          "name": "onAir",
+          "kind": "bool",
+          "description": "whether a broadcast is running"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when it already stood as asked"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "set, or already as asked"
+        },
+        {
+          "code": 1,
+          "meaning": "the change could not be saved, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid --port, --port given with off, or no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist"
+        },
+        {
+          "code": 11,
+          "meaning": "a dialog is open, or a broadcast is on air and --port asks for another port"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'setup lan-viewers on --port 8765 --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and viewers on the local network are allowed"
+        }
+      ],
+      "since": "1.29"
+    },
+    {
       "name": "setup status",
       "aliases": [],
-      "summary": "Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.",
+      "summary": "Say how the switches, server features and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.",
       "synopsis": "setup status [--json] [--result <path>]",
       "args": [
         {
@@ -3191,6 +3840,11 @@
       ],
       "returns": [
         {
+          "name": "elevated",
+          "kind": "bool",
+          "description": "whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted"
+        },
+        {
           "name": "allowCommands",
           "kind": "bool",
           "description": "whether commands of a class other than safe are admitted"
@@ -3206,9 +3860,24 @@
           "description": "ticket receiver state: enabled (bool), folderExists (bool, whether the configured inbox folder exists now) and roleDeclared (bool, whether the ticket-inbox role is declared to the server); no folder path"
         },
         {
+          "name": "serverFeatures",
+          "kind": "object",
+          "description": "enabled (bool) and host (none, user or service)"
+        },
+        {
+          "name": "lanOnly",
+          "kind": "bool",
+          "description": "whether sharing is for the local network only"
+        },
+        {
+          "name": "lanViewers",
+          "kind": "object",
+          "description": "live broadcast viewers on the local network: enabled (bool), port (int) and onAir (bool)"
+        },
+        {
           "name": "devices",
           "kind": "array",
-          "description": "one object per device that can be granted or holds a grant: deviceId, name, online (bool), transport (server or drive), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login"
+          "description": "one object per device that can be granted or holds a grant: deviceId, name, product, online (bool), transport (server or drive), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login"
         }
       ],
       "risk": "reads-user-data",
@@ -3644,7 +4313,7 @@
         {
           "name": "entries",
           "kind": "array",
-          "description": "newest-first journal objects: time (ISO 8601 with offset), operationId, operation, kind (run or note), trigger, outcome, files (int), failed (int), bytes (int64), durationMs (int64), generation (int or null), retiredGeneration (int or null), retiredCount (int or null), keptCount (int or null), keepDays (int or null), monthlyKept (int or null), skippedLinks (int or null) and detail"
+          "description": "newest-first journal objects: time (ISO 8601 with offset), operationId, operation, kind (run or note), trigger, outcome, files (int), failed (int), bytes (int64), durationMs (int64), generation (int or null), retiredGeneration (int or null), retiredCount (int or null), keptCount (int or null), keepDays (int or null), monthlyKept (int or null), skippedLinks (int or null), detail and leftOut (array of code|path: what an incomplete backup did not take)"
         }
       ],
       "risk": "reads-user-data",

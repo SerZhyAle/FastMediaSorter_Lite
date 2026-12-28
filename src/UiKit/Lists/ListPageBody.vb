@@ -344,19 +344,23 @@ Namespace Lists
             Await RefreshViewAsync(_activeView)
         End Function
 
-        ''' <summary>One list load followed by a re-read of the rows above it (see <see cref="ReloadAsync"/>).</summary>
+        ''' <summary>One list load followed by a re-read of the rows above it and a StateChanged notice (see <see cref="ReloadAsync"/>).</summary>
         Private Async Function RefreshViewAsync(v As ViewRuntime) As Task
             If v?.List Is Nothing Then Return
             Await v.List.RefreshAsync()
-            RefreshAboveRows(v)
+            RefreshAfterLoad(v)
         End Function
 
-        Private Sub RefreshAboveRows(v As ViewRuntime)
-            If _closed OrElse v?.AboveRows Is Nothing Then Return
+        Private Sub RefreshAfterLoad(v As ViewRuntime)
+            If _closed OrElse v Is Nothing Then Return
             Dim disp As Dispatcher = _root.Dispatcher
-            If disp Is Nothing OrElse disp.HasShutdownStarted Then Return
+            If disp Is Nothing OrElse disp.HasShutdownStarted OrElse disp.HasShutdownFinished Then Return
             Dim act As Action = Sub()
-                                    If Not _closed Then v.AboveRows.RefreshInPlace()
+                                    If _closed Then Return
+                                    If v.AboveRows IsNot Nothing Then v.AboveRows.RefreshInPlace()
+                                    If Object.ReferenceEquals(v, _activeView) Then
+                                        RaiseEvent StateChanged(Me, EventArgs.Empty)
+                                    End If
                                 End Sub
             If disp.CheckAccess() Then act() Else disp.BeginInvoke(act)
         End Sub

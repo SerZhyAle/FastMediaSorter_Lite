@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 ' FMSWIN-0373 P5. REMOTE-CONTROL 0.6 rule 8: ONE switch per PROGRAM, "Listen to commands from my other devices". Off on install and
@@ -88,6 +88,38 @@ Friend NotInheritable Class ExchangeRegistryCommandSwitch
 
 End Class
 
+''' <summary>The switch a package host's listener is judged by (REMOTE-CONTROL rules 8 and 32): on while the listener is on AND the
+''' host's own strict switch says so, read live at every look. The declaration of `command-v1` stays on the listener's switch, so a
+''' host keeps listening for its Personal circle with the strict switch off. No host answer to give means on; a host that fails means
+''' off. It raises no news: nothing subscribes to the switch of a target.</summary>
+Friend NotInheritable Class ExchangeStrictCommandSwitch
+    Implements IExchangeCommandSwitch
+
+    Private ReadOnly _listening As IExchangeCommandSwitch
+    Private ReadOnly _strictOn As Func(Of Boolean)
+
+    Friend Sub New(listening As IExchangeCommandSwitch, strictOn As Func(Of Boolean))
+        If listening Is Nothing Then Throw New ArgumentNullException(NameOf(listening))
+        _listening = listening
+        _strictOn = strictOn
+    End Sub
+
+    Public Event Changed As EventHandler Implements IExchangeCommandSwitch.Changed
+
+    Public ReadOnly Property IsOn As Boolean Implements IExchangeCommandSwitch.IsOn
+        Get
+            If Not _listening.IsOn Then Return False
+            If _strictOn Is Nothing Then Return True
+            Try
+                Return _strictOn.Invoke()
+            Catch ex As Exception
+                Return False
+            End Try
+        End Get
+    End Property
+
+End Class
+
 ''' <summary>A switch that is off for good: what a program without a binding, or a test that has no opinion, is given. It never raises news.</summary>
 Friend NotInheritable Class ExchangeOffCommandSwitch
     Implements IExchangeCommandSwitch
@@ -158,6 +190,160 @@ Friend NotInheritable Class ExchangeCommandSwitches
     Friend Shared ReadOnly Property Off As IExchangeCommandSwitch
         Get
             Return _off
+        End Get
+    End Property
+
+End Class
+
+' ---- REMOTE-CONTROL 0.29 rule 32 (P1-P2): local-only target access mode store --------------------------------
+
+''' <summary>The target access mode as everything outside the local settings UI / local CLI sees it.</summary>
+Friend Interface IExchangeAccessModeStore
+    ReadOnly Property Mode As RemoteControlAccessMode
+    Event Changed As EventHandler
+End Interface
+
+''' <summary>The registry value names of the two per-program access modes. Neither is allow-listed for LogPackage or exported in preferences.</summary>
+Friend NotInheritable Class ExchangeAccessModeNames
+
+    Private Sub New()
+    End Sub
+
+    Friend Const Viewer As String = "Exchange_AccessModeViewer"
+    Friend Const ShareManager As String = "Exchange_AccessModeShareManager"
+
+    ''' <summary>Both names, for isolation and dormancy tests.</summary>
+    Friend Shared ReadOnly All As String() = {Viewer, ShareManager}
+
+    Friend Shared Function OfProgram(program As ExchangeCommandProgram) As String
+        Return If(program = ExchangeCommandProgram.ShareManager, ShareManager, Viewer)
+    End Function
+
+End Class
+
+''' <summary>The per-program access mode stored in the registry. Pure dormant read: absent or unrecognized reads as Strict.</summary>
+Friend NotInheritable Class ExchangeRegistryAccessModeStore
+    Implements IExchangeAccessModeStore
+
+    Private ReadOnly _port As IExchangeSettingsPort
+    Private ReadOnly _name As String
+
+    ''' <param name="port">A test's in-memory store; Nothing uses the real registry hive.</param>
+    Friend Sub New(program As ExchangeCommandProgram, Optional port As IExchangeSettingsPort = Nothing)
+        _name = ExchangeAccessModeNames.OfProgram(program)
+        _port = If(port, New ExchangeRegistrySettings())
+    End Sub
+
+    Public Event Changed As EventHandler Implements IExchangeAccessModeStore.Changed
+
+    ''' <summary>Ordinal exact "personal" -> Personal; absent or anything else -> Strict. Pure read: creates nothing.</summary>
+    Public ReadOnly Property Mode As RemoteControlAccessMode Implements IExchangeAccessModeStore.Mode
+        Get
+            Dim parsed As RemoteControlAccessMode = RemoteControlAccessMode.Strict
+            RemoteControlAccessModes.TryParse(_port.GetValue(_name), parsed)
+            Return parsed
+        End Get
+    End Property
+
+    ''' <summary>The ONE local writer (local UI or local `exchange mode` CLI). No-op write when unchanged (Strict when absent writes nothing).</summary>
+    Friend Function SetLocally(mode As RemoteControlAccessMode) As Boolean
+        If Me.Mode = mode Then Return True
+        Try
+            _port.SetValue(_name, RemoteControlAccessModes.Token(mode))
+        Catch ex As Exception When TypeOf ex Is System.Security.SecurityException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is IO.IOException
+            Return False
+        End Try
+        RaiseEvent Changed(Me, EventArgs.Empty)
+        Return True
+    End Function
+
+End Class
+
+''' <summary>Always Strict; never raises Changed.</summary>
+Friend NotInheritable Class ExchangeStrictAccessModeStore
+    Implements IExchangeAccessModeStore
+
+    Public Event Changed As EventHandler Implements IExchangeAccessModeStore.Changed
+
+    Public ReadOnly Property Mode As RemoteControlAccessMode Implements IExchangeAccessModeStore.Mode
+        Get
+            Return RemoteControlAccessMode.Strict
+        End Get
+    End Property
+
+End Class
+
+''' <summary>In-memory access mode store for tests. No product code constructs this class.</summary>
+Friend NotInheritable Class ExchangeMemoryAccessModeStore
+    Implements IExchangeAccessModeStore
+
+    Private _mode As RemoteControlAccessMode
+
+    Friend Sub New(Optional initial As RemoteControlAccessMode = RemoteControlAccessMode.Strict)
+        _mode = initial
+    End Sub
+
+    Public Event Changed As EventHandler Implements IExchangeAccessModeStore.Changed
+
+    Public ReadOnly Property Mode As RemoteControlAccessMode Implements IExchangeAccessModeStore.Mode
+        Get
+            Return _mode
+        End Get
+    End Property
+
+    Friend Sub SetForTest(mode As RemoteControlAccessMode)
+        If _mode = mode Then Return
+        _mode = mode
+        RaiseEvent Changed(Me, EventArgs.Empty)
+    End Sub
+
+End Class
+
+''' <summary>Read-only access mode adapter driven by a callback (used by ExchangeKit host bindings).</summary>
+Friend NotInheritable Class ExchangeCallbackAccessModeStore
+    Implements IExchangeAccessModeStore
+
+    Private ReadOnly _reader As Func(Of RemoteControlAccessMode)
+
+    Friend Sub New(reader As Func(Of RemoteControlAccessMode))
+        _reader = If(reader, Function() RemoteControlAccessMode.Strict)
+    End Sub
+
+    Public Event Changed As EventHandler Implements IExchangeAccessModeStore.Changed
+
+    Public ReadOnly Property Mode As RemoteControlAccessMode Implements IExchangeAccessModeStore.Mode
+        Get
+            Return _reader.Invoke()
+        End Get
+    End Property
+
+End Class
+
+''' <summary>The process-wide per-program access mode stores. Constructing them reads and writes nothing.</summary>
+Friend NotInheritable Class ExchangeAccessModes
+
+    Private Sub New()
+    End Sub
+
+    Private Shared ReadOnly _viewer As New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.Viewer)
+    Private Shared ReadOnly _shareManager As New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.ShareManager)
+    Private Shared ReadOnly _strictOnly As IExchangeAccessModeStore = New ExchangeStrictAccessModeStore()
+
+    Friend Shared ReadOnly Property Viewer As ExchangeRegistryAccessModeStore
+        Get
+            Return _viewer
+        End Get
+    End Property
+
+    Friend Shared ReadOnly Property ShareManager As ExchangeRegistryAccessModeStore
+        Get
+            Return _shareManager
+        End Get
+    End Property
+
+    Friend Shared ReadOnly Property StrictOnly As IExchangeAccessModeStore
+        Get
+            Return _strictOnly
         End Get
     End Property
 

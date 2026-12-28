@@ -36,6 +36,10 @@ Partial Public Class Main_Form
     ''' open continues on its own and the caller must not read a folder); False leaves it a plain path.
     ''' </summary>
     Friend Function TryOpenAsResourceLocator(text As String) As Boolean
+        If ExchangeFeatures.IsEnabled() AndAlso text IsNot Nothing AndAlso text.Trim().StartsWith(ExchangeLinkString.Prefix, StringComparison.OrdinalIgnoreCase) Then
+            OpenLinkDeviceFromExternal(text.Trim(), isFile:=False)
+            Return True
+        End If
         ' ticket 187: a pasted connection string in the folder box opens the add dialog, FILLED and stopped - nothing is sent until Connect
         If ExchangeFeatures.IsEnabled() AndAlso ExchangeConnectInput.LooksLikeConnectionString(text) Then
             OpenExchangeConnect(text)
@@ -49,6 +53,10 @@ Partial Public Class Main_Form
     ''' <summary>The viewer's own handling of an argument that is not a path: an address to open, or a
     ''' Share Manager document to import. True when it was taken.</summary>
     Private Function TryHandleResourceArgument(argument As String) As Boolean
+        If ExchangeFeatures.IsEnabled() AndAlso String.Equals(Path.GetExtension(argument), ".fmslink", StringComparison.OrdinalIgnoreCase) Then
+            OpenLinkDeviceFromExternal(argument, isFile:=True)
+            Return True
+        End If
         ' ticket 187: a dropped or forwarded .fmsexch file opens the add dialog with its line in the field (the features must be offered)
         If ExchangeFeatures.IsEnabled() AndAlso String.Equals(Path.GetExtension(argument), ".fmsexch", StringComparison.OrdinalIgnoreCase) Then
             Dim bytes As Byte() = ExchangeConsumerPortsFactory.ReadBounded(argument)
@@ -76,6 +84,69 @@ Partial Public Class Main_Form
         End If
         ShowResourceManager()
     End Sub
+
+    Friend Sub OpenLinkDeviceFromExternal(input As String, Optional isFile As Boolean = False)
+        SlideShowStop()
+        Dim backend As New LiveDevicesPageBackend()
+        Dim initialText As String = If(input, String.Empty).Trim()
+        If isFile AndAlso initialText.Length > 0 Then
+            Try
+                initialText = File.ReadAllText(initialText, System.Text.Encoding.UTF8).Trim()
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                initialText = String.Empty
+            End Try
+        End If
+        Dim actions As New ExternalLinkScreenActions(Me, backend)
+        Dim dlg As Sza.UiKit.Model.EditorDialog = ViewerLinkDeviceDialog.CreateDialog(actions, initialLinkText:=initialText, ownerHandle:=Me.Handle)
+        Dim outcome As Sza.UiKit.Model.DialogOutcome = KitDialogHost.Show(Me, dlg)
+        If outcome IsNot Nothing AndAlso outcome.IsAffirmative Then
+            ApplyResourceChanges(Array.Empty(Of String)())
+        End If
+    End Sub
+
+    Private NotInheritable Class ExternalLinkScreenActions
+        Implements IViewerLinkScreenActions
+
+        Private ReadOnly _owner As Main_Form
+        Private ReadOnly _backend As LiveDevicesPageBackend
+
+        Friend Sub New(owner As Main_Form, backend As LiveDevicesPageBackend)
+            _owner = owner
+            _backend = backend
+        End Sub
+
+        Public Function CreateInviteAsync(ct As CancellationToken) As Task(Of ViewerLinkInviteResult) Implements IViewerLinkScreenActions.CreateInviteAsync
+            Return Task.FromResult(New ViewerLinkInviteResult(String.Empty, Nothing, Nothing, Localization.T("Не удалось подключиться к ресурсу")))
+        End Function
+
+        Public Async Function JoinFromInputAsync(input As ExchangeKitCircleLinkInput, ownerHandle As IntPtr, ct As CancellationToken) As Task(Of String) Implements IViewerLinkScreenActions.JoinFromInputAsync
+            Dim confirmTrust As Func(Of String, String, Boolean) =
+                Function(hostPort As String, fingerprint As String) As Boolean
+                    Return ViewerDialogDoors.ConfirmConnectTrust(ownerHandle, hostPort, fingerprint)
+                End Function
+            Dim res As ExchangeKitCircleJoinResult = Await ViewerCircleRuntime.Current.JoinByLinkInputAsync(input, confirmTrust, ct).ConfigureAwait(False)
+            If res.Succeeded Then Return String.Empty
+            If res.Outcome = ExchangeKitCircleOutcome.Expired Then
+                Return ExchangeEntryText.InputRefusal(ExchangeLinkStringReason.BadExpiry, String.Empty)
+            End If
+            Return Localization.T("Не удалось подключиться к ресурсу")
+        End Function
+
+        Public Function PickLinkFile(ownerHandle As IntPtr) As String Implements IViewerLinkScreenActions.PickLinkFile
+            Return ViewerDialogDoors.PickOpenFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen),
+                                                  "FMSLINK (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg")
+        End Function
+
+        Public Function PickSaveLinkFile(ownerHandle As IntPtr, defaultFileName As String) As String Implements IViewerLinkScreenActions.PickSaveLinkFile
+            Return ViewerDialogDoors.PickSaveFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
+                                                  defaultFileName, "FMSLINK (*.fmslink)|*.fmslink", ".fmslink")
+        End Function
+
+        Public Function ConfirmSasAsync(ct As CancellationToken) As Task(Of String) Implements IViewerLinkScreenActions.ConfirmSasAsync
+            Return Task.FromResult(String.Empty)
+        End Function
+
+    End Class
 
     ''' <summary>Imports a dropped or forwarded document. One resource stored opens at once - it is what the
     ''' drop was for; several are left in the manager, where the user picks.</summary>
@@ -251,8 +322,12 @@ Partial Public Class Main_Form
     ''' </summary>
     ''' <param name="startPath">The folder to open when it is not the resource's own root (an address that
     ''' pointed into it); empty for the root.</param>
+    ''' <param name="selectRemotePath">Optional remote file path inside <paramref name="startPath"/> to
+    ''' display first after listing (for example, a file chosen in the F3 File Manager).</param>
     Friend Async Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, startPath As String,
-                                              Optional notifyFailure As Action(Of String) = Nothing)
+                                              Optional notifyFailure As Action(Of String) = Nothing,
+                                              Optional selectRemotePath As String = Nothing,
+                                              Optional onOpened As Action = Nothing)
         If descriptor Is Nothing Then Return
         LeaveArchive()
         LeaveResource()
@@ -262,15 +337,14 @@ Partial Public Class Main_Form
         ' local way - no credential, no dial - and the server's own read-only rule keeps
         ' living on its phone side, in the Share Manager.
         If WorkerShares.IsManaged(descriptor) AndAlso Not descriptor.PinRequired Then
-            OpenManagedShareFolder(descriptor, notifyFailure)
+            OpenManagedShareFolder(descriptor, notifyFailure, onOpened)
             Return
         End If
 
         ' A folder attached through Google Drive has no connection to make: it has no address and no credential, and the first listing is
         ' what asks the other device (ticket 269 P3.3).
         If descriptor.Kind = ResourceKind.Drive Then
-            RememberAfterSuccess(descriptor, Nothing, False, False)
-            EnterResource(CloneForOpen(descriptor, startPath), New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName), notifyFailure)
+            EnterResource(CloneForOpen(descriptor, startPath), New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName), notifyFailure, selectRemotePath, onOpened)
             Return
         End If
 
@@ -366,7 +440,7 @@ Partial Public Class Main_Form
                     resource_Session_Passwords.Remove(descriptor.Id)
                     Continue Do
                 End If
-                If Await TryOpenThroughDrive(descriptor, outcome.Failure, cancel, notifyFailure) Then Return
+                If Await TryOpenThroughDrive(descriptor, outcome.Failure, cancel, notifyFailure, onOpened) Then Return
                 ReportConnectFailure(descriptor, outcome, notifyFailure)
                 Return
             Loop
@@ -376,7 +450,7 @@ Partial Public Class Main_Form
             If resource_Connect_Cancel Is cancel Then resource_Connect_Cancel = Nothing
 
             Dim opened As ResourceDescriptor = CloneForOpen(descriptor, startPath)
-            EnterResource(opened, outcome.Provider, notifyFailure)
+            EnterResource(opened, outcome.Provider, notifyFailure, selectRemotePath, onOpened)
         Catch ex As Exception
             AppFileLogger.LogException("Resource: connecting to " & descriptor.DisplayName, ex)
             If resource_Connect_Cancel Is cancel AndAlso Not cancel.IsCancellationRequested AndAlso Not IsDisposed Then
@@ -396,7 +470,8 @@ Partial Public Class Main_Form
     ''' itself stays the Share Manager's. "Not there" and "not for this user" are said
     ''' apart - a service-held FileDO disk is mounted with FileDO's private SYSTEM-only
     ''' DACL, which is a refusal, not an absence.</summary>
-    Private Sub OpenManagedShareFolder(descriptor As ResourceDescriptor, notifyFailure As Action(Of String))
+    Private Sub OpenManagedShareFolder(descriptor As ResourceDescriptor, notifyFailure As Action(Of String),
+                                       Optional onOpened As Action = Nothing)
         Dim path As String = If(descriptor.RootPath, "").Trim()
         Dim message As String
         Select Case WorkerShares.ClassifyFolder(path)
@@ -404,6 +479,8 @@ Partial Public Class Main_Form
                 Current_Folder_Path = path
                 cmbox_Media_Folder.Text = path
                 ReadShowMediaFile(Mode_FolderAndFile)
+                RecordResourceLastUsed(descriptor.Id)
+                ResourceUiRules.NotifySettingsOpened(onOpened)
                 Return
             Case WorkerShares.FolderPresence.Denied
                 message = Localization.TF("«{0}»: нет доступа к папке на этом компьютере - она смонтирована службой. Проверьте общую папку в Share Manager", descriptor.DisplayName)
@@ -438,30 +515,34 @@ Partial Public Class Main_Form
     End Function
 
     ''' <summary>After a connection that worked: a typed password is stored through DPAPI (or kept for this
-    ''' run), and the resource's "last used" moves. Both are best effort - a registry that will not take them
-    ''' must never undo a connection that is already open.</summary>
+    ''' run). Last-used is stamped later in <c>EnterResource</c> / <c>OpenManagedShareFolder</c> once the folder
+    ''' actually opens. Best effort - a registry that will not take it must never undo a connection that is
+    ''' already open.</summary>
     Private Sub RememberAfterSuccess(descriptor As ResourceDescriptor, password As String, typed As Boolean, remember As Boolean)
+        If Not typed Then Return
         Try
             Dim current As List(Of ResourceDescriptor) = ResourceRegistry.Load()
             Dim saved As ResourceDescriptor = current.FirstOrDefault(Function(r) String.Equals(r.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase))
-            If typed Then
-                ' A slot that names the same resource (007 §4.2) uses the proved password this run
-                ' too, instead of asking for it a second time.
-                RemoteSlotConnections.Current?.RememberCredential(descriptor.Id, password)
-                If remember AndAlso saved IsNot Nothing Then
-                    ResourceCommit.Commit(saved, password, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite, resource_Secrets)
-                Else
-                    resource_Session_Passwords(descriptor.Id) = password
-                End If
-            End If
-            current = ResourceRegistry.Load()
-            saved = current.FirstOrDefault(Function(r) String.Equals(r.Id, descriptor.Id, StringComparison.OrdinalIgnoreCase))
-            If saved IsNot Nothing Then
-                saved.LastUsedUtc = DateTime.UtcNow
-                ResourceRegistry.Save(current)
+            ' A slot that names the same resource (007 §4.2) uses the proved password this run
+            ' too, instead of asking for it a second time.
+            RemoteSlotConnections.Current?.RememberCredential(descriptor.Id, password)
+            If remember AndAlso saved IsNot Nothing Then
+                ResourceCommit.Commit(saved, password, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite, resource_Secrets)
+            Else
+                resource_Session_Passwords(descriptor.Id) = password
             End If
         Catch ex As Exception
             AppFileLogger.WriteLine("Resource: could not record a successful open - " & ex.GetType().Name)
+        End Try
+    End Sub
+
+    ''' <summary>Best-effort persistence of <see cref="ResourceDescriptor.LastUsedUtc"/> after a saved resource
+    ''' actually opens (SFTP, SMB, Drive, Drive fallback, or a stored managed share).</summary>
+    Private Shared Sub RecordResourceLastUsed(resourceId As String)
+        Try
+            ResourceRegistry.RecordLastUsed(resourceId)
+        Catch ex As Exception
+            AppFileLogger.WriteLine("Resource: could not record last-used timestamp - " & ex.GetType().Name)
         End Try
     End Sub
 
@@ -469,7 +550,7 @@ Partial Public Class Main_Form
     ''' The registry entry is untouched - a path typed once is not a new root.</summary>
     Private Shared Function CloneForOpen(descriptor As ResourceDescriptor, startPath As String) As ResourceDescriptor
         Dim opened As ResourceDescriptor = System.Text.Json.JsonSerializer.Deserialize(Of ResourceDescriptor)(System.Text.Json.JsonSerializer.Serialize(descriptor))
-        If Not String.IsNullOrEmpty(startPath) AndAlso (descriptor.Kind = ResourceKind.Sftp OrElse descriptor.Kind = ResourceKind.Drive) Then opened.RootPath = startPath
+        If Not String.IsNullOrEmpty(startPath) AndAlso (descriptor.Kind = ResourceKind.Sftp OrElse descriptor.Kind = ResourceKind.Smb OrElse descriptor.Kind = ResourceKind.Drive) Then opened.RootPath = startPath
         Return opened
     End Function
 
@@ -478,7 +559,7 @@ Partial Public Class Main_Form
     ''' it is, so the next open tries the live roads again; a typed password was not proved and is not remembered. False leaves the failure of
     ''' the live roads as the one to report: the folder is not listed on Drive, or nobody is signed in there.</summary>
     Private Async Function TryOpenThroughDrive(descriptor As ResourceDescriptor, failure As ResourceFailure, cancel As CancellationTokenSource,
-                                               notifyFailure As Action(Of String)) As Task(Of Boolean)
+                                               notifyFailure As Action(Of String), Optional onOpened As Action = Nothing) As Task(Of Boolean)
         If Not ResourceOrigin.IsExchange(descriptor) OrElse descriptor.PinRequired OrElse Not ExchangeFeatures.IsEnabled() Then Return False
         If failure Is Nothing OrElse Not failure.IsRetryable OrElse String.IsNullOrEmpty(descriptor.ExchangeResourceId) Then Return False
         Dim provider As New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName)
@@ -489,7 +570,7 @@ Partial Public Class Main_Form
         opened.Kind = ResourceKind.Drive
         opened.RootPath = "/"
         opened.ReadOnlyHint = True
-        EnterResource(opened, provider, notifyFailure)
+        EnterResource(opened, provider, notifyFailure, onOpened:=onOpened)
         Return True
     End Function
 

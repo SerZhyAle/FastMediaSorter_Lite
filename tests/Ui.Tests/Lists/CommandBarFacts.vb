@@ -304,6 +304,240 @@ Public NotInheritable Class CommandBarFacts
             End Sub)
     End Sub
 
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub KitMenus_Separates_Caption_From_Shortcut_And_Chevron_In_Ltr_And_Rtl(rtl As Boolean)
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost() With {.IsRightToLeft = rtl}
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim session As New FixtureSession()
+                Dim runner As New CommandRunner(session, host)
+                Dim context As Func(Of CommandContext) = Function() New CommandContext(Nothing, Nothing, session)
+                Dim expectedGap As Double = host.Metrics().Gutter
+
+                Dim commands As KitCommand() = {
+                    New KitCommand("capture", "..region capture", Function(c) Task.CompletedTask) With {.Shortcut = "Ctrl+F12"},
+                    New KitCommand("more", "More", Function(c) Task.CompletedTask) With {
+                        .Submenu = Function() {New KitCommand("child", "Child", Function(c) Task.CompletedTask)}
+                    },
+                    New KitCommand("described", "Details", Function(c) Task.CompletedTask) With {
+                        .Description = "Second line description",
+                        .Shortcut = "Alt+D"
+                    },
+                    New KitCommand("plain", "Plain", Function(c) Task.CompletedTask)
+                }
+
+                Dim anchor As New Border()
+                Dim window = ListTestHost.ShowElement(anchor, 360, 120)
+                Try
+                    Dim menu = KitMenus.Build(commands, Nothing, context, runner, host)
+                    menu.PlacementTarget = anchor
+                    menu.Placement = Primitives.PlacementMode.Bottom
+                    menu.IsOpen = True
+                    Try
+                        ListTestHost.Pump(window.Dispatcher)
+                        menu.UpdateLayout()
+                        Dim items = menu.Items.OfType(Of MenuItem)().ToArray()
+                        Assert.Equal(4, items.Length)
+
+                        Dim expectedMenuFlow As FlowDirection = If(rtl, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+                        Assert.Equal(expectedMenuFlow, menu.FlowDirection)
+
+                        ' 0: shortcut item, 1: submenu chevron item, 2: description + shortcut item
+                        For Each idx As Integer In {0, 1, 2}
+                            Dim header = Assert.IsType(Of DockPanel)(items(idx).Header)
+                            Assert.Equal(expectedMenuFlow, header.FlowDirection)
+                            Dim shortcut = Assert.IsType(Of TextBlock)(header.Children(0))
+                            Dim spacer = Assert.IsType(Of Border)(header.Children(1))
+                            Dim content = Assert.IsAssignableFrom(Of FrameworkElement)(header.Children(2))
+
+                            Assert.Equal(Dock.Right, DockPanel.GetDock(shortcut))
+                            Assert.Equal(Dock.Right, DockPanel.GetDock(spacer))
+                            Assert.Equal(expectedMenuFlow, spacer.FlowDirection)
+                            Assert.Equal(If(idx = 1, expectedMenuFlow, FlowDirection.LeftToRight), shortcut.FlowDirection)
+
+                            Dim contentRect = content.TransformToAncestor(header).TransformBounds(New Rect(0, 0, content.ActualWidth, content.ActualHeight))
+                            Dim gapRect = spacer.TransformToAncestor(header).TransformBounds(New Rect(0, 0, spacer.ActualWidth, spacer.ActualHeight))
+                            Dim shortcutRect = shortcut.TransformToAncestor(header).TransformBounds(New Rect(0, 0, shortcut.ActualWidth, shortcut.ActualHeight))
+
+                            Assert.True(spacer.ActualWidth >= expectedGap - 0.5,
+                                        $"item {idx}: spacer width {spacer.ActualWidth} < expected {expectedGap} (rtl={rtl})")
+                            Assert.True(contentRect.Right <= gapRect.Left + 0.5,
+                                        $"item {idx}: content right {contentRect.Right} crosses gap left {gapRect.Left} (rtl={rtl})")
+                            Assert.True(gapRect.Right <= shortcutRect.Left + 0.5,
+                                        $"item {idx}: gap right {gapRect.Right} crosses shortcut left {shortcutRect.Left} (rtl={rtl})")
+                            Assert.True(shortcutRect.Left - contentRect.Right >= expectedGap - 0.5,
+                                        $"item {idx}: gap {shortcutRect.Left - contentRect.Right} < expected {expectedGap} (rtl={rtl})")
+                        Next
+
+                        ' 3: plain item without shortcut or submenu gets no trailing spacer
+                        Dim plainHeader = Assert.IsType(Of DockPanel)(items(3).Header)
+                        Assert.Empty(plainHeader.Children.OfType(Of Border)())
+                    Finally
+                        menu.IsOpen = False
+                    End Try
+                Finally
+                    window.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub KitCommandButton_omits_internal_activity_progress_bar_from_uia_children()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim session As New FixtureSession()
+                Dim runner As New CommandRunner(session, host)
+                Dim cmd As New KitCommand("managerSchedNew", "New..", Function(c) Task.CompletedTask) With {.Glyph = "action.add"}
+                Dim btn As New KitCommandButton(cmd, Function() New CommandContext(Nothing, Nothing, session), runner, CommandLook.Framed)
+                Dim window As New Window With {.Content = btn}
+                Try
+                    btn.Measure(New Size(200, 40))
+                    btn.Arrange(New Rect(0, 0, 200, 40))
+                    btn.UpdateLayout()
+
+                    Dim bars = Descendants(Of ProgressBar)(btn).ToArray()
+                    Assert.Single(bars)
+                    Assert.Equal(Visibility.Collapsed, bars(0).Visibility)
+                    Assert.Null(System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(bars(0)))
+
+                    Dim btnPeer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(btn)
+                    Assert.NotNull(btnPeer)
+                    Dim children = If(btnPeer.GetChildren(), New List(Of System.Windows.Automation.Peers.AutomationPeer)())
+                    Assert.DoesNotContain(children, Function(p) p.GetAutomationControlType() = System.Windows.Automation.Peers.AutomationControlType.ProgressBar)
+                Finally
+                    window.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub KitCommandButton_submenu_shows_dropdown_mark_for_caption_glyph_and_hidden_caption(rtl As Boolean)
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost() With {.IsRightToLeft = rtl}
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim session As New FixtureSession()
+                Dim runner As New CommandRunner(session, host)
+                Dim context As Func(Of CommandContext) = Function() New CommandContext(Nothing, Nothing, session)
+                Dim metrics = host.Metrics()
+                Dim flow As FlowDirection = If(rtl, FlowDirection.RightToLeft, FlowDirection.LeftToRight)
+                Dim makeSubmenu As Func(Of KitCommand()) = Function() {New KitCommand("child", "Child", Function(c) Task.CompletedTask)}
+
+                Dim enabledFlag As Boolean = True
+                Dim captionCmd As New KitCommand("sub-caption", "Actions", Nothing) With {
+                    .Submenu = makeSubmenu,
+                    .CanRun = Function(c) enabledFlag
+                }
+                Dim glyphCaptionCmd As New KitCommand("sub-both", "Add", Nothing) With {
+                    .Glyph = "action.add",
+                    .Submenu = makeSubmenu
+                }
+                Dim glyphOnlyCmd As New KitCommand("sub-glyph", "Add", Nothing) With {
+                    .Glyph = "action.add",
+                    .HideCaption = True,
+                    .Submenu = makeSubmenu
+                }
+                Dim bareHiddenCmd As New KitCommand("sub-bare", "More", Nothing) With {
+                    .HideCaption = True,
+                    .Submenu = makeSubmenu
+                }
+                Dim plainCmd As New KitCommand("plain", "Plain", Function(c) Task.CompletedTask) With {
+                    .Glyph = "action.add"
+                }
+
+                Dim captionBtn As New KitCommandButton(captionCmd, context, runner, CommandLook.Framed)
+                Dim glyphCaptionBtn As New KitCommandButton(glyphCaptionCmd, context, runner, CommandLook.Framed)
+                Dim glyphOnlyBtn As New KitCommandButton(glyphOnlyCmd, context, runner, CommandLook.Flat)
+                Dim bareHiddenBtn As New KitCommandButton(bareHiddenCmd, context, runner, CommandLook.Flat)
+                Dim plainBtn As New KitCommandButton(plainCmd, context, runner, CommandLook.Flat)
+
+                Dim hostPanel As New StackPanel With {.Orientation = Orientation.Horizontal, .FlowDirection = flow}
+                For Each btn In {captionBtn, glyphCaptionBtn, glyphOnlyBtn, bareHiddenBtn, plainBtn}
+                    hostPanel.Children.Add(btn)
+                Next
+
+                Dim window = ListTestHost.ShowElement(hostPanel, 640, 80)
+                Try
+                    ListTestHost.Pump(window.Dispatcher)
+                    hostPanel.UpdateLayout()
+
+                    ' Caption-only submenu button: spacer + decorative nav.dropdown inheriting foreground ink.
+                    Dim captionPanel = Assert.IsType(Of StackPanel)(captionBtn.Content)
+                    Assert.Equal(4, captionPanel.Children.Count)
+                    Assert.Equal(Visibility.Collapsed, captionPanel.Children(0).Visibility)
+                    Dim captionLabel = Assert.IsType(Of AccessText)(captionPanel.Children(1))
+                    Dim captionGap = Assert.IsType(Of Border)(captionPanel.Children(2))
+                    Dim captionDrop = Assert.IsType(Of KitGlyph)(captionPanel.Children(3))
+                    Assert.Equal(Visibility.Visible, captionGap.Visibility)
+                    Assert.True(Math.Abs(captionGap.ActualWidth - metrics.GroupGap) <= 0.5,
+                                $"expected spacer width {metrics.GroupGap}, got {captionGap.ActualWidth}")
+                    Assert.Equal("nav.dropdown", captionDrop.GlyphId)
+                    Assert.True(Math.Abs(captionDrop.Side - metrics.Glyph) <= 0.5,
+                                $"expected dropdown side {metrics.Glyph}, got {captionDrop.Side}")
+                    Assert.Null(captionDrop.Ink)
+                    Assert.Equal(Sza.UiKit.Probe.ProbeAllow.Decorative, Sza.UiKit.Probe.ProbeHint.GetAllow(captionDrop))
+                    Assert.Same(captionBtn.TryFindResource("Theme.TextPrimary"),
+                                System.Windows.Documents.TextElement.GetForeground(captionDrop))
+
+                    Dim labelRect = captionLabel.TransformToAncestor(captionBtn).TransformBounds(
+                        New Rect(0, 0, captionLabel.ActualWidth, captionLabel.ActualHeight))
+                    Dim dropRect = captionDrop.TransformToAncestor(captionBtn).TransformBounds(
+                        New Rect(0, 0, captionDrop.ActualWidth, captionDrop.ActualHeight))
+                    If rtl Then
+                        Assert.True(dropRect.Right <= labelRect.Left + 0.5, $"RTL dropdown {dropRect} should sit left of label {labelRect}")
+                    Else
+                        Assert.True(labelRect.Right <= dropRect.Left + 0.5, $"LTR dropdown {dropRect} should sit right of label {labelRect}")
+                    End If
+
+                    ' Disabled state flows through Foreground to the unset-Ink dropdown mark.
+                    enabledFlag = False
+                    captionBtn.Refresh()
+                    hostPanel.UpdateLayout()
+                    Assert.False(captionBtn.IsEnabled)
+                    Assert.Same(captionBtn.TryFindResource("Theme.TextDisabled"),
+                                System.Windows.Documents.TextElement.GetForeground(captionDrop))
+
+                    ' Glyph + caption submenu button: badge + label + spacer + dropdown mark.
+                    Dim bothPanel = Assert.IsType(Of StackPanel)(glyphCaptionBtn.Content)
+                    Assert.Equal(4, bothPanel.Children.Count)
+                    Assert.Equal(Visibility.Visible, bothPanel.Children(0).Visibility)
+                    Assert.Equal(Visibility.Visible, bothPanel.Children(2).Visibility)
+                    Assert.Equal("nav.dropdown", Assert.IsType(Of KitGlyph)(bothPanel.Children(3)).GlyphId)
+
+                    ' HideCaption + glyph submenu button: must not lock to single-glyph Width or clip.
+                    Assert.True(Double.IsNaN(glyphOnlyBtn.Width))
+                    Assert.True(glyphOnlyBtn.Padding.Left > 0)
+                    Dim glyphPanel = Assert.IsType(Of StackPanel)(glyphOnlyBtn.Content)
+                    Assert.Equal(3, glyphPanel.Children.Count)
+                    Assert.Equal(Visibility.Visible, glyphPanel.Children(0).Visibility)
+                    Assert.Equal(Visibility.Visible, glyphPanel.Children(1).Visibility)
+                    Assert.Equal("nav.dropdown", Assert.IsType(Of KitGlyph)(glyphPanel.Children(2)).GlyphId)
+                    Assert.True(glyphOnlyBtn.ActualWidth >= (metrics.Glyph * 2.0) + metrics.GroupGap - 0.5,
+                                $"HideCaption submenu width {glyphOnlyBtn.ActualWidth} clips glyph + spacer + dropdown")
+
+                    ' HideCaption without icon/swatch: spacer collapses so only nav.dropdown remains visible.
+                    Assert.True(Double.IsNaN(bareHiddenBtn.Width))
+                    Dim barePanel = Assert.IsType(Of StackPanel)(bareHiddenBtn.Content)
+                    Assert.Equal(3, barePanel.Children.Count)
+                    Assert.Equal(Visibility.Collapsed, barePanel.Children(0).Visibility)
+                    Assert.Equal(Visibility.Collapsed, barePanel.Children(1).Visibility)
+                    Assert.Equal("nav.dropdown", Assert.IsType(Of KitGlyph)(barePanel.Children(2)).GlyphId)
+
+                    ' Non-submenu button keeps no nav.dropdown mark.
+                    Assert.DoesNotContain(Descendants(Of KitGlyph)(plainBtn), Function(g) g.GlyphId = "nav.dropdown")
+                Finally
+                    window.Close()
+                End Try
+            End Sub)
+    End Sub
+
     Private Shared Iterator Function Descendants(Of T As DependencyObject)(root As DependencyObject) As IEnumerable(Of T)
         For index As Integer = 0 To VisualTreeHelper.GetChildrenCount(root) - 1
             Dim child = VisualTreeHelper.GetChild(root, index)

@@ -15,7 +15,7 @@ Namespace Rows
     Friend Enum CommitTrigger
         None = 0
         EnterAndFocusLoss = 1     ' text box, number box, path box, password box
-        ThumbRelease = 2          ' slider: the end of a drag, and key-up after an arrow key
+        ThumbRelease = 2          ' slider: drag end, key-up, track click, wheel, programmatic value change, focus loss
     End Enum
 
     Friend NotInheritable Class EditorHooks
@@ -45,6 +45,18 @@ Namespace Rows
 
         Private Shared ReadOnly RevertingChoiceProperty As DependencyProperty =
             DependencyProperty.RegisterAttached("RevertingChoice", GetType(Boolean), GetType(EditorHooks),
+                                                New PropertyMetadata(False))
+
+        Private Shared ReadOnly SliderDraggingProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("SliderDragging", GetType(Boolean), GetType(EditorHooks),
+                                                New PropertyMetadata(False))
+
+        Private Shared ReadOnly SliderKeyHeldProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("SliderKeyHeld", GetType(Boolean), GetType(EditorHooks),
+                                                New PropertyMetadata(False))
+
+        Private Shared ReadOnly SliderPendingTrackCommitProperty As DependencyProperty =
+            DependencyProperty.RegisterAttached("SliderPendingTrackCommit", GetType(Boolean), GetType(EditorHooks),
                                                 New PropertyMetadata(False))
 
         Public Shared Function GetCommitOn(element As DependencyObject) As CommitTrigger
@@ -168,9 +180,17 @@ Namespace Rows
                     RemoveHandler fe.PreviewKeyDown, AddressOf OnTextBoxKeyDown
                     RemoveHandler fe.LostKeyboardFocus, AddressOf OnElementLostKeyboardFocus
                 Case CommitTrigger.ThumbRelease
+                    fe.RemoveHandler(Thumb.DragStartedEvent, New DragStartedEventHandler(AddressOf OnSliderDragStarted))
                     fe.RemoveHandler(Thumb.DragCompletedEvent, New DragCompletedEventHandler(AddressOf OnSliderDragCompleted))
+                    fe.RemoveHandler(RangeBase.ValueChangedEvent, New RoutedPropertyChangedEventHandler(Of Double)(AddressOf OnSliderValueChanged))
+                    fe.RemoveHandler(UIElement.MouseWheelEvent, New MouseWheelEventHandler(AddressOf OnSliderMouseWheel))
+                    fe.RemoveHandler(UIElement.PreviewMouseLeftButtonUpEvent, New MouseButtonEventHandler(AddressOf OnSliderPreviewMouseLeftButtonUp))
+                    fe.RemoveHandler(UIElement.LostMouseCaptureEvent, New MouseEventHandler(AddressOf OnSliderLostMouseCapture))
                     RemoveHandler fe.PreviewKeyUp, AddressOf OnSliderKeyUp
                     RemoveHandler fe.PreviewKeyDown, AddressOf OnSliderKeyDown
+                    RemoveHandler fe.LostKeyboardFocus, AddressOf OnSliderLostKeyboardFocus
+                    RemoveHandler fe.Unloaded, AddressOf OnSliderUnloaded
+                    ResetSliderTransientState(fe)
             End Select
         End Sub
 
@@ -194,9 +214,16 @@ Namespace Rows
                     AddHandler fe.PreviewKeyDown, AddressOf OnTextBoxKeyDown
                     AddHandler fe.LostKeyboardFocus, AddressOf OnElementLostKeyboardFocus
                 Case CommitTrigger.ThumbRelease
-                    fe.AddHandler(Thumb.DragCompletedEvent, New DragCompletedEventHandler(AddressOf OnSliderDragCompleted))
+                    fe.AddHandler(Thumb.DragStartedEvent, New DragStartedEventHandler(AddressOf OnSliderDragStarted), True)
+                    fe.AddHandler(Thumb.DragCompletedEvent, New DragCompletedEventHandler(AddressOf OnSliderDragCompleted), True)
+                    fe.AddHandler(RangeBase.ValueChangedEvent, New RoutedPropertyChangedEventHandler(Of Double)(AddressOf OnSliderValueChanged))
+                    fe.AddHandler(UIElement.MouseWheelEvent, New MouseWheelEventHandler(AddressOf OnSliderMouseWheel), True)
+                    fe.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, New MouseButtonEventHandler(AddressOf OnSliderPreviewMouseLeftButtonUp), True)
+                    fe.AddHandler(UIElement.LostMouseCaptureEvent, New MouseEventHandler(AddressOf OnSliderLostMouseCapture), True)
                     AddHandler fe.PreviewKeyUp, AddressOf OnSliderKeyUp
                     AddHandler fe.PreviewKeyDown, AddressOf OnSliderKeyDown
+                    AddHandler fe.LostKeyboardFocus, AddressOf OnSliderLostKeyboardFocus
+                    AddHandler fe.Unloaded, AddressOf OnSliderUnloaded
             End Select
         End Sub
 
@@ -293,32 +320,143 @@ Namespace Rows
             End If
         End Sub
 
+        Private Shared Sub OnSliderDragStarted(sender As Object, e As DragStartedEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            fe.SetValue(SliderDraggingProperty, True)
+            fe.SetValue(SliderPendingTrackCommitProperty, False)
+        End Sub
+
         Private Shared Sub OnSliderDragCompleted(sender As Object, e As DragCompletedEventArgs)
             Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
-            Dim target As IEditCommit = If(fe IsNot Nothing, TryCast(fe.DataContext, IEditCommit), Nothing)
-            If target IsNot Nothing Then target.CommitEdit()
+            If fe Is Nothing Then Return
+            fe.SetValue(SliderDraggingProperty, False)
+            CommitSliderIfEditing(fe)
+        End Sub
+
+        Private Shared Sub OnSliderValueChanged(sender As Object, e As RoutedPropertyChangedEventArgs(Of Double))
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing OrElse Not fe.IsLoaded Then Return
+            If e Is Nothing OrElse Not Object.ReferenceEquals(e.OriginalSource, fe) Then Return
+            Dim row As SliderRowModel = TryCast(fe.DataContext, SliderRowModel)
+            If row Is Nothing OrElse row.Source.Live Then Return
+            If row.IsNotifyingFromModel OrElse Not row.IsEditing Then Return
+            If CBool(fe.GetValue(SliderDraggingProperty)) OrElse IsSliderCapturedBy(Of Thumb)(fe) Then Return
+            If CBool(fe.GetValue(SliderKeyHeldProperty)) Then Return
+            If IsSliderCapturedBy(Of RepeatButton)(fe) Then
+                fe.SetValue(SliderPendingTrackCommitProperty, True)
+                Return
+            End If
+            fe.SetValue(SliderPendingTrackCommitProperty, False)
+            row.CommitEdit()
+        End Sub
+
+        Private Shared Sub OnSliderMouseWheel(sender As Object, e As MouseWheelEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing OrElse Not fe.IsLoaded Then Return
+            If CBool(fe.GetValue(SliderDraggingProperty)) OrElse IsSliderCapturedBy(Of Thumb)(fe) Then Return
+            If CBool(fe.GetValue(SliderKeyHeldProperty)) OrElse IsSliderCapturedBy(Of RepeatButton)(fe) Then Return
+            Dim row As RowModel = TryCast(fe.DataContext, RowModel)
+            If row IsNot Nothing AndAlso (Not row.IsEditing OrElse row.IsRefused) Then Return
+            CommitSliderIfEditing(fe)
+        End Sub
+
+        Private Shared Sub OnSliderPreviewMouseLeftButtonUp(sender As Object, e As MouseButtonEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            If Not CBool(fe.GetValue(SliderPendingTrackCommitProperty)) Then Return
+            fe.SetValue(SliderPendingTrackCommitProperty, False)
+            CommitSliderIfEditing(fe)
+        End Sub
+
+        Private Shared Sub OnSliderLostMouseCapture(sender As Object, e As MouseEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            If Not CBool(fe.GetValue(SliderPendingTrackCommitProperty)) Then Return
+            fe.SetValue(SliderPendingTrackCommitProperty, False)
+            CommitSliderIfEditing(fe)
         End Sub
 
         Private Shared Sub OnSliderKeyUp(sender As Object, e As KeyEventArgs)
-            Select Case e.Key
-                Case Key.Left, Key.Right, Key.Up, Key.Down, Key.PageUp, Key.PageDown, Key.Home, Key.End
-                    Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
-                    Dim target As IEditCommit = If(fe IsNot Nothing, TryCast(fe.DataContext, IEditCommit), Nothing)
-                    If target IsNot Nothing Then target.CommitEdit()
-            End Select
+            If Not IsSliderNavigationKey(e.Key) Then Return
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            fe.SetValue(SliderKeyHeldProperty, False)
+            CommitSliderIfEditing(fe)
         End Sub
 
         Private Shared Sub OnSliderKeyDown(sender As Object, e As KeyEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
             If e.Key = Key.Escape Then
-                Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
-                Dim row As RowModel = If(fe IsNot Nothing, TryCast(fe.DataContext, RowModel), Nothing)
-                Dim target As IEditCommit = If(fe IsNot Nothing, TryCast(fe.DataContext, IEditCommit), Nothing)
+                fe.SetValue(SliderKeyHeldProperty, False)
+                fe.SetValue(SliderPendingTrackCommitProperty, False)
+                Dim row As RowModel = TryCast(fe.DataContext, RowModel)
+                Dim target As IEditCommit = TryCast(fe.DataContext, IEditCommit)
                 If target IsNot Nothing AndAlso (row Is Nothing OrElse row.IsEditing) Then
                     target.CancelEdit()
                     e.Handled = True
                 End If
+            ElseIf IsSliderNavigationKey(e.Key) Then
+                fe.SetValue(SliderKeyHeldProperty, True)
             End If
         End Sub
+
+        Private Shared Sub OnSliderLostKeyboardFocus(sender As Object, e As KeyboardFocusChangedEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            If e IsNot Nothing AndAlso e.NewFocus IsNot Nothing Then
+                Dim dep As DependencyObject = TryCast(e.NewFocus, DependencyObject)
+                If dep IsNot Nothing AndAlso IsDescendantOf(dep, fe) Then Return
+            End If
+            fe.SetValue(SliderKeyHeldProperty, False)
+            fe.SetValue(SliderPendingTrackCommitProperty, False)
+            Dim row As RowModel = TryCast(fe.DataContext, RowModel)
+            Dim target As IEditCommit = TryCast(fe.DataContext, IEditCommit)
+            If target Is Nothing Then Return
+            If row Is Nothing OrElse row.IsEditing Then
+                target.CommitEdit()
+                If row IsNot Nothing AndAlso Not IsDraftRow(row) AndAlso row.IsEditing Then
+                    target.CancelEdit()
+                End If
+            End If
+        End Sub
+
+        Private Shared Sub OnSliderUnloaded(sender As Object, e As RoutedEventArgs)
+            Dim fe As FrameworkElement = TryCast(sender, FrameworkElement)
+            If fe Is Nothing Then Return
+            ResetSliderTransientState(fe)
+        End Sub
+
+        Private Shared Sub CommitSliderIfEditing(fe As FrameworkElement)
+            Dim row As RowModel = TryCast(fe.DataContext, RowModel)
+            Dim target As IEditCommit = TryCast(fe.DataContext, IEditCommit)
+            If target Is Nothing Then Return
+            If row Is Nothing OrElse row.IsEditing Then
+                target.CommitEdit()
+            End If
+        End Sub
+
+        Private Shared Sub ResetSliderTransientState(fe As FrameworkElement)
+            fe.ClearValue(SliderDraggingProperty)
+            fe.ClearValue(SliderKeyHeldProperty)
+            fe.ClearValue(SliderPendingTrackCommitProperty)
+        End Sub
+
+        Private Shared Function IsSliderNavigationKey(key As Key) As Boolean
+            Select Case key
+                Case Key.Left, Key.Right, Key.Up, Key.Down, Key.PageUp, Key.PageDown, Key.Home, Key.End
+                    Return True
+                Case Else
+                    Return False
+            End Select
+        End Function
+
+        Private Shared Function IsSliderCapturedBy(Of T As DependencyObject)(fe As FrameworkElement) As Boolean
+            Dim captured As T = TryCast(Mouse.Captured, T)
+            If captured Is Nothing Then Return False
+            Return IsDescendantOf(captured, fe)
+        End Function
 
         Private Shared Function IsDraftRow(row As RowModel) As Boolean
             If row.Scope.Drafts IsNot Nothing AndAlso row.Scope.Drafts.IsDraft(row.Setting) Then Return True

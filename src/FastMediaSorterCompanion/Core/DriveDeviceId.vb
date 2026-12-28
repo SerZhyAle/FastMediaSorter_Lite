@@ -87,22 +87,14 @@ Friend NotInheritable Class DriveDeviceId
         Return New ExchangeRegistrySettings().GetValue(ExchangeAccountStore.DeviceIdName)
     End Function
 
-    ''' <summary>A temporary file in the same folder, then a move over the target: never a half-written id.</summary>
+    ''' <summary>Writes the id atomically via Sza.AtomicFile (temp file beside target, flushed, renamed): never a half-written id.</summary>
     Private Function Write(id As String) As Boolean
         Try
             Directory.CreateDirectory(_directory)
-            Dim temp As String = Path.Combine(_directory, FileName & "." & Guid.NewGuid().ToString("N") & ".tmp")
-            Try
-                File.WriteAllText(temp, id, Encoding.ASCII)
-                File.Move(temp, FilePath, True)
-            Finally
-                Try
-                    If File.Exists(temp) Then File.Delete(temp)
-                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-                End Try
-            End Try
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(FilePath, Encoding.ASCII.GetBytes(id))
             Return True
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            AppFileLogger.WriteLine("Drive channel: the device id file could not be written: " & ex.GetType().Name)
             Return False
         End Try
     End Function

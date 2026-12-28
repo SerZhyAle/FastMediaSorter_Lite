@@ -44,6 +44,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -72,13 +73,16 @@ $galleryList = if ($Galleries.Count -gt 0) {
     ) | ForEach-Object { [System.IO.Path]::GetFullPath($_) }
 }
 
-if (-not (Test-Path $tokensPath)) {
+if (-not (Test-FileDoPath -Path $tokensPath -PathType Leaf)) {
     Exit-Verdict 'Build-UiKitDocs' 2 "the token file is absent: $tokensPath (the local feed is a git-ignored machine artifact)"
 }
-if (-not (Test-Path $manifestPath)) {
+if (-not (Test-FileDoPath -Path $manifestPath -PathType Leaf)) {
     Exit-Verdict 'Build-UiKitDocs' 2 "the gallery manifest is absent: $manifestPath"
 }
-$presentGalleries = @($galleryList | Where-Object { Test-Path $_ })
+$galleryCheck = Test-FileDoPaths -Path $galleryList
+$presentGalleries = @(for ($gi = 0; $gi -lt $galleryList.Count; $gi++) {
+    if ($galleryCheck.paths[$gi].exists) { $galleryList[$gi] }
+})
 if ($presentGalleries.Count -eq 0) {
     Exit-Verdict 'Build-UiKitDocs' 2 'no gallery capture folder exists (the reference galleries are local, never committed)'
 }
@@ -87,12 +91,12 @@ Add-Type -AssemblyName System.Drawing | Out-Null
 
 # ---- the token table -----------------------------------------------------------
 
-$tokenJson = Get-Content $tokensPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$tokenJson = Read-FileDoText -Path $tokensPath -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $generator = [string]$tokenJson.generator
 $feedDir = Split-Path $tokensPath -Parent
-$package = Get-ChildItem $feedDir -Filter 'Sza.UiKit.*.nupkg' -ErrorAction SilentlyContinue |
-    Sort-Object Name | Select-Object -Last 1
-$kitVersion = if ($package) { $package.BaseName -replace '^Sza\.UiKit\.', '' } else { 'unknown' }
+$package = Get-FileDoFiles -Path $feedDir -Name 'Sza.UiKit.*.nupkg' -Depth 1 -ExcludeHidden |
+    Sort-Object { [version]([IO.Path]::GetFileNameWithoutExtension($_.name) -replace '^Sza\.UiKit\.', '') } | Select-Object -Last 1
+$kitVersion = if ($package) { [IO.Path]::GetFileNameWithoutExtension($package.name) -replace '^Sza\.UiKit\.', '' } else { 'unknown' }
 
 $themes = @('light', 'dark', 'contrast')
 $roleIds = @($tokenJson.themes.light.roles.PSObject.Properties.Name | Sort-Object)
@@ -154,10 +158,19 @@ $tokensLines.Add('')
 
 # ---- the strips ----------------------------------------------------------------
 
-$manifestJson = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$manifestJson = Read-FileDoText -Path $manifestPath -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $rows = @($manifestJson.inventoryRows)
 $stripsOut = Join-Path $Out 'strips'
-New-Item -ItemType Directory -Force -Path $Out, $stripsOut | Out-Null
+New-FileDoDirectory -Path @($Out, $stripsOut) | Out-Null
+
+$galleryFileSets = @{}
+foreach ($gallery in $presentGalleries) {
+    $fileSet = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($gf in @(Get-FileDoFiles -Path $gallery -Name '*.png' -Depth 1 -ExcludeHidden)) {
+        [void]$fileSet.Add([string]$gf.name)
+    }
+    $galleryFileSets[$gallery] = $fileSet
+}
 
 $stripCount = 0
 $skipCount = 0
@@ -171,9 +184,9 @@ foreach ($row in $rows) {
         $name = "$([string]$target.window)__$([string]$target.entry)__$([string]$target.state)__live__ru__light__100__compact.png"
         $nameAlt = "$([string]$target.window)__$([string]$target.entry)__$([string]$target.state)__live__ar__light__100__compact.png"
         foreach ($gallery in $presentGalleries) {
-            $candidate = Join-Path $gallery $name
-            if (-not (Test-Path $candidate)) { $candidate = Join-Path $gallery $nameAlt }
-            if (Test-Path $candidate) { $captures.Add($candidate); break }
+            $set = $galleryFileSets[$gallery]
+            if ($set.Contains($name)) { $captures.Add((Join-Path $gallery $name)); break }
+            if ($set.Contains($nameAlt)) { $captures.Add((Join-Path $gallery $nameAlt)); break }
         }
     }
     if ($captures.Count -eq 0) { $skipCount++; continue }
@@ -224,12 +237,12 @@ foreach ($row in $rows) {
 # ---- write and verify -----------------------------------------------------------
 
 $tokensPathOut = Join-Path $Out 'TOKENS.md'
-$tokensLines | Set-Content $tokensPathOut -Encoding UTF8
+[void](Write-FileDoText -Path $tokensPathOut -Text (($tokensLines -join [Environment]::NewLine) + [Environment]::NewLine) -Replace -Encoding 'utf-8')
 
-if (-not (Test-Path $tokensPathOut)) {
+if (-not (Test-FileDoPath -Path $tokensPathOut -PathType Leaf)) {
     Exit-Verdict 'Build-UiKitDocs' 1 'TOKENS.md was not written'
 }
-$written = (Get-Content $tokensPathOut -Encoding UTF8) -join "`n"
+$written = (Read-FileDoLines -Path $tokensPathOut -Encoding 'utf-8') -join "`n"
 $roleRows = [regex]::Matches($written, '\| [A-Za-z]+ \| #[0-9A-Fa-f]{6} \|').Count
 if ($roleRows -lt $roleIds.Count) {
     Exit-Verdict 'Build-UiKitDocs' 1 "the role table carries $roleRows rows against $($roleIds.Count) roles of the token file"

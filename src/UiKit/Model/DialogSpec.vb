@@ -47,6 +47,7 @@ Namespace Model
         Narrow = 0
         Medium = 1
         Wide = 2
+        ExtraWide = 3
     End Enum
 
     ''' <summary>The base of the eight activating frames D1-D8.</summary>

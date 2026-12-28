@@ -77,7 +77,7 @@ Friend Module ScheduledCommandLogic
                 .Id = If(op.Id, ""),
                 .Name = If(op.Name, "").Trim(),
                 .Action = ActionToken(op.Action),
-                .Source = If(op.Source IsNot Nothing, If(op.Source.Describe(), ""), ""),
+                .Source = If(op.Source IsNot Nothing, If(op.DescribeSource(), ""), ""),
                 .Destination = If(op.NeedsDestination AndAlso op.Destination IsNot Nothing, If(op.Destination.Describe(), ""), ""),
                 .Enabled = op.Enabled,
                 .StartTime = ScheduledText.TimeOfDay(op.AnchorMinutes),
@@ -143,7 +143,8 @@ Friend Module ScheduledCommandLogic
                 .KeepDays = keepDays,
                 .MonthlyKept = monthlyKept,
                 .SkippedLinks = skippedLinks,
-                .Detail = If(entry.Detail, "")})
+                .Detail = If(entry.Detail, ""),
+                .LeftOut = entry.LeftOut})
         Next
         Return rows
     End Function
@@ -174,6 +175,9 @@ Friend Module ScheduledCommandLogic
             End If
             If row.SkippedLinks.HasValue Then sb.Append(" | skippedLinks=").Append(Number(row.SkippedLinks))
             If Not String.IsNullOrEmpty(row.Detail) Then sb.Append(" | ").Append(row.Detail)
+            For Each item As String In row.LeftOut
+                sb.Append(Environment.NewLine).Append("  left-out | ").Append(item)
+            Next
         Next
         Return sb.ToString()
     End Function
@@ -365,26 +369,25 @@ Friend Module ScheduledCommandLogic
         Dim existing As ScheduledOperation = FindMatchingBackup(
             engine.Snapshot().Select(Function(s) s.Operation), sourceFolder, destinationFolder)
         Dim created As Boolean = (existing Is Nothing)
+        Dim effectiveDated As Boolean = If(hasKeepDays, True,
+                                           If(hasKeep, False,
+                                              If(existing IsNot Nothing, existing.BackupRetention = BackupRetentionMode.Dated, False)))
+        Dim effectiveSkipLinks As Boolean = If(request.SkipLinks.HasValue, skipLinks,
+                                               If(existing IsNot Nothing, existing.BackupSkipLinks, False))
         Dim effectiveExcludeDirs As String = If(request.ExcludeDirs IsNot Nothing,
                                                 ScheduledValidation.NormalizeBackupExcludes(request.ExcludeDirs),
                                                 If(existing IsNot Nothing, existing.BackupExcludeDirs, ""))
         Dim effectiveExcludeFiles As String = If(request.ExcludeFiles IsNot Nothing,
                                                  ScheduledValidation.NormalizeBackupExcludes(request.ExcludeFiles),
                                                  If(existing IsNot Nothing, existing.BackupExcludeFiles, ""))
+        Dim hasExcludes As Boolean = effectiveExcludeDirs.Length > 0 OrElse effectiveExcludeFiles.Length > 0
 
         ' Match the editor / executor requirements for Backup: FileDO must be installed and support the selected options.
         Dim services As ScheduledServices = engine.EngineServices
-        Dim fileDoExe As String = services.LocateFileDo.Invoke()
-        If String.IsNullOrEmpty(fileDoExe) Then Return Refused("filedo-missing")
-        If hasKeepDays Then
-            If Not services.FileDoHasBackupDatedRetention.Invoke(fileDoExe) Then Return Refused("backup-filedo-unsupported")
-        ElseIf Not services.FileDoHasBackupGenerations.Invoke(fileDoExe) Then
-            Return Refused("backup-filedo-unsupported")
-        End If
-        If skipLinks AndAlso Not services.FileDoHasBackupSkipLinks.Invoke(fileDoExe) Then Return Refused("backup-filedo-unsupported")
-        If (effectiveExcludeDirs.Length > 0 OrElse effectiveExcludeFiles.Length > 0) AndAlso
-           Not services.FileDoHasBackupExcludes.Invoke(fileDoExe) Then
-            Return Refused("backup-filedo-unsupported")
+        Dim resolution As BackupFileDoResolution = FileDoBackupProbe.ResolveForBackup(
+            services, effectiveDated, effectiveSkipLinks, hasExcludes)
+        If resolution.FailureCode.Length > 0 Then
+            Return Refused(If(String.IsNullOrEmpty(resolution.FailureDetail), resolution.FailureCode, resolution.FailureDetail))
         End If
 
         Dim op As ScheduledOperation = If(existing IsNot Nothing, existing.Clone(), New ScheduledOperation With {.Action = ScheduledAction.Backup})

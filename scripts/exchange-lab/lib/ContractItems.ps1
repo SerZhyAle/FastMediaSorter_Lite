@@ -9,6 +9,10 @@
 # Every other contract is cited by rule or section ("LIVE-BROADCAST:rule 12"); its id must be known, its
 # reference is not resolved.
 
+if (-not (Get-Command Get-FileDoFiles -ErrorAction SilentlyContinue)) {
+    . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'lib\FileDoCli.ps1')
+}
+
 function Get-LabKnownContracts {
     @('DEVICE-EXCHANGE', 'REMOTE-CONTROL', 'CLIPBOARD-GUARD', 'LIVE-BROADCAST', 'ANYWHERE-ACCESS', 'SHARE-SESSION',
       'BROADCAST-RESOURCE', 'DISK-SHARE', 'TEST-LAB', 'TEST-LAB-ANDROID', 'TEST-LAB-WINDOWS', 'TEST-LAB-WEB',
@@ -33,29 +37,29 @@ function Get-LabContractItems([string]$CatalogRoot) {
     $dxDir = Join-Path $CatalogRoot 'device-exchange'
     # Accepted text only: the contract, its satellites, the accepted RECOMMENDATIONS rounds and the
     # PHONE-AND-WATCH index ("- title - **XX**"); open proposals and the history are not items yet.
-    $files = @(Get-ChildItem -LiteralPath $dxDir -Filter *.md -File | Where-Object {
-        $_.Name -notmatch '^(PROPOSAL|HISTORY|NOTE-)' -and $_.Name -notmatch 'PROMPT'
-    } | Sort-Object Name)
+    $files = @(Get-FileDoFiles -Path $dxDir -Depth 1 -Name '*.md' | Where-Object {
+        $_.name -notmatch '^(PROPOSAL|HISTORY|NOTE-)' -and $_.name -notmatch 'PROMPT'
+    } | Sort-Object name)
     foreach ($f in $files) {
-        $lines = [IO.File]::ReadAllLines($f.FullName, [Text.Encoding]::UTF8)
+        $lines = @(Read-FileDoLines -Path $f.fullPath -Encoding 'utf-8')
         $inItems = $false
         foreach ($line in $lines) {
             $m = [regex]::Match($line, '^(?:\*\*|#{2,4} )([A-Z]{1,2}) \[([^\]]+)\](.*)')
             if ($m.Success) {
                 $id = $m.Groups[1].Value
-                if (-not $dx.Contains($id)) { $dx[$id] = @{ Title = (Get-LabItemTitle $m.Groups[3].Value); File = $f.Name } }
+                if (-not $dx.Contains($id)) { $dx[$id] = @{ Title = (Get-LabItemTitle $m.Groups[3].Value); File = $f.name } }
             }
             $b = [regex]::Match($line, '^- (.*) - \*\*([A-Z]{1,2})\*\*\s*$')
             if ($b.Success) {
                 $id = $b.Groups[2].Value
-                if (-not $dx.Contains($id)) { $dx[$id] = @{ Title = (Get-LabItemTitle $b.Groups[1].Value); File = $f.Name } }
+                if (-not $dx.Contains($id)) { $dx[$id] = @{ Title = (Get-LabItemTitle $b.Groups[1].Value); File = $f.name } }
             }
             if ($line -match '^\*\*Items:?\*\*') { $inItems = $true }
             elseif ($inItems -and $line.Trim() -eq '') { $inItems = $false }
             if ($inItems) {
                 foreach ($im in [regex]::Matches($line, '(?<![A-Za-z])([A-Z]{2}) \(([^)]*)\)?')) {
                     $id = $im.Groups[1].Value
-                    if (-not $dx.Contains($id)) { $dx[$id] = @{ Title = (Get-LabItemTitle $im.Groups[2].Value); File = $f.Name } }
+                    if (-not $dx.Contains($id)) { $dx[$id] = @{ Title = (Get-LabItemTitle $im.Groups[2].Value); File = $f.name } }
                 }
             }
         }
@@ -66,8 +70,8 @@ function Get-LabContractItems([string]$CatalogRoot) {
     $rc = [ordered]@{}
     foreach ($name in 'README.md', 'WINDOW.md') {
         $path = Join-Path $CatalogRoot "remote-control\$name"
-        if (-not (Test-Path -LiteralPath $path)) { continue }
-        foreach ($line in [IO.File]::ReadAllLines($path, [Text.Encoding]::UTF8)) {
+        if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { continue }
+        foreach ($line in @(Read-FileDoLines -Path $path -Encoding 'utf-8')) {
             $m = [regex]::Match($line, '^\| *([RW][0-9]{1,2}[a-z]?) *\| *(.*?)\|?\s*$')
             if ($m.Success) {
                 $id = $m.Groups[1].Value
@@ -84,8 +88,8 @@ function Get-LabContractItems([string]$CatalogRoot) {
     # --- CLIPBOARD-GUARD ---
     $cg = [ordered]@{}
     $path = Join-Path $CatalogRoot 'clipboard-guard\README.md'
-    if (Test-Path -LiteralPath $path) {
-        foreach ($line in [IO.File]::ReadAllLines($path, [Text.Encoding]::UTF8)) {
+    if (Test-FileDoPath -Path $path -PathType Leaf) {
+        foreach ($line in @(Read-FileDoLines -Path $path -Encoding 'utf-8')) {
             $m = [regex]::Match($line, '^\*\*([A-Z]{1,2}) \[([^\]]+)\](.*)')
             if ($m.Success -and -not $cg.Contains($m.Groups[1].Value)) { $cg[$m.Groups[1].Value] = @{ Title = (Get-LabItemTitle $m.Groups[3].Value); File = 'README.md' } }
         }

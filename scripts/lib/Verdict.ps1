@@ -89,14 +89,25 @@ function Get-WorkspaceFiles([string]$RepoRoot) {
 # section 6); the contract's reserved non-verdict 4 ("wait for a lock") becomes 2 here, because
 # nothing in this repository queues. NotApplicable is true when the child answered NOT APPLICABLE with
 # exit 0 - its work was switched off by the caller: it is counted with the skipped, never the passed.
+$script:VerdictFileDoLib = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+
 function Invoke-ChildCheck([string]$Script, [string[]]$Arguments = @()) {
     $name = [System.IO.Path]::GetFileNameWithoutExtension($Script)
-    if (-not (Test-Path -LiteralPath $Script)) {
+    if ($null -eq (Get-Command -Name 'Test-FileDoPath' -CommandType Function -ErrorAction SilentlyContinue) -and
+        [IO.File]::Exists($script:VerdictFileDoLib)) { # native: bootstrap guard before lazy-loading FileDoCli.ps1
+        . $script:VerdictFileDoLib
+    }
+    $scriptExists = if ($null -ne (Get-Command -Name 'Test-FileDoPath' -CommandType Function -ErrorAction SilentlyContinue)) {
+        Test-FileDoPath -Path $Script
+    } else {
+        Test-Path -LiteralPath $Script # native: fallback when FileDoCli.ps1 is absent beside Verdict.ps1
+    }
+    if (-not $scriptExists) {
         $verdict = "${name}: COULD NOT VERIFY (script not found: $Script)"
         Write-Host $verdict -ForegroundColor Magenta
         return [pscustomobject]@{ Name = $name; Code = 2; Verdict = $verdict; NotApplicable = $false }
     }
-    $pwsh = (Get-Process -Id $PID).Path
+    $pwsh = (Get-Process -Id $PID).Path # native: in-memory self-process path for current PID
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'   # a child's stderr line is output here, not an error
     try {

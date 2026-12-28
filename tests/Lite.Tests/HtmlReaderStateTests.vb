@@ -7,6 +7,8 @@ Option Compare Binary
 Imports System
 Imports System.IO
 Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ' Specification 275 H15: the HTML reading-state store on a disposable file, and the HTML preference
@@ -288,6 +290,66 @@ Public Class HtmlReaderStateTests
         For Each name In ModernViewerPreferences.HtmlAppearanceNames
             Assert.Contains(name, ModernViewerPreferences.HtmlPreferenceNames)
         Next
+    End Sub
+
+    <Fact>
+    Public Sub Pre_change_fixture_reads_and_clear_writes_byte_identical_utf8_no_bom()
+        Dim json As String = "{""schema"":1,""entries"":[{""identity"":""C:\\Docs\\Page.html"",""length"":120,""lastWriteUtcTicks"":638000000000000000,""digest"":""" & New String("a"c, 64) & """,""pageKey"":""chapter/one.html"",""anchor"":""part-2"",""scrollRatio"":0.4,""zoom"":150,""theme"":""sepia"",""fontSize"":20,""lastAccess"":500}]}"
+        File.WriteAllBytes(_file, New UTF8Encoding(False).GetBytes(json))
+        Dim state = Reloaded()
+        Assert.False(state.IsRecoveryLocked)
+        Assert.Equal("", state.Diagnostic)
+        Assert.Equal(150, state.Lookup("c:\docs\page.html", Version).Zoom)
+        state.Clear()
+        Assert.Equal(New UTF8Encoding(False).GetBytes("{""schema"":1,""entries"":[]}"), File.ReadAllBytes(_file))
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Save_retries_a_transient_lock_and_leaves_no_temp()
+        Dim state As New HtmlReaderState(_file)
+        state.Record(Entry("a.html"), 500, True, True)
+        state.Save()
+        Dim locked As New ManualResetEventSlim(False)
+        Dim release As New ManualResetEventSlim(False)
+        Dim holder As Task = Task.Run(
+            Sub()
+                Using fs As New FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    locked.Set()
+                    release.Wait(2000)
+                End Using
+            End Sub)
+        Assert.True(locked.Wait(2000))
+        Dim releaser As Task = Task.Run(
+            Sub()
+                Thread.Sleep(120)
+                release.Set()
+            End Sub)
+        Dim updated = Entry("a.html")
+        updated.Zoom = 200
+        state.Record(updated, 500, True, True)
+        state.Save()
+        Task.WaitAll(holder, releaser)
+        Assert.Equal("", state.Diagnostic)
+        Assert.Equal(200, Reloaded().Lookup("a.html", Version).Zoom)
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Save_on_a_persistently_locked_file_keeps_old_bytes_sets_diagnostic_and_leaks_no_temp()
+        Dim state As New HtmlReaderState(_file)
+        state.Record(Entry("a.html"), 500, True, True)
+        state.Save()
+        Dim original As Byte() = File.ReadAllBytes(_file)
+        Using holder As New FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Dim updated = Entry("a.html")
+            updated.Zoom = 250
+            state.Record(updated, 500, True, True)
+            state.Save()
+        End Using
+        Assert.StartsWith("save-failed", state.Diagnostic)
+        Assert.Equal(original, File.ReadAllBytes(_file))
+        Assert.Empty(Directory.GetFiles(_folder, "*.tmp"))
     End Sub
 End Class
 #End If

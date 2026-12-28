@@ -109,5 +109,26 @@ Public Class LiveCastOfferTests
         Assert.Contains("If(timedOut, ""timeout"", ""declined"")", main, StringComparison.Ordinal)
     End Sub
 
+    <Fact>
+    Public Sub Viewer_PollCastOffer_Brings_Viewer_And_Prompt_To_Foreground_Before_Asking()
+        Dim root As String = ExchangeWireTestKit.RepoRoot()
+        Dim main As String = File.ReadAllText(Path.Combine(root, "src", "Main_Form.LiveBroadcast.vb"))
+        Dim callAt As Integer = main.IndexOf("BringToForegroundForIncomingCast()", StringComparison.Ordinal)
+        Dim askAt As Integer = main.IndexOf("LiveCastDialogs.AskIncoming(", StringComparison.Ordinal)
+        Assert.True(callAt >= 0 AndAlso askAt > callAt, "BringToForegroundForIncomingCast must run before AskIncoming")
+        Assert.Contains("KitDialogHost.BringHandleToForeground(Me.Handle, keepTopMost:=Me.TopMost)", main, StringComparison.Ordinal)
+        Assert.Contains("SyncPinnedWindowsWithViewer()", main, StringComparison.Ordinal)
+
+        Dim dialog As String = File.ReadAllText(Path.Combine(root, "src", "Ui", "Viewer", "Dialogs", "LiveCastDialogs.vb"))
+        Assert.Contains("KitDialogHost.ShowWithTimeout(", dialog, StringComparison.Ordinal)
+        Assert.Contains("bringToForeground:=True", dialog, StringComparison.Ordinal)
+
+        Dim host As String = File.ReadAllText(Path.Combine(root, "src", "UiKitHost", "KitDialogHost.vb"))
+        Assert.Contains("Friend Shared Sub BringHandleToForeground(", host, StringComparison.Ordinal)
+        Assert.Contains("Friend Shared Sub RaiseHandleInZOrder(", host, StringComparison.Ordinal)
+        Assert.Contains("Friend Shared Sub ResolveForegroundPulse(", host, StringComparison.Ordinal)
+        Assert.Contains("DispatcherPriority.Loaded, raiseDialog", host, StringComparison.Ordinal)
+    End Sub
+
 End Class
 #End If

@@ -209,6 +209,11 @@ Public NotInheritable Class ExchangeKitListenerOptions
     Public Property Confirm As Func(Of ExchangeKitCommandConsent, CancellationToken, Task(Of Boolean))
     ''' <summary>The host's version, told to a controller that lists the commands.</summary>
     Public Property Version As String = ""
+    ''' <summary>The host's own strict listening switch (REMOTE-CONTROL rule 8), read live at every request. While it answers False
+    ''' the stored grants open nothing: only verified members of a Personal circle are served (rule 32), everyone else is refused as
+    ''' not permitted. Nothing means True. It does not change the declaration that this device takes commands: a host that wants none,
+    ''' strict switch off and no Personal circle, stops the listener. Called on a background thread, so it only reads.</summary>
+    Public Property StrictListeningOn As Func(Of Boolean)
 End Class
 
 ''' <summary>A device of the account that may be given access to this host's commands.</summary>
@@ -295,6 +300,68 @@ Public NotInheritable Class ExchangeKitCommandListener
         Return Target.UpdateSettings(Function(s) s.WithoutController(Target.EntryId, deviceId))
     End Function
 
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: reads the local <c>new-devices</c> default template for this entry.</summary>
+    Public Function GetNewDevicesAccess() As IReadOnlyDictionary(Of String, ExchangeKitCommandAccess)
+        Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = _catalogue.Verbs()
+        Dim tpl As RemoteControlGrant = Target.Snapshot().NewDeviceTemplate(Target.EntryId)
+        Dim access As New Dictionary(Of String, ExchangeKitCommandAccess)(StringComparer.Ordinal)
+        For Each verb As RemoteControlVerbInfo In verbs
+            access(verb.Name) = If(tpl Is Nothing, ExchangeKitCommandAccess.NoAccess,
+                                   CType(tpl.LevelFor(verb, verbs), ExchangeKitCommandAccess))
+        Next
+        Return access
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: updates one command's level in the local <c>new-devices</c> template (confirm: device clamped).</summary>
+    Public Function SetNewDevicesAccess(command As String, access As ExchangeKitCommandAccess) As Boolean
+        Dim verb As RemoteControlVerbInfo = _catalogue.TryGet(command)
+        If verb Is Nothing Then Return False
+        Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = _catalogue.Verbs()
+        Dim listed As IReadOnlyList(Of RemoteControlDirectoryDevice) = Devices()
+        Return Target.UpdateSettings(
+            Function(s)
+                Dim current As RemoteControlGrant = If(s.NewDeviceTemplate(Target.EntryId),
+                    RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbs))
+                Dim updated As RemoteControlGrant = current.WithVerb(verb, CType(access, RemoteControlGrantLevel), verbs)
+                Dim nextSettings As RemoteControlSettings = s.WithNewDeviceTemplate(Target.EntryId, updated)
+                If updated.HasAnyGrant() AndAlso listed.Count > 0 Then
+                    nextSettings = nextSettings.WithKnownDevices(Target.EntryId, listed.Select(Function(d) New KeyValuePair(Of String, String)(d.DeviceId, d.KeyId)))
+                End If
+                Return nextSettings
+            End Function)
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: resets the local <c>new-devices</c> template back to <c>no-access</c>.</summary>
+    Public Function ResetNewDevicesAccess() As Boolean
+        Return Target.UpdateSettings(Function(s) s.WithoutNewDeviceTemplate(Target.EntryId))
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9 / WINDOW.md 0.26 T3: sets every currently listed device and the local <c>new-devices</c>
+    ''' template to <c>always</c> (clamping <c>confirm: device</c> to <c>ask</c>) in one atomic write.</summary>
+    Public Function AllowAllToAll() As Boolean
+        Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = _catalogue.Verbs()
+        Dim listed As IReadOnlyList(Of RemoteControlDirectoryDevice) = Devices()
+        Return Target.UpdateSettings(
+            Function(s)
+                Dim nextSettings As RemoteControlSettings = s
+                For Each d As RemoteControlDirectoryDevice In listed
+                    Dim current As RemoteControlGrant = If(nextSettings.Controller(Target.EntryId, d.DeviceId),
+                        RemoteControlGrant.EmptyController(d.DeviceId, d.KeyId, d.DeviceName, verbs))
+                    If Not String.Equals(current.KeyId, d.KeyId, StringComparison.Ordinal) Then
+                        current = RemoteControlGrant.EmptyController(d.DeviceId, d.KeyId, d.DeviceName, verbs)
+                    End If
+                    nextSettings = nextSettings.WithControllerOrDrop(Target.EntryId, current.WithAllLevels(RemoteControlGrantLevel.Always, verbs))
+                Next
+                Dim tpl As RemoteControlGrant = RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbs) _
+                    .WithAllLevels(RemoteControlGrantLevel.Always, verbs)
+                nextSettings = nextSettings.WithNewDeviceTemplate(Target.EntryId, tpl)
+                If listed.Count > 0 Then
+                    nextSettings = nextSettings.WithKnownDevices(Target.EntryId, listed.Select(Function(d) New KeyValuePair(Of String, String)(d.DeviceId, d.KeyId)))
+                End If
+                Return nextSettings
+            End Function)
+    End Function
+
     Private Function Devices() As IReadOnlyList(Of RemoteControlDirectoryDevice)
         Dim live As ExchangeControlSession = _held.Session.LiveControlSession()
         If live Is Nothing Then Return Array.Empty(Of RemoteControlDirectoryDevice)()
@@ -357,7 +424,7 @@ Partial Public NotInheritable Class ExchangeKitClient
 
     Private Sub WireCommands()
         _ports.CommandSwitch = _commandSwitch
-        _ports.CommandDeclared = New KitDeclaredStore(_commandSwitch)
+        _ports.CommandDeclared = New KitDeclaredStore(_commandSwitch, _registryKeyPath)
         _ports.SessionHooks = Function(entry) HooksFor(entry.Id)
     End Sub
 
@@ -367,7 +434,9 @@ Partial Public NotInheritable Class ExchangeKitClient
         Public Session As ExchangeEntrySession
         Public Lease As IDisposable
         Public Users As Integer
+        Public Starting As TaskCompletionSource
         Public Closing As TaskCompletionSource
+        Public StateHandler As EventHandler(Of ExchangeAgentStateInfo)
     End Class
 
     Friend NotInheritable Class SessionUse
@@ -387,21 +456,51 @@ Partial Public NotInheritable Class ExchangeKitClient
 
     Private Async Function AcquireAsync(entry As ExchangeEntry, ct As CancellationToken) As Task(Of SessionUse)
         Do
-            Dim closing As Task
+            Dim waitFor As Task = Nothing
+            Dim create As SharedSession = Nothing
             SyncLock _sessionGate
                 Dim held As SharedSession = Nothing
                 If Not _sessions.TryGetValue(entry.Id, held) Then
-                    held = New SharedSession With {.Session = New ExchangeEntrySession(entry, _ports)}
-                    held.Lease = held.Session.Lease()
+                    Dim entryId As String = entry.Id
+                    Dim session As New ExchangeEntrySession(entry, _ports)
+                    Dim handler As EventHandler(Of ExchangeAgentStateInfo) = Sub(sender, info) RecordConnectionState(entryId, info)
+                    AddHandler session.ConnectionStateChanged, handler
+                    held = New SharedSession With {
+                        .Session = session,
+                        .Users = 1,
+                        .Starting = New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+                        .StateHandler = handler
+                    }
                     _sessions(entry.Id) = held
-                End If
-                If held.Closing Is Nothing Then
+                    create = held
+                ElseIf held.Starting IsNot Nothing Then
+                    waitFor = held.Starting.Task
+                ElseIf held.Closing Is Nothing Then
                     held.Users += 1
                     Return New SessionUse(held.Session, Function() ReleaseAsync(entry.Id, held))
+                Else
+                    waitFor = held.Closing.Task
                 End If
-                closing = held.Closing.Task
             End SyncLock
-            Await closing.WaitAsync(ct).ConfigureAwait(False)
+            If create IsNot Nothing Then
+                Try
+                    create.Lease = create.Session.Lease()
+                Catch
+                    SyncLock _sessionGate
+                        _sessions.Remove(entry.Id)
+                        create.Starting.TrySetResult()
+                        create.Starting = Nothing
+                    End SyncLock
+                    RemoveHandler create.Session.ConnectionStateChanged, create.StateHandler
+                    Throw
+                End Try
+                SyncLock _sessionGate
+                    create.Starting.TrySetResult()
+                    create.Starting = Nothing
+                End SyncLock
+                Return New SessionUse(create.Session, Function() ReleaseAsync(entry.Id, create))
+            End If
+            Await waitFor.WaitAsync(ct).ConfigureAwait(False)
         Loop
     End Function
 
@@ -414,6 +513,7 @@ Partial Public NotInheritable Class ExchangeKitClient
         Try
             Await held.Session.CloseAsync(held.Lease).ConfigureAwait(False)
         Finally
+            If held.StateHandler IsNot Nothing Then RemoveHandler held.Session.ConnectionStateChanged, held.StateHandler
             SyncLock _sessionGate
                 _sessions.Remove(entryId)
             End SyncLock
@@ -504,6 +604,13 @@ Partial Public NotInheritable Class ExchangeKitClient
             ElseIf message.Is(ExchangeEnvelopeTypes.Open) Then
                 ' FMSWIN-0957: splice an incoming resource tunnel to the host's worker
                 _client.HandleOpen(_entryId, session, message)
+            ElseIf message.Is(ExchangeEnvelopeTypes.CircleJoinRequest) OrElse
+                   message.Is(ExchangeEnvelopeTypes.CircleSasStart) OrElse
+                   message.Is(ExchangeEnvelopeTypes.CircleSasAccept) OrElse
+                   message.Is(ExchangeEnvelopeTypes.CircleSasReveal) OrElse
+                   message.Is(ExchangeEnvelopeTypes.CircleSasAbort) Then
+                ' FMSWIN-1289: route personal access circle join and SAS relay frames
+                _client.HandleCircleMessage(_entryId, session, message)
             End If
         End Sub
 
@@ -584,7 +691,10 @@ Partial Public NotInheritable Class ExchangeKitClient
     Private Shared Function TargetsOf(live As ExchangeControlSession) As IEnumerable(Of RemoteControlTargetDevice)
         Dim ownId As String = live.Sealed.OwnDeviceId
         Dim facts As IReadOnlyList(Of RemoteControlTargetFact) = ExchangeSessionCommandCarrier.TargetFactsOf(live)
-        Return RemoteControlControllerDevices.List(facts, Nothing).Where(Function(d) Not String.Equals(d.DeviceId, ownId, StringComparison.Ordinal))
+        Dim circleActive As Boolean = live.IsPersonalCircleActive()
+        Return RemoteControlControllerDevices.List(facts, Nothing).Where(
+            Function(d) Not String.Equals(d.DeviceId, ownId, StringComparison.Ordinal) AndAlso
+                        (Not circleActive OrElse live.IsVerifiedCircleMember(d.DeviceId) OrElse live.Sealed.IsRetainedPeer(d.DeviceId)))
     End Function
 
     Private Shared Function ArgsOf(argsJson As String) As List(Of RemoteControlArg)
@@ -606,8 +716,9 @@ Partial Public NotInheritable Class ExchangeKitClient
     ' ---- the host's own commands --------------------------------------------------------------------------------
 
     ''' <summary>Starts taking the host's commands from the account's other devices and tells the server so. Call it only while
-    ''' the person's own switch for this is on (it is off until they turn it on). One listener per client. What each device may
-    ''' ask is kept beside the entry's token.</summary>
+    ''' the person's own switch for this is on (it is off until they turn it on), or for a Personal circle, then giving that switch
+    ''' as <see cref="ExchangeKitListenerOptions.StrictListeningOn"/>. One listener per client. What each device may ask is kept
+    ''' beside the entry's token.</summary>
     Public Async Function StartListeningAsync(entryId As String, options As ExchangeKitListenerOptions, timeoutMs As Integer,
                                               Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitCommandListener)
         If options Is Nothing Then Throw New ArgumentNullException(NameOf(options))
@@ -632,17 +743,19 @@ Partial Public NotInheritable Class ExchangeKitClient
             Dim live As ExchangeControlSession = Await LiveAsync(held.Session, timeoutMs, ct).ConfigureAwait(False)
             If live Is Nothing Then Throw New InvalidOperationException("the server was not reached")
 
-            Dim folder As String = Path.Combine(ExchangeCredentialStore.DefaultDirectory(), "entries", entry.Id)
+            Dim folder As String = Path.Combine(_secretsDirectory, "entries", entry.Id)
             Dim runner As New KitRunner(commands, options.Version)
             Dim target As New ExchangeCommandTarget(entry.Id, New ExchangeCommandPorts With {
                 .Store = New ExchangeCommandSettingsStore(folder),
                 .Ring = New RemoteControlRing(New ExchangeCommandRingFile(folder)),
                 .PersonLog = New ExchangeCommandLogFile(folder),
                 .Catalogue = catalogue,
-                .Switch = _commandSwitch,
+                .Switch = New ExchangeStrictCommandSwitch(_commandSwitch, options.StrictListeningOn),
                 .Runner = runner,
                 .Prompt = If(options.Confirm Is Nothing, Nothing, New KitPrompt(options.Confirm)),
-                .Log = _ports.Log})
+                .Log = _ports.Log,
+                .AccessMode = New ExchangeCallbackAccessModeStore(Function() If(live.IsPersonalCircleActive(), RemoteControlAccessMode.Personal, RemoteControlAccessMode.Strict)),
+                .IsPersonalCircleMember = Function(devId) live.IsPersonalCircleActive() AndAlso live.IsVerifiedCircleMember(devId)})
             listener = New ExchangeKitCommandListener(Me, held, target, catalogue)
             SyncLock _sessionGate
                 _listener = listener
@@ -738,11 +851,12 @@ Partial Public NotInheritable Class ExchangeKitClient
         Private Const ValueName As String = "Exchange_CommandDeclaredKit"
 
         Private ReadOnly _switch As KitCommandSwitch
-        Private ReadOnly _port As IExchangeSettingsPort = New ExchangeRegistrySettings()
+        Private ReadOnly _port As IExchangeSettingsPort
         Private ReadOnly _gate As New Object()
 
-        Friend Sub New(commandSwitch As KitCommandSwitch)
+        Friend Sub New(commandSwitch As KitCommandSwitch, Optional registryKeyPath As String = Nothing)
             _switch = commandSwitch
+            _port = New ExchangeRegistrySettings(registryKeyPath)
         End Sub
 
         Private Function Read() As List(Of String)

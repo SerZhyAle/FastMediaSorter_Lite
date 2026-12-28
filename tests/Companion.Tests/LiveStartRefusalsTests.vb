@@ -97,4 +97,19 @@ Public Class LiveStartRefusalsTests
         Assert.DoesNotContain("pw", state.ToString())
     End Sub
 
+    ''' <summary>LIVE-BROADCAST items R and Z.1: the form starts generated, and "none" is a choice of its own.</summary>
+    <Fact>
+    Public Sub The_link_password_starts_generated_and_none_is_an_explicit_choice()
+        Dim state As LiveSessionState = LiveSessionState.ForTest()
+        Assert.False(state.NoPassword)
+        Assert.Equal(8, state.LinkPassword.Length)
+        Assert.Equal(state.LinkPassword, LiveStartRequestBuilder.Build(state).Password)
+        Assert.NotEqual(state.LinkPassword, LiveSessionState.ForTest().LinkPassword)
+
+        state.NoPassword = True
+        Assert.Equal("", LiveStartRequestBuilder.Build(state).Password)
+        state.NoPassword = False
+        Assert.Equal(state.LinkPassword, LiveStartRequestBuilder.Build(state).Password)
+    End Sub
+
 End Class

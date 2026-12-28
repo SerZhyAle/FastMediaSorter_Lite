@@ -1,4 +1,4 @@
-﻿#If Not NETFRAMEWORK Then
+﻿#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Security.Cryptography
@@ -81,6 +81,8 @@ Friend NotInheritable Class ExchangeWire
     Public Const FeatureTickets As String = "tickets"
     ''' <summary>Item HT: the server implements targeted sealed file transfers. Listed only beside `sealed`.</summary>
     Public Const FeatureFiles As String = "files"
+    ''' <summary>DEVICE-EXCHANGE 1.45 item JC: the server supports segment-aligned `file-get` offset resume. Listed only beside `files` and `sealed`.</summary>
+    Public Const FeatureFileResume As String = "file-resume"
 
     ' --- targeted sealed file transfer constants (DEVICE-EXCHANGE 1.36 items HT-HV, FMSWIN-0801) ---
     Public Const DefaultFileBytes As Long = 536870912L
@@ -105,6 +107,21 @@ Friend NotInheritable Class ExchangeWire
     Public Const MaxSchedulePayloadBytes As Integer = 65536
     ''' <summary>DEVICE-EXCHANGE 1.15 item FQ: default requester wait timeout in seconds.</summary>
     Public Const ScheduleRequesterTimeoutSeconds As Integer = 90
+
+    ' --- personal access circle (DEVICE-EXCHANGE 1.43 section 67 items IS-IY) ---
+    Public Const FeatureCircle As String = "circle"
+    Public Const CapabilityCircle As String = "circle-v1"
+    Public Const DefaultCircleBoxesPerAccount As Integer = 32
+    Public Const DefaultCircleBytesPerAccount As Long = 4194304L
+    Public Const MaxCircleRecordBytes As Integer = 256
+    Public Const MaxCircleBoxBytes As Integer = 98304
+    Public Const MaxCircleClearBytes As Integer = 65536
+    Public Const MaxCircleSecretRecipients As Integer = 40
+    Public Const CircleBoxKindJoin As String = "join"
+    Public Const CircleBoxKindSecret As String = "secret"
+    Public Const CircleSasAbortMismatch As String = "mismatch"
+    Public Const CircleSasAbortDeclined As String = "declined"
+    Public Const CircleSasAbortExpired As String = "expired"
 
     ' --- presence (6.1) ---
     Public Const PresenceOnline As String = "online"
@@ -222,7 +239,7 @@ Friend NotInheritable Class ExchangeIds
     ''' <summary>16 random bytes from the system generator in the id form.</summary>
     Public Shared Function NewId() As String
         Dim b(15) As Byte
-        RandomNumberGenerator.Fill(b)
+        ExchangeCompat.FillRandom(b)
         Return Base64Url(b)
     End Function
 
@@ -257,8 +274,8 @@ Friend NotInheritable Class ExchangeIds
     ''' 8 hex characters of the SHA-256 of its text.</summary>
     Public Shared Function ForLog(value As String) As String
         If String.IsNullOrEmpty(value) Then Return "-"
-        Dim h As Byte() = SHA256.HashData(Encoding.UTF8.GetBytes(value))
-        Return Convert.ToHexString(h, 0, 4).ToLowerInvariant()
+        Dim h As Byte() = ExchangeCompat.Sha256(Encoding.UTF8.GetBytes(value))
+        Return ExchangeCompat.ToHexString(h, 0, 4).ToLowerInvariant()
     End Function
 
 End Class

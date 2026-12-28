@@ -18,6 +18,8 @@ Namespace Shell
         Private _host As IKitHost
         Private _window As WindowSpec
         Private _helpButton As Button
+        Private _pairExpandCaption As String
+        Private _pairCollapseCaption As String
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(PageHeader),
@@ -190,6 +192,10 @@ Namespace Shell
                 SetValue(CommandBarPropertyKey, Nothing)
             End If
 
+            SetValue(PairBarPropertyKey, Nothing)
+            _pairExpandCaption = Nothing
+            _pairCollapseCaption = Nothing
+
             RefreshState()
             UpdatePurposeWrap(ActualWidth)
         End Sub
@@ -208,6 +214,8 @@ Namespace Shell
             SetValue(ToolsPropertyKey, Nothing)
             SetValue(CommandBarPropertyKey, Nothing)
             SetValue(PairBarPropertyKey, Nothing)
+            _pairExpandCaption = Nothing
+            _pairCollapseCaption = Nothing
             SetValue(HasHelpPropertyKey, False)
         End Sub
 
@@ -233,11 +241,13 @@ Namespace Shell
             If cmdHost IsNot Nothing Then cmdHost.RefreshEnabled()
 
             If _body IsNot Nothing AndAlso _body.HasCollapsibleGroups Then
+                Dim strings As IKitStrings = _host.Strings
+                Dim expandCaption As String = If(strings IsNot Nothing, strings.ExpandAll, "ExpandAll")
+                Dim collapseCaption As String = If(strings IsNot Nothing, strings.CollapseAll, "CollapseAll")
                 Dim pairHost As ShellCommandHost = TryCast(PairBar, ShellCommandHost)
-                If pairHost Is Nothing Then
-                    Dim strings As IKitStrings = _host.Strings
-                    Dim expandCaption As String = If(strings IsNot Nothing, strings.ExpandAll, "ExpandAll")
-                    Dim collapseCaption As String = If(strings IsNot Nothing, strings.CollapseAll, "CollapseAll")
+                If pairHost Is Nothing OrElse
+                   Not String.Equals(_pairExpandCaption, expandCaption, StringComparison.Ordinal) OrElse
+                   Not String.Equals(_pairCollapseCaption, collapseCaption, StringComparison.Ordinal) Then
                     Dim expandCmd As New KitCommand("@expand-all", expandCaption,
                                                     Function(ctx)
                                                         ExpandAll()
@@ -258,11 +268,15 @@ Namespace Shell
                     ' Glyph-only: the two captions took the width the title and purpose need.
                     pairHost = New ShellCommandHost(New KitCommand() {expandCmd, collapseCmd}, ctxFactory,
                                                     glyphOnly:=True)
+                    _pairExpandCaption = expandCaption
+                    _pairCollapseCaption = collapseCaption
                     SetValue(PairBarPropertyKey, pairHost)
                 Else
                     pairHost.RefreshEnabled()
                 End If
             Else
+                _pairExpandCaption = Nothing
+                _pairCollapseCaption = Nothing
                 SetValue(PairBarPropertyKey, Nothing)
             End If
 

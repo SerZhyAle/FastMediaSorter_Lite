@@ -139,7 +139,7 @@ Friend NotInheritable Class StoragePage
                                   read As Func(Of ModernViewerPreferences, Integer),
                                   write As Action(Of ModernViewerPreferences, Integer)) As NumberSetting
         Dim row As NumberSetting = PageRows.Number(ctx, id, caption, description, minimum, maximum, defaultValue,
-                                                   "MB", read, write)
+                                                   Localization.T("МБ"), read, write)
         row.Command = ClearCommand(ctx, sizes, clearId)
         Return row
     End Function
@@ -188,7 +188,7 @@ Friend NotInheritable Class StoragePage
                                   Localization.T("Сколько места занимают сохранённые результаты распознавания и перевода. Очистка не меняет настройки OCR и не удаляет языковые данные - текст распознаётся заново.")),
             .Key = "OcrDiskCacheMaxMb",
             .Minimum = -1, .Maximum = 1024, .Increment = 1,
-            .Unit = "MB",
+            .Unit = Localization.T("МБ"),
             .DefaultValue = Function() 250,
             .Read = Function() OcrLimitOf(editor.ReadDiskCache(), ctx.Preferences.Invoke().OcrDiskCacheMaxMb),
             .Write = Sub(v) WriteOcrLimit(ctx, editor, v),
@@ -197,7 +197,27 @@ Friend NotInheritable Class StoragePage
         Return New SettingGroup("basic", String.Empty) With {
             .InitiallyOpen = True,
             .Collapsible = False,
-            .Rows = New SettingBase() {decode, thumbs, archive, remote, diskCache, ocrLimit}}
+            .Rows = New SettingBase() {decode, thumbs, archive, remote, diskCache, ocrLimit, TempFolderRow()}}
+    End Function
+
+    ''' <summary>The user's folder for temporary files (FMSWIN-1181); one value serves the viewer and the Share Manager.</summary>
+    Private Shared Function TempFolderRow() As PathSetting
+        Return New PathSetting("temp_folder", Localization.T("Папка временных файлов")) With {
+            .Description = Localization.T("Здесь программы хранят временные файлы; папку можно разместить на быстром диске. Пустое поле - системная папка TEMP Windows. Изменение действует после перезапуска программ."),
+            .Key = TempFolderSetting.ValueName,
+            .PathKind = PathKind.Folder,
+            .MustExist = False,
+            .DefaultValue = Function() String.Empty,
+            .Validate = Function(v) TempFolderRefusal(v),
+            .Read = Function() TempFolderSetting.Read(),
+            .Write = Sub(v) TempFolderSetting.Write(v)}
+    End Function
+
+    ''' <summary>Why a typed or chosen folder is not stored, or Nothing when it is accepted.</summary>
+    Friend Shared Function TempFolderRefusal(value As String) As String
+        Dim chosen As String = If(value, "").Trim()
+        If chosen.Length = 0 OrElse TempFolderSetting.IsUsablePath(chosen) Then Return Nothing
+        Return Localization.T("Нужен полный путь к папке на диске с буквой, например D:\Temp. Сетевые пути не подходят.")
     End Function
 
     ''' <summary>Structure 13.2 row 6: 0 = the disk cache is off, -1 = no limit (stored 0), else the stored megabytes.</summary>

@@ -215,5 +215,34 @@ Public Class ExchangeResourceAccessTests
         Assert.DoesNotContain("k7Pm", info.ToString(), StringComparison.Ordinal)
     End Sub
 
+    <Fact>
+    Public Sub RecycleBin_member_is_optional_parsed_safely_and_kept_without_secrets()
+        Dim plainJson As String = Nothing
+        Assert.True(ExchangeResourceRecordBuilder.TryBuild(Rid, Did, "Photos", "", "", Nothing, DateTime.UtcNow, plainJson, hostKeyFingerprint:=Fp, root:="/Photos"))
+        Assert.DoesNotContain("recycleBin", plainJson, StringComparison.Ordinal)
+
+        Dim binJson As String = Nothing
+        Assert.True(ExchangeResourceRecordBuilder.TryBuild(Rid, Did, "Photos", "", "", Nothing, DateTime.UtcNow, binJson, hostKeyFingerprint:=Fp, root:="/Photos", recycleBin:=True))
+        Assert.Contains("""recycleBin"":true", binJson, StringComparison.Ordinal)
+
+        Dim rec As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource(binJson, rec))
+        Assert.True(rec.RecycleBin)
+
+        Dim stripped As String = ExchangeRecordReader.WithoutSecrets(binJson)
+        Dim recStripped As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource(stripped, recStripped))
+        Assert.True(recStripped.RecycleBin)
+
+        Assert.True(ExchangeRecordReader.TryReadResource(plainJson, rec))
+        Assert.False(rec.RecycleBin)
+
+        For Each nonTrue As String In {"false", """true""", "1", "null"}
+            Dim raw As String = "{""resourceId"":""" & Rid & """,""deviceId"":""" & Did & """,""kind"":""sftp-share"",""name"":""Photos"",""recycleBin"":" & nonTrue & "}"
+            Assert.True(ExchangeRecordReader.TryReadResource(raw, rec))
+            Assert.False(rec.RecycleBin)
+        Next
+    End Sub
+
 End Class
 #End If

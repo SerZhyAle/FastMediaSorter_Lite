@@ -145,8 +145,24 @@ Namespace AppCommands
             Dim snapshots As New List(Of ViewerExchangeSessionSnapshot)()
             Dim listening As Boolean = False
             If ExchangeFeatures.IsEnabled() Then
-                listening = ExchangeCommandSwitches.Viewer.IsOn
-                Dim entries As IReadOnlyList(Of ExchangeEntry) = ExchangeEntryStore.CreateDefault().Load()
+                Dim entryStore As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
+                Dim entries As IReadOnlyList(Of ExchangeEntry) = entryStore.Load()
+                Dim hasActiveCircle As Boolean = False
+                If ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal Then
+                    For Each entry As ExchangeEntry In entries
+                        If entry Is Nothing OrElse entry.IsGuest Then Continue For
+                        Dim circleStore As IExchangeCircleStore = entryStore.CircleStoreFor(entry.Id)
+                        If circleStore IsNot Nothing AndAlso circleStore.Exists() Then
+                            Dim state As ExchangeCircleState = Nothing
+                            If circleStore.TryLoad(state) AndAlso state IsNot Nothing Then
+                                state.Dispose()
+                                hasActiveCircle = True
+                                Exit For
+                            End If
+                        End If
+                    Next
+                End If
+                listening = ExchangeCommandSwitches.Viewer.IsOn OrElse hasActiveCircle
                 Dim hub As ExchangeEntryHub = If(running, ExchangeViewerHub.Current(), Nothing)
                 For Each entry As ExchangeEntry In entries
                     If entry Is Nothing Then Continue For

@@ -25,7 +25,7 @@ Public Class PictureCliManifestAndPlanTests
     <Fact>
     Public Sub PictureVerbs_AreDeclaredAsOneshotNeverForwardedLocalVerbsInVersion112()
         Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal("1.14", manifest.CliVersion)
+        Assert.Equal("1.19", manifest.CliVersion)
         Assert.Equal("1.12", ViewerCommandTable.PictureSince)
 
         For Each verb As String In PictureVerbs
@@ -231,6 +231,32 @@ Public Class PictureCliManifestAndPlanTests
         Assert.DoesNotContain("PictureCli", ConformanceSupport.TextOf("src", "FastMediaSorter.vbproj"))
     End Sub
 
+    <Fact>
+    Public Sub PictureVerbs_AreNotHeldByAllowAppCommandsAndDocsStateForwardNeverExemption()
+        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        For Each verb As String In PictureVerbs
+            Dim spec As CommandSpec = manifest.Find(verb)
+            Assert.NotNull(spec)
+            Assert.True(spec.IsNeverForwarded, verb & " must declare forward: never")
+            Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False), verb & " must be admitted while AllowAppCommands is off")
+            Assert.DoesNotContain(spec.ExitCodes, Function(e) e.Code = CommandExit.Permission)
+        Next
+
+        Dim cliDoc As String = ConformanceSupport.TextOf("docs", "CLI.md").Replace(vbCrLf, vbLf)
+        Assert.Contains("A command marked `forward: never` runs in the started process with the caller's own rights and reaches nothing a running copy holds, so this setting does not hold it (contract `APP-COMMANDS` item C.4).", cliDoc)
+        For Each verb As String In PictureVerbs
+            Dim header As String = vbLf & "## " & verb & vbLf
+            Dim startAt As Integer = cliDoc.IndexOf(header, StringComparison.Ordinal)
+            Assert.True(startAt >= 0, "docs/CLI.md missing section for " & verb)
+            Dim nextAt As Integer = cliDoc.IndexOf(vbLf & "## ", startAt + header.Length, StringComparison.Ordinal)
+            Dim section As String = If(nextAt >= 0, cliDoc.Substring(startAt, nextAt - startAt), cliDoc.Substring(startAt))
+            Assert.Contains("forward: `never` (runs in the started process; not held by the setting above)", section)
+        Next
+
+        Dim recipes As String = ConformanceSupport.TextOf("docs", "guides", "COMMAND_LINE_RECIPES.md").Replace(vbCrLf, vbLf)
+        Assert.Contains("Because they never forward to a running viewer, the **" & ViewerCommandTable.SettingLabelEnglish & "** setting does not hold them", recipes)
+    End Sub
+
 End Class
 
 #If Not NETFRAMEWORK Then
@@ -421,6 +447,90 @@ Public Class PictureCliRunnerTests
             Assert.Equal(10, bounds.GetInt("height", -1))
         Finally
             Directory.Delete(root, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub PictureWriteCommands_ReturnPlainPermissionMessageWhenOutputWriteIsDenied()
+        Dim root As String = NewTempDir()
+        Try
+            Dim inDir As String = Path.Combine(root, "in")
+            Dim lockedDir As String = Path.Combine(root, "locked-dir")
+            Directory.CreateDirectory(inDir)
+            Directory.CreateDirectory(lockedDir)
+
+            Dim a As String = Path.Combine(inDir, "a.png")
+            Dim b As String = Path.Combine(inDir, "b.png")
+            WriteSolidPng(a, 60, 40, Color.White, withAlpha:=False)
+            WriteSolidPng(b, 60, 40, Color.Black, withAlpha:=False)
+
+            Dim lockedFile As String = Path.Combine(root, "locked.png")
+            WriteSolidPng(lockedFile, 16, 16, Color.Gray, withAlpha:=False)
+            File.SetAttributes(lockedFile, FileAttributes.ReadOnly)
+
+            Dim lockedBatchFile As String = Path.Combine(lockedDir, "a.png")
+            WriteSolidPng(lockedBatchFile, 16, 16, Color.Gray, withAlpha:=False)
+            File.SetAttributes(lockedBatchFile, FileAttributes.ReadOnly)
+
+            Dim responses As CommandResponse() = {
+                RunCli(root, "picture", "crop", a, "--x", "0", "--y", "0", "--width", "20", "--height", "20", "--out", lockedFile, "--overwrite"),
+                RunCli(root, "picture", "resize", a, "--out", lockedFile, "--max-side", "32", "--overwrite"),
+                RunCli(root, "picture", "resize", inDir, "--out", lockedDir, "--max-side", "32", "--overwrite"),
+                RunCli(root, "picture", "sheet", "--in", a, "--in", b, "--out", lockedFile, "--overwrite"),
+                RunCli(root, "picture", "compare", a, b, "--out", lockedFile, "--overwrite")
+            }
+
+            Dim expectedMessage As String = AppCommandsText.PictureWriteDenied()
+            Dim genericMessage As String = AppCommandsText.ForReason(CommandReasons.OperationFailed)
+            Assert.NotEqual(genericMessage, expectedMessage)
+
+            For Each resp As CommandResponse In responses
+                Assert.Equal(CommandStatus.Failed, resp.Status)
+                Assert.Equal(CommandExit.Failed, resp.ExitCode)
+                Assert.Equal(CommandReasons.OperationFailed, resp.Reason)
+                Assert.Equal(expectedMessage, resp.Message)
+                Assert.NotEqual(genericMessage, resp.Message)
+                Assert.DoesNotContain("locked.png", resp.Message, StringComparison.OrdinalIgnoreCase)
+                Assert.DoesNotContain(root, resp.Message, StringComparison.OrdinalIgnoreCase)
+            Next
+        Finally
+            For Each f As String In Directory.GetFiles(root, "*", SearchOption.AllDirectories)
+                File.SetAttributes(f, FileAttributes.Normal)
+            Next
+            Directory.Delete(root, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub PicturePermissionClassifier_RecognizesUnauthorizedAndWin32WriteProtectHResults()
+        Assert.True(PictureCliRunner.IsWritePermissionException(New UnauthorizedAccessException("denied")))
+        Assert.True(PictureCliRunner.IsWritePermissionException(New IOException("access denied", &H80070005)))
+        Assert.True(PictureCliRunner.IsWritePermissionException(New IOException("write protected", &H80070013)))
+        Assert.False(PictureCliRunner.IsWritePermissionException(New IOException("sharing violation", &H80070020)))
+        Assert.False(PictureCliRunner.IsWritePermissionException(New InvalidOperationException("other")))
+        Assert.False(PictureCliRunner.IsWritePermissionException(Nothing))
+
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "ru"
+            Dim ruWrite As String = AppCommandsText.PictureWriteDenied()
+            Dim ruRead As String = AppCommandsText.PictureReadDenied()
+            Assert.False(String.IsNullOrWhiteSpace(ruWrite))
+            Assert.False(String.IsNullOrWhiteSpace(ruRead))
+            Assert.NotEqual(ruWrite, ruRead)
+            Assert.NotEqual(AppCommandsText.ForReason(CommandReasons.OperationFailed), ruWrite)
+
+            Localization.CurrentCode = "en"
+            Dim enWrite As String = AppCommandsText.PictureWriteDenied()
+            Dim enRead As String = AppCommandsText.PictureReadDenied()
+            Assert.False(String.IsNullOrWhiteSpace(enWrite))
+            Assert.False(String.IsNullOrWhiteSpace(enRead))
+            Assert.NotEqual(enWrite, enRead)
+            Assert.NotEqual(ruWrite, enWrite)
+            Assert.NotEqual(ruRead, enRead)
+            Assert.NotEqual(AppCommandsText.ForReason(CommandReasons.OperationFailed), enWrite)
+        Finally
+            Localization.CurrentCode = saved
         End Try
     End Sub
 

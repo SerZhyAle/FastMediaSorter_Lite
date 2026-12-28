@@ -18,6 +18,7 @@ param(
     [Parameter(Mandatory = $true)][string]$OutJsonPath
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'lib\FileDoCli.ps1')
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -49,13 +50,14 @@ while ($swAll.Elapsed.TotalSeconds -lt $Seconds) {
         $swPass = [Diagnostics.Stopwatch]::StartNew()
         $read = [long]0
         try {
+            # native: 20 MB streaming disk-read workload inside the 5 ms measurement loop (property B).
             $fs = [IO.File]::OpenRead($WorkloadFile)
             try { while (($n = $fs.Read($buffer, 0, $buffer.Length)) -gt 0) { $read += $n } } finally { $fs.Dispose() }
         } catch { }
         $swPass.Stop()
         $passLatencies.Add([Math]::Round($swPass.Elapsed.TotalMilliseconds, 3))
     }
-    Start-Sleep -Milliseconds 5
+    Start-Sleep -Milliseconds 5   # native: this loop is the measurement, a subprocess per 5 ms would distort property B
 }
 $form.Close()
 
@@ -77,5 +79,5 @@ $summary = [pscustomobject]@{
     passMsP50      = Get-Pct $passLatencies.ToArray() 50
     passMsP95      = Get-Pct $passLatencies.ToArray() 95
 }
-$summary | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $OutJsonPath -Encoding UTF8
+[void](Write-FileDoText -Path $OutJsonPath -Text (($summary | ConvertTo-Json -Depth 3) + "`r`n") -Replace)
 exit 0

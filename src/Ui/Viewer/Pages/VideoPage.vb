@@ -84,7 +84,7 @@ Friend NotInheritable Class VideoPage
 
         Dim hideCursor = Keyed(PageRows.Number(ctx, "video_hide_cursor", Localization.T("Скрывать указатель мыши через"),
             Localization.T("Скрывает указатель после стольких секунд неподвижности во время слайд-шоу и полноэкранного просмотра. 0 - не скрывать."),
-            0, 30, 3, "s", Function(p) p.HideCursorAfterSec, Sub(p, v) p.HideCursorAfterSec = v), "HideCursorAfterSec")
+            0, 30, 3, Localization.T("с"), Function(p) p.HideCursorAfterSec, Sub(p, v) p.HideCursorAfterSec = v), "HideCursorAfterSec")
 
         Dim audioLanguage = Defaulted(PageRows.Choice(ctx, "preferred_audio_language", Localization.T("Предпочтительный язык звука"),
             Localization.T("Если такой дорожки нет, выбор остаётся за плеером."),
@@ -166,7 +166,7 @@ Friend NotInheritable Class VideoPage
 
         Dim delay = Keyed(PageRows.Number(ctx, "video_controls_delay", Localization.T("Задержка скрытия панели управления видео"),
             Localization.T("Через сколько секунд бездействия скрывать панель управления видео."),
-            1, 15, 3, "s", Function(p) p.VideoControlsHideDelaySec, Sub(p, v) p.VideoControlsHideDelaySec = v), "VideoControlsHideDelaySec")
+            1, 15, 3, Localization.T("с"), Function(p) p.VideoControlsHideDelaySec, Sub(p, v) p.VideoControlsHideDelaySec = v), "VideoControlsHideDelaySec")
 
         Dim paused = Defaulted(PageRows.Bool(ctx, "video_controls_paused", Localization.T("Показывать панель при паузе"),
             Localization.T("Не скрывает управление, пока видео поставлено на паузу."),
@@ -174,15 +174,15 @@ Friend NotInheritable Class VideoPage
 
         Dim shortSeek = Keyed(PageRows.Number(ctx, "video_seek_short", Localization.T("Короткий шаг перемотки"),
             Localization.T("Прыжок назад или вперёд по Shift+стрелкам, от 1 до 600 секунд."),
-            1, 600, 3, "s", Function(p) p.SeekShortSec, Sub(p, v) p.SeekShortSec = v), "SeekShortSec")
+            1, 600, 3, Localization.T("с"), Function(p) p.SeekShortSec, Sub(p, v) p.SeekShortSec = v), "SeekShortSec")
 
         Dim mediumSeek = Keyed(PageRows.Number(ctx, "video_seek_medium", Localization.T("Средний шаг перемотки"),
             Localization.T("Прыжок назад или вперёд по Alt+стрелкам."),
-            1, 600, 10, "s", Function(p) p.SeekMediumSec, Sub(p, v) p.SeekMediumSec = v), "SeekMediumSec")
+            1, 600, 10, Localization.T("с"), Function(p) p.SeekMediumSec, Sub(p, v) p.SeekMediumSec = v), "SeekMediumSec")
 
         Dim longSeek = Keyed(PageRows.Number(ctx, "video_seek_long", Localization.T("Длинный шаг перемотки"),
             Localization.T("Прыжок назад или вперёд по Ctrl+стрелкам."),
-            1, 600, 60, "s", Function(p) p.SeekLongSec, Sub(p, v) p.SeekLongSec = v), "SeekLongSec")
+            1, 600, 60, Localization.T("с"), Function(p) p.SeekLongSec, Sub(p, v) p.SeekLongSec = v), "SeekLongSec")
 
         ' No Summary: the words of the first two rows are the kit's own collapsed-header text (as images/background, 4.4).
         Return New SettingGroup("controls", Localization.T("Управление воспроизведением")) With {

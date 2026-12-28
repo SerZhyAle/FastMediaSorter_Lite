@@ -114,13 +114,14 @@ Public Class ShareLandingTests
     End Sub
 
     <Fact>
-    Public Sub Row02_Page_accepts_the_28_spellings_and_a_jump_id_lands_on_the_window_it_points_to()
+    Public Sub Row02_Page_accepts_the_29_spellings_and_a_jump_id_lands_on_the_window_it_points_to()
         Dim ids As IReadOnlyList(Of String) = ShareLanding.PageIds
-        Assert.Equal(28, ids.Count)
-        Assert.Equal(28, ids.Distinct(StringComparer.Ordinal).Count())
+        Assert.Equal(29, ids.Count)
+        Assert.Equal(29, ids.Distinct(StringComparer.Ordinal).Count())
         Assert.Equal(15, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W1).Count())
         Assert.Equal(2, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W2).Count())
         Assert.Equal(1, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W4).Count())
+        Assert.Equal(1, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W5).Count())
         Assert.Equal(7, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.W3).Count())
         Assert.Equal(3, ids.Where(Function(id) ShareLanding.WindowOf(id) = LandingWindow.None).Count())
         Assert.All(ids, Sub(id) Assert.Equal(id.ToLowerInvariant(), id))
@@ -147,6 +148,7 @@ Public Class ShareLandingTests
         ' Not in this install: NotInstalled.
         AssertNoWindow(ShowPage("disks", LandingSource.Verb, Without(Everything(), ShareLanding.PartFileDo)), LandingAnswer.NotInstalled)
         AssertNoWindow(ShowPage("folders", LandingSource.Verb, Without(Everything(), ShareLanding.PartSharing)), LandingAnswer.NotInstalled)
+        AssertNoWindow(ShowPage("offered-screen", LandingSource.Verb, Without(Everything(), ShareLanding.PartSharing)), LandingAnswer.NotInstalled)
         AssertNoWindow(ShowPage("scheduled", LandingSource.Verb, Without(Everything(), ShareLanding.PartScheduling)), LandingAnswer.NotInstalled)
         AssertNoWindow(ShowPage("jump-scheduled", LandingSource.Verb, Without(Everything(), ShareLanding.PartScheduling)), LandingAnswer.NotInstalled)
         Dim noServer As LandingFacts = Everything()
@@ -161,6 +163,26 @@ Public Class ShareLandingTests
         AssertOn(landing, LandingWindow.W1, "overview", answer:=LandingAnswer.NotDrawn)
         Assert.True(landing.Substituted)
         AssertOn(ShowPage("scheduled", LandingSource.ColdStart, Everything()), LandingWindow.W2, "scheduled")
+        Dim offered As Landing = ShowPage("offered-screen", LandingSource.ColdStart, GateShut())
+        AssertOn(offered, LandingWindow.W5, "offered-screen")
+        Assert.Equal("offered-screen", offered.WindowId)
+        AssertOn(ShowPage("offered-screen", LandingSource.ColdStart, Without(Everything(), ShareLanding.PartSharing)),
+                 LandingWindow.W1, "overview", answer:=LandingAnswer.NotInstalled)
+    End Sub
+
+    <Fact>
+    Public Sub Row02_Offered_screen_opens_W5_even_when_signed_out_or_with_gate_shut()
+        Dim signedOutAndShut As LandingFacts = GateShut()
+        signedOutAndShut.SignedIn = False
+        signedOutAndShut.DriveSignedIn = False
+        Dim landing As Landing = ShowPage("offered-screen", LandingSource.Verb, signedOutAndShut)
+        AssertOn(landing, LandingWindow.W5, "offered-screen")
+        Assert.Equal("offered-screen", landing.WindowId)
+        Assert.False(landing.Substituted)
+
+        ' Without PartSharing, a non-verb source falls back to overview with NotInstalled.
+        AssertOn(ShowPage("offered-screen", LandingSource.Marker, Without(Everything(), ShareLanding.PartSharing)),
+                 LandingWindow.W1, "overview", answer:=LandingAnswer.NotInstalled)
     End Sub
 
     ' --- 8.2 rows 3-6: Share, Folder, AddResource, AddResourceCamera --------------------------------

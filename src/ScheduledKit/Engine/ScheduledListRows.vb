@@ -77,19 +77,22 @@ Friend NotInheritable Class ScheduledListRows
     ''' <summary>The rows of a snapshot, in the engine's order. The next run is shown only while the machine switch is on
     ''' and the schedule is not paused (structure 3.3, column next).</summary>
     Friend Shared Function Build(snapshot As IReadOnlyList(Of ScheduledOperationState), paused As Boolean,
-                                 featureOn As Boolean, now As DateTime) As IReadOnlyList(Of ScheduledListRow)
+                                 featureOn As Boolean, now As DateTime,
+                                 Optional lastVerdicts As IReadOnlyDictionary(Of String, String) = Nothing) As IReadOnlyList(Of ScheduledListRow)
         Dim rows As New List(Of ScheduledListRow)()
         If snapshot Is Nothing Then Return rows
         For Each state As ScheduledOperationState In snapshot
             Dim op As ScheduledOperation = state.Operation
             Dim nextAt As DateTime? = Nothing
             If featureOn AndAlso Not paused AndAlso op.IsArmable AndAlso state.UnreachableServiceLetter.Length = 0 Then nextAt = op.Record.NextRunAt
+            Dim verdict As String = ""
+            If lastVerdicts IsNot Nothing Then lastVerdicts.TryGetValue(op.Id, verdict)
             rows.Add(New ScheduledListRow(
                 op.Id, state, op.Enabled, op.DisplayName(), op.Record.SkippedSinceSuccess,
                 ScheduledText.ShortActionName(op.Action), ScheduledText.WhereText(op),
-                ScheduledText.ShortLocation(op.Source),
+                ScheduledText.ShortSource(op),
                 If(op.NeedsDestination, ScheduledText.ShortLocation(op.Destination), ""),
-                ScheduledText.ScheduleText(op), ScheduledText.LastResultText(state), ToneOf(state),
+                ScheduledText.ScheduleText(op), ScheduledText.LastResultText(state, verdict), ToneOf(state),
                 If(nextAt.HasValue, ScheduledText.WhenText(nextAt, now), "-"), nextAt))
         Next
         Return rows
@@ -126,20 +129,26 @@ Friend NotInheritable Class ScheduledListRows
     End Function
 
     ''' <summary>"Operations: {0} - enabled: {1} - running: {2} - failed: {3} - next: {4}".</summary>
-    Friend Shared Function StatusLine(rows As IReadOnlyList(Of ScheduledListRow)) As String
+    Friend Shared Function StatusLine(rows As IReadOnlyList(Of ScheduledListRow),
+                                      Optional unreadableCount As Integer = 0) As String
         Dim items As IReadOnlyList(Of ScheduledListRow) = If(rows, New List(Of ScheduledListRow)())
         Dim soonest As ScheduledListRow = NextOfAll(items)
-        Return Localization.TF("Операций: {0} - включено: {1} - выполняется: {2} - с ошибкой: {3} - следующая: {4}",
-                               items.Count,
-                               Enumerable.Count(items, Function(r As ScheduledListRow) r.Enabled),
-                               Enumerable.Count(items, Function(r As ScheduledListRow) r.State.IsRunning),
-                               Enumerable.Count(items, Function(r As ScheduledListRow) r.LastTone = ScheduledRowTone.Error),
-                               If(soonest Is Nothing, "-", soonest.NextText))
+        Dim line As String = Localization.TF("Операций: {0} - включено: {1} - выполняется: {2} - с ошибкой: {3} - следующая: {4}",
+                                             items.Count,
+                                             Enumerable.Count(items, Function(r As ScheduledListRow) r.Enabled),
+                                             Enumerable.Count(items, Function(r As ScheduledListRow) r.State.IsRunning),
+                                             Enumerable.Count(items, Function(r As ScheduledListRow) r.LastTone = ScheduledRowTone.Error),
+                                             If(soonest Is Nothing, "-", soonest.NextText))
+        If unreadableCount > 0 Then
+            Return Localization.TF("{0} - пропущено повреждённых: {1}", line, unreadableCount)
+        End If
+        Return line
     End Function
 
     ''' <summary>The closed head bar: "{state} - operations: {n} - next: {t}" or "{state} - no operations".</summary>
     Friend Shared Function HeadSummary(engineExists As Boolean, featureOn As Boolean, paused As Boolean,
-                                       rows As IReadOnlyList(Of ScheduledListRow)) As String
+                                       rows As IReadOnlyList(Of ScheduledListRow),
+                                       Optional unreadableCount As Integer = 0) As String
         Dim state As String
         If Not engineExists Then
             state = Localization.T("не запущено")
@@ -151,17 +160,26 @@ Friend NotInheritable Class ScheduledListRows
             state = Localization.T("включено")
         End If
         Dim items As IReadOnlyList(Of ScheduledListRow) = If(rows, New List(Of ScheduledListRow)())
-        If items.Count = 0 Then Return Localization.TF("{0} - операций нет", state)
-        Dim soonest As ScheduledListRow = NextOfAll(items)
-        Return Localization.TF("{0} - операций: {1} - следующая: {2}", state, items.Count, If(soonest Is Nothing, "-", soonest.NextText))
+        Dim summary As String
+        If items.Count = 0 Then
+            summary = Localization.TF("{0} - операций нет", state)
+        Else
+            Dim soonest As ScheduledListRow = NextOfAll(items)
+            summary = Localization.TF("{0} - операций: {1} - следующая: {2}", state, items.Count, If(soonest Is Nothing, "-", soonest.NextText))
+        End If
+        If unreadableCount > 0 Then
+            Return Localization.TF("{0} - пропущено повреждённых: {1}", summary, unreadableCount)
+        End If
+        Return summary
     End Function
 
-    ''' <summary>OpenWhen of the group "operations": engine missing, switch off, paused, a last failure, or autostart off with
-    ''' at least one enabled operation.</summary>
+    ''' <summary>OpenWhen of the group "operations": engine missing, switch off, paused, a last failure, unreadable files,
+    ''' or autostart off with at least one enabled operation.</summary>
     Friend Shared Function HeadIsAlarm(engineExists As Boolean, featureOn As Boolean, paused As Boolean,
                                        hasFailure As Boolean, autostartOn As Boolean,
-                                       rows As IReadOnlyList(Of ScheduledListRow)) As Boolean
-        If Not engineExists OrElse Not featureOn OrElse paused OrElse hasFailure Then Return True
+                                       rows As IReadOnlyList(Of ScheduledListRow),
+                                       Optional unreadableCount As Integer = 0) As Boolean
+        If Not engineExists OrElse Not featureOn OrElse paused OrElse hasFailure OrElse unreadableCount > 0 Then Return True
         If autostartOn OrElse rows Is Nothing Then Return False
         Return rows.Any(Function(r As ScheduledListRow) r.Enabled)
     End Function

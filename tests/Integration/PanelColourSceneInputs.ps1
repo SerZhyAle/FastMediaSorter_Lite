@@ -10,9 +10,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 
 function Get-SceneColours {
-    $corpus = Get-Content -Raw -LiteralPath (Join-Path $repo 'PLAN/DONE/FMSWIN-0303_panel-label-colour-model/PanelColourBaseline.cs')
+    $corpus = Read-FileDoText -Path (Join-Path $repo 'PLAN/DONE/FMSWIN-0303_panel-label-colour-model/PanelColourBaseline.cs') -MaxBytes '8MB'
     $section = [regex]::Match($corpus, '(?s)static List<Named> ColorChecker\(\).*?static List<Named>')
     if (-not $section.Success) { throw 'ColorChecker corpus is missing.' }
     $matches = [regex]::Matches($section.Value, 'new Named\("([^"]+)", new Rgb\((\d+),(\d+),(\d+)\)\)')
@@ -35,9 +36,9 @@ function Get-SceneColours {
 
 function New-SceneInputs([string] $Path, [int] $Width, [int] $Height) {
     $Path = [System.IO.Path]::GetFullPath($Path, $PWD.Path)
-    if (Test-Path -LiteralPath $Path) { throw "Output already exists: $Path" }
+    if (Test-FileDoPath -Path $Path) { throw "Output already exists: $Path" }
     $colours = @(Get-SceneColours)
-    New-Item -ItemType Directory -Path $Path -ErrorAction Stop | Out-Null
+    [void](New-FileDoDirectory -Path $Path)
     foreach ($colour in $colours) {
         $bitmap = [System.Drawing.Bitmap]::new($Width, $Height)
         try {
@@ -68,7 +69,7 @@ try {
             $colours[27].R -ne 52 -or $colours[27].G -ne 52 -or $colours[27].B -ne 52) {
             throw 'ColorChecker corpus endpoints are incorrect.'
         }
-        if (@(Get-ChildItem -LiteralPath $testPath -Filter '*.png').Count -ne 29) { throw 'Expected 29 PNG inputs.' }
+        if (@(Get-FileDoFiles -Path $testPath -Name '*.png' -Depth 1).Count -ne 29) { throw 'Expected 29 PNG inputs.' }
         foreach ($colour in $colours) {
             $bitmap = [System.Drawing.Bitmap]::new((Join-Path $testPath ($colour.Name + '.png')))
             try {

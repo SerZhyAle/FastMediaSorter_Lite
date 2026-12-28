@@ -83,6 +83,8 @@ Namespace Model
 
         Public Property List As ListSpec
         Public Property MaxRows As Integer = 8
+        ''' <summary>Keep the caption for search and accessibility while omitting it from the drawn row.</summary>
+        Public Property SearchOnlyCaption As Boolean
     End Class
 
     ''' <summary>Read-only level meter (UI-32): a progress bar paired with its current value in words.</summary>

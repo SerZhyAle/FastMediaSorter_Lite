@@ -25,14 +25,25 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- SemVer over the catalog's compatibility rules: below 1.0 the kit is a draft that may still change shape. -->
-    <!-- 0.7.0 (FMSWIN-0986): public new-operation editor prefill and canonical folder seam. -->
-    <Version>0.7.0</Version>
+    <!-- 0.8.1 (FMSWIN-1161): same-minute dated backup collision suffix (-2..-999, CLI-EVENT-STREAM 0.25 item Z). -->
+    <!-- 0.8.2 (FMSWIN-1198): reserve new operation id in editor so backup-note matches saved archive stem. -->
+    <!-- 0.9.0 (FMSWIN-1314): bump past 0.8.3 after dependency moves (Sza.ExchangeKit 0.11.0, Sza.UiKit 0.19.2, new Sza.FileEngineKit 0.1.1). -->
+    <!-- 26.1227.1631 (FMSWIN-1394): first YY.MMDD.HHmm date-time release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4); no leading zeros in MMdd/HHmm so NuGet normalization matches consumer pins verbatim. -->
+    <!-- 26.1228.1406 (FMSWIN-1268): Magick.NET, ZXing.Net and Sza.ClipboardGuard leave the direct dependencies. -->
+    <Version>26.1228.1406</Version>
     <PackageId>Sza.ScheduledKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>Scheduled file operations of the SZA product family: the delete and Recycle Bin rules, the folder scan, the free-name rule and the SFTP/SMB resource provider layer behind one host seam.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <EnablePackageValidation>true</EnablePackageValidation>
     <!-- the list of the two viewer projects on 2026-11-25; when it changes there, it changes here -->
     <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
+  </PropertyGroup>
+  <!-- FMSWIN-1395: baseline package validation against the previous release when present in dist/nuget/
+       (clean-checkout safe). scripts/Pack-ScheduledKit.ps1 resolves the highest strictly older baseline dynamically. -->
+  <PropertyGroup Condition="'$(PackageValidationBaselinePath)' == '' and Exists('..\..\dist\nuget\Sza.ScheduledKit.0.8.3.nupkg')">
+    <PackageValidationBaselineVersion>0.8.3</PackageValidationBaselineVersion>
+    <PackageValidationBaselinePath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)..\..\dist\nuget\Sza.ScheduledKit.0.8.3.nupkg'))</PackageValidationBaselinePath>
   </PropertyGroup>
   <ItemGroup>
     <Import Include="Sza.ScheduledKit.Shims" />
@@ -151,7 +162,7 @@
     <Compile Include="..\RecycleBinIndex.vb" Link="Linked\RecycleBinIndex.vb" />
     <Compile Include="..\FolderScan.vb" Link="Linked\FolderScan.vb" />
     <Compile Include="..\PathFailure.vb" Link="Linked\PathFailure.vb" />
-    <Compile Include="..\FileDoCli.vb" Link="Linked\FileDoCli.vb" />
+    <Compile Include="..\FileEngineBridge.vb" Link="Linked\FileEngineBridge.vb" />
     <Compile Include="..\FreeNameRule.vb" Link="Linked\FreeNameRule.vb" />
     <Compile Include="..\Resources\IFileSystemProvider.vb" Link="Linked\IFileSystemProvider.vb" />
     <Compile Include="..\Resources\IManagerDirectoryProvider.vb" Link="Linked\IManagerDirectoryProvider.vb" />
@@ -179,25 +190,21 @@
     <Compile Include="..\Resources\TransferPlan.vb" Link="Linked\Resources\TransferPlan.vb" />
     <Compile Include="..\Resources\ResourceTransfer.vb" Link="Linked\Resources\ResourceTransfer.vb" />
     <Compile Include="..\Security\DpapiSecrets.vb" Link="Linked\Resources\DpapiSecrets.vb" />
-    <Compile Include="..\Resources\ClipboardPaste.vb" Link="Linked\ClipboardPaste.vb" />
-    <Compile Include="..\Resources\QrCodeDecoder.vb" Link="Linked\QrCodeDecoder.vb" />
-    <Compile Include="..\Imaging\ImageSignature.vb" Link="Linked\Imaging\ImageSignature.vb" />
-    <Compile Include="..\Imaging\AnimationHeader.vb" Link="Linked\Imaging\AnimationHeader.vb" />
-    <Compile Include="..\Imaging\MagickReadGate.vb" Link="Linked\Imaging\MagickReadGate.vb" />
-    <Compile Include="..\Imaging\MagickResourceLimits.vb" Link="Linked\Imaging\MagickResourceLimits.vb" />
-    <Compile Include="..\Resources\PhoneConnectionIntake.vb" Link="Linked\PhoneConnectionIntake.vb" />
     <Compile Include="..\Resources\FmsImportRules.vb" Link="Linked\FmsImportRules.vb" />
     <Compile Include="..\Resources\ResourceImport.vb" Link="Linked\ResourceImport.vb" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\ExchangeKit\Sza.ExchangeKit.vbproj" />
+    <ProjectReference Include="..\FileEngineKit\Sza.FileEngineKit.vbproj" />
     <!-- the same versions the Share Manager carried for these files -->
     <!-- FMSWIN-0943: the scheduled windows are built on the kit's public API, the same version the Share Manager takes -->
-    <PackageReference Include="Sza.UiKit" Version="0.16.0" />
+    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <!-- FMSWIN-1404: committed local feed packages\atomicfile (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
-    <PackageReference Include="ZXing.Net" Version="0.16.11" />
-    <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
-    <PackageReference Include="Magick.NET-Q8-x64" Version="15.0.0" />
+    <!-- FMSWIN-1268: no image library here. The QR and clipboard intake, the only code that needed Magick.NET,
+         ZXing.Net and Sza.ClipboardGuard, is compiled by the Share Manager; a host that needs image work brings
+         its own library. scripts/Pack-ScheduledKit.ps1 refuses a package that depends on Magick.NET. -->
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FastMediaSorterCompanion" />
@@ -209,5 +216,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\dist\nuget\LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
+    <!-- FMSWIN-1394: LIBRARY-PACKAGE 0.1 manifest written by scripts/Pack-ScheduledKit.ps1 before packing. -->
+    <None Include="..\..\dist\nuget\scheduledkit\sza-library.json" Condition="Exists('..\..\dist\nuget\scheduledkit\sza-library.json')" Pack="true" PackagePath="sza-library.json" Visible="false" />
   </ItemGroup>
 </Project>

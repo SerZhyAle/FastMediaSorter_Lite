@@ -61,9 +61,20 @@ Friend NotInheritable Class ExternalControlLauncher
         Return Ports.Value
     End Function
 
+    ''' <summary>FMSWIN-1319 (WINDOW.md 0.29 section 4a): selects a device in C1/C2 and switches the remembered view to view-control.</summary>
+    Friend Shared Function SelectDeviceForControl(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) Then Return False
+        SaveSetting(App_name, Second_App_Name, LastViewKey, ExternalControlKeys.ViewControl)
+        Dim rt As ExternalControlControllerHost = ExternalControlManagerController.Current().Runtime
+        If Not rt.Pick(deviceId) Then Return False
+        Dim unused As System.Threading.Tasks.Task = rt.LoadCommandsAsync(System.Threading.CancellationToken.None)
+        Return True
+    End Function
+
     Private Shared Function CreatePorts() As ExternalControlPorts
         Return New ExternalControlPorts With {
             .Switch = ExchangeCommandSwitches.ShareManager,
+            .AccessMode = ExchangeAccessModes.ShareManager,
             .Entries = AddressOf EntriesNow,
             .Verbs = Function() Catalogue.Value.Verbs(),
             .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
@@ -96,7 +107,9 @@ Friend NotInheritable Class ExternalControlLauncher
                     Function(edit) serverAgent.UpdateCommandSettings(edit),
                     Function() serverAgent.GetStatus().State = ExchangeAgentState.SignInAgain,
                     Function() serverAgent.GetStatus().State = ExchangeAgentState.Online,
-                    RemoteControlTransportKind.Server))
+                    RemoteControlTransportKind.Server,
+                    storageGroup:="share-manager-store",
+                    isGuest:=Function() serverAgent.GetStatus().IsGuestAccount))
             End If
         End If
         If DriveChannelHosts.IsSignedInNow() Then
@@ -112,7 +125,8 @@ Friend NotInheritable Class ExternalControlLauncher
                     Function(edit) driveAgent.UpdateCommandSettings(edit),
                     Function() False,
                     Function() DriveChannelHosts.IsActiveNow(),
-                    RemoteControlTransportKind.Drive))
+                    RemoteControlTransportKind.Drive,
+                    storageGroup:="share-manager-store"))
             End If
         End If
         Return list.AsReadOnly()

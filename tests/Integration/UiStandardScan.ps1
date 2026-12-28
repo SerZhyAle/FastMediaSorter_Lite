@@ -26,11 +26,12 @@ trap {
 Write-Subject 'UiStandardScan' 'scripts/Test-UiStandard.ps1 against throw-away UI trees'
 
 $Check = Join-Path $RepoRoot 'scripts\Test-UiStandard.ps1'
-if (-not (Test-Path -LiteralPath $Check -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $Check -PathType Leaf)) {
     Exit-Verdict 'UiStandardScan' 2 "check script missing: $Check"
 }
 
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-ui-standard-scan-" + [guid]::NewGuid().ToString('N'))
 
 $cleanPage = @'
@@ -75,17 +76,16 @@ $cases = 0
 function Invoke-Case([string]$name, [int]$expectedCode, [string[]]$expectedFragments, [hashtable]$files) {
     $script:cases++
     $root = Join-Path $work "case$script:cases"
-    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    [void](New-FileDoDirectory -Path $root)
     foreach ($key in $files.Keys) {
         $val = $files[$key]
         $full = Join-Path $root $key
         if ($null -eq $val) { continue }
         if ($val -eq '<DIR>') {
-            New-Item -ItemType Directory -Force -Path $full | Out-Null
+            [void](New-FileDoDirectory -Path $full)
             continue
         }
-        New-Item -ItemType Directory -Force -Path (Split-Path $full -Parent) | Out-Null
-        [IO.File]::WriteAllText($full, [string]$val)
+        [void](Write-FileDoText -Path $full -Text ([string]$val) -Replace)
     }
 
     $out = @(& $pwsh -NoProfile -File $Check -Root $root 2>&1 | ForEach-Object { "$_" })

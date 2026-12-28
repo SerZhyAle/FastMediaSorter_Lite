@@ -252,3 +252,75 @@ func TestTLSRenewChangesLeafFingerprintWhileKeepingSPKIAndRefusesImported(t *tes
 		t.Fatalf("renew on imported cert: exit %d stderr %q, want usage + self-signed", code, e)
 	}
 }
+
+func TestTLSReplacePreservesUnknownConfigMembersAndSkipsRewriteWhenSelfSigned(t *testing.T) {
+	t.Run("self-signed leaves exchange.json untouched even with loopback publicEndpoint", func(t *testing.T) {
+		p := cfgPath(t)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		orig := []byte(`{"listen":":24523","publicEndpoint":"127.0.0.1:24523","futureUnknown0820":true}` + "\n")
+		if err := os.WriteFile(p, orig, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, out, e := execute(t, []string{"tls", "replace", "--config", p}, "")
+		if code != exitOK || !strings.HasPrefix(out, "fingerprint SHA256:") {
+			t.Fatalf("replace: exit %d stdout %q stderr %q", code, out, e)
+		}
+		after, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(orig, after) {
+			t.Fatalf("exchange.json was rewritten:\ngot:  %s\nwant: %s", after, orig)
+		}
+	})
+
+	t.Run("clearing imported cert preserves unknown top-level member", func(t *testing.T) {
+		p := cfgPath(t)
+		src := t.TempDir()
+		now := time.Now()
+		cert, key := writeTestPair(t, src, "ext", now.Add(-time.Hour), now.Add(24*time.Hour))
+		if code, _, e := execute(t, []string{"inspect", "--init", "--config", p}, ""); code != exitOK {
+			t.Fatal(code, e)
+		}
+		if code, _, e := execute(t, []string{"tls", "import", "--config", p, "--cert", cert, "--key", key}, ""); code != exitOK {
+			t.Fatal(code, e)
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["futureUnknown0820"] = true
+		updated, err := json.MarshalIndent(doc, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, append(updated, '\n'), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, out, e := execute(t, []string{"tls", "replace", "--config", p}, "")
+		if code != exitOK || !strings.HasPrefix(out, "fingerprint SHA256:") {
+			t.Fatalf("replace: exit %d stdout %q stderr %q", code, out, e)
+		}
+		afterRaw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var afterDoc map[string]any
+		if err := json.Unmarshal(afterRaw, &afterDoc); err != nil {
+			t.Fatal(err)
+		}
+		if afterDoc["futureUnknown0820"] != true {
+			t.Fatalf("futureUnknown0820 dropped on tls replace:\n%s", afterRaw)
+		}
+		cfg, err := config.Load(p)
+		if err != nil || cfg.TLS.CertFile != "" || cfg.TLS.KeyFile != "" {
+			t.Fatalf("expected imported cert cleared: %+v %v", cfg.TLS, err)
+		}
+	})
+}

@@ -7,6 +7,10 @@
     anchor that no longer exists in the tree - each is a self-test failure, exit 2.
 #>
 
+if (-not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue)) {
+    . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'lib\FileDoCli.ps1')
+}
+
 $script:DynAuditDir = Split-Path $PSScriptRoot -Parent
 $script:DynAuditProbeNames = @('ping', 'key', 'coh', 'clip', 'lock', 'samp', 'slope', 'inv', 'err', 'uia', 'pix', 'nrt', 'start')
 $script:DynAuditCellStates = @('open', 'n/a', 'measured')
@@ -14,9 +18,9 @@ $script:DynAuditProperties = @('R', 'E', 'B', 'L', 'A')
 
 function Get-DynAuditJsonl {
     param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path)) { throw "not found: $Path" }
+    if (-not (Test-FileDoPath -Path $Path -PathType Leaf)) { throw "not found: $Path" }
     $rows = [System.Collections.Generic.List[object]]::new()
-    foreach ($line in (Get-Content -LiteralPath $Path -Encoding UTF8)) {
+    foreach ($line in (Read-FileDoLines -Path $Path -Encoding 'utf-8')) {
         if ([string]::IsNullOrWhiteSpace($line)) { continue }
         $rows.Add(($line | ConvertFrom-Json))
     }
@@ -52,11 +56,27 @@ function Test-DynAuditData {
     foreach ($c in $caps) { $capIds[[int]$c.id] = $c }
 
     # Capabilities: anchors exist, covering scenes exist, every capability is covered.
+    $anchorExists = New-Object 'System.Collections.Generic.Dictionary[string,bool]' ([System.StringComparer]::OrdinalIgnoreCase)
+    if (-not $SkipAnchorCheck) {
+        $anchorPaths = @(foreach ($c in $caps) {
+            foreach ($anchor in @($c.anchors)) {
+                [IO.Path]::GetFullPath((Join-Path $RepoRoot $anchor.path))
+            }
+        }) | Select-Object -Unique
+        if ($anchorPaths.Count -gt 0) {
+            $batch = Test-FileDoPaths -Path $anchorPaths
+            foreach ($entry in @($batch.paths)) {
+                if ($entry -and $entry.path) {
+                    $anchorExists[[IO.Path]::GetFullPath([string]$entry.path)] = [bool]$entry.exists
+                }
+            }
+        }
+    }
     foreach ($c in $caps) {
         if (-not $SkipAnchorCheck) {
             foreach ($anchor in @($c.anchors)) {
-                $p = Join-Path $RepoRoot $anchor.path
-                if (-not (Test-Path -LiteralPath $p)) {
+                $p = [IO.Path]::GetFullPath((Join-Path $RepoRoot $anchor.path))
+                if (-not $anchorExists.ContainsKey($p) -or -not $anchorExists[$p]) {
                     $problems.Add("capability $($c.id) '$($c.capability)': anchor $($anchor.name) ($($anchor.path)) no longer exists - re-derive the list (section 6)")
                 }
             }
@@ -155,16 +175,17 @@ function Resolve-DynAuditRequirements {
         if (-not $req) { continue }
         switch -Regex ($req) {
             '^viewer-exe$' {
-                if (-not (Test-Path -LiteralPath $ExePath)) { $unmet.Add('the mainline viewer exe was not found (build it or pass -ExePath)') }
+                if (-not (Test-FileDoPath -Path $ExePath -PathType Leaf)) { $unmet.Add('the mainline viewer exe was not found (build it or pass -ExePath)') }
             }
             '^companion$' {
                 $companion = Join-Path (Split-Path $ExePath -Parent) 'FastMediaSorterCompanion.exe'
-                if (-not (Test-Path -LiteralPath $companion)) { $unmet.Add('FastMediaSorterCompanion.exe was not found beside the viewer') }
+                if (-not (Test-FileDoPath -Path $companion -PathType Leaf)) { $unmet.Add('FastMediaSorterCompanion.exe was not found beside the viewer') }
             }
             '^ffmpeg$' {
                 if (-not (Get-DynAuditFfmpeg)) { $unmet.Add('ffmpeg was not found on PATH') }
             }
             '^clean-profile$' {
+                # native: non-FS HKCU: registry provider.
                 if (Test-Path -LiteralPath 'HKCU:\SZA\FastMediaSorter') { $unmet.Add('the settings hive already exists - the scene needs the one-time clean profile (Q209-2)') }
             }
             '^quiet-session$' {
@@ -188,8 +209,9 @@ function Resolve-DynAuditRequirements {
             '^battery$' { $unmet.Add('needs a machine on battery with energy saver on') }
             '^disk-([0-9]+)gb-free$' {
                 $need = [int]$Matches[1]
-                $drive = Get-PSDrive -Name ($RepoRoot.Substring(0, 1)) -ErrorAction SilentlyContinue
-                if (-not $drive -or ($drive.Free / 1GB) -lt $need) { $unmet.Add("needs $need GB free on the corpus drive") }
+                $letter = $RepoRoot.Substring(0, 1).ToUpperInvariant() + ':\'
+                $drive = @(Get-FileDoDrives | Where-Object { $_.root -ieq $letter -or $_.root.TrimEnd('\') -ieq $letter.TrimEnd('\') }) | Select-Object -First 1
+                if (-not $drive -or ($drive.freeBytes / 1GB) -lt $need) { $unmet.Add("needs $need GB free on the corpus drive") }
             }
             '^confirm:(.+)$' {
                 if ($ConfirmSwitches -notcontains $Matches[1]) { $unmet.Add("requires -Confirm $($Matches[1]) - the action is disruptive by design") }

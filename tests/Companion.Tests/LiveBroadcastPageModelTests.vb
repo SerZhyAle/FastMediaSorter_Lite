@@ -313,6 +313,94 @@ Public Class LiveBroadcastPageModelTests
     End Sub
 
     <Fact>
+    Public Sub On_air_handover_note_says_the_password_travels_separately()
+        Dim session As LiveSessionState = LiveSessionState.ForTest()
+        Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+        Dim ready As New LiveProducerState With {.Running = True, .DescriptorJson = "{}", .BarcodeText = "code"}
+        air.SetForTest(True, "Микрофон", DateTime.UtcNow, 0)
+        Dim model As New LiveBroadcastPageModel(session, air, New LiveSourceCatalog(),
+                                                readState:=Function() ready,
+                                                readCanRotate:=Function() False,
+                                                readHasAgent:=Function() False) With {.AttachLiveEvents = False}
+
+        session.NoPassword = False
+        session.LinkPassword = "secret12"
+        Assert.Equal("Пароль не входит в ссылку, код, файл и QR-код. Передайте его зрителям отдельно.", InRussian(Function() model.HandoverNote()))
+
+        session.NoPassword = True
+        Assert.Equal("Пароль не задан: посмотреть сможет любой, у кого есть ссылка, код, файл или QR-код.", InRussian(Function() model.HandoverNote()))
+    End Sub
+
+    <Fact>
+    Public Async Function Window_choices_show_the_program_name_only_for_equal_titles() As Task
+        Dim cat As New LiveSourceCatalog(
+            enumerateMonitors:=Function() New List(Of LiveScreenMonitor)(),
+            enumerateWindows:=Function() New List(Of LiveWindowChoice) From {
+                New LiveWindowChoice With {.Title = "Notes", .ProcessName = "notepad"},
+                New LiveWindowChoice With {.Title = "Report", .ProcessName = "winword"},
+                New LiveWindowChoice With {.Title = "Report", .ProcessName = "excel"}})
+        Await cat.FillScreenAsync()
+
+        Dim texts As String() = cat.Windows("", "").Skip(1).Select(Function(c) c.Text).ToArray()
+
+        Assert.Equal(New String() {"Notes", "Report - winword", "Report - excel"}, texts)
+    End Function
+
+    <Fact>
+    Public Async Function ClearStaleWindow_preserves_open_and_unfilled_targets_and_clears_absent_ones() As Task
+        Dim openWindows As New List(Of LiveWindowChoice) From {
+            New LiveWindowChoice With {.Title = "Notes", .ProcessName = "Notepad"},
+            New LiveWindowChoice With {.Title = "Minimized App", .ProcessName = "app", .IsMinimized = True}
+        }
+        Dim cat As New LiveSourceCatalog(
+            enumerateMonitors:=Function() New List(Of LiveScreenMonitor)(),
+            enumerateWindows:=Function() openWindows)
+        Dim session As LiveSessionState = LiveSessionState.ForTest()
+        session.WindowTitle = "Closed Window"
+        session.WindowProcess = "closed"
+        Dim model As New LiveBroadcastPageModel(session, LiveOnAirState.ForTest(), cat,
+                                                readState:=Function() Nothing,
+                                                readCanRotate:=Function() False,
+                                                readHasAgent:=Function() False) With {.AttachLiveEvents = False}
+
+        ' Before any screen snapshot, the remembered window must not be cleared.
+        Assert.False(cat.HasWindowsSnapshot)
+        Assert.False(model.ClearStaleWindow(persist:=False))
+        Assert.Equal("Closed Window", session.WindowTitle)
+
+        ' Once filled, an absent window is cleared before subscribers refresh.
+        Dim seenTitleOnNotify As String = "unset"
+        Using subHandle As IDisposable = model.Subscribe(Sub() seenTitleOnNotify = session.WindowTitle)
+            Await cat.FillScreenAsync()
+        End Using
+        Assert.True(cat.HasWindowsSnapshot)
+        Assert.Equal("", seenTitleOnNotify)
+        Assert.Equal("", session.WindowTitle)
+        Assert.Equal("", session.WindowProcess)
+        Assert.False(model.ClearStaleWindow(persist:=False))
+
+        ' Open window matches with case-insensitive process name and is kept.
+        session.WindowTitle = "Notes"
+        session.WindowProcess = "notepad"
+        Assert.Equal("0", cat.FindWindowId(session.WindowTitle, session.WindowProcess))
+        Assert.False(model.ClearStaleWindow(persist:=False))
+        Assert.Equal("Notes", session.WindowTitle)
+
+        ' Minimized window remains in the snapshot and is kept (user may restore it before Start).
+        session.WindowTitle = "Minimized App"
+        session.WindowProcess = "app"
+        Assert.Equal("1", cat.FindWindowId(session.WindowTitle, session.WindowProcess))
+        Assert.False(model.ClearStaleWindow(persist:=False))
+        Assert.Equal("Minimized App", session.WindowTitle)
+
+        ' Orphan process name with empty title is also cleared once a snapshot exists.
+        session.WindowTitle = ""
+        session.WindowProcess = "stale"
+        Assert.True(model.ClearStaleWindow(persist:=False))
+        Assert.Equal("", session.WindowProcess)
+    End Function
+
+    <Fact>
     Public Sub UploadRate_formats_plain_localized_units_and_reads_live_state()
         Dim savedLang As String = Localization.CurrentCode
         Dim savedCulture As System.Globalization.CultureInfo = System.Globalization.CultureInfo.CurrentCulture

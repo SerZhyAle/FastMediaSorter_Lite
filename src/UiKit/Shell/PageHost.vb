@@ -150,8 +150,11 @@ Namespace Shell
 
             Dim kind As KitTimingKind = If(cached, KitTimingKind.RepeatVisit, KitTimingKind.FirstVisit)
             Dim timingName As String = "kit." & _window.Spec.Id & "." & page.Id
+            ' The callback must not capture Me: a probe drains no lower than Background, so a queued ContextIdle
+            ' callback outlives its scene and would pin every closed window until the walk entry returns (FMSWIN-1165).
+            Dim host As IKitHost = _host
             _window.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle,
-                                           New Action(Sub() _host.TimingComplete(timingName, kind, startTicks)))
+                                           New Action(Sub() host.TimingComplete(timingName, kind, startTicks)))
 
             Return entry.Body
         End Function

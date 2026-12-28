@@ -96,7 +96,17 @@ Friend NotInheritable Class ScheduledEditorNotes
         Dim keep As Integer = If(dated, draft.KeepDays, draft.KeepCount)
         Dim extension As String = If(draft.Sealed, ".fd-sec", ".zip")
         Dim lines As New List(Of String)()
-        If dated Then
+        If draft.BackupSource = BackupSourceKind.BackupSet Then
+            lines.Add(Localization.T("Каждый запуск сохраняет весь набор FileDO в один архив. Файлы набора не изменяются, исключения задаются в самом наборе."))
+            If dated Then
+                lines.Add(Localization.TF("Копии старше {0} дн. удаляются после проверки новой копии.", keep))
+                If draft.KeepMonthly Then lines.Add(Localization.T("Самая ранняя копия каждого календарного месяца сохраняется бессрочно."))
+                lines.Add(Localization.TF("Имена копий: {0}.", Localization.LtrValue(stem & "-2611171300" & extension)))
+            Else
+                lines.Add(Localization.TF("Хранится копий: {0}. Когда набор заполнен, новая копия после проверки заменяет самую старую.", keep))
+                lines.Add(Localization.TF("Имена копий: {0}.", Localization.LtrValue(stem & "_001" & extension)))
+            End If
+        ElseIf dated Then
             lines.Add(Localization.TF("Каждый запуск сохраняет папку целиком с датой в имени файла. Копии старше {0} дн. удаляются после проверки новой копии.", keep))
             If draft.KeepMonthly Then
                 lines.Add(Localization.T("Самая ранняя копия каждого календарного месяца сохраняется бессрочно."))

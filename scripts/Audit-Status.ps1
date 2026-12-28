@@ -47,7 +47,7 @@ trap {
 }
 
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
-$Root = (Resolve-Path -LiteralPath $Root).Path
+$Root = Resolve-FileDoPath -Path $Root
 if (-not $OutDir) { $OutDir = Join-Path $Root 'PLAN\057_full_code_audit' }
 if (-not $SpecDir) { $SpecDir = Join-Path $Root 'PLAN' }
 if (-not $Queue) { $Queue = Join-Path $SpecDir 'RELEASE_QUEUE.md' }
@@ -143,14 +143,14 @@ $ticketStatus = [ordered]@{}
 $queueText = ''
 $queueDir = Split-Path -Parent $Queue
 foreach ($qf in @($Queue, (Join-Path $queueDir 'RELEASE_READY.md'), (Join-Path $queueDir 'RELEASE_QUEUE_DONE.md'))) {
-    if (Test-Path -LiteralPath $qf) { $queueText += [System.IO.File]::ReadAllText($qf) + "`n" }
+    if (Test-FileDoPath -Path $qf) { $queueText += (Read-FileDoText -Path $qf) + "`n" }
 }
 foreach ($t in (@($spawned.Keys) | Sort-Object)) {
     $m = [regex]::Match($queueText, "(?m)^(?:\S+\s+)?(?:L0)?${t}_\S*\s+\d{2,4}-\d{2}-\d{2}(?:\s+\d{2}:\d{2})?\s+(\S+)")
     if ($m.Success) { $ticketStatus[$t] = $m.Groups[1].Value }
     else {
-        $done = Get-ChildItem -LiteralPath (Join-Path $SpecDir 'done') -Filter "*${t}_*.md" -File -ErrorAction SilentlyContinue
-        if ($done) { $ticketStatus[$t] = 'done/' } else { $ticketStatus[$t] = 'NOT QUEUED'; $problems.Add("ticket $t is cited by a slice but has no line in the release plan files (RELEASE_QUEUE.md, RELEASE_READY.md, RELEASE_QUEUE_DONE.md)") }
+        $done = @(Get-FileDoFiles -Path (Join-Path $SpecDir 'done') -Name "*${t}_*.md" -Depth 1 -ExcludeHidden)
+        if ($done.Count -gt 0) { $ticketStatus[$t] = 'done/' } else { $ticketStatus[$t] = 'NOT QUEUED'; $problems.Add("ticket $t is cited by a slice but has no line in the release plan files (RELEASE_QUEUE.md, RELEASE_READY.md, RELEASE_QUEUE_DONE.md)") }
     }
 }
 

@@ -13,6 +13,14 @@ $cases = @(
     @{ Path = 'libvlc\win-x86\libvlc.dll'; Full = $true; Reduced = $false }
     @{ Path = 'runtimes\win-x86\native\lib.dll'; Full = $true; Reduced = $false }
     @{ Path = 'libvlc\win-x64\libvlc.dll'; Full = $true; Reduced = $true }
+    @{ Path = 'libvlc\win-x64\plugins\video_filter\libdeinterlace_plugin.dll'; Full = $true; Reduced = $true }
+    @{ Path = 'libvlc\win-x64\plugins\codec\libx26410b_plugin.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'libvlc\win-x64\plugins\lua\liblua_plugin.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'libvlc\win-x64\lua\playlist\youtube.luac'; Full = $false; Reduced = $false }
+    @{ Path = 'libvlc\win-x86\plugins\video_filter\libhqdn3d_plugin.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'LibVLCSharp.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'lib\net10\LibVLCSharp.dll'; Full = $true; Reduced = $true }
+    @{ Path = 'lib\net48\LibVLCSharp.dll'; Full = $true; Reduced = $true }
     @{ Path = 'pdfium.dll'; Full = $true; Reduced = $true }
 )
 foreach ($case in $cases) {

@@ -98,10 +98,7 @@ Namespace Shell
             If _row Is Nothing Then Return ""
             If _row.Kind = RailRowKind.Hit Then
                 If Not String.IsNullOrEmpty(_row.Reason) Then Return _row.Reason
-                If Not String.IsNullOrEmpty(_row.DetailGroup) Then
-                    Return _row.DetailPage & " " & _row.DetailGroup
-                End If
-                Return If(_row.DetailPage, "")
+                Return _row.DetailText
             End If
             Return MyBase.GetHelpTextCore()
         End Function

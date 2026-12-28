@@ -1,6 +1,9 @@
 Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Runtime.InteropServices
+#If Not NETFRAMEWORK Then
+Imports Sza.FileEngineKit
+#End If
 
 Public Module FileManager
 
@@ -313,8 +316,8 @@ Public Module FileManager
 
         Dim caseOnly As Boolean = String.Equals(newFullPath, currentFileName, StringComparison.OrdinalIgnoreCase)
         If Not caseOnly Then
-            Dim verdict As FileDoCliVerdict = Nothing
-            If FileDoCli.TryMoveFile(currentFileName, newFullPath, overwrite:=False, permanentReplace:=Not keepUndo, Threading.CancellationToken.None, verdict) Then
+            Dim verdict As FileEngineExecutionResult = Nothing
+            If FileEngineBridge.TryMoveFile(currentFileName, newFullPath, overwrite:=False, permanentReplace:=Not keepUndo, Threading.CancellationToken.None, verdict) Then
                 If keepUndo AndAlso verdict.UndoAvailable AndAlso verdict.UndoRunId > 0L Then
                     undoRunId = verdict.UndoRunId
                 End If
@@ -325,22 +328,22 @@ Public Module FileManager
         End If
 
         Dim intermediate As String = Path.Combine(directory, "." & Guid.NewGuid().ToString("N") & ".fms-rename")
-        Dim firstVerdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryMoveFile(currentFileName, intermediate, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, firstVerdict) Then
+        Dim firstVerdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryMoveFile(currentFileName, intermediate, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, firstVerdict) Then
             File.Move(currentFileName, newFullPath)
             Return newFullPath
         End If
 
         Try
-            Dim secondVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryMoveFile(intermediate, newFullPath, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, secondVerdict) Then
+            Dim secondVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryMoveFile(intermediate, newFullPath, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, secondVerdict) Then
                 File.Move(intermediate, newFullPath)
             End If
         Catch
             Try
                 If File.Exists(intermediate) AndAlso Not File.Exists(newFullPath) Then
-                    Dim rollbackVerdict As FileDoCliVerdict = Nothing
-                    If Not FileDoCli.TryMoveFile(intermediate, currentFileName, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, rollbackVerdict) Then
+                    Dim rollbackVerdict As FileEngineExecutionResult = Nothing
+                    If Not FileEngineBridge.TryMoveFile(intermediate, currentFileName, overwrite:=False, permanentReplace:=True, Threading.CancellationToken.None, rollbackVerdict) Then
                         File.Move(intermediate, currentFileName)
                     End If
                 End If
@@ -366,16 +369,16 @@ Public Module FileManager
                 ClearReadOnly(staging)
                 File.Delete(staging)
             End If
-            Dim copyVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryCopyFile(sourceFile, staging, overwrite:=True, permanentReplace:=True, Threading.CancellationToken.None, copyVerdict) Then
+            Dim copyVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryCopyFile(sourceFile, staging, overwrite:=True, permanentReplace:=True, Threading.CancellationToken.None, copyVerdict) Then
                 File.Copy(sourceFile, staging, True)
             End If
             If File.Exists(destFile) Then
                 If Not overwrite Then Throw DestinationExists()
                 ThrowIfSameFile(sourceFile, destFile)
             End If
-            Dim moveVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryMoveFile(staging, destFile, overwrite:=overwrite, permanentReplace:=True, Threading.CancellationToken.None, moveVerdict) Then
+            Dim moveVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryMoveFile(staging, destFile, overwrite:=overwrite, permanentReplace:=True, Threading.CancellationToken.None, moveVerdict) Then
                 If File.Exists(destFile) Then
                     If Not overwrite Then Throw DestinationExists()
                     File.Delete(destFile)
@@ -409,8 +412,8 @@ Public Module FileManager
         If Not overwrite AndAlso File.Exists(destFile) Then Throw DestinationExists()
 
         If IsSameVolume(sourceFile, destFile) Then
-            Dim moveVerdict As FileDoCliVerdict = Nothing
-            If FileDoCli.TryMoveFile(sourceFile, destFile, overwrite:=overwrite, permanentReplace:=Not keepUndo, Threading.CancellationToken.None, moveVerdict) Then
+            Dim moveVerdict As FileEngineExecutionResult = Nothing
+            If FileEngineBridge.TryMoveFile(sourceFile, destFile, overwrite:=overwrite, permanentReplace:=Not keepUndo, Threading.CancellationToken.None, moveVerdict) Then
                 If keepUndo AndAlso moveVerdict.UndoAvailable AndAlso moveVerdict.UndoRunId > 0L Then
                     undoRunId = moveVerdict.UndoRunId
                 End If
@@ -430,8 +433,8 @@ Public Module FileManager
         Try
             source_Attributes = File.GetAttributes(sourceFile)
             ClearReadOnly(sourceFile)
-            Dim delVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryDeleteFile(sourceFile, permanent:=True, Threading.CancellationToken.None, delVerdict) Then
+            Dim delVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryDeleteFile(sourceFile, permanent:=True, Threading.CancellationToken.None, delVerdict) Then
                 File.Delete(sourceFile)
             End If
         Catch
@@ -453,8 +456,8 @@ Public Module FileManager
     Friend Sub DeleteFileViaFileDo(filePath As String)
         If ResourceRouting.TryDelete(filePath) Then Return
         If Not File.Exists(filePath) Then Return
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryDeleteFile(filePath, permanent:=True, Threading.CancellationToken.None, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryDeleteFile(filePath, permanent:=True, Threading.CancellationToken.None, verdict) Then
             File.Delete(filePath)
         End If
     End Sub
@@ -464,8 +467,8 @@ Public Module FileManager
         If ResourceRouting.TryDelete(copyPath) Then Return
         If Not File.Exists(copyPath) Then Return
         ClearReadOnly(copyPath)
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryDeleteFile(copyPath, permanent:=True, Threading.CancellationToken.None, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryDeleteFile(copyPath, permanent:=True, Threading.CancellationToken.None, verdict) Then
             File.Delete(copyPath)
         End If
     End Sub
@@ -480,8 +483,8 @@ Public Module FileManager
     ''' <summary>Recycle Bin delete routed through filedo.exe --json, capturing FileDO's undo run number (FMSWIN-0977).</summary>
     Friend Function RecycleDeleteViaFileDo(filePath As String, sentAtUtc As DateTime, ByRef undoRunId As Long) As Boolean
         undoRunId = 0L
-        Dim verdict As FileDoCliVerdict = Nothing
-        If FileDoCli.TryDeleteFile(filePath, permanent:=False, Threading.CancellationToken.None, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If FileEngineBridge.TryDeleteFile(filePath, permanent:=False, Threading.CancellationToken.None, verdict) Then
             If verdict.UndoAvailable AndAlso verdict.UndoRunId > 0L Then undoRunId = verdict.UndoRunId
             If String.Equals(verdict.UndoStorage, "recycle-bin", StringComparison.OrdinalIgnoreCase) Then Return False
             Return Not File.Exists(filePath) AndAlso Not Directory.Exists(filePath) AndAlso Not RecycleBinIo.IsInBin(filePath, sentAtUtc)
@@ -506,15 +509,15 @@ Public Module FileManager
         If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then Return BinRestoreResult.SourceFolderGone
 
         If undoRunId > 0L AndAlso String.Equals(target, originalPath, StringComparison.OrdinalIgnoreCase) Then
-            Dim verdict As FileDoCliVerdict = Nothing
-            Select Case FileDoCli.TryUndoRun(undoRunId, Threading.CancellationToken.None, verdict)
-                Case FileDoUndoOutcome.Restored
+            Dim undoResult As FileEngineUndoResult = Nothing
+            Select Case FileEngineBridge.TryUndoRun(undoRunId, Threading.CancellationToken.None, undoResult)
+                Case FileEngineUndoOutcomeKind.Restored
                     Return If(File.Exists(target) OrElse Directory.Exists(target), BinRestoreResult.Restored, BinRestoreResult.NotInBin)
-                Case FileDoUndoOutcome.Lost
+                Case FileEngineUndoOutcomeKind.Lost
                     Return BinRestoreResult.NotInBin
-                Case FileDoUndoOutcome.Conflict, FileDoUndoOutcome.Failed
-                    Throw FileDoCli.ToException(verdict, target)
-                Case FileDoUndoOutcome.Unavailable
+                Case FileEngineUndoOutcomeKind.Conflict, FileEngineUndoOutcomeKind.Failed
+                    Throw FileEngineBridge.ToException(undoResult.RawResult, target)
+                Case FileEngineUndoOutcomeKind.FallbackRequired
                     ' Fall back to RecycleBinIo when filedo.exe is missing, quarantined, or blocked.
             End Select
         End If
@@ -528,13 +531,13 @@ Public Module FileManager
     ''' </summary>
     Friend Sub UndoMoveViaFileDo(sourcePath As String, destPath As String, undoRunId As Long)
         If undoRunId > 0L Then
-            Dim verdict As FileDoCliVerdict = Nothing
-            Select Case FileDoCli.TryUndoRun(undoRunId, Threading.CancellationToken.None, verdict)
-                Case FileDoUndoOutcome.Restored
+            Dim undoResult As FileEngineUndoResult = Nothing
+            Select Case FileEngineBridge.TryUndoRun(undoRunId, Threading.CancellationToken.None, undoResult)
+                Case FileEngineUndoOutcomeKind.Restored
                     If File.Exists(destPath) OrElse Directory.Exists(destPath) Then Return
-                Case FileDoUndoOutcome.Conflict, FileDoUndoOutcome.Lost, FileDoUndoOutcome.Failed
-                    Throw FileDoCli.ToException(verdict, sourcePath)
-                Case FileDoUndoOutcome.Unavailable
+                Case FileEngineUndoOutcomeKind.Conflict, FileEngineUndoOutcomeKind.Lost, FileEngineUndoOutcomeKind.Failed
+                    Throw FileEngineBridge.ToException(undoResult.RawResult, sourcePath)
+                Case FileEngineUndoOutcomeKind.FallbackRequired
                     ' Fall back below.
             End Select
         End If
@@ -547,13 +550,13 @@ Public Module FileManager
     ''' </summary>
     Friend Sub UndoRenameViaFileDo(currentPath As String, originalPath As String, undoRunId As Long)
         If undoRunId > 0L Then
-            Dim verdict As FileDoCliVerdict = Nothing
-            Select Case FileDoCli.TryUndoRun(undoRunId, Threading.CancellationToken.None, verdict)
-                Case FileDoUndoOutcome.Restored
+            Dim undoResult As FileEngineUndoResult = Nothing
+            Select Case FileEngineBridge.TryUndoRun(undoRunId, Threading.CancellationToken.None, undoResult)
+                Case FileEngineUndoOutcomeKind.Restored
                     If File.Exists(originalPath) OrElse Directory.Exists(originalPath) Then Return
-                Case FileDoUndoOutcome.Conflict, FileDoUndoOutcome.Lost, FileDoUndoOutcome.Failed
-                    Throw FileDoCli.ToException(verdict, currentPath)
-                Case FileDoUndoOutcome.Unavailable
+                Case FileEngineUndoOutcomeKind.Conflict, FileEngineUndoOutcomeKind.Lost, FileEngineUndoOutcomeKind.Failed
+                    Throw FileEngineBridge.ToException(undoResult.RawResult, currentPath)
+                Case FileEngineUndoOutcomeKind.FallbackRequired
                     ' Fall back below.
             End Select
         End If

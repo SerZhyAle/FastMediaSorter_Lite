@@ -10,7 +10,8 @@ Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 
 ''' <summary>D9 «В ЭФИРЕ» (FMSWIN-0393 stage 16-E; structure/sm-broadcasts.md section 5). Shown while a broadcast runs
-''' and the option «Метка «В эфире» на экране» is on; it never takes focus. The handle lives in LiveOnAirState.ChipHandle.</summary>
+''' and the option «Метка «В эфире» на экране» is on; it never takes focus. The handle lives in LiveOnAirState.ChipHandle.
+''' Hidden while the live page is in front (FMSWIN-1107): there it covered the window's toolbar and repeated the page.</summary>
 Friend NotInheritable Class LiveChip
 
     ''' <summary>Set by TrayContext (16-F): opens W1 on a page. Nothing = the chip has no open command.</summary>
@@ -23,6 +24,8 @@ Friend NotInheritable Class LiveChip
     Private Shared _ctx As ManagerPageContext
     Private Shared _ui As SynchronizationContext
     Private Shared _attached As Boolean
+    ''' <summary>Runs only while the chip is asked for: the kit raises no event for a page change.</summary>
+    Private Shared _watch As System.Windows.Threading.DispatcherTimer
 
     Private Sub New()
     End Sub
@@ -41,6 +44,7 @@ Friend NotInheritable Class LiveChip
         If Not _attached Then Return
         RemoveHandler LiveOnAirState.Current.Changed, AddressOf OnChanged
         _attached = False
+        Watch(False)
         Hide()
     End Sub
 
@@ -53,14 +57,43 @@ Friend NotInheritable Class LiveChip
         End If
     End Sub
 
-    ''' <summary>Shows or hides the chip from the on-air state and the stored option. UI thread only.</summary>
+    ''' <summary>Shows or hides the chip from the on-air state, the stored option and the page in front.
+    ''' UI thread only.</summary>
     Friend Shared Sub Sync()
         Dim air As LiveOnAirState = LiveOnAirState.Current
-        Dim wanted As Boolean = _ctx IsNot Nothing AndAlso air.IsOnAir AndAlso LiveSessionState.Current.OnAirChip
+        Dim asked As Boolean = _ctx IsNot Nothing AndAlso air.IsOnAir AndAlso LiveSessionState.Current.OnAirChip
+        Watch(asked)
+        Dim wanted As Boolean = asked AndAlso Not LivePageInFront()
         If wanted AndAlso air.ChipHandle Is Nothing Then
             air.ChipHandle = KitNotices.Show(Spec(_ctx))
         ElseIf Not wanted Then
             Hide()
+        End If
+    End Sub
+
+    ''' <summary>True for the share-main window that has the foreground and shows the live page. A minimized or
+    ''' hidden window is never active.</summary>
+    Friend Shared Function IsLivePage(windowId As String, pageId As String, isActive As Boolean) As Boolean
+        Return isActive AndAlso
+               String.Equals(windowId, "share-main", StringComparison.Ordinal) AndAlso
+               String.Equals(pageId, "live", StringComparison.Ordinal)
+    End Function
+
+    Private Shared Function LivePageInFront() As Boolean
+        For Each window As Sza.UiKit.Shell.KitWindow In Sza.UiKit.Shell.KitApp.OpenWindows
+            If IsLivePage(window.Spec.Id, window.CurrentPageId, window.IsActive) Then Return True
+        Next
+        Return False
+    End Function
+
+    Private Shared Sub Watch(wanted As Boolean)
+        If wanted AndAlso _watch Is Nothing Then
+            _watch = New System.Windows.Threading.DispatcherTimer With {.Interval = TimeSpan.FromMilliseconds(250)}
+            AddHandler _watch.Tick, Sub(sender, e) Sync()
+            _watch.Start()
+        ElseIf Not wanted AndAlso _watch IsNot Nothing Then
+            _watch.Stop()
+            _watch = Nothing
         End If
     End Sub
 

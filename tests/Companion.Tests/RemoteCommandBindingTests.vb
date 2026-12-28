@@ -18,7 +18,7 @@ Imports Xunit
 ''' source may spell, the only writer of the switch). Facts named R1b, R2 and R10b follow the cases of the contract's section 4 and drive the
 ''' real agent with in-memory ports and the real sealed boxes between two real device keys. No window, no network, no second process.
 ''' </summary>
-<Collection("Exchange device host")>
+<Collection(UiLanguageCollection.Name)>
 Public Class RemoteCommandBindingTests
 
     ' ---------------------------------------------------------------- fakes
@@ -547,11 +547,17 @@ Public Class RemoteCommandBindingTests
 
     <Fact>
     Public Sub The_status_answer_names_exactly_the_members_the_manifest_publishes()
-        Dim source As String = TextOf("src", "FastMediaSorterCompanion", "TrayContext.AppCommands.vb")
-        Dim start As Integer = source.IndexOf("Case ""status""", StringComparison.Ordinal)
-        Dim finish As Integer = source.IndexOf("Case ""show""", start, StringComparison.Ordinal)
-        Assert.True(start >= 0 AndAlso finish > start)
-        Dim written As String() = Regex.Matches(source.Substring(start, finish - start), "data\.Add\(""(\w+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
+        Dim traySource As String = TextOf("src", "FastMediaSorterCompanion", "TrayContext.AppCommands.vb")
+        Dim statusStart As Integer = traySource.IndexOf("Case ""status""", StringComparison.Ordinal)
+        Dim statusFinish As Integer = traySource.IndexOf("Case ""show""", statusStart, StringComparison.Ordinal)
+        Assert.True(statusStart >= 0 AndAlso statusFinish > statusStart)
+        Assert.Contains("ShareManagerCommandTable.BuildStatusResponse(", traySource.Substring(statusStart, statusFinish - statusStart))
+
+        Dim tableSource As String = TextOf("src", "AppCommands", "ShareManagerCommandTable.vb")
+        Dim builderStart As Integer = tableSource.IndexOf("Friend Function BuildStatusResponse(", StringComparison.Ordinal)
+        Dim builderFinish As Integer = tableSource.IndexOf("End Function", builderStart, StringComparison.Ordinal)
+        Assert.True(builderStart >= 0 AndAlso builderFinish > builderStart)
+        Dim written As String() = Regex.Matches(tableSource.Substring(builderStart, builderFinish - builderStart), "data\.Add\(""(\w+)""").Cast(Of Match)().Select(Function(m) m.Groups(1).Value).OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
         Dim published As String() = ShareManagerCommandTable.Build().Find("status").Returns.Select(Function(r) r.Name).OrderBy(Function(s) s, StringComparer.Ordinal).ToArray()
         Assert.Equal(published, written)
         Assert.Contains("listening", published)
@@ -687,6 +693,41 @@ Public Class RemoteCommandBindingTests
         End Using
     End Sub
 
+    <Fact>
+    Public Sub R23_Drive_new_devices_template_inherits_independently_and_survives_server_sign_out()
+        Using rig As New ExchangeDeviceAgentTests.Rig(), driveKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate(), rotatedKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            rig.Ports.CommandRunner = New CountingRunner()
+            rig.Ports.CommandSwitch = New ExchangeMemoryCommandSwitch(True)
+            Dim ownDriveId As String = "AAAAAAAAAAAAAAAAAAAAAA"
+            Dim phoneId As String = "CCCCCCCCCCCCCCCCCCCCCA"
+            rig.Ports.DriveDeviceId = Function() ownDriveId
+            Dim inheritedNotified As New List(Of RemoteControlGrant)()
+            rig.Ports.OnInheritedCommandDevices = Sub(grants) inheritedNotified.AddRange(grants)
+
+            Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs()
+                Dim tpl As RemoteControlGrant = RemoteControlGrant.EmptyController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbs) _
+                    .WithClassLevel(RemoteControlRisk.Safe, RemoteControlGrantLevel.Always, verbs)
+                Assert.True(agent.UpdateCommandSettings(Function(s) s.WithNewDeviceTemplate(ExchangeDeviceAgent.DriveCommandEntryId, tpl)))
+
+                Dim firstList As RemoteControlDirectoryDevice() = {New RemoteControlDirectoryDevice(phoneId, driveKey.Kem, True, "Pixel 9")}
+                Assert.True(agent.ReconcileDriveCommandGrants(firstList))
+                Assert.NotNull(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.DriveCommandEntryId, phoneId))
+                Assert.Single(inheritedNotified)
+
+                ' Revoke via key change -> blocked permanently for auto-inheritance.
+                Dim rotated As RemoteControlDirectoryDevice() = {New RemoteControlDirectoryDevice(phoneId, rotatedKey.Kem, True, "Pixel 9")}
+                Assert.True(agent.ReconcileDriveCommandGrants(rotated))
+                Assert.Null(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.DriveCommandEntryId, phoneId))
+                Assert.Contains(phoneId, agent.CommandSnapshot().BlockedDevices(ExchangeDeviceAgent.DriveCommandEntryId))
+
+                ' Removing server entry leaves Drive template and history intact.
+                Assert.True(agent.UpdateCommandSettings(Function(s) s.WithoutEntry(ExchangeDeviceAgent.CommandEntryId)))
+                Assert.NotNull(agent.CommandSnapshot().NewDeviceTemplate(ExchangeDeviceAgent.DriveCommandEntryId))
+            End Using
+        End Using
+    End Sub
+
     Private NotInheritable Class DriveFakeChannel
         Implements IExchangeCommandChannel
         Private ReadOnly _ownId As String
@@ -738,5 +779,72 @@ Public Class RemoteCommandBindingTests
             Return answer
         End Function
     End Class
+
+    <Fact>
+    Public Async Function PersonalMode_ShareManagerAgent_RunsUnpromptedWhenVerified_RefusesUnlinked_AndRestoresStrict() As Task
+        Dim runner As New CountingRunner()
+        Dim prompt As New ScriptedPrompt() With {.Decision = False}
+        Using rig As New ExchangeDeviceAgentTests.Rig(), kit As New Kit()
+            Dim modeStore As New ExchangeMemoryAccessModeStore(RemoteControlAccessMode.Personal)
+            Dim circleStore As New ExchangeMemoryCircleStore()
+            Dim secret(ExchangeCircleConstants.CircleSecretBytes - 1) As Byte
+            secret(0) = &H42
+            Dim circleId As String = ExchangeCircleCrypto.EncodeBase64Url(New Byte(ExchangeCircleConstants.CircleIdBytes - 1) {})
+            Dim state As ExchangeCircleState = Nothing
+            Assert.True(ExchangeCircleState.TryCreate(circleId, secret, 1UI, "", Nothing, state))
+            Using state
+                Assert.True(circleStore.Save(state))
+            End Using
+
+            rig.Ports.CommandRunner = runner
+            rig.Ports.CommandPrompt = prompt
+            rig.Ports.CommandSwitch = New ExchangeMemoryCommandSwitch(False)
+            rig.Ports.AccessMode = modeStore
+            rig.Ports.CircleStore = circleStore
+
+            Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                Assert.True(agent.IsPersonalCircleActive())
+                Assert.Equal(RemoteControlAccessMode.Personal, agent.CommandSnapshot().AccessMode)
+
+                ' Without a live verified session, the peer is unlinked and falls back to strict rules (refused).
+                Await DeliverAsync(agent, kit, kit.Frame(Kit.Json("version"), "req-unlinked"))
+                Assert.Equal("not-permitted", kit.AnswerOf("req-unlinked").Reason)
+                Assert.Empty(runner.Runs)
+
+                ' Verify PersonalMode judge path directly via RemoteControlSettings preservation on personal -> strict.
+                Assert.True(agent.UpdateCommandSettings(
+                    Function(s As RemoteControlSettings)
+                        Return s.TickController(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, kit.ControllerKey.Kem, "Linked")
+                    End Function))
+                modeStore.SetForTest(RemoteControlAccessMode.Strict)
+                Assert.False(agent.IsPersonalCircleActive())
+                Assert.Equal(RemoteControlAccessMode.Strict, agent.CommandSnapshot().AccessMode)
+                Assert.NotNull(agent.CommandSnapshot().Controller(ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId))
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub PersonalAccessMode_CompanionLinkedWords_ResolveAcrossAll13Languages()
+        Dim cyrillic As New Regex("[Ѐ-ӿ]")
+        Dim saved As String = Localization.CurrentCode
+        Try
+            For Each code As String In Localization.Codes
+                Localization.CurrentCode = code
+                Dim allowCyrillic As Boolean = (code = "ru" OrElse code = "uk")
+                For Each key As String In ExternalControlKeys.PersonalAccessKeys
+                    Dim text As String = ExternalControlWords.Text(key)
+                    Assert.False(String.IsNullOrWhiteSpace(text), code & " " & key & " is empty")
+                    Assert.DoesNotContain("paranoid", text, StringComparison.OrdinalIgnoreCase)
+                    Assert.DoesNotContain("...", text)
+                    If Not allowCyrillic Then
+                        Assert.False(cyrillic.IsMatch(text), code & " " & key & " leaked Cyrillic: " & text)
+                    End If
+                Next
+            Next
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+    End Sub
 
 End Class

@@ -1,9 +1,13 @@
 Option Strict On
 
+Imports System.Globalization
 Imports System.Threading.Tasks
+Imports System.Windows
 Imports System.Windows.Controls
+Imports System.Windows.Interop
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
+Imports Sza.UiKit.Shell
 Imports Xunit
 
 <Trait("Kind", "UiKit")>
@@ -171,6 +175,97 @@ Public NotInheritable Class EditorDialogFacts
                     Assert.IsType(Of ComboBox)(wizView.InitialFocus)
                 Finally
                     If wizDlg.IsLoaded Then wizDlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Centered_size_to_content_dialog_reclamps_inside_work_area_when_expanding_to_max_height()
+        ' Pure geometry: FMSWIN-1048 repro (100%), 150% DPI, center-below-bottom, width overflow,
+        ' taller-than-work, negative secondary monitor, and off-screen test host.
+        Assert.Equal(New Int32Rect(640, 103, 640, 929),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(640, 172, 640, 929), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(480, 101, 960, 907),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(480, 154, 960, 907), New Int32Rect(0, 0, 1920, 1008)))
+        Assert.Equal(New Int32Rect(640, 132, 640, 900),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(640, 750, 640, 900), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(1120, 100, 800, 500),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(1400, 100, 800, 500), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(300, 0, 640, 900),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(300, 100, 640, 900), New Int32Rect(0, 0, 1280, 672)))
+        Assert.Equal(New Int32Rect(-1280, -977, 640, 929),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(-1280, -900, 640, 929), New Int32Rect(-1920, -1080, 1920, 1032)))
+        Assert.Equal(New Int32Rect(-20000, -20000, 640, 688),
+                     KitDialog.ClampRectToWorkArea(New Int32Rect(-20000, -20000, 640, 688), New Int32Rect(0, 0, 1920, 1032)))
+
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim work As New Int32Rect(0, 0, 1920, 1032)
+                Dim moved As New List(Of Int32Rect)()
+                Dim topPx As Integer = 172
+                Dim expandedRows As New List(Of SettingBase)()
+                For i As Integer = 1 To 40
+                    Dim idx As String = i.ToString(CultureInfo.InvariantCulture)
+                    expandedRows.Add(New InfoSetting("item_" & idx, "Item " & idx) With {
+                        .Value = Function() "Preview row detail line for work-area clamping check."
+                    })
+                Next
+                Dim mainGroup As New SettingGroup("main", "Main") With {
+                    .Collapsible = False,
+                    .Rows = New SettingBase() {
+                        New TextSetting("name", "Name") With {.Read = Function() "Test"}
+                    }
+                }
+                Dim extraGroup As New SettingGroup("preview", "Preview") With {
+                    .Collapsible = True,
+                    .InitiallyOpen = False,
+                    .Rows = expandedRows.ToArray()
+                }
+                Dim spec As New EditorDialog("ed-reclamp", "Expand", New SettingGroup() {mainGroup, extraGroup},
+                                             Function(v, ct) Task.FromResult(DraftResult.Applied)) With {
+                    .Draft = New DraftValues(),
+                    .Width = DialogWidth.Wide,
+                    .Flow = GroupFlow.OneColumn
+                }
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.WindowStartupLocation = WindowStartupLocation.Manual
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.ShowActivated = False
+                dlg.WorkAreaReader = Function(hwnd) work
+                dlg.WindowRectReader = Function(hwnd)
+                                           Dim s As Double = ShellNative.DpiScaleOf(hwnd)
+                                           Dim wPx As Integer = Math.Max(1, CInt(Math.Round(dlg.ActualWidth * s)))
+                                           Dim hPx As Integer = Math.Max(1, CInt(Math.Round(dlg.ActualHeight * s)))
+                                           Return New Int32Rect(640, topPx, wPx, hPx)
+                                       End Function
+                dlg.WindowMover = Sub(hwnd, rect)
+                                      topPx = rect.Y
+                                      moved.Add(rect)
+                                  End Sub
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.Equal(SizeToContent.Height, dlg.SizeToContent)
+                    Dim s As Double = ShellNative.DpiScaleOf(New WindowInteropHelper(dlg).Handle)
+                    Dim beforeH As Integer = CInt(Math.Round(dlg.ActualHeight * s))
+                    topPx = Math.Max(work.Y, (work.Height - beforeH) \ 2)
+                    moved.Clear()
+
+                    Dim view = Assert.IsType(Of EditorView)(dlg.View)
+                    Dim previewGroup = view.RowsControl.Stack.FindGroup("preview")
+                    Assert.NotNull(previewGroup)
+                    previewGroup.OpenForVisit()
+                    ListTestHost.Pump(dlg.Dispatcher)
+
+                    Dim afterH As Integer = CInt(Math.Round(dlg.ActualHeight * s))
+                    Assert.True(afterH > beforeH, "Expected expanding preview group to increase dialog height.")
+                    Assert.NotEmpty(moved)
+                    Assert.True(topPx >= work.Y, "Dialog top moved above work area.")
+                    Assert.True(topPx + afterH <= work.Y + work.Height, "Dialog bottom remained past work area.")
+                Finally
+                    If dlg.IsLoaded Then dlg.Close()
                 End Try
             End Sub)
     End Sub

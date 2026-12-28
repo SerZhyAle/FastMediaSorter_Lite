@@ -166,20 +166,28 @@ Public Class AppCommandsRemoteManifestTests
         ' FMSWIN-0914: manager moves to 1.26 (`file send` becomes remote).
         ' FMSWIN-0922: manager moves to 1.27 (local `file received-folder`).
         ' FMSWIN-0971: manager moves to 1.28 (`schedule add` excludes, `schedule list` exclude fields).
-        Assert.Equal("1.14", ViewerCommandTable.CliVersion)
+        ' FMSWIN-1102 -> 1.29 (`setup` switches); FMSWIN-1158 -> 1.30 (local `disk list`, start-failure members).
+        ' FMSWIN-1233 -> viewer 1.15 (local `sort destinations`, `sort set`, `sort history`).
+        ' FMSWIN-1272 -> viewer 1.16 (`--code` on `exchange sign-in`).
+        ' FMSWIN-1320 -> viewer 1.17, manager 1.31 (REMOTE-CONTROL 0.29 rule 36 P24, APP-COMMANDS 0.15).
+        ' FMSWIN-1321 -> manager 1.32 (`elevated` in `setup grant` and `setup status`).
+        ' FMSWIN-1379 -> viewer 1.18 (`elevated` in `setup grant` and `setup status`).
+        ' FMSWIN-1386 -> viewer 1.19, manager 1.33 (`product` in CLI device listings).
+        ' FMSWIN-1438 -> manager 1.34 (`show --page offered-screen`).
+        Assert.Equal("1.19", ViewerCommandTable.CliVersion)
         Assert.Equal("1.2", ViewerCommandTable.RemoteSince)
         Assert.Equal("1.5", ViewerCommandTable.DeviceSince)
         Assert.Equal("1.6", ViewerCommandTable.NormalSince)
         Assert.Equal("1.8", ViewerCommandTable.ExchangeSince)
         Assert.Equal("1.9", ViewerCommandTable.PageSince)
         Assert.Equal("1.12", ViewerCommandTable.PictureSince)
-        Assert.Equal("1.28", ShareManagerCommandTable.CliVersion)
+        Assert.Equal("1.34", ShareManagerCommandTable.CliVersion)
         Assert.Equal("1.4", ShareManagerCommandTable.RemoteSince)
         Assert.Equal("1.6", ShareManagerCommandTable.DeviceSince)
         Assert.Equal("1.7", ShareManagerCommandTable.NormalSince)
         Assert.Equal("1.11", ShareManagerCommandTable.ExchangeSince)
-        Assert.Equal("1.14", ViewerCommandTable.Build().CliVersion)
-        Assert.Equal("1.28", ShareManagerCommandTable.Build().CliVersion)
+        Assert.Equal("1.19", ViewerCommandTable.Build().CliVersion)
+        Assert.Equal("1.34", ShareManagerCommandTable.Build().CliVersion)
         ' Rule 18 of the profile: a verb is never newer than its manifest.
         For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Dim cli As Version = Version.Parse(manifest.CliVersion)
@@ -199,9 +207,9 @@ Public Class AppCommandsRemoteManifestTests
         Dim manager As Dictionary(Of String, JsonObject) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
         Assert.Equal(expectedManager, New List(Of String)(manager.Keys).ToArray())
         Dim viewerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.json"))
-        Assert.Equal("1.14", viewerRoot.GetString("cliVersion"))
+        Assert.Equal("1.19", viewerRoot.GetString("cliVersion"))
         Dim managerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
-        Assert.Equal("1.28", managerRoot.GetString("cliVersion"))
+        Assert.Equal("1.34", managerRoot.GetString("cliVersion"))
     End Sub
 
     <Fact>

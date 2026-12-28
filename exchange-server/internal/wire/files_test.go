@@ -43,8 +43,14 @@ func fileSamples() []struct {
 				`","stage":"stored","box":` + sampleBox + `}],"more":false}`},
 		{"file-outgoing-list-empty", &FileOutgoingList{}, head("file-outgoing-list") + `,"records":[],"more":false}`},
 		{"file-get", &FileGet{TransferID: idA}, head("file-get") + `,` + id + `}`},
+		{"file-get-offset-zero", &FileGet{TransferID: idA, Offset: int64p(0)}, head("file-get") + `,` + id + `,"offset":0}`},
+		{"file-get-offset", &FileGet{TransferID: idA, Offset: int64p(SealedSegmentSize)}, head("file-get") + `,` + id + `,"offset":65552}`},
 		{"file-data", &FileData{TransferID: idA, Size: 1234, Box: json.RawMessage(sampleBox)},
 			head("file-data") + `,` + id + `,"size":1234,"box":` + sampleBox + `}`},
+		{"file-data-offset-zero", &FileData{TransferID: idA, Size: 1234, Offset: int64p(0), Box: json.RawMessage(sampleBox)},
+			head("file-data") + `,` + id + `,"size":1234,"offset":0,"box":` + sampleBox + `}`},
+		{"file-data-offset", &FileData{TransferID: idA, Size: 132144, Offset: int64p(SealedSegmentSize), Box: json.RawMessage(sampleBox)},
+			head("file-data") + `,` + id + `,"size":132144,"offset":65552,"box":` + sampleBox + `}`},
 		{"file-ack", &FileAck{TransferID: idA}, head("file-ack") + `,` + id + `}`},
 		{"file-cancel", &FileCancel{TransferID: idA}, head("file-cancel") + `,` + id + `}`},
 		{"file-ok", &FileOK{TransferID: idA, StoredAt: at}, head("file-ok") + `,` + id + `,"storedAt":"` + at + `"}`},
@@ -66,7 +72,7 @@ func TestTheFileNamesAreTheOnesOfTheContract(t *testing.T) {
 		{TypeFileGet, "file-get"}, {TypeFileData, "file-data"},
 		{TypeFileAck, "file-ack"}, {TypeFileCancel, "file-cancel"}, {TypeFileOK, "file-ok"},
 		{TypeFileState, "file-state"}, {TypeFileStates, "file-states"},
-		{FeatureFiles, "files"}, {RoleFileInbox, "file-inbox"},
+		{FeatureFiles, "files"}, {FeatureFileResume, "file-resume"}, {RoleFileInbox, "file-inbox"},
 		{FileStageStored, "stored"}, {FileStageDelivered, "delivered"}, {FileStageCancelled, "cancelled"},
 	} {
 		if p[0] != p[1] {
@@ -125,5 +131,91 @@ func TestFileFramesValidationNegatives(t *testing.T) {
 	}
 	if err := (&FileStatus{TransferID: idA, Stage: FileStageStored, At: "2026-12-14T00:00:00Z"}).validate(); err == nil {
 		t.Error("FileStatus accepted non-terminal stage stored")
+	}
+	if SealedSegmentSize != 65552 {
+		t.Errorf("SealedSegmentSize = %d, want 65552", SealedSegmentSize)
+	}
+}
+
+func TestFileResumeOffsetGrammarAndFeatureCoupling(t *testing.T) {
+	// Valid file-get with absent, zero, and positive integer offset.
+	for _, tc := range []struct {
+		name string
+		raw  string
+		want *int64
+	}{
+		{"absent", `{"schemaVersion":2,"type":"file-get","transferId":"` + idA + `"}`, nil},
+		{"zero", `{"schemaVersion":2,"type":"file-get","transferId":"` + idA + `","offset":0}`, int64p(0)},
+		{"segment-border", `{"schemaVersion":2,"type":"file-get","transferId":"` + idA + `","offset":65552}`, int64p(65552)},
+	} {
+		e, err := Decode([]byte(tc.raw))
+		if err != nil {
+			t.Fatalf("%s: decode failed: %v", tc.name, err)
+		}
+		fg := e.(*FileGet)
+		if (fg.Offset == nil) != (tc.want == nil) || (tc.want != nil && *fg.Offset != *tc.want) {
+			t.Fatalf("%s: offset=%v want=%v", tc.name, fg.Offset, tc.want)
+		}
+	}
+
+	// Invalid offset JSON values must fail Decode (7.1 stream close).
+	for _, bad := range []struct {
+		name string
+		val  string
+	}{
+		{"negative", `-65552`},
+		{"minus-one", `-1`},
+		{"fractional", `1.5`},
+		{"fractional-zero", `65552.0`},
+		{"exponent", `1e2`},
+		{"string", `"65552"`},
+		{"bool-true", `true`},
+		{"bool-false", `false`},
+		{"null", `null`},
+		{"array", `[]`},
+		{"object", `{}`},
+		{"overflow", `99999999999999999999999`},
+		{"leading-zero", `01`},
+	} {
+		raw := `{"schemaVersion":2,"type":"file-get","transferId":"` + idA + `","offset":` + bad.val + `}`
+		if _, err := Decode([]byte(raw)); err == nil {
+			t.Errorf("FileGet Decode accepted invalid offset %s (%s)", bad.name, bad.val)
+		}
+	}
+
+	// Direct struct validation negatives.
+	if err := (&FileGet{TransferID: idA, Offset: int64p(-1)}).validate(); err == nil {
+		t.Error("FileGet accepted negative offset")
+	}
+	if err := (&FileData{TransferID: idA, Size: 65552, Offset: int64p(-1), Box: json.RawMessage(sampleBox)}).validate(); err == nil {
+		t.Error("FileData accepted negative offset")
+	}
+	if err := (&FileData{TransferID: idA, Size: 65552, Offset: int64p(65552), Box: json.RawMessage(sampleBox)}).validate(); err == nil {
+		t.Error("FileData accepted offset == size")
+	}
+	if err := (&FileData{TransferID: idA, Size: 65552, Offset: int64p(131104), Box: json.RawMessage(sampleBox)}).validate(); err == nil {
+		t.Error("FileData accepted offset > size")
+	}
+	if err := (&FileData{TransferID: idA, Size: 65552, Offset: int64p(0), Box: json.RawMessage(sampleBox)}).validate(); err != nil {
+		t.Errorf("FileData rejected offset 0: %v", err)
+	}
+
+	// WelcomeBody feature coupling: file-resume requires both files and sealed.
+	for _, tc := range []struct {
+		name     string
+		features []string
+		wantOK   bool
+	}{
+		{"alone", []string{FeatureFileResume}, false},
+		{"files-only", []string{FeatureFiles, FeatureFileResume}, false},
+		{"sealed-only", []string{FeatureSealed, FeatureFileResume}, false},
+		{"files-and-sealed", []string{FeatureSealed, FeatureFiles, FeatureFileResume}, true},
+		{"no-resume", []string{FeatureSealed, FeatureFiles}, true},
+	} {
+		w := &Welcome{WelcomeBody: WelcomeBody{Features: tc.features}}
+		err := w.validate()
+		if (err == nil) != tc.wantOK {
+			t.Errorf("Welcome features %v (%s): err=%v wantOK=%v", tc.features, tc.name, err, tc.wantOK)
+		}
 	}
 }

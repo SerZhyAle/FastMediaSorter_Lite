@@ -24,17 +24,18 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'ArtifactVersion' 2 
 Write-Subject 'ArtifactVersion' 'scripts/Test-ArtifactVersion.ps1 against throw-away executables and MSIX-shaped archives'
 
 $Check = Join-Path $RepoRoot 'scripts\Test-ArtifactVersion.ps1'
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $csc)) { Exit-Verdict 'ArtifactVersion' 2 'the .NET Framework C# compiler (csc.exe) was not found' }
+if (-not (Test-FileDoPath -Path $csc -PathType Leaf)) { Exit-Verdict 'ArtifactVersion' 2 'the .NET Framework C# compiler (csc.exe) was not found' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-artifact-version-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 
 # An exe whose version resource holds exactly these four numbers ($null = no version attribute at all).
 function New-Exe([string]$name, [string]$version) {
     $src = Join-Path $work "$name.cs"
     $attr = if ($version) { "[assembly: System.Reflection.AssemblyFileVersion(`"$version`")]`n[assembly: System.Reflection.AssemblyVersion(`"$version`")]`n" } else { '' }
-    [IO.File]::WriteAllText($src, "${attr}class P { static void Main() { } }`n")
+    [void](Write-FileDoText -Path $src -Text "${attr}class P { static void Main() { } }`n" -Replace)
     $exe = Join-Path $work "$name.exe"
     $out = & $csc /nologo /target:exe "/out:$exe" $src 2>&1
     if ($LASTEXITCODE -ne 0) { throw "csc failed for ${name}: $out" }
@@ -44,18 +45,14 @@ function New-Exe([string]$name, [string]$version) {
 # An MSIX-shaped archive: AppxManifest.xml with this Identity Version (or none), nothing else.
 function New-Msix([string]$name, [string]$identityVersion, [bool]$withManifest = $true) {
     $path = Join-Path $work "$name.msix"
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::Open($path, 'Create')
-    try {
-        $entryName = if ($withManifest) { 'AppxManifest.xml' } else { 'readme.txt' }
-        $entry = $zip.CreateEntry($entryName)
-        $w = [IO.StreamWriter]::new($entry.Open())
-        try {
-            if ($withManifest) {
-                $w.Write("<?xml version=`"1.0`" encoding=`"utf-8`"?><Package xmlns=`"http://schemas.microsoft.com/appx/manifest/foundation/windows10`"><Identity Name=`"X.Y`" Publisher=`"CN=Z`" Version=`"$identityVersion`" ProcessorArchitecture=`"x64`" /></Package>")
-            } else { $w.Write('no manifest') }
-        } finally { $w.Dispose() }
-    } finally { $zip.Dispose() }
+    $entryName = if ($withManifest) { 'AppxManifest.xml' } else { 'readme.txt' }
+    $content = if ($withManifest) {
+        "<?xml version=`"1.0`" encoding=`"utf-8`"?><Package xmlns=`"http://schemas.microsoft.com/appx/manifest/foundation/windows10`"><Identity Name=`"X.Y`" Publisher=`"CN=Z`" Version=`"$identityVersion`" ProcessorArchitecture=`"x64`" /></Package>"
+    } else { 'no manifest' }
+    $stage = Join-Path $work "$name-entry"
+    New-FileDoDirectory -Path $stage | Out-Null
+    [void](Write-FileDoText -Path (Join-Path $stage $entryName) -Text $content -Replace)
+    $null = Add-FileDoArchiveEntry -ArchivePath $path -FilePath (Join-Path $stage $entryName) -NameInArchive $entryName -Create
     $path
 }
 
@@ -63,7 +60,7 @@ function New-Msix([string]$name, [string]$identityVersion, [bool]$withManifest =
 function New-Reporter([string]$name, [string]$line, [int]$exitCode = 0) {
     $src = Join-Path $work "$name.cs"
     $literal = $line.Replace('"', '""')
-    [IO.File]::WriteAllText($src, "class P { static int Main() { System.Console.WriteLine(@`"$literal`"); return $exitCode; } }`n")
+    [void](Write-FileDoText -Path $src -Text "class P { static int Main() { System.Console.WriteLine(@`"$literal`"); return $exitCode; } }`n" -Replace)
     $exe = Join-Path $work "$name.exe"
     $out = & $csc /nologo /target:exe "/out:$exe" $src 2>&1
     if ($LASTEXITCODE -ne 0) { throw "csc failed for ${name}: $out" }

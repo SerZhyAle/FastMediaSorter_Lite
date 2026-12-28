@@ -1,8 +1,10 @@
 package wire
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // This file is the targeted sealed file-transfer channel of DEVICE-EXCHANGE 1.36 (items HT to HZ, FMSWIN-0801):
@@ -32,6 +34,12 @@ const (
 	// FeatureFiles is the `welcome`/`enrolled` feature of item HT: listed only together with FeatureSealed
 	// and only when the server holds the file store.
 	FeatureFiles = "files"
+	// FeatureFileResume is the `welcome`/`enrolled` feature of DEVICE-EXCHANGE 1.45 item JC: listed only
+	// together with FeatureFiles and FeatureSealed when `file-get` supports segment-aligned `offset` resume.
+	FeatureFileResume = "file-resume"
+	// SealedSegmentSize is the fixed sealed segment stride of item HU / item JC: 65536 clear bytes plus a
+	// 16-byte AES-256-GCM tag.
+	SealedSegmentSize = 65536 + 16
 	// RoleFileInbox is the device role of item HT: a device that receives sealed file transfers declares it at
 	// enroll. It is a gate for receiver frames and for target eligibility (`no-receiver`).
 	RoleFileInbox = "file-inbox"
@@ -154,19 +162,57 @@ type FileOutgoingList struct {
 
 func (*FileOutgoingList) TypeName() string { return TypeFileOutgoingList }
 
-// FileGet fetches the sealed bytes of one transfer on a data stream (item HV).
+// FileGet fetches the sealed bytes of one transfer on a data stream (item HV, 1.45 item JC).
 type FileGet struct {
 	Head
 	TransferID string `json:"transferId"`
+	Offset     *int64 `json:"offset,omitempty"`
 }
 
 func (*FileGet) TypeName() string { return TypeFileGet }
 
-// FileData answers `file-get`: the size and box, followed immediately by Size raw bytes.
+func isNonNegJSONInt(raw []byte) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	for _, b := range raw {
+		if b < '0' || b > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// UnmarshalJSON rejects explicit null, fractional, exponential, negative, or non-numeric `offset`
+// values before encoding/json can coerce null into an absent pointer (DEVICE-EXCHANGE 1.45 item JC).
+func (e *FileGet) UnmarshalJSON(data []byte) error {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	for k, v := range raw {
+		if strings.EqualFold(k, "offset") {
+			if !isNonNegJSONInt(bytes.TrimSpace(v)) {
+				return errors.New("offset must be a non-negative integer")
+			}
+		}
+	}
+	type alias FileGet
+	var a alias
+	if err := json.Unmarshal(data, &a); err != nil {
+		return err
+	}
+	*e = FileGet(a)
+	return nil
+}
+
+// FileData answers `file-get`: the total sealed size, optional served offset, and box, followed immediately
+// by Size - effectiveOffset raw bytes (item HV, 1.45 item JC).
 type FileData struct {
 	Head
 	TransferID string          `json:"transferId"`
 	Size       int64           `json:"size"`
+	Offset     *int64          `json:"offset,omitempty"`
 	Box        json.RawMessage `json:"box"`
 }
 
@@ -353,6 +399,9 @@ func (e *FileGet) validate() error {
 	if !ValidID(e.TransferID) {
 		return errors.New("transferId is not an id")
 	}
+	if e.Offset != nil && *e.Offset < 0 {
+		return errors.New("offset must be 0 or more")
+	}
 	return nil
 }
 
@@ -362,6 +411,9 @@ func (e *FileData) validate() error {
 	}
 	if e.Size < 1 {
 		return errors.New("size is at least 1")
+	}
+	if e.Offset != nil && (*e.Offset < 0 || *e.Offset >= e.Size) {
+		return errors.New("offset must be 0 or more and less than size")
 	}
 	return CheckFileBox(e.Box)
 }

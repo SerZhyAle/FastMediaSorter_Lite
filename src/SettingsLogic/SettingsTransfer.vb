@@ -107,7 +107,7 @@ Friend NotInheritable Class SettingsTransfer
 
     Friend Shared Function WriteExport(path As String, text As String) As CommandResult
         Try
-            File.WriteAllText(path, text, New System.Text.UTF8Encoding(False))
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(path, New System.Text.UTF8Encoding(False).GetBytes(text))
             Return CommandResult.Ok(Localization.T("Настройки экспортированы."))
         Catch ex As Exception
             AppFileLogger.LogException("Settings export", ex)

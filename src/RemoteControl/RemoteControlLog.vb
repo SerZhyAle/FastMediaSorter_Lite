@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -182,6 +182,15 @@ Public Module RemoteControlLogWriter
     ''' unverified.</summary>
     Public Function SealedFailed(now As DateTimeOffset, unverifiedFromDeviceId As String) As RemoteControlLogEntry
         Return New RemoteControlLogEntry(now, String.Empty, unverifiedFromDeviceId, False, "-", Nothing, Nothing, 0, 0, "sealed-failed", Nothing, Nothing)
+    End Function
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: records automatic inheritance of the local <c>new-devices</c> template onto a newly joining device.</summary>
+    Public Function InheritedFromNewDevices(now As DateTimeOffset, controllerName As String, controllerDeviceId As String,
+                                            summaryToken As String) As RemoteControlLogEntry
+        Dim args As IEnumerable(Of String) = If(String.IsNullOrEmpty(summaryToken),
+                                                Array.Empty(Of String)(),
+                                                New String() {summaryToken})
+        Return New RemoteControlLogEntry(now, controllerName, controllerDeviceId, True, "new-devices", Nothing, args, 0, 0, "done", Nothing, 0)
     End Function
 
     ''' <summary>The one text line: time | controller | verb | class | outcome | exit | args | unknown | values.</summary>

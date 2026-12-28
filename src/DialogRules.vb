@@ -139,16 +139,203 @@ Friend NotInheritable Class ScriptFonts
 
 End Class
 
-''' <summary>What the empty surface says (124 UX-209): the folder has no files, and the one key that goes on.
-''' F4 opens the file chooser - choosing a file opens its whole folder - so the sentence names exactly that.</summary>
+''' <summary>Counts of supported items inside the current folder that are not shown under the active
+''' navigation filters (FMSWIN-1066): documents hidden while IncludeDocumentInNavigation is off, and
+''' openable archives (.zip/.cbz/.7z/.rar/.cbr) on a plain local folder.</summary>
+Friend Structure EmptyFolderHiddenSummary
+    Friend ReadOnly HiddenDocumentCount As Integer
+    Friend ReadOnly ArchiveCount As Integer
+
+    Friend Sub New(hiddenDocumentCount As Integer, archiveCount As Integer)
+        Me.HiddenDocumentCount = Math.Max(0, hiddenDocumentCount)
+        Me.ArchiveCount = Math.Max(0, archiveCount)
+    End Sub
+
+    Friend Shared ReadOnly Property Empty As EmptyFolderHiddenSummary
+        Get
+            Return New EmptyFolderHiddenSummary(0, 0)
+        End Get
+    End Property
+
+    Friend ReadOnly Property HasHiddenDocuments As Boolean
+        Get
+            Return HiddenDocumentCount > 0
+        End Get
+    End Property
+
+    Friend ReadOnly Property HasArchives As Boolean
+        Get
+            Return ArchiveCount > 0
+        End Get
+    End Property
+
+    Friend ReadOnly Property HasAny As Boolean
+        Get
+            Return HiddenDocumentCount > 0 OrElse ArchiveCount > 0
+        End Get
+    End Property
+End Structure
+
+''' <summary>What the empty surface says (124 UX-209, FMSWIN-1066): when the folder is genuinely empty, it says
+''' so and names F4; when supported documents or archives exist in the folder under the current filters, it names
+''' what is hidden and how to open it.</summary>
 Friend NotInheritable Class EmptyStateRules
 
     Private Sub New()
     End Sub
 
-    ''' <summary>The title and the hint, localized.</summary>
+    ''' <summary>The default title and hint for a genuinely empty folder, localized.</summary>
     Friend Shared Function Lines() As String()
-        Return New String() {Localization.T("Папка пустая"), Localization.T("F4 - открыть файл из другой папки")}
+        Return Lines(EmptyFolderHiddenSummary.Empty)
+    End Function
+
+    ''' <summary>The title and novice-friendly hint lines for an empty surface with optional hidden documents or
+    ''' openable archives in the current folder.</summary>
+    Friend Shared Function Lines(summary As EmptyFolderHiddenSummary) As String()
+        If Not summary.HasAny Then
+            Return New String() {Localization.T("Папка пустая"), Localization.T("F4 - открыть файл из другой папки")}
+        End If
+
+        Dim result As New List(Of String)(4) From {
+            Localization.T("Нет файлов для показа")
+        }
+        If summary.HasHiddenDocuments Then
+            result.Add(Localization.TF(
+                "Скрыто настройками документов: {0}. Включите показ документов ниже или откройте файл клавишей F4.",
+                summary.HiddenDocumentCount))
+        End If
+        If summary.HasArchives Then
+            result.Add(Localization.TF(
+                "Найдено архивов: {0}. Чтобы открыть архив, нажмите правой кнопкой по полю папки и выберите «Открыть архив..» или перетащите архив в окно.",
+                summary.ArchiveCount))
+        End If
+        If Not summary.HasHiddenDocuments Then
+            result.Add(Localization.T("F4 - открыть файл из другой папки"))
+        End If
+        Return result.ToArray()
+    End Function
+
+    ''' <summary>The status-bar sentence for an empty folder listing: avoids claiming "no files in folder" when
+    ''' supported documents or archives are present under current filters.</summary>
+    Friend Shared Function StatusText(summary As EmptyFolderHiddenSummary) As String
+        If summary.HasAny Then Return Localization.T("Нет файлов для показа")
+        Return NotifyRules.Classify(Localization.T("! Нет файлов в папке")).Text
+    End Function
+
+    ''' <summary>Counts non-junk entries that are excluded from <paramref name="visibleExtensions"/> either because
+    ''' <paramref name="includeDocumentsInNavigation"/> is off (matching <paramref name="documentExtensions"/>) or
+    ''' because they are openable archives (when <paramref name="includeArchives"/> is True).</summary>
+    Friend Shared Function CountHidden(fileNames As IEnumerable(Of String),
+                                       visibleExtensions As ISet(Of String),
+                                       documentExtensions As ISet(Of String),
+                                       includeDocumentsInNavigation As Boolean,
+                                       includeArchives As Boolean) As EmptyFolderHiddenSummary
+        If fileNames Is Nothing Then Return EmptyFolderHiddenSummary.Empty
+
+        Dim hiddenDocs As Integer = 0
+        Dim archives As Integer = 0
+        Dim checkDocs As Boolean = Not includeDocumentsInNavigation AndAlso
+                                   documentExtensions IsNot Nothing AndAlso
+                                   documentExtensions.Count > 0
+        If Not checkDocs AndAlso Not includeArchives Then Return EmptyFolderHiddenSummary.Empty
+
+        For Each name As String In fileNames
+            If String.IsNullOrEmpty(name) OrElse MediaBrowsing.IsJunk(name) Then Continue For
+            Dim ext As String = MediaKindClassifier.ExtensionOf(name)
+            If ext.Length = 0 Then Continue For
+            If visibleExtensions IsNot Nothing AndAlso visibleExtensions.Contains(ext) Then Continue For
+            If checkDocs AndAlso documentExtensions.Contains(ext) Then
+                hiddenDocs += 1
+            ElseIf includeArchives AndAlso ArchiveEntryFilter.Openable_Extensions.Contains(ext) Then
+                archives += 1
+            End If
+        Next
+
+        Return New EmptyFolderHiddenSummary(hiddenDocs, archives)
+    End Function
+
+End Class
+
+''' <summary>Pure placement for the empty-surface text block and action buttons (FMSWIN-1066): centres one or two
+''' buttons under the hint text in reading order (LTR or RTL), and stacks them vertically when the surface is too
+''' narrow for one row.</summary>
+Friend NotInheritable Class EmptyStateActionLayout
+
+    Private Sub New()
+    End Sub
+
+    Friend Structure Result
+        Friend ReadOnly TextTop As Integer
+        Friend ReadOnly ButtonBounds As Rectangle()
+
+        Friend Sub New(textTop As Integer, buttonBounds As Rectangle())
+            Me.TextTop = textTop
+            Me.ButtonBounds = buttonBounds
+        End Sub
+    End Structure
+
+    Friend Shared Function Arrange(area As Rectangle, textHeight As Integer, buttonSizes As IList(Of Size),
+                                   textToButtonsGap As Integer, buttonGap As Integer, rtl As Boolean) As Result
+        Dim count As Integer = If(buttonSizes Is Nothing, 0, buttonSizes.Count)
+        If count = 0 Then
+            Dim topOnly As Integer = area.Top + Math.Max(0, (area.Height - textHeight) \ 2)
+            Return New Result(topOnly, Array.Empty(Of Rectangle)())
+        End If
+
+        Dim clamped(count - 1) As Size
+        Dim rowWidth As Integer = 0
+        Dim rowHeight As Integer = 0
+        For i As Integer = 0 To count - 1
+            Dim w As Integer = Math.Max(0, Math.Min(buttonSizes(i).Width, area.Width))
+            Dim h As Integer = Math.Max(0, buttonSizes(i).Height)
+            clamped(i) = New Size(w, h)
+            rowWidth += w
+            If i > 0 Then rowWidth += buttonGap
+            If h > rowHeight Then rowHeight = h
+        Next
+
+        Dim singleRow As Boolean = (count = 1) OrElse (rowWidth <= area.Width)
+        Dim buttonsTotalHeight As Integer = 0
+        If singleRow Then
+            buttonsTotalHeight = rowHeight
+        Else
+            For i As Integer = 0 To count - 1
+                buttonsTotalHeight += clamped(i).Height
+                If i > 0 Then buttonsTotalHeight += buttonGap
+            Next
+        End If
+
+        Dim gapAboveButtons As Integer = If(textHeight > 0, textToButtonsGap, 0)
+        Dim totalHeight As Integer = textHeight + gapAboveButtons + buttonsTotalHeight
+        Dim blockTop As Integer = area.Top + Math.Max(0, (area.Height - totalHeight) \ 2)
+        Dim buttonsTop As Integer = blockTop + textHeight + gapAboveButtons
+        Dim bounds(count - 1) As Rectangle
+
+        If singleRow Then
+            Dim x As Integer = area.Left + Math.Max(0, (area.Width - rowWidth) \ 2)
+            If rtl AndAlso count > 1 Then
+                For i As Integer = count - 1 To 0 Step -1
+                    Dim y As Integer = buttonsTop + (rowHeight - clamped(i).Height) \ 2
+                    bounds(i) = New Rectangle(x, y, clamped(i).Width, clamped(i).Height)
+                    x += clamped(i).Width + buttonGap
+                Next
+            Else
+                For i As Integer = 0 To count - 1
+                    Dim y As Integer = buttonsTop + (rowHeight - clamped(i).Height) \ 2
+                    bounds(i) = New Rectangle(x, y, clamped(i).Width, clamped(i).Height)
+                    x += clamped(i).Width + buttonGap
+                Next
+            End If
+        Else
+            Dim y As Integer = buttonsTop
+            For i As Integer = 0 To count - 1
+                Dim x As Integer = area.Left + Math.Max(0, (area.Width - clamped(i).Width) \ 2)
+                bounds(i) = New Rectangle(x, y, clamped(i).Width, clamped(i).Height)
+                y += clamped(i).Height + buttonGap
+            Next
+        End If
+
+        Return New Result(blockTop, bounds)
     End Function
 
 End Class

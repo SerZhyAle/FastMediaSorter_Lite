@@ -26,6 +26,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -37,8 +38,9 @@ Write-Subject 'Export-UiKitTokens' "the kit design tokens regenerated from the t
 
 $kitProject = Join-Path $Root 'src\UiKit\Sza.UiKit.vbproj'
 $runnerProject = Join-Path $Root 'src\UiKitTokens\UiKitTokens.vbproj'
-if (-not (Test-Path -LiteralPath $kitProject -PathType Leaf) -or
-    -not (Test-Path -LiteralPath $runnerProject -PathType Leaf)) {
+$projCheck = Test-FileDoPaths -Path @($kitProject, $runnerProject)
+if (-not ($projCheck.paths[0].exists -and $projCheck.paths[0].kind -eq 'file') -or
+    -not ($projCheck.paths[1].exists -and $projCheck.paths[1].kind -eq 'file')) {
     Exit-Verdict 'Export-UiKitTokens' 2 'src/UiKit or src/UiKitTokens is missing'
 }
 if (-not $Output) { $Output = Join-Path $Root 'dist\nuget\uikit-tokens.json' }
@@ -48,11 +50,11 @@ $Output = [IO.Path]::GetFullPath($Output)
 if ($LASTEXITCODE -ne 0) {
     Exit-Verdict 'Export-UiKitTokens' 1 "the token runner exited with $LASTEXITCODE"
 }
-if (-not (Test-Path -LiteralPath $Output -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $Output -PathType Leaf)) {
     Exit-Verdict 'Export-UiKitTokens' 1 'the token file was not written'
 }
 
-$tokens = Get-Content -LiteralPath $Output -Raw -Encoding UTF8 | ConvertFrom-Json
+$tokens = Read-FileDoText -Path $Output -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $themes = @($tokens.themes.PSObject.Properties.Name)
 $profiles = @($tokens.profiles.PSObject.Properties.Name)
 $rolesPerTheme = @($tokens.themes.light.roles.PSObject.Properties.Name).Count
@@ -64,7 +66,7 @@ if ($themes.Count -ne 3 -or $themes -cnotcontains 'light' -or $themes -cnotconta
 }
 foreach ($theme in $themes) {
     $count = @($tokens.themes.$theme.roles.PSObject.Properties.Name).Count
-    if ($count -ne 40) { $problems.Add("theme $theme carries $count roles, expected 40") }
+    if ($count -ne 42) { $problems.Add("theme $theme carries $count roles, expected 42") }
 }
 if ($profiles.Count -ne 3 -or $profiles -cnotcontains 'ordinary' -or $profiles -cnotcontains 'compact' -or $profiles -cnotcontains 'touch') {
     $problems.Add("profiles are $($profiles -join ', ')")

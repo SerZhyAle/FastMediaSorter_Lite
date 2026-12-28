@@ -54,17 +54,20 @@ if ($Check) {
         'assets/exchange-mark/svg/exchange-mark-small.svg', 'assets/exchange-mark/svg/exchange-mark-mono.svg',
         'src/Localization/Localization.DeviceVocabulary.vb', 'scripts/help-element-glyphs.json', 'src/Icons/IconMap.vb')
     # Item R: every vendored glyph a page may inline (small files; the declaration picks the ones it shows).
-    $inputs += @(Get-ChildItem -LiteralPath (Join-Path $Root 'assets/glyphs') -Filter '*.svg' -File | ForEach-Object { "assets/glyphs/$($_.Name)" })
-    foreach ($rel in $inputs) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Root $rel))) { Exit-Verdict $checkName 2 "input not found: $rel" }
+    $inputs += @(Get-FileDoFiles -Path (Join-Path $Root 'assets/glyphs') -Name '*.svg' -Depth 1 -ExcludeHidden | ForEach-Object { "assets/glyphs/$($_.name)" })
+    $inputPaths = @($inputs | ForEach-Object { Join-Path $Root $_ })
+    $inputProbe = Test-FileDoPaths -Path $inputPaths
+    for ($i = 0; $i -lt $inputs.Count; $i++) {
+        if (-not $inputProbe.paths[$i].exists) { Exit-Verdict $checkName 2 "input not found: $($inputs[$i])" }
     }
-    $helpRel = [string](Get-Content -LiteralPath (Join-Path $Root 'help-map.json') -Raw -Encoding UTF8 | ConvertFrom-Json).helpRoot
+    $helpRel = [string](Read-FileDoText -Path (Join-Path $Root 'help-map.json') | ConvertFrom-Json).helpRoot
     $committed = Join-Path $Root $helpRel
-    if (-not (Test-Path -LiteralPath $committed -PathType Container)) { Exit-Verdict $checkName 2 "the committed corpus folder was not found: $helpRel" }
+    if (-not (Test-FileDoPath -Path $committed -PathType Container)) { Exit-Verdict $checkName 2 "the committed corpus folder was not found: $helpRel" }
 
     # A fresh Windows checkout is CRLF (core.autocrlf) while the generator writes LF: line endings carry no content, so a
     # page is judged with CRLF read as LF. Anything that is not a page (the exchange-mark files) stays a byte comparison.
     function Get-ComparablePageBytes([string]$Path) {
+        # Native binary read: compares exact UTF-8 BOM + normalized bytes across 1,400+ pages (filedo read-text strips BOM).
         $raw = [IO.File]::ReadAllBytes($Path)
         if ([IO.Path]::GetExtension($Path) -ne '.html') { return $raw }
         # A page is UTF-8 text; a vectorised replace is two orders of magnitude faster than a byte loop in PowerShell.
@@ -79,23 +82,36 @@ if ($Check) {
         $glyphDirSrc = Join-Path $Root 'assets/glyphs'
         $glyphDirDst = Join-Path $scratch 'assets/glyphs'
         Copy-FileDoItem -Source $glyphDirSrc -Destination $glyphDirDst -Replace
+        $inputDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($rel in $inputs) {
+            if ($rel -like 'assets/glyphs/*') { continue }
+            $parent = Split-Path (Join-Path $scratch $rel) -Parent
+            if ($parent) { [void]$inputDirs.Add($parent) }
+        }
+        if ($inputDirs.Count -gt 0) { New-FileDoDirectory -Path @($inputDirs) | Out-Null }
         foreach ($rel in $inputs) {
             if ($rel -like 'assets/glyphs/*') { continue }
             $dest = Join-Path $scratch $rel
-            [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
             Copy-FileDoItem -Source (Join-Path $Root $rel) -Destination $dest -Replace
         }
         $scratchHelp = Join-Path $scratch $helpRel
-        [IO.Directory]::CreateDirectory($scratchHelp) | Out-Null
+        New-FileDoDirectory -Path $scratchHelp | Out-Null
         $evidence = Join-Path $committed 'context-help-capture-evidence.json'
-        if (Test-Path -LiteralPath $evidence) { Copy-FileDoItem -Source $evidence -Destination (Join-Path $scratchHelp 'context-help-capture-evidence.json') -Replace }
+        if (Test-FileDoPath -Path $evidence) { Copy-FileDoItem -Source $evidence -Destination (Join-Path $scratchHelp 'context-help-capture-evidence.json') -Replace }
         # The generator checks that each capture picture exists and never reads it: an empty stand-in is enough.
-        $committedFull = (Resolve-Path -LiteralPath $committed).Path.TrimEnd('\')
-        foreach ($png in Get-ChildItem -LiteralPath $committedFull -Recurse -File -Filter '*.png') {
-            $rel = $png.FullName.Substring($committedFull.Length).TrimStart('\')
-            if ($rel -like 'exchange-mark\*') { continue }
+        $committedFull = (Resolve-FileDoPath -Path $committed).TrimEnd('\')
+        $pngEntries = @(Get-FileDoFiles -Path $committedFull -Name '*.png' -ExcludeHidden | Where-Object { ($_.path -replace '/', '\') -notlike 'exchange-mark\*' })
+        $pngDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($png in $pngEntries) {
+            $rel = $png.path -replace '/', '\'
+            $parent = Split-Path (Join-Path $scratchHelp $rel) -Parent
+            if ($parent) { [void]$pngDirs.Add($parent) }
+        }
+        if ($pngDirs.Count -gt 0) { New-FileDoDirectory -Path @($pngDirs) | Out-Null }
+        foreach ($png in $pngEntries) {
+            $rel = $png.path -replace '/', '\'
             $dest = Join-Path $scratchHelp $rel
-            [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
+            # Native 0-byte binary stand-ins: creates ~1,300 empty .png placeholders in scratch (no batch touch verb in FileDO).
             [IO.File]::WriteAllBytes($dest, [byte[]]@())
         }
 
@@ -106,20 +122,21 @@ if ($Check) {
         }
 
         $fresh = @{}
-        $scratchFull = (Resolve-Path -LiteralPath $scratchHelp).Path.TrimEnd('\')
-        foreach ($f in Get-ChildItem -LiteralPath $scratchFull -Recurse -File) {
-            $rel = $f.FullName.Substring($scratchFull.Length).TrimStart('\')
-            if ($f.Extension -eq '.html' -or $rel -like 'exchange-mark\*') { $fresh[$rel] = $f.FullName }
+        $scratchFull = (Resolve-FileDoPath -Path $scratchHelp).TrimEnd('\')
+        foreach ($f in @(Get-FileDoFiles -Path $scratchFull -ExcludeHidden)) {
+            $rel = $f.path -replace '/', '\'
+            if ([IO.Path]::GetExtension($f.name) -eq '.html' -or $rel -like 'exchange-mark\*') { $fresh[$rel] = $f.fullPath }
         }
         $have = @{}
-        foreach ($f in Get-ChildItem -LiteralPath $committedFull -Recurse -File) {
-            $rel = $f.FullName.Substring($committedFull.Length).TrimStart('\')
-            if ($f.Extension -eq '.html' -or $rel -like 'exchange-mark\*') { $have[$rel] = $f.FullName }
+        foreach ($f in @(Get-FileDoFiles -Path $committedFull -ExcludeHidden)) {
+            $rel = $f.path -replace '/', '\'
+            if ([IO.Path]::GetExtension($f.name) -eq '.html' -or $rel -like 'exchange-mark\*') { $have[$rel] = $f.fullPath }
         }
         foreach ($rel in ($fresh.Keys | Sort-Object)) {
             if ($rel -like 'exchange-mark\*') { continue }
             if (-not $have.ContainsKey($rel)) { $problems.Add("missing: $rel (the generator writes it)"); continue }
             $pages++
+            # Kept in-memory native: .html pages are compared after CRLF->LF normalization (raw filedo hash differs on CRLF checkouts).
             $a = Get-ComparablePageBytes $fresh[$rel]; $b = Get-ComparablePageBytes $have[$rel]
             if ($a.Length -ne $b.Length -or [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($a)) -ne [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($b))) { $problems.Add("differs: $rel") }
         }
@@ -129,7 +146,7 @@ if ($Check) {
         }
         $scratchMarkDir = Join-Path $scratchFull 'exchange-mark'
         $committedMarkDir = Join-Path $committedFull 'exchange-mark'
-        if (-not (Test-Path -LiteralPath $committedMarkDir -PathType Container)) {
+        if (-not (Test-FileDoPath -Path $committedMarkDir -PathType Container)) {
             foreach ($rel in ($fresh.Keys | Where-Object { $_ -like 'exchange-mark\*' } | Sort-Object)) {
                 $problems.Add("missing: $rel (the generator writes it)")
             }
@@ -147,7 +164,7 @@ if ($Check) {
         }
     }
     finally {
-        if (Test-Path -LiteralPath $scratch) { Remove-FileDoItem -Path $scratch -Permanent }
+        if (Test-FileDoPath -Path $scratch) { Remove-FileDoItem -Path $scratch -Permanent }
     }
     if ($problems.Count -gt 0) {
         $problems | Select-Object -First 25 | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
@@ -158,16 +175,16 @@ if ($Check) {
 }
 
 $Topics = @($Topics | ForEach-Object { $_ -split ',' })
-$settingsHelp = Get-Content -LiteralPath (Join-Path $Root 'scripts/settings-help-copy.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$settingsHelp = Read-FileDoText -Path (Join-Path $Root 'scripts/settings-help-copy.json') -MaxBytes '16MB' | ConvertFrom-Json
 
 . (Join-Path $PSScriptRoot 'lib/ExchangeMark.ps1')
 $exchangeTerms = Get-ExchangeMarkTerms $Root
 Add-Type -AssemblyName System.Drawing
 
 $mapFile = Join-Path $Root 'help-map.json'
-if (-not (Test-Path -LiteralPath $mapFile)) { throw 'help-map.json not found' }
-$map = Get-Content -LiteralPath $mapFile -Raw -Encoding UTF8 | ConvertFrom-Json
-$siteAddresses = @(Get-Content -LiteralPath (Join-Path $Root 'scripts/site-addresses.jsonl') -Encoding UTF8 |
+if (-not (Test-FileDoPath -Path $mapFile)) { throw 'help-map.json not found' }
+$map = Read-FileDoText -Path $mapFile | ConvertFrom-Json
+$siteAddresses = @(Read-FileDoLines -Path (Join-Path $Root 'scripts/site-addresses.jsonl') |
     Where-Object { $_.TrimStart().StartsWith('{') } | ForEach-Object { $_ | ConvertFrom-Json })
 $onlineGuides = @($siteAddresses | Where-Object { $_.helpTopics })
 foreach ($guide in $onlineGuides) {
@@ -180,10 +197,8 @@ foreach ($guide in $onlineGuides) {
 }
 
 $helpRoot = Join-Path $Root $map.helpRoot
-[IO.Directory]::CreateDirectory($helpRoot) | Out-Null
-
 $markRoot = Join-Path $helpRoot 'exchange-mark'
-[IO.Directory]::CreateDirectory($markRoot) | Out-Null
+New-FileDoDirectory -Path @($helpRoot, $markRoot) | Out-Null
 foreach ($asset in @('png/full-256.png', 'svg/exchange-mark-small.svg', 'svg/exchange-mark-mono.svg')) {
     Copy-FileDoItem -Source (Join-Path $Root "assets/exchange-mark/$asset") -Destination (Join-Path $markRoot (Split-Path $asset -Leaf)) -Replace
 }
@@ -220,8 +235,8 @@ $inlineGlyphs = @{}
 function Get-InlineGlyph([string]$glyphId) {
     if (-not $inlineGlyphs.ContainsKey($glyphId)) {
         $file = Join-Path $Root "assets/glyphs/$glyphId.svg"
-        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "help-element-glyphs.json: no vendored glyph assets/glyphs/$glyphId.svg." }
-        $svg = [IO.File]::ReadAllText($file)
+        if (-not (Test-FileDoPath -Path $file -PathType Leaf)) { throw "help-element-glyphs.json: no vendored glyph assets/glyphs/$glyphId.svg." }
+        $svg = Read-FileDoText -Path $file
         $m = [regex]::Match($svg, '(?s)^\s*<svg\b[^>]*\bviewBox="([^"]+)"[^>]*>(.*)</svg>\s*$')
         if (-not $m.Success) { throw "assets/glyphs/$glyphId.svg is not one <svg> element with a viewBox." }
         $body = (($m.Groups[2].Value -split "`r?`n") | ForEach-Object { $_.Trim() }) -join ''
@@ -316,8 +331,8 @@ $noShotNotes = @{
 }
 $evidenceFile = Join-Path $helpRoot 'context-help-capture-evidence.json'
 $uncaptured = @()
-if (Test-Path -LiteralPath $evidenceFile) {
-    $uncaptured = @((Get-Content -LiteralPath $evidenceFile -Raw -Encoding UTF8 | ConvertFrom-Json).declared |
+if (Test-FileDoPath -Path $evidenceFile) {
+    $uncaptured = @((Read-FileDoText -Path $evidenceFile -MaxBytes '16MB' | ConvertFrom-Json).declared |
         Where-Object { $_.capture -eq 'none' } | ForEach-Object { $_.topic })
 }
 
@@ -338,10 +353,28 @@ foreach ($guide in $onlineGuides) {
 
 Write-Host "Generating help pages for $($locales.Count) locales across $($helpPages.Count) distinct help topics..."
 
+$expectedCapPaths = [Collections.Generic.List[string]]::new()
+foreach ($capLocale in $locales) {
+    $capLocaleDir = Join-Path $helpRoot $capLocale
+    foreach ($capKey in $helpPages.Keys) {
+        if ($Topics.Count -gt 0 -and $capKey -notin $Topics) { continue }
+        if ($capKey -eq 'index' -or $capKey -in $uncaptured) { continue }
+        $expectedCapPaths.Add((Join-Path $capLocaleDir "$capKey-light.png"))
+        $expectedCapPaths.Add((Join-Path $capLocaleDir "$capKey-dark.png"))
+    }
+}
+$existingCaps = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+if ($expectedCapPaths.Count -gt 0) {
+    $capProbe = Test-FileDoPaths -Path $expectedCapPaths.ToArray()
+    foreach ($cp in @($capProbe.paths)) {
+        if ($cp.exists) { [void]$existingCaps.Add([string]$cp.path) }
+    }
+}
+
 foreach ($locale in $locales) {
     $dir = if ($locale -in @('ar', 'ur')) { 'rtl' } else { 'ltr' }
     $localeDir = Join-Path $helpRoot $locale
-    [IO.Directory]::CreateDirectory($localeDir) | Out-Null
+    New-FileDoDirectory -Path $localeDir | Out-Null
 
     $helpWord = $helpWords[$locale]
     $purposeHead = $purposeHeadings[$locale]
@@ -479,12 +512,12 @@ $elementDetails
 "@
 
         $htmlPath = Join-Path $localeDir "$pageKey.html"
-        [IO.File]::WriteAllText($htmlPath, $pageHtml, [System.Text.Encoding]::UTF8)
+        [void](Write-FileDoText -Path $htmlPath -Text $pageHtml -Replace -Encoding 'utf-8' -Bom)
 
         # Captures
         $lightCap = Join-Path $localeDir "$pageKey-light.png"
         $darkCap = Join-Path $localeDir "$pageKey-dark.png"
-        if ($pageKey -notin $uncaptured -and (!(Test-Path -LiteralPath $lightCap) -or !(Test-Path -LiteralPath $darkCap))) {
+        if ($pageKey -notin $uncaptured -and (-not $existingCaps.Contains($lightCap) -or -not $existingCaps.Contains($darkCap))) {
             throw "Real captures are required: $locale/$pageKey. Run the applicable opt-in capture harness."
         }
     }
@@ -528,7 +561,7 @@ $($indexList.ToString().TrimEnd())
 "@
 
     $indexPath = Join-Path $localeDir 'index.html'
-    [IO.File]::WriteAllText($indexPath, $indexHtml, [System.Text.Encoding]::UTF8)
+    [void](Write-FileDoText -Path $indexPath -Text $indexHtml -Replace -Encoding 'utf-8' -Bom)
 }
 
 Write-Host "Done. Generated help corpus in $helpRoot"

@@ -33,12 +33,24 @@ Imports System.Windows.Forms
 
 Partial Public Class Main_Form
 
+    Private Const WmSetText As Integer = &HC
     Private Const WmNcCalcSize As Integer = &H83
     Private Const WmNCHitTest As Integer = &H84
+    Private Const WmNcPaint As Integer = &H85
+    Private Const WmNcActivate As Integer = &H86
     Private Const WmGetMinMaxInfo As Integer = &H24
     Private Const WmNcLButtonDown As Integer = &HA1
+    Private Const WmCancelMode As Integer = &H1F
     Private Const WmMouseMove As Integer = &H200
     Private Const WmLeftButtonDown As Integer = &H201
+    Private Const WmLeftButtonUp As Integer = &H202
+    Private Const WmLeftButtonDblClk As Integer = &H203
+    Private Const WmRightButtonDown As Integer = &H204
+    Private Const WmMiddleButtonDown As Integer = &H207
+    Private Const WmCaptureChanged As Integer = &H215
+
+    Private Const GwlStyle As Integer = -16
+    Private Const WsVisible As Integer = &H10000000
 
     Private Const HtClient As Integer = 1
     Private Const HtCaption As Integer = 2
@@ -123,9 +135,21 @@ Partial Public Class Main_Form
     Private Shared Function SendMessage(hwnd As IntPtr, msg As Integer, wParam As IntPtr, lParam As IntPtr) As IntPtr
     End Function
 
+    <DllImport("user32.dll", EntryPoint:="GetWindowLongW")>
+    Private Shared Function BorderGetWindowLong(hwnd As IntPtr, index As Integer) As Integer
+    End Function
+
+    <DllImport("user32.dll", EntryPoint:="SetWindowLongW")>
+    Private Shared Function BorderSetWindowLong(hwnd As IntPtr, index As Integer, newLong As Integer) As Integer
+    End Function
+
     Private chrome_Edge_Filter As ChromeEdgeFilter
     Private chrome_Edge_Installed As Boolean
     Private chrome_Border_Color_Applied As Boolean
+    Private surface_Drag_Armed As Boolean
+    Private surface_Drag_Origin As Point
+    Private surface_Drag_TargetHwnd As IntPtr
+    Private surface_Drag_Suppressed_Click As Boolean
 
     ''' <summary>True when the message belongs to the borderless window and was fully handled
     ''' (the caller returns without the base class). Called first in Main_Form.WndProc.</summary>
@@ -136,6 +160,39 @@ Partial Public Class Main_Form
                 If m.WParam = IntPtr.Zero Then Return False
                 ChromeWindowNcCalcSize(m)
                 Return True
+            Case WmNcPaint
+                If FormBorderStyle = FormBorderStyle.Sizable Then
+                    ' The client area owns every visible pixel; suppress DefWindowProc's classic
+                    ' non-client frame and caption painting (FMSWIN-1065).
+                    m.Result = IntPtr.Zero
+                    Return True
+                End If
+                Return False
+            Case WmNcActivate
+                If FormBorderStyle = FormBorderStyle.Sizable AndAlso WindowState <> FormWindowState.Minimized Then
+                    ' lParam = -1 instructs DefWindowProc to skip repainting the classic caption strip
+                    ' while letting MyBase.WndProc complete WinForms activation handling (FMSWIN-1065).
+                    m.LParam = New IntPtr(-1)
+                    MyBase.WndProc(m)
+                    Return True
+                End If
+                Return False
+            Case WmSetText
+                If FormBorderStyle = FormBorderStyle.Sizable AndAlso IsHandleCreated AndAlso Visible Then
+                    ' DefWindowProc(WM_SETTEXT) paints the classic caption onto the window DC whenever
+                    ' WS_CAPTION and WS_VISIBLE are both set, bypassing WM_NCPAINT (FMSWIN-1065).
+                    Dim style As Integer = BorderGetWindowLong(Handle, GwlStyle)
+                    If (style And WsVisible) <> 0 Then
+                        BorderSetWindowLong(Handle, GwlStyle, style And Not WsVisible)
+                        Try
+                            MyBase.WndProc(m)
+                        Finally
+                            BorderSetWindowLong(Handle, GwlStyle, style)
+                        End Try
+                        Return True
+                    End If
+                End If
+                Return False
             Case WmNcHitTest
                 Return ChromeWindowNcHitTest(m)
             Case WmGetMinMaxInfo
@@ -258,6 +315,128 @@ Partial Public Class Main_Form
         SetCursor(edgeCursor.Handle)
     End Sub
 
+    Friend Function IsSurfaceWindowDragArmed() As Boolean
+        If Not surface_Drag_Armed Then Return False
+        If (Control.MouseButtons And MouseButtons.Left) = MouseButtons.None Then
+            ChromeSurfaceDragDisarm()
+            Return False
+        End If
+        Return True
+    End Function
+
+    Friend Function ConsumeSurfaceWindowDragClick() As Boolean
+        If Not surface_Drag_Suppressed_Click Then Return False
+        surface_Drag_Suppressed_Click = False
+        Return True
+    End Function
+
+    Friend Sub ChromeSurfaceDragClearSuppressedClick()
+        surface_Drag_Suppressed_Click = False
+    End Sub
+
+    Friend Sub ChromeSurfaceDragDisarm()
+        surface_Drag_Armed = False
+        surface_Drag_TargetHwnd = IntPtr.Zero
+    End Sub
+
+    Friend Sub ChromeSurfaceDragOnCaptureChanged(hwnd As IntPtr)
+        If surface_Drag_Armed AndAlso hwnd <> IntPtr.Zero AndAlso hwnd = surface_Drag_TargetHwnd Then
+            ChromeSurfaceDragDisarm()
+        End If
+    End Sub
+
+    Private Function SurfaceControlOwnsLeftDrag(hwnd As IntPtr, screenPoint As Point) As Boolean
+        Dim target As Control = Control.FromChildHandle(hwnd)
+        If target Is Nothing Then Return True
+        If text_Editing Then Return True
+        Dim c As Control = target
+        While c IsNot Nothing
+            If TypeOf c Is ButtonBase OrElse
+               TypeOf c Is LinkLabel OrElse
+               TypeOf c Is TextBoxBase OrElse
+               TypeOf c Is ListControl OrElse
+               TypeOf c Is ScrollBar OrElse
+               TypeOf c Is TrackBar OrElse
+               TypeOf c Is TabControl OrElse
+               TypeOf c Is TreeView OrElse
+               TypeOf c Is ListView OrElse
+               TypeOf c Is DataGridView OrElse
+               TypeOf c Is UpDownBase OrElse
+               TypeOf c Is ToolStrip OrElse
+               TypeOf c Is HelpCardPanel Then
+                Return True
+            End If
+            If c Is pdf_Reading_Canvas OrElse
+               c Is pdf_Reader_Pane OrElse
+               c Is epub_Reader_Host OrElse
+               c Is epub_Reader_Pane OrElse
+               c Is html_View_Host OrElse
+               c Is text_Edit_Container Then
+                Return True
+            End If
+            If c Is Picture_Box_1 OrElse c Is Picture_Box_2 Then
+                If IsTextDocumentShown() OrElse FullPdfReaderActive() OrElse IsSecurePlaceholderLocked() Then
+                    Return True
+                End If
+                Dim box As PictureBox = DirectCast(c, PictureBox)
+                If IsPdfDocumentShown() AndAlso box Is GetActivePictureBox() AndAlso
+                   pdf_Indicator_Bounds.Contains(box.PointToClient(screenPoint)) Then
+                    Return True
+                End If
+            End If
+            If c Is Me Then Exit While
+            c = c.Parent
+        End While
+        Return False
+    End Function
+
+    Private Function BuildSurfaceWindowDragContext(hwnd As IntPtr, screenPoint As Point) As SurfaceWindowDragContext
+        Dim prefs As ModernViewerPreferences = GetModernPreferences()
+        Return New SurfaceWindowDragContext With {
+            .IsSizableBorder = (FormBorderStyle = FormBorderStyle.Sizable),
+            .IsNormalWindowState = (WindowState = FormWindowState.Normal),
+            .IsFullScreen = is_Full_Screen_Mode OrElse is_Super_Full_Screen_Mode,
+            .GesturesEnabled = (prefs IsNot Nothing AndAlso prefs.GesturesEnabled),
+            .HasModifierKeys = (Control.ModifierKeys <> Keys.None),
+            .MediaAtFit = (Not is_PictureBox1_Visible AndAlso Not is_PictureBox2_Visible) OrElse MediaIsAtFit(),
+            .PopupOpen = ChromeMenu.PopupVisible,
+            .SurfaceOwnsLeftDrag = SurfaceControlOwnsLeftDrag(hwnd, screenPoint),
+            .InResizeBand = (ChromeEdgeHitCode(PointToClient(screenPoint)) <> 0)
+        }
+    End Function
+
+    Friend Sub ChromeSurfaceDragNotePress(m As Message)
+        ChromeSurfaceDragDisarm()
+        If m.HWnd = IntPtr.Zero OrElse GetAncestor(m.HWnd, GaRoot) <> Handle Then Return
+        Dim screenPoint As Point = Cursor.Position
+        If Not SurfaceWindowDragRules.CanDrag(BuildSurfaceWindowDragContext(m.HWnd, screenPoint)) Then Return
+        surface_Drag_Armed = True
+        surface_Drag_Origin = screenPoint
+        surface_Drag_TargetHwnd = m.HWnd
+    End Sub
+
+    Friend Function ChromeSurfaceDragTryBegin(m As Message) As Boolean
+        If Not surface_Drag_Armed Then Return False
+        If (Control.MouseButtons And MouseButtons.Left) = MouseButtons.None Then
+            ChromeSurfaceDragDisarm()
+            Return False
+        End If
+        Dim currentPoint As Point = Cursor.Position
+        If Not SurfaceWindowDragRules.ShouldBeginDrag(surface_Drag_Origin, currentPoint, SystemInformation.DragSize) Then Return False
+        Dim targetHwnd As IntPtr = If(surface_Drag_TargetHwnd <> IntPtr.Zero, surface_Drag_TargetHwnd, m.HWnd)
+        Dim originPoint As Point = surface_Drag_Origin
+        ChromeSurfaceDragDisarm()
+        If Not SurfaceWindowDragRules.CanDrag(BuildSurfaceWindowDragContext(targetHwnd, originPoint)) Then Return False
+        pending_Single_Click_Timer.Stop()
+        pending_Single_Click_Event = Nothing
+        last_Media_Area_Click_Time = DateTime.MinValue
+        last_Media_Area_Click_Button = MouseButtons.None
+        video_Click_Next_Timer.Stop()
+        surface_Drag_Suppressed_Click = True
+        ChromeBeginWindowDrag()
+        Return True
+    End Function
+
     ''' <summary>Watches the thread's queue for the presses and hovers of the invisible resize
     ''' band (188 §6): the media surfaces cover the whole window and swallow the form's own
     ''' WM_NCHITTEST, so the band lives at the queue level instead. Installed once with the
@@ -276,9 +455,19 @@ Partial Public Class Main_Form
             If form Is Nothing OrElse form.IsDisposed OrElse Not form.IsHandleCreated Then Return False
             Select Case m.Msg
                 Case WmLeftButtonDown
-                    Return form.ChromeEdgePressRedirect(m)
+                    form.ChromeSurfaceDragClearSuppressedClick()
+                    If form.ChromeEdgePressRedirect(m) Then
+                        form.ChromeSurfaceDragDisarm()
+                        Return True
+                    End If
+                    form.ChromeSurfaceDragNotePress(m)
                 Case WmMouseMove
                     form.ChromeEdgeHoverCursor(m)
+                    If form.ChromeSurfaceDragTryBegin(m) Then Return True
+                Case WmLeftButtonUp, WmLeftButtonDblClk, WmCancelMode, WmRightButtonDown, WmMiddleButtonDown
+                    form.ChromeSurfaceDragDisarm()
+                Case WmCaptureChanged
+                    form.ChromeSurfaceDragOnCaptureChanged(m.HWnd)
             End Select
             Return False
         End Function
@@ -330,7 +519,7 @@ Partial Public Class Main_Form
         If is_Full_Screen_Mode OrElse WindowState = FormWindowState.Minimized OrElse Not IsHandleCreated Then Return
         ReleaseCapture()
         Dim p As Point = Cursor.Position
-        Dim lParam As New IntPtr((p.Y << 16) Or (p.X And &HFFFF))
+        Dim lParam As New IntPtr(((p.Y And &HFFFF) << 16) Or (p.X And &HFFFF))
         SendMessage(Handle, WmNcLButtonDown, New IntPtr(HtCaption), lParam)
     End Sub
 

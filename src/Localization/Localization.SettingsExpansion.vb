@@ -992,6 +992,16 @@ Partial Public NotInheritable Class Localization
         Add("МБ", "MB", "МБ", "MB", "MB", "MB", "Mo", "MB", "ميغابايت", "MB", "MB", "MB", "MB")
         Add("пикс.", "px", "пікс.", "px", "px", "px", "px", "px", "بكسل", "px", "px", "پکسل", "像素")
         Add("пт", "pt", "пт", "pt", "pt", "pt", "pt", "pt", "نقطة", "pt", "pt", "پوائنٹ", "磅")
+        ' FMSWIN-1070: localized units for remaining kit numeric spinner rows.
+        Add("с", "s", "с", "s", "s", "s", "s", "s", "ث", "से", "সে", "سیکنڈ", "秒")
+        Add("мин", "min", "хв", "Min.", "min", "min", "min", "min", "دقيقة", "मिनट", "মিনিট", "منٹ", "分钟")
+        Add("КБ", "KB", "КБ", "KB", "KB", "KB", "Ko", "KB", "كيلوبايت", "KB", "KB", "KB", "KB")
+        ' FMSWIN-1098: localized file-size/speed units and value-unit pattern for PanelText.
+        Add("Б", "B", "Б", "B", "B", "B", "o", "B", "بايت", "B", "B", "B", "B")
+        Add("ГБ", "GB", "ГБ", "GB", "GB", "GB", "Go", "GB", "غيغابايت", "GB", "GB", "GB", "GB")
+        Add("ТБ", "TB", "ТБ", "TB", "TB", "TB", "To", "TB", "تيرابايت", "TB", "TB", "TB", "TB")
+        Add("{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}", "{0} {1}")
+        Add("{0}/с", "{0}/s", "{0}/с", "{0}/s", "{0}/s", "{0}/s", "{0}/s", "{0}/s", "{0}/ث", "{0}/से", "{0}/সে", "{0}/س", "{0}/秒")
     End Sub
 
 End Class

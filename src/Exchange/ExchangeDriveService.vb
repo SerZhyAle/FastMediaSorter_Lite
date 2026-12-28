@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Net.Http
@@ -87,6 +87,8 @@ Friend NotInheritable Class ExchangeDriveService
     Public Event Updated As EventHandler(Of ExchangeDriveUpdate)
     ''' <summary>Raised on a pool thread when <see cref="State"/> changes.</summary>
     Public Event StateChanged As EventHandler
+    ''' <summary>Raised when the resolved own device name changes (e.g. an existing Drive record name is preserved).</summary>
+    Public Event OwnDeviceNameChanged As EventHandler(Of String)
 
     Public Sub New(session As ExchangeDriveSession, client As ExchangeDriveClient, records As ExchangeDriveDirectory, packets As ExchangeDriveQueue,
                    Optional delay As Func(Of TimeSpan, CancellationToken, Task) = Nothing, Optional random As Func(Of Double) = Nothing)
@@ -137,6 +139,38 @@ Friend NotInheritable Class ExchangeDriveService
             Return _packets
         End Get
     End Property
+
+    ''' <summary>The device name currently stamped on outgoing packets and exposed to the host.</summary>
+    Public ReadOnly Property OwnDeviceName As String
+        Get
+            Return _packets.OwnDeviceName
+        End Get
+    End Property
+
+    ''' <summary>Updates the queue's device name and raises <see cref="OwnDeviceNameChanged"/> outside the lock when it changed.</summary>
+    Public Sub ApplyOwnDeviceName(deviceName As String)
+        If String.IsNullOrEmpty(deviceName) Then Return
+        Dim changed As Boolean
+        SyncLock _lock
+            If Not String.Equals(_packets.OwnDeviceName, deviceName, StringComparison.Ordinal) Then
+                _packets.SetOwnDeviceName(deviceName)
+                changed = True
+            End If
+        End SyncLock
+        If changed Then
+            Try
+                RaiseEvent OwnDeviceNameChanged(Me, deviceName)
+            Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is ObjectDisposedException
+            End Try
+        End If
+    End Sub
+
+    ''' <summary>Checks Drive for an existing own device record name and applies it to the packet queue before cleanup or publication.</summary>
+    Public Async Function ResolveOwnDeviceNameAsync(cancellation As CancellationToken) As Task(Of String)
+        Dim existing As String = Await _records.ReadOwnDeviceNameAsync(cancellation).ConfigureAwait(False)
+        If existing.Length > 0 Then ApplyOwnDeviceName(existing)
+        Return _packets.OwnDeviceName
+    End Function
 
     Public ReadOnly Property State As ExchangeDriveServiceState
         Get
@@ -241,8 +275,10 @@ Friend NotInheritable Class ExchangeDriveService
 
     Private Async Function RunAsync(cancellation As CancellationToken) As Task
         ' A crash can leave own records behind that nobody rewrites; they are already unreadable (item C) - this removes them.
+        ' Read our existing device name first so an expired pre-upgrade record is not deleted before its name is preserved (DN-5/DN-6).
         Dim sweepFailed As Boolean = False
         Try
+            Await ResolveOwnDeviceNameAsync(cancellation).ConfigureAwait(False)
             Await _records.DeleteOwnExpiredAsync(cancellation).ConfigureAwait(False)
         Catch ex As ExchangeDriveException
             sweepFailed = ex.Failure = ExchangeDriveFailure.SignedOut
@@ -257,6 +293,7 @@ Friend NotInheritable Class ExchangeDriveService
             Dim update As ExchangeDriveUpdate = Nothing
             Dim failure As ExchangeDriveFailure = ExchangeDriveFailure.None
             Try
+                If Not _records.HasCheckedOwnDeviceName Then Await ResolveOwnDeviceNameAsync(cancellation).ConfigureAwait(False)
                 update = Await PollOnceAsync(cancellation).ConfigureAwait(False)
             Catch ex As ExchangeDriveException
                 failure = ex.Failure

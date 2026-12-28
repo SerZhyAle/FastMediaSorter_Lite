@@ -66,7 +66,7 @@ Friend NotInheritable Class LiveBroadcastSession
     ''' consent for this server is already given. Otherwise the server and the pin the consent is for.</summary>
     Friend Function RelayConsentNeed() As RelayConsentNeed
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-        Return Decide(LiveSessionState.Current.LinkPassword, agent IsNot Nothing,
+        Return Decide(LiveSessionState.Current.EffectiveLinkPassword, agent IsNot Nothing,
             Function() agent.CanSealBroadcast(),
             Function()
                 Dim status As ExchangeDeviceStatus = agent.GetStatus()
@@ -96,7 +96,10 @@ Friend NotInheritable Class LiveBroadcastSession
         state.LastRefusal = ""
         state.SaveStored()
         Dim request As LiveStartRequest = LiveStartRequestBuilder.Build(state)
-        Dim result As LiveStartResult = LiveBroadcastHost.Controller().Start(request)
+        ' The controller reads "" as "no password", so an emptied field is refused here unless that was chosen (Z.1).
+        Dim result As LiveStartResult = If(Not state.NoPassword AndAlso request.Password.Length = 0,
+                                           LiveStartResult.Failed(LiveStartRefusal.InvalidLinkPassword),
+                                           LiveBroadcastHost.Controller().Start(request))
         If Not result.Ok Then
             Dim isVideo As Boolean = state.Kind = LiveSessionKind.Screen OrElse state.Kind = LiveSessionKind.Camera
             state.LastRefusal = LiveStartRefusals.Sentence(result, state.AudioPort, isVideo, state.AllowLanVideoViewers)
@@ -163,7 +166,7 @@ Friend NotInheritable Class LiveBroadcastSession
     End Function
 
     Friend Function CopyPassword() As String
-        Return If(SecureClipboard.SetSecret(LiveSessionState.Current.LinkPassword), "", Localization.T("Не удалось скопировать."))
+        Return If(SecureClipboard.SetSecret(LiveSessionState.Current.EffectiveLinkPassword), "", Localization.T("Не удалось скопировать."))
     End Function
 
     ''' <summary>A new link password of eight characters (the page's "Random").</summary>

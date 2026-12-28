@@ -54,7 +54,7 @@ function Remove-FixtureBuild {
         [IO.Path]::GetFileName($target) -notmatch '^fms-sftp-live-build-[0-9a-f]{32}$') {
         throw 'Refusing cleanup outside the owned fixture build directory'
     }
-    if (Test-Path -LiteralPath $target) { Remove-FileDoItem -Path $target -Permanent }
+    if (Test-FileDoPath -Path $target) { Remove-FileDoItem -Path $target -Permanent }
 }
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -68,7 +68,7 @@ if ($SmbShare) { Write-Host '  Also checking the supplied SMB share read-only wi
 function Find-Tool([string]$name, [string[]]$guesses) {
     $cmd = Get-Command $name -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
-    foreach ($g in $guesses) { if (Test-Path $g) { return $g } }
+    foreach ($g in $guesses) { if (Test-FileDoPath -Path $g) { return $g } }
     return $null
 }
 
@@ -80,11 +80,11 @@ if (-not $go) { Exit-Verdict 'SftpConsumerLive' 2 'Go not found (it builds the s
 if (-not $WorkerRepo) { $WorkerRepo = $env:FMS_WORKER_REPO }
 if (-not $WorkerRepo) { $WorkerRepo = Join-Path (Split-Path $repo -Parent) 'fms_companion' }
 $WorkerRepo = [IO.Path]::GetFullPath($WorkerRepo)
-if (-not (Test-Path (Join-Path $WorkerRepo 'cmd\devserve\main.go'))) {
+if (-not (Test-FileDoPath -Path (Join-Path $WorkerRepo 'cmd\devserve\main.go'))) {
     Exit-Verdict 'SftpConsumerLive' 2 "the worker repository was not found at $WorkerRepo (pass -WorkerRepo or set FMS_WORKER_REPO)"
 }
 
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+New-FileDoDirectory -Path $work | Out-Null
 $exe = Join-Path $work 'devserve.exe'
 Push-Location $WorkerRepo
 try {
@@ -98,7 +98,7 @@ try {
 # so building never fetches anything and never writes a go.sum into this repository.
 $rwBuild = Join-Path $work 'rwsftp'
 $rwExe = Join-Path $work 'rwsftp.exe'
-New-Item -ItemType Directory -Force -Path $rwBuild | Out-Null
+New-FileDoDirectory -Path $rwBuild | Out-Null
 foreach ($name in 'main.go', 'go.mod') { Copy-FileDoItem -Source (Join-Path $PSScriptRoot "rwsftp\$name") -Destination $rwBuild -Replace -Permanent }
 Push-Location $rwBuild
 $savedGo = @{ GOPROXY = $env:GOPROXY; GOFLAGS = $env:GOFLAGS; GOSUMDB = $env:GOSUMDB }
@@ -127,13 +127,15 @@ try {
     & $dotnet test $project -f net10.0-windows --filter $filter --nologo
     $exit = $LASTEXITCODE
 } finally {
-    Remove-Item Env:FMS_SFTP_LIVE_DEVSERVE -ErrorAction SilentlyContinue
-    Remove-Item Env:FMS_SFTP_LIVE_RW -ErrorAction SilentlyContinue
+    Remove-Item Env:FMS_SFTP_LIVE_DEVSERVE -ErrorAction SilentlyContinue # Native: Env: provider
+    Remove-Item Env:FMS_SFTP_LIVE_RW -ErrorAction SilentlyContinue # Native: Env: provider
     $env:FMS_SMB_LIVE_SHARE = $savedSmbShare
     # The tests stop the servers they started; make sure no stray process keeps a temp exe locked.
-    Get-Process -Name 'devserve', 'rwsftp' -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $exe -or $_.Path -eq $rwExe } | ForEach-Object { try { $_.Kill() } catch {} }
-    Start-Sleep -Milliseconds 300
+    foreach ($n in 'devserve', 'rwsftp') {
+        Get-FileDoProcesses -Name $n |
+            Where-Object { $_.path -eq $exe -or $_.path -eq $rwExe } | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
+    }
+    Start-Sleep -Milliseconds 300 # Native: sub-second process cleanup pause
     try { Remove-FixtureBuild } catch { Write-Host "  could not remove $work" }
 }
 

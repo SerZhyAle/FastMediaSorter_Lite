@@ -83,7 +83,7 @@ $Arches = @('x86', 'x64')
 
 function Find-VsInstall {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (-not (Test-Path $vswhere)) { return $null }
+    if (-not (Test-FileDoPath -Path $vswhere)) { return $null }
     $path = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if ([string]::IsNullOrWhiteSpace($path)) { return $null }
     return $path.Trim()
@@ -94,7 +94,7 @@ function Find-Dumpbin([string]$vsRoot) {
     $hits = Get-FileDoDirectories -Path (Join-Path $vsRoot 'VC\Tools\MSVC') -Depth 1 |
         Sort-Object name -Descending |
         ForEach-Object { Join-Path $_.fullPath 'bin\Hostx64\x64\dumpbin.exe' } |
-        Where-Object { Test-Path $_ }
+        Where-Object { Test-FileDoPath -Path $_ }
     return ($hits | Select-Object -First 1)
 }
 
@@ -129,9 +129,9 @@ function Test-Imports([string]$dumpbin, [string]$dll) {
 
 function Read-Provenance {
     $file = Join-Path $PayloadRoot 'PROVENANCE.txt'
-    if (-not (Test-Path $file)) { return $null }
+    if (-not (Test-FileDoPath -Path $file)) { return $null }
     $map = @{}
-    foreach ($line in Get-Content $file) {
+    foreach ($line in @(Read-FileDoLines -Path $file)) {
         if ($line -match '^([0-9A-F]{64})\s+(\S+)$') { $map[$Matches[2]] = $Matches[1] }
     }
     return $map
@@ -150,7 +150,7 @@ if ($Check) {
     foreach ($arch in $Arches) {
         $rel = "$arch/libwebpdecoder.dll"
         $dll = Join-Path $PayloadRoot "$arch\libwebpdecoder.dll"
-        if (-not (Test-Path $dll)) { $failures += "$rel missing"; continue }
+        if (-not (Test-FileDoPath -Path $dll)) { $failures += "$rel missing"; continue }
         $hash = if ($payloadHashes.ContainsKey($rel)) { $payloadHashes[$rel] } else { Get-FileDoSha256 -Path $dll -Upper }
         if ($recorded[$rel] -ne $hash) { $failures += "$rel hash $hash differs from PROVENANCE.txt" }
         $failures += @(Test-Imports $dumpbin $dll | ForEach-Object { "${rel}: $_" })
@@ -166,19 +166,24 @@ if (-not $vs) { throw 'Visual Studio with the C++ x86/x64 tools was not found (v
 if (-not $dumpbin) { throw 'dumpbin.exe was not found under the Visual Studio install.' }
 $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
 
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+[void](New-FileDoDirectory -Path $WorkDir)
 $tarball = Join-Path $WorkDir "libwebp-$Version.tar.gz"
-if (-not (Test-Path $tarball)) {
+if (-not (Test-FileDoPath -Path $tarball)) {
     Write-Output "Downloading $SourceUrl"
-    Invoke-WebRequest -Uri $SourceUrl -OutFile $tarball -UseBasicParsing
+    [void](Invoke-FileDoFetch -Url $SourceUrl -Destination $tarball -Sha256 $SourceSha256 -Replace -Timeout '120s')
 }
 $actual = Get-FileDoSha256 -Path $tarball -Upper
 if ($actual -ne $SourceSha256) { throw "Source tarball SHA-256 $actual is not the pinned $SourceSha256 - refusing to build." }
 
 $sourceDir = Join-Path $WorkDir "libwebp-$Version"
-if (-not (Test-Path (Join-Path $sourceDir 'Makefile.vc'))) {
-    & tar.exe -xzf $tarball -C $WorkDir
-    if ($LASTEXITCODE -ne 0) { throw 'tar could not extract the source.' }
+if (-not (Test-FileDoPath -Path (Join-Path $sourceDir 'Makefile.vc'))) {
+    try {
+        [void](Expand-FileDoArchive -ArchivePath $tarball -Destination $WorkDir -Replace)
+    } catch {
+        # No FileDO (CI, FILEDO_CLI_DISABLE=1) or an older build: the ZIP-only native fallback cannot read tar.gz.
+        & tar.exe -xzf $tarball -C $WorkDir
+        if ($LASTEXITCODE -ne 0) { throw 'tar could not extract the source.' }
+    }
 }
 
 $objDir = Join-Path $WorkDir 'out'
@@ -191,11 +196,11 @@ foreach ($arch in $Arches) {
     & cmd.exe /d /c $cmd *> $log
     if ($LASTEXITCODE -ne 0) { throw "nmake failed for $arch - see $log" }
     $dll = "$objDir\release-dynamic\$arch\bin\libwebpdecoder.dll"
-    if (-not (Test-Path $dll)) { throw "The $arch build produced no $dll" }
+    if (-not (Test-FileDoPath -Path $dll)) { throw "The $arch build produced no $dll" }
     $problems = @(Test-Imports $dumpbin $dll)
     if ($problems.Count -gt 0) { throw "The $arch DLL fails the import check: $($problems -join '; ')" }
     $dest = Join-Path $PayloadRoot $arch
-    New-Item -ItemType Directory -Force -Path $dest | Out-Null
+    [void](New-FileDoDirectory -Path $dest)
     Copy-FileDoItem -Source $dll -Destination (Join-Path $dest 'libwebpdecoder.dll') -Replace -Permanent
 }
 Copy-FileDoItem -Source (Join-Path $sourceDir 'COPYING') -Destination (Join-Path $PayloadRoot 'COPYING') -Replace -Permanent
@@ -224,5 +229,5 @@ foreach ($name in @('COPYING', 'PATENTS')) {
     $hash = if ($outHashes.ContainsKey($name)) { $outHashes[$name] } else { Get-FileDoSha256 -Path (Join-Path $PayloadRoot $name) -Upper }
     $lines += "$hash  $name"
 }
-Set-Content -Path (Join-Path $PayloadRoot 'PROVENANCE.txt') -Value $lines -Encoding utf8
+[void](Write-FileDoText -Path (Join-Path $PayloadRoot 'PROVENANCE.txt') -Text (($lines -join "`r`n") + "`r`n") -Encoding 'utf-8' -Replace)
 Write-Output "libwebp $Version laid into $PayloadRoot"

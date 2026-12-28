@@ -112,6 +112,9 @@ Partial Public Class Main_Form
 
             If time_Since_Last_Click < DoubleClickTimeThreshold AndAlso time_Since_Last_Click > 0 Then
                 ' DOUBLE-CLICK DETECTED - toggle fullscreen
+#If Not NETFRAMEWORK Then
+                ChromeSurfaceDragDisarm()
+#End If
                 pending_Single_Click_Timer.Stop()
                 pending_Single_Click_Event = Nothing
 

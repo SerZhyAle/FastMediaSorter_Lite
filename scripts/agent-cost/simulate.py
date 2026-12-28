@@ -9,11 +9,85 @@ ROOT = sys.argv[1]
 series = []   # (nested, [ctx...], model)
 out_by = defaultdict(lambda: [0, 0])   # key -> [turns, output tokens]
 
-for dp, dn, fn in os.walk(ROOT):
-    for f in fn:
-        if not f.endswith(".jsonl"):
-            continue
-        p = os.path.join(dp, f)
+def _list_jsonl_files(root: str) -> list[str]:
+    """List *.jsonl files under root via `filedo list`, falling back to os.walk."""
+    import datetime, shutil, subprocess, time
+    if not os.path.isdir(root):
+        return []
+    t0 = time.perf_counter()
+    stats_log = os.environ.get("FILEDO_CLI_STATS_LOG") or ""
+    mode, reason, exit_code, ok = "fallback", "disabled", 0, False
+    files: list[str] = []
+    root_abs = os.path.abspath(root)
+    if os.environ.get("FILEDO_CLI_DISABLE") != "1":
+        raw_candidates = [
+            os.environ.get("FILEDO_CLI_EXE") or "",
+            shutil.which("filedo.exe") or "",
+            shutil.which("filedo") or "",
+            r"C:\GD\tc\SZA\_APP\filedo.exe",
+        ]
+        exe = next(
+            (c for c in raw_candidates if c and os.path.isfile(c) and (os.name != "nt" or c.lower().endswith(".exe"))),
+            None,
+        )
+        if not exe:
+            reason = "exe-missing"
+        else:
+            reason = "filedo-error"
+            try:
+                proc = subprocess.run(
+                    [exe, "list", root_abs, "--name", "*.jsonl", "--type", "file", "nohist", "--json"],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+                )
+                exit_code = proc.returncode
+                lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()]
+                if proc.returncode == 0 and lines and lines[-1].startswith("{"):
+                    payload = json.loads(lines[-1])
+                    if payload.get("exitCode", proc.returncode) == 0:
+                        data = payload.get("data") or {}
+                        entries = data.get("files") if "files" in data else data.get("entries")
+                        if isinstance(entries, list):
+                            files = [
+                                os.path.normpath(os.path.join(root, str(e["path"]).replace("/", os.sep)))
+                                for e in entries
+                                if isinstance(e, dict) and e.get("path") and str(e["path"]).endswith(".jsonl")
+                            ]
+                            mode, reason, ok = "filedo", "", True
+            except Exception:
+                exit_code = -1
+    if not ok:
+        files = []
+        for dp, dn, fn in os.walk(root):
+            for f in fn:
+                if f.endswith(".jsonl"):
+                    files.append(os.path.join(dp, f))
+        exit_code, ok = 0, True
+    if stats_log:
+        try:
+            row = {
+                "timestampUtc": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
+                "operation": "list-files",
+                "caller": os.path.basename(__file__),
+                "mode": mode,
+                "fallbackReason": reason,
+                "elapsedMs": round((time.perf_counter() - t0) * 1000.0, 3),
+                "exitCode": exit_code,
+                "ok": ok,
+                "itemCount": len(files),
+                "target": root_abs,
+            }
+            parent = os.path.dirname(stats_log)
+            if parent:
+                os.makedirs(parent, exist_ok=True)
+            with open(stats_log, "a", encoding="utf-8", newline="\n") as sf:
+                sf.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+    return files
+
+
+for p in _list_jsonl_files(ROOT):
+    if True:
         nested = "subagents" in p.replace("\\", "/").split("/")
         idx = {}
         ctxs = []

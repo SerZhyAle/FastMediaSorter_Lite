@@ -1,0 +1,4 @@
+{"schemaVersion":1,"kind":"run","timestamp":"2026-12-26T19:50:00Z","data":{"version":"1.2.1","command":"move","target":"C:\\Work\\in","runId":"r-011","origin":"fms","args":["move","C:\\Work\\in","C:\\Work\\out","nohist"]}}
+{"schemaVersion":1,"kind":"progress","timestamp":"2026-12-26T19:50:01Z","data":{"doneItems":1,"totalItems":0,"doneBytes":4096,"totalBytes":0,"speedBps":1024.0}}
+{"schemaVersion":1,"kind":"finding","timestamp":"2026-12-26T19:50:02Z","data":{"type":"error","message":"Locked by another process","details":{"reason":"file-in-use","file":"C:\\Work\\in\\doc.pdf"}}}
+{"schemaVersion":1,"kind":"result","timestamp":"2026-12-26T19:50:03Z","data":{"verdict":"Stopped","numbers":{"movedFiles":1,"failedFiles":0},"filesLeft":["C:\\Work\\in\\doc.pdf"],"reports":[]}}

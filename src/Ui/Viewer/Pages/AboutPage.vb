@@ -5,6 +5,7 @@ Imports System.Globalization
 Imports System.IO
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
+Imports Sza.UiKit.About
 Imports Sza.UiKit.Model
 
 ''' <summary>Page `about` of the window `settings` (structure/v-settings-a.md section 14, slice 20-F2). No stored value and no
@@ -30,9 +31,21 @@ Friend NotInheritable Class AboutPage
     ''' <summary>Shows the archive in its folder (<see cref="LogPackageHandoff.Reveal"/>); a test replaces it.</summary>
     Friend Shared RevealLogPackage As Action(Of String) = AddressOf LogPackageHandoff.Reveal
 
+    ''' <summary>Reports whether the animated wallpaper host is running (<see cref="WallpaperAutostart.IsHostRunning"/>); a test replaces it.</summary>
+    Friend Shared IsWallpaperRunning As Func(Of Boolean) = AddressOf WallpaperAutostart.IsHostRunning
+
+    ''' <summary>Starts the animated wallpaper CLI flag (<see cref="WallpaperAutostart.StartCli"/>); a test replaces it so no process starts.</summary>
+    Friend Shared LaunchWallpaper As Func(Of String, Boolean) = AddressOf WallpaperAutostart.StartCli
+
+    ''' <summary>Resolves the current program folder for Windows Defender exclusion; a test replaces it.</summary>
+    Friend Shared ResolveDefenderFolder As Func(Of String) = AddressOf DefenderExclusion.CurrentProgramFolder
+
+    ''' <summary>Adds the current program folder to Windows Defender exclusions; a test replaces it so no UAC prompt opens.</summary>
+    Friend Shared AddDefenderExclusion As Func(Of DefenderExclusionResult) = AddressOf DefenderExclusion.AddCurrentProgramFolder
+
     ''' <summary>The running version without the part after "+" (the old <c>ShortSettingsVersion</c>; memory only).</summary>
     Friend Shared Function RunningVersion() As String
-        Return Application.ProductVersion.Split("+"c)(0)
+        Return KitAboutVersion.Normalize(Application.ProductVersion)
     End Function
 
     Friend Shared Function Node(ctx As ViewerPageContext) As PageNode
@@ -77,7 +90,7 @@ Friend NotInheritable Class AboutPage
 
     Private Shared Function BasicGroup() As SettingGroup
         Return Group("basic", Localization.T("Версия и обновления"), True,
-            Info("about_name", Localization.T("Название"), Function() ProductNames.Full),
+            Info("about_name", Localization.T("Название"), Function() KitHost.ProductDisplayName()),
             Info("about_intro", Localization.T("Описание"),
                  Function() Localization.T("Медиа- и файловый менеджер: просмотр и сортировка фото и видео одной клавишей, работа с файлами в папках, на серверах и устройствах.")),
             New InfoSetting("about_version", Localization.T("Версия")) With {
@@ -85,7 +98,46 @@ Friend NotInheritable Class AboutPage
                 .IsData = True},
             LinkRow("about_author", Localization.T("Автор"), Localization.LtrValue(AboutAuthor.Line)),
             Info("about_updates", Localization.T("Обновления"),
-                 Function() Localization.TF("Установлена версия {0}. Программа сама не проверяет обновления и ничего не скачивает: новые версии выходят на странице релизов GitHub, в winget и в Microsoft Store.", RunningVersion())))
+                 Function() Localization.TF("Установлена версия {0}. Программа сама не проверяет обновления и ничего не скачивает: новые версии выходят на странице релизов GitHub, в winget и в Microsoft Store.", RunningVersion())),
+            WallpaperRow())
+    End Function
+
+    ''' <summary>Dedicated animated wallpaper row (FMSWIN-1087). Building it touches nothing;
+    ''' clicking probes the host state and starts install or settings through the replaceable delegates.</summary>
+    Private Shared Function WallpaperRow() As ActionSetting
+        Dim command As New KitCommand("about_wallpaper", Localization.T("Установить / настроить"),
+            Function(c)
+                Dim r As CommandResult = InvokeWallpaper()
+                If r IsNot Nothing Then c.Session.Notify(r.Text, PageRows.ToneOf(r.Tone))
+                Return Task.CompletedTask
+            End Function) With {
+            .Glyph = "view.screen"}
+        Return New ActionSetting("about_wallpaper", Localization.T("Анимированные обои")) With {
+            .Description = Localization.T("Анимированный фон рабочего стола Windows в стиле программы. Открывает установку или настройки обоев; можно отключить в любой момент."),
+            .Commands = New KitCommand() {command}}
+    End Function
+
+    ''' <summary>Checks whether the wallpaper host is active and invokes <see cref="LaunchWallpaper"/>
+    ''' with <c>--wallpaper-settings</c> or <c>--wallpaper-install</c>.</summary>
+    Friend Shared Function InvokeWallpaper() As CommandResult
+        Dim active As Boolean = False
+        Try
+            active = IsWallpaperRunning.Invoke()
+        Catch ex As Exception
+            AppFileLogger.LogException("About: checking animated wallpaper state", ex)
+        End Try
+        Dim flag As String = WallpaperAutostart.AboutButtonFlag(active)
+        Try
+            If LaunchWallpaper.Invoke(flag) Then
+                Return CommandResult.Ok(If(active,
+                    Localization.T("Открыты настройки анимированных обоев."),
+                    Localization.T("Запущена установка анимированных обоев.")))
+            End If
+            Return CommandResult.Warning(Localization.T("Не удалось запустить управление анимированными обоями."))
+        Catch ex As Exception
+            AppFileLogger.LogException("About: launching animated wallpaper", ex)
+            Return CommandResult.Warning(Localization.TF("Не удалось запустить управление анимированными обоями: {0}", FailureText.Describe(ex)))
+        End Try
     End Function
 
     ' ---- 14.3 support ---------------------------------------------------------------------------------------------
@@ -103,8 +155,39 @@ Friend NotInheritable Class AboutPage
                     Localization.T("Встроенная справка на языке интерфейса. Если её нет на этом компьютере, откроется страница с темами на сайте.")),
             LinkRow("project_trust", Localization.T("Почему Windows предупреждает"),
                     Localization.T("Предупреждение SmartScreen, на что нажать и зачем нужны права администратора.")),
+            DefenderExclusionRow(),
             LinkRow("project_email", Localization.T("Связаться с автором"),
                     Localization.T("Написать автору проекта по электронной почте.")))
+    End Function
+
+    ''' <summary>Adds the current program folder to Windows Defender exclusions via an explicit confirmation and UAC prompt (FMSWIN-1178).</summary>
+    Private Shared Function DefenderExclusionRow() As ActionSetting
+        Dim command As New KitCommand("support_defender_exclusion", Localization.T("Добавить в исключения"),
+            Function(c) RunDefenderExclusion(c)) With {
+            .Glyph = "action.secure",
+            .Confirm = Function(c)
+                           Dim folder As String = ResolveDefenderFolder.Invoke()
+                           If String.IsNullOrEmpty(folder) Then Return Nothing
+                           Return DefenderExclusionQuestion(folder)
+                       End Function}
+        Return New ActionSetting("support_defender_exclusion", Localization.T("Исключения Защитника Windows")) With {
+            .Description = Localization.T("Добавляет папку программы в исключения Защитника Windows, чтобы избежать ложных срабатываний и замедления работы. Потребуются права администратора."),
+            .Commands = New KitCommand() {command}}
+    End Function
+
+    Friend Shared Function DefenderExclusionQuestion(folder As String) As QuestionDialog
+        Return PageRows.Question("q.defender-exclusion",
+            Localization.T("Исключения Защитника Windows"),
+            Localization.TF("Добавить папку программы в исключения Защитника Windows? Потребуются права администратора. Папка: {0}",
+                            Localization.LtrValue(folder)),
+            Localization.T("Добавить в исключения"))
+    End Function
+
+    Friend Shared Async Function RunDefenderExclusion(c As CommandContext) As Task
+        Dim outcome As DefenderExclusionResult = Await Task.Run(AddDefenderExclusion)
+        If c Is Nothing OrElse c.Session Is Nothing OrElse c.Session.Cancel.IsCancellationRequested Then Return
+        Dim result As CommandResult = outcome.ToCommandResult()
+        If result IsNot Nothing Then c.Session.Notify(result.Text, PageRows.ToneOf(result.Tone))
     End Function
 
     ' ---- 14.4 links -----------------------------------------------------------------------------------------------

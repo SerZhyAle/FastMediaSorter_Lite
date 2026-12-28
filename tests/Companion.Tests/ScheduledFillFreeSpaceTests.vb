@@ -3,6 +3,7 @@ Option Strict On
 Imports System.IO
 Imports System.Threading
 Imports FastMediaSorterCompanion
+Imports Sza.FileEngineKit
 Imports Xunit
 
 ''' <summary>
@@ -499,6 +500,252 @@ Public Class ScheduledFillFreeSpaceTests
         Assert.Equal("C:\b\filedo.exe", found)
         Assert.Equal({"C:\a\filedo.exe", "C:\b\filedo.exe"}, seen.ToArray())
         Assert.Equal("", FileDoLocator.Locate({"C:\a"}, Function(p As String) False))
+    End Sub
+
+    Private NotInheritable Class OrderedFileDoHost
+        Inherits DefaultScheduledKitHost
+        Implements IScheduledKitFileDoOrder
+
+        Private ReadOnly _order As IReadOnlyList(Of String)
+
+        Friend Sub New(order As IReadOnlyList(Of String))
+            _order = order
+        End Sub
+
+        Public Function FileDoSearchOrder() As IReadOnlyList(Of String) Implements IScheduledKitFileDoOrder.FileDoSearchOrder
+            Return _order
+        End Function
+    End Class
+
+    <Fact>
+    Public Sub Locator_enumerates_distinct_absolute_candidates_in_order_and_respects_host_order()
+        Dim seen As New List(Of String)()
+        Dim all As New List(Of String)(FileDoLocator.Enumerate(
+            {"", "relative\dir", "C:\a", "C:\A\", "C:\b", "C:\c"},
+            Function(p As String)
+                seen.Add(p)
+                Return p = "C:\a\filedo.exe" OrElse p = "C:\c\filedo.exe"
+            End Function))
+        Assert.Equal({"C:\a\filedo.exe", "C:\c\filedo.exe"}, all.ToArray())
+        Assert.Equal({"C:\a\filedo.exe", "C:\b\filedo.exe", "C:\c\filedo.exe"}, seen.ToArray())
+
+        Using tree As New ScratchTree()
+            Dim firstExe As String = tree.Write("first\filedo.exe", "v1")
+            Dim secondExe As String = tree.Write("second\filedo.exe", "v2")
+            Dim savedHost As IScheduledKitHost = ScheduledKitHost.Current
+            Try
+                ScheduledKitHost.Install(New OrderedFileDoHost(New String() {
+                    Path.GetDirectoryName(firstExe),
+                    "relative\ignored",
+                    Path.GetDirectoryName(secondExe)}))
+                Dim found As New List(Of String)(FileDoLocator.FindAll())
+                Assert.Equal({firstExe, secondExe}, found.ToArray())
+            Finally
+                ScheduledKitHost.Install(savedHost)
+            End Try
+        End Using
+    End Sub
+
+    Private NotInheritable Class FakeDiscoveryEnv
+        Implements IFileEngineDiscoveryEnvironment
+
+        Public ReadOnly Files As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Public ReadOnly EnvVars As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Public ReadOnly InstallRecords As New List(Of FileEngineInstallRecord)()
+        Public ReadOnly PathDirs As New List(Of String)()
+        Public ReadOnly ManifestsByExe As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+        Public Property RealAppDir As String = ""
+        Public Property DefaultManifest As String = "{""cliVersion"":""1.2"",""schemaVersion"":1,""product"":""filedo"",""families"":[{""name"":""target-first"",""operations"":[{""name"":""fill"",""options"":[""del"",""--events"",""--stop-file"",""--no-ui"",""--json"",""nohist""]},{""name"":""backup"",""options"":[""to"",""gen"",""stem"",""sec"",""--json"",""nohist""]},{""name"":""backup set"",""options"":[""run"",""list"",""--json"",""nohist""]}]}]}"
+
+        Public Function GetEnvironmentVariable(name As String) As String Implements IFileEngineDiscoveryEnvironment.GetEnvironmentVariable
+            Dim v As String = ""
+            If EnvVars.TryGetValue(name, v) Then Return v
+            Return ""
+        End Function
+
+        Public Function FileExists(path As String) As Boolean Implements IFileEngineDiscoveryEnvironment.FileExists
+            Return Files.Contains(path)
+        End Function
+
+        Public Function GetLastWriteTimeUtc(path As String) As DateTime Implements IFileEngineDiscoveryEnvironment.GetLastWriteTimeUtc
+            Return New DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc)
+        End Function
+
+        Public Function ResolveFinalPath(path As String) As String Implements IFileEngineDiscoveryEnvironment.ResolveFinalPath
+            Return path
+        End Function
+
+        Public Function ReadInstallRecords() As IReadOnlyList(Of FileEngineInstallRecord) Implements IFileEngineDiscoveryEnvironment.ReadInstallRecords
+            Return InstallRecords.AsReadOnly()
+        End Function
+
+        Public Function ReadRegisteredApplicationCommand(exeName As String) As String Implements IFileEngineDiscoveryEnvironment.ReadRegisteredApplicationCommand
+            Return ""
+        End Function
+
+        Public Function GetPathDirectories() As IReadOnlyList(Of String) Implements IFileEngineDiscoveryEnvironment.GetPathDirectories
+            Return PathDirs.AsReadOnly()
+        End Function
+
+        Public Function GetRealApplicationDirectory() As String Implements IFileEngineDiscoveryEnvironment.GetRealApplicationDirectory
+            Return RealAppDir
+        End Function
+
+        Public Function ProbeManifest(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput Implements IFileEngineDiscoveryEnvironment.ProbeManifest
+            Dim json As String = DefaultManifest
+            Dim custom As String = ""
+            If ManifestsByExe.TryGetValue(exePath, custom) Then json = custom
+            Return New FileEngineProbeOutput With {.Started = True, .ExitCode = 0, .StandardOutput = json}
+        End Function
+    End Class
+
+    Private NotInheritable Class FakeTierATransport
+        Implements IFileEngineProcessTransport
+
+        Public Property Handler As Func(Of FileEngineProcessRequest, CancellationToken, FileEngineProcessOutput)
+
+        Public Function Execute(request As FileEngineProcessRequest, cancellationToken As CancellationToken) As FileEngineProcessOutput Implements IFileEngineProcessTransport.Execute
+            Return Handler.Invoke(request, cancellationToken)
+        End Function
+    End Class
+
+    Private Shared Function ManifestWithVersion(version As String, Optional operationsJson As String = "{""name"":""fill"",""options"":[""del"",""--json"",""nohist""]}") As String
+        Return "{""cliVersion"":""" & version & """,""schemaVersion"":1,""product"":""filedo"",""families"":[{""name"":""target-first"",""operations"":[" & operationsJson & "]}]}"
+    End Function
+
+    <Fact>
+    Public Sub Locator_uses_FileEngineDiscovery_hybrid_order_and_skips_carried_for_shared_and_service()
+        Dim sharedExe As String = "C:\Shared\filedo.exe"
+        Dim carriedSharedExe As String = "C:\FakeShared\filedo.exe"
+        Dim carriedSharedMarker As String = "C:\FakeShared\filedo.carried"
+        Dim carriedAppExe As String = "C:\App\filedo\filedo.exe"
+        Dim carriedAppMarker As String = "C:\App\filedo\filedo.carried"
+        Dim overrideExe As String = "C:\Override\filedo.exe"
+        Dim env As New FakeDiscoveryEnv With {.RealAppDir = "C:\App"}
+        env.Files.Add(sharedExe)
+        env.Files.Add(carriedSharedExe)
+        env.Files.Add(carriedSharedMarker)
+        env.Files.Add(carriedAppExe)
+        env.Files.Add(carriedAppMarker)
+        env.Files.Add(overrideExe)
+        env.InstallRecords.Add(New FileEngineInstallRecord With {.ProductId = "Fake", .Exe = carriedSharedExe})
+        env.InstallRecords.Add(New FileEngineInstallRecord With {.ProductId = "Real", .Exe = sharedExe})
+        env.ManifestsByExe(carriedSharedExe) = ManifestWithVersion("9.9")
+        env.ManifestsByExe(sharedExe) = ManifestWithVersion("1.2")
+        env.ManifestsByExe(carriedAppExe) = ManifestWithVersion("1.2")
+        env.ManifestsByExe(overrideExe) = ManifestWithVersion("1.1")
+
+        Try
+            FileDoLocator.ConfigureForTests(discoveryEnvironment:=env, serviceExeLookup:=Function() carriedSharedExe)
+            ' Shared >= carried wins ties, and carried shared record is skipped.
+            Assert.Equal(sharedExe, FileDoLocator.Find())
+            ' Service lookup skips copies marked with filedo.carried.
+            Assert.Equal("", FileDoLocator.FindForService())
+
+            ' Newer carried wins over older shared.
+            FileDoLocator.ConfigureForTests(discoveryEnvironment:=env, serviceExeLookup:=Function() sharedExe)
+            env.ManifestsByExe(carriedAppExe) = ManifestWithVersion("1.5")
+            Assert.Equal(carriedAppExe, FileDoLocator.Find())
+            Assert.Equal(sharedExe, FileDoLocator.FindForService())
+
+            ' FMS_FILEDO_EXE override wins over shared and carried.
+            env.EnvVars("FMS_FILEDO_EXE") = overrideExe
+            FileDoLocator.ConfigureForTests(discoveryEnvironment:=env)
+            Assert.Equal(overrideExe, FileDoLocator.Find())
+
+            ' FMS_FILEDO_DISABLE=1 disables lookup immediately.
+            env.EnvVars("FMS_FILEDO_DISABLE") = "1"
+            FileDoLocator.ConfigureForTests(discoveryEnvironment:=env)
+            Assert.Equal("", FileDoLocator.Find())
+            Assert.Empty(FileDoLocator.FindAll())
+        Finally
+            FileDoLocator.ResetForTests()
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub FillProcess_routes_through_TierA_with_isolated_or_shared_state_env_secret_and_cancel()
+        Dim exe As String = "C:\Stub\filedo.exe"
+        Dim env As New FakeDiscoveryEnv()
+        env.Files.Add(exe)
+        Dim seen As New List(Of FileEngineProcessRequest)()
+        Dim transport As New FakeTierATransport With {
+            .Handler = Function(req As FileEngineProcessRequest, ct As CancellationToken) As FileEngineProcessOutput
+                           seen.Add(req)
+                           Return New FileEngineProcessOutput With {
+                               .Started = True,
+                               .ExitCode = 0,
+                               .StopRequested = ct.IsCancellationRequested,
+                               .TerminatedByJobObject = ct.IsCancellationRequested
+                           }
+                       End Function
+        }
+        Dim isolation As New FileEngineIsolationOptions With {
+            .ProductName = "FastMediaSorter",
+            .StateDirectory = "C:\State\FastMediaSorter\filedo-state",
+            .SuppressHistory = True
+        }
+
+        Try
+            FileDoLocator.ConfigureForTests(discoveryEnvironment:=env, tierATransport:=transport, isolation:=isolation)
+
+            ' Isolated standalone folder backup with env-only secret.
+            Dim backupLaunch As New FillLaunch With {
+                .Exe = exe,
+                .OperationName = "backup",
+                .Arguments = New List(Of String) From {"backup", "D:\Src", "to", "E:\Dst", "gen", "3", "stem", "s", "sec", "pe:FMS_SCHEDULED_BACKUP_SECRET", "y", "--no-ui", "--events", "C:\tmp\ev.jsonl", "--stop-file", "C:\tmp\stop"},
+                .EventsFile = "C:\tmp\ev.jsonl",
+                .StopFile = "C:\tmp\stop",
+                .UseSharedState = False
+            }
+            backupLaunch.ChildEnvironment("FMS_SCHEDULED_BACKUP_SECRET") = "super-secret-value"
+            Dim backupOutcome As FillLaunchOutcome = FillProcess.Run(backupLaunch, CancellationToken.None)
+            Assert.True(backupOutcome.Started)
+            Assert.Equal(0, backupOutcome.ExitCode)
+            Assert.Equal("C:\State\FastMediaSorter\filedo-state", seen.Last().EnvironmentVariables("FILEDO_STATE_DIR"))
+            Assert.Equal("super-secret-value", seen.Last().EnvironmentVariables("FMS_SCHEDULED_BACKUP_SECRET"))
+            Assert.DoesNotContain("super-secret-value", seen.Last().Arguments)
+            Assert.Contains("nohist", seen.Last().Arguments)
+
+            ' Shared state for backup set runs omits FILEDO_STATE_DIR while keeping nohist.
+            Dim setLaunch As New FillLaunch With {
+                .Exe = exe,
+                .OperationName = "backup set",
+                .Arguments = New List(Of String) From {"backup", "set", "run", "Docs", "to", "E:\Dst", "gen", "3", "stem", "s", "y", "--no-ui", "--events", "C:\tmp\ev.jsonl", "--stop-file", "C:\tmp\stop", "--json", "nohist"},
+                .EventsFile = "C:\tmp\ev.jsonl",
+                .StopFile = "C:\tmp\stop",
+                .UseSharedState = True
+            }
+            Dim setOutcome As FillLaunchOutcome = FillProcess.Run(setLaunch, CancellationToken.None)
+            Assert.True(setOutcome.Started)
+            Assert.False(seen.Last().EnvironmentVariables.ContainsKey("FILEDO_STATE_DIR"))
+            Assert.Contains("nohist", seen.Last().Arguments)
+
+            ' Cancellation terminated by Job Object yields Killed=True and ExitCode=Nothing.
+            Using cts As New CancellationTokenSource()
+                cts.Cancel()
+                Dim cancelOutcome As FillLaunchOutcome = FillProcess.Run(New FillLaunch With {
+                    .Exe = exe,
+                    .OperationName = "fill",
+                    .Arguments = New List(Of String) From {"folder", "D:\Work", "fill", "16", "del", "--no-ui", "--events", "C:\tmp\ev.jsonl", "--stop-file", "C:\tmp\stop"},
+                    .StopFile = "C:\tmp\stop"
+                }, cts.Token)
+                Assert.True(cancelOutcome.Started)
+                Assert.True(cancelOutcome.StopRequested)
+                Assert.True(cancelOutcome.Killed)
+                Assert.Null(cancelOutcome.ExitCode)
+            End Using
+
+            ' Manifest lacking the requested operation refuses launch before transport executes.
+            env.ManifestsByExe(exe) = ManifestWithVersion("1.1", "{""name"":""fill"",""options"":[""del"",""--json""]}")
+            FileDoLocator.ConfigureForTests(discoveryEnvironment:=env, tierATransport:=transport, isolation:=isolation)
+            Dim beforeCount As Integer = seen.Count
+            Dim missingOpOutcome As FillLaunchOutcome = FillProcess.Run(setLaunch, CancellationToken.None)
+            Assert.False(missingOpOutcome.Started)
+            Assert.Equal(beforeCount, seen.Count)
+        Finally
+            FileDoLocator.ResetForTests()
+        End Try
     End Sub
 
 End Class

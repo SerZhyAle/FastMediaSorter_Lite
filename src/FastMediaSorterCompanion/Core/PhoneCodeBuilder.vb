@@ -74,6 +74,19 @@ Friend NotInheritable Class PhoneCodeBuilder
     ''' <summary>Leave the internet address out of this code (the code of this window only; not stored).</summary>
     Friend Property LanOnly As Boolean
 
+    ''' <summary>True under the server-wide "LAN only" setting: the server refuses outside clients, so no code carries an
+    ''' internet address. Read on every call, the network page may move it.</summary>
+    Friend Property ServerLanOnly As Func(Of Boolean) = Function()
+                                                            Dim s As New ShareSettings()
+                                                            s.Load()
+                                                            Return s.LanOnly
+                                                        End Function
+
+    ''' <summary>The internet address stays out: asked for this code, or forced by the server.</summary>
+    Private Function ExcludesInternet() As Boolean
+        Return LanOnly OrElse ServerLanOnly.Invoke()
+    End Function
+
     ''' <summary>Leave the password out of the file and the QR (not stored).</summary>
     Friend Property NoPassword As Boolean
 
@@ -113,7 +126,7 @@ Friend NotInheritable Class PhoneCodeBuilder
     ''' switches. A new value starts a new revision and voids the payload of the old one (108 H02).</summary>
     Friend Function RevisionKey(selection As PhoneCodeSelection, accessKey As String) As String
         Return If(accessKey, "") & System.Text.Json.JsonSerializer.Serialize(selection.PerRoot) &
-               "|lan=" & LanOnly.ToString() & "|password=" & NoPassword.ToString()
+               "|lan=" & ExcludesInternet().ToString() & "|password=" & NoPassword.ToString()
     End Function
 
     ''' <summary>Builds the code for the given rows. Synchronous in body - the build is a string and a picture - and awaitable so a
@@ -144,7 +157,7 @@ Friend NotInheritable Class PhoneCodeBuilder
         ' Tickets 148 and 170: the relay port and the tunnel path of the first selected share that has a live outsider
         ' link in the exchange account. Nothing with no agent, no account or no link: the export is then
         ' byte-identical to what it was (ANYWHERE-ACCESS section 8.5).
-        Dim config As ShareConfigResult = ShareConfigBuilder.Build(snapshot, includeExternal:=Not LanOnly,
+        Dim config As ShareConfigResult = ShareConfigBuilder.Build(snapshot, includeExternal:=Not ExcludesInternet(),
                                                                    includePassword:=Not NoPassword, perRootParams:=selection.PerRoot,
                                                                    exchange:=ProducerExport(snapshot))
         If config Is Nothing Then

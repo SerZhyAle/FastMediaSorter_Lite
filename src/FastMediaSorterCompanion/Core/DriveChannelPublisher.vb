@@ -244,9 +244,14 @@ Friend NotInheritable Class DriveChannelPublisher
         Dim records As ExchangeDriveDirectory = _service.Records
 
         ' the device record: always while signed in, even with no folder (a device list shows the PC).
+        ' DN-5/DN-6: check Drive once for an existing own device record name before writing; a transient failure propagates
+        ' so this pass never publishes a replacement name.
+        Dim existingName As String = Await records.ReadOwnDeviceNameAsync(ct).ConfigureAwait(False)
+        Dim effectiveName As String = If(existingName.Length > 0, existingName, _deviceName)
+        _service.ApplyOwnDeviceName(effectiveName)
         ' FMSWIN-0625 (item HI): e2eKey while the device holds its key, `command-v1` only while the listening switch is on.
         Dim kem As String = _options.OwnKem.Invoke(_deviceId)
-        Dim deviceJson As String = DriveShareRecords.BuildDevice(_deviceId, _deviceName, _options.ProductVersion, _options.Platform.Invoke(),
+        Dim deviceJson As String = DriveShareRecords.BuildDevice(_deviceId, effectiveName, _options.ProductVersion, _options.Platform.Invoke(),
                                                                  ExchangeRoles.Compute(_options.RoleFacts), kem,
                                                                  DriveShareRecords.CommandCapabilities(kem, _options.CommandSwitch))
         If deviceJson.Length > 0 AndAlso Not String.Equals(deviceJson, _deviceJson, StringComparison.Ordinal) Then

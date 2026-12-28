@@ -161,6 +161,20 @@ Friend NotInheritable Class LiveBroadcastPageModel
         End Get
     End Property
 
+    ''' <summary>Clears a remembered window once a screen snapshot confirms it is no longer open, so the stored
+    ''' target matches the fallback "Нет, весь экран" shown by source_window (FMSWIN-1402).</summary>
+    Friend Function ClearStaleWindow(Optional persist As Boolean = False) As Boolean
+        If Not _sources.HasWindowsSnapshot Then Return False
+        Dim title As String = _session.WindowTitle
+        Dim proc As String = _session.WindowProcess
+        If String.IsNullOrEmpty(title) AndAlso String.IsNullOrEmpty(proc) Then Return False
+        If _sources.FindWindowId(title, proc).Length > 0 Then Return False
+        If Not String.Equals(_session.WindowTitle, title, StringComparison.Ordinal) OrElse
+           Not String.Equals(_session.WindowProcess, proc, StringComparison.Ordinal) Then Return False
+        _session.ClearScreenWindow(persist)
+        Return True
+    End Function
+
     Friend Property DraftPending As Boolean
     Friend Property LevelPeak As Double
 
@@ -233,7 +247,11 @@ Friend NotInheritable Class LiveBroadcastPageModel
             Return Localization.T("Доступно, когда идёт трансляция.")
         End If
         If Not HandOffReady Then Return LiveStartRefusals.HandOffRefusal(_readState())
-        Return Localization.T("Ссылка и код содержат пароль, если он задан.")
+        ' No hand-out form carries the link password (LiveProducerDescriptorWriter), so it travels separately.
+        If _session.EffectiveLinkPassword.Length > 0 Then
+            Return Localization.T("Пароль не входит в ссылку, код, файл и QR-код. Передайте его зрителям отдельно.")
+        End If
+        Return Localization.T("Пароль не задан: посмотреть сможет любой, у кого есть ссылка, код, файл или QR-код.")
     End Function
 
     Friend Function HandoverNoteIsWarning() As Boolean
@@ -330,6 +348,7 @@ Friend NotInheritable Class LiveBroadcastPageModel
                             End Sub
             _filledHandler = Sub()
                                  If Volatile.Read(_disposed) <> 0 Then Return
+                                 _owner.ClearStaleWindow(persist:=_owner.AttachLiveEvents)
                                  _changed()
                              End Sub
 

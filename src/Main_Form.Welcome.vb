@@ -3,6 +3,7 @@ Option Strict On
 
 Imports System.Collections.Generic
 Imports System.Drawing
+Imports System.Threading
 Imports System.Windows.Forms
 
 ''' <summary>Host contract for the kit welcome wizard (22-J1) so declarations never reference Main_Form.</summary>
@@ -130,6 +131,9 @@ Partial Public Class Main_Form
     ''' <summary>The wizard is on screen. A second request must not open a second one.</summary>
     Private welcome_Open As Boolean
 
+    ''' <summary>Cancellation source for an automatically opened welcome wizard so an incoming file launch can dismiss it.</summary>
+    Private welcome_Auto_Cancel As CancellationTokenSource
+
     ''' <summary>The wizard window while it is on screen (spec 215): the owner the Share Manager wake's own dialogs answer
     ''' to, so a refusal said from the finish screen is not hidden behind the modal wizard.</summary>
     Private welcome_Dialog As Form
@@ -201,20 +205,44 @@ Partial Public Class Main_Form
             Return
         End If
         If Not WelcomeRules.ShouldRun(WelcomeDoneStored(), WelcomePendingStored(), welcome_Fresh_Profile, welcome_File_Argument) Then Return
-        ShowWelcome()
+        ShowWelcomeInternal(autoLaunched:=True)
     End Sub
 
-    ''' <summary>Opens the wizard now: from the first launch, from the empty surface's button, or from the settings window's row (spec 184 section 6).</summary>
+    ''' <summary>Opens the wizard now: from the empty surface's button, the F1 help path, or from the settings window's row (spec 184 section 6).</summary>
     Friend Sub ShowWelcome()
+        ShowWelcomeInternal(autoLaunched:=False)
+    End Sub
+
+    Private Sub ShowWelcomeInternal(autoLaunched As Boolean)
         If welcome_Open OrElse Me.IsDisposed Then Return
+        Dim autoCancel As CancellationTokenSource = If(autoLaunched, New CancellationTokenSource(), Nothing)
         welcome_Open = True
+        welcome_Auto_Cancel = autoCancel
         UpdateWelcomeInvite()
         Try
-            WelcomeDialogs.Show(Me, New WelcomeMainHost(Me), IsPackagedApp())
+            Dim ct As CancellationToken = If(autoCancel IsNot Nothing, autoCancel.Token, CancellationToken.None)
+            WelcomeDialogs.Show(Me, New WelcomeMainHost(Me), IsPackagedApp(), ct)
         Finally
+            If Object.ReferenceEquals(welcome_Auto_Cancel, autoCancel) Then welcome_Auto_Cancel = Nothing
+            autoCancel?.Dispose()
             welcome_Dialog = Nothing
             welcome_Open = False
             UpdateWelcomeInvite()
+        End Try
+    End Sub
+
+    ''' <summary>Dismisses an auto-opened welcome wizard when a forwarded file argument arrives after startup, leaving it pending.</summary>
+    Private Sub DismissAutoWelcomeForIncomingFile()
+        Dim autoCancel As CancellationTokenSource = welcome_Auto_Cancel
+        If Not WelcomeRules.ShouldDismissAutoWelcome(welcome_Open, autoCancel IsNot Nothing, welcome_File_Argument) Then Return
+        If Not WelcomeDoneStored() Then
+            SaveSetting(App_name, Second_App_Name, WelcomeRules.PendingValue, "1")
+            welcome_Invite_Eligible = True
+        End If
+        AppFileLogger.WriteLine("Welcome wizard: auto-dismissed for incoming file argument")
+        Try
+            autoCancel.Cancel()
+        Catch ex As ObjectDisposedException
         End Try
     End Sub
 
@@ -244,7 +272,7 @@ Partial Public Class Main_Form
             AddHandler surface.ControlAdded, AddressOf WelcomeInviteChildAdded
             AddHandler surface.ControlRemoved, AddressOf WelcomeInviteChildRemoved
             For Each child As Control In surface.Controls
-                If child IsNot welcome_Invite_Button Then AddHandler child.VisibleChanged, AddressOf WelcomeInviteSurfaceChanged
+                If child IsNot welcome_Invite_Button AndAlso Not IsEmptyStateActionControl(child) Then AddHandler child.VisibleChanged, AddressOf WelcomeInviteSurfaceChanged
             Next
         End If
 
@@ -252,7 +280,7 @@ Partial Public Class Main_Form
         If offered AndAlso (surface.ClientSize.Width <= 0 OrElse surface.ClientSize.Height <= 0) Then offered = False
         If offered Then
             For Each child As Control In surface.Controls
-                If child.Visible AndAlso child IsNot welcome_Invite_Button AndAlso child IsNot lbl_Help_Info Then
+                If child.Visible AndAlso child IsNot welcome_Invite_Button AndAlso child IsNot lbl_Help_Info AndAlso Not IsEmptyStateActionControl(child) Then
                     offered = False
                     Exit For
                 End If
@@ -264,6 +292,7 @@ Partial Public Class Main_Form
             welcome_Invite_Button.BringToFront()
         End If
         welcome_Invite_Button.Visible = offered
+        If empty_State_Lines.Length > 0 Then PositionEmptyStateActions()
         surface.Invalidate()
         Return offered
     End Function
@@ -273,12 +302,13 @@ Partial Public Class Main_Form
     End Sub
 
     Private Sub WelcomeInviteChildAdded(sender As Object, e As ControlEventArgs)
-        If e.Control Is welcome_Invite_Button Then Return
+        If e.Control Is welcome_Invite_Button OrElse IsEmptyStateActionControl(e.Control) Then Return
         AddHandler e.Control.VisibleChanged, AddressOf WelcomeInviteSurfaceChanged
         UpdateWelcomeInvite()
     End Sub
 
     Private Sub WelcomeInviteChildRemoved(sender As Object, e As ControlEventArgs)
+        If e.Control Is welcome_Invite_Button OrElse IsEmptyStateActionControl(e.Control) Then Return
         RemoveHandler e.Control.VisibleChanged, AddressOf WelcomeInviteSurfaceChanged
         UpdateWelcomeInvite()
     End Sub

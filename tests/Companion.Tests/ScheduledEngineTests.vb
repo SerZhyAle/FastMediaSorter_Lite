@@ -472,4 +472,38 @@ Public Class ScheduledEngineTests
         End Using
     End Sub
 
+    <Fact>
+    Public Sub Unreadable_operation_files_are_tracked_at_start_and_updated_on_poll()
+        Using kit As New Kit(At(13, 10, 0))
+            kit.Seed(kit.CopyOp("aaa", "ValidOp"))
+            Dim firstBad As String = Path.Combine(kit.Store.FolderPath, "11111111-2222-3333-4444-555555555555.json")
+            Dim secondBad As String = Path.Combine(kit.Store.FolderPath, "22222222-2222-3333-4444-555555555555.json")
+            File.WriteAllText(firstBad, "{ truncated")
+
+            kit.Engine.Start()
+            Assert.Single(kit.Engine.Snapshot())
+            Assert.Equal("aaa", kit.Engine.Snapshot()(0).Operation.Id)
+            Assert.Equal(New String() {"11111111-2222-3333-4444-555555555555.json"}, kit.Engine.UnreadableFiles.ToArray())
+            Assert.True(File.Exists(firstBad))
+
+            Dim changedCount As Integer = 0
+            AddHandler kit.Engine.Changed, Sub(sender, e) changedCount += 1
+
+            File.WriteAllText(secondBad, "{ also truncated")
+            kit.Engine.PollStore()
+            Assert.Equal(New String() {"11111111-2222-3333-4444-555555555555.json", "22222222-2222-3333-4444-555555555555.json"},
+                         kit.Engine.UnreadableFiles.ToArray())
+            Assert.True(changedCount >= 1)
+
+            changedCount = 0
+            File.Delete(firstBad)
+            Dim replacement As ScheduledOperation = kit.CopyOp("22222222-2222-3333-4444-555555555555", "FixedOp")
+            File.WriteAllText(secondBad, ScheduledJson.Serialize(replacement))
+            kit.Engine.PollStore()
+            Assert.Empty(kit.Engine.UnreadableFiles)
+            Assert.Equal(2, kit.Engine.Snapshot().Count)
+            Assert.True(changedCount >= 1)
+        End Using
+    End Sub
+
 End Class

@@ -100,7 +100,7 @@ Public Class ExchangeDevicesListTests
         Dim folder As DeviceListRow = Assert.Single(rows, Function(r) r.Kind = DeviceRowKind.Folder)
         Assert.Equal("entry|resource", folder.Key)
         Assert.Equal("Same label", folder.Text)
-        Assert.Equal("Same label", folder.DeviceText)
+        Assert.Equal("Same label - producer", folder.DeviceText)
         Assert.Equal("resource", folder.Row.ResourceId)
         Assert.NotNull(folder.Record)
         Assert.False(folder.ViaDrive)
@@ -186,6 +186,26 @@ Public Class ExchangeDevicesListTests
         Assert.Equal(DeviceRowKind.Note, row.Kind)
         Assert.Equal(ExchangeEntryText.StateText(ExchangeAgentState.Reconnecting, ConnectionDiagnosisMessages.SessionReplaced.Code), row.Text)
         Assert.Equal(ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.SessionReplaced.Code, Localization.CurrentCode), row.Text)
+    End Sub
+
+    <Fact>
+    Public Sub Device_rows_and_drive_rows_always_show_program_display_name_even_with_parentheses()
+        Dim winDev As New ExchangeDeviceRecord("{}", "dev-win", "MARK (FMS Share)", "fms-windows", "", "", Array.Empty(Of String)(), "online", "")
+        Dim unnamedAndroid As New ExchangeDeviceRecord("{}", "dev-and", "", "fms-android", "", "", Array.Empty(Of String)(), "online", "")
+        Dim folder As New ExchangeResourceRecord("{}", "r-win", "dev-win", ExchangeWire.KindSftpShare, "Photos", "online", "")
+        Dim driveFolder As New ExchangeResourceRecord("{}", "r-gd", "dev-and", ExchangeWire.KindSftpShare, "Camera", "online", "")
+        Dim serverSnap As New ExchangeDirectorySnapshot(1, {winDev}, {folder}, Array.Empty(Of ExchangeBroadcastRecord)())
+        Dim driveSnap As New ExchangeDirectorySnapshot(1, {unnamedAndroid}, {driveFolder}, Array.Empty(Of ExchangeBroadcastRecord)())
+        Dim driveState As New ExchangeDevicesState(ExchangeDevicesAvailability.Ready,
+            New ExchangeAgentStateInfo(True, ExchangeAgentState.Online, Array.Empty(Of String)(), "self", "self", "", drive:=True), driveSnap)
+
+        Dim rows As IReadOnlyList(Of DeviceListRow) = ExchangeDevicesList.Load(
+            One("entry", ManagerExchangeFixture.ExchangeTestReady(serverSnap)), AddressOf NoResources, "", driveState)
+        Dim winRow As DeviceListRow = Assert.Single(rows, Function(r) Not r.ViaDrive AndAlso r.Kind = DeviceRowKind.Folder)
+        Dim gdRow As DeviceListRow = Assert.Single(rows, Function(r) r.ViaDrive AndAlso r.Kind = DeviceRowKind.Folder)
+
+        Assert.Equal("MARK (FMS Share) - " & ProductNames.Full, winRow.DeviceText)
+        Assert.Equal("Fast Media Sorter & Organizer for Android", gdRow.DeviceText)
     End Sub
 
 End Class

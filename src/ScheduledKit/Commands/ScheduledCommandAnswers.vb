@@ -165,6 +165,8 @@ Public NotInheritable Class ScheduledHistoryRow
     Public Property MonthlyKept As Long?
     Public Property SkippedLinks As Long?
     Public Property Detail As String = ""
+    ''' <summary>What a backup left out, "code|path" each.</summary>
+    Public Property LeftOut As IReadOnlyList(Of String) = Array.Empty(Of String)()
 
     ''' <summary>Every member of the verb, the absent numbers as Nothing.</summary>
     Public Function Members() As IReadOnlyList(Of KeyValuePair(Of String, Object))
@@ -176,7 +178,8 @@ Public NotInheritable Class ScheduledHistoryRow
             pair("bytes", Bytes), pair("durationMs", DurationMs), pair("generation", boxed(Generation)),
             pair("retiredGeneration", boxed(RetiredGeneration)), pair("retiredCount", boxed(RetiredCount)),
             pair("keptCount", boxed(KeptCount)), pair("keepDays", boxed(KeepDays)),
-            pair("monthlyKept", boxed(MonthlyKept)), pair("skippedLinks", boxed(SkippedLinks)), pair("detail", Detail)}
+            pair("monthlyKept", boxed(MonthlyKept)), pair("skippedLinks", boxed(SkippedLinks)), pair("detail", Detail),
+            pair("leftOut", LeftOut)}
     End Function
 End Class
 

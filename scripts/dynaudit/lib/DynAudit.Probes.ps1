@@ -56,7 +56,7 @@ function Invoke-PingProbe {
     $targetMs = 0.0
     while ($targetMs / 1000.0 -lt $Seconds) {
         $waitMs = $targetMs - $swAll.Elapsed.TotalMilliseconds
-        if ($waitMs -gt 0) { Start-Sleep -Milliseconds $waitMs }
+        if ($waitMs -gt 0) { Start-Sleep -Milliseconds $waitMs }   # native: absolute-time sample schedule
         $sw = [Diagnostics.Stopwatch]::StartNew()
         $ok = [DynAudit.Native]::Ping($Hwnd, $TimeoutMs)
         $sw.Stop()
@@ -75,9 +75,9 @@ function Invoke-PingProbe {
 # samples within 1 s of each other are one event. Returns @{ Count; MaxMs; Gte5s }
 function Get-FreezeEvents {
     param([string]$CsvPath, [double]$FreezeMs = 500)
-    if (-not (Test-Path -LiteralPath $CsvPath)) { return @{ Count = 0; MaxMs = 0; Gte5s = 0 } }
+    if (-not (Test-FileDoPath -Path $CsvPath -PathType Leaf)) { return @{ Count = 0; MaxMs = 0; Gte5s = 0 } }
     $events = 0; $max = 0.0; $gte5 = 0; $inEvent = $false
-    foreach ($line in ((Get-Content -LiteralPath $CsvPath | Select-Object -Skip 1) | Where-Object { $_.Trim() })) {
+    foreach ($line in ((Read-FileDoLines -Path $CsvPath | Select-Object -Skip 1) | Where-Object { $_.Trim() })) {
         $parts = $line -split ','
         $ms = 0.0
         if (-not [double]::TryParse($parts[1], [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$ms)) { continue }
@@ -124,7 +124,7 @@ function Invoke-KeyProbe {
     $rows = [System.Collections.Generic.List[object]]::new()
     for ($i = 0; $i -lt $Count; $i++) {
         [void][DynAudit.Native]::SetForegroundWindow($Hwnd)
-        Start-Sleep -Milliseconds 30
+        Start-Sleep -Milliseconds 30   # native: key-latency probe, <= 50 ms
         $before = if ($EffectMode -eq 'tree') { Get-DynAuditWindowTextMap $Hwnd } else { [DynAudit.Native]::GetText($Hwnd) }
         $sw = [Diagnostics.Stopwatch]::StartNew()
         [void][DynAudit.Native]::SendKey($KeyVk)
@@ -133,13 +133,13 @@ function Invoke-KeyProbe {
             if ($EffectMode -eq 'tree') { $sawEffect = Test-DynAuditTextMapChanged $before $Hwnd }
             else { $sawEffect = ([DynAudit.Native]::GetText($Hwnd) -ne $before) }
             if ($sawEffect) { break }
-            Start-Sleep -Milliseconds $PollIntervalMs
+            Start-Sleep -Milliseconds $PollIntervalMs   # native: timed effect poll
         }
         $sw.Stop()
         $ms = [Math]::Round($sw.Elapsed.TotalMilliseconds, 2)
         if ($sawEffect) { $latencies.Add($ms) }
         $rows.Add(@("$i", "$ms", "$(if ($sawEffect) { 1 } else { 0 })"))
-        Start-Sleep -Milliseconds 50
+        Start-Sleep -Milliseconds 50   # native: key-latency probe, <= 50 ms
     }
     if ($CsvPath) { Write-ScrubbedCsv $CsvPath @('key', 'ms', 'effect') ($rows.ToArray()) }
     $summary = Get-LatencySummary 'key' $latencies.ToArray() 0 $Count $latencies.Count
@@ -152,15 +152,22 @@ function Invoke-KeyProbe {
 # Runs scripts\dynaudit\lib\DynAudit-Cohost.ps1 in its own process: a window that pings
 # itself and reads a fixed 20 MB workload for the duration. This is the B probe - another
 # program on the machine, measuring what the product's scene does to it.
+function Get-DynAuditProbeHostPath {
+    $selfRow = @(Get-FileDoProcessDetails -ProcessId $PID) | Select-Object -First 1
+    if ($selfRow -and $selfRow.path) { return [string]$selfRow.path }
+    # native: in-memory self-process fallback.
+    return (Get-Process -Id $PID).Path
+}
+
 function Invoke-CohProbe {
     param([double]$Seconds = 30, [string]$WorkloadFile, [string]$OutJsonPath, [string]$RunFolder)
     $cohost = Join-Path $PSScriptRoot 'DynAudit-Cohost.ps1'
-    if (-not (Test-Path -LiteralPath $WorkloadFile)) { return $null }
+    if (-not (Test-FileDoPath -Path $WorkloadFile -PathType Leaf)) { return $null }
     $out = if ($OutJsonPath) { $OutJsonPath } else { Join-Path $RunFolder ('coh-{0}.json' -f (Get-Date -Format 'HHmmss')) }
-    $pwsh = (Get-Process -Id $PID).Path
+    $pwsh = Get-DynAuditProbeHostPath
     & $pwsh -NoProfile -File $cohost -Seconds $Seconds -WorkloadFile $WorkloadFile -OutJsonPath $out | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $out)) { return $null }
-    return Get-Content -LiteralPath $out -Raw | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $out -PathType Leaf)) { return $null }
+    return Read-FileDoText -Path $out | ConvertFrom-Json
 }
 
 # --- clip: open the clipboard at Hz; failure/latency = contention ----------------
@@ -180,7 +187,7 @@ function Invoke-ClipProbe {
     $rows = [System.Collections.Generic.List[object]]::new()
     while ($targetMs / 1000.0 -lt $Seconds) {
         $waitMs = $targetMs - $swAll.Elapsed.TotalMilliseconds
-        if ($waitMs -gt 0) { Start-Sleep -Milliseconds $waitMs }
+        if ($waitMs -gt 0) { Start-Sleep -Milliseconds $waitMs }   # native: absolute-time sample schedule
         $sw = [Diagnostics.Stopwatch]::StartNew()
         $ok = [DynAudit.Native]::OpenClip()
         if ($ok) { [void][DynAudit.Native]::CloseClip() }
@@ -213,7 +220,7 @@ function Invoke-ClipProbe {
 
 function Invoke-LockProbe {
     param([string]$Path, [double]$SampleSeconds = 5, [double]$Hz = 5, [scriptblock]$ReleaseScript = $null, [double]$ReleaseTimeoutSec = 30)
-    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    if (-not (Test-FileDoPath -Path $Path -PathType Leaf)) { return $null }
     $tmp = "$Path.dynaudit-probe"
     $intervalMs = 1000.0 / $Hz
     $attempts = 0; $refusals = 0
@@ -225,10 +232,12 @@ function Invoke-LockProbe {
     while ($swAll.Elapsed.TotalSeconds -lt $SampleSeconds -and -not $released) {
         $sw = [Diagnostics.Stopwatch]::StartNew()
         $moved = $false
+        # native: deliberate lock-contention Move-Item probe measuring refusal/release latency.
         try { Move-Item -LiteralPath $Path -Destination $tmp -ErrorAction Stop; $moved = $true } catch { }
         $sw.Stop()
         $attempts++
         if ($moved) {
+            # native: deliberate lock-contention Move-Item probe measuring refusal/release latency.
             try { Move-Item -LiteralPath $tmp -Destination $Path -ErrorAction Stop } catch { }
             if ($held -and $releaseSw) {
                 $releaseMs = [Math]::Round($releaseSw.Elapsed.TotalMilliseconds, 2)
@@ -248,14 +257,16 @@ function Invoke-LockProbe {
         $releaseSw = [Diagnostics.Stopwatch]::StartNew()
         while ($releaseSw.Elapsed.TotalSeconds -lt $ReleaseTimeoutSec) {
             $moved = $false
+            # native: deliberate lock-contention Move-Item probe measuring refusal/release latency.
             try { Move-Item -LiteralPath $Path -Destination $tmp -ErrorAction Stop; $moved = $true } catch { }
             if ($moved) {
+                # native: deliberate lock-contention Move-Item probe measuring refusal/release latency.
                 try { Move-Item -LiteralPath $tmp -Destination $Path -ErrorAction Stop } catch { }
                 $releaseMs = [Math]::Round($releaseSw.Elapsed.TotalMilliseconds, 2)
                 $released = $true
                 break
             }
-            Start-Sleep -Milliseconds 50
+            Start-Sleep -Milliseconds 50   # native: release time is being measured
         }
     }
     return [pscustomobject]@{
@@ -283,8 +294,9 @@ function Invoke-SampProbe {
     $targetMs = 0.0
     while ($targetMs / 1000.0 -lt $Seconds) {
         $waitMs = $targetMs - $swAll.Elapsed.TotalMilliseconds
-        if ($waitMs -gt 0) { Start-Sleep -Milliseconds $waitMs }
+        if ($waitMs -gt 0) { Start-Sleep -Milliseconds $waitMs }   # native: absolute-time sample schedule
         $tick = [Math]::Round($swAll.Elapsed.TotalHours, 6)
+        # native: 1 Hz sampler reads Process.TotalProcessorTime/HandleCount/Threads/PrivateMemorySize64/WorkingSet64 in-process.
         $proc = Get-Process -Id $ProcId -ErrorAction SilentlyContinue
         if (-not $proc) { break }
         $gdi = -1; $user = -1
@@ -307,13 +319,14 @@ function Invoke-SampProbe {
         if (-not $gcTried) { $gcCounter = Get-DynAuditGcCounter $ProcId $proc.ProcessName; $gcTried = $true }
         if ($gcCounter) { try { $gc = [string][long]$gcCounter.RawValue } catch { $gcCounter = $null; $gc = '' } }
         $extra = foreach ($op in $AlsoProcIds) {
+            # native: 1 Hz sampler reads Process.TotalProcessorTime/HandleCount/Threads/PrivateMemorySize64/WorkingSet64 in-process.
             $oproc = Get-Process -Id $op -ErrorAction SilentlyContinue
             if ($oproc) { "op{0}h={1};op{0}t={2};op{0}b={3}" -f $op, $oproc.HandleCount, $oproc.Threads.Count, $oproc.PrivateMemorySize64 }
         }
         $conns = 0
         try {
-            $conns = @(Get-NetTCPConnection -State Established -ErrorAction SilentlyContinue |
-                Where-Object { $pids -contains $_.OwningProcess -and $_.RemoteAddress -notin @('127.0.0.1', '::1', '0.0.0.0', '::') -and $null -ne $_.RemoteAddress }).Count
+            $conns = @(Get-FileDoPorts -Protocol tcp |
+                Where-Object { $_.state -eq 'ESTABLISHED' -and $pids -contains $_.pid -and $_.remoteAddress -and $_.remoteAddress -notin @('127.0.0.1', '::1', '0.0.0.0', '::') }).Count
         } catch { }
         $rows.Add(@("$tick", "$gdi", "$user", "$($proc.HandleCount)", "$($proc.Threads.Count)", "$($proc.PrivateMemorySize64)", "$($proc.WorkingSet64)", "$cpuPct", "$gc", "$conns", ($extra -join '|')))
         $targetMs += $intervalMs
@@ -350,8 +363,8 @@ function Get-DynAuditGcCounter {
 # The first and last value of one samp column (scene-end deltas against scene start).
 function Get-SampEndpoints {
     param([string]$CsvPath, [string]$Column)
-    if (-not (Test-Path -LiteralPath $CsvPath)) { return $null }
-    $lines = @(Get-Content -LiteralPath $CsvPath | Where-Object { $_.Trim() })
+    if (-not (Test-FileDoPath -Path $CsvPath -PathType Leaf)) { return $null }
+    $lines = @(Read-FileDoLines -Path $CsvPath | Where-Object { $_.Trim() })
     if ($lines.Count -lt 2) { return $null }
     $header = ($lines[0] -split ',')
     $col = [array]::IndexOf($header, $Column)
@@ -374,7 +387,8 @@ function Get-SampEndpoints {
 
 function Invoke-StartProbe {
     param([string]$ExePath, [string[]]$Arguments = @(), [string]$WorkingDirectory = '', [double]$TimeoutSec = 30, [double]$PingTimeoutMs = 250)
-    if (-not (Test-Path -LiteralPath $ExePath)) { return $null }
+    if (-not (Test-FileDoPath -Path $ExePath -PathType Leaf)) { return $null }
+    # native: start latency probe requires exact Start() timestamp and MainWindowHandle polling.
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $ExePath
     if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory } else { $psi.WorkingDirectory = (Split-Path $ExePath -Parent) }
@@ -384,7 +398,8 @@ function Invoke-StartProbe {
     $proc = [System.Diagnostics.Process]::Start($psi)
     $hwnd = [IntPtr]::Zero
     while ($sw.Elapsed.TotalSeconds -lt $TimeoutSec) {
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 100   # native: start-up time is being measured
+        # native: start latency probe requires exact Start() timestamp and MainWindowHandle polling.
         $p = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
         if (-not $p) { continue }
         if ($p.MainWindowHandle -ne [IntPtr]::Zero) {
@@ -407,31 +422,35 @@ function Get-InventorySnapshot {
     $snap = [ordered]@{ TakenUtc = (Get-Date).ToUniversalTime().ToString('o') }
 
     $tempFiles = 0; $tempBytes = [long]0
-    if (Test-Path -LiteralPath $env:TEMP) {
+    if (Test-FileDoPath -Path $env:TEMP -PathType Container) {
         $marker = 'fastmediasorter|fms|fmsl|\.fms-part|fastmediasortercompanion'
-        foreach ($f in (Get-ChildItem -LiteralPath $env:TEMP -Recurse -Force -File -ErrorAction SilentlyContinue)) {
-            if ($f.Name -imatch $marker) { $tempFiles++; $tempBytes += $f.Length }
+        foreach ($f in (Get-FileDoFiles -Path $env:TEMP)) {
+            if ($f.name -imatch $marker) { $tempFiles++; $tempBytes += [int64]$f.sizeBytes }
         }
     }
     $snap.tempFiles = $tempFiles; $snap.tempBytes = $tempBytes
 
     $dataDir = Join-Path $env:LOCALAPPDATA 'SZA\FastMediaSorter'
     $dirFiles = 0; $dirBytes = [long]0
-    if (Test-Path -LiteralPath $dataDir) {
-        foreach ($f in (Get-ChildItem -LiteralPath $dataDir -Recurse -Force -File -ErrorAction SilentlyContinue)) { $dirFiles++; $dirBytes += $f.Length }
+    $dataDirExists = Test-FileDoPath -Path $dataDir -PathType Container
+    if ($dataDirExists) {
+        foreach ($f in (Get-FileDoFiles -Path $dataDir)) { $dirFiles++; $dirBytes += [int64]$f.sizeBytes }
     }
-    $snap.dataDirExists = (Test-Path -LiteralPath $dataDir)
+    $snap.dataDirExists = $dataDirExists
     $snap.dataDirFiles = $dirFiles; $snap.dataDirBytes = $dirBytes
 
     $logs = @{}
     foreach ($lp in $LogPaths) {
-        if ($lp -and (Test-Path -LiteralPath $lp)) { $logs[$lp] = (Get-Item -LiteralPath $lp).Length } else { $logs[$lp] = 0 }
+        if ($lp -and (Test-FileDoPath -Path $lp -PathType Leaf)) { $logs[$lp] = [int64](Get-FileDoInfo -Path $lp).sizeBytes } else { $logs[$lp] = 0 }
     }
     $snap.logs = $logs
 
     $hive = 'HKCU:\SZA\FastMediaSorter'
     $valueCount = 0; $valueBytes = [long]0; $subKeys = 0
-    if (Test-Path -LiteralPath $hive) {
+    # native: recursive HKCU: registry walk and non-FS provider.
+    $hiveExists = Test-Path -LiteralPath $hive
+    if ($hiveExists) {
+        # native: recursive HKCU: registry walk and non-FS provider.
         $keys = @(Get-ChildItem -LiteralPath $hive -Recurse -ErrorAction SilentlyContinue) + @(Get-Item -LiteralPath $hive)
         foreach ($k in $keys) {
             $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
@@ -443,9 +462,10 @@ function Get-InventorySnapshot {
                 }
             }
         }
+        # native: recursive HKCU: registry walk and non-FS provider.
         $subKeys = @(Get-ChildItem -LiteralPath $hive -Recurse -ErrorAction SilentlyContinue).Count
     }
-    $snap.hiveExists = (Test-Path -LiteralPath $hive)
+    $snap.hiveExists = $hiveExists
     $snap.hiveValues = $valueCount; $snap.hiveValueBytes = $valueBytes; $snap.hiveSubKeys = $subKeys
     return [pscustomobject]$snap
 }
@@ -563,7 +583,7 @@ function Invoke-UiaProbe {
     $win32 = Invoke-UiaWin32Walk -RootHwnd $RootHwnd
     $result = $win32
     $ps51 = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    if ((Test-Path -LiteralPath $ps51) -and $RootHwnd -ne [IntPtr]::Zero) {
+    if ((Test-FileDoPath -Path $ps51 -PathType Leaf) -and $RootHwnd -ne [IntPtr]::Zero) {
         $uia = Invoke-DynAuditUiaChild -Ps51 $ps51 -RootHwnd $RootHwnd
         # The UIA child can fail without saying so (a minimized or fast-closing window reads
         # as one element): a walk that sees LESS than the deterministic win32 reader is a
@@ -651,7 +671,7 @@ function Invoke-PixCapture {
         $g.Dispose()
         $bmp.Dispose()
         [void][DynAudit.Native]::SetForegroundWindow($Hwnd)
-        Start-Sleep -Milliseconds 120
+        [void](Wait-FileDoDuration -Duration '120ms')
         $bmp = [System.Drawing.Bitmap]::new($w, $h)
         $g = [System.Drawing.Graphics]::FromImage($bmp)
         try { $g.CopyFromScreen($r.Left, $r.Top, 0, 0, [System.Drawing.Size]::new($w, $h)) } finally { $g.Dispose() }
@@ -664,7 +684,7 @@ function Invoke-PixCapture {
 function Get-PixDiff {
     param([string]$BeforePng, [string]$AfterPng)
     Add-Type -AssemblyName System.Drawing
-    if (-not ((Test-Path -LiteralPath $BeforePng) -and (Test-Path -LiteralPath $AfterPng))) { return $null }
+    if (-not (Test-FileDoPaths -Path @($BeforePng, $AfterPng)).allExist) { return $null }
     $a = [System.Drawing.Bitmap]::FromFile($BeforePng); $b = [System.Drawing.Bitmap]::FromFile($AfterPng)
     try {
         $w = [Math]::Min($a.Width, $b.Width); $h = [Math]::Min($a.Height, $b.Height)
@@ -685,7 +705,7 @@ function Get-PixDiff {
 # machinery is what the self-test verifies, not a spoken pass.
 function Get-NarratorPath {
     $candidate = Join-Path $env:SystemRoot 'System32\Narrator.exe'
-    if (Test-Path -LiteralPath $candidate) { return $candidate }
+    if (Test-FileDoPath -Path $candidate -PathType Leaf) { return $candidate }
     return $null
 }
 
@@ -709,24 +729,25 @@ function New-NarratorTranscript {
 function Start-DynAuditFixture {
     param([string]$RunFolder, [string]$LockFile = '', [int]$ReadyTimeoutSec = 20)
     $ready = Join-Path $RunFolder ('fixture-ready-{0}.txt' -f (Get-Date -Format 'HHmmssfff'))
-    if (Test-Path -LiteralPath $ready) { Remove-FileDoItem -Path $ready -Permanent }
+    if (Test-FileDoPath -Path $ready -PathType Leaf) { Remove-FileDoItem -Path $ready -Permanent }
     $fixtureScript = Join-Path $PSScriptRoot 'DynAudit-Fixture.ps1'
-    $pwsh = (Get-Process -Id $PID).Path
+    $pwsh = Get-DynAuditProbeHostPath
     $args = @('-NoProfile', '-File', $fixtureScript, '-ReadyFile', $ready)
     if ($LockFile) { $args += @('-LockFile', $LockFile) }
+    # native: GUI fixture requires WindowStyle Minimized (not Hidden) so Add_Shown can restore it for pix/key probes.
     $proc = Start-Process -FilePath $pwsh -ArgumentList $args -PassThru -WindowStyle Minimized
     $deadline = (Get-Date).AddSeconds($ReadyTimeoutSec)
     while ((Get-Date) -lt $deadline) {
-        if (Test-Path -LiteralPath $ready) {
+        if (Test-FileDoPath -Path $ready -PathType Leaf) {
             # A short settle: the form restores itself on Shown (the minimized start of the
             # child would otherwise leave it at -32000,-32000), and CenterScreen applies
             # only once it is visible.
-            Start-Sleep -Milliseconds 400
-            $parts = (Get-Content -LiteralPath $ready -Raw).Trim() -split "`t"
+            [void](Wait-FileDoDuration -Duration '400ms')
+            $parts = (Read-FileDoText -Path $ready).Trim() -split "`t"
             return [pscustomobject]@{ FixturePid = [int]$parts[0]; Hwnd = [IntPtr]::new([int64]$parts[1]); Process = $proc; ReadyFile = $ready }
         }
         if ($proc.HasExited) { return $null }
-        Start-Sleep -Milliseconds 100
+        [void](Wait-FileDoDuration -Duration '100ms')
     }
     return $null
 }
@@ -737,13 +758,11 @@ function Stop-DynAuditFixture {
     foreach ($msg in @(0x8004)) {
         [void][DynAudit.Native]::SendAppMessage($Fixture.Hwnd, $msg, [IntPtr]::Zero, [IntPtr]::Zero)
     }
-    $deadline = (Get-Date).AddSeconds(5)
-    while ((Get-Date) -lt $deadline) {
-        if ($Fixture.Process.HasExited) { break }
-        Start-Sleep -Milliseconds 100
+    if (-not $Fixture.Process.HasExited) {
+        [void](Wait-FileDoPid -ProcessId $Fixture.Process.Id -Timeout '5s')
     }
-    if (-not $Fixture.Process.HasExited) { try { $Fixture.Process | Stop-Process -Force } catch { } }
-    if (Test-Path -LiteralPath $Fixture.ReadyFile) { Remove-FileDoItem -Path $Fixture.ReadyFile -Permanent -IgnoreErrors }
+    if (-not $Fixture.Process.HasExited) { try { [void](Stop-FileDoProcess -ProcessId $Fixture.Process.Id -Force) } catch { } }
+    if (Test-FileDoPath -Path $Fixture.ReadyFile -PathType Leaf) { Remove-FileDoItem -Path $Fixture.ReadyFile -Permanent -IgnoreErrors }
 }
 
 function Send-DynAuditFixtureMessage {

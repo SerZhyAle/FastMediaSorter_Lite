@@ -142,8 +142,7 @@ Friend NotInheritable Class HandOverDialogs
                                 End Function) With {
             .Draft = draft,
             .SaveCaption = Localization.T("Показать QR-код"),
-            .HelpSurface = "exchange-server-settings",
-            .HelpAnchor = "exchange-connection-string",
+            .HelpSurface = "exchange-connection-string",
             .Width = DialogWidth.Medium}
     End Function
 
@@ -156,8 +155,7 @@ Friend NotInheritable Class HandOverDialogs
             .SaveFileName = "exchange-server.fmsexch",
             .CopiedLine = ExchangeConnectionStringText.Copied(),
             .CopyFailedLine = ExchangeText.CopyFailed(),
-            .HelpSurface = "exchange-server-settings",
-            .HelpAnchor = "exchange-connection-string",
+            .HelpSurface = "exchange-connection-string",
             .Width = DialogWidth.Medium}
     End Function
 

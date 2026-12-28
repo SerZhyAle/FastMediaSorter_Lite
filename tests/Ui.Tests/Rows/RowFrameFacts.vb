@@ -1,5 +1,6 @@
 Option Strict On
 
+Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Automation.Peers
@@ -19,6 +20,41 @@ Imports Xunit
 <Trait("Kind", "UiKit")>
 <Collection("UiSerial")>
 Public NotInheritable Class RowFrameFacts
+
+    ''' <summary>FMSWIN-1168: a choice or shortcut editor wider than the room beside the caption goes under it.</summary>
+    <Fact>
+    Public Sub Wide_editor_goes_under_the_caption_and_stays_inside_the_row()
+        Sta.Run(
+            Sub()
+                Dim longText As String = "Ctrl + rechte Maustaste und noch ein langer Zusatz"
+                Dim grp As New SettingGroup("g_wide", "Wide") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New ChoiceSetting("c_wide", "Open the menu with the mouse") With {
+                            .Choices = Function() New ChoiceItem() {New ChoiceItem("a", longText)},
+                            .Read = Function() "a",
+                            .Write = Sub(v)
+                                     End Sub
+                        },
+                        New ShortcutSetting("s_wide", "Open the menu with the keyboard") With {
+                            .Read = Function() "Ctrl+Alt+Shift+Win+F12",
+                            .Format = Function(ch) "Ctrl+A"
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 420.0)
+                For Each id As String In New String() {"c_wide", "s_wide"}
+                    Dim row As SettingRow = bench.FindSettingRow(id)
+                    Assert.True(row.IsNarrow, id)
+                    For Each button As Button In RowBench.Descendants(Of Button)(row)
+                        If Not button.IsVisible AndAlso button.ActualWidth = 0.0 Then Continue For
+                        Dim right As Double = button.TranslatePoint(New Point(button.ActualWidth, 0.0), row).X
+                        Assert.True(right <= row.ActualWidth + 0.5, id & ": button ends at " & right.ToString())
+                    Next
+                Next
+            End Sub)
+    End Sub
 
     <Fact>
     Public Sub Bool_row_draws_commits_refuses_and_skips_missing_part()
@@ -403,6 +439,149 @@ Public NotInheritable Class RowFrameFacts
 
                 Dim secondHeader = DirectCast(blocks(1).Template.FindName("PART_Header", blocks(1)), GroupHeaderBand)
                 Assert.True(secondHeader.TranslatePoint(New Point(0.0, 0.0), scroll).Y > 0.0)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub OpenWhen_user_collapse_survives_refresh_and_reopens_on_new_transition()
+        Sta.Run(
+            Sub()
+                Dim alarm As Boolean? = True
+                Dim grp As New SettingGroup("g_alarm", "Alarm group") With {
+                    .InitiallyOpen = False,
+                    .OpenWhen = Function() alarm,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("b_alarm", "Option") With {
+                            .Read = Function() False,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0)
+                Dim groupModel As GroupModel = bench.Groups(0)
+                Assert.True(groupModel.IsOpen)
+                Assert.True(groupModel.IsStateFixed)
+
+                groupModel.IsOpen = False
+                Assert.False(groupModel.IsOpen)
+
+                groupModel.Refresh()
+                groupModel.Refresh()
+                Assert.False(groupModel.IsOpen)
+                Assert.True(groupModel.IsStateFixed)
+
+                groupModel.ApplyRemembered(True)
+                Assert.False(groupModel.IsOpen)
+
+                alarm = Nothing
+                groupModel.Refresh()
+                Assert.False(groupModel.IsOpen)
+                Assert.False(groupModel.IsStateFixed)
+
+                alarm = True
+                groupModel.Refresh()
+                Assert.True(groupModel.IsOpen)
+                Assert.True(groupModel.IsStateFixed)
+
+                groupModel.IsOpen = False
+                groupModel.Refresh()
+                Assert.False(groupModel.IsOpen)
+
+                alarm = False
+                groupModel.Refresh()
+                Assert.False(groupModel.IsOpen)
+                Assert.True(groupModel.IsStateFixed)
+
+                alarm = True
+                groupModel.Refresh()
+                Assert.True(groupModel.IsOpen)
+                Assert.True(groupModel.IsStateFixed)
+
+                groupModel.IsOpen = False
+                groupModel.IsOpen = True
+                groupModel.Refresh()
+                Assert.True(groupModel.IsOpen)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Hidden_group_is_excluded_from_groups_automation_tree_and_pickers_stay_stable()
+        Sta.Run(
+            Sub()
+                Dim showSecondGroup As Boolean = True
+                Dim showSecondPicker As Boolean = True
+                Dim picked As String = ""
+
+                Dim primary As New SettingGroup("what", "What") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New PickSetting(Of String)("source", "Source") With {
+                            .Read = Function() picked,
+                            .Write = Sub(v) picked = v,
+                            .Display = Function(v) If(v, ""),
+                            .Parse = Function(s) s,
+                            .Pickers = New ValuePicker(Of String)() {
+                                New ValuePicker(Of String)("folder", "Browse..", Function(s, cur) Task.FromResult(cur)),
+                                New ValuePicker(Of String)("resource", "Resource..", Function(s, cur) Task.FromResult(cur)) With {
+                                    .VisibleWhen = Function() showSecondPicker
+                                }
+                            }
+                        }
+                    }
+                }
+                Dim secondary As New SettingGroup("fill", "Fill") With {
+                    .InitiallyOpen = True,
+                    .VisibleWhen = Function() showSecondGroup,
+                    .Rows = New SettingBase() {
+                        New BoolSetting("fill-opt", "Fill option") With {
+                            .Read = Function() True,
+                            .Write = Sub(v)
+                                     End Sub
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {primary, secondary}, 744.0)
+                Dim pickModel = Assert.IsType(Of PickRowModel(Of String))(bench.Groups(0).Rows(0))
+                Dim directBefore = pickModel.DirectPickers
+                Assert.Equal(2, directBefore.Count)
+
+                ' Reevaluate without changing visible pickers keeps the exact collection instance and items.
+                pickModel.Reevaluate()
+                Assert.Same(directBefore, pickModel.DirectPickers)
+                Assert.Equal({"folder", "resource"}, pickModel.DirectPickers.Select(Function(p) p.Id).ToArray())
+
+                ' Hiding a picker updates in place; the surviving picker stays untouched.
+                showSecondPicker = False
+                pickModel.Reevaluate()
+                Assert.Same(directBefore, pickModel.DirectPickers)
+                Assert.Equal({"folder"}, pickModel.DirectPickers.Select(Function(p) p.Id).ToArray())
+
+                ' Hiding the second group excludes it from GroupBlockAutomationPeer and clears its children.
+                showSecondGroup = False
+                bench.Groups(1).Reevaluate()
+                Assert.False(bench.Groups(1).IsShown)
+                Dim hiddenBlock = RowBench.Descendants(Of GroupBlock)(bench.Root).
+                    FirstOrDefault(Function(gb) gb.Model IsNot Nothing AndAlso String.Equals(gb.Model.Id, "fill", StringComparison.Ordinal))
+                Assert.NotNull(hiddenBlock)
+                Dim blockPeer = UIElementAutomationPeer.CreatePeerForElement(hiddenBlock)
+                Assert.NotNull(blockPeer)
+                Assert.False(blockPeer.IsControlElement())
+                Assert.Empty(blockPeer.GetChildren())
+
+                ' KitRows PART_Groups uses GroupsItemsControlAutomationPeer, which omits hidden groups.
+                Dim kitRows As New Sza.UiKit.Controls.KitRows(New SettingGroup() {primary, secondary}, bench.Session, bench.Host)
+                RowBench.LayoutElement(kitRows, 744.0, 2000.0)
+                Dim groupsControl = RowBench.Descendants(Of GroupsItemsControl)(kitRows).FirstOrDefault()
+                Assert.NotNull(groupsControl)
+                Dim groupsPeer = UIElementAutomationPeer.CreatePeerForElement(groupsControl)
+                Assert.NotNull(groupsPeer)
+                Dim groupChildren = groupsPeer.GetChildren()
+                Assert.NotNull(groupChildren)
+                Assert.Single(groupChildren)
+                Assert.Equal("What", groupChildren(0).GetName())
             End Sub)
     End Sub
 

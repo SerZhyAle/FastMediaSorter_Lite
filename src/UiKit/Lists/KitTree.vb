@@ -124,6 +124,7 @@ Namespace Controls
         Private _selectedId As String
         Private _subscription As IDisposable
         Private _syncing As Boolean
+        Private _reloadVersion As Integer
         Private _pressedSelectedId As String    ' the left press began on the selected node
 
         Shared Sub New()
@@ -264,33 +265,187 @@ Namespace Controls
         End Sub
 
         Private Sub ReloadRoots()
+            _reloadVersion += 1
+            Dim version As Integer = _reloadVersion
+            Dim expandedIds As New HashSet(Of String)(StringComparer.Ordinal)
+            Dim prevChildren As New Dictionary(Of String, TreeFlatNode())(StringComparer.Ordinal)
+            Dim visited As New HashSet(Of String)(StringComparer.Ordinal)
+            CollectExpandedSnapshot(_roots, expandedIds, prevChildren, visited)
+
             Dim rootSpecs = If(_spec.Roots?.Invoke(), Array.Empty(Of TreeNodeSpec)())
             _byId.Clear()
             Dim nextRoots As New List(Of TreeFlatNode)(rootSpecs.Length)
+            Dim toRefresh As New List(Of TreeFlatNode)()
             For Each rs As TreeNodeSpec In rootSpecs
                 If rs Is Nothing Then Continue For
                 Dim node As New TreeFlatNode(rs, Nothing, 0)
                 _byId(node.Id) = node
                 nextRoots.Add(node)
             Next
+            ' Attach provisional expanded subtrees only after all roots are registered so a stale child id
+            ' cannot overwrite a root node in _byId.
+            For Each node As TreeFlatNode In nextRoots
+                If node.HasChildren AndAlso expandedIds.Contains(node.Id) Then
+                    node.IsExpanded = True
+                    Dim oldKids As TreeFlatNode() = Nothing
+                    If prevChildren.TryGetValue(node.Id, oldKids) Then
+                        AttachProvisionalChildren(node, oldKids, expandedIds, prevChildren)
+                    End If
+                    toRefresh.Add(node)
+                End If
+            Next
             _roots = nextRoots.ToArray()
             RebuildVisible()
+
+            If toRefresh.Count > 0 AndAlso _spec.Children IsNot Nothing Then
+                Dim unused = RefreshExpandedAsync(toRefresh, version)
+            End If
         End Sub
+
+        Private Shared Sub CollectExpandedSnapshot(nodes As TreeFlatNode(),
+                                                   expandedIds As HashSet(Of String),
+                                                   prevChildren As Dictionary(Of String, TreeFlatNode()),
+                                                   visited As HashSet(Of String))
+            If nodes Is Nothing Then Return
+            For Each n As TreeFlatNode In nodes
+                If n Is Nothing OrElse Not n.IsExpanded Then Continue For
+                If Not visited.Add(n.Id) Then Continue For
+                expandedIds.Add(n.Id)
+                If n.ChildrenLoaded AndAlso n.LoadedChildren IsNot Nothing Then
+                    prevChildren(n.Id) = n.LoadedChildren
+                    CollectExpandedSnapshot(n.LoadedChildren, expandedIds, prevChildren, visited)
+                End If
+            Next
+        End Sub
+
+        Private Sub AttachProvisionalChildren(parent As TreeFlatNode,
+                                              oldKids As TreeFlatNode(),
+                                              expandedIds As HashSet(Of String),
+                                              prevChildren As Dictionary(Of String, TreeFlatNode()))
+            If oldKids Is Nothing Then Return
+            Dim list As New List(Of TreeFlatNode)(oldKids.Length)
+            For Each oldCh As TreeFlatNode In oldKids
+                If oldCh Is Nothing OrElse oldCh.Spec Is Nothing Then Continue For
+                If _byId.ContainsKey(oldCh.Id) Then Continue For
+                Dim ch As New TreeFlatNode(oldCh.Spec, parent.Id, parent.Level + 1)
+                _byId(ch.Id) = ch
+                list.Add(ch)
+                If ch.HasChildren AndAlso expandedIds.Contains(ch.Id) Then
+                    ch.IsExpanded = True
+                    Dim grandKids As TreeFlatNode() = Nothing
+                    If prevChildren.TryGetValue(ch.Id, grandKids) Then
+                        AttachProvisionalChildren(ch, grandKids, expandedIds, prevChildren)
+                    End If
+                End If
+            Next
+            parent.LoadedChildren = list.ToArray()
+            parent.ChildrenLoaded = True
+        End Sub
+
+        Private Function IsCurrentNode(node As TreeFlatNode) As Boolean
+            If node Is Nothing Then Return False
+            Dim current As TreeFlatNode = Nothing
+            Return _byId.TryGetValue(node.Id, current) AndAlso Object.ReferenceEquals(current, node)
+        End Function
+
+        Private Sub RemoveSubtreeFromIndex(nodes As TreeFlatNode(), Optional visited As HashSet(Of TreeFlatNode) = Nothing)
+            If nodes Is Nothing OrElse nodes.Length = 0 Then Return
+            If visited Is Nothing Then visited = New HashSet(Of TreeFlatNode)()
+            For Each n As TreeFlatNode In nodes
+                If n Is Nothing OrElse Not visited.Add(n) Then Continue For
+                RemoveSubtreeFromIndex(n.LoadedChildren, visited)
+                Dim current As TreeFlatNode = Nothing
+                If _byId.TryGetValue(n.Id, current) AndAlso Object.ReferenceEquals(current, n) Then
+                    _byId.Remove(n.Id)
+                End If
+            Next
+        End Sub
+
+        Private Async Function RefreshExpandedAsync(initialNodes As List(Of TreeFlatNode), version As Integer) As Task
+            Dim queue As New Queue(Of TreeFlatNode)(initialNodes)
+            Dim refreshedIds As New HashSet(Of String)(StringComparer.Ordinal)
+            Dim cancel = If(_session IsNot Nothing, _session.Cancel, CancellationToken.None)
+            While queue.Count > 0
+                If version <> _reloadVersion OrElse cancel.IsCancellationRequested Then Return
+                If Dispatcher.HasShutdownStarted OrElse Dispatcher.HasShutdownFinished Then Return
+                Dim node = queue.Dequeue()
+                If node Is Nothing OrElse Not node.HasChildren OrElse Not node.IsExpanded Then Continue While
+                If Not refreshedIds.Add(node.Id) Then Continue While
+                If Not IsCurrentNode(node) Then Continue While
+
+                Dim loadedSpecs As TreeNodeSpec()
+                Try
+                    loadedSpecs = Await Task.Run(Function() _spec.Children.Invoke(node.Id, cancel), cancel)
+                Catch ex As OperationCanceledException
+                    If cancel.IsCancellationRequested Then Return
+                    System.Diagnostics.Trace.TraceError("KitTree {0}/{1}: {2}", _spec.Id, node.Id, ex.GetType().Name)
+                    Continue While
+                Catch ex As Exception
+                    System.Diagnostics.Trace.TraceError("KitTree {0}/{1}: {2}", _spec.Id, node.Id, ex.GetType().Name)
+                    ' Keep the node expanded with its existing children on a transient refresh failure.
+                    Continue While
+                End Try
+
+                If version <> _reloadVersion OrElse cancel.IsCancellationRequested Then Return
+                If Dispatcher.HasShutdownStarted OrElse Dispatcher.HasShutdownFinished Then Return
+                If Not IsCurrentNode(node) Then Continue While
+                If Not node.IsExpanded Then
+                    ' User collapsed this node while the refresh was in flight: keep it collapsed and drop stale cache.
+                    RemoveSubtreeFromIndex(node.LoadedChildren)
+                    node.LoadedChildren = Nothing
+                    node.ChildrenLoaded = False
+                    Continue While
+                End If
+
+                ' Read the live expanded state of this node's subtree so mid-refresh user collapses/expands win.
+                Dim subExpanded As New HashSet(Of String)(StringComparer.Ordinal)
+                Dim subPrevChildren As New Dictionary(Of String, TreeFlatNode())(StringComparer.Ordinal)
+                Dim subVisited As New HashSet(Of String)(StringComparer.Ordinal)
+                CollectExpandedSnapshot(node.LoadedChildren, subExpanded, subPrevChildren, subVisited)
+
+                RemoveSubtreeFromIndex(node.LoadedChildren)
+
+                Dim childList As New List(Of TreeFlatNode)()
+                If loadedSpecs IsNot Nothing Then
+                    For Each cs As TreeNodeSpec In loadedSpecs
+                        If cs Is Nothing OrElse _byId.ContainsKey(cs.Id) Then Continue For
+                        Dim ch As New TreeFlatNode(cs, node.Id, node.Level + 1)
+                        _byId(ch.Id) = ch
+                        childList.Add(ch)
+                    Next
+                End If
+                For Each ch As TreeFlatNode In childList
+                    If ch.HasChildren AndAlso subExpanded.Contains(ch.Id) Then
+                        ch.IsExpanded = True
+                        Dim oldGrandKids As TreeFlatNode() = Nothing
+                        If subPrevChildren.TryGetValue(ch.Id, oldGrandKids) Then
+                            AttachProvisionalChildren(ch, oldGrandKids, subExpanded, subPrevChildren)
+                        End If
+                        queue.Enqueue(ch)
+                    End If
+                Next
+                node.LoadedChildren = childList.ToArray()
+                node.ChildrenLoaded = True
+                RebuildVisible()
+            End While
+        End Function
 
         Private Async Function ExpandNodeAsync(node As TreeFlatNode) As Task(Of Boolean)
             If node Is Nothing OrElse Not node.HasChildren Then Return False
             If node.IsExpanded Then Return True
 
             If Not node.ChildrenLoaded Then
+                If _spec.Children Is Nothing Then Return False
                 node.IsLoading = True
                 Try
                     Dim cancel = If(_session IsNot Nothing, _session.Cancel, CancellationToken.None)
                     Dim loadedSpecs As TreeNodeSpec() = Await Task.Run(
                         Function() _spec.Children.Invoke(node.Id, cancel), cancel)
+                    If Not IsCurrentNode(node) Then Return False
                     Dim childList As New List(Of TreeFlatNode)()
                     If loadedSpecs IsNot Nothing Then
                         For Each cs As TreeNodeSpec In loadedSpecs
-                            If cs Is Nothing Then Continue For
+                            If cs Is Nothing OrElse _byId.ContainsKey(cs.Id) Then Continue For
                             Dim ch As New TreeFlatNode(cs, node.Id, node.Level + 1)
                             _byId(ch.Id) = ch
                             childList.Add(ch)
@@ -300,13 +455,14 @@ Namespace Controls
                     node.ChildrenLoaded = True
                 Catch ex As Exception
                     System.Diagnostics.Trace.TraceError("KitTree {0}/{1}: {2}", _spec.Id, node.Id, ex.GetType().Name)
-                    node.IsExpanded = False
+                    If IsCurrentNode(node) Then node.IsExpanded = False
                     Return False
                 Finally
                     node.IsLoading = False
                 End Try
             End If
 
+            If Not IsCurrentNode(node) Then Return False
             node.IsExpanded = True
             RebuildVisible()
             Return True
@@ -324,11 +480,24 @@ Namespace Controls
         End Sub
 
         Private Sub RebuildVisible()
+            If _syncing Then
+                RebuildVisibleItems()
+                Return
+            End If
+            _syncing = True
+            Try
+                RebuildVisibleItems()
+            Finally
+                _syncing = False
+            End Try
+            SyncListBoxSelection()
+        End Sub
+
+        Private Sub RebuildVisibleItems()
             _visible.Clear()
             For Each r As TreeFlatNode In _roots
                 AppendVisible(r)
             Next
-            SyncListBoxSelection()
         End Sub
 
         Private Sub AppendVisible(node As TreeFlatNode)

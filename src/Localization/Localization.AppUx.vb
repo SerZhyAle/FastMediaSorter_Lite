@@ -452,6 +452,60 @@ Partial Public NotInheritable Class Localization
             "Help: {0}", "Довідка: {0}", "Hilfe: {0}", "Aiuto: {0}", "Ayuda: {0}", "Aide : {0}", "Ajuda: {0}",
             "مساعدة: {0}", "सहायता: {0}", "সহায়তা: {0}", "مدد: {0}", "帮助：{0}")
 
+        ' --- FMSWIN-1310: localized outcomes for Sza.FileEngineKit (WINDOWS-FILE-ENGINE v0.1) ---
+        Add("Операция отменена.",
+            "The operation was cancelled.",
+            "Операцію скасовано.",
+            "Der Vorgang wurde abgebrochen.",
+            "L'operazione è stata annullata.",
+            "La operación se ha cancelado.",
+            "L'opération a été annulée.",
+            "A operação foi cancelada.",
+            "تم إلغاء العملية.",
+            "प्रक्रिया रद्द कर दी गई।",
+            "কাজটি বাতিল করা হয়েছে।",
+            "عمل منسوخ کر دیا گیا۔",
+            "操作已取消。")
+        Add("Защищённый контейнер занят другой программой. Закройте её и повторите попытку.",
+            "The protected container is in use by another program. Close it and try again.",
+            "Захищений контейнер зайнятий іншою програмою. Закрийте її та спробуйте ще раз.",
+            "Der geschützte Container wird von einem anderen Programm verwendet. Schließen Sie es und versuchen Sie es erneut.",
+            "Il contenitore protetto è in uso da un altro programma. Chiudilo e riprova.",
+            "El contenedor protegido está en uso por otro programa. Ciérrelo y vuelva a intentarlo.",
+            "Le conteneur protégé est utilisé par un autre programme. Fermez-le et réessayez.",
+            "O contêiner protegido está em uso por outro programa. Feche-o e tente novamente.",
+            "الحاوية المحمية قيد الاستخدام بواسطة برنامج آخر. أغلقه وحاول مرة أخرى.",
+            "सुरक्षित कंटेनर किसी अन्य प्रोग्राम द्वारा उपयोग में है। उसे बंद करें और फिर से प्रयास करें।",
+            "সুরক্ষিত কন্টেইনারটি অন্য একটি প্রোগ্রাম ব্যবহার করছে। সেটি বন্ধ করে আবার চেষ্টা করুন।",
+            "محفوظ کنٹینر کسی دوسرے پروگرام کے زیرِ استعمال ہے۔ اسے بند کریں اور دوبارہ کوشش کریں۔",
+            "受保护容器正被其他程序使用。请关闭该程序后重试。")
+        Add("Файл занят другой программой ({0}). Закройте её и повторите попытку.",
+            "The file is in use by another program ({0}). Close it and try again.",
+            "Файл зайнятий іншою програмою ({0}). Закрийте її та спробуйте ще раз.",
+            "Die Datei wird von einem anderen Programm verwendet ({0}). Schließen Sie es und versuchen Sie es erneut.",
+            "Il file è in uso da un altro programma ({0}). Chiudilo e riprova.",
+            "El archivo está en uso por otro programa ({0}). Ciérrelo y vuelva a intentarlo.",
+            "Le fichier est utilisé par un autre programme ({0}). Fermez-le et réessayez.",
+            "O arquivo está em uso por outro programa ({0}). Feche-o e tente novamente.",
+            "الملف قيد الاستخدام بواسطة برنامج آخر ({0}). أغلقه وحاول مرة أخرى.",
+            "फ़ाइल किसी अन्य प्रोग्राम ({0}) द्वारा उपयोग में है। उसे बंद करें और फिर से प्रयास करें।",
+            "ফাইলটি অন্য একটি প্রোগ্রাম ({0}) ব্যবহার করছে। সেটি বন্ধ করে আবার চেষ্টা করুন।",
+            "فائل کسی دوسرے پروگرام ({0}) کے زیرِ استعمال ہے۔ اسے بند کریں اور دوبارہ کوشش کریں۔",
+            "文件正被其他程序（{0}）使用。请关闭该程序后重试。")
+        Add("Операция завершилась частично (конфликтов: {0}, ошибок: {1}). Проверьте папку и повторите попытку.",
+            "The operation finished partially (conflicts: {0}, errors: {1}). Check the folder and try again.",
+            "Операція завершилася частково (конфліктів: {0}, помилок: {1}). Перевірте теку та спробуйте ще раз.",
+            "Der Vorgang wurde teilweise abgeschlossen (Konflikte: {0}, Fehler: {1}). Prüfen Sie den Ordner und versuchen Sie es erneut.",
+            "L'operazione è stata completata parzialmente (conflitti: {0}, errori: {1}). Controlla la cartella e riprova.",
+            "La operación terminó parcialmente (conflictos: {0}, errores: {1}). Revise la carpeta y vuelva a intentarlo.",
+            "L'opération s'est terminée partiellement (conflits : {0}, erreurs : {1}). Vérifiez le dossier et réessayez.",
+            "A operação foi concluída parcialmente (conflitos: {0}, erros: {1}). Verifique a pasta e tente novamente.",
+            "اكتملت العملية جزئيًا (التعارضات: {0}، الأخطاء: {1}). تحقق من المجلد وحاول مرة أخرى.",
+            "प्रक्रिया आंशिक रूप से पूरी हुई (टकराव: {0}, त्रुटियाँ: {1})। फ़ोल्डर जाँचें और फिर से प्रयास करें।",
+            "কাজটি আংশিকভাবে শেষ হয়েছে (দ্বন্দ্ব: {0}, ত্রুটি: {1})। ফোল্ডার পরীক্ষা করে আবার চেষ্টা করুন।",
+            "عمل جزوی طور پر مکمل ہوا (تعارضات: {0}، خرابیاں: {1})۔ فولڈر چیک کریں اور دوبارہ کوشش کریں۔",
+            "操作部分完成（冲突：{0}，错误：{1}）。请检查文件夹后重试。")
+
     End Sub
 
 End Class

@@ -35,6 +35,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+. (Join-Path $PSScriptRoot 'lib\ViewerLog.ps1')
 
 $viewerNames = 'FastMediaSorter_LITE', 'FastMediaSorter_x86'
 $linePattern = '^Launch timing: (?<what>\w+) \| (?<ms>\d+) ms'
@@ -45,27 +46,11 @@ function Stop-Unmeasured([string]$Reason) {
 }
 
 # The two places AppFileLogger writes to: beside the exe, else under the local profile.
-function Get-LogPath([string]$ExePath) {
+function Get-LogDirs([string]$ExePath) {
     @(
-        (Join-Path (Split-Path -Parent $ExePath) 'current.log')
-        (Join-Path $env:LOCALAPPDATA 'SZA\FastMediaSorter\logs\current.log')
+        (Split-Path -Parent $ExePath)
+        (Join-Path $env:LOCALAPPDATA 'SZA\FastMediaSorter\logs')
     )
-}
-
-function Get-LogLength([string]$Path) {
-    if (Test-Path -LiteralPath $Path) { return (Get-Item -LiteralPath $Path).Length }
-    return [long]0
-}
-
-function Read-NewText([string]$Path, [long]$From) {
-    if (-not (Test-Path -LiteralPath $Path)) { return '' }
-    $stream = [IO.FileStream]::new($Path, 'Open', 'Read', 'ReadWrite, Delete')
-    try {
-        # A log that got shorter was rolled over at this start: all of it is new.
-        if ($stream.Length -ge $From) { [void]$stream.Seek($From, 'Begin') }
-        return [IO.StreamReader]::new($stream).ReadToEnd()
-    }
-    finally { $stream.Dispose() }
 }
 
 function Measure-Launch([string]$ExePath, [string]$MediaPath) {
@@ -74,9 +59,9 @@ function Measure-Launch([string]$ExePath, [string]$MediaPath) {
             Stop-Unmeasured 'a viewer is running and would take the file over. Close it first.'
         }
     }
-    $before = @{}
-    foreach ($log in Get-LogPath $ExePath) { $before[$log] = Get-LogLength $log }
+    $before = @(foreach ($dir in Get-LogDirs $ExePath) { Get-ViewerLogSnapshot -Directory $dir -FastNative })
 
+    # native: sets FMS_UI_TIMING env var and drives graceful CloseMainWindow() loop
     $start = [Diagnostics.ProcessStartInfo]::new($ExePath)
     $start.UseShellExecute = $false
     $start.ArgumentList.Add($MediaPath)
@@ -86,9 +71,9 @@ function Measure-Launch([string]$ExePath, [string]$MediaPath) {
         $ms = $null
         $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
         while ($null -eq $ms -and -not $process.HasExited -and [DateTime]::UtcNow -lt $deadline) {
-            Start-Sleep -Milliseconds 200
-            foreach ($log in $before.Keys) {
-                foreach ($line in (Read-NewText $log $before[$log]) -split "`r?`n") {
+            Start-Sleep -Milliseconds 200   # native: inside the timed launch, a subprocess would perturb it
+            foreach ($snap in $before) {
+                foreach ($line in (Read-ViewerLogNewText -Snapshot $snap -FastNative) -split "`r?`n") {
                     if ($line -match $linePattern) { $ms = [int]$Matches.ms; break }
                 }
             }
@@ -107,12 +92,12 @@ function Measure-Launch([string]$ExePath, [string]$MediaPath) {
 }
 
 $exes = foreach ($item in $Exe) {
-    if (-not (Test-Path -LiteralPath $item -PathType Leaf)) { Stop-Unmeasured "no such viewer: $item" }
-    (Resolve-Path -LiteralPath $item).ProviderPath
+    if (-not (Test-FileDoPath -Path $item -PathType Leaf)) { Stop-Unmeasured "no such viewer: $item" }
+    Resolve-FileDoPath -Path $item
 }
 $files = foreach ($item in $File) {
-    if (-not (Test-Path -LiteralPath $item -PathType Leaf)) { Stop-Unmeasured "no such file: $item" }
-    (Resolve-Path -LiteralPath $item).ProviderPath
+    if (-not (Test-FileDoPath -Path $item -PathType Leaf)) { Stop-Unmeasured "no such file: $item" }
+    Resolve-FileDoPath -Path $item
 }
 
 $taken = @{}

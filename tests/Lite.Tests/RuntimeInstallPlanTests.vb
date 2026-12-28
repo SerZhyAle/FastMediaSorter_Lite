@@ -46,6 +46,31 @@ Public Class RuntimeInstallPlanTests
         Assert.Equal("", RuntimeInstallPlan.MapEntry(OptionalRuntimeKind.Ocr, "lib/net48/Tesseract.dll", True))
     End Sub
 
+    <Fact>
+    Public Sub Excluded_copyleft_VLC_plugins_and_lua_scripts_are_not_extracted()
+        Dim excluded As String() = {
+            "plugins/codec/libx26410b_plugin.dll",
+            "plugins/lua/liblua_plugin.dll",
+            "plugins/spu/libremoteosd_plugin.dll",
+            "plugins/video_filter/libhqdn3d_plugin.dll",
+            "plugins/visualization/libglspectrum_plugin.dll",
+            "plugins/visualization/libvisual_plugin.dll",
+            "plugins/video_chroma/libi420_rgb_mmx_plugin.dll",
+            "plugins/video_chroma/libi420_rgb_sse2_plugin.dll",
+            "lua/playlist/youtube.luac",
+            "lua/http/index.html"
+        }
+        For Each rel As String In excluded
+            Assert.Equal("", RuntimeInstallPlan.MapEntry(OptionalRuntimeKind.Vlc, "build/x64/" & rel, True))
+            Assert.Equal("", RuntimeInstallPlan.MapEntry(OptionalRuntimeKind.Vlc, "build/x86/" & rel, False))
+        Next
+        ' Retained plugins must still extract normally.
+        Assert.Equal("plugins/video_filter/libdeinterlace_plugin.dll",
+                     RuntimeInstallPlan.MapEntry(OptionalRuntimeKind.Vlc, "build/x64/plugins/video_filter/libdeinterlace_plugin.dll", True))
+        Assert.Equal("plugins/video_chroma/libswscale_plugin.dll",
+                     RuntimeInstallPlan.MapEntry(OptionalRuntimeKind.Vlc, "build/x64/plugins/video_chroma/libswscale_plugin.dll", True))
+    End Sub
+
 #If Not NETFRAMEWORK Then
     <Fact>
     Public Sub FFmpeg_takes_one_file_flattened()

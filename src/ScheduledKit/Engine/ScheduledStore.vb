@@ -115,7 +115,14 @@ Friend NotInheritable Class ScheduledStore
     ''' <summary>Every readable operation, oldest first. A file that cannot be read is logged and skipped:
     ''' one damaged definition must not hide the rest.</summary>
     Friend Function LoadAll() As List(Of ScheduledOperation)
+        Return LoadAll(Nothing)
+    End Function
+
+    ''' <summary>Every readable operation, oldest first. A file that cannot be read is logged and skipped (and its
+    ''' file name added to <paramref name="skippedFiles"/> when provided): one damaged definition must not hide the rest.</summary>
+    Friend Function LoadAll(skippedFiles As ICollection(Of String)) As List(Of ScheduledOperation)
         Dim result As New List(Of ScheduledOperation)()
+        Dim skipped As New List(Of String)()
         Dim legacyPolicy As MissedRunPolicy = ScheduledSettings.MissedRuns
         SyncLock gate
             If Not Directory.Exists(folder) Then Return result
@@ -123,10 +130,12 @@ Friend NotInheritable Class ScheduledStore
             For Each file As String In Directory.EnumerateFiles(folder, "*.json")
                 Dim stem As String = Path.GetFileNameWithoutExtension(file)
                 If NotOperations.Contains(stem, StringComparer.OrdinalIgnoreCase) Then Continue For
+                Dim fileName As String = Path.GetFileName(file)
                 Try
                     Dim op As ScheduledOperation = ReadOperation(file, stem)
                     If op Is Nothing Then
-                        AppFileLogger.WriteLine("Scheduled operations: unreadable definition skipped: " & Path.GetFileName(file))
+                        AppFileLogger.WriteLine("Scheduled operations: unreadable definition skipped: " & fileName)
+                        skipped.Add(fileName)
                     Else
                         ' Rule 4: the old machine-level missed-run switch is applied in memory only; the one-time import
                         ' (rule 29, FMSWIN-0935) seeds it into the files, and a person's save writes what the editor shows.
@@ -136,10 +145,17 @@ Friend NotInheritable Class ScheduledStore
                         result.Add(op)
                     End If
                 Catch ex As Exception
-                    AppFileLogger.LogException("Scheduled operations: reading " & Path.GetFileName(file), ex)
+                    AppFileLogger.LogException("Scheduled operations: reading " & fileName, ex)
+                    skipped.Add(fileName)
                 End Try
             Next
         End SyncLock
+        If skippedFiles IsNot Nothing AndAlso skipped.Count > 0 Then
+            skipped.Sort(StringComparer.OrdinalIgnoreCase)
+            For Each name As String In skipped
+                skippedFiles.Add(name)
+            Next
+        End If
         result.Sort(Function(a, b) a.CreatedAt.CompareTo(b.CreatedAt))
         Return result
     End Function
@@ -259,6 +275,8 @@ Friend NotInheritable Class ScheduledStore
                     ' Owned optional backup-exclude members are omitted when empty or non-backup (SCHEDULED-OPERATIONS 0.4).
                     If Not fresh.ContainsKey("backupExcludeDirs") Then root.Remove("backupExcludeDirs")
                     If Not fresh.ContainsKey("backupExcludeFiles") Then root.Remove("backupExcludeFiles")
+                    ' The set name leaves with the backup-set source (SCHEDULED-OPERATIONS 0.5).
+                    If Not fresh.ContainsKey("backupSetName") Then root.Remove("backupSetName")
                 Else
                     If op.IsStored AndAlso Not includeRunState Then Return ScheduledSaveOutcome.Removed
                     newRevision = Math.Max(0, op.Revision) + 1
@@ -481,7 +499,7 @@ Friend Module ScheduledExportPackage
     Friend Sub ExportToFile(store As ScheduledStore, filePath As String)
         Dim json As String = ExportToJson(store)
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(filePath)))
-        File.WriteAllText(filePath, json, New UTF8Encoding(False))
+        ScheduledStoreFiles.ReplaceText(filePath, json)
     End Sub
 
     ''' <summary>Imports the operations of an export. One operation that cannot be saved is counted and skipped, never

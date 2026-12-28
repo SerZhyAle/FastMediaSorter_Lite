@@ -81,6 +81,7 @@ param([switch]$Record)
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 Add-Type -AssemblyName System.Drawing
 
 trap {
@@ -106,8 +107,8 @@ function SiteDiskPath([string]$servedRel) {
 # The Open Graph image is the 1200x630 rendering of the one social card; its file and size are typed once, in the
 # `discoverability` block of scripts/site-facts.json (ticket 207), which Build-SitePages.ps1 reads the same way.
 $FactsFile = Join-Path $PSScriptRoot 'site-facts.json'
-if (-not (Test-Path -LiteralPath $FactsFile)) { Exit-Verdict 'Test-SiteQuality' 2 "missing input: $FactsFile" }
-$ogSize    = @((Get-Content $FactsFile -Raw -Encoding UTF8 | ConvertFrom-Json).discoverability.socialCard.sizes | Where-Object { $_.name -eq 'open-graph' })[0]
+if (-not (Test-FileDoPath -Path $FactsFile -PathType Leaf)) { Exit-Verdict 'Test-SiteQuality' 2 "missing input: $FactsFile" }
+$ogSize    = @((Read-FileDoText -Path $FactsFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json).discoverability.socialCard.sizes | Where-Object { $_.name -eq 'open-graph' })[0]
 $OgImage   = [string]$ogSize.file
 $OgWidth   = [int]$ogSize.width
 $OgHeight  = [int]$ogSize.height
@@ -120,10 +121,10 @@ $Sitemap    = Join-Path $SiteRoot 'sitemap.xml'
 $SearchIdx  = Join-Path $SiteRoot 'search-index.json'
 
 foreach ($f in $CopyFile, $TrustFile) {
-    if (-not (Test-Path $f)) { Exit-Verdict 'Test-SiteQuality' 2 "missing copy source: $f" }
+    if (-not (Test-FileDoPath -Path $f -PathType Leaf)) { Exit-Verdict 'Test-SiteQuality' 2 "missing copy source: $f" }
 }
-$copy  = Get-Content $CopyFile  -Raw -Encoding UTF8 | ConvertFrom-Json
-$trust = Get-Content $TrustFile -Raw -Encoding UTF8 | ConvertFrom-Json
+$copy  = Read-FileDoText -Path $CopyFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
+$trust = Read-FileDoText -Path $TrustFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $codes = @($copy.PSObject.Properties.Name | Where-Object { -not $_.StartsWith('_') })
 if ($codes.Count -eq 0) { Exit-Verdict 'Test-SiteQuality' 2 'site-copy.json declares no language' }
 
@@ -162,8 +163,7 @@ if ($Record) {
         'trustFingerprint'    = (Get-CopyFingerprint $trust.en)
         'locales'             = $locales
     }
-    [IO.File]::WriteAllText($FingerFile, (($doc | ConvertTo-Json -Depth 6) -replace "`r`n", "`n") + "`n",
-        (New-Object Text.UTF8Encoding $false))
+    [void](Write-FileDoText -Path $FingerFile -Text ((($doc | ConvertTo-Json -Depth 6) -replace "`r`n", "`n") + "`n") -Replace -Encoding 'utf-8')
     Exit-Verdict 'Test-SiteQuality' 0 "recorded fingerprints for $($locales.Count) locale(s) into scripts/translation-fingerprints.json"
 }
 
@@ -180,22 +180,43 @@ $pages = @()
 # - its links are walked on their own below.
 # A redirect stub (noindex + meta refresh) keeps a retired address alive for old links: it is not content, so it is not a
 # page of this set either; what is held for it is that its refresh target exists (checked below, with the 404 page).
+$stubTextCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Warm-SiteTextCache([string[]]$paths) {
+    $missing = [Collections.Generic.List[string]]::new()
+    $seenWarm = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $fp = [IO.Path]::GetFullPath($p)
+        if (-not $stubTextCache.ContainsKey($fp) -and $seenWarm.Add($fp)) { $missing.Add($fp) }
+    }
+    if ($missing.Count -eq 0) { return }
+    $loaded = Read-FileDoTexts -Path $missing.ToArray() -Encoding 'utf-8' -MaxBytes '8MB' -AllowMissing
+    foreach ($kv in $loaded.GetEnumerator()) { $stubTextCache[$kv.Key] = $kv.Value }
+}
+function Read-CachedSiteText([string]$path) {
+    $fp = [IO.Path]::GetFullPath($path)
+    if (-not $stubTextCache.ContainsKey($fp)) { $stubTextCache[$fp] = Read-FileDoText -Path $fp -Encoding 'utf-8' -MaxBytes '8MB' }
+    return $stubTextCache[$fp]
+}
 function Test-RedirectStub([string]$path) {
-    $h = [IO.File]::ReadAllText($path)
+    $h = Read-CachedSiteText $path
     return ($h -match '<meta name="robots" content="noindex">') -and ($h -match '(?i)<meta http-equiv="refresh"')
 }
-Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File | Where-Object { $_.Name -ne '404.html' -and -not (Test-RedirectStub $_.FullName) } | Sort-Object Name | ForEach-Object {
-    $kind = if ($_.Name -eq 'index.html') { 'landing' } elseif ($_.Name -eq 'trust.html') { 'trust' } else { 'root' }
-    $pages += @{ File = $_.Name; Lang = 'en'; Kind = $kind }
+$siteHtmlFiles = @(Get-FileDoFiles -Path $SiteRoot -Name '*.html' -Depth 1)
+$docsHtmlFiles = @(Get-FileDoFiles -Path (Join-Path $Root 'docs') -Name '*.html' -Depth 1)
+Warm-SiteTextCache (@($siteHtmlFiles | ForEach-Object { $_.fullPath }) + @($docsHtmlFiles | ForEach-Object { $_.fullPath }))
+$siteHtmlFiles | Where-Object { $_.name -ne '404.html' -and -not (Test-RedirectStub $_.fullPath) } | Sort-Object name | ForEach-Object {
+    $kind = if ($_.name -eq 'index.html') { 'landing' } elseif ($_.name -eq 'trust.html') { 'trust' } else { 'root' }
+    $pages += @{ File = $_.name; Lang = 'en'; Kind = $kind }
 }
 # The task guides live under docs/ (docs/how-to-*.html) and are pages of the set; the same address kept at the root is a
 # redirect stub (skipped above and checked below).
-Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter 'how-to-*.html' -File -ErrorAction SilentlyContinue |
-    Where-Object { -not (Test-RedirectStub $_.FullName) } | Sort-Object Name | ForEach-Object {
-    $pages += @{ File = "docs/$($_.Name)"; Lang = 'en'; Kind = 'guide' }
+$docsHtmlFiles |
+    Where-Object { $_.name -like 'how-to-*.html' -and -not (Test-RedirectStub $_.fullPath) } | Sort-Object name | ForEach-Object {
+    $pages += @{ File = "docs/$($_.name)"; Lang = 'en'; Kind = 'guide' }
 }
 # The privacy policy is a required page type that lives under docs/ and is listed in the sitemap (specification 151, T-3).
-if (Test-Path (Join-Path $Root 'docs/privacy.html')) { $pages += @{ File = 'docs/privacy.html'; Lang = 'en'; Kind = 'privacy' } }
+if (Test-FileDoPath -Path (Join-Path $Root 'docs/privacy.html') -PathType Leaf) { $pages += @{ File = 'docs/privacy.html'; Lang = 'en'; Kind = 'privacy' } }
 # The privacy, topics and glossary pages have a page per core language (ticket 207 F1, F10, F16): the English page above plus
 # a lang/ru/ and a lang/uk/ sibling each, rendered by Build-SitePages.ps1 from scripts/site-pages/ (keep in step with its
 # $SitePageDefs). The three pages of a set declare each other and x-default the English one (rule 5 below).
@@ -206,22 +227,25 @@ $SiblingSets['server'] = 'server.html'
 $SiblingSets['publish-folders-android'] = 'publish-folders-android.html'
 $SiblingSets['support'] = 'support.html'
 $SiblingSets['whats-new'] = 'whats-new.html'
-foreach ($name in $SiblingSets.Keys) {
-    foreach ($c in 'ru', 'uk') {
-        $rel = "$LangDir/$c/$name.html"
-        if (-not (Test-Path (SiteDiskPath $rel))) {
-            Write-Host "  - missing generated page: $rel (run scripts\Build-SitePages.ps1)"
-            Exit-Verdict 'Test-SiteQuality' 1 "missing generated page: $rel"
-        }
-        $pages += @{ File = $rel; Lang = $c; Kind = $(if ($name -like 'how-to-*') { 'guide' } else { 'sibling' }) }
+$sibRels = @(foreach ($name in $SiblingSets.Keys) { foreach ($c in 'ru', 'uk') { "$LangDir/$c/$name.html" } })
+$sibPaths = @($sibRels | ForEach-Object { SiteDiskPath $_ })
+$sibCheck = (Test-FileDoPaths -Path $sibPaths).paths
+for ($i = 0; $i -lt $sibRels.Count; $i++) {
+    $rel = $sibRels[$i]
+    if (-not ($sibCheck[$i].exists -and $sibCheck[$i].kind -eq 'file')) {
+        Write-Host "  - missing generated page: $rel (run scripts\Build-SitePages.ps1)"
+        Exit-Verdict 'Test-SiteQuality' 1 "missing generated page: $rel"
     }
+    $name = [IO.Path]::GetFileNameWithoutExtension($rel)
+    $c = ($rel -split '/')[1]
+    $pages += @{ File = $rel; Lang = $c; Kind = $(if ($name -like 'how-to-*') { 'guide' } else { 'sibling' }) }
 }
 # The one-source page an English page is rendered from (scripts/site-pages/<name>.src.html), or nothing.
 function SiblingSourceOf([string]$file) {
     foreach ($name in $SiblingSets.Keys) {
         if ($file -eq $SiblingSets[$name]) {
             $src = "scripts/site-pages/$name.src.html"
-            if (Test-Path -LiteralPath (Join-Path $Root $src)) { return $src }
+            if (Test-FileDoPath -Path (Join-Path $Root $src) -PathType Leaf) { return $src }
         }
     }
     return $null
@@ -232,21 +256,24 @@ function SiblingSetOf([string]$file) {
     }
     return $null
 }
-foreach ($c in ($codes | Where-Object { $_ -ne 'en' })) {
-    foreach ($kind in 'index', 'trust') {
-        $rel = "$LangDir/$c/$kind.html"
-        if (-not (Test-Path (SiteDiskPath $rel))) {
-            Write-Host "  - missing generated page: $rel (run scripts\Build-SitePages.ps1)"
-            Exit-Verdict 'Test-SiteQuality' 1 "missing generated page: $rel"
+$locEntries = @(foreach ($c in ($codes | Where-Object { $_ -ne 'en' })) { foreach ($kind in 'index', 'trust') { @{ Rel = "$LangDir/$c/$kind.html"; Lang = $c; Kind = $kind } } })
+if ($locEntries.Count -gt 0) {
+    $locCheck = (Test-FileDoPaths -Path @($locEntries | ForEach-Object { SiteDiskPath $_.Rel })).paths
+    for ($i = 0; $i -lt $locEntries.Count; $i++) {
+        $le = $locEntries[$i]
+        if (-not ($locCheck[$i].exists -and $locCheck[$i].kind -eq 'file')) {
+            Write-Host "  - missing generated page: $($le.Rel) (run scripts\Build-SitePages.ps1)"
+            Exit-Verdict 'Test-SiteQuality' 1 "missing generated page: $($le.Rel)"
         }
-        $pages += @{ File = $rel; Lang = $c; Kind = $kind }
+        $pages += @{ File = $le.Rel; Lang = $le.Lang; Kind = $le.Kind }
     }
 }
+Warm-SiteTextCache (@($pages | ForEach-Object { SiteDiskPath $_.File }) + @((SiteDiskPath 'assets/fms-site.css'), (SiteDiskPath 'assets/fms-buttons.css')))
 
 # Any directory under lang/ that is not a declared locale would still be served - the
 # same orphan argument Build-SitePages -Check makes about the repository root.
-$stray = @(Get-ChildItem -LiteralPath (Join-Path $SiteRoot $LangDir) -Directory -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -notin $codes } | ForEach-Object { "$LangDir/$($_.Name)/" })
+$stray = @(Get-FileDoDirectories -Path (Join-Path $SiteRoot $LangDir) -Depth 1 |
+    Where-Object { $_.name -notin $codes } | ForEach-Object { "$LangDir/$($_.name)/" })
 
 $problems = [System.Collections.Generic.List[string]]::new()
 function Problem([string]$m) { $problems.Add($m) }
@@ -255,7 +282,7 @@ function Problem([string]$m) { $problems.Add($m) }
 $htmlCache = @{}
 function Page-Html([string]$rel) {
     if ($htmlCache.ContainsKey($rel)) { return $htmlCache[$rel] }
-    $text = Get-Content (SiteDiskPath $rel) -Raw -Encoding UTF8
+    $text = Read-CachedSiteText (SiteDiskPath $rel)
     $htmlCache[$rel] = $text
     $text
 }
@@ -335,13 +362,13 @@ function Resolve-SiteLink([string]$page, [string]$url, [string]$what) {
     }
     # A directory URL ("./", "/lang/ru/") is served as its index page.
     $diskCand = SiteDiskPath $servedRel
-    if (-not $dirCheckCache.ContainsKey($diskCand)) { $dirCheckCache[$diskCand] = Test-Path -LiteralPath $diskCand -PathType Container }
+    if (-not $dirCheckCache.ContainsKey($diskCand)) { $dirCheckCache[$diskCand] = Test-FileDoPath -Path $diskCand -PathType Container }
     if ($dirCheckCache[$diskCand]) {
         $servedRel = if ($servedRel -eq 'index.html' -or $servedRel -eq '.') { 'index.html' } else { ($servedRel.TrimEnd('/') + '/index.html') }
         $diskCand = SiteDiskPath $servedRel
     }
     $diskRel = SiteDiskRel $servedRel
-    if (-not $fileCheckCache.ContainsKey($diskCand)) { $fileCheckCache[$diskCand] = Test-Path -LiteralPath $diskCand }
+    if (-not $fileCheckCache.ContainsKey($diskCand)) { $fileCheckCache[$diskCand] = Test-FileDoPath -Path $diskCand }
     if (-not $fileCheckCache[$diskCand]) { Problem "${page}: $what target missing: $url"; return $null }
     if (-not $inventorySet.Contains($diskRel)) { Problem "${page}: $what target is not tracked - a clone would serve a 404: $url"; return $null }
     if ($frag) {
@@ -488,7 +515,7 @@ foreach ($p in $pages) {
             if (-not $pngVFull.StartsWith($virtualRootPrefix, [StringComparison]::OrdinalIgnoreCase)) { Problem "${rel}: screenshot points outside the site: $src"; continue }
             $pngDiskRel = SiteDiskRel ([IO.Path]::GetRelativePath($virtualRoot, $pngVFull).Replace('\', '/'))
             $png = Join-Path $Root ($pngDiskRel -replace '/', '\')
-            if (-not (Test-Path $png)) { Problem "${rel}: screenshot missing on disk: $src"; continue }
+            if (-not (Test-FileDoPath -Path $png -PathType Leaf)) { Problem "${rel}: screenshot missing on disk: $src"; continue }
             if (-not $inventorySet.Contains($pngDiskRel)) { Problem "${rel}: screenshot not tracked: $src"; continue }
             try {
                 $bmp = [System.Drawing.Bitmap]::new($png)
@@ -521,7 +548,7 @@ foreach ($p in $pages) {
 }
 
 # --- the not-found page: rule 7 over its links, and rule 5's noindex ------------
-if (Test-Path (SiteDiskPath '404.html')) {
+if (Test-FileDoPath -Path (SiteDiskPath '404.html') -PathType Leaf) {
     $nfHtml = Page-Html '404.html'
     if ($nfHtml -notmatch '<meta name="robots" content="noindex">') { Problem '404.html: the not-found page is not marked noindex' }
     foreach ($m in [regex]::Matches($nfHtml, '(?i)<(?:a|link)\b[^>]*?\bhref="([^"]+)"')) { $linkCount++; $null = Resolve-SiteLink '404.html' $m.Groups[1].Value 'link' }
@@ -529,10 +556,10 @@ if (Test-Path (SiteDiskPath '404.html')) {
 } else { Problem '404.html (the not-found page) does not exist' }
 
 # --- redirect stubs: a retired address must still lead somewhere that exists -------
-foreach ($stub in @(Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File | Where-Object { Test-RedirectStub $_.FullName }) +
-                  @(Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter '*.html' -File -ErrorAction SilentlyContinue | Where-Object { Test-RedirectStub $_.FullName })) {
-    $rel = if ($stub.DirectoryName -eq $SiteRoot) { $stub.Name } else { "docs/$($stub.Name)" }
-    $h = [IO.File]::ReadAllText($stub.FullName)
+foreach ($stub in @($siteHtmlFiles | Where-Object { Test-RedirectStub $_.fullPath } | ForEach-Object { @{ Rel = $_.name; Full = $_.fullPath } }) +
+                  @($docsHtmlFiles | Where-Object { Test-RedirectStub $_.fullPath } | ForEach-Object { @{ Rel = "docs/$($_.name)"; Full = $_.fullPath } })) {
+    $rel = $stub.Rel
+    $h = Read-CachedSiteText $stub.Full
     $m = [regex]::Match($h, '(?i)<meta http-equiv="refresh" content="[^"]*url=([^"]+)"')
     if (-not $m.Success) { Problem "${rel}: a redirect stub without a refresh target"; continue }
     $linkCount++
@@ -540,17 +567,17 @@ foreach ($stub in @(Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File 
 }
 
 # --- sitemap and search index: rule 2 ------------------------------------------
-if (-not (Test-Path $Sitemap)) { Exit-Verdict 'Test-SiteQuality' 2 'sitemap.xml not found - run scripts\Build-SitePages.ps1' }
-$smText = Get-Content $Sitemap -Raw -Encoding UTF8
+if (-not (Test-FileDoPath -Path $Sitemap -PathType Leaf)) { Exit-Verdict 'Test-SiteQuality' 2 'sitemap.xml not found - run scripts\Build-SitePages.ps1' }
+$smText = Read-FileDoText -Path $Sitemap -Encoding 'utf-8' -MaxBytes '8MB'
 $locs = @([regex]::Matches($smText, '<loc>([^<]+)</loc>') | ForEach-Object { $_.Groups[1].Value })
 $expected = @($pages | ForEach-Object { Expected-Canonical $_.File })
 foreach ($e in $expected) { if ($e -notin $locs) { Problem "sitemap.xml does not list $e" } }
 foreach ($l in $locs) { if ($l -notin $expected) { Problem "sitemap.xml lists a page this corpus does not have: $l" } }
 
-if (-not (Test-Path $SearchIdx)) { Problem 'search-index.json not found - run scripts\Build-SitePages.ps1' }
+if (-not (Test-FileDoPath -Path $SearchIdx -PathType Leaf)) { Problem 'search-index.json not found - run scripts\Build-SitePages.ps1' }
 else {
     try {
-        $idx = @(Get-Content $SearchIdx -Raw -Encoding UTF8 | ConvertFrom-Json)
+        $idx = @(Read-FileDoText -Path $SearchIdx -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json)
         $idxUrls = @($idx | ForEach-Object { $_.url })
         foreach ($e in $expected) { if ($e -notin $idxUrls) { Problem "search-index.json does not cover $e" } }
         foreach ($u in $idxUrls) { if ($u -notin $expected) { Problem "search-index.json lists a page outside the sitemap set: $u" } }
@@ -569,7 +596,7 @@ else {
 }
 
 # --- rule 1: the subject index and the glossary ---------------------------------
-if (-not (Test-Path (SiteDiskPath 'topics.html'))) { Problem 'topics.html (the subject index) does not exist' }
+if (-not (Test-FileDoPath -Path (SiteDiskPath 'topics.html') -PathType Leaf)) { Problem 'topics.html (the subject index) does not exist' }
 else {
     $tp = Page-Html 'topics.html'
     foreach ($p in ($pages | Where-Object { $_.File -ne 'topics.html' -and $_.Lang -eq 'en' -and $_.Kind -in 'landing', 'root', 'guide' })) {
@@ -578,15 +605,16 @@ else {
         if ($linked.Count -eq 0) { Problem "topics.html does not link $($p.File)" }
     }
 }
-if (-not (Test-Path (SiteDiskPath 'glossary.html'))) { Problem 'glossary.html (the terminology glossary) does not exist' }
-$glossaryHtml = if (Test-Path (SiteDiskPath 'glossary.html')) { Page-Html 'glossary.html' } else { $null }
+$hasGlossary = Test-FileDoPath -Path (SiteDiskPath 'glossary.html') -PathType Leaf
+if (-not $hasGlossary) { Problem 'glossary.html (the terminology glossary) does not exist' }
+$glossaryHtml = if ($hasGlossary) { Page-Html 'glossary.html' } else { $null }
 
 # --- rule 3: translation freshness ----------------------------------------------
-if (-not (Test-Path $FingerFile)) {
+if (-not (Test-FileDoPath -Path $FingerFile -PathType Leaf)) {
     Problem 'scripts/translation-fingerprints.json does not exist - no locale records the English copy it was translated from'
 } else {
     try {
-        $fp = Get-Content $FingerFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $fp = Read-FileDoText -Path $FingerFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
         $siteFp = Get-CopyFingerprint $copy.en
         $trustFp = Get-CopyFingerprint $trust.en
         foreach ($c in $codes) {
@@ -603,10 +631,10 @@ if (-not (Test-Path $FingerFile)) {
 }
 
 # --- rule 4: the termbase --------------------------------------------------------
-if (-not (Test-Path $TermFile)) { Problem 'scripts/site-termbase.json does not exist' }
+if (-not (Test-FileDoPath -Path $TermFile -PathType Leaf)) { Problem 'scripts/site-termbase.json does not exist' }
 else {
     try {
-        $tb = Get-Content $TermFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        $tb = Read-FileDoText -Path $TermFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
         foreach ($c in $tb.locales) { if ($c -notin $codes) { Problem "termbase names locale '$c', which the site does not declare" } }
         foreach ($c in $codes) { if ($c -notin $tb.locales) { Problem "termbase does not cover locale '$c'" } }
         $guides = @($pages | Where-Object { $_.Kind -eq 'guide' })
@@ -697,15 +725,15 @@ if ($tb -and $tb.uiNames) {
 $widthCorpus = [System.Collections.Generic.List[string]]::new()
 foreach ($p in $pages) { $widthCorpus.Add($p.File) }
 $widthCorpus.Add('404.html')
-Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter '*.html' -File -ErrorAction SilentlyContinue |
-    ForEach-Object { $widthCorpus.Add("docs/$($_.Name)") }
+$docsHtmlFiles | ForEach-Object { $widthCorpus.Add("docs/$($_.name)") }
 $widthCorpus.Add('assets/fms-site.css')
 $widthCorpus.Add('assets/fms-buttons.css')
 $pageLevelSelector = '(?i)(^|[\s>+~,])(html|body|main|header|footer|h1|h2|\.container|\.wrap|\.site-header|\.site-footer|\.hero|\.hero-copy|\.lead|\.lead-narrow|\.sec-head|\.section|\.section-desc|\.get|\.gloss|\.tech-links|\.download-section)(?![\w-])'
 foreach ($rel in $widthCorpus) {
     $fullPath = SiteDiskPath $rel
-    if (-not (Test-Path -LiteralPath $fullPath)) { continue }
-    $raw = Get-Content -LiteralPath $fullPath -Raw -Encoding UTF8
+    $fpFull = [IO.Path]::GetFullPath($fullPath)
+    if (-not $stubTextCache.ContainsKey($fpFull) -and -not (Test-FileDoPath -Path $fullPath -PathType Leaf)) { continue }
+    $raw = Read-CachedSiteText $fullPath
     $css = if ($rel -like '*.css') { $raw } else {
         (@([regex]::Matches($raw, '(?is)<style\b[^>]*>(.*?)</style>') | ForEach-Object { $_.Groups[1].Value })) -join "`n"
     }
@@ -782,18 +810,20 @@ foreach ($p in $pages) {
 # retired classes, which is why the rules look at what the PAGES and the site's own stylesheets use.
 $ctlHtml = [ordered]@{}
 $ctlRels = [System.Collections.Generic.List[string]]::new()
-Get-ChildItem -LiteralPath $SiteRoot -Filter '*.html' -File | Sort-Object Name | ForEach-Object { $ctlRels.Add($_.Name) }
-Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter '*.html' -File -ErrorAction SilentlyContinue | Sort-Object Name | ForEach-Object { $ctlRels.Add("docs/$($_.Name)") }
+$siteHtmlFiles | Sort-Object name | ForEach-Object { $ctlRels.Add($_.name) }
+$docsHtmlFiles | Sort-Object name | ForEach-Object { $ctlRels.Add("docs/$($_.name)") }
 foreach ($c in ($codes | Where-Object { $_ -ne 'en' })) { foreach ($k in 'index', 'trust') { $ctlRels.Add("$LangDir/$c/$k.html") } }
 foreach ($rel in $ctlRels) {
     $fp = SiteDiskPath $rel
-    if (Test-Path -LiteralPath $fp) { $ctlHtml[$rel] = Page-Html $rel }
+    if ($htmlCache.ContainsKey($rel) -or (Test-FileDoPath -Path $fp -PathType Leaf)) { $ctlHtml[$rel] = Page-Html $rel }
 }
 # The stylesheets the site owns plus every page's inline <style>, comments removed: label -> css text.
 $ctlCss = [ordered]@{}
 foreach ($rel in 'assets/fms-site.css', 'assets/fms-buttons.css') {
     $fp = Join-Path $Root $rel
-    if (Test-Path -LiteralPath $fp) { $ctlCss[$rel] = [regex]::Replace((Get-Content -LiteralPath $fp -Raw -Encoding UTF8), '(?s)/\*.*?\*/', ' ') }
+    if ($stubTextCache.ContainsKey([IO.Path]::GetFullPath($fp)) -or (Test-FileDoPath -Path $fp -PathType Leaf)) {
+        $ctlCss[$rel] = [regex]::Replace((Read-CachedSiteText $fp), '(?s)/\*.*?\*/', ' ')
+    }
 }
 foreach ($rel in $ctlHtml.Keys) {
     $styles = (@([regex]::Matches($ctlHtml[$rel], '(?is)<style\b[^>]*>(.*?)</style>') | ForEach-Object { $_.Groups[1].Value })) -join "`n"
@@ -1036,7 +1066,7 @@ foreach ($c in ($codes | Where-Object { $_ -ne 'en' })) {
 # --- verdict ---------------------------------------------------------------------
 # Ticket 183, PAGE-STYLE 4.1b/4.2: every landing keeps the unlocalized brand,
 # the primary RU/EN/UA switch and a separate code row for the other locales.
-$productSource = [IO.File]::ReadAllText((Join-Path $Root 'src/ProductNames.vb'))
+$productSource = Read-FileDoText -Path (Join-Path $Root 'src/ProductNames.vb') -MaxBytes '4MB'
 $fullProductName = [regex]::Match($productSource, 'Public Const Full As String = "([^"]+)"').Groups[1].Value
 if (-not $fullProductName) { Problem 'ProductNames.Full could not be read (landing identity)' }
 foreach ($p in @($pages | Where-Object { $_.Kind -eq 'landing' })) {

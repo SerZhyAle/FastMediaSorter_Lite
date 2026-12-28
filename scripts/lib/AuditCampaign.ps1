@@ -6,6 +6,11 @@
 # the same order, so a manifest written from it is byte-for-byte repeatable.
 
 Set-StrictMode -Version 3.0
+if (-not (Get-Command Get-FileDoFiles -ErrorAction SilentlyContinue) -or -not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue)) {
+    $fileDoHelper = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    # bootstrap before FileDoCli is loaded
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper }
+}
 
 # --- paths and globs ---------------------------------------------------------
 
@@ -49,8 +54,8 @@ function Test-AnyGlob([string]$Path, $Globs) {
 # --- the concern map ---------------------------------------------------------
 
 function Read-ConcernMap([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { throw "concern map not found: $Path" }
-    $map = Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not (Test-FileDoPath -Path $Path)) { throw "concern map not found: $Path" }
+    $map = Read-FileDoText -Path $Path | ConvertFrom-Json
     foreach ($f in 'roots', 'concerns') {
         if (-not $map.PSObject.Properties[$f]) { throw "concern map ${Path}: '$f' is missing" }
     }
@@ -89,7 +94,7 @@ function Get-GroupKey([string]$RelPath, $Map) {
 }
 
 function Get-LineCount([string]$Full) {
-    [System.IO.File]::ReadAllLines($Full).Count
+    @(Read-FileDoLines -Path $Full).Count
 }
 
 # Walks the tree and classifies every candidate file. Returns objects sorted by Path (ordinal):
@@ -100,20 +105,19 @@ function Get-AuditFiles([string]$Root, $Map, [switch]$IncludeClassB) {
     $skip = @(Get-MapList $Map 'skipDirs')
     $concerns = @($Map.concerns | Where-Object { $IncludeClassB -or -not (Test-IsClassBConcern $_) })
 
-    $all = Get-ChildItem -LiteralPath $Root -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object {
-        $rel = ConvertTo-RelPath $Root $_.FullName
-        $parts = $rel -split '/'
+    $all = @(Get-FileDoFiles -Path $Root -FullWalk | Where-Object {
+        $parts = $_.path -split '/'
         -not ($parts | Select-Object -SkipLast 1 | Where-Object { $skip -contains $_ -or $_ -eq '.git' })
-    }
+    })
 
     $out = foreach ($f in $all) {
-        $rel = ConvertTo-RelPath $Root $f.FullName
+        $rel = $f.path
         $isA = Test-AnyGlob $rel $roots
         $isB = (-not $isA) -and $IncludeClassB -and (Test-AnyGlob $rel $bRoots)
         if (-not ($isA -or $isB)) { continue }
 
         $o = [ordered]@{
-            Path = $rel; Full = $f.FullName; Lines = (Get-LineCount $f.FullName)
+            Path = $rel; Full = $f.fullPath; Lines = (Get-LineCount $f.fullPath)
             Class = $(if ($isA) { 'A' } else { 'B' }); Concern = ''; Reason = ''; CoveredBy = ''; SampledBy = ''; Group = ''
         }
         $done = $false
@@ -153,7 +157,7 @@ function Sort-ByPath($Items) {
 # answer every hit. Comment lines are skipped. Handler symmetry needs the slice's RemoveHandler set,
 # so it is returned as raw event names and judged by Get-SliceSignals.
 function Get-FileSignals([string]$Full) {
-    $lines = [System.IO.File]::ReadAllLines($Full)
+    $lines = @(Read-FileDoLines -Path $Full)
     $isVb = $Full -match '\.vb$'
     $sig = [ordered]@{
         addHandler = [System.Collections.Generic.List[object]]::new()
@@ -264,7 +268,7 @@ function Test-GitRepo([string]$Root) {
     if ($r.Code -ne 0 -or -not $r.Out) { return $false }
     # A fixture folder inside the repository must not borrow the repository's history.
     $top = ([string]$r.Out[0]).Replace('\', '/').TrimEnd('/')
-    $here = (Resolve-Path -LiteralPath $Root).Path.Replace('\', '/').TrimEnd('/')
+    $here = (Resolve-FileDoPath -Path $Root).Replace('\', '/').TrimEnd('/')
     $top -ieq $here
 }
 
@@ -308,7 +312,7 @@ function Get-PriorFindings([string[]]$TicketFiles) {
     foreach ($tf in $TicketFiles) {
         $ticket = ([System.IO.Path]::GetFileName($tf) -split '_')[0]
         $cur = $null
-        foreach ($line in [System.IO.File]::ReadAllLines($tf)) {
+        foreach ($line in @(Read-FileDoLines -Path $tf)) {
             if ($line -match '^###\s+([A-Z]-\d{2,3})\b(.*)$') {
                 if ($cur) { $res.Add([pscustomobject]$cur) }
                 $id = $Matches[1]; $rest = $Matches[2]; $sev = ''
@@ -380,15 +384,15 @@ function ConvertTo-StableJson($Value, [int]$Indent = 0) {
 
 function Write-Utf8Lf([string]$Path, [string]$Text) {
     $dir = Split-Path -Parent $Path
-    if ($dir -and -not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
+    if ($dir -and -not (Test-FileDoPath -Path $dir -PathType Container)) { New-FileDoDirectory -Path $dir | Out-Null }
     $Text = $Text.Replace("`r`n", "`n")
     if (-not $Text.EndsWith("`n")) { $Text += "`n" }
-    [System.IO.File]::WriteAllText($Path, $Text, [System.Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $Path -Text $Text -Replace -Encoding 'utf-8')
 }
 
 function Read-Manifest([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path)) { return $null }
-    Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not (Test-FileDoPath -Path $Path)) { return $null }
+    Read-FileDoText -Path $Path | ConvertFrom-Json
 }
 
 # --- slice files -------------------------------------------------------------
@@ -402,9 +406,9 @@ function Get-SliceFileName([string]$Number, [string]$Name) { "${Number}_SPECIFIC
 function Find-SliceFile([string]$SpecDir, [string]$Name) {
     $pattern = '^\d{3}_SPECIFICATION_AUDIT_SLICE_' + [regex]::Escape((Get-SliceToken $Name)) + '\.md$'
     foreach ($d in $SpecDir, (Join-Path $SpecDir 'done')) {
-        if (-not (Test-Path -LiteralPath $d)) { continue }
-        $hit = Get-ChildItem -LiteralPath $d -Filter '*_SPECIFICATION_AUDIT_SLICE_*.md' -File | Where-Object { $_.Name -match $pattern } | Select-Object -First 1
-        if ($hit) { return $hit.FullName }
+        if (-not (Test-FileDoPath -Path $d -PathType Container)) { continue }
+        $hit = Get-FileDoFiles -Path $d -Name '*_SPECIFICATION_AUDIT_SLICE_*.md' -Depth 1 -ExcludeHidden | Where-Object { $_.name -match $pattern } | Select-Object -First 1
+        if ($hit) { return $hit.fullPath }
     }
     $null
 }
@@ -412,7 +416,7 @@ function Find-SliceFile([string]$SpecDir, [string]$Name) {
 # State and findings of one slice file. State is the word on its "> Status: **X**" line; a slice
 # counts as Done only when that says Done AND its "## Last Audit" block is filled.
 function Read-SliceFile([string]$Path) {
-    $text = [System.IO.File]::ReadAllText($Path)
+    $text = Read-FileDoText -Path $Path
     $state = ''
     $m = [regex]::Match($text, '(?m)^>\s*Status:\s*\*\*([A-Za-z]+)\*\*')
     if ($m.Success) { $state = $m.Groups[1].Value }

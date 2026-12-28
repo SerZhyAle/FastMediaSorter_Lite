@@ -53,6 +53,7 @@ $ErrorActionPreference = 'Stop'
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\Lab.ps1')
 . (Join-Path $PSScriptRoot 'lib\ControlWindowReader.ps1')
 $me = 'Read-ControlWindow'
@@ -64,8 +65,8 @@ $contract = Get-ControlWindowContract $CatalogRoot
 
 function Write-Utf8Json([string]$Path, $Obj) {
     $parent = Split-Path -Parent $Path
-    if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
-    [IO.File]::WriteAllText($Path, ($Obj | ConvertTo-Json -Depth 16) + "`n", [Text.UTF8Encoding]::new($false))
+    if ($parent -and -not (Test-FileDoPath -Path $parent -PathType Container)) { New-FileDoDirectory -Path $parent | Out-Null }
+    [void](Write-FileDoText -Path $Path -Text (($Obj | ConvertTo-Json -Depth 16) + "`n") -Replace -Encoding 'utf-8')
 }
 
 function Read-WindowsUiaLive([int]$PidFilter, [string]$TitleFilter, $ContractObj) {
@@ -284,7 +285,7 @@ if ($SelfTest) {
     $progs = @((Read-LabJson (Join-Path $PSScriptRoot 'programs.json')).Data.programs | Where-Object { $_.window } | ForEach-Object { $_.id })
     $readerFiles = @((Join-Path $PSScriptRoot 'Read-ControlWindow.ps1'), (Join-Path $PSScriptRoot 'lib\ControlWindowReader.ps1'))
     foreach ($rf in $readerFiles) {
-        $rawCode = [IO.File]::ReadAllText($rf, [Text.Encoding]::UTF8)
+        $rawCode = Read-FileDoText -Path $rf -Encoding 'utf-8'
         foreach ($pidName in $progs) {
             if ($rawCode -match [regex]::Escape($pidName)) {
                 $failures.Add("zero-branch guard failed: $([IO.Path]::GetFileName($rf)) mentions program id '$pidName'")
@@ -559,7 +560,7 @@ if ($PSCmdlet.ParameterSetName -eq 'compare') {
     Write-Subject $me "comparing $($paths.Count) readings against WINDOW.md $($contract.Version)"
     $readings = [Collections.Generic.List[object]]::new()
     foreach ($p in $paths) {
-        if (-not (Test-Path -LiteralPath $p)) { Exit-Verdict $me 2 "reading file not found: $p" }
+        if (-not (Test-FileDoPath -Path $p -PathType Leaf)) { Exit-Verdict $me 2 "reading file not found: $p" }
         $readings.Add((Read-LabJson $p).Data)
     }
     $ref = $readings[0]
@@ -605,13 +606,13 @@ Write-Subject $me "$Source capture (platform=$($roleProfile.platform), target=$(
 
 $capture = $null
 if ($Source -eq 'Snapshot') {
-    if (-not $InputFile -or -not (Test-Path -LiteralPath $InputFile)) { Exit-Verdict $me 2 'Snapshot mode requires an existing -InputFile' }
+    if (-not $InputFile -or -not (Test-FileDoPath -Path $InputFile -PathType Leaf)) { Exit-Verdict $me 2 'Snapshot mode requires an existing -InputFile' }
     $snap = (Read-LabJson $InputFile).Data
     $capture = ConvertFrom-RawCaptureObject $snap ([string]$snap.source)
 } elseif ($InputFile) {
-    if (-not (Test-Path -LiteralPath $InputFile)) { Exit-Verdict $me 2 "input file not found: $InputFile" }
+    if (-not (Test-FileDoPath -Path $InputFile -PathType Leaf)) { Exit-Verdict $me 2 "input file not found: $InputFile" }
     if ($Source -eq 'Android') {
-        $capture = ConvertFrom-AndroidUiDumpXml ([IO.File]::ReadAllText($InputFile, [Text.Encoding]::UTF8))
+        $capture = ConvertFrom-AndroidUiDumpXml (Read-FileDoText -Path $InputFile -Encoding 'utf-8')
     } else {
         $capture = ConvertFrom-RawCaptureObject (Read-LabJson $InputFile).Data ($Source.ToLowerInvariant())
     }

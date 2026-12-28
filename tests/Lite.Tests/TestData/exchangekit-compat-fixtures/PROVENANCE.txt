@@ -1,0 +1,24 @@
+# Sza.ExchangeKit earlier-release backward-compatibility fixtures (FMSWIN-1393)
+# Format provenance: synthetic test-only payloads matching the exact serialized formats
+# written by Sza.ExchangeKit 0.10.0..0.15.0 (DPAPI-protected stores hold their plaintext
+# FMSXKEY1/FMSXTOK1/FMSXCIR1 bodies for portable loading via a passthrough test cipher).
+# Crypto test vectors (device IDs, P-256 keys, circle ID/secret/tag) are reused verbatim
+# from tests/Lite.Tests/TestData/circle-v1/ and connection-string-v1.json.
+# Format: <sha256>  <relative-path>
+048d09a56003b3b36c8b5518c262709a807c0266b2cd054ae66a3463411d1b30  0.10.0/account-values.json
+ad3623a42a1403675384e6a3faf1e2a66dbc61cc27c2f7b4ab127342ec699607  0.10.0/circle-state.txt
+b7f72ff1762349b005148ab4b08052edcd05592d4ba989c9411ef82d284e9eaf  0.10.0/connection-strings.txt
+8f40a8f1f93f6c85421f63d76da2a4b812fca200aecb21988960a15056436dd6  0.10.0/device-key.txt
+6daa1006981561e88a68b2e3ee236f4d4fd538400a9d777e2d2b268aa5c26402  0.10.0/device-token.txt
+805825555849e7652a6d97ca1d41bce5786948fb9467b989f981c7bf6a728148  0.10.0/drive-device-record.json
+cc46758c82dcfa15c1b4493569faf18d021c7eaa59a7cc295a8221d2d0d60db0  0.10.0/drive-packet-circle-secret-box-v2.json
+8aa01700e3ce2a3dd59b192d09dc2b68f3ba10856852b792934228234c693b5c  0.10.0/drive-packet-clipboard-v2.json
+4f04987dfd97679ee6c44589c2efa1eb9ba633b633cfccda9d33c7f95a42444f  0.10.0/drive-packet-files-v2.json
+7bc6b4bb9d0c8a9b343fa36469a6056e80966069bccd4c07a648c3ce8124e905  0.10.0/drive-packet-media-files-v1.json
+3d4a914acbb5e853408d78e53bda778619b59b4f332c8ac6875c75ded504d4f4  0.10.0/drive-resource-record.json
+28358e45064fc3c85dbc96ea2fe18ca7c24d062e5c38affe9d25426b78eee6d0  0.10.0/sealed-trust.json
+6c83b776e6eba6e3b2e4c5901b46eab97dcfb160c2818ce437dc664c5e724fc8  0.10.0/viewer-entries.json
+4a0a339b0c6d0553897752a84115adc81c75812e1743eb2519258e5000f70deb  0.11.0/access-mode-personal.txt
+eaa399fcef64a757536e08eb9b65e4bec9eea8e2fea4e3436279158c12535e23  0.13.0/retained-peers.json
+7541cc442b79e5346d36bf8f3cb935845ae325206a7bd26021add110a93991cc  0.15.0/worker-status-legacy.json
+4c484ea293051fba2218d630b209a14f06771eaf731c5eebddc7f79bb7a12c61  0.15.0/worker-status-v021.json

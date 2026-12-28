@@ -41,6 +41,12 @@ Friend NotInheritable Class ScheduledChoiceLists
         Return result
     End Function
 
+    Friend Shared Function BackupSources() As IReadOnlyList(Of KeyValuePair(Of BackupSourceKind, String))
+        Return New List(Of KeyValuePair(Of BackupSourceKind, String)) From {
+            New KeyValuePair(Of BackupSourceKind, String)(BackupSourceKind.Folder, Localization.T("Одну папку")),
+            New KeyValuePair(Of BackupSourceKind, String)(BackupSourceKind.BackupSet, Localization.T("Набор FileDO"))}
+    End Function
+
     Friend Shared Function Retentions() As IReadOnlyList(Of KeyValuePair(Of BackupRetentionMode, String))
         Return New List(Of KeyValuePair(Of BackupRetentionMode, String)) From {
             New KeyValuePair(Of BackupRetentionMode, String)(BackupRetentionMode.Generations, Localization.T("Хранить последних копий (по номеру)")),

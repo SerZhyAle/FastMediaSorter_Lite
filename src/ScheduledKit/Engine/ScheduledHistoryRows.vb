@@ -102,6 +102,20 @@ Friend NotInheritable Class ScheduledHistoryRows
         Return result
     End Function
 
+    ''' <summary>The recorded verdict of the newest successful run per operation id, from newest-first journal entries.</summary>
+    Friend Shared Function LastOkVerdicts(entries As IReadOnlyList(Of JournalEntry)) As Dictionary(Of String, String)
+        Dim result As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        If entries Is Nothing Then Return result
+        For Each entry As JournalEntry In entries
+            If entry Is Nothing OrElse String.IsNullOrEmpty(entry.OperationId) Then Continue For
+            If result.ContainsKey(entry.OperationId) Then Continue For
+            If entry.Kind = "run" AndAlso entry.Code = "ok" Then
+                result(entry.OperationId) = If(entry.Verdict, "")
+            End If
+        Next
+        Return result
+    End Function
+
     ''' <summary>"stamp|operation|kind|code|trigger" - the stamp in the journal's own whole-second form.</summary>
     Friend Shared Function KeyText(entry As JournalEntry) As String
         If entry Is Nothing Then Return ""

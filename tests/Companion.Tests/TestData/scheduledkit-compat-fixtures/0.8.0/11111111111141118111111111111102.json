@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "id": "11111111111141118111111111111102",
+  "name": "Sealed weekly backup",
+  "enabled": true,
+  "action": "backup",
+  "source": {
+    "kind": "path",
+    "path": "C:\\Work\\Docs",
+    "recursive": true
+  },
+  "destination": {
+    "kind": "path",
+    "path": "E:\\Backups",
+    "recursive": true
+  },
+  "conditions": {
+    "types": "all",
+    "time": "all",
+    "nameMask": "",
+    "excludeMask": "",
+    "includeHidden": false
+  },
+  "startDate": "2026-12-05",
+  "anchorMinutes": 180,
+  "intervalMinutes": 1440,
+  "conflict": "skip",
+  "deleteOriginalsAfterVerify": false,
+  "backupKeepCount": 5,
+  "backupSealed": true,
+  "backupExcludeDirs": "node_modules;bin",
+  "backupExcludeFiles": "*.tmp;*.log",
+  "retryMissedRunsAtStart": false,
+  "showBalloonOnError": true,
+  "halt": "wall",
+  "haltDetail": "disk-full",
+  "createdAt": "2026-12-05T10:15:00",
+  "revision": 4,
+  "record": {
+    "lastRunAt": "2026-12-22T03:00:00",
+    "lastSuccessAt": "2026-12-20T03:00:00",
+    "lastOutcome": "wall",
+    "lastTrigger": "runNow",
+    "lastFileCount": 0,
+    "lastFailedCount": 0,
+    "lastError": "disk-full",
+    "nextRunAt": "2026-12-23T03:00:00",
+    "skippedSinceSuccess": false,
+    "driveMark": ""
+  }
+}

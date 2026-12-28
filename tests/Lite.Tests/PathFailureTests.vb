@@ -155,6 +155,30 @@ Public Class PathFailureTests
         Assert.Equal(PathFailureKind.Invalid, PathFailure.Classify(New IOException("The directory name is invalid.", &H8007010B)))
     End Sub
 
+    ''' <summary>FMSWIN-1240: invalid filename syntax, bad pathname, and filename-exceeds-range
+    ''' HRESULTs describe a bad path, not a network failure.</summary>
+    <Theory>
+    <InlineData(&H8007007B)>
+    <InlineData(&H800700A1)>
+    <InlineData(&H800700CE)>
+    Public Sub Invalid_name_or_length_hresults_are_Invalid_not_Transport(hresult As Integer)
+        Assert.Equal(PathFailureKind.Invalid, PathFailure.Classify(New IOException("invalid path", hresult)))
+    End Sub
+
+    ''' <summary>The same, from the real GetAttributes call on an oversized segment.</summary>
+    <Fact>
+    Public Sub An_oversized_segment_from_GetAttributes_is_Invalid()
+        Dim oversized As String = Path.Combine(Path.GetTempPath(), New String("x"c, 260))
+        Dim caught As Exception = Nothing
+        Try
+            File.GetAttributes(oversized)
+        Catch ex As Exception
+            caught = ex
+        End Try
+        Assert.NotNull(caught)
+        Assert.Equal(PathFailureKind.Invalid, PathFailure.Classify(caught))
+    End Sub
+
     ''' <summary>The same, from the real call the slot probe makes.</summary>
     <Fact>
     Public Sub Enumerating_a_file_as_a_folder_is_Invalid()

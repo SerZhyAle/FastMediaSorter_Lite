@@ -88,6 +88,13 @@ Public Class ReviewCapture
                 Dim programs As String() = Catalogs.ProgramsOf(req.Window)
 
                 Dim entries As List(Of Tuple(Of Boolean, String, String)) = ResolveEntries(programs, req)
+                Dim unknown As List(Of String) = FindUnknownEntries(req, entries)
+                If unknown.Count > 0 Then
+                    Dim message As String = $"unknown capture target(s) for {req.Window}: {String.Join(", ", unknown)}"
+                    CaptureRequest.AppendResult(req.ResultFile, "", "error", message)
+                    Assert.Fail(message)
+                    Return
+                End If
                 If entries.Count = 0 Then
                     CaptureRequest.AppendResult(req.ResultFile, "", "not-applicable")
                     Return
@@ -184,7 +191,7 @@ Public Class ReviewCapture
 
     ''' <summary>Resolves the requested entries across every program of the window (KIT_API 7.2: a window id may
     ''' belong to both programs). Each entry is (dialog?, id, program), the program being the catalog that
-    ''' declares it; an id no catalog declares is left out, so the runner answers NOT APPLICABLE for it.</summary>
+    ''' declares it; callers check <see cref="FindUnknownEntries"/> to refuse any requested id no catalog declares.</summary>
     Friend Shared Function ResolveEntries(programs As String(), req As CaptureRequest) As List(Of Tuple(Of Boolean, String, String))
         Dim result As New List(Of Tuple(Of Boolean, String, String))()
         Dim hasPages As Boolean = req.Pages IsNot Nothing AndAlso req.Pages.Length > 0
@@ -250,6 +257,36 @@ Public Class ReviewCapture
         Next
 
         Return result
+    End Function
+
+    ''' <summary>Returns requested page and dialog ids (ignoring "all") that were not resolved by any catalog of the
+    ''' window, so a typo beside a valid id is refused instead of silently dropped.</summary>
+    Friend Shared Function FindUnknownEntries(req As CaptureRequest, resolved As List(Of Tuple(Of Boolean, String, String))) As List(Of String)
+        Dim unknown As New List(Of String)()
+        If req Is Nothing Then Return unknown
+        If req.Pages IsNot Nothing AndAlso req.Pages.Length > 0 Then
+            For Each reqId As String In req.Pages
+                If String.IsNullOrEmpty(reqId) OrElse String.Equals(reqId, "all", StringComparison.OrdinalIgnoreCase) Then Continue For
+                Dim found As Boolean = resolved IsNot Nothing AndAlso
+                    resolved.Any(Function(e) Not e.Item1 AndAlso String.Equals(e.Item2, reqId, StringComparison.Ordinal))
+                If Not found Then
+                    Dim label As String = $"page '{reqId}'"
+                    If Not unknown.Contains(label) Then unknown.Add(label)
+                End If
+            Next
+        End If
+        If req.Dialogs IsNot Nothing AndAlso req.Dialogs.Length > 0 Then
+            For Each reqId As String In req.Dialogs
+                If String.IsNullOrEmpty(reqId) OrElse String.Equals(reqId, "all", StringComparison.OrdinalIgnoreCase) Then Continue For
+                Dim found As Boolean = resolved IsNot Nothing AndAlso
+                    resolved.Any(Function(e) e.Item1 AndAlso String.Equals(e.Item2, reqId, StringComparison.Ordinal))
+                If Not found Then
+                    Dim label As String = $"dialog '{reqId}'"
+                    If Not unknown.Contains(label) Then unknown.Add(label)
+                End If
+            Next
+        End If
+        Return unknown
     End Function
 
     Friend Shared Function ResolveSets(programs As String(), req As CaptureRequest) As List(Of String)

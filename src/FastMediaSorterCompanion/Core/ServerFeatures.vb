@@ -49,7 +49,20 @@ Public Module ServerFeatures
         SystemService
     End Enum
 
+    ''' <summary>Which listening path personal mode can use once linked (REMOTE-CONTROL 0.29 rule 34,
+    ''' canon invariant 11). Always <see cref="Dormant"/> before linking.</summary>
+    Public Enum PersonalListeningPath
+        Dormant = 0
+        DirectLan = 1
+        RelayFallback = 2
+    End Enum
+
     Private Const MarkerFileName As String = "server-features.enabled"
+
+    ''' <summary>Marker written when the installer prepared the program-scoped firewall rule without
+    ''' opening any listening port or enabling strict-mode server features (REMOTE-CONTROL 0.29 rule 34,
+    ''' canon invariant 11). NEVER enables <see cref="IsEnabled"/> on its own.</summary>
+    Friend Const FirewallPreparedMarkerFileName As String = "firewall-prepared.marker"
 
     ''' <summary>HKCU value name of the per-user consent flag. Owned/written here;
     ''' ShareSettings only mirrors it read-only (see ShareSettings.Save).</summary>
@@ -64,19 +77,70 @@ Public Module ServerFeatures
     Private Const HelperScriptName As String = "enable-share-server.ps1"
 
     ' Cheap to compute (a File.Exists + one registry read), but read during layout,
-    ' so cache it for the process. Refresh() invalidates it after a runtime enable.
-    Private _cached As Boolean?
+    ' so cache the strict-mode flag separately so linking/unlinking in personal mode
+    ' takes effect immediately even if Refresh() was not called.
+    Private _cachedStrictEnabled As Boolean?
+    Private _cachedHostMode As ServerHostMode?
 
-    ''' <summary>The one gate the whole Share UI reads. Cached per process.</summary>
-    Public Function IsEnabled() As Boolean
-        If _cached.HasValue Then Return _cached.Value
-        Dim v As Boolean = ComputeEnabled()
-        _cached = v
-        Return v
+    Sub New()
+        ' Constructing ExchangeAccessModes.ShareManager reads and writes nothing (dormant).
+        AddHandler ExchangeAccessModes.ShareManager.Changed, Sub(sender, e) Refresh()
+    End Sub
+
+    ''' <summary>Pure: strict/explicit opt-in or active personal circle enables sharing while the
+    ''' Share component is installed. <c>firewall-prepared.marker</c> is intentionally NOT an input
+    ''' (canon invariant 11).</summary>
+    Friend Function EvaluateEnabled(sharingSelected As Boolean, isPackaged As Boolean, isServiceHost As Boolean,
+                                    hasStrictMarker As Boolean, hasStrictUserFlag As Boolean,
+                                    personalCircleActive As Boolean) As Boolean
+        Return sharingSelected AndAlso (isPackaged OrElse isServiceHost OrElse hasStrictMarker OrElse hasStrictUserFlag OrElse personalCircleActive)
     End Function
 
-    Private Function ComputeEnabled() As Boolean
+    ''' <summary>Pure: evaluates host mode without side effects.</summary>
+    Friend Function EvaluateHostMode(isServiceHost As Boolean, isPackaged As Boolean,
+                                     hasStrictMarker As Boolean, hasStrictUserFlag As Boolean,
+                                     personalCircleActive As Boolean) As ServerHostMode
+        If isServiceHost Then Return ServerHostMode.SystemService
+        If isPackaged OrElse hasStrictMarker OrElse hasStrictUserFlag OrElse personalCircleActive Then Return ServerHostMode.UserSession
+        Return ServerHostMode.None
+    End Function
+
+    ''' <summary>Pure: only explicit strict-mode user-session opt-in can be withdrawn through the
+    ''' firewall-rule withdrawal prompt.</summary>
+    Friend Function EvaluateCanWithdraw(isPackaged As Boolean, isServiceHost As Boolean,
+                                        hasStrictMarker As Boolean, hasStrictUserFlag As Boolean) As Boolean
+        Return Not isPackaged AndAlso Not isServiceHost AndAlso (hasStrictMarker OrElse hasStrictUserFlag)
+    End Function
+
+    ''' <summary>Pure: personal circle is active only in Personal mode on a non-guest account with
+    ''' valid circle state.</summary>
+    Friend Function EvaluatePersonalCircleActive(accessMode As RemoteControlAccessMode, isGuestAccount As Boolean,
+                                                 hasValidCircleState As Boolean) As Boolean
+        Return accessMode = RemoteControlAccessMode.Personal AndAlso Not isGuestAccount AndAlso hasValidCircleState
+    End Function
+
+    ''' <summary>Pure: chooses Dormant, DirectLan, or RelayFallback for personal mode.</summary>
+    Friend Function EvaluatePersonalListeningPath(sharingInstalled As Boolean, workerAvailable As Boolean,
+                                                  personalCircleActive As Boolean, firewallPrepared As Boolean) As PersonalListeningPath
+        If Not sharingInstalled OrElse Not workerAvailable OrElse Not personalCircleActive Then Return PersonalListeningPath.Dormant
+        Return If(firewallPrepared, PersonalListeningPath.DirectLan, PersonalListeningPath.RelayFallback)
+    End Function
+
+    ''' <summary>The one gate the whole Share UI reads. Strict-mode state is cached per process;
+    ''' personal-mode link state is checked live so linking/unlinking applies immediately.</summary>
+    Public Function IsEnabled() As Boolean
         If Not InstallComponentSelection.Current.Sharing Then Return False
+        Dim strictOn As Boolean
+        If _cachedStrictEnabled.HasValue Then
+            strictOn = _cachedStrictEnabled.Value
+        Else
+            strictOn = ComputeStrictEnabled()
+            _cachedStrictEnabled = strictOn
+        End If
+        Return EvaluateEnabled(True, False, False, strictOn, False, If(strictOn, False, IsPersonalCircleActive()))
+    End Function
+
+    Private Function ComputeStrictEnabled() As Boolean
         Try
             If AutostartManager.IsPackaged() Then Return True
         Catch
@@ -86,33 +150,63 @@ Public Module ServerFeatures
         ' the firewall rule. Checked before the per-user flag because a Server machine
         ' commonly has several accounts and none of them needs to opt in again.
         Try
-            If HostMode() = ServerHostMode.SystemService Then Return True
+            If IsSystemServiceRegistrationPresent() Then Return True
         Catch
         End Try
+        Return HasStrictMarker() OrElse HasStrictUserFlag()
+    End Function
+
+    Private Function IsSystemServiceRegistrationPresent() As Boolean
+        Return ServiceControl.QueryState() <> ServiceControl.ServiceState.NotInstalled AndAlso
+               ServiceControl.IsOurRegistration()
+    End Function
+
+    Private Function HasStrictMarker() As Boolean
         Try
             Dim marker As String = MarkerPath()
-            If marker.Length > 0 AndAlso File.Exists(marker) Then Return True
+            Return marker.Length > 0 AndAlso File.Exists(marker)
         Catch
+            Return False
         End Try
+    End Function
+
+    Private Function HasStrictUserFlag() As Boolean
         Try
-            If GetSetting(App_name, Second_App_Name, EnabledRegValue, "0") = "1" Then Return True
+            Return GetSetting(App_name, Second_App_Name, EnabledRegValue, "0") = "1"
         Catch
+            Return False
         End Try
-        Return False
+    End Function
+
+    ''' <summary>True when local access mode is Personal, the account is not a guest, and valid
+    ''' circle state exists. Pure dormant read when no agent is active.</summary>
+    Public Function IsPersonalCircleActive() As Boolean
+        Try
+            Dim currentAgent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+            If currentAgent IsNot Nothing Then Return currentAgent.IsPersonalCircleActive()
+            If ExchangeAccessModes.ShareManager.Mode <> RemoteControlAccessMode.Personal Then Return False
+            Dim account As ExchangeAccount = ExchangeAccountStore.CreateDefault().Load()
+            Dim isGuest As Boolean = account IsNot Nothing AndAlso String.Equals(account.AccountKind, "guest", StringComparison.Ordinal)
+            If isGuest Then Return False
+            Dim store As ExchangeCircleStore = ExchangeCircleStore.CreateDefault()
+            If Not store.Exists() Then Return False
+            Dim state As ExchangeCircleState = Nothing
+            If Not store.TryLoad(state) OrElse state Is Nothing Then Return False
+            state.Dispose()
+            Return EvaluatePersonalCircleActive(RemoteControlAccessMode.Personal, False, True)
+        Catch
+            Return False
+        End Try
     End Function
 
     ''' <summary>Clears the cached gate so the next <see cref="IsEnabled"/> re-reads
     ''' the marker + flag. Call after enabling at runtime.</summary>
     Public Sub Refresh()
-        _cached = Nothing
+        _cachedStrictEnabled = Nothing
         _cachedHostMode = Nothing
     End Sub
 
     ' --- hosting mode (SPECIFICATION_SHARE_SYSTEM_SERVICE.md §5) ------------------
-
-    ' Cached like IsEnabled: HostMode is read during layout and on every status
-    ' refresh, and each miss costs an SCM round trip plus a registry read.
-    Private _cachedHostMode As ServerHostMode?
 
     ''' <summary>
     ''' Which host owns the worker. Authoritative for <c>SystemService</c>: it takes
@@ -126,34 +220,27 @@ Public Module ServerFeatures
     Public Function HostMode() As ServerHostMode
         If _cachedHostMode.HasValue Then Return _cachedHostMode.Value
         Dim v As ServerHostMode = ComputeHostMode()
-        _cachedHostMode = v
-        Return v
+        If v <> ServerHostMode.None Then
+            _cachedHostMode = v
+            Return v
+        End If
+        ' Re-check personal circle state live when strict host mode is None so linking
+        ' takes effect immediately without requiring a process restart.
+        Return EvaluateHostMode(False, False, False, False, IsPersonalCircleActive())
     End Function
 
     Private Function ComputeHostMode() As ServerHostMode
+        Dim isService As Boolean = False
         Try
-            If ServiceControl.QueryState() <> ServiceControl.ServiceState.NotInstalled AndAlso
-               ServiceControl.IsOurRegistration() Then
-                Return ServerHostMode.SystemService
-            End If
+            isService = IsSystemServiceRegistrationPresent()
         Catch
         End Try
-        ' No service: User mode when the feature was consented to (marker file, HKCU
-        ' flag or a packaged build), otherwise nothing is hosting anything.
+        Dim isPackaged As Boolean = False
         Try
-            If AutostartManager.IsPackaged() Then Return ServerHostMode.UserSession
+            isPackaged = AutostartManager.IsPackaged()
         Catch
         End Try
-        Try
-            Dim marker As String = MarkerPath()
-            If marker.Length > 0 AndAlso File.Exists(marker) Then Return ServerHostMode.UserSession
-        Catch
-        End Try
-        Try
-            If GetSetting(App_name, Second_App_Name, EnabledRegValue, "0") = "1" Then Return ServerHostMode.UserSession
-        Catch
-        End Try
-        Return ServerHostMode.None
+        Return EvaluateHostMode(isService, isPackaged, HasStrictMarker(), HasStrictUserFlag(), False)
     End Function
 
     ''' <summary>Convenience for the many call sites that only ask "am I a console?"
@@ -166,7 +253,7 @@ Public Module ServerFeatures
     ''' management action shows in the UI without restarting the console.</summary>
     Public Sub RefreshHostMode()
         _cachedHostMode = Nothing
-        _cached = Nothing
+        _cachedStrictEnabled = Nothing
     End Sub
 
     ''' <summary>Worker payload present -> there is actually something to enable. A
@@ -185,6 +272,63 @@ Public Module ServerFeatures
         Catch
             Return ""
         End Try
+    End Function
+
+    ''' <summary>Path of the installer-written firewall-prepared marker, next to the worker exe:
+    ''' &lt;app dir&gt;\companion\firewall-prepared.marker. "" if the path is unknown.</summary>
+    Public Function FirewallPreparedMarkerPath() As String
+        Try
+            Dim baseDir As String = Path.GetDirectoryName(Application.ExecutablePath)
+            If String.IsNullOrEmpty(baseDir) Then Return ""
+            Return Path.Combine(baseDir, "companion", FirewallPreparedMarkerFileName)
+        Catch
+            Return ""
+        End Try
+    End Function
+
+    ''' <summary>True when the installer-written firewall-prepared marker exists on disk.</summary>
+    Friend Function HasFirewallPreparedMarker() As Boolean
+        Return HasFirewallPreparedMarker(FirewallPreparedMarkerPath())
+    End Function
+
+    ''' <summary>Pure/path-injectable marker check.</summary>
+    Friend Function HasFirewallPreparedMarker(markerPath As String) As Boolean
+        Try
+            Return Not String.IsNullOrEmpty(markerPath) AndAlso File.Exists(markerPath)
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>True when the program-scoped firewall rule is prepared for direct LAN activation
+    ''' in personal mode without UAC. Does not enable sharing on its own.</summary>
+    Public Function IsFirewallPrepared(Optional policyVerdict As PortVerdict = PortVerdict.NotChecked) As Boolean
+        Return IsFirewallPreparedForPersonalMode(policyVerdict)
+    End Function
+
+    Friend Function IsFirewallPreparedForPersonalMode(policyVerdict As PortVerdict) As Boolean
+        Dim verdict As PortVerdict = If(policyVerdict = PortVerdict.NotChecked, SharePortCheck.CheckFirewallPrepared(), policyVerdict)
+        Dim isPackaged As Boolean = False
+        Try
+            isPackaged = AutostartManager.IsPackaged()
+        Catch
+        End Try
+        Dim isService As Boolean = False
+        Try
+            isService = IsSystemServiceRegistrationPresent()
+        Catch
+        End Try
+        Return SharePortCheck.ResolveFirewallPrepared(verdict, HasFirewallPreparedMarker(), isPackaged, isService)
+    End Function
+
+    ''' <summary>Resolves which listening path personal mode may use. Short-circuits to
+    ''' <see cref="PersonalListeningPath.Dormant"/> before reading firewall policy when sharing
+    ''' is unavailable or the device is not linked in personal mode.</summary>
+    Public Function ResolvePersonalListeningPath(Optional policyVerdict As PortVerdict = PortVerdict.NotChecked) As PersonalListeningPath
+        If Not InstallComponentSelection.Current.Sharing OrElse Not WorkerProcess.IsAvailable() OrElse Not IsPersonalCircleActive() Then
+            Return PersonalListeningPath.Dormant
+        End If
+        Return EvaluatePersonalListeningPath(True, True, True, IsFirewallPrepared(policyVerdict))
     End Function
 
     ''' <summary>Records this user's consent (HKCU flag) and refreshes the gate. The
@@ -270,8 +414,7 @@ Public Module ServerFeatures
     ''' </summary>
     Public Function CanWithdraw() As Boolean
         Try
-            If AutostartManager.IsPackaged() Then Return False
-            Return HostMode() = ServerHostMode.UserSession
+            Return EvaluateCanWithdraw(AutostartManager.IsPackaged(), IsSystemServiceHost(), HasStrictMarker(), HasStrictUserFlag())
         Catch
             Return False
         End Try

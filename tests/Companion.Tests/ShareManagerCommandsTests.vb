@@ -12,6 +12,7 @@ Imports Xunit
 ''' risk class and the clipboard verbs' outcome tokens and exit codes. Pure: no window, no mutex, no second process - the
 ''' two-process round trips are a hand check of the release.
 ''' </summary>
+<Collection(UiLanguageCollection.Name)>
 Public Class ShareManagerCommandsTests
 
     Private Shared Function Plan(ParamArray args As String()) As LaunchPlan
@@ -76,17 +77,25 @@ Public Class ShareManagerCommandsTests
         ' 1.25 added `exchange ask` and `exchange ask-cancel`, a question with ready answers on another device (FMSWIN-0803).
         ' 1.26 made `file send` remote (FMSWIN-0914); 1.27 added the local `file received-folder` (FMSWIN-0922);
         ' 1.28 added `--exclude-dir` and `--exclude-file` to `schedule add` and `excludeDirs`/`excludeFiles` to `schedule list` (FMSWIN-0971).
-        Assert.Equal("1.28", ShareManagerCommandTable.CliVersion)
+        ' 1.29 added `setup server-features`, `setup lan-only` and `setup lan-viewers` (FMSWIN-1102).
+        ' 1.30 added local `disk list` (FMSWIN-1158).
+        ' 1.31 added local `exchange link` and `exchange mode` plus APP-COMMANDS 0.15 `untrusted-cert`/`--secret-stdin` (FMSWIN-1320).
+        ' 1.32 added `elevated` in `setup grant` and `setup status` (FMSWIN-1321).
+        ' 1.33 adds `product` to `setup status`, `exchange ask`, and `exchange ask-cancel` device rows (FMSWIN-1386).
+        ' 1.34 adds `offered-screen` to `show --page` (FMSWIN-1438).
+        Assert.Equal("1.34", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
         For Each c As CommandSpec In m.Commands
             names.Add(c.Name)
         Next
         Assert.Equal(New String() {"commands", "version", "status", "show", "quit", "start", "share add", "share remove", "resource add",
                                    "schedule open", "broadcast open", "broadcast list", "broadcast stop", "clipboard send", "clipboard get",
-                                   "share list", "schedule list", "exchange status", "exchange devices", "exchange sign-in", "exchange sign-out",
+                                   "share list", "disk list", "schedule list", "exchange status", "exchange devices", "exchange sign-in", "exchange sign-out",
                                    "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
+                                   "exchange link", "exchange mode",
                                    "file send", "file queue", "file cancel", "file received-folder", "exchange ask", "exchange ask-cancel",
-                                   "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive", "setup status",
+                                   "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup ticket-receive",
+                                   "setup server-features", "setup lan-only", "setup lan-viewers", "setup status",
                                    "schedule add", "schedule remove", "schedule run", "schedule history",
                                    "schedule remote-places", "schedule remote-list", "schedule remote-save",
                                    "schedule remote-delete", "schedule remote-run", "schedule remote-history",
@@ -113,6 +122,7 @@ Public Class ShareManagerCommandsTests
     <InlineData("commands", "oneshot")>
     <InlineData("version", "oneshot")>
     <InlineData("share list", "refuse")>
+    <InlineData("disk list", "refuse")>
     <InlineData("schedule list", "oneshot")>
     <InlineData("exchange status", "oneshot")>
     <InlineData("exchange devices", "refuse")>
@@ -122,6 +132,8 @@ Public Class ShareManagerCommandsTests
     <InlineData("exchange password-change", "start")>
     <InlineData("exchange account-delete", "start")>
     <InlineData("exchange pairing-code", "start")>
+    <InlineData("exchange link", "start")>
+    <InlineData("exchange mode", "start")>
     <InlineData("file send", "refuse")>
     <InlineData("file queue", "refuse")>
     <InlineData("file cancel", "refuse")>
@@ -133,6 +145,9 @@ Public Class ShareManagerCommandsTests
     <InlineData("setup grant", "start")>
     <InlineData("setup revoke", "start")>
     <InlineData("setup ticket-receive", "start")>
+    <InlineData("setup server-features", "start")>
+    <InlineData("setup lan-only", "start")>
+    <InlineData("setup lan-viewers", "start")>
     <InlineData("setup status", "refuse")>
     <InlineData("schedule add", "start")>
     <InlineData("schedule remove", "start")>
@@ -155,10 +170,11 @@ Public Class ShareManagerCommandsTests
             If c.Risk <> CommandRisk.Safe Then restricted.Add(c.Name & ":" & c.Risk)
         Next
         Assert.Equal(New String() {"share add:leaves-machine", "share remove:leaves-machine", "clipboard send:leaves-machine", "clipboard get:writes-user-data",
-                                   "share list:reads-user-data", "schedule list:reads-user-data", "exchange devices:reads-user-data",
+                                   "share list:reads-user-data", "disk list:reads-user-data", "schedule list:reads-user-data", "exchange devices:reads-user-data",
                                    "exchange sign-in:leaves-machine", "exchange sign-out:leaves-machine",
                                    "exchange device-remove:leaves-machine", "exchange password-change:leaves-machine",
                                    "exchange account-delete:leaves-machine", "exchange pairing-code:leaves-machine",
+                                   "exchange link:leaves-machine", "exchange mode:leaves-machine",
                                    "file send:leaves-machine", "file queue:reads-user-data", "file cancel:leaves-machine",
                                    "file received-folder:reads-user-data",
                                    "exchange ask:leaves-machine", "exchange ask-cancel:leaves-machine",
@@ -531,6 +547,7 @@ Public Class ShareManagerCommandsTests
         Assert.True(ShareManagerCommandTable.IgnoresBusy("share add"))
         ' The observe verbs (ticket L0319, L0345) only read, so a question that is open does not hide their answer.
         Assert.True(ShareManagerCommandTable.IgnoresBusy("share list"))
+        Assert.True(ShareManagerCommandTable.IgnoresBusy("disk list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("broadcast list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("schedule list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("schedule history"))
@@ -735,6 +752,12 @@ Public Class ShareManagerCommandsTests
         Assert.True(plan.WindowRequested)
         Assert.Equal("scheduled", plan.PageId)
 
+        Dim offeredParsed As ParsedCommand = ParseOk("show", "--page", "offered-screen")
+        Assert.Equal("offered-screen", offeredParsed.Value("page"))
+        Dim offeredPlan As LaunchPlan = LaunchArguments.FromCommand(offeredParsed, "")
+        Assert.True(offeredPlan.WindowRequested)
+        Assert.Equal("offered-screen", offeredPlan.PageId)
+
         Dim badParsed As ParsedCommand = Nothing
         Dim refusal As ParseRefusal = CommandLineParser.Parse({"show", "--page", "nonsense"}, m, badParsed)
         Assert.NotNull(refusal)
@@ -757,6 +780,14 @@ Public Class ShareManagerCommandsTests
 
         Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r3", "overview", noScheduling))
         Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r4", "folders", noScheduling))
+        Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r5", "offered-screen", noScheduling))
+
+        Dim noSharing As New LandingFacts()
+        noSharing.Installed.Add(ShareLanding.PartScheduling)
+        Dim refusedOffered As CommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r6", "offered-screen", noSharing)
+        Assert.NotNull(refusedOffered)
+        Assert.Equal(CommandReasons.TargetMissing, refusedOffered.Reason)
+        Assert.Equal(11, refusedOffered.ExitCode)
     End Sub
 
     <Fact>

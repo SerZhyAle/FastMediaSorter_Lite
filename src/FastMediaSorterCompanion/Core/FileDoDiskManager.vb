@@ -6,6 +6,7 @@ Option Compare Binary
 Imports System.IO
 Imports System.Windows.Forms
 Imports Microsoft.Win32
+Imports Sza.FileEngineKit
 
 ''' <summary>Finds and starts FileDO's own Disk Manager (<c>filedo_win.exe --disks</c>). No fixed install
 ''' path is guessed: the bundle next to this program is tried first, then the folder FileDO's own
@@ -34,6 +35,24 @@ Public Module FileDoDiskManager
 
     Public Function Locate() As String
         Return Locate(BundleDirectory(), RegisteredInstallDirectories(), AddressOf File.Exists, AddressOf InspectManager)
+    End Function
+
+    ''' <summary>Locates the FileDO CLI executable via <see cref="Sza.FileEngineKit.FileEngineDiscovery"/>
+    ''' (WINDOWS-FILE-ENGINE v0.1 rule 4). Keeps GUI <see cref="Launch"/> (<c>filedo_win.exe --disks</c>) unchanged.</summary>
+    Public Function LocateCli(Optional discovery As FileEngineDiscovery = Nothing, Optional requiredOperation As String = "") As String
+        Dim engineDiscovery As FileEngineDiscovery = If(discovery, New FileEngineDiscovery())
+        Dim opts As New FileEngineDiscoveryOptions With {
+            .AppEnvPrefix = FileEngineBridge.AppEnvPrefix,
+            .MinCliVersion = "1.0",
+            .RequiredOperation = If(requiredOperation, "")
+        }
+        Dim res As FileEngineDiscoveryResult = engineDiscovery.Resolve(opts)
+        Return If(res.Resolved, res.ExePath, "")
+    End Function
+
+    ''' <summary>True when a qualifying FileDO CLI executable is discovered via <see cref="Sza.FileEngineKit.FileEngineDiscovery"/>.</summary>
+    Public Function IsCliAvailable(Optional discovery As FileEngineDiscovery = Nothing, Optional requiredOperation As String = "") As Boolean
+        Return LocateCli(discovery, requiredOperation).Length > 0
     End Function
 
     ''' <summary>The folder a FileDO Uninstall entry points at, "" when the entry is not FileDO's or names
@@ -225,7 +244,7 @@ Public Module FileDoDiskManager
 
     ''' <summary>Classifies the FileDO installation and host state into the five states of DISK-SHARE 1.5:
     ''' absent, installed-stopped, missing disk payload, incompatible, and transport or identity failure.</summary>
-    Public Function ClassifyState(status As WorkerStatus, Optional locateExe As Func(Of String) = Nothing) As FileDoInstallationState
+    Public Function ClassifyState(status As WorkerStatus, Optional locateExe As Func(Of String) = Nothing, Optional locateCli As Func(Of String) = Nothing) As FileDoInstallationState
         Dim locator As Func(Of String) = If(locateExe, AddressOf Locate)
         Dim managerPath As String = ""
         Try
@@ -234,8 +253,23 @@ Public Module FileDoDiskManager
         End Try
         Dim isInstalled As Boolean = managerPath.Length > 0
 
+        Dim cliPath As String = ""
+        If Not isInstalled Then
+            Dim checkCli As Boolean = (locateCli IsNot Nothing) OrElse (locateExe Is Nothing)
+            If checkCli Then
+                Try
+                    cliPath = If(locateCli IsNot Nothing, locateCli(), FileDoDiskManager.LocateCli())
+                Catch
+                    cliPath = ""
+                End Try
+            End If
+        End If
+        Dim hasCli As Boolean = cliPath.Length > 0
+
         If status Is Nothing Then
-            Return If(isInstalled, FileDoInstallationState.InstalledStopped, FileDoInstallationState.Absent)
+            If isInstalled Then Return FileDoInstallationState.InstalledStopped
+            If hasCli Then Return FileDoInstallationState.MissingDiskPayload
+            Return FileDoInstallationState.Absent
         End If
 
         If DiskSharing.Supported(status) Then
@@ -244,7 +278,9 @@ Public Module FileDoDiskManager
 
         Dim err As String = If(status.DiskSharingError, "").Trim()
         If err.Length = 0 Then
-            Return If(isInstalled, FileDoInstallationState.InstalledStopped, FileDoInstallationState.Absent)
+            If isInstalled Then Return FileDoInstallationState.InstalledStopped
+            If hasCli Then Return FileDoInstallationState.MissingDiskPayload
+            Return FileDoInstallationState.Absent
         End If
 
         If err.IndexOf("LocalSystem", StringComparison.OrdinalIgnoreCase) >= 0 OrElse

@@ -48,6 +48,9 @@ Friend NotInheritable Class ScheduledOperationDto
     Public Property BackupExcludeDirs As String
     <JsonIgnore(Condition:=JsonIgnoreCondition.WhenWritingNull)>
     Public Property BackupExcludeFiles As String
+    ''' <summary>The FileDO backup set of a `backup_set` / `backup_set_dated` action (SCHEDULED-OPERATIONS 0.5).</summary>
+    <JsonIgnore(Condition:=JsonIgnoreCondition.WhenWritingNull)>
+    Public Property BackupSetName As String
     <JsonIgnore(Condition:=JsonIgnoreCondition.WhenWritingNull)>
     Public Property RetryMissedRunsAtStart As Boolean?
     Public Property ShowBalloonOnError As Boolean
@@ -130,7 +133,7 @@ Friend Module ScheduledJson
             Case "delete" : action = ScheduledAction.Delete : Return True
             Case "archive" : action = ScheduledAction.Archive : Return True
             Case "fill_free_space", "fill" : action = ScheduledAction.FillFreeSpace : Return True
-            Case "backup", "backup_dated" : action = ScheduledAction.Backup : Return True
+            Case "backup", "backup_dated", "backup_set", "backup_set_dated" : action = ScheduledAction.Backup : Return True
         End Select
         action = ScheduledAction.Copy
         Return False
@@ -287,11 +290,20 @@ Friend Module ScheduledJson
 
     ' --- model <-> DTO ---------------------------------------------------------------------------
 
+    ''' <summary>The wire action of an operation. Dated retention and a backup set have their own names, so a build that
+    ''' predates either holds the operation instead of running it wrongly (L0346, FMSWIN-1208).</summary>
+    Friend Function WireAction(op As ScheduledOperation) As String
+        Dim isDated As Boolean = op.Action = ScheduledAction.Backup AndAlso op.BackupRetention = BackupRetentionMode.Dated
+        If op.IsBackupSet Then Return If(isDated, "backup_set_dated", "backup_set")
+        Return If(isDated, "backup_dated", ActionName(op.Action))
+    End Function
+
     Friend Function ToDto(op As ScheduledOperation) As ScheduledOperationDto
         Dim isBackup As Boolean = (op.Action = ScheduledAction.Backup)
         Dim isDated As Boolean = isBackup AndAlso op.BackupRetention = BackupRetentionMode.Dated
-        ' Dated backup uses action "backup_dated" so an older build hits TryParseAction -> InvalidDefinition instead of running gen (L0346).
-        Dim actionWire As String = If(isDated, "backup_dated", ActionName(op.Action))
+        ' `backup set run` takes no excludes (they belong to the set), so none is written for a set (0.5).
+        Dim isFolderBackup As Boolean = isBackup AndAlso Not op.IsBackupSet
+        Dim actionWire As String = WireAction(op)
         Return New ScheduledOperationDto With {
             .Id = op.Id, .Name = op.Name, .Enabled = op.Enabled, .Action = actionWire,
             .Source = LocationToDto(op.Source), .Destination = LocationToDto(op.Destination),
@@ -311,8 +323,9 @@ Friend Module ScheduledJson
             .BackupKeepMonthly = If(isDated, CType(op.BackupKeepMonthly, Boolean?), Nothing),
             .BackupSkipLinks = If(isBackup AndAlso op.BackupSkipLinks, CType(True, Boolean?), Nothing),
             .BackupSealed = If(isBackup, CType(op.BackupSealed, Boolean?), Nothing),
-            .BackupExcludeDirs = If(isBackup AndAlso Not String.IsNullOrWhiteSpace(op.BackupExcludeDirs), ScheduledValidation.NormalizeBackupExcludes(op.BackupExcludeDirs), Nothing),
-            .BackupExcludeFiles = If(isBackup AndAlso Not String.IsNullOrWhiteSpace(op.BackupExcludeFiles), ScheduledValidation.NormalizeBackupExcludes(op.BackupExcludeFiles), Nothing),
+            .BackupExcludeDirs = If(isFolderBackup AndAlso Not String.IsNullOrWhiteSpace(op.BackupExcludeDirs), ScheduledValidation.NormalizeBackupExcludes(op.BackupExcludeDirs), Nothing),
+            .BackupExcludeFiles = If(isFolderBackup AndAlso Not String.IsNullOrWhiteSpace(op.BackupExcludeFiles), ScheduledValidation.NormalizeBackupExcludes(op.BackupExcludeFiles), Nothing),
+            .BackupSetName = If(op.IsBackupSet AndAlso Not String.IsNullOrWhiteSpace(op.BackupSetName), op.BackupSetName, Nothing),
             .RetryMissedRunsAtStart = If(op.HasExplicitRetryMissedRuns, CType(op.RetryMissedRunsAtStart, Boolean?), Nothing),
             .ShowBalloonOnError = op.ShowBalloonOnError,
             .Halt = HaltText(op.Halt), .HaltDetail = op.HaltDetail,
@@ -381,8 +394,12 @@ Friend Module ScheduledJson
                 op.Halt = ScheduledHalt.InvalidDefinition
                 op.HaltDetail = "unknown backup retention: " & dto.BackupRetention
             End If
-            Dim isDated As Boolean = String.Equals(dto.Action, "backup_dated", StringComparison.OrdinalIgnoreCase) OrElse
-                                     retentionRaw = "dated"
+            Dim actionRaw As String = If(dto.Action, "").Trim().ToLowerInvariant()
+            Dim isDated As Boolean = actionRaw = "backup_dated" OrElse actionRaw = "backup_set_dated" OrElse retentionRaw = "dated"
+            If actionRaw = "backup_set" OrElse actionRaw = "backup_set_dated" Then
+                op.BackupSource = BackupSourceKind.BackupSet
+                op.BackupSetName = If(dto.BackupSetName, "").Trim()
+            End If
             op.BackupRetention = If(isDated, BackupRetentionMode.Dated, BackupRetentionMode.Generations)
             op.BackupKeepMonthly = isDated AndAlso dto.BackupKeepMonthly.GetValueOrDefault(False)
             op.BackupSkipLinks = dto.BackupSkipLinks.GetValueOrDefault(False)

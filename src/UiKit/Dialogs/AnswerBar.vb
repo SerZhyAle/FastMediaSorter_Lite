@@ -108,6 +108,7 @@ Namespace Dialogs
         Private _endPanel As WrapPanel
         Private _answers As IReadOnlyList(Of DialogAnswer) = Array.Empty(Of DialogAnswer)()
         Private _leading As IReadOnlyList(Of FrameworkElement) = Array.Empty(Of FrameworkElement)()
+        Private _helpButton As Button
         Private _defaultButton As Button
         Private _busy As Boolean
 
@@ -156,6 +157,12 @@ Namespace Dialogs
             Next
         End Sub
 
+        Friend Sub SetHelpButton(button As Button)
+            If Object.ReferenceEquals(_helpButton, button) Then Return
+            _helpButton = button
+            Rebuild()
+        End Sub
+
         Friend Sub SetAnswers(answers As IReadOnlyList(Of DialogAnswer),
                               leading As IReadOnlyList(Of FrameworkElement))
             _answers = If(answers, Array.Empty(Of DialogAnswer)())
@@ -179,6 +186,11 @@ Namespace Dialogs
             _defaultButton = Nothing
 
             Dim m = If(_host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+
+            If _helpButton IsNot Nothing Then
+                _helpButton.Margin = New Thickness(0, 0, m.AnswerGap, 0)
+                _startPanel.Children.Add(_helpButton)
+            End If
 
             For Each el As FrameworkElement In _leading
                 If el Is Nothing Then Continue For

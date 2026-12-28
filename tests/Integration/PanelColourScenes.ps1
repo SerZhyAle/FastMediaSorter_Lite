@@ -56,10 +56,10 @@ function Invoke-ProbeSelfTest {
     $p05 = [PanelColourProbe]::Percentile([double[]](1..100), 0.05)
     if ($p05 -ne 5) { throw "P05 of 1..100: expected 5, got $p05." }
     $root = Join-Path $repo ('temp/L0303/scenes-selftest-' + [guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $root | Out-Null
+    New-FileDoDirectory -Path $root | Out-Null
     $refused = 0
     try { Assert-RunInputs (Join-Path $root 'missing.csv') (Join-Path $root 'out') } catch { $refused++ }
-    $csv = Join-Path $root 'scenes.csv'; Set-Content -LiteralPath $csv -Value 'SceneId,ImagePath'
+    $csv = Join-Path $root 'scenes.csv'; [void](Write-FileDoText -Path $csv -Text "SceneId,ImagePath`r`n" -Replace)
     try { Assert-RunInputs $csv (Join-Path $root 'out') } catch { $refused++ }
     try { Assert-RunInputs $csv $root } catch { $refused++ }
     if ($refused -ne 3) { throw "Input refusals: expected 3, got $refused." }
@@ -69,12 +69,12 @@ function Invoke-ProbeSelfTest {
 }
 
 function Assert-RunInputs([string] $MatrixPath, [string] $OutPath) {
-    if (-not (Test-Path -LiteralPath $MatrixPath -PathType Leaf)) { throw "Scene matrix not found: $MatrixPath" }
-    $first = Get-Content -LiteralPath $MatrixPath -TotalCount 1
+    if (-not (Test-FileDoPath -Path $MatrixPath -PathType Leaf)) { throw "Scene matrix not found: $MatrixPath" }
+    $first = (Read-FileDoLines -Path $MatrixPath -Head 1 | Select-Object -First 1)
     foreach ($column in 'SceneId', 'ImagePath', 'Scheme', 'Opacity', 'Theme', 'ScalePercent') {
         if ($first -notmatch "(^|,)`"?$column`"?(,|$)") { throw "Scene matrix lacks the column $column." }
     }
-    if (Test-Path -LiteralPath $OutPath) { throw "Output directory exists; choose a new one: $OutPath" }
+    if (Test-FileDoPath -Path $OutPath) { throw "Output directory exists; choose a new one: $OutPath" }
 }
 
 if ($SelfTest) {
@@ -85,7 +85,7 @@ if ($SelfTest) {
 trap { Exit-Verdict 'PanelColourScenes' 2 $_.Exception.Message }
 
 function Build-ColourScenesHarness([string] $work) {
-    New-Item -ItemType Directory -Path $work -Force | Out-Null
+    New-FileDoDirectory -Path $work | Out-Null
     $project = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Modern/FastMediaSorter.Modern.vbproj'))
     $probeItem = [System.Security.SecurityElement]::Escape($probeSource)
     @"
@@ -93,7 +93,7 @@ function Build-ColourScenesHarness([string] $work) {
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><PlatformTarget>x64</PlatformTarget><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
  <ItemGroup><Compile Include="ColourScenes.cs"/><Compile Include="$probeItem"/><ProjectReference Include="$project" /></ItemGroup>
 </Project>
-"@ | Set-Content -LiteralPath (Join-Path $work 'ColourScenes.csproj') -Encoding utf8
+"@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $work 'ColourScenes.csproj') -Text $_ -Replace) }
     @'
 using System;
 using System.Collections.Generic;
@@ -233,7 +233,7 @@ static class Scenes {
   return failed == 0 && results.Count > 1 ? 0 : 1;
  }
 }
-'@ | Set-Content -LiteralPath (Join-Path $work 'ColourScenes.cs') -Encoding utf8
+'@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $work 'ColourScenes.cs') -Text $_ -Replace) }
     & dotnet build (Join-Path $work 'ColourScenes.csproj') -v:q
     if ($LASTEXITCODE -ne 0) { Exit-Verdict 'PanelColourScenes' 2 'scene harness could not build' }
     return (Join-Path $work 'bin/Debug/net10.0-windows/ColourScenes.exe')
@@ -253,11 +253,11 @@ Assert-RunInputs $Matrix $OutDir
 $exeToRun = ''
 if ($HarnessExe) {
     $exeToRun = [IO.Path]::GetFullPath($HarnessExe, $callerPwd)
-    if (-not (Test-Path -LiteralPath $exeToRun -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $exeToRun -PathType Leaf)) {
         Exit-Verdict 'PanelColourScenes' 2 "harness exe not found: $exeToRun"
     }
 }
-New-Item -ItemType Directory -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir | Out-Null
 if (-not $exeToRun) {
     $exeToRun = Build-ColourScenesHarness (Join-Path $OutDir 'harness')
 }

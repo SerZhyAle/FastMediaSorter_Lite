@@ -16,6 +16,6 @@
     <OptionInfer>On</OptionInfer>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Sza.ScheduledKit" Version="0.7.0" />
+    <PackageReference Include="Sza.ScheduledKit" Version="26.1228.1406" />
   </ItemGroup>
 </Project>

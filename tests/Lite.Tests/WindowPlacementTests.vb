@@ -93,6 +93,48 @@ Public Class WindowPlacementTests
     End Sub
 
     <Fact>
+    Public Sub An_oversized_window_with_a_visible_title_bar_is_shrunk_to_the_work_area()
+        ' FMSWIN-1123: 1920x1080 at 175% (work area height 996) after scaling a saved size by DPI ratio.
+        Dim workArea As New Rectangle(0, 0, 1920, 996)
+        Dim oversized As New Rectangle(60, 40, 2100, 1200)
+        Dim placed = WindowPlacement.Place(oversized, New List(Of Rectangle) From {workArea})
+        Assert.Equal(workArea, placed)
+    End Sub
+
+    <Fact>
+    Public Sub A_window_taller_than_the_work_area_keeps_its_width_and_fits_vertically()
+        ' First-run 800x600 scaled by 175% gives 1400x1050 on a 1920x996 work area.
+        Dim workArea As New Rectangle(0, 0, 1920, 996)
+        Dim tall As New Rectangle(50, 50, 1400, 1050)
+        Dim placed = WindowPlacement.Place(tall, New List(Of Rectangle) From {workArea})
+        Assert.Equal(New Rectangle(50, 0, 1400, 996), placed)
+    End Sub
+
+    <Fact>
+    Public Sub A_window_whose_close_corner_is_off_screen_is_shifted_into_the_work_area()
+        Dim workArea As New Rectangle(0, 0, 1920, 996)
+        Dim clippedRight As New Rectangle(60, 40, 1890, 950)
+        Dim placed = WindowPlacement.Place(clippedRight, New List(Of Rectangle) From {workArea})
+        Assert.Equal(New Rectangle(30, 40, 1890, 950), placed)
+        Assert.True(workArea.Contains(placed), "Placed at " & placed.ToString())
+    End Sub
+
+    <Fact>
+    Public Sub A_normal_sized_window_spanning_two_aligned_monitors_stays_where_it_was()
+        Dim right As New Rectangle(1920, 0, 1920, 1040)
+        Dim spanning As New Rectangle(1500, 40, 800, 600)
+        Assert.Equal(spanning, WindowPlacement.Place(spanning, New List(Of Rectangle) From {Primary, right}))
+    End Sub
+
+    <Fact>
+    Public Sub An_oversized_window_spanning_two_monitors_is_clamped_to_the_monitor_holding_most_of_it()
+        Dim right As New Rectangle(1920, 0, 1920, 900)
+        Dim oversized As New Rectangle(1500, 40, 2100, 950)
+        Dim placed = WindowPlacement.Place(oversized, New List(Of Rectangle) From {Primary, right})
+        Assert.Equal(right, placed)
+    End Sub
+
+    <Fact>
     Public Sub No_display_information_keeps_the_rectangle()
         Dim r As New Rectangle(10, 10, 500, 400)
         Assert.Equal(r, WindowPlacement.Place(r, New List(Of Rectangle)()))

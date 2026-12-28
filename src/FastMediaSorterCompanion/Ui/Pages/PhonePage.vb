@@ -64,14 +64,15 @@ Friend NotInheritable Class PhonePage
 
     Private Shared Function AccessGroup(ctx As ManagerPageContext) As SettingGroup
         Dim s As Func(Of WorkerStatus) = Function() ctx.LastStatus
+        Dim lanLimited As Func(Of Boolean) = Function() ctx.PhoneCode.ServerLanOnly.Invoke()
         Return New SettingGroup("access", Localization.T("Доступ с телефона")) With {
             .InitiallyOpen = True,
             .Rows = New SettingBase() {
                 Address("phone.access.internet", Localization.T("Через интернет"),
                         Localization.T("Адрес для телефона вне вашей сети Wi-Fi. Обычно для него нужен проброс порта на роутере: страница «Доступ из интернета»."),
-                        Function() PhoneAccessValues.InternetDisplay(s()),
+                        Function() If(lanLimited(), "-", PhoneAccessValues.InternetDisplay(s())),
                         Function() PhoneAccessValues.InternetAddress(s()),
-                        Function() PhoneAccessValues.InternetIsAddress(s()), ctx,
+                        Function() Not lanLimited() AndAlso PhoneAccessValues.InternetIsAddress(s()), ctx,
                         helpAnchor:="internet-access"),
                 Address("phone.access.lan", Localization.T("Дома (Wi-Fi)"),
                         Localization.T("Адрес для телефона в той же сети Wi-Fi. Работает без настройки роутера."),
@@ -139,16 +140,46 @@ Friend NotInheritable Class PhonePage
 
     Private Shared Function CodeGroup(ctx As ManagerPageContext, createCode As KitCommand) As SettingGroup
         Dim code As Func(Of PhoneCode) = Function() ctx.PhoneCode.Last
+        Dim recheck As New KitCommand("phone.code.recheck", Localization.T("Проверить доступ снова"),
+            Async Function(c)
+                Await ctx.PhoneCheck.RetryAsync(ctx.Folders.Rows, ctx.LastStatus, c.Session.Cancel)
+                Await c.Session.RefreshAsync()
+            End Function) With {
+            .Availability = Function() If(ctx.PhoneCheck.Finished, Availability.Absent, Availability.Ready)}
+        Dim qr As New CustomValueSetting(Of QrCodeImage)("phone.code.qr", Localization.T("QR-код")) With {
+            .Description = QrDescription(ctx),
+            .HelpAnchor = "package-wizard",
+            .VisibleWhen = Function() code() IsNot Nothing,
+            .Create = Function(slot)
+                          Dim img As New System.Windows.Controls.Image With {.Width = 200, .Height = 200}
+                          System.Windows.Media.RenderOptions.SetBitmapScalingMode(img, System.Windows.Media.BitmapScalingMode.NearestNeighbor)
+                          System.Windows.Automation.AutomationProperties.SetName(img, Localization.T("QR-код"))
+                          Dim draw As Action = Sub()
+                                                   Dim src As System.Windows.Media.ImageSource = ToBitmap(slot.Value)
+                                                   img.Source = src
+                                                   img.Visibility = If(src Is Nothing, System.Windows.Visibility.Collapsed, System.Windows.Visibility.Visible)
+                                               End Sub
+                          AddHandler slot.Changed, Sub(s, e) draw()
+                          draw()
+                          Return img
+                      End Function,
+            .Scenes = New ProbeSceneSpec() {New ProbeSceneSpec("empty", Nothing),
+                                            New ProbeSceneSpec("drawn", Nothing)},
+            .Command = New KitCommand("phone.code.qr.zoom", Localization.T("Увеличить"),
+                Function(c)
+                    Dim cur As PhoneCode = code()
+                    If cur IsNot Nothing AndAlso cur.Qr IsNot Nothing Then
+                        ctx.ShowQrZoom(c.Session.OwnerHandle, cur.Qr, PhoneCodeFiles.SuggestedName(ctx.Folders.Rows))
+                    End If
+                    Return Task.CompletedTask
+                End Function) With {.CanRun = Function(c) code() IsNot Nothing AndAlso code().Qr IsNot Nothing AndAlso Not code().TooBigForQr}}
+        ' A row copies Description on every refresh, after it read the value: the access check ends after the page is built.
+        qr.Read = Function()
+                      qr.Description = QrDescription(ctx)
+                      Return If(code() Is Nothing, Nothing, code().Qr)
+                  End Function
         Return New SettingGroup("code", Localization.T("Код и QR для телефона")) With {
             .InitiallyOpen = True,
-            .Commands = New KitCommand() {
-                createCode,
-                New KitCommand("phone.code.recheck", Localization.T("Проверить доступ снова"),
-                    Async Function(c)
-                        Await ctx.PhoneCheck.RetryAsync(ctx.Folders.Rows, ctx.LastStatus, c.Session.Cancel)
-                        Await c.Session.RefreshAsync()
-                    End Function) With {
-                    .Availability = Function() If(ctx.PhoneCheck.Finished, Availability.Absent, Availability.Ready)}},
             .Rows = New SettingBase() {
                 New InfoSetting("phone.code.folders", Localization.T("Папки в коде")) With {
                     .Description = Localization.T("В код входят папки, отмеченные на странице «Папки». Параметры каждой папки (PIN, фильтры, запись) берутся из её настроек."),
@@ -163,44 +194,27 @@ Friend NotInheritable Class PhonePage
                 New BoolSetting("phone.code.lanonly", Localization.T("Не включать адрес из интернета в этот код")) With {
                     .Description = Localization.T("Относится только к этому коду: телефон будет подключаться по локальной сети. Сам сервер это не выключает - доступ из интернета для всей раздачи закрывается отдельно: Настройки - «Сеть и Wi-Fi»."),
                     .HelpAnchor = "package-wizard",
-                    .Read = Function() ctx.PhoneCode.LanOnly,
-                    .Write = Sub(v) ctx.PhoneCode.LanOnly = v},
+                    .Read = Function() ctx.PhoneCode.LanOnly OrElse ctx.PhoneCode.ServerLanOnly.Invoke(),
+                    .Write = Sub(v) ctx.PhoneCode.LanOnly = v,
+                    .EnabledWhen = Function() Not ctx.PhoneCode.ServerLanOnly.Invoke(),
+                    .DisabledReason = Function() Localization.T("Сервер ограничен локальной сетью: адрес из интернета в код не включается.")},
                 New BoolSetting("phone.code.nopassword", Localization.T("Не включать пароль в файл/QR")) With {
                     .Description = Localization.T("Пароль не попадёт в файл/QR - передайте его отдельно. Примет ли телефон код без пароля, зависит от версии приложения."),
                     .HelpAnchor = "package-wizard",
                     .Read = Function() ctx.PhoneCode.NoPassword,
                     .Write = Sub(v) ctx.PhoneCode.NoPassword = v},
-                New CustomValueSetting(Of QrCodeImage)("phone.code.qr", Localization.T("QR-код")) With {
-                    .Description = QrDescription(ctx),
+                New ActionSetting("phone.code.create.row", Localization.T("Код подключения")) With {
                     .HelpAnchor = "package-wizard",
-                    .Read = Function() If(code() Is Nothing, Nothing, code().Qr),
-                    .Create = Function(slot)
-                                  Dim img As New System.Windows.Controls.Image With {.Width = 200, .Height = 200}
-                                  System.Windows.Media.RenderOptions.SetBitmapScalingMode(img, System.Windows.Media.BitmapScalingMode.NearestNeighbor)
-                                  System.Windows.Automation.AutomationProperties.SetName(img, Localization.T("QR-код"))
-                                  Dim draw As Action = Sub() img.Source = ToBitmap(slot.Value)
-                                  AddHandler slot.Changed, Sub(s, e) draw()
-                                  draw()
-                                  Return img
-                              End Function,
-                    .Scenes = New ProbeSceneSpec() {New ProbeSceneSpec("empty", Nothing),
-                                                    New ProbeSceneSpec("drawn", Nothing)},
-                    .Command = New KitCommand("phone.code.qr.zoom", Localization.T("Увеличить"),
-                        Function(c)
-                            Dim cur As PhoneCode = code()
-                            If cur IsNot Nothing AndAlso cur.Qr IsNot Nothing Then
-                                ctx.ShowQrZoom(c.Session.OwnerHandle, cur.Qr, PhoneCodeFiles.SuggestedName(ctx.Folders.Rows))
-                            End If
-                            Return Task.CompletedTask
-                        End Function) With {.CanRun = Function(c) code() IsNot Nothing AndAlso code().Qr IsNot Nothing AndAlso Not code().TooBigForQr}},
-                New ActionSetting("phone.code.file", Localization.T("Сохранить файл .fmscfg..")) With {
+                    .Commands = New KitCommand() {createCode, recheck}},
+                qr,
+                New ActionSetting("phone.code.file", Localization.T("Файл .fmscfg")) With {
                     .Description = Localization.T("Файл с теми же данными, что в QR-коде. Откройте его в приложении для Android."),
                     .HelpAnchor = "package-wizard",
                     .EnabledWhen = Function() code() IsNot Nothing,
                     .Commands = New KitCommand() {
                         New KitCommand("phone.code.file.save", Localization.T("Сохранить файл .fmscfg.."),
                             Function(c) ctx.SaveCodeFileAsync(c.Session, code())) With {.Glyph = "action.save"}}},
-                New ActionSetting("phone.code.mail", Localization.T("Отправить по почте..")) With {
+                New ActionSetting("phone.code.mail", Localization.T("Отправка по почте")) With {
                     .Description = Localization.T("Откроет почтовую программу с файлом .fmscfg во вложении. Файл открывает доступ к папкам: не пересылайте его и удалите после импорта."),
                     .HelpAnchor = "package-wizard",
                     .EnabledWhen = Function() code() IsNot Nothing,
@@ -216,7 +230,9 @@ Friend NotInheritable Class PhonePage
     Private Shared Function QrDescription(ctx As ManagerPageContext) As String
         Dim code As PhoneCode = ctx.PhoneCode.Last
         If Not ctx.PhoneCheck.Finished Then
-            Return Localization.T("Проверка доступа не завершена - код и файл не выдаются. Нажмите «Проверить доступ снова».")
+            Dim hint As String = ctx.PhoneCheck.Hint()   ' "checking" while the scan runs
+            Return If(Not String.IsNullOrEmpty(hint), hint,
+                      Localization.T("Проверка доступа не завершена - код и файл не выдаются. Нажмите «Проверить доступ снова»."))
         End If
         If code Is Nothing Then Return Localization.T("Код ещё не создан.")
         If code.TooBigForQr Then Return Localization.T("Код слишком большой для QR - сохраните файл .fmscfg и передайте его.")

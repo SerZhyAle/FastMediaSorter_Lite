@@ -180,6 +180,22 @@ Friend Module PlaybackRules
         Return Math.Max(timeMs, Math.Min(timeMs + delta_Ms, end_Guard))
     End Function
 
+    ''' <summary>
+    ''' Whether plain Left/Right arrows seek inside the current LibVLC media instead of
+    ''' advancing to the previous/next file. While media is playing, paused, opening or
+    ''' buffering (or while frame-by-frame playback owns the session), plain arrows seek
+    ''' per VIEWER-KEYBOARD (INPUT-PARITY 0.4). Once the media has ended, stopped or
+    ''' errored (FMSWIN-1071), plain arrows step to the previous/next file so mixed
+    ''' photo/video folders do not trap the user.
+    ''' </summary>
+    Friend Function PlainArrowsSeekMedia(canUseVideoBasics As Boolean,
+                                         framePlaybackActive As Boolean,
+                                         isEndedOrStopped As Boolean) As Boolean
+        If Not canUseVideoBasics Then Return False
+        If framePlaybackActive Then Return True
+        Return Not isEndedOrStopped
+    End Function
+
     ' ---- Ф-4 A-B repeat --------------------------------------------------------
 
     Friend Enum AbPhase

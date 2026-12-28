@@ -1,5 +1,7 @@
 Option Strict On
 
+Imports System.Collections.Generic
+Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 Imports FastMediaSorterCompanion.AppCommands
 
@@ -17,14 +19,57 @@ Partial Friend NotInheritable Class TrayContext
     ''' <summary>The last sharing state the tray learnt (<see cref="RefreshTrayState"/>); what "status" reports as <c>sharing</c>.</summary>
     Private _sharingNow As Boolean
 
-    ''' <summary>Busy (rule 10): the manager is closing, or a modal window is open (a folder proposal waiting for its answer
-    ''' is one). A window that is only open does not make the manager busy.</summary>
+    ''' <summary>Busy (rule 10): the manager is closing, a WinForms modal form is open, a WPF modal
+    ''' dialog/window is active on the UI thread (including ownerless <c>KitDialogs</c> / <c>ManagerBox</c>
+    ''' dialogs such as folder proposals), or a visible window's native handle is disabled by a modal
+    ''' child (such as a Win32 file/folder picker). A modeless window does not make the manager busy.</summary>
     Private Function AppCommandBusy() As Boolean
         If _disposed Then Return True
         For Each f As Form In Application.OpenForms
-            If Not f.IsDisposed AndAlso f.Modal Then Return True
+            If Not f.IsDisposed AndAlso (f.Modal OrElse (f.IsHandleCreated AndAlso Not IsWindowEnabled(f.Handle))) Then Return True
+        Next
+        Return IsWpfModalBusy()
+    End Function
+
+    ''' <summary>Checks WPF modal state on the UI thread: <see cref="System.Windows.Interop.ComponentDispatcher.IsThreadModal"/>
+    ''' detects every <c>Window.ShowDialog()</c> (owned and ownerless, including <c>KitDialogs.Show</c>,
+    ''' <c>KitDialogs.ShowAsync</c>, <c>ManagerBox</c> and <c>KitApp.OpenModal</c>), while the disabled-HWND sweep
+    ''' catches native Win32 modal dialogs (e.g. <c>OpenFileDialog</c>) owned by a visible WPF window.</summary>
+    Friend Shared Function IsWpfModalBusy() As Boolean
+        Return IsWpfModalBusy(
+            Function() System.Windows.Interop.ComponentDispatcher.IsThreadModal,
+            AddressOf EnumerateVisibleWpfWindowHandles,
+            AddressOf IsWindowEnabled)
+    End Function
+
+    Friend Shared Function IsWpfModalBusy(isThreadModal As Func(Of Boolean),
+                                          visibleWindowHandles As Func(Of IEnumerable(Of IntPtr)),
+                                          isHandleEnabled As Func(Of IntPtr, Boolean)) As Boolean
+        If isThreadModal IsNot Nothing AndAlso isThreadModal.Invoke() Then Return True
+        If visibleWindowHandles Is Nothing OrElse isHandleEnabled Is Nothing Then Return False
+        Dim windowHandles As IEnumerable(Of IntPtr) = visibleWindowHandles.Invoke()
+        If windowHandles Is Nothing Then Return False
+        For Each hwnd As IntPtr In windowHandles
+            If hwnd <> IntPtr.Zero AndAlso Not isHandleEnabled.Invoke(hwnd) Then Return True
         Next
         Return False
+    End Function
+
+    Private Shared Function EnumerateVisibleWpfWindowHandles() As IEnumerable(Of IntPtr)
+        Dim wpfApp As System.Windows.Application = System.Windows.Application.Current
+        If wpfApp Is Nothing OrElse Not wpfApp.Dispatcher.CheckAccess() Then Return Array.Empty(Of IntPtr)()
+        Dim result As New List(Of IntPtr)()
+        For Each obj As Object In wpfApp.Windows
+            Dim w As System.Windows.Window = TryCast(obj, System.Windows.Window)
+            If w Is Nothing OrElse Not w.Dispatcher.CheckAccess() OrElse Not w.IsVisible Then Continue For
+            Dim hwnd As IntPtr = New System.Windows.Interop.WindowInteropHelper(w).Handle
+            If hwnd <> IntPtr.Zero Then result.Add(hwnd)
+        Next
+        Return result
+    End Function
+
+    <DllImport("user32.dll", ExactSpelling:=True)>
+    Private Shared Function IsWindowEnabled(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
     End Function
 
     Private Async Sub RunAppCommand(request As CommandRequest)
@@ -73,16 +118,23 @@ Partial Friend NotInheritable Class TrayContext
         If unavailable IsNot Nothing Then Return unavailable
         Select Case parsed.Spec.Name
             Case "status"
-                Dim data As New JsonObject()
-                data.Add("version", Application.ProductVersion)
-                data.Add("pid", Environment.ProcessId)
-                data.Add("exe", IO.Path.GetFileName(If(Environment.ProcessPath, ShareManagerCommandTable.ExeName)))
-                data.Add("ready", True)
-                data.Add("workerAvailable", WorkerProcess.IsAvailable())
-                data.Add("sharing", _sharingNow)
-                data.Add("acceptsRestrictedCommands", AppCommandsSetting.IsAllowed())
-                data.Add("listening", ExchangeCommandSwitches.ShareManager.IsOn)
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Ready(Application.ProductVersion), data)
+                ' FMSWIN-1158: why sharing is off - the kind and the port, never the error text (status is class safe).
+                Dim failure As ShareManagerObserve.StartFailure = If(_sharingNow, ShareManagerObserve.StartFailureOf(Nothing),
+                                                                     Await ShareManagerObserve.ReadStartFailureAsync())
+                Return ShareManagerCommandTable.BuildStatusResponse(
+                    request.RequestId,
+                    Application.ProductVersion,
+                    Environment.ProcessId,
+                    IO.Path.GetFileName(If(Environment.ProcessPath, ShareManagerCommandTable.ExeName)),
+                    AppCommandBusy(),
+                    WorkerProcess.IsAvailable(),
+                    _sharingNow,
+                    failure.Kind,
+                    failure.Port,
+                    AppCommandsSetting.IsAllowed(),
+                    ShareManagerObserve.IsRemoteListeningEffective(),
+                    ShareManagerCommandText.Ready(Application.ProductVersion),
+                    ShareManagerCommandText.ForReason(CommandReasons.Busy))
 
             Case "show"
                 Dim page As String = parsed.Value("page")
@@ -161,6 +213,9 @@ Partial Friend NotInheritable Class TrayContext
             Case "share list"
                 Return Await ShareManagerObserve.ShareListResponseAsync(request.RequestId)
 
+            Case "disk list"
+                Return Await ShareManagerObserve.DiskListResponseAsync(request.RequestId)
+
             Case "schedule list"
                 Return ShareManagerObserve.ScheduleListResponse(request.RequestId)
 
@@ -197,7 +252,7 @@ Partial Friend NotInheritable Class TrayContext
                     ShareManagerAccountCli.SignOutAsync(agent, parsed, request.RequestId))
                 Dim accountNotice As String = ShareManagerAccountCli.NoticeOf(answer, agent?.GetStatus())
                 If accountNotice.Length > 0 AndAlso Not _disposed Then ShowTrayNotice(accountNotice)
-                If ShareManagerAccountCli.ShouldRefreshShell(answer) AndAlso Not _disposed Then RefreshOpenShellAfterAccountChange()
+                If ShareManagerAccountCli.ShouldRefreshShell(answer) AndAlso Not _disposed Then Await RefreshOpenShellAfterAccountChangeAsync()
                 Return answer
 
             Case ShareManagerAccountCli.DevicesVerb, ShareManagerAccountCli.DeviceRemoveVerb,
@@ -222,8 +277,35 @@ Partial Friend NotInheritable Class TrayContext
                 End Select
                 Dim accountNotice As String = ShareManagerAccountCli.NoticeOf(accountAnswer, currentAgent?.GetStatus())
                 If accountNotice.Length > 0 AndAlso Not _disposed Then ShowTrayNotice(accountNotice)
-                If ShareManagerAccountCli.ShouldRefreshShell(accountAnswer) AndAlso Not _disposed Then RefreshOpenShellAfterAccountChange()
+                If ShareManagerAccountCli.ShouldRefreshShell(accountAnswer) AndAlso Not _disposed Then Await RefreshOpenShellAfterAccountChangeAsync()
                 Return accountAnswer
+
+            Case ShareManagerAccountCli.LinkVerb
+                ' FMSWIN-1320 (REMOTE-CONTROL 0.29 rule 36, P24): local-only link create (--out) or join (--from).
+                Dim linkOffered As Boolean = ExchangeFeatures.IsEnabled()
+                Dim linkAgent As ExchangeDeviceAgent = If(parsed.Has("from"), ExchangeDeviceHost.GetOrCreate(), ExchangeDeviceHost.Current)
+                Dim linkConfigured As Boolean = linkOffered AndAlso ExchangeAccountStore.CreateDefault().IsConfigured()
+                Dim linkAnswer As CommandResponse = Await ShareManagerAccountCli.LinkAsync(
+                    linkAgent, parsed, request.WorkingDir, request.RequestId, ExchangeAccessModes.ShareManager, linkOffered, linkConfigured)
+                Dim linkNotice As String = ShareManagerAccountCli.NoticeOf(linkAnswer, linkAgent?.GetStatus())
+                If linkNotice.Length > 0 AndAlso Not _disposed Then ShowTrayNotice(linkNotice)
+                If ShareManagerAccountCli.ShouldRefreshShell(linkAnswer) AndAlso Not _disposed Then Await RefreshOpenShellAfterAccountChangeAsync()
+                Return linkAnswer
+
+            Case ShareManagerAccountCli.ModeVerb
+                ' FMSWIN-1320 (REMOTE-CONTROL 0.29 rule 36, P24): local-only target mode switch with notice + T5 person log.
+                Dim modeAnswer As CommandResponse = ShareManagerAccountCli.Mode(parsed, request.RequestId, ExchangeAccessModes.ShareManager)
+                If ShareManagerSetupCli.Changed(modeAnswer) Then
+                    Try
+                        Dim personLog As New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath)
+                        personLog.Append(ShareManagerSetupCli.PersonLogLine(parsed, request.CallerPid, Environment.MachineName, DateTimeOffset.Now))
+                    Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                        AppFileLogger.LogException("App command: the person's log", ex)
+                    End Try
+                    If Not _disposed Then ShowTrayNotice(modeAnswer.Message)
+                    If ShareManagerAccountCli.ShouldRefreshShell(modeAnswer) AndAlso Not _disposed Then Await RefreshOpenShellAfterAccountChangeAsync()
+                End If
+                Return modeAnswer
 
             Case ShareManagerFileCli.SendVerb, ShareManagerFileCli.QueueVerb, ShareManagerFileCli.CancelVerb
                 Return Await ShareManagerFileCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
@@ -232,14 +314,16 @@ Partial Friend NotInheritable Class TrayContext
                 Return Await ShareManagerAskCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId)
 
             Case ShareManagerSetupCli.AllowVerb, ShareManagerSetupCli.ListenVerb, ShareManagerSetupCli.GrantVerb,
-                 ShareManagerSetupCli.RevokeVerb, ShareManagerSetupCli.TicketReceiveVerb, ShareManagerSetupCli.StatusVerb
+                 ShareManagerSetupCli.RevokeVerb, ShareManagerSetupCli.TicketReceiveVerb, ShareManagerSetupCli.StatusVerb,
+                 ShareManagerSetupSwitchesCli.ServerFeaturesVerb, ShareManagerSetupSwitchesCli.LanOnlyVerb, ShareManagerSetupSwitchesCli.LanViewersVerb
                 ' FMSWIN-0747 / FMSWIN-0754: the agent is only read, never created, except when Google Drive is signed in without an agent yet.
                 If ExchangeDeviceHost.Current Is Nothing AndAlso DriveChannelHosts.IsSignedInNow() Then
                     ExchangeDeviceHost.DriveSignInChanged()
                 End If
                 Dim setupAnswer As CommandResponse = Await ShareManagerSetupCli.RunAsync(parsed, request.RequestId, ExchangeDeviceHost.Current,
                                                                                         ExchangeCommandSwitches.ShareManager,
-                                                                                        ExchangeTicketReceive.Settings, request.WorkingDir)
+                                                                                        ExchangeTicketReceive.Settings, request.WorkingDir,
+                                                                                        elevated:=SingleInstanceProtocol.IsProcessElevated())
                 If ShareManagerSetupCli.Changed(setupAnswer) Then
                     Try
                         Dim personLog As New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath)
@@ -249,6 +333,13 @@ Partial Friend NotInheritable Class TrayContext
                         AppFileLogger.LogException("App command: the person's log", ex)
                     End Try
                     If Not _disposed Then ShowTrayNotice(setupAnswer.Message)
+                    If ShareManagerSetupCli.ShouldRefreshShell(parsed.Spec.Name, setupAnswer) AndAlso Not _disposed Then
+                        ' The same follow-up as the window's own switches: the open pages rebuild; server-features also asks waiting folder proposals.
+                        Await RefreshOpenShellAfterAccountChangeAsync()
+                        If parsed.Spec.Name = ShareManagerSetupSwitchesCli.ServerFeaturesVerb AndAlso ServerFeatures.IsEnabled() AndAlso Not _disposed Then
+                            OnServerFeaturesEnabledFromShell()
+                        End If
+                    End If
                 End If
                 Return setupAnswer
 
@@ -262,10 +353,12 @@ Partial Friend NotInheritable Class TrayContext
         End Select
     End Function
 
-    Private Sub RefreshOpenShellAfterAccountChange()
-        Dim ignoredRefresh As Task = ManagerSnapshotService.Instance.RefreshLocalAsync(Threading.CancellationToken.None)
+    Private Async Function RefreshOpenShellAfterAccountChangeAsync() As Task
+        Await ManagerSnapshotService.Instance.RefreshLocalAsync(Threading.CancellationToken.None)
+        If _disposed Then Return
+        ManagerPageContext.NotifyLivePartsChanged()
         KitHost.Current.ReportPartsChanged()
-    End Sub
+    End Function
 
     ''' <summary>The landing of a shipped window marker, awaited.</summary>
     Private Function LandMarkerAsync(marker As String) As Task

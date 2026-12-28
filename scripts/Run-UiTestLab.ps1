@@ -29,8 +29,12 @@
 param(
     [ValidateSet('viewer', 'manager', 'all')][string]$Program = 'viewer',
     [string[]]$Window,
+    [string[]]$Scale,
     [string]$Manifest = 'scripts\ui-standard-gallery.json',
     [string]$OutDir = 'temp\ui-lab',
+    [string]$ProductDir = '',
+    [string]$TestAssembly = '',
+    [switch]$OwnProfile,
     [switch]$NoBuild,
     [switch]$SkipGallery,
     [switch]$Plan
@@ -38,15 +42,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Run-UiTestLab' 2 'the script itself failed' }
 
 $manifestPath = if ([System.IO.Path]::IsPathRooted($Manifest)) { $Manifest } else { Join-Path $root $Manifest }
 $manifestPath = [System.IO.Path]::GetFullPath($manifestPath)
-if (-not (Test-Path -LiteralPath $manifestPath)) {
+if (-not (Test-FileDoPath -Path $manifestPath -PathType Leaf)) {
     Exit-Verdict 'Run-UiTestLab' 2 "reference manifest not found: $manifestPath"
 }
-$manifestObj = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$manifestObj = Read-FileDoText -Path $manifestPath | ConvertFrom-Json
 if (-not $manifestObj -or -not $manifestObj.targets -or @($manifestObj.targets).Count -eq 0) {
     Exit-Verdict 'Run-UiTestLab' 2 "the reference manifest declares no targets: $manifestPath"
 }
@@ -54,10 +59,11 @@ if (-not $manifestObj.matrix) {
     Exit-Verdict 'Run-UiTestLab' 2 "the reference manifest declares no matrix: $manifestPath"
 }
 
-# The window sets of each program (the 'viewer' window id is the floating-chrome surface of the viewer program).
+# The window sets of each program ('viewer' is the floating-chrome surface of the viewer program;
+# 'external-control' is captured through Share Manager per Get-UiWindowProgram).
 $programs = Get-UiWindowPrograms
 $viewerWindows = @($programs['viewer']) + @('viewer')
-$managerWindows = @($programs['manager'])
+$managerWindows = @($programs['manager']) + @('external-control')
 $selected = switch ($Program) {
     'viewer' { $viewerWindows; break }
     'manager' { $managerWindows; break }
@@ -106,12 +112,19 @@ $capturesDir = Join-Path $outRoot 'captures'
 $indexPath = Join-Path $outRoot 'index.html'
 $runsFile = Join-Path $outRoot 'runs.jsonl'
 $labManifest = Join-Path $outRoot 'lab-manifest.json'
-New-Item -ItemType Directory -Force $capturesDir | Out-Null
-[ordered]@{ matrix = $manifestObj.matrix; targets = $targets } | ConvertTo-Json -Depth 8 |
-    Set-Content -LiteralPath $labManifest -Encoding utf8NoBOM
+[void](New-FileDoDirectory -Path $capturesDir)
+[void](Write-FileDoText -Path $labManifest -Text (([ordered]@{ matrix = $manifestObj.matrix; targets = $targets } | ConvertTo-Json -Depth 8) + [Environment]::NewLine) -Replace)
+
+$scaleList = @(Split-UiList $Scale)
+foreach ($sc in $scaleList) {
+    if ($sc -notmatch '^\d{2,3}$') {
+        Exit-Verdict 'Run-UiTestLab' 2 "invalid -Scale value '$sc'; expected whole percents"
+    }
+}
 
 $matrix = $manifestObj.matrix
-$matrixText = "themes $(@($matrix.themes) -join '/'), scales $(@($matrix.scales | ForEach-Object { "$_" }) -join '/') %, languages $(@($matrix.languages) -join '/'), set $($matrix.set), profile $($matrix.profile)"
+$activeScales = if ($scaleList.Count -gt 0) { $scaleList } else { @($matrix.scales | ForEach-Object { "$_" }) }
+$matrixText = "themes $(@($matrix.themes) -join '/'), scales $($activeScales -join '/') %, languages $(@($matrix.languages) -join '/'), set $($matrix.set), profile $($matrix.profile)"
 $treeLabel = Get-TreeLabel $root
 Write-Subject 'Run-UiTestLab' "program '$Program' ($($selected -join ', ')); $($targets.Count) targets in $($groups.Count) groups; $matrixText; $treeLabel"
 
@@ -128,14 +141,20 @@ if ($Plan) {
 if (-not [Environment]::UserInteractive) {
     Exit-Verdict 'Run-UiTestLab' 2 'the session is not interactive; a lab round shows real windows on the desktop'
 }
-if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Exit-Verdict 'Run-UiTestLab' 2 'dotnet is not on PATH' }
-$productDir = if ($env:FMS_UI_CAPTURE_PRODUCT_DIR) { $env:FMS_UI_CAPTURE_PRODUCT_DIR } else { Join-Path $root 'bin\Release' }
-$productDir = [System.IO.Path]::GetFullPath($productDir, (Get-Location).Path)
+$resolvedTestAssembly = Resolve-UiTestAssembly -RepoRoot $root -ExplicitPath $TestAssembly
+if ($TestAssembly -and -not $resolvedTestAssembly) {
+    Exit-Verdict 'Run-UiTestLab' 2 "pre-built test assembly not found: $TestAssembly"
+}
+if (-not $resolvedTestAssembly -and -not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
+    Exit-Verdict 'Run-UiTestLab' 2 'dotnet is not on PATH and no pre-built Ui.Tests.dll was found'
+}
+$productDir = if ($ProductDir) { $ProductDir } elseif ($env:FMS_UI_CAPTURE_PRODUCT_DIR) { $env:FMS_UI_CAPTURE_PRODUCT_DIR } else { Join-Path $root 'bin\Release' }
+$productDir = [System.IO.Path]::GetFullPath($productDir, (Get-Location).ProviderPath)
 $neededExe = if ($Program -eq 'viewer') { @('FastMediaSorter_LITE.exe') }
              elseif ($Program -eq 'manager') { @('FastMediaSorterCompanion.exe') }
              else { @('FastMediaSorter_LITE.exe', 'FastMediaSorterCompanion.exe') }
 foreach ($exe in $neededExe) {
-    if (-not (Test-Path -LiteralPath (Join-Path $productDir $exe))) {
+    if (-not (Test-FileDoPath -Path (Join-Path $productDir $exe) -PathType Leaf)) {
         Exit-Verdict 'Run-UiTestLab' 2 "$productDir has no $exe; run .\build.ps1 first"
     }
 }
@@ -144,7 +163,11 @@ $watch = [Diagnostics.Stopwatch]::StartNew()
 $results = [System.Collections.Generic.List[object]]::new()
 
 $capArgs = @('-Manifest', $labManifest, '-OutDir', $capturesDir)
+if ($scaleList.Count -gt 0) { $capArgs += @('-Scale', ($scaleList -join ',')) }
 if ($NoBuild) { $capArgs += '-NoBuild' }
+if ($ProductDir) { $capArgs += @('-ProductDir', $productDir) }
+if ($TestAssembly) { $capArgs += @('-TestAssembly', $resolvedTestAssembly) }
+if ($OwnProfile) { $capArgs += '-OwnProfile' }
 $cap = Invoke-ChildCheck -Script (Join-Path $PSScriptRoot 'Capture-UiWindow.ps1') -Arguments $capArgs
 $results.Add($cap)
 
@@ -156,16 +179,17 @@ if (-not $SkipGallery) {
 }
 $watch.Stop()
 
-[ordered]@{
+[void](Add-FileDoDataRecord -Path $runsFile -Record ([ordered]@{
     at = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     program = $Program
     windows = @($targets | ForEach-Object { [string]$_.window } | Sort-Object -Unique)
+    scales = @($activeScales)
     targets = $targets.Count
     groups = $groups.Count
     captures = [int]$cap.Code
     gallery = if ($gal) { [int]$gal.Code } else { $null }
     minutes = [int][Math]::Round($watch.Elapsed.TotalMinutes)
-} | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath $runsFile -Encoding utf8NoBOM
+}))
 
 $agg = Get-AggregateCode @($results | ForEach-Object { [int]$_.Code })
 $detail = "$($targets.Count) targets in $($groups.Count) groups for program '$Program'; $($cap.Verdict)"

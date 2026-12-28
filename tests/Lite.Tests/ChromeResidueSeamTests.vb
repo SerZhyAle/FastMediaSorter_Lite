@@ -97,6 +97,27 @@ Public Class ChromeResidueSeamTests
         Assert.Contains("item.KeepsSlotWhenHidden = ChromeMenuRules.KeepsSlotWhenHidden(carrier.Name, DocHtmlTranslate.IsAvailableCached())", sync)
     End Sub
 
+    ' --- Archive mode: SetToolbarItemHidden reaches every floating chrome carrier -------------------
+
+    <Fact>
+    Public Sub Sync_chrome_item_honours_the_hidden_set_for_every_carrier_and_archive_mode_syncs_immediately()
+        Dim chrome As String = Source("Main_Form.Chrome.vb")
+        Dim sync As String = MemberBody(chrome, "Private Function SyncChromeItem(")
+        Assert.Contains("If toolbar_Hidden_Items.Contains(carrier) Then visible = False", sync)
+        Assert.DoesNotContain("visible = Not toolbar_Hidden_Items.Contains(carrier)", sync)
+
+        Dim syncCarriers As String = MemberBody(chrome, "Private Sub SyncChromeCarriers(")
+        Assert.Contains("SyncChromeItem(pair.Key, pair.Value)", syncCarriers)
+        Assert.Contains("p.Host.Surface.LayoutItems()", syncCarriers)
+        Assert.Contains("ChromePanelRect(p)", syncCarriers)
+
+        Dim archive As String = Source("Main_Form.Archive.vb")
+        Dim applyUi As String = MemberBody(archive, "Private Sub ApplyArchiveModeUi(")
+        Assert.Contains("SetToolbarItemHidden(btn_Rename, inArchive)", applyUi)
+        Assert.Contains("SetToolbarItemHidden(bt_Delete, inArchive)", applyUi)
+        Assert.Contains("SyncChromeCarriers(btn_Rename, bt_Delete)", applyUi)
+    End Sub
+
     ' --- UX-332: the delete row apart, a verb on the move zone --------------------------------------
 
     <Fact>
@@ -110,6 +131,23 @@ Public Class ChromeResidueSeamTests
         AssertInModernBranch(build, "b.TrailingText = move_Verb")
         ' The word is dropped before the folder is: the paint asks the pure rule whether there is room for it.
         Assert.Contains("RecipientsOverlayRows.ShowsMoveVerb(", overlay)
+    End Sub
+
+    ' --- FMSWIN-1116: zoom label refreshed when a file finishes displaying -------------------------
+
+    <Fact>
+    Public Sub On_media_displayed_refreshes_and_syncs_the_zoom_label_on_the_modern_build()
+        Dim ocr As String = Source("Main_Form.OcrTranslate.vb")
+        Dim displayed As String = MemberBody(ocr, "Friend Sub OnMediaDisplayed()")
+        AssertInModernBranch(displayed, "UpdateZoomLabel()")
+        Dim zoomCall As Integer = displayed.IndexOf("UpdateZoomLabel()", StringComparison.Ordinal)
+        Dim ocrGuard As Integer = displayed.IndexOf("If ocr_Settings Is Nothing Then Return", StringComparison.Ordinal)
+        Assert.True(zoomCall >= 0 AndAlso ocrGuard > zoomCall,
+                    "UpdateZoomLabel must run before the ocr_Settings early return so every displayed image updates lbl_Zoom")
+
+        Dim zoom As String = Source("Main_Form.Zoom.vb")
+        Dim updateLabel As String = MemberBody(zoom, "Private Sub UpdateZoomLabel()")
+        Assert.Contains("SyncChromeCarriers(lbl_Zoom)", updateLabel)
     End Sub
 
 End Class

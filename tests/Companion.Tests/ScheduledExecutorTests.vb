@@ -230,8 +230,8 @@ Public Class ScheduledExecutorTests
         Private Sub Boom()
             Calls += 1
             If Calls = 1 AndAlso OnFirst IsNot Nothing Then OnFirst()
-            ' ERROR_INVALID_NAME: an invalid file name raises it, and so does a link that dropped.
-            Throw New IOException("syntax", &H8007007B)
+            ' ERROR_NETNAME_DELETED: a transport-classified IOException that LostSide verifies against both sides.
+            Throw New IOException("network", &H80070040)
         End Sub
         Public Function CopyFile(source As IScheduledSide, entry As SideEntry, target As IScheduledSide, targetRelative As String,
                                  overwrite As Boolean, ct As CancellationToken) As Long Implements IScheduledTransfer.CopyFile

@@ -23,6 +23,8 @@ Public Class DesktopUxConformanceTests
          "not an exception's text: ScheduledCommandAnswer.Message is a localized sentence from ScheduledCommandLogic"),
         ("TrayContext.AppCommands.vb", "setupAnswer.Message",
          "not an exception's text: CommandResponse.Message is a localized sentence from ShareManagerSetupCli"),
+        ("TrayContext.AppCommands.vb", "modeAnswer.Message",
+         "not an exception's text: CommandResponse.Message is a localized sentence from ShareManagerAccountCli.Mode"),
         ("ScheduledKitProductHost.vb", "result.Message",
          "not an exception's text: ScheduledServiceResult.Message written only to AppFileLogger.WriteLine")
     }

@@ -169,10 +169,10 @@ Public Class ScheduledEditorTests
             Assert.Equal(fillGroup, Visible(GroupOf(dialog, "fill")))
             Assert.Equal(backupGroup, Visible(GroupOf(dialog, "backup")))
             Assert.Equal(conditionsGroup, Visible(GroupOf(dialog, "conditions")))
-            Assert.Equal(sourceResource, Visible(GroupOf(dialog, "source-resource")))
-            Assert.Equal(destResource, Visible(GroupOf(dialog, "destination-resource")))
-            Assert.Equal(sourceDrive, Visible(GroupOf(dialog, "source-drive")))
-            Assert.Equal(destDrive, Visible(GroupOf(dialog, "destination-drive")))
+            Assert.False(Visible(GroupOf(dialog, "source-resource")))
+            Assert.False(Visible(GroupOf(dialog, "destination-resource")))
+            Assert.False(Visible(GroupOf(dialog, "source-drive")))
+            Assert.False(Visible(GroupOf(dialog, "destination-drive")))
 
             Dim srcPick = DirectCast(RowOf(dialog, "source"), PickSetting(Of ScheduledLocation))
             Dim dstPick = DirectCast(RowOf(dialog, "destination"), PickSetting(Of ScheduledLocation))
@@ -279,6 +279,40 @@ Public Class ScheduledEditorTests
         End Using
     End Sub
 
+    ' ---- FMSWIN-1208: a FileDO backup set instead of a folder ----------------------------------------------
+
+    <Fact>
+    Public Sub Choosing_a_backup_set_swaps_the_source_for_the_set_list()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            ctx.Scheduled.ReadFileDoHasBackupSet = Function() True
+            ctx.Scheduled.ReadBackupSets = Function() New String() {"Docs"}
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Backup), "")
+
+            Assert.True(Visible(RowOf(dialog, "backup-source")))
+            Assert.False(Visible(RowOf(dialog, "backup-set")))
+            Assert.True(Visible(RowOf(dialog, "source")))
+
+            dialog.Draft.SetPending("backup-source", ScheduledChoiceLists.IdOf(BackupSourceKind.BackupSet))
+            Assert.True(Visible(RowOf(dialog, "backup-set")))
+            Assert.False(Visible(RowOf(dialog, "source")))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub A_FileDO_without_backup_sets_offers_no_choice_and_says_why()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            ctx.Scheduled.ReadFileDoHasBackupSet = Function() False
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Backup), "")
+
+            Assert.False(Visible(RowOf(dialog, "backup-source")))
+            Dim reason As StateSetting = DirectCast(RowOf(dialog, "backup-set-unavailable"), StateSetting)
+            Assert.Equal(Localization.T("Наборы резервного копирования недоступны: установленный FileDO не умеет с ними работать. Обновите компонент FileDO."),
+                         reason.Text.Invoke())
+        End Using
+    End Sub
+
     <Fact>
     Public Sub Backup_password_secret_row_never_exposes_a_typed_secret()
         Using SceneLanguage.Apply("ru")
@@ -302,6 +336,36 @@ Public Class ScheduledEditorTests
             Next
         End Using
     End Sub
+
+    <Fact>
+    Public Async Function New_backup_operation_hint_matches_saved_operation_id_and_modes() As Task
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, Nothing, "C:\Fixture\so-src",
+                                                                        initialAction:=ScheduledAction.Backup)
+            Dim noteRow = DirectCast(RowOf(dialog, "backup-note"), InfoSetting)
+            Dim numberedText As String = noteRow.Value.Invoke()
+            Dim match = System.Text.RegularExpressions.Regex.Match(numberedText, "so-src-([0-9a-f]{8})_001\.zip")
+            Assert.True(match.Success, "Expected reserved 8-hex id in backup hint, got: " & numberedText)
+            Dim tag As String = match.Groups(1).Value
+
+            dialog.Draft.SetPending("retention", ScheduledChoiceLists.IdOf(BackupRetentionMode.Dated))
+            dialog.Draft.SetPending("sealed", True)
+            Dim datedSealedText As String = noteRow.Value.Invoke()
+            Assert.Contains("so-src-" & tag & "-2611171300.fd-sec", datedSealedText, StringComparison.Ordinal)
+
+            dialog.Draft.SetPending("retention", ScheduledChoiceLists.IdOf(BackupRetentionMode.Generations))
+            dialog.Draft.SetPending("sealed", False)
+            dialog.Draft.SetPending("name", "Backup hint check")
+            dialog.Draft.SetPending("destination", New ScheduledLocation With {.Path = "D:\Fixture\so-dst"})
+            Dim savedResult As DraftResult = Await dialog.Save.Invoke(dialog.Draft, CancellationToken.None)
+            Assert.True(savedResult.IsApplied)
+
+            Dim savedOp As ScheduledOperation = ctx.Engine.Snapshot().Single(Function(s) s.Operation.Name = "Backup hint check").Operation
+            Assert.Equal("so-src-" & tag, savedOp.BackupStem)
+            Assert.StartsWith(tag, savedOp.Id, StringComparison.OrdinalIgnoreCase)
+        End Using
+    End Function
 
     ' ---- 14-E resource, Drive and preview facts -----------------------------------------------------------
 
@@ -335,16 +399,46 @@ Public Class ScheduledEditorTests
     End Function
 
     <Fact>
-    Public Sub Empty_offered_resources_show_absent_row_and_hide_pick_and_folder()
+    Public Async Function Empty_offered_resources_stay_hidden_until_picked_then_show_absent_row() As Task
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("resource-empty", "sharing")
-            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "")
+            Dim startOp As ScheduledOperation = SampleOp(ScheduledAction.Copy)
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, startOp, "")
+
+            Assert.False(Visible(GroupOf(dialog, "source-resource")))
+            Assert.False(Visible(GroupOf(dialog, "destination-resource")))
+
+            Dim srcRow = DirectCast(RowOf(dialog, "source"), PickSetting(Of ScheduledLocation))
+            Dim resPicker = srcRow.Pickers.Single(Function(p) p.Id = "resource")
+            Dim fakeSession As New FakeEditorSession(dialog.Draft)
+
+            Dim picked As ScheduledLocation = Await resPicker.Pick.Invoke(fakeSession, startOp.Source)
+            Assert.Null(picked)
+            Assert.Contains("source-resource", fakeSession.Revealed)
+            Assert.True(Visible(GroupOf(dialog, "source-resource")))
+            Assert.True(GroupOf(dialog, "source-resource").OpenWhen.Invoke().GetValueOrDefault())
 
             Dim noneRow = DirectCast(RowOf(dialog, "source-resource-none"), StateSetting)
             Assert.True(Visible(noneRow))
             Assert.Equal(PartState.Absent, noneRow.State.Invoke().State)
             Assert.False(Visible(RowOf(dialog, "source-resource-pick")))
             Assert.False(Visible(RowOf(dialog, "source-resource-folder")))
+
+            ' Typing a local path hides the empty-resource hint again.
+            Dim parsedLocal As ScheduledLocation = srcRow.Parse.Invoke("C:\Local\Folder")
+            Assert.Equal(ScheduledLocationKind.Path, parsedLocal.Kind)
+            Assert.False(Visible(GroupOf(dialog, "source-resource")))
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub All_editor_groups_hide_row_count_badges()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim dialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Copy), "")
+            For Each group As SettingGroup In dialog.Groups
+                Assert.False(group.ShowRowCount, group.Id)
+            Next
         End Using
     End Sub
 
@@ -398,13 +492,23 @@ Public Class ScheduledEditorTests
             Assert.Null(cmd.DisabledReason.Invoke(dialog.Draft))
             Dim summary = DirectCast(RowOf(dialog, "preview-summary"), InfoSetting)
             Assert.Equal(Tone.Neutral, summary.Tone.Invoke())
-            Assert.Equal(Localization.TF("Будет обработано файлов: {0}; будет пропущено: {1}; всего {2} МБ.", 250, 5, 50),
+            Assert.Equal(Localization.TF("Будет обработано файлов: {0}; будет пропущено: {1}; всего {2}.", 250, 5, ScheduledBackupRestoreText.SizeText(50L * 1024L * 1024L)),
                          summary.Value.Invoke())
+
             Dim previewRow = Assert.IsType(Of ListSetting)(RowOf(dialog, "preview-list"))
             Assert.Equal(8, previewRow.MaxRows)
+            Assert.True(previewRow.SearchOnlyCaption)
             Assert.True(Visible(previewRow))
             Assert.Equal(ScheduledExecutor.PreviewLineCap, holder.Lines().Count)
             Assert.True(Visible(RowOf(dialog, "preview-truncated")))
+
+            ' 1b. Small non-zero byte total never collapses to "0 MB".
+            holder.Finish(New ScheduledPreviewOutcome(ScheduledPreviewKind.Files,
+                New ScheduledPreview With {.WouldAct = 4, .WouldSkip = 0, .Bytes = 174L}, Nothing))
+            Assert.Equal(Localization.TF("Будет обработано файлов: {0}; будет пропущено: {1}; всего {2}.", 4, 0, ScheduledBackupRestoreText.SizeText(174L)),
+                         summary.Value.Invoke())
+            Assert.Contains("174 Б", summary.Value.Invoke(), StringComparison.Ordinal)
+            Assert.DoesNotContain("0 МБ", summary.Value.Invoke(), StringComparison.Ordinal)
 
             ' 2. Problem outcome -> Warning tone.
             ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
@@ -475,6 +579,33 @@ Public Class ScheduledEditorTests
             End If
         End Using
     End Sub
+
+    <Fact>
+    Public Async Function Preview_command_repeats_delete_verdict_in_summary_for_delete_and_archive_with_delete() As Task
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            ctx.Scheduled.RunScheduledPreview = Function(draft, basis, ct)
+                                                    Dim p As New ScheduledPreview With {.WouldAct = 4, .WouldSkip = 0, .Bytes = 0L}
+                                                    Return Task.FromResult(New ScheduledPreviewOutcome(ScheduledPreviewKind.Files, p, Nothing))
+                                                End Function
+
+            Dim deleteDialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, SampleOp(ScheduledAction.Delete), "")
+            Dim deleteCmd As EditorCommand = deleteDialog.Commands.Single(Function(c) c.Id = "preview")
+            Await deleteCmd.Run.Invoke(New FakeEditorSession(deleteDialog.Draft))
+            Dim deleteSummary = DirectCast(RowOf(deleteDialog, "preview-summary"), InfoSetting)
+            Assert.Equal(Tone.Warning, deleteSummary.Tone.Invoke())
+            Assert.Contains(Localization.T("в Корзину"), deleteSummary.Value.Invoke(), StringComparison.Ordinal)
+
+            Dim archiveOp As ScheduledOperation = SampleOp(ScheduledAction.Archive)
+            archiveOp.DeleteOriginalsAfterVerify = True
+            Dim archiveDialog As EditorDialog = ScheduledOperationEditor.Build(ctx.Scheduled, archiveOp, "")
+            Dim archiveCmd As EditorCommand = archiveDialog.Commands.Single(Function(c) c.Id = "preview")
+            Await archiveCmd.Run.Invoke(New FakeEditorSession(archiveDialog.Draft))
+            Dim archiveSummary = DirectCast(RowOf(archiveDialog, "preview-summary"), InfoSetting)
+            Assert.Equal(Tone.Warning, archiveSummary.Tone.Invoke())
+            Assert.Contains(Localization.T("в Корзину"), archiveSummary.Value.Invoke(), StringComparison.Ordinal)
+        End Using
+    End Function
 
     <Theory>
     <InlineData("resource-side")>

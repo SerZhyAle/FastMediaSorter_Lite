@@ -45,6 +45,8 @@ Public NotInheritable Class ExchangeKitHost
     Public Property DriveConfig As ExchangeKitDriveConfig
     ''' <summary>Receives diagnostic lines (never a secret).</summary>
     Public Property Log As Action(Of String) = Nothing
+    ''' <summary>Whether this host allows account registration through <see cref="ExchangeKitClient.RegisterAsync"/>. True by default.</summary>
+    Public Property CanRegister As Boolean = True
 End Class
 
 ''' <summary>One device of the account as the server lists it.</summary>
@@ -57,13 +59,13 @@ Public NotInheritable Class ExchangeKitDevice
     ''' <summary>Another device that takes files (see <see cref="ExchangeKitClient.SendFilesAsync"/>).</summary>
     Public ReadOnly Property CanReceiveFiles As Boolean
 
-    Friend Sub New(record As ExchangeDeviceRecord, isThisDevice As Boolean, Optional serverInboxAvailable As Boolean = True)
+    Friend Sub New(record As ExchangeDeviceRecord, isThisDevice As Boolean, Optional serverInboxAvailable As Boolean = True, Optional keyEligible As Boolean = True)
         DeviceId = record.DeviceId
         Name = record.DeviceName
         Product = record.Product
         Presence = record.Presence
         Me.IsThisDevice = isThisDevice
-        CanReceiveFiles = serverInboxAvailable AndAlso Not isThisDevice AndAlso record.Roles IsNot Nothing AndAlso record.Roles.Contains(ExchangeWire.RoleFileInbox) AndAlso
+        CanReceiveFiles = serverInboxAvailable AndAlso keyEligible AndAlso Not isThisDevice AndAlso record.Roles IsNot Nothing AndAlso record.Roles.Contains(ExchangeWire.RoleFileInbox) AndAlso
                           record.HasCapability(ExchangeSealedNames.CapabilityE2e)
     End Sub
 End Class
@@ -121,6 +123,9 @@ Public NotInheritable Class ExchangeKitResource
     Public ReadOnly Property RequiresPin As Boolean
     ''' <summary>False for a kind or a protection scheme this kit version cannot open.</summary>
     Public ReadOnly Property CanOpen As Boolean
+    ''' <summary>FMSWIN-1338 / DEVICE-EXCHANGE 1.49 item JI: True when deleting a file under this root moves it to the
+    ''' producing device's Recycle Bin / trash (and refuses what the bin cannot take); False when absent or permanent.</summary>
+    Public ReadOnly Property RecycleBin As Boolean
 
     Friend Sub New(record As ExchangeResourceRecord, deviceName As String, isOnline As Boolean)
         ResourceId = record.ResourceId
@@ -131,6 +136,7 @@ Public NotInheritable Class ExchangeKitResource
         Me.IsOnline = isOnline
         RequiresPin = record.IsProtected
         CanOpen = record.IsSupportedKind AndAlso record.CanAuthorize
+        RecycleBin = record.RecycleBin
     End Sub
 End Class
 
@@ -290,6 +296,9 @@ End Class
 Partial Public NotInheritable Class ExchangeKitClient
 
     Private Shared ReadOnly DriveHttp As New Lazy(Of HttpClient)(AddressOf ExchangeDriveClient.CreateHttpClient)
+    Private ReadOnly _adapter As ExchangeKitHostAdapter
+    Private ReadOnly _registryKeyPath As String
+    Private ReadOnly _secretsDirectory As String
     Private ReadOnly _ports As ExchangeConsumerPorts
     Private ReadOnly _driveConfig As ExchangeDriveClientConfig
     Private ReadOnly _driveSession As Lazy(Of ExchangeDriveSession)
@@ -303,13 +312,19 @@ Partial Public NotInheritable Class ExchangeKitClient
         End If
         ' before the ports: their entry store reads the host's places
         Dim adapter As New ExchangeKitHostAdapter(host)
+        _adapter = adapter
+        _registryKeyPath = adapter.RegistryKeyPath
+        _secretsDirectory = adapter.SecretsDirectory
         ExchangeHost.Current = adapter
-        _ports = New ExchangeConsumerPorts With {.Log = Sub(line) ExchangeHost.Current.Log(line)}
+        Dim entries As New ExchangeEntryStore(New ExchangeRegistrySettings(adapter.RegistryKeyPath), Path.Combine(adapter.SecretsDirectory, "entries"))
+        _ports = New ExchangeConsumerPorts With {.Entries = entries, .Log = Sub(line) adapter.Log(line)}
         _driveConfig = adapter.ResolveDriveClient()
         Dim secretsDirectory As String = adapter.SecretsDirectory
         _driveSession = New Lazy(Of ExchangeDriveSession)(
             Function() New ExchangeDriveSession(DriveHttp.Value, New ExchangeDriveTokenStore(secretsDirectory, Nothing), _driveConfig))
         WireCommands()
+        WireCircle()
+        WireAccessMode()
     End Sub
 
     ''' <summary>True when the host supplied a complete Drive client pair.</summary>
@@ -386,8 +401,11 @@ Partial Public NotInheritable Class ExchangeKitClient
             If answer.Snapshot Is Nothing OrElse full Is Nothing Then
                 Throw New InvalidOperationException("no device list: " & answer.Reply.Kind.ToString())
             End If
+            Dim control As ExchangeControlSession = session.LiveControlSession()
             Dim devices As List(Of ExchangeKitDevice) = full.Devices.Select(
-                Function(d) New ExchangeKitDevice(d, String.Equals(d.DeviceId, entry.DeviceId, StringComparison.Ordinal))).ToList()
+                Function(d) New ExchangeKitDevice(d, String.Equals(d.DeviceId, entry.DeviceId, StringComparison.Ordinal),
+                                                  serverInboxAvailable:=True,
+                                                  keyEligible:=control IsNot Nothing AndAlso Not String.IsNullOrEmpty(control.Sealed.ManualTrustedKeyOf(d.DeviceId)))).ToList()
             Return devices
         End Function).ConfigureAwait(False)
     End Function
@@ -649,6 +667,12 @@ Partial Public NotInheritable Class ExchangeKitClient
         Return entry
     End Function
 
+    ''' <summary>Replaces the underlying TLS transport for unit tests (Lite.Tests / Companion.Tests).</summary>
+    Friend Sub SetTransportForTest(transport As IExchangeTransport)
+        If transport Is Nothing Then Throw New ArgumentNullException(NameOf(transport))
+        _ports.Transport = transport
+    End Sub
+
 End Class
 
 ''' <summary>Adapts the package consumer's settings and optional Drive client pair to the kit.</summary>
@@ -689,7 +713,7 @@ Friend NotInheritable Class ExchangeKitHostAdapter
 
     Public ReadOnly Property CanRegister As Boolean Implements IExchangeHost.CanRegister
         Get
-            Return False
+            Return _host.CanRegister
         End Get
     End Property
 

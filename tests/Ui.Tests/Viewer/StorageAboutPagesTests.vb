@@ -22,6 +22,8 @@ Public NotInheritable Class StorageAboutPagesTests
     Private ReadOnly _build As Func(Of LogPackage.LogPackageResult) = AboutPage.BuildLogPackage
     Private ReadOnly _send As Func(Of String, LogPackagePorts, CommandResult) = AboutPage.SendLogPackage
     Private ReadOnly _reveal As Action(Of String) = AboutPage.RevealLogPackage
+    Private ReadOnly _isWallpaperRunning As Func(Of Boolean) = AboutPage.IsWallpaperRunning
+    Private ReadOnly _launchWallpaper As Func(Of String, Boolean) = AboutPage.LaunchWallpaper
     Private ReadOnly _root As String = Path.Combine(Path.GetTempPath(), "fms-0406-f2-" & Guid.NewGuid().ToString("N"))
 
     Public Sub New()
@@ -34,6 +36,8 @@ Public NotInheritable Class StorageAboutPagesTests
         AboutPage.BuildLogPackage = _build
         AboutPage.SendLogPackage = _send
         AboutPage.RevealLogPackage = _reveal
+        AboutPage.IsWallpaperRunning = _isWallpaperRunning
+        AboutPage.LaunchWallpaper = _launchWallpaper
         Try
             Directory.Delete(_root, recursive:=True)
         Catch ex As IOException
@@ -83,8 +87,11 @@ Public NotInheritable Class StorageAboutPagesTests
         Assert.Equal("basic", group.Id)
         Assert.Equal(String.Empty, group.Caption)
         Assert.False(group.Collapsible)
-        Assert.Equal(New String() {"decode_cache_limit", "thumb_cache_limit", "archive_cache_limit", "remote_cache_limit", "ocr_disk_cache", "ocr_cache_limit"},
+        Assert.Equal(New String() {"decode_cache_limit", "thumb_cache_limit", "archive_cache_limit", "remote_cache_limit", "ocr_disk_cache", "ocr_cache_limit", "temp_folder"},
                      IdsOf(page, "basic"))
+        Assert.Null(StoragePage.TempFolderRefusal(""))
+        Assert.Null(StoragePage.TempFolderRefusal("D:\Fast"))
+        Assert.NotNull(StoragePage.TempFolderRefusal("\\server\share"))
         Assert.Equal("decode_cache_clear", RowOf(page, "decode_cache_limit").Command.Id)
         Assert.Equal("thumb_cache_clear", RowOf(page, "thumb_cache_limit").Command.Id)
         Assert.Equal("archive_cache_clear", RowOf(page, "archive_cache_limit").Command.Id)
@@ -272,11 +279,11 @@ Public NotInheritable Class StorageAboutPagesTests
         Dim page As SettingsPage = CType(node.Content.Invoke(), SettingsPage)
         Assert.Null(page.Refresh)                                            ' rule 3.4: building the page contacts nothing
         Assert.Equal(New String() {"basic", "support", "links", "related"}, page.Groups.Select(Function(g) g.Id).ToArray())
-        Assert.Equal(New String() {"about_name", "about_intro", "about_version", "about_author", "about_updates"}, IdsOf(page, "basic"))
+        Assert.Equal(New String() {"about_name", "about_intro", "about_version", "about_author", "about_updates", "about_wallpaper"}, IdsOf(page, "basic"))
         ' ABOUT-PAGE 1.1 rule 3: the name and the address are text of the row itself, and the block holds nothing else.
         Assert.Equal(AboutAuthor.Line, Localization.PlainValue(RowOf(page, "about_author").Description))
         Assert.Equal("https://sza.od.ua", AboutLinks.Address("about_author"))
-        Assert.Equal(New String() {"support_send_logs", "project_help", "project_trust", "project_email"}, IdsOf(page, "support"))
+        Assert.Equal(New String() {"support_send_logs", "project_help", "project_trust", "support_defender_exclusion", "project_email"}, IdsOf(page, "support"))
         Assert.Equal(New String() {"project_site", "project_github", "project_releases", "project_privacy", "project_license", "project_notices"}, IdsOf(page, "links"))
         Assert.Equal(New String() {"doc_html_intro", "doc_html_site", "related_android", "related_portal"}, IdsOf(page, "related"))
         Assert.False(page.Groups.First(Function(g) g.Id = "related").InitiallyOpen)
@@ -311,6 +318,42 @@ Public NotInheritable Class StorageAboutPagesTests
         Await DirectCast(RowOf(page, "project_github"), ActionSetting).Commands(0).Run.Invoke(Context(session))
         Assert.Equal(New String() {AboutLinks.Address("project_github")}, opened.ToArray())
         Assert.Equal(Tone.Warning, session.Notices.Single().Tone)
+    End Function
+
+    <Fact>
+    Public Async Function About_Wallpaper_Launches_Install_Or_Settings_And_Notifies() As Task
+        Dim launched As New List(Of String)()
+        Dim active As Boolean = False
+        Dim result As Boolean = True
+        Dim fail As Exception = Nothing
+        AboutPage.IsWallpaperRunning = Function() active
+        AboutPage.LaunchWallpaper = Function(flag)
+                                        launched.Add(flag)
+                                        If fail IsNot Nothing Then Throw fail
+                                        Return result
+                                    End Function
+        Dim page As SettingsPage = BuildAbout(New ViewerFixture())
+        Assert.Empty(launched)
+
+        Dim cmd As KitCommand = DirectCast(RowOf(page, "about_wallpaper"), ActionSetting).Commands(0)
+        Dim session As New FixtureSession()
+
+        Await cmd.Run.Invoke(Context(session))
+        Assert.Equal(New String() {WallpaperCli.FlagInstall}, launched.ToArray())
+        Assert.Equal(Tone.Ok, session.Notices.Last().Tone)
+
+        active = True
+        Await cmd.Run.Invoke(Context(session))
+        Assert.Equal(New String() {WallpaperCli.FlagInstall, WallpaperCli.FlagSettings}, launched.ToArray())
+        Assert.Equal(Tone.Ok, session.Notices.Last().Tone)
+
+        result = False
+        Await cmd.Run.Invoke(Context(session))
+        Assert.Equal(Tone.Warning, session.Notices.Last().Tone)
+
+        fail = New InvalidOperationException("blocked")
+        Await cmd.Run.Invoke(Context(session))
+        Assert.Equal(Tone.Warning, session.Notices.Last().Tone)
     End Function
 
     Private Function FakePackage(Optional overSize As Boolean = False) As LogPackage.LogPackageResult

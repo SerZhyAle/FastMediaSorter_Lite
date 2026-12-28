@@ -177,6 +177,8 @@ type rigOpts struct {
 	files           bool
 	fileTotal       int64
 	fileRetention   time.Duration
+	circle          bool
+	circleTotal     int64
 	admin           *config.Admin
 	webDir          string
 	verifyConc      int
@@ -242,7 +244,7 @@ func newRig(seed string, o rigOpts) *rig {
 	wire.SetRandom(newSeeded(seed + "/ids"))
 	params := testkit.TestParams()
 	params.UnavailableDelay = 5 * time.Millisecond
-	if o.notes || o.tickets || o.files {
+	if o.notes || o.tickets || o.files || o.circle {
 		// The notes scripts move the injected clock by minutes and by months and purge the tombstones by hand
 		// (PurgeTombstones). A sweep that ticks on real time would expire the keepalive window of every idle
 		// stream the moment the clock passed it, or purge before the script does: the bytes would depend on
@@ -259,6 +261,7 @@ func newRig(seed string, o rigOpts) *rig {
 		AccountsRand: newSeeded(seed + "/accounts"), EngineRand: newSeeded(seed + "/tunnels"), Sealed: o.sealed, Settings: o.settings, Notes: o.notes, Schedule: o.schedule, Command: o.command,
 		Tickets: o.tickets, TicketTotalBytes: o.ticketTotal, TicketRetention: o.ticketRetention,
 		Files: o.files, FileTotalBytes: o.fileTotal, FileRetention: o.fileRetention,
+		Circle: o.circle, CircleTotalBytes: o.circleTotal,
 		WebDir: o.webDir, VerifyConc: o.verifyConc, VerifyWait: o.verifyWait,
 		TLSIdentity: getVectorTLSIdentity(),
 	}

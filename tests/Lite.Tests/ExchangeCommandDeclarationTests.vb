@@ -331,5 +331,70 @@ Public Class ExchangeCommandDeclarationTests
 #End If
     End Function
 
+    ' ---------------------------------------------------------------- local-only access mode store (REMOTE-CONTROL 0.29 rule 32)
+
+    <Fact>
+    Public Sub AccessMode_store_is_dormant_defaults_to_strict_and_raises_Changed_once()
+        Dim port As New CountingSettings()
+        Dim viewer As New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.Viewer, port)
+        Dim manager As New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.ShareManager, port)
+        Dim events As Integer = 0
+        AddHandler viewer.Changed, Sub(s As Object, e As EventArgs) events += 1
+
+        Assert.Equal(RemoteControlAccessMode.Strict, viewer.Mode)
+        Assert.Equal(RemoteControlAccessMode.Strict, manager.Mode)
+        Assert.True(viewer.SetLocally(RemoteControlAccessMode.Strict))
+        Assert.Equal(0, port.Writes)
+        Assert.Empty(port.Values)
+
+        Assert.True(viewer.SetLocally(RemoteControlAccessMode.Personal))
+        Assert.Equal(RemoteControlAccessMode.Personal, viewer.Mode)
+        Assert.Equal(RemoteControlAccessMode.Strict, manager.Mode)
+        Assert.Equal(1, events)
+        Assert.True(viewer.SetLocally(RemoteControlAccessMode.Personal))
+        Assert.Equal(1, events)
+
+        ' Unrecognized / tampered value fails closed to Strict.
+        port.Values(ExchangeAccessModeNames.Viewer) = "paranoid"
+        Assert.Equal(RemoteControlAccessMode.Strict, New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.Viewer, port).Mode)
+    End Sub
+
+    <Fact>
+    Public Sub AccessMode_values_are_isolated_classified_and_never_written_by_remote_or_import_code()
+        Dim root As String = Path.Combine(RepoRoot(), "src")
+        Dim allowed As String() = {"Exchange" & Path.DirectorySeparatorChar & "ExchangeCommandSwitch.vb",
+                                   "ProfileReset" & Path.DirectorySeparatorChar & "ProfileResetScope.vb"}
+        Dim offenders As New List(Of String)
+        Dim writers As New List(Of String)
+        Dim forbiddenWriters As String() = {"Exchange" & Path.DirectorySeparatorChar, "RemoteControl" & Path.DirectorySeparatorChar, "AppCommands" & Path.DirectorySeparatorChar}
+        For Each sourceFile As String In Directory.EnumerateFiles(root, "*.vb", SearchOption.AllDirectories)
+            If sourceFile.IndexOf(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) >= 0 Then Continue For
+            Dim relative As String = sourceFile.Substring(root.Length + 1)
+            Dim text As String = File.ReadAllText(sourceFile)
+            If Not allowed.Contains(relative) AndAlso text.Contains("Exchange_AccessMode") Then offenders.Add(relative)
+            If text.Contains(".SetLocally(") AndAlso forbiddenWriters.Any(Function(f) relative.StartsWith(f, StringComparison.OrdinalIgnoreCase)) Then writers.Add(relative)
+        Next
+        Assert.True(offenders.Count = 0, "Unexpected Exchange_AccessMode references: " & String.Join(", ", offenders))
+        Assert.True(writers.Count = 0, "Remote/library code calls SetLocally: " & String.Join(", ", writers))
+
+        Dim logPackage As String = File.ReadAllText(Path.Combine(root, "Support", "LogPackage.vb"))
+        For Each name As String In ExchangeAccessModeNames.All
+            Assert.DoesNotContain(name, logPackage)
+        Next
+        For Each sourceFile As String In Directory.EnumerateFiles(root, "ModernViewerPreferences*.vb")
+            Assert.DoesNotContain("AccessMode", File.ReadAllText(sourceFile))
+        Next
+        Assert.True(ProfileResetScope.IsResetName(ExchangeAccessModeNames.Viewer))
+        Assert.True(ProfileResetScope.IsKeptName(ExchangeAccessModeNames.ShareManager))
+    End Sub
+
+    <Fact>
+    Public Sub CommandDeclaration_Wanted_accounts_for_personal_mode()
+        Dim offSwitch As New ExchangeMemoryCommandSwitch(False)
+        Assert.False(ExchangeCommandDeclaration.Wanted(offSwitch, hasKey:=True, personalActive:=False))
+        Assert.True(ExchangeCommandDeclaration.Wanted(offSwitch, hasKey:=True, personalActive:=True))
+        Assert.False(ExchangeCommandDeclaration.Wanted(offSwitch, hasKey:=False, personalActive:=True))
+    End Sub
+
 End Class
 #End If

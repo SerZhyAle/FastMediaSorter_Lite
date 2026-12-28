@@ -1,0 +1,39 @@
+{
+  "full": {
+    "visible": [
+      "name",
+      "source",
+      "next",
+      "result",
+      "id"
+    ],
+    "sortColumn": "next",
+    "sortDescending": true,
+    "order": [
+      "id",
+      "name",
+      "source",
+      "next",
+      "result"
+    ],
+    "widths": {
+      "name": 240.0,
+      "source": 180.0
+    },
+    "presentation": "Details",
+    "facets": {
+      "state": "ready"
+    },
+    "detailsHeightUnits": 180.0,
+    "detailsWidthUnits": 320.0
+  },
+  "legacyMinimal": {
+    "visible": [
+      "removed-col",
+      "source"
+    ],
+    "sortColumn": "removed-col",
+    "sortDescending": true,
+    "presentation": "Compact"
+  }
+}

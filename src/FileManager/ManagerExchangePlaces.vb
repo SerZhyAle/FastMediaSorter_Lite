@@ -209,7 +209,11 @@ Friend NotInheritable Class ManagerExchangePlaces
         For Each deviceId In deviceIds.Where(Function(id) Not String.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).OrderBy(Function(id) id, StringComparer.Ordinal)
             Dim device As ExchangeDeviceRecord = snapshot?.Devices.FirstOrDefault(Function(d) d.DeviceId = deviceId)
             Dim prior As ManagerExchangeNode = previous.FirstOrDefault(Function(n) n.EntryId = entry.Id AndAlso n.DeviceId = deviceId AndAlso n.Kind = ManagerExchangeNodeKind.Device)
-            Dim deviceTitle As String = If(device Is Nothing, If(prior?.Title, deviceId), If(device.DeviceName.Length > 0, device.DeviceName, device.Product))
+            Dim deviceTitle As String = If(device Is Nothing,
+                                           If(prior?.Title, deviceId),
+                                           If(device.DeviceName.Length > 0 OrElse device.Product.Length > 0,
+                                              ExternalControlModel.DeviceWithProgram(device.DeviceName, ExternalControlWords.ProgramDisplayName(device.Product)),
+                                              deviceId))
             Dim deviceState As ManagerExchangeAvailability = If(availability <> ManagerExchangeAvailability.Available, availability,
                 If(device IsNot Nothing AndAlso device.IsOnline, ManagerExchangeAvailability.Available,
                 If(device IsNot Nothing AndAlso device.IsSharePaused, ManagerExchangeAvailability.SharePaused, ManagerExchangeAvailability.Offline)))

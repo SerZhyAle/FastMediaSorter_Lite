@@ -42,15 +42,16 @@ $doc     = Join-Path $repo 'docs\guides\STORE_PUBLISHING.md'
 $facts   = Join-Path $repo 'scripts\site-facts.json'
 $csv     = Join-Path $repo 'publishing\store\listingData.csv'
 foreach ($f in @($builder, $doc, $facts, $csv)) {
-    if (-not (Test-Path -LiteralPath $f)) { Exit-Verdict $check 2 "input not found: $f" }
+    if (-not (Test-FileDoPath -Path $f -PathType Leaf)) { Exit-Verdict $check 2 "input not found: $f" }
 }
 Write-Subject $check 'publishing/store/Build-ListingData.ps1 against scratch copies of its inputs (search-term word cap, BOM export round trip)'
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-listing-fixtures-' + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 $scratchFiles = [Collections.Generic.List[string]]::new()
 function New-ScratchFile([string]$Name, [byte[]]$Bytes) {
     $p = Join-Path $work $Name
+    # Raw byte I/O for exact UTF-8 BOM prefix injection and verification.
     [IO.File]::WriteAllBytes($p, $Bytes)
     $scratchFiles.Add($p)
     return $p
@@ -58,10 +59,10 @@ function New-ScratchFile([string]$Name, [byte[]]$Bytes) {
 
 $findings = [Collections.Generic.List[string]]::new()
 try {
+    # Raw byte I/O for exact UTF-8 BOM prefix injection and verification.
     $docBytes   = [IO.File]::ReadAllBytes($doc)
     $csvBytes   = [IO.File]::ReadAllBytes($csv)
-    $factsText  = [IO.File]::ReadAllText($facts, (New-Object Text.UTF8Encoding($false)))
-    $utf8NoBom  = New-Object Text.UTF8Encoding($false)
+    $factsText  = Read-FileDoText -Path $facts -MaxBytes '8MB'
     $docCopy    = New-ScratchFile 'STORE_PUBLISHING.md' $docBytes
 
     function Get-Hash([string]$Path) { Get-FileDoSha256 -Path $Path -Upper }
@@ -86,12 +87,17 @@ try {
             $terms[0] = $terms[0] + ' ' + $extra
         }
         $json.discoverability.storeSearchTerms.$Language = $terms
-        return New-ScratchFile $Name ($utf8NoBom.GetBytes(($json | ConvertTo-Json -Depth 64)))
+        $p = Join-Path $work $Name
+        [void](Write-FileDoText -Path $p -Text ($json | ConvertTo-Json -Depth 64) -Replace)
+        $scratchFiles.Add($p)
+        return $p
     }
 
     # 1. the fixture is sound: committed inputs in, the committed CSV out
     $csv1 = New-ScratchFile 'listing-1.csv' $csvBytes
-    $factsCopy = New-ScratchFile 'facts-1.json' ($utf8NoBom.GetBytes($factsText))
+    $factsCopy = Join-Path $work 'facts-1.json'
+    [void](Write-FileDoText -Path $factsCopy -Text $factsText -Replace)
+    $scratchFiles.Add($factsCopy)
     $r = Invoke-Builder $factsCopy $csv1
     if ($r.Code -ne 0) { $findings.Add("case 1: the builder exited $($r.Code) on the committed inputs: $($r.Output.Trim())") }
     elseif ((Get-Hash $csv1) -ne (Get-Hash $csv)) { $findings.Add('case 1: a write run on copies of the committed inputs changed the CSV (the committed file is not what the builder writes - run Build-ListingData.ps1 -Check)') }
@@ -116,13 +122,14 @@ try {
     $bom = [byte[]](0xEF, 0xBB, 0xBF)
     $csv5 = New-ScratchFile 'listing-5.csv' ([byte[]]($bom + $csvBytes))
     $r = Invoke-Builder $factsCopy $csv5
+    # Raw byte I/O for exact UTF-8 BOM prefix injection and verification.
     $after = [IO.File]::ReadAllBytes($csv5)
     if ($r.Code -ne 0) { $findings.Add("case 5: the builder exited $($r.Code) on a BOM export: $($r.Output.Trim())") }
     elseif ($after.Length -ge 3 -and $after[0] -eq 0xEF -and $after[1] -eq 0xBB -and $after[2] -eq 0xBF) { $findings.Add('case 5: the output of a BOM export starts with a BOM') }
     elseif ((Get-Hash $csv5) -ne (Get-Hash $csv)) { $findings.Add('case 5: the output of a BOM export differs from the committed CSV beyond the BOM') }
 }
 finally {
-    if (Test-Path -LiteralPath $work) { Remove-FileDoItem -Path $work -Permanent -IgnoreErrors }
+    if (Test-FileDoPath -Path $work) { Remove-FileDoItem -Path $work -Permanent -IgnoreErrors }
 }
 
 if ($findings.Count -gt 0) {

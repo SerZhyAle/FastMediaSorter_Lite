@@ -4,6 +4,7 @@ Imports System.Drawing
 Imports System.IO
 Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
+Imports Sza.UiKit.Glyphs
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 
@@ -19,6 +20,10 @@ Friend NotInheritable Class KitHostProgram
     Friend Shared Function CreateCatalog(host As KitHost) As KitCatalog
         Return ManagerUiCatalog.Catalog(ManagerPageContext.Current)
     End Function
+
+    Friend Shared Sub ReportDispatcherFault(ex As Exception)
+        ' Share Manager keeps tray UI faults log-only, matching Program.OnThreadException.
+    End Sub
 
 End Class
 
@@ -40,6 +45,13 @@ Friend NotInheritable Class ManagerKitHost
     Public Overrides Function OpenAsset(logicalName As String) As Stream
         If String.Equals(logicalName, "glyphs/exchange-mark.svg", StringComparison.Ordinal) Then
             logicalName = "exchange-mark/svg/exchange-mark-mono.svg"
+        ElseIf logicalName IsNot Nothing AndAlso
+               logicalName.StartsWith("glyphs/", StringComparison.Ordinal) AndAlso
+               logicalName.EndsWith(".svg", StringComparison.Ordinal) Then
+            Dim glyphId As String = logicalName.Substring("glyphs/".Length, logicalName.Length - "glyphs/".Length - ".svg".Length)
+            If KitGlyphPack.Default.Contains(glyphId) Then
+                Return Nothing
+            End If
         End If
         Return CompanionAssets.OpenBundledAsset(logicalName)
     End Function

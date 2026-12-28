@@ -5,6 +5,10 @@
     path, the machine name, or a secret.
 #>
 
+if (-not (Get-Command Write-FileDoText -ErrorAction SilentlyContinue)) {
+    . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'lib\FileDoCli.ps1')
+}
+
 # Replaces the current user's profile prefixes and account name with <USER>, the machine
 # name with <HOST>, and anything shaped like a credential with <hidden>. Applied to every
 # string that lands in an artifact - CSV fields, JSON payloads, transcripts, log copies.
@@ -34,12 +38,16 @@ function Get-ScrubbedText {
 
 function Write-ScrubbedLine {
     param([string]$Path, [string]$Line)
+    # native: called at 10 Hz / 5 Hz inside Invoke-DynScene's real-time measurement loop; spawning a subprocess per sample would overrun the scene clock.
     [IO.File]::AppendAllText($Path, (Get-ScrubbedText $Line) + "`r`n")
 }
 
 function Write-ScrubbedLines {
     param([string]$Path, [string[]]$Lines)
-    foreach ($l in $Lines) { Write-ScrubbedLine $Path $l }
+    if (-not $Lines -or $Lines.Count -eq 0) { return }
+    $sb = [System.Text.StringBuilder]::new()
+    foreach ($l in $Lines) { [void]$sb.Append((Get-ScrubbedText $l) + "`r`n") }
+    [void](Add-FileDoText -Path $Path -Text $sb.ToString())
 }
 
 # Writes a CSV artifact whose one text column (the first) is scrubbed; numeric columns pass
@@ -56,11 +64,11 @@ function Write-ScrubbedCsv {
         }
         [void]$sb.Append("`r`n" + ($cells -join ','))
     }
-    [IO.File]::WriteAllText($Path, (Get-ScrubbedText $sb.ToString()))
+    [void](Write-FileDoText -Path $Path -Text (Get-ScrubbedText $sb.ToString()) -Replace)
 }
 
 function Write-ScrubbedJson {
     param([string]$Path, $Object)
     $json = $Object | ConvertTo-Json -Depth 8
-    [IO.File]::WriteAllText($Path, (Get-ScrubbedText $json))
+    [void](Write-FileDoText -Path $Path -Text (Get-ScrubbedText $json) -Replace)
 }

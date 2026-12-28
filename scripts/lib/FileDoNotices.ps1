@@ -4,19 +4,23 @@
 
 # Appends the notices staged under <PackageRoot>\filedo to <PackageRoot>\THIRD-PARTY-NOTICES.txt. A folder
 # without that file is not a package (a bare payload target) and is left alone; a second run replaces the section.
+if (-not (Get-Command -Name 'Test-FileDoPath' -CommandType Function -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'FileDoCli.ps1')
+}
+
 function Add-FileDoNotices {
     param([Parameter(Mandatory)][string]$PackageRoot)
     $product = Join-Path $PackageRoot 'THIRD-PARTY-NOTICES.txt'
-    if (-not (Test-Path -LiteralPath $product -PathType Leaf)) { return }
+    if (-not (Test-FileDoPath -Path $product -PathType Leaf)) { return }
     $carried = Join-Path $PackageRoot 'filedo\THIRD-PARTY-NOTICES.txt'
-    if (-not (Test-Path -LiteralPath $carried -PathType Leaf)) { throw "The carried FileDO has no notices: $carried" }
+    if (-not (Test-FileDoPath -Path $carried -PathType Leaf)) { throw "The carried FileDO has no notices: $carried" }
 
-    $product = (Resolve-Path -LiteralPath $product).Path
+    $product = Resolve-FileDoPath -Path $product
     $header = 'Third-party modules linked into the carried FileDO (filedo\filedo.exe)'
-    $text = [IO.File]::ReadAllText($product)
+    $text = Read-FileDoText -Path $product -MaxBytes '8MB'
     $rule = '=' * 80
     $old = $text.IndexOf("`n$rule`n$header", [StringComparison]::Ordinal)
     if ($old -ge 0) { $text = $text.Substring(0, $old) }
-    $section = "`n$rule`n$header`n$rule`n`n" + [IO.File]::ReadAllText((Resolve-Path -LiteralPath $carried).Path)
-    [IO.File]::WriteAllText($product, $text + $section, [Text.UTF8Encoding]::new($false))
+    $section = "`n$rule`n$header`n$rule`n`n" + (Read-FileDoText -Path (Resolve-FileDoPath -Path $carried) -MaxBytes '8MB')
+    [void](Write-FileDoText -Path $product -Text ($text + $section) -Replace)
 }

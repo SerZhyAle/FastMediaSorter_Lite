@@ -4,6 +4,9 @@ Imports System.Collections.Generic
 Imports System.Diagnostics
 Imports System.IO
 Imports System.Threading
+#If Not NETFRAMEWORK Then
+Imports Sza.FileEngineKit
+#End If
 
 ''' <summary>
 ''' The folder scan both viewers run - LocalProvider.ListEntries on the mainline,
@@ -39,6 +42,14 @@ Public Module FolderScan
                                    ct As CancellationToken) As List(Of FileInfo)
         Dim result As New List(Of FileInfo)()
         If String.IsNullOrEmpty(root) Then Return result
+        ct.ThrowIfCancellationRequested()
+
+#If Not NETFRAMEWORK Then
+        Dim engineFiles As List(Of FileInfo) = Nothing
+        If TryEnumerateFilesViaFileEngine(root, include_Subfolders, ct, engineFiles) Then
+            Return engineFiles
+        End If
+#End If
 
         ' Directory.Exists answers False for a missing folder AND for one it could not ask
         ' about; the enumeration below says which, with the exception the caller classifies.
@@ -145,5 +156,88 @@ Public Module FolderScan
         If Not (TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException) Then Return False
         Return PathFailure.Classify(ex) <> PathFailureKind.Transport
     End Function
+
+#If Not NETFRAMEWORK Then
+    Private Function TryEnumerateFilesViaFileEngine(root As String, includeSubfolders As Boolean,
+                                                    ct As CancellationToken,
+                                                    ByRef files As List(Of FileInfo)) As Boolean
+        files = Nothing
+        Dim listRes As FileEngineListResult = Nothing
+        If Not FileEngineBridge.TryListFiles(root, includeSubfolders, ct, listRes) Then Return False
+
+        Dim raw As FileEngineExecutionResult = listRes.RawResult
+        If raw Is Nothing Then Return False
+
+        If ct.IsCancellationRequested OrElse raw.OutcomeKind = FileEngineOutcomeKind.Stopped Then
+            Throw New OperationCanceledException(ct)
+        End If
+        If raw.OutcomeKind = FileEngineOutcomeKind.TargetMissing Then
+            Throw New DirectoryNotFoundException("Folder not found: " & root)
+        End If
+        If raw.OutcomeKind = FileEngineOutcomeKind.BadArgument Then
+            Return False
+        End If
+        If raw.OutcomeKind = FileEngineOutcomeKind.IoOrNetworkError Then
+            Throw FileEngineBridge.ToException(raw, root, ct:=ct, lookupHolders:=False)
+        End If
+        If listRes.Truncated Then
+            Return False
+        End If
+
+        If raw.OutcomeKind = FileEngineOutcomeKind.AccessDenied Then
+            If Not includeSubfolders OrElse IsRootUnreadable(root, listRes.Root, listRes.UnreadablePaths) Then
+                Throw New UnauthorizedAccessException("file-engine:AccessDenied:permission")
+            End If
+        ElseIf listRes.Incomplete OrElse Not raw.Succeeded Then
+            Return False
+        End If
+
+        Dim basePath As String = If(String.IsNullOrWhiteSpace(listRes.Root), root, listRes.Root)
+        Dim collected As New List(Of FileInfo)(listRes.RelativePaths.Count)
+        For Each rel As String In listRes.RelativePaths
+            ct.ThrowIfCancellationRequested()
+            If String.IsNullOrWhiteSpace(rel) Then Continue For
+            Dim normalizedRel As String = rel.Replace("/"c, "\"c).TrimStart("\"c)
+            If normalizedRel.Length = 0 OrElse HasParentTraversalSegment(normalizedRel) Then Continue For
+            collected.Add(New FileInfo(Path.Combine(basePath, normalizedRel)))
+        Next
+        files = collected
+        Return True
+    End Function
+
+    Private Function IsRootUnreadable(requestedRoot As String, reportedRoot As String,
+                                      unreadablePaths As IReadOnlyList(Of String)) As Boolean
+        If unreadablePaths Is Nothing OrElse unreadablePaths.Count = 0 Then Return True
+        Dim normRequested As String = NormalizeDirForCompare(requestedRoot)
+        Dim normReported As String = NormalizeDirForCompare(reportedRoot)
+        For Each entry As String In unreadablePaths
+            If String.IsNullOrWhiteSpace(entry) Then Return True
+            Dim trimmed As String = entry.Trim()
+            If String.Equals(trimmed, ".", StringComparison.Ordinal) Then Return True
+            Dim normEntry As String = NormalizeDirForCompare(trimmed)
+            If normEntry.Length > 0 AndAlso
+               (String.Equals(normEntry, normRequested, StringComparison.OrdinalIgnoreCase) OrElse
+                (normReported.Length > 0 AndAlso String.Equals(normEntry, normReported, StringComparison.OrdinalIgnoreCase))) Then
+                Return True
+            End If
+        Next
+        Return False
+    End Function
+
+    Private Function NormalizeDirForCompare(pathText As String) As String
+        If String.IsNullOrWhiteSpace(pathText) Then Return ""
+        Dim normalized As String = pathText.Trim().Replace("/"c, "\"c)
+        If normalized.Length > 3 Then normalized = normalized.TrimEnd("\"c)
+        Return normalized
+    End Function
+
+    Private Function HasParentTraversalSegment(relativePath As String) As Boolean
+        Dim parts As String() = relativePath.Split("\"c)
+        For i As Integer = 0 To parts.Length - 1
+            If String.Equals(parts(i), "..", StringComparison.Ordinal) Then Return True
+        Next
+        Return False
+    End Function
+#End If
 
 End Module

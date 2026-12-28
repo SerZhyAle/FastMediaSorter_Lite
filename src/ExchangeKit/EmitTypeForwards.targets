@@ -1,0 +1,283 @@
+<Project>
+  <!-- FMSWIN-1357: Roslyn vbc drops <Assembly: TypeForwardedTo(...)> attributes (0 ExportedTypes emitted).
+       This build-only target uses Mono.Cecil (MIT, PrivateAssets=all, ExcludeAssets=compile;runtime) right after
+       CoreCompile to emit ECMA-335 ExportedType forwarders into both the runtime and reference assemblies from
+       CoreTypeForwards.vb (which vbc still compile-checks so every forwarded type is verified against Core),
+       preserving the original PE timestamp, MVID, and Portable PDB for deterministic repacks. -->
+  <UsingTask TaskName="EmitExchangeKitTypeForwardsTask"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <TargetAssemblies ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <CoreAssemblyPath ParameterType="System.String" Required="true" />
+      <ForwardsSourcePath ParameterType="System.String" Required="true" />
+      <ReferenceAssemblies ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(PkgMono_Cecil)\lib\netstandard2.0\Mono.Cecil.dll" />
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Using Namespace="Microsoft.Build.Framework" />
+      <Using Namespace="Mono.Cecil" />
+      <Using Namespace="Mono.Cecil.Cil" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        if (!File.Exists(ForwardsSourcePath))
+        {
+            Log.LogError("EmitExchangeKitTypeForwards: forwards source not found: {0}", ForwardsSourcePath);
+            Success = false;
+        }
+        else if (!File.Exists(CoreAssemblyPath))
+        {
+            Log.LogError("EmitExchangeKitTypeForwards: Core assembly not found: {0}", CoreAssemblyPath);
+            Success = false;
+        }
+        else
+        {
+            // Cecil resolves enum-typed attribute arguments (System.Runtime) while reading in Immediate mode.
+            // Its default resolver only finds them when MSBuild itself runs on .NET; Visual Studio MSBuild
+            // (.NET Framework) needs the compiler's own reference folders.
+            var resolver = new DefaultAssemblyResolver();
+            foreach (var dir in ReferenceAssemblies
+                         .Select(r => Path.GetDirectoryName(r.GetMetadata("FullPath")))
+                         .Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    resolver.AddSearchDirectory(dir);
+            }
+
+            var rx = new Regex(@"TypeForwardedTo\s*\(\s*GetType\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)\s*\)", RegexOptions.CultureInvariant);
+            var forwardNames = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (var rawLine in File.ReadAllLines(ForwardsSourcePath))
+            {
+                var trimmed = rawLine.TrimStart();
+                if (trimmed.Length == 0 || trimmed.StartsWith("'", StringComparison.Ordinal))
+                    continue;
+                foreach (Match m in rx.Matches(trimmed))
+                {
+                    forwardNames.Add(m.Groups[1].Value.Trim());
+                }
+            }
+            if (forwardNames.Count == 0)
+            {
+                Log.LogError("EmitExchangeKitTypeForwards: parsed 0 TypeForwardedTo declarations from {0}", ForwardsSourcePath);
+                Success = false;
+            }
+            else
+            {
+                AssemblyNameDefinition coreName;
+                var corePublicTypes = new Dictionary<string, Tuple<string, string>>(StringComparer.Ordinal);
+                using (var coreStream = new MemoryStream(File.ReadAllBytes(CoreAssemblyPath)))
+                using (var coreAsm = AssemblyDefinition.ReadAssembly(coreStream, new ReaderParameters { ReadingMode = ReadingMode.Immediate, AssemblyResolver = resolver }))
+                {
+                    coreName = coreAsm.Name;
+                    foreach (var td in coreAsm.MainModule.Types)
+                    {
+                        if (td.IsPublic && !td.IsNested)
+                        {
+                            corePublicTypes[td.FullName] = Tuple.Create(td.Namespace ?? string.Empty, td.Name);
+                        }
+                    }
+                }
+
+                var resolvedForwards = new List<Tuple<string, string>>(forwardNames.Count);
+                foreach (var name in forwardNames)
+                {
+                    Tuple<string, string> pair;
+                    if (!corePublicTypes.TryGetValue(name, out pair))
+                    {
+                        Log.LogError("EmitExchangeKitTypeForwards: forwarded type '{0}' was not found as a public top-level type in {1}", name, CoreAssemblyPath);
+                        Success = false;
+                        break;
+                    }
+                    resolvedForwards.Add(pair);
+                }
+
+                if (Success)
+                {
+                    foreach (var item in TargetAssemblies)
+                    {
+                        var asmPath = item.ItemSpec;
+                        if (string.IsNullOrWhiteSpace(asmPath) || !File.Exists(asmPath))
+                            continue;
+
+                        var origDllBytes = File.ReadAllBytes(asmPath);
+                        uint origTimestamp = 0;
+                        if (origDllBytes.Length >= 0x40)
+                        {
+                            int peOffset = BitConverter.ToInt32(origDllBytes, 0x3C);
+                            if (peOffset >= 0 && peOffset + 12 <= origDllBytes.Length && BitConverter.ToUInt32(origDllBytes, peOffset) == 0x00004550U)
+                            {
+                                origTimestamp = BitConverter.ToUInt32(origDllBytes, peOffset + 8);
+                            }
+                        }
+
+                        var pdbPath = Path.ChangeExtension(asmPath, ".pdb");
+                        var hasPdb = File.Exists(pdbPath);
+                        byte[] origPdbBytes = hasPdb ? File.ReadAllBytes(pdbPath) : null;
+
+                        using (var dllMs = new MemoryStream(origDllBytes))
+                        using (var pdbMs = hasPdb ? new MemoryStream(origPdbBytes) : null)
+                        {
+                            var readerParams = new ReaderParameters
+                            {
+                                ReadingMode = ReadingMode.Immediate,
+                                AssemblyResolver = resolver,
+                                InMemory = true,
+                                ReadSymbols = hasPdb,
+                                SymbolStream = pdbMs,
+                                SymbolReaderProvider = hasPdb ? new PortablePdbReaderProvider() : null
+                            };
+
+                            using (var asm = AssemblyDefinition.ReadAssembly(dllMs, readerParams))
+                            {
+                                var module = asm.MainModule;
+
+                                bool hasStrayAttr = asm.CustomAttributes.Any(a =>
+                                    a.AttributeType != null &&
+                                    a.AttributeType.FullName == "System.Runtime.CompilerServices.TypeForwardedToAttribute");
+
+                                var existingCoreForwards = module.ExportedTypes
+                                    .Where(et => et.IsForwarder &&
+                                                 et.Scope is AssemblyNameReference anr &&
+                                                 string.Equals(anr.Name, coreName.Name, StringComparison.Ordinal) &&
+                                                 anr.Version == coreName.Version)
+                                    .Select(et => (et.Namespace ?? string.Empty) + "|" + et.Name)
+                                    .OrderBy(s => s, StringComparer.Ordinal)
+                                    .ToList();
+
+                                var expectedKeys = resolvedForwards
+                                    .Select(p => p.Item1 + "|" + p.Item2)
+                                    .OrderBy(s => s, StringComparer.Ordinal)
+                                    .ToList();
+
+                                if (!hasStrayAttr && existingCoreForwards.SequenceEqual(expectedKeys, StringComparer.Ordinal))
+                                {
+                                    continue;
+                                }
+
+                                for (int i = asm.CustomAttributes.Count - 1; i >= 0; i--)
+                                {
+                                    var a = asm.CustomAttributes[i];
+                                    if (a.AttributeType != null &&
+                                        a.AttributeType.FullName == "System.Runtime.CompilerServices.TypeForwardedToAttribute")
+                                    {
+                                        asm.CustomAttributes.RemoveAt(i);
+                                    }
+                                }
+
+                                AssemblyNameReference coreRef = module.AssemblyReferences.FirstOrDefault(r =>
+                                    string.Equals(r.Name, coreName.Name, StringComparison.Ordinal));
+                                if (coreRef == null)
+                                {
+                                    coreRef = new AssemblyNameReference(coreName.Name, coreName.Version)
+                                    {
+                                        Culture = coreName.Culture ?? string.Empty,
+                                        PublicKeyToken = coreName.PublicKeyToken != null ? (byte[])coreName.PublicKeyToken.Clone() : Array.Empty<byte>()
+                                    };
+                                    module.AssemblyReferences.Add(coreRef);
+                                }
+                                else
+                                {
+                                    coreRef.Version = coreName.Version;
+                                    coreRef.Culture = coreName.Culture ?? string.Empty;
+                                    coreRef.PublicKeyToken = coreName.PublicKeyToken != null ? (byte[])coreName.PublicKeyToken.Clone() : Array.Empty<byte>();
+                                }
+
+                                for (int i = module.ExportedTypes.Count - 1; i >= 0; i--)
+                                {
+                                    var et = module.ExportedTypes[i];
+                                    if (et.Scope is AssemblyNameReference anr &&
+                                        string.Equals(anr.Name, coreName.Name, StringComparison.Ordinal))
+                                    {
+                                        module.ExportedTypes.RemoveAt(i);
+                                    }
+                                }
+
+                                foreach (var pair in resolvedForwards)
+                                {
+                                    var et = new ExportedType(pair.Item1, pair.Item2, module, coreRef);
+                                    et.IsForwarder = true;
+                                    module.ExportedTypes.Add(et);
+                                }
+
+                                using (var outDllMs = new MemoryStream())
+                                using (var outPdbMs = hasPdb ? new MemoryStream() : null)
+                                {
+                                    var writerParams = new WriterParameters
+                                    {
+                                        Timestamp = origTimestamp,
+                                        DeterministicMvid = false,
+                                        WriteSymbols = hasPdb,
+                                        SymbolStream = outPdbMs,
+                                        SymbolWriterProvider = hasPdb ? new PortablePdbWriterProvider() : null
+                                    };
+                                    asm.Write(outDllMs, writerParams);
+                                    File.WriteAllBytes(asmPath, outDllMs.ToArray());
+                                    if (hasPdb)
+                                    {
+                                        File.WriteAllBytes(pdbPath, outPdbMs.ToArray());
+                                    }
+                                }
+
+                                Log.LogMessage(MessageImportance.Normal,
+                                    "EmitExchangeKitTypeForwards: emitted {0} ExportedType forwarders -> {1} ({2}) in {3}",
+                                    resolvedForwards.Count, coreName.Name, coreName.Version, asmPath);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="EmitExchangeKitTypeForwards"
+          AfterTargets="CoreCompile"
+          BeforeTargets="CopyFilesToOutputDirectory"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_ExchangeKitCoreRef Include="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'Sza.ExchangeKit.Core.dll'" />
+      <_ExchangeKitForwardTargets Include="@(IntermediateAssembly)" />
+    </ItemGroup>
+    <Error Condition="'@(_ExchangeKitCoreRef)' == ''"
+           Text="EmitExchangeKitTypeForwards: Sza.ExchangeKit.Core.dll was not found in @(ReferencePath)." />
+    <Error Condition="'$(PkgMono_Cecil)' == '' or !Exists('$(PkgMono_Cecil)\lib\netstandard2.0\Mono.Cecil.dll')"
+           Text="EmitExchangeKitTypeForwards: Mono.Cecil package path '$(PkgMono_Cecil)' is missing; run dotnet restore." />
+    <EmitExchangeKitTypeForwardsTask
+        TargetAssemblies="@(_ExchangeKitForwardTargets)"
+        CoreAssemblyPath="@(_ExchangeKitCoreRef)"
+        ForwardsSourcePath="$(MSBuildThisFileDirectory)CoreTypeForwards.vb"
+        ReferenceAssemblies="@(ReferencePath)" />
+  </Target>
+
+  <!-- Patch TargetRefPath after CopyRefAssembly copies refint -> ref so CopyRefAssembly sees the intact .mvid section. -->
+  <Target Name="EmitExchangeKitRefTypeForwards"
+          AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(ProduceReferenceAssembly)' == 'true' and Exists('$(TargetRefPath)')">
+    <ItemGroup>
+      <_ExchangeKitCoreRefForRef Include="@(ReferencePath)" Condition="'%(Filename)%(Extension)' == 'Sza.ExchangeKit.Core.dll'" />
+      <_ExchangeKitRefTargets Include="$(TargetRefPath)" />
+    </ItemGroup>
+    <EmitExchangeKitTypeForwardsTask
+        Condition="'@(_ExchangeKitCoreRefForRef)' != ''"
+        TargetAssemblies="@(_ExchangeKitRefTargets)"
+        CoreAssemblyPath="@(_ExchangeKitCoreRefForRef)"
+        ForwardsSourcePath="$(MSBuildThisFileDirectory)CoreTypeForwards.vb"
+        ReferenceAssemblies="@(ReferencePath)" />
+  </Target>
+
+  <!-- FMSWIN-1357: pin the packed Sza.ExchangeKit.Core dependency in the generated .nuspec to the exact Core version. -->
+  <Target Name="_PinExchangeKitCoreExactVersion"
+          AfterTargets="_GetProjectReferenceVersions"
+          BeforeTargets="GenerateNuspec">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Condition="'%(Filename)' == 'Sza.ExchangeKit.Core' and '%(_ProjectReferencesWithVersions.ProjectVersion)' != '' and !$([System.String]::Copy('%(_ProjectReferencesWithVersions.ProjectVersion)').StartsWith('['))">
+        <ProjectVersion>[%(_ProjectReferencesWithVersions.ProjectVersion)]</ProjectVersion>
+      </_ProjectReferencesWithVersions>
+    </ItemGroup>
+  </Target>
+</Project>

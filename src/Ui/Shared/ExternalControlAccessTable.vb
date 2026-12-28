@@ -124,10 +124,16 @@ Friend NotInheritable Class ExternalControlAccessTable
     End Function
 
     Private Shared Function PickerChoices(snap As ExternalControlAccessSnapshot) As ChoiceItem()
+        Dim sumNew As ExternalControlDeviceSummary = ExternalControlAccessModel.SummarizeNewDevices(
+            snap.EntriesById.Keys, snap.SettingsByEntry, snap.Verbs)
+        Dim newWord As String = W(ExternalControlAccessModel.SummaryKey(sumNew))
         Dim items As New List(Of ChoiceItem) From {
             New ChoiceItem(ExternalControlAccessModel.AllDevicesPickerId,
                            ExternalControlWords.TextF(ExternalControlKeys.AllDevices, snap.Slots.Count)) With {
-                .AutomationId = ExternalControlKeys.AllDevices}}
+                .AutomationId = ExternalControlKeys.AllDevices},
+            New ChoiceItem(ExternalControlAccessModel.NewDevicesPickerId,
+                           W(ExternalControlKeys.NewDevices) & " - " & newWord) With {
+                .AutomationId = ExternalControlKeys.NewDevices}}
         For i As Integer = 0 To snap.Slots.Count - 1
             Dim slot As ExternalControlDeviceSlot = snap.Slots(i)
             Dim settings As RemoteControlSettings = Nothing
@@ -159,8 +165,8 @@ Friend NotInheritable Class ExternalControlAccessTable
                     cmd.Confirm = Function(c)
                                       Dim s As ExternalControlAccessSnapshot = readSnapshot.Invoke()
                                       Dim plan As ExternalControlAccessChangePlan = PlanBulk(op, ports, state, s)
-                                      If plan.RaisedNonSafeRisks.Count = 0 Then Return Nothing
-                                      Return ConfirmationForPlan(plan, s.Slots.Count)
+                                      If plan.RaisedNonSafeRisks.Count = 0 AndAlso Not plan.IsBulkAllToAll Then Return Nothing
+                                      Return ConfirmationForPlan(plan, s.Slots.Count, s.Verbs)
                                   End Function
                 End If
                 Return cmd
@@ -170,15 +176,20 @@ Friend NotInheritable Class ExternalControlAccessTable
         copyCmd.Visible = Function()
                               Dim s As ExternalControlAccessSnapshot = readSnapshot.Invoke()
                               Dim pick As String = ExternalControlAccessModel.ResolveSelection(state.SelectedPickerId, s.Slots, s.SettingsByEntry, s.Verbs)
-                              Return s.Slots.Count > 1 AndAlso Not String.Equals(pick, ExternalControlAccessModel.AllDevicesPickerId, StringComparison.Ordinal)
+                              Return s.Slots.Count > 1 AndAlso
+                                     Not String.Equals(pick, ExternalControlAccessModel.AllDevicesPickerId, StringComparison.Ordinal) AndAlso
+                                     Not ExternalControlAccessModel.IsNewDevicesPick(pick)
                           End Function
+
+        Dim allToAllCmd As KitCommand = makeBulk(ExternalControlKeys.BulkAllToAll, W(ExternalControlKeys.BulkAllToAll), "action.confirm", ExternalControlBulkOperation.AllowAllToAll, True)
 
         Return New KitCommand() {
             makeBulk(ExternalControlKeys.BulkNone, W(ExternalControlKeys.BulkNone), "action.cancel", ExternalControlBulkOperation.DenyAll, False),
             makeBulk(ExternalControlKeys.BulkSafe, W(ExternalControlKeys.BulkSafe), "status.ok", ExternalControlBulkOperation.SafeOnly, False),
             makeBulk(ExternalControlKeys.BulkAsk, W(ExternalControlKeys.BulkAsk), "app.help", ExternalControlBulkOperation.AskAll, False),
             makeBulk(ExternalControlKeys.BulkAlways, W(ExternalControlKeys.BulkAlways), "action.confirm", ExternalControlBulkOperation.AllowAll, True),
-            copyCmd}
+            copyCmd,
+            allToAllCmd}
     End Function
 
     Private Shared Function PlanBulk(op As ExternalControlBulkOperation,
@@ -187,7 +198,7 @@ Friend NotInheritable Class ExternalControlAccessTable
                                      snap As ExternalControlAccessSnapshot) As ExternalControlAccessChangePlan
         Dim groups As IReadOnlyList(Of ExternalControlCommandGroup) = BuildGroups(ports, snap.Verbs)
         Dim pick As String = ExternalControlAccessModel.ResolveSelection(state.SelectedPickerId, snap.Slots, snap.SettingsByEntry, snap.Verbs)
-        Return ExternalControlAccessModel.PlanBulkOperation(op, pick, snap.Slots, snap.SettingsByEntry, snap.Verbs, groups)
+        Return ExternalControlAccessModel.PlanBulkOperation(op, pick, snap.Slots, snap.SettingsByEntry, snap.Verbs, groups, snap.EntriesById.Keys)
     End Function
 
     Private Shared Function RunBulkAsync(session As IPageSession,
@@ -214,7 +225,9 @@ Friend NotInheritable Class ExternalControlAccessTable
         Dim snap As ExternalControlAccessSnapshot = readSnapshot.Invoke()
         Dim rollbackPlan As New ExternalControlAccessChangePlan(
             undoPlan.NextByEntry, undoPlan.PreviousByEntry, undoPlan.ChangedLevelsCount,
-            Array.Empty(Of RemoteControlRisk)(), False, False, String.Empty, String.Empty, String.Empty, Nothing)
+            Array.Empty(Of RemoteControlRisk)(), False, False, String.Empty, String.Empty, String.Empty, Nothing,
+            isBulkAllToAll:=undoPlan.IsBulkAllToAll, isNewDevicesTarget:=undoPlan.IsNewDevicesTarget,
+            templateChangedEntries:=undoPlan.TemplateChangedEntries)
         If CommitPlan(rollbackPlan, snap, state, session, resnap) Then
             state.UndoPlan = Nothing
         End If
@@ -232,10 +245,10 @@ Friend NotInheritable Class ExternalControlAccessTable
 
         Dim tableGroups As New List(Of ChoiceTableGroup)(groups.Count)
         For Each grp As ExternalControlCommandGroup In groups
-            Dim grpState As ExternalControlRowState = ExternalControlAccessModel.GroupState(grp, targets, snap.SettingsByEntry, snap.Verbs)
+            Dim grpState As ExternalControlRowState = ExternalControlAccessModel.GroupState(pick, grp, targets, snap.EntriesById.Keys, snap.SettingsByEntry, snap.Verbs)
             Dim tableRows As New List(Of ChoiceTableRow)(grp.Rows.Count)
             For Each r As ExternalControlCommandRow In grp.Rows
-                Dim rState As ExternalControlRowState = ExternalControlAccessModel.RowState(r, targets, snap.SettingsByEntry, snap.Verbs)
+                Dim rState As ExternalControlRowState = ExternalControlAccessModel.RowState(pick, r, targets, snap.EntriesById.Keys, snap.SettingsByEntry, snap.Verbs)
                 tableRows.Add(New ChoiceTableRow(r.RowId, r.Caption) With {
                     .Description = If(r.IsDeviceConfirm, asksHereWord, Nothing),
                     .Badge = If(rState.IsMixed, mixedWord, Nothing),
@@ -280,24 +293,24 @@ Friend NotInheritable Class ExternalControlAccessTable
 
         Dim plan As ExternalControlAccessChangePlan
         If sel.IsGroup Then
-            plan = ExternalControlAccessModel.PlanGroupChange(grp, sel.ColumnId, pick, snap.Slots, snap.SettingsByEntry, snap.Verbs, groups)
+            plan = ExternalControlAccessModel.PlanGroupChange(grp, sel.ColumnId, pick, snap.Slots, snap.SettingsByEntry, snap.Verbs, groups, snap.EntriesById.Keys)
         Else
             Dim row As ExternalControlCommandRow = grp.Rows.FirstOrDefault(Function(r) String.Equals(r.RowId, sel.RowId, StringComparison.Ordinal))
             If row Is Nothing Then Return
-            plan = ExternalControlAccessModel.PlanRowChange(row, sel.ColumnId, pick, snap.Slots, snap.SettingsByEntry, snap.Verbs, groups)
+            plan = ExternalControlAccessModel.PlanRowChange(row, sel.ColumnId, pick, snap.Slots, snap.SettingsByEntry, snap.Verbs, groups, snap.EntriesById.Keys)
         End If
 
         If plan.ChangedLevelsCount = 0 Then Return
 
         If plan.RaisedNonSafeRisks.Count > 0 Then
-            Dim isSingleRowSingleDevice As Boolean = Not sel.IsGroup AndAlso Not plan.IsMultiCommandOrMultiDevice AndAlso plan.SingleRisk.HasValue
+            Dim isSingleRowSingleDevice As Boolean = Not sel.IsGroup AndAlso Not plan.IsMultiCommandOrMultiDevice AndAlso Not plan.IsNewDevicesTarget AndAlso plan.SingleRisk.HasValue
             Dim singleKey As String = If(isSingleRowSingleDevice,
                 plan.SingleDeviceEntryId & "|" & plan.SingleDeviceId & "|" & CInt(plan.SingleRisk.Value).ToString(CultureInfo.InvariantCulture),
                 String.Empty)
             Dim alreadyConfirmed As Boolean = isSingleRowSingleDevice AndAlso state.ConfirmedSingleRowKeys.Contains(singleKey)
             If Not alreadyConfirmed Then
                 If sel.Session Is Nothing Then Return
-                Dim question As QuestionDialog = ConfirmationForPlan(plan, snap.Slots.Count)
+                Dim question As QuestionDialog = ConfirmationForPlan(plan, snap.Slots.Count, snap.Verbs)
                 Dim outcome As DialogOutcome = Await sel.Session.ShowAsync(question)
                 If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, "always", StringComparison.Ordinal) Then
                     Return
@@ -317,19 +330,59 @@ Friend NotInheritable Class ExternalControlAccessTable
         Return ExternalControlAccessModel.BuildGroups(verbs, summaryOf, W(ExternalControlKeys.RowBasics))
     End Function
 
-    Private Shared Function ConfirmationForPlan(plan As ExternalControlAccessChangePlan, totalSlotCount As Integer) As QuestionDialog
+    Private Shared Function ConfirmationForPlan(plan As ExternalControlAccessChangePlan, totalSlotCount As Integer,
+                                                Optional verbs As IReadOnlyList(Of RemoteControlVerbInfo) = Nothing) As QuestionDialog
+        Dim classNames As New List(Of String)(plan.RaisedNonSafeRisks.Count)
+        For Each r As RemoteControlRisk In plan.RaisedNonSafeRisks
+            classNames.Add(ExternalControlWords.ClassName(r))
+        Next
+        If plan.IsBulkAllToAll Then
+            If classNames.Count = 0 AndAlso verbs IsNot Nothing Then
+                Dim present As New HashSet(Of RemoteControlRisk)()
+                For Each v As RemoteControlVerbInfo In verbs
+                    If v IsNot Nothing AndAlso v.Risk <> RemoteControlRisk.Safe Then
+                        present.Add(v.Risk)
+                    End If
+                Next
+                For Each r As RemoteControlRisk In RemoteControlRisks.All
+                    If present.Contains(r) Then classNames.Add(ExternalControlWords.ClassName(r))
+                Next
+            End If
+            Return ExternalControlDialogs.BulkAllToAllQuestion(classNames.AsReadOnly())
+        End If
+        If plan.IsNewDevicesTarget Then
+            Return ExternalControlDialogs.BulkAlwaysQuestion(W(ExternalControlKeys.NewDevices), classNames.AsReadOnly())
+        End If
         If Not plan.IsMultiCommandOrMultiDevice AndAlso plan.RaisedNonSafeRisks.Count = 1 Then
             Return ExternalControlDialogs.AlwaysQuestion(plan.SingleDeviceName)
         End If
         Dim who As String = If(String.IsNullOrEmpty(plan.SingleDeviceName),
                                ExternalControlWords.TextF(ExternalControlKeys.AllDevices, totalSlotCount),
                                plan.SingleDeviceName)
-        Dim classNames As New List(Of String)(plan.RaisedNonSafeRisks.Count)
-        For Each r As RemoteControlRisk In plan.RaisedNonSafeRisks
-            classNames.Add(ExternalControlWords.ClassName(r))
-        Next
         Return ExternalControlDialogs.BulkAlwaysQuestion(who, classNames.AsReadOnly())
     End Function
+
+    Private NotInheritable Class EntryCommitItem
+        Friend ReadOnly EntryId As String
+        Friend ReadOnly Entry As ExternalControlEntry
+        Friend ReadOnly Prev As RemoteControlSettings
+        Friend ReadOnly Desired As RemoteControlSettings
+        Friend ReadOnly ChangedDeviceIds As HashSet(Of String)
+        Friend ReadOnly TemplateChanged As Boolean
+        Friend ReadOnly KnownSlots As List(Of KeyValuePair(Of String, String))
+
+        Friend Sub New(entryId As String, entry As ExternalControlEntry, prev As RemoteControlSettings,
+                       desired As RemoteControlSettings, changedDeviceIds As HashSet(Of String),
+                       templateChanged As Boolean, knownSlots As List(Of KeyValuePair(Of String, String)))
+            Me.EntryId = entryId
+            Me.Entry = entry
+            Me.Prev = prev
+            Me.Desired = desired
+            Me.ChangedDeviceIds = changedDeviceIds
+            Me.TemplateChanged = templateChanged
+            Me.KnownSlots = knownSlots
+        End Sub
+    End Class
 
     Private Shared Function CommitPlan(plan As ExternalControlAccessChangePlan,
                                        snap As ExternalControlAccessSnapshot,
@@ -338,7 +391,9 @@ Friend NotInheritable Class ExternalControlAccessTable
                                        resnap As Action) As Boolean
         If plan Is Nothing OrElse plan.NextByEntry.Count = 0 Then Return False
 
-        Dim changedByEntry As New Dictionary(Of String, HashSet(Of String))(StringComparer.Ordinal)
+        Dim templateChangedSet As New HashSet(Of String)(plan.TemplateChangedEntries, StringComparer.Ordinal)
+        Dim bucketOrder As New List(Of String)()
+        Dim buckets As New Dictionary(Of String, List(Of EntryCommitItem))(StringComparer.Ordinal)
 
         ' Ensure every controller being granted or widened is still listed with its presented key before writing anything.
         For Each pair As KeyValuePair(Of String, RemoteControlSettings) In plan.NextByEntry
@@ -355,8 +410,12 @@ Friend NotInheritable Class ExternalControlAccessTable
                 If(entry.Controllers Is Nothing, Array.Empty(Of ExternalControlController)(), entry.Controllers.Invoke())
 
             Dim changedIds As New HashSet(Of String)(StringComparer.Ordinal)
+            Dim knownSlots As New List(Of KeyValuePair(Of String, String))()
             For Each s As ExternalControlDeviceSlot In snap.Slots
                 If Not String.Equals(s.EntryId, entryId, StringComparison.Ordinal) Then Continue For
+                If Not String.IsNullOrEmpty(s.Controller.DeviceId) AndAlso Not String.IsNullOrEmpty(s.Controller.KeyId) Then
+                    knownSlots.Add(New KeyValuePair(Of String, String)(s.Controller.DeviceId, s.Controller.KeyId))
+                End If
                 Dim beforeGrant As RemoteControlGrant = If(prev Is Nothing, Nothing, prev.Controller(entryId, s.Controller.DeviceId))
                 Dim afterGrant As RemoteControlGrant = If(desired Is Nothing, Nothing, desired.Controller(entryId, s.Controller.DeviceId))
                 If Not Object.ReferenceEquals(beforeGrant, afterGrant) Then
@@ -379,49 +438,72 @@ Friend NotInheritable Class ExternalControlAccessTable
                     If Not Object.ReferenceEquals(beforeGrant, g) Then changedIds.Add(g.DeviceId)
                 Next
             End If
-            changedByEntry(entryId) = changedIds
+
+            Dim tplChanged As Boolean = templateChangedSet.Contains(entryId)
+            If changedIds.Count = 0 AndAlso Not tplChanged Then Continue For
+
+            Dim bucketKey As String = If(String.IsNullOrEmpty(entry.StorageGroup), "solo:" & entryId, "group:" & entry.StorageGroup)
+            Dim bucket As List(Of EntryCommitItem) = Nothing
+            If Not buckets.TryGetValue(bucketKey, bucket) Then
+                bucket = New List(Of EntryCommitItem)()
+                buckets(bucketKey) = bucket
+                bucketOrder.Add(bucketKey)
+            End If
+            bucket.Add(New EntryCommitItem(entryId, entry, If(prev, RemoteControlSettings.Off), If(desired, RemoteControlSettings.Off), changedIds, tplChanged, knownSlots))
         Next
 
-        Dim committed As New List(Of KeyValuePair(Of ExternalControlEntry, RemoteControlSettings))()
-        For Each pair As KeyValuePair(Of String, RemoteControlSettings) In plan.NextByEntry
-            Dim entryId As String = pair.Key
-            Dim desired As RemoteControlSettings = pair.Value
-            Dim changedIds As HashSet(Of String) = changedByEntry(entryId)
-            If changedIds.Count = 0 Then Continue For
-            Dim entry As ExternalControlEntry = snap.EntriesById(entryId)
-            Dim prev As RemoteControlSettings = Nothing
-            plan.PreviousByEntry.TryGetValue(entryId, prev)
-            Dim saved As Boolean = entry.UpdateSettings.Invoke(Function(current) ApplyEntryControllers(current, entryId, desired, changedIds))
+        If bucketOrder.Count = 0 Then Return False
+
+        Dim committed As New List(Of List(Of EntryCommitItem))()
+        For Each bucketKey As String In bucketOrder
+            Dim bucket As List(Of EntryCommitItem) = buckets(bucketKey)
+            Dim writer As Func(Of Func(Of RemoteControlSettings, RemoteControlSettings), Boolean) = bucket(0).Entry.UpdateSettings
+            Dim saved As Boolean = writer.Invoke(Function(current) ApplyBucketChanges(current, bucket, isRollback:=False))
             If Not saved Then
+                Dim rollbackOk As Boolean = True
                 For i As Integer = committed.Count - 1 To 0 Step -1
-                    Dim rollEntry As ExternalControlEntry = committed(i).Key
-                    Dim rollSettings As RemoteControlSettings = If(committed(i).Value, RemoteControlSettings.Off)
-                    Dim rollIds As HashSet(Of String) = changedByEntry(rollEntry.Id)
-                    rollEntry.UpdateSettings.Invoke(Function(current) ApplyEntryControllers(current, rollEntry.Id, rollSettings, rollIds))
+                    Dim rollBucket As List(Of EntryCommitItem) = committed(i)
+                    Dim rollWriter As Func(Of Func(Of RemoteControlSettings, RemoteControlSettings), Boolean) = rollBucket(0).Entry.UpdateSettings
+                    If Not rollWriter.Invoke(Function(current) ApplyBucketChanges(current, rollBucket, isRollback:=True)) Then
+                        rollbackOk = False
+                        AppFileLogger.WriteLine("External control page: rollback failed after save failure.")
+                    End If
                 Next
+                If Not rollbackOk AndAlso state IsNot Nothing Then
+                    state.UndoPlan = Nothing
+                End If
+                resnap?.Invoke()
                 SaveFailedNotice(session)
                 Return False
             End If
-            committed.Add(New KeyValuePair(Of ExternalControlEntry, RemoteControlSettings)(entry, prev))
+            committed.Add(bucket)
         Next
 
         resnap?.Invoke()
         Return True
     End Function
 
-    ''' <summary>Updates only <paramref name="changedDeviceIds"/> in <paramref name="entryId"/> inside <paramref name="current"/>,
-    ''' preserving other entries/carriers and concurrent directory reconciliations on untouched devices.</summary>
-    Private Shared Function ApplyEntryControllers(current As RemoteControlSettings,
-                                                  entryId As String,
-                                                  desired As RemoteControlSettings,
-                                                  changedDeviceIds As HashSet(Of String)) As RemoteControlSettings
+    ''' <summary>Applies all entry changes (controllers, template, and known-device snapshot for newly armed templates) inside one atomic transform.</summary>
+    Private Shared Function ApplyBucketChanges(current As RemoteControlSettings,
+                                                 bucket As IReadOnlyList(Of EntryCommitItem),
+                                                 isRollback As Boolean) As RemoteControlSettings
         Dim nextSettings As RemoteControlSettings = If(current, RemoteControlSettings.Off)
-        For Each deviceId As String In changedDeviceIds
-            Dim targetGrant As RemoteControlGrant = If(desired Is Nothing, Nothing, desired.Controller(entryId, deviceId))
-            If targetGrant Is Nothing Then
-                nextSettings = nextSettings.WithoutController(entryId, deviceId)
-            Else
-                nextSettings = nextSettings.WithController(entryId, targetGrant)
+        For Each item As EntryCommitItem In bucket
+            Dim target As RemoteControlSettings = If(isRollback, item.Prev, item.Desired)
+            For Each deviceId As String In item.ChangedDeviceIds
+                Dim targetGrant As RemoteControlGrant = target.Controller(item.EntryId, deviceId)
+                If targetGrant Is Nothing Then
+                    nextSettings = nextSettings.WithoutController(item.EntryId, deviceId)
+                Else
+                    nextSettings = nextSettings.WithController(item.EntryId, targetGrant)
+                End If
+            Next
+            If item.TemplateChanged Then
+                Dim targetTpl As RemoteControlGrant = target.NewDeviceTemplate(item.EntryId)
+                nextSettings = nextSettings.WithNewDeviceTemplate(item.EntryId, targetTpl)
+                If Not isRollback AndAlso targetTpl IsNot Nothing AndAlso targetTpl.HasAnyGrant() AndAlso item.KnownSlots.Count > 0 Then
+                    nextSettings = nextSettings.WithKnownDevices(item.EntryId, item.KnownSlots)
+                End If
             End If
         Next
         Return nextSettings

@@ -61,7 +61,7 @@ $manifest = Read-InstallerPayloadManifest -Stage $UserStage -Version $Version
 Assert-InstallerStageMatchesManifest -Manifest $manifest -Stage $UserStage
 
 $map = Get-InstallerComponentMap
-$userRoot = (Resolve-Path -LiteralPath $UserStage).Path.TrimEnd('\')
+$userRoot = (Resolve-FileDoPath -Path $UserStage).TrimEnd('\')
 $stageFiles = @($manifest.files | ForEach-Object { [string]$_.path })
 $sizes = @{}
 foreach ($f in $manifest.files) { $sizes[[string]$f.path] = [int64]$f.size }
@@ -82,26 +82,34 @@ if (-not ($plan | Where-Object { $_.Source -eq $mainline })) { throw "The viewer
 
 foreach ($root in @([string]$map.serverViewerRoot, [string]$map.serverSupportRoot)) {
     $dir = Join-Path $Destination $root
-    if (Test-Path -LiteralPath $dir) { throw "Destination '$dir' already exists. Use an empty Server stage." }
+    if (Test-FileDoPath -Path $dir) { throw "Destination '$dir' already exists. Use an empty Server stage." }
 }
+$createdDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($step in $plan) {
     $target = Join-Path $Destination $step.Target
-    New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
+    $parent = Split-Path $target -Parent
+    if ($createdDirs.Add($parent)) { [void](New-FileDoDirectory -Path $parent) }
     Copy-FileDoItem -Source (Join-Path $userRoot $step.Source) -Destination $target -Replace -Permanent
 }
 
 # Verify what arrived: every planned file is there with the recorded size, and each root holds nothing else.
-foreach ($step in $plan) {
-    $target = Join-Path $Destination $step.Target
-    if (-not (Test-Path -LiteralPath $target -PathType Leaf) -or (Get-Item -LiteralPath $target).Length -ne $sizes[$step.Source]) {
+$targetFulls = @($plan | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Destination $_.Target)) })
+$targetByPath = @{}
+foreach ($row in @((Test-FileDoPaths -Path $targetFulls).paths)) {
+    $targetByPath[[IO.Path]::GetFullPath($row.path)] = $row
+}
+for ($i = 0; $i -lt $plan.Count; $i++) {
+    $step = $plan[$i]
+    $row = $targetByPath[$targetFulls[$i]]
+    if (-not $row -or -not $row.exists -or $row.kind -ne 'file' -or $row.sizeBytes -ne $sizes[$step.Source]) {
         throw "Staging failed for $($step.Source) ($($step.Capability)): the copy under '$($step.Target)' is missing or has another size."
     }
 }
 foreach ($root in @([string]$map.serverViewerRoot, [string]$map.serverSupportRoot)) {
     $dir = Join-Path $Destination $root
-    if (-not (Test-Path -LiteralPath $dir)) { continue }
+    if (-not (Test-FileDoPath -Path $dir)) { continue }
     $wanted = @($plan | Where-Object { $_.Target -like "$root\*" }).Count
-    $found = @(Get-ChildItem -LiteralPath $dir -Recurse -File -Force).Count
+    $found = @(Get-FileDoFiles -Path $dir).Count
     if ($found -ne $wanted) { throw "The Server stage folder '$root\' holds $found files but the payload manifest plans $wanted." }
 }
 

@@ -30,6 +30,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 function Stop-Unusable([string]$Message) {
     Write-Error $Message -ErrorAction Continue
@@ -41,12 +42,13 @@ $Name = @($Name | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $parts = @($Rect -split ',' | ForEach-Object { [int]$_ })
 if ($parts.Count -ne 4) { Stop-Unusable "Rect must be x,y,width,height: $Rect" }
 if ($Mode -eq 'Crop' -and -not $Out) { Stop-Unusable 'Mode Crop needs -Out.' }
-if (-not (Test-Path -LiteralPath $Dir)) { Stop-Unusable "No such folder: $Dir" }
+if (-not (Test-FileDoPath -Path $Dir -PathType Container)) { Stop-Unusable "No such folder: $Dir" }
 
+$resolvedDir = Resolve-FileDoPath -Path $Dir
 $pictures = foreach ($n in $Name) {
     $file = if ($n.EndsWith('.png')) { $n } else { "$n.png" }
-    $path = Join-Path (Resolve-Path -LiteralPath $Dir).Path $file
-    if (-not (Test-Path -LiteralPath $path)) { Stop-Unusable "No such picture: $path" }
+    $path = Join-Path $resolvedDir $file
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { Stop-Unusable "No such picture: $path" }
     [pscustomobject]@{ Label = ($file -replace '__default__live', '' -replace '__compact\.png$', ''); Path = $path }
 }
 
@@ -90,7 +92,8 @@ if ($Mode -eq 'Crop') {
         $top0 += $step
     }
     $outPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
-    $null = New-Item -ItemType Directory -Force (Split-Path -Parent $outPath)
+    $outParent = Split-Path -Parent $outPath
+    if ($outParent) { [void](New-FileDoDirectory -Path $outParent) }
     $sheet.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)
     $graphics.Dispose(); $sheet.Dispose()
     "written: $outPath"

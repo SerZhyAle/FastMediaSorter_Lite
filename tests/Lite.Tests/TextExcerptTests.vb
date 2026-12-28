@@ -8,6 +8,8 @@ Imports System
 Imports System.IO
 Imports System.Linq
 Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ' Specification 277 section 5.1 item 3, step P3.6: the selection saved as a new file - the file's own
@@ -175,6 +177,60 @@ Public Class TextExcerptTests
             Assert.Equal(New Byte() {1, 2, 3}, File.ReadAllBytes(target))
             TextExcerpt.WriteFile(target, New Byte() {4})
             Assert.Equal(New Byte() {4}, File.ReadAllBytes(target))
+            Assert.False(File.Exists(target & ".fms-tmp"))
+            Assert.Single(Directory.GetFiles(folder))
+        Finally
+            Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteFile_retries_a_transient_lock_and_leaves_no_temp()
+        Dim folder As String = Path.Combine(Path.GetTempPath(), "fms-277-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Try
+            Dim target As String = Path.Combine(folder, "notes (excerpt).txt")
+            TextExcerpt.WriteFile(target, New Byte() {&HEF, &HBB, &HBF, &H61})
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+            Dim updated As Byte() = New Byte() {&HEF, &HBB, &HBF, &H62, &HD, &HA}
+            TextExcerpt.WriteFile(target, updated)
+            Task.WaitAll(holder, releaser)
+            Assert.Equal(updated, File.ReadAllBytes(target))
+            Assert.False(File.Exists(target & ".fms-tmp"))
+            Assert.Single(Directory.GetFiles(folder))
+        Finally
+            Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteFile_on_a_persistently_locked_target_keeps_old_bytes_and_leaks_no_temp()
+        Dim folder As String = Path.Combine(Path.GetTempPath(), "fms-277-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Try
+            Dim target As String = Path.Combine(folder, "notes (excerpt).txt")
+            Dim original As Byte() = New Byte() {1, 2, 3}
+            TextExcerpt.WriteFile(target, original)
+            Using holder As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                ' net48 MoveFileEx reports ERROR_ACCESS_DENIED (UnauthorizedAccessException); net10 File.Move may report IOException.
+                Dim ex As Exception = Xunit.Record.Exception(Sub() TextExcerpt.WriteFile(target, New Byte() {9, 9}))
+                Assert.True(TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException, If(ex Is Nothing, "Expected lock failure", ex.GetType().FullName))
+            End Using
+            Assert.Equal(original, File.ReadAllBytes(target))
             Assert.False(File.Exists(target & ".fms-tmp"))
             Assert.Single(Directory.GetFiles(folder))
         Finally

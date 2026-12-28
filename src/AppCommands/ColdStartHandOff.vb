@@ -125,26 +125,18 @@ Namespace AppCommands
         Friend Function EnsureListening(mutexName As String, start As Func(Of Func(Of Boolean)), deadlineMs As Long) As HandOffResult
             Dim look As Func(Of InstanceState) = Function() Observe(mutexName)
             If look() = InstanceState.Listening Then Return HandOffResult.Listening
-            Dim startLock As Mutex = Nothing
+            Dim startLock As Sza.ActivationKit.SingleInstanceLock = Nothing
             Try
-                startLock = New Mutex(False, mutexName & StartLockSuffix)
-            Catch ex As UnauthorizedAccessException
-                ' Held by an elevated caller: the claim still lets only one instance stay.
-            End Try
-            Dim held As Boolean = False
-            Try
-                If startLock IsNot Nothing Then
-                    Try
-                        held = startLock.WaitOne(CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())))
-                    Catch ex As AbandonedMutexException
-                        held = True
-                    End Try
-                    If Not held Then Return HandOffResult.TimedOut
+                Dim waitMs As Long = Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())
+                Dim lockResult As Sza.ActivationKit.SingleInstanceLockResult =
+                    Sza.ActivationKit.SingleInstanceLock.TryAcquire(mutexName & StartLockSuffix, TimeSpan.FromMilliseconds(waitMs), startLock)
+                If lockResult = Sza.ActivationKit.SingleInstanceLockResult.HeldByAnotherCopy Then
+                    Return HandOffResult.TimedOut
                 End If
+                ' AccessDenied means an elevated caller holds the start lock: the claim still lets only one instance stay.
                 Return AwaitListening(look, start, AddressOf CommandRequest.MonotonicMs, deadlineMs, Sub(ms) Thread.Sleep(ms))
             Finally
-                If held Then startLock.ReleaseMutex()
-                startLock?.Dispose()
+                If startLock IsNot Nothing Then startLock.Dispose()
             End Try
         End Function
 

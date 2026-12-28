@@ -48,6 +48,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 $check = 'Test-FeatureGates'
 trap {
@@ -76,7 +77,7 @@ $remoteAdminGate = 'ExchangeRemoteAdminFeatures.Offered'
 $remoteAdminPassLine = '^EVIDENCE (?<id>E\d+) PASS (?<date>\d{4}-\d{2}-\d{2}) (?<who>\S+) (?<path>\S[^\r\n]*?)[ \t\r]*$'
 function Get-RemoteAdminDefects([bool]$offered, [string]$evidencePath, [string]$treeRoot) {
     $found = [System.Collections.Generic.List[string]]::new()
-    $text = if (Test-Path -LiteralPath $evidencePath) { Get-Content -LiteralPath $evidencePath -Raw } else { $null }
+    $text = if (Test-FileDoPath -Path $evidencePath -PathType Leaf) { Read-FileDoText -Path $evidencePath -MaxBytes '8MB' } else { $null }
     $lines = @()
     if ($null -ne $text) {
         $lines = @([regex]::Matches($text, $remoteAdminPassLine, [Text.RegularExpressions.RegexOptions]'Multiline, CultureInvariant'))
@@ -108,7 +109,7 @@ function Get-RemoteAdminDefects([bool]$offered, [string]$evidencePath, [string]$
         $relative = $m.Groups['path'].Value
         if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[\\/])\.\.([\\/]|$)') {
             $found.Add("${id}: the evidence path must be repo-relative (not rooted, no ..): $relative")
-        } elseif (-not (Test-Path -LiteralPath (Join-Path $treeRoot $relative))) {
+        } elseif (-not (Test-FileDoPath -Path (Join-Path $treeRoot $relative))) {
             $found.Add("${id}: the evidence path does not exist: $relative")
         }
     }
@@ -117,10 +118,10 @@ function Get-RemoteAdminDefects([bool]$offered, [string]$evidencePath, [string]$
 
 # --- the packaging gate: INCLUDE_EXCHANGE in the release workflow -------------------------------
 $workflow = Join-Path $root '.github\workflows\release.yml'
-if (-not (Test-Path -LiteralPath $workflow)) {
+if (-not (Test-FileDoPath -Path $workflow -PathType Leaf)) {
     Exit-Verdict $check 2 '.github\workflows\release.yml not found - the packaging gate cannot be read'
 }
-$workflowText = Get-Content -LiteralPath $workflow -Raw
+$workflowText = Read-FileDoText -Path $workflow -MaxBytes '8MB'
 $includeMatches = [regex]::Matches($workflowText, "(?m)^\s*INCLUDE_EXCHANGE\s*:\s*'?(true|false)'?\s*$")
 if ($includeMatches.Count -ne 1) {
     Exit-Verdict $check 1 "release.yml must define INCLUDE_EXCHANGE once (found $($includeMatches.Count) line(s))"
@@ -142,12 +143,12 @@ $shipped = @{}
 $shipped['src\FastMediaSorterCompanion\Core\BroadcastPage.vb'] = 'BroadcastWorkerCapabilityTests'
 $scanned = 0
 $switches = @{}
-foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $root 'src') -Filter *.vb -File -Recurse)) {
-    if ($f.FullName -match '\\(obj|bin)\\') { continue }
+foreach ($f in @(Get-FileDoFiles -Path (Join-Path $root 'src') -Name '*.vb')) {
+    if ($f.fullPath -match '\\(obj|bin)\\') { continue }
     $scanned++
-    foreach ($m in [regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw),
+    foreach ($m in [regex]::Matches((Read-FileDoText -Path $f.fullPath -MaxBytes '8MB'),
                                     '(?im)^\s*(Public|Friend)\s+Const\s+Offered\s+As\s+Boolean\s*=\s*(True|False)')) {
-        $rel = $f.FullName.Substring($root.Length + 1)
+        $rel = $f.fullPath.Substring($root.Length + 1)
         $switches[$rel] = ($m.Groups[2].Value -eq 'True')
     }
 }
@@ -175,11 +176,11 @@ foreach ($g in $gates) {
         continue
     }
     if (-not $open[$g.Name]) { $shut.Add($g.Name); continue }
-    if (-not (Test-Path -LiteralPath $evidencePath)) {
+    if (-not (Test-FileDoPath -Path $evidencePath -PathType Leaf)) {
         $problems.Add("$($g.Name) is open but PLAN\$($g.Evidence) does not exist - opening a gate needs the owner's word and an evidence file naming the rung and the date")
         continue
     }
-    $text = Get-Content -LiteralPath $evidencePath -Raw
+    $text = Read-FileDoText -Path $evidencePath -MaxBytes '8MB'
     if ($g.Name -eq 'LiveBroadcastFeatures.Offered') {
         if (-not ($text -match '(?i)(rung\s*[2-5]|phase\s*B[0-3])')) { $problems.Add("$($g.Name) is open but its evidence file names no rung or phase (2-5 / B0-B3)") }
     } elseif (-not ($text -match '(?i)rung\s*[2-5]')) {

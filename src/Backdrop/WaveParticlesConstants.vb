@@ -27,11 +27,15 @@ Friend Module WaveParticlesConstants
     ' replay the whole gap as a single step, throwing particles across the field and wiping the trail.
     Friend Const MaxFramesPerTick As Double = 4.0R
 
-    ' --- WAVE-PARTICLES section 3.2 - session rolls, full profile -----------------------------
+    ' --- WAVE-PARTICLES section 3.2 - session rolls, full and reduced profiles (rule 13) ------
     Friend Const LineCountMin As Integer = 5
     Friend Const LineCountMax As Integer = 12
     Friend Const ParticleCountMin As Integer = 15
     Friend Const ParticleCountMax As Integer = 55
+    Friend Const ReducedLineCountMin As Integer = 3
+    Friend Const ReducedLineCountMax As Integer = 6
+    Friend Const ReducedParticleCountMin As Integer = 6
+    Friend Const ReducedParticleCountMax As Integer = 20
     Friend Const SampleStep As Double = 20.0R
     Friend Const SampleStepJitterMin As Double = 0.8R
     Friend Const SampleStepJitterMax As Double = 1.2R
@@ -51,10 +55,26 @@ Friend Module WaveParticlesConstants
     Friend Const CounterDriftFactor As Double = -0.35R
     Friend Const ParticleJitter As Double = 0.28R
 
-    ' --- WAVE-PARTICLES section 3.3 - palette DYNAMIC (the only one this surface uses, rule 6) ---
+    ' --- WAVE-PARTICLES section 3.3 - palettes (rule 6; audio backdrop uses DYNAMIC) -----------
+    Friend Const PaletteDynamic As String = "DYNAMIC"
+    Friend Const PaletteGreen As String = "GREEN"
+    Friend Const PalettePink As String = "PINK"
+    Friend Const PaletteBlue As String = "BLUE"
     Friend Const LineHueStepMin As Double = 8.0R
     Friend Const LineHueStepMax As Double = 20.0R
     Friend Const DynamicParticleSpread As Double = 108.0R
+    Friend Const BandedLineHueStepMin As Double = 2.0R
+    Friend Const BandedLineHueStepMax As Double = 6.0R
+    Friend Const BandedParticleSpread As Double = 30.0R
+    Friend Const GreenLineHueMin As Double = 95.0R
+    Friend Const GreenLineHueMax As Double = 130.0R
+    Friend Const GreenParticleHueCentre As Double = 115.0R
+    Friend Const PinkLineHueMin As Double = 305.0R
+    Friend Const PinkLineHueMax As Double = 335.0R
+    Friend Const PinkParticleHueCentre As Double = 320.0R
+    Friend Const BlueLineHueMin As Double = 200.0R
+    Friend Const BlueLineHueMax As Double = 230.0R
+    Friend Const BlueParticleHueCentre As Double = 215.0R
 
     ' --- WAVE-PARTICLES section 3.4 - frame ----------------------------------------------------
     Friend Const WashDarkChannel As Integer = 10        ' rgb(10, 10, 10)
@@ -81,6 +101,17 @@ Friend Module WaveParticlesConstants
     Friend Const EnvelopeGain As Double = 0.6R
     Friend Const EnvelopeRate As Double = 0.4R
     Friend Const EnvelopeLaneStep As Double = 0.2R
+
+    ' --- WAVE-PARTICLES section 3.5 - tuning bounds (rule 15) ----------------------------------
+    Friend Const IntensityMin As Double = 0.0R
+    Friend Const IntensityMax As Double = 1.0R
+    Friend Const IntensityDefault As Double = 1.0R
+    Friend Const SpeedMin As Double = 0.25R
+    Friend Const SpeedMax As Double = 2.0R
+    Friend Const SpeedDefault As Double = 1.0R
+    Friend Const DensityMin As Double = 0.0R
+    Friend Const DensityMax As Double = 1.0R
+    Friend Const DensityDefault As Double = 1.0R
 
     ' --- WAVE-PARTICLES section 4 - the ramp gain g = 0.35 + 0.65 * p * (2 - p) ----------------
     Friend Const RampGainStart As Double = 0.35R

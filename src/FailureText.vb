@@ -5,6 +5,9 @@ Imports System.Net
 Imports System.Net.Sockets
 Imports System.Reflection
 Imports System.Security
+#If Not NETFRAMEWORK Then
+Imports Sza.FileEngineKit
+#End If
 
 ''' <summary>
 ''' What the user reads when something they asked for failed - APP-BEHAVIOUR rule 6
@@ -112,6 +115,26 @@ Public Module FailureText
         End If
         Dim resourceFailure As ResourceFailureException = TryCast(Unwrap(ex), ResourceFailureException)
         If resourceFailure IsNot Nothing Then Return ResourceMessages.ForFailure(resourceFailure.Failure)
+        Dim real As Exception = Unwrap(ex)
+        Dim engineFailure As FileEngineOperationException = TryCast(real, FileEngineOperationException)
+        If engineFailure IsNot Nothing Then
+            Select Case engineFailure.OutcomeKind
+                Case FileEngineOutcomeKind.ContainerBusy
+                    Return Localization.T("Защищённый контейнер занят другой программой. Закройте её и повторите попытку.")
+                Case FileEngineOutcomeKind.FileInUse
+                    If engineFailure.HolderNames IsNot Nothing AndAlso engineFailure.HolderNames.Count > 0 Then
+                        Return Localization.TF("Файл занят другой программой ({0}). Закройте её и повторите попытку.",
+                                               Localization.LtrValue(String.Join(", ", engineFailure.HolderNames)))
+                    End If
+                    Return Sentence(FailureCause.Denied)
+                Case FileEngineOutcomeKind.PartialFailure
+                    Return Localization.TF("Операция завершилась частично (конфликтов: {0}, ошибок: {1}). Проверьте папку и повторите попытку.",
+                                           engineFailure.ClashCount, engineFailure.FailedCount)
+            End Select
+        End If
+        If TypeOf real Is OperationCanceledException AndAlso CauseOf(real) <> FailureCause.Network Then
+            Return Localization.T("Операция отменена.")
+        End If
         Return Sentence(CauseOf(ex))
 #End If
     End Function

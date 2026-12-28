@@ -145,7 +145,7 @@ Friend NotInheritable Class FileTypesPage
         Dim textMax = PageRows.Number(ctx, "text_preview_max_kb", Localization.T("Размер просмотра текста, КБ"),
             Localization.T("Читается только начало файла. Enter открывает файл целиком во внешнем редакторе."),
             ModernViewerPreferences.TextPreviewMaxKbMin, ModernViewerPreferences.TextPreviewMaxKbMax, 2048,
-            "KB", Function(p) p.TextPreviewMaxKb, Sub(p, v) p.TextPreviewMaxKb = v)
+            Localization.T("КБ"), Function(p) p.TextPreviewMaxKb, Sub(p, v) p.TextPreviewMaxKb = v)
         textMax.Key = "TextPreviewMaxKb"
 
         Dim otherNav = PageRows.Bool(ctx, "sort_other_files", Localization.T("Сортировать другие файлы"),

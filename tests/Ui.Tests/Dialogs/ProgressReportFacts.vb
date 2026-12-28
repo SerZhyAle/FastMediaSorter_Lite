@@ -4,6 +4,7 @@ Imports System.Threading.Tasks
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
+Imports System.Windows.Input
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Lists
 Imports Sza.UiKit.Model
@@ -158,6 +159,147 @@ Public NotInheritable Class ProgressReportFacts
                         Assert.True(Math.Abs(boxX - firstX) <= 0.5,
                                     $"Report value box {i} aligned at {boxX}, expected shared column {firstX}")
                     Next
+                Finally
+                    If dlg.IsLoaded Then dlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    Private Shared Function RaisePreviewKey(target As UIElement, key As Key) As KeyEventArgs
+        Dim args As New KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target), 0, key) With {
+            .RoutedEvent = Keyboard.PreviewKeyDownEvent
+        }
+        target.RaiseEvent(args)
+        Return args
+    End Function
+
+    <Fact>
+    Public Sub Scrollable_report_pages_body_with_PageDown_and_PageUp_from_button_and_value_boxes()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim sections As New List(Of ReportSection)()
+                For i As Integer = 1 To 12
+                    Dim markedValue As String = ChrW(&H202A) & "C:\Sample\Section" & i & "\item.png" & ChrW(&H202C)
+                    sections.Add(New ReportSection("Section " & i, {
+                        New ReportLine("Line " & i, "Value " & i & " sample text"),
+                        New ReportLine("Path " & i, markedValue)
+                    }))
+                Next
+                Dim spec As New ReportDialog("report-pagedown", "Help", "Summary") With {
+                    .Sections = sections.ToArray()
+                }
+
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.Show()
+                Try
+                    dlg.SizeToContent = SizeToContent.Manual
+                    dlg.Height = 320
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+
+                    Assert.True(dlg.BodyScroll.ScrollableHeight > 0.0, "Report body must be vertically scrollable.")
+                    Assert.Equal(0.0, dlg.BodyScroll.VerticalOffset)
+
+                    ' 1. Focus on Close answer button outside _bodyScroll
+                    Dim closeBtn = dlg.Bar.ButtonFor("close")
+                    Assert.NotNull(closeBtn)
+                    closeBtn.Focus()
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.True(closeBtn.IsKeyboardFocused, "Close button must hold keyboard focus.")
+
+                    Dim downBtnArgs = RaisePreviewKey(closeBtn, Key.PageDown)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+                    Assert.True(downBtnArgs.Handled)
+                    Dim afterDownFromBtn As Double = dlg.BodyScroll.VerticalOffset
+                    Assert.True(afterDownFromBtn > 0.0, $"Expected PageDown on Close to scroll down, offset={afterDownFromBtn}.")
+
+                    Dim upBtnArgs = RaisePreviewKey(closeBtn, Key.PageUp)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+                    Assert.True(upBtnArgs.Handled)
+                    Assert.True(dlg.BodyScroll.VerticalOffset < afterDownFromBtn,
+                                $"Expected PageUp on Close to scroll up from {afterDownFromBtn}, got {dlg.BodyScroll.VerticalOffset}.")
+
+                    ' 2. Focus on a read-only plain TextBox value box inside _bodyScroll
+                    Dim boxes = ProbeStage.FindAllVisuals(Of TextBoxBase)(dlg.View.Content)
+                    Dim plainBox = boxes.OfType(Of TextBox)().FirstOrDefault()
+                    Assert.NotNull(plainBox)
+                    dlg.BodyScroll.ScrollToTop()
+                    dlg.UpdateLayout()
+                    plainBox.Focus()
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.True(plainBox.IsKeyboardFocused, "Plain value TextBox must hold keyboard focus.")
+
+                    Dim downBoxArgs = RaisePreviewKey(plainBox, Key.PageDown)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+                    Assert.True(downBoxArgs.Handled)
+                    Dim afterDownFromBox As Double = dlg.BodyScroll.VerticalOffset
+                    Assert.True(afterDownFromBox > 0.0, $"Expected PageDown on value TextBox to scroll down, offset={afterDownFromBox}.")
+
+                    Dim upBoxArgs = RaisePreviewKey(plainBox, Key.PageUp)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+                    Assert.True(upBoxArgs.Handled)
+                    Assert.True(dlg.BodyScroll.VerticalOffset < afterDownFromBox,
+                                $"Expected PageUp on value TextBox to scroll up from {afterDownFromBox}, got {dlg.BodyScroll.VerticalOffset}.")
+
+                    ' 3. Focus on a read-only RichTextBox value box (bidi-marked value) inside _bodyScroll
+                    Dim richBox = boxes.OfType(Of RichTextBox)().FirstOrDefault()
+                    Assert.NotNull(richBox)
+                    dlg.BodyScroll.ScrollToTop()
+                    dlg.UpdateLayout()
+                    richBox.Focus()
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.True(richBox.IsKeyboardFocused, "Rich value RichTextBox must hold keyboard focus.")
+
+                    Dim downRichArgs = RaisePreviewKey(richBox, Key.PageDown)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+                    Assert.True(downRichArgs.Handled)
+                    Assert.True(dlg.BodyScroll.VerticalOffset > 0.0, "Expected PageDown on RichTextBox value to scroll down.")
+
+                    ' 4. Escape still closes the report dialog
+                    Dim escArgs = RaisePreviewKey(richBox, Key.Escape)
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    Assert.True(escArgs.Handled)
+                    Assert.False(dlg.IsLoaded)
+                    Assert.NotNull(dlg.Outcome)
+                    Assert.Equal("close", dlg.Outcome.AnswerId)
+                Finally
+                    If dlg.IsLoaded Then dlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Non_scrollable_report_does_not_handle_PageDown_or_PageUp()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim spec As New ReportDialog("report-short", "Short", "Summary") With {
+                    .Sections = {New ReportSection("One", {New ReportLine("Key", "Value")})}
+                }
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    dlg.UpdateLayout()
+                    Assert.Equal(0.0, dlg.BodyScroll.ScrollableHeight)
+
+                    Dim closeBtn = dlg.Bar.ButtonFor("close")
+                    Assert.NotNull(closeBtn)
+                    closeBtn.Focus()
+                    ListTestHost.Pump(dlg.Dispatcher)
+
+                    Assert.False(RaisePreviewKey(closeBtn, Key.PageDown).Handled)
+                    Assert.False(RaisePreviewKey(closeBtn, Key.PageUp).Handled)
                 Finally
                     If dlg.IsLoaded Then dlg.Close()
                 End Try

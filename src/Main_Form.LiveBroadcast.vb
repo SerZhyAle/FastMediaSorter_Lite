@@ -14,8 +14,8 @@ Imports System.Windows.Forms
 
 Partial Public Class Main_Form
 
-    Private Function AskLivePassword() As String
-        Return LivePasswordDialogs.Ask(Me)
+    Private Function AskLivePassword(Optional refused As Boolean = False) As String
+        Return LivePasswordDialogs.Ask(Me, refused)
     End Function
 
     Private WithEvents live_Cast_Timer As New System.Windows.Forms.Timer() With {.Interval = 2000}
@@ -29,6 +29,21 @@ Partial Public Class Main_Form
     Private Sub CloseCastReceiver(sender As Object, e As FormClosedEventArgs) Handles MyBase.FormClosed
         live_Cast_Timer.Dispose()
         live_Cast_Cancellation.Cancel()
+    End Sub
+
+    Private Sub BringToForegroundForIncomingCast()
+        Try
+            If Not Me.Visible Then Me.Show()
+            If Me.IsHandleCreated Then KitDialogHost.BringHandleToForeground(Me.Handle, keepTopMost:=Me.TopMost)
+            If Me.WindowState = FormWindowState.Minimized Then
+                Me.WindowState = FormWindowState.Normal
+                If Me.IsHandleCreated Then KitDialogHost.BringHandleToForeground(Me.Handle, keepTopMost:=Me.TopMost)
+            End If
+            Me.Activate()
+            Me.BringToFront()
+            If Not Me.TopMost Then SyncPinnedWindowsWithViewer()
+        Catch
+        End Try
     End Sub
 
     Private Async Sub PollCastOffer(sender As Object, e As EventArgs) Handles live_Cast_Timer.Tick
@@ -74,6 +89,7 @@ Partial Public Class Main_Form
                 If IsDisposed OrElse live_Cast_Cancellation.IsCancellationRequested Then Return
                 Dim broadcastTitle As String = ExchangeCastOffer.ResolveBroadcastTitle(parsed.Descriptor.Title, record.Title)
                 Dim timeoutMs As Integer = ExchangeCastOffer.ResolveTimeoutMs(offer.RemainingMs)
+                BringToForegroundForIncomingCast()
                 Dim prompt As LiveCastPromptOutcome = LiveCastDialogs.AskIncoming(Me, senderName, broadcastTitle, timeoutMs, live_Cast_Cancellation.Token)
                 If IsDisposed OrElse live_Cast_Cancellation.IsCancellationRequested Then Return
                 accepted = prompt.Accepted
@@ -335,14 +351,14 @@ Partial Public Class Main_Form
         End If
 
         If ended = LiveRunEnd.Failed Then
-            If policy.TerminationReason = LiveTerminationKind.AccessDenied Then
-                live_Current_Descriptor.Password = Nothing
-                For Each ep As LiveBroadcastEndpoint In live_Current_Descriptor.Endpoints
-                    ep.Password = Nothing
-                Next
-            End If
             Dim sealError As String = If(runner.LastOpen?.SealedState, "")
-            Notify(If(sealError.Length > 0, ConnectionDiagnosisLocalization.GetMessageText(ExchangeAgentPipe.ErrorMessage(sealError).Code), policy.GetTerminalStatusText()), NotifyLevel.Warning)
+            Dim reason As String = If(sealError.Length > 0, ConnectionDiagnosisLocalization.GetMessageText(ExchangeAgentPipe.ErrorMessage(sealError).Code), policy.GetTerminalStatusText())
+            If policy.TerminationReason = LiveTerminationKind.AccessDenied Then
+                cts.Dispose()
+                LeaveRefusedLiveBroadcast(reason, If(runner.LastOpen Is Nothing, 0, runner.LastOpen.HttpStatus))
+                Return
+            End If
+            Notify(reason, NotifyLevel.Warning)
         ElseIf ended = LiveRunEnd.BroadcastEnded Then
             ' LIVE-BROADCAST item T: the producer ended it on purpose. The ended state is not a fault - plain information, in its
             ' own words (not the lost-connection ones) - and the explicit "connect again" stays offered because the loop is over.
@@ -352,6 +368,35 @@ Partial Public Class Main_Form
         End If
         RefreshVideoControlsState()
         cts.Dispose()
+    End Sub
+
+    ''' <summary>
+    ''' A refused access never leaves the black live surface up (FMSWIN-1105): the broadcast's screen goes, the
+    ''' reason is said, and the person is asked again when a typed password was refused. Cancel keeps the reason.
+    ''' The stream display state stays until the next navigation, so no file command acts on a file nobody sees.
+    ''' </summary>
+    Private Sub LeaveRefusedLiveBroadcast(reasonText As String, httpStatus As Integer)
+        Dim descriptor As LiveBroadcastDescriptor = live_Current_Descriptor
+
+        StopVlcPlayback() ' also ends the broadcast state, forgets the password and takes the transport bar away
+        current_Loaded_File_Name = ""
+        is_PictureBox1_Visible = False
+        is_PictureBox2_Visible = False
+        is_WebBrowser_Visible = False
+        ClearAudioSurface()
+        SetMediaDisplayKind(MediaKind.Image)
+        ResetBackgroundToNeutral()
+        UpdateControlVisibility()
+
+        Notify(reasonText, NotifyLevel.Warning)
+        If Not LiveOpenFlow.AsksPasswordAgain(descriptor, httpStatus) Then Return
+
+        Dim generation As Integer = media_Generation
+        Dim password As String = AskLivePassword(refused:=True)
+        ' Something else may have taken the screen while the question was open.
+        If password Is Nothing OrElse IsDisposed OrElse generation <> media_Generation Then Return
+        descriptor.Password = password
+        PlayLiveBroadcast(descriptor, skipPendingWait:=True)
     End Sub
 
     ''' <summary>The player side of the loop. Every call is on the UI thread: the loop was started there.</summary>

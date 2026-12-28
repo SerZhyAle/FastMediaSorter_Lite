@@ -507,6 +507,20 @@ Public NotInheritable Class SettingsTransferFacts
         Assert.Equal(150, f.Zoom)
     End Sub
 
+    Private NotInheritable Class CapturingTraceListener
+        Inherits Diagnostics.TraceListener
+
+        Public ReadOnly Messages As New List(Of String)()
+
+        Public Overrides Sub Write(message As String)
+            Messages.Add(message)
+        End Sub
+
+        Public Overrides Sub WriteLine(message As String)
+            Messages.Add(message)
+        End Sub
+    End Class
+
     <Fact>
     Public Sub WriteFile_leaves_no_temporary_file_and_replaces_an_existing_one()
         Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "fms0896-" & Guid.NewGuid().ToString("N"))
@@ -516,9 +530,74 @@ Public NotInheritable Class SettingsTransferFacts
             IO.File.WriteAllText(target, "old")
             Assert.True(SettingsTransferController.WriteFile(target, Bytes("{}")))
             Assert.Equal("{}", IO.File.ReadAllText(target))
-            Assert.False(IO.File.Exists(target & ".tmp"))
+            Assert.Equal(New String() {target}, IO.Directory.GetFiles(folder))
             Assert.False(SettingsTransferController.WriteFile(IO.Path.Combine(folder, "missing", "x.json"), Bytes("{}")))
+            Assert.Equal(New String() {target}, IO.Directory.GetFiles(folder))
         Finally
+            IO.Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteFile_creates_byte_identical_utf8_json_without_bom_or_temp_leaks()
+        Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "fms1409-" & Guid.NewGuid().ToString("N"))
+        IO.Directory.CreateDirectory(folder)
+        Try
+            Dim f As New Fixture()
+            Dim stamp As New DateTime(2026, 12, 27, 12, 0, 0, DateTimeKind.Utc)
+            Dim expected As Byte() = SettingsExport.Bytes(SettingsExport.Write(f.Parts(), Producer, Installed, stamp))
+            Dim target As String = IO.Path.Combine(folder, "created.json")
+
+            Assert.True(SettingsTransferController.WriteFile(target, expected))
+            Assert.Equal(expected, IO.File.ReadAllBytes(target))
+            Assert.Equal(AscW("{"c), CInt(IO.File.ReadAllBytes(target)(0)))
+            Assert.Equal(New String() {target}, IO.Directory.GetFiles(folder))
+        Finally
+            IO.Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteFile_replaces_existing_file_with_byte_identical_utf8_json_and_no_temp_leaks()
+        Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "fms1409-" & Guid.NewGuid().ToString("N"))
+        IO.Directory.CreateDirectory(folder)
+        Try
+            Dim f As New Fixture()
+            Dim stamp As New DateTime(2026, 12, 27, 12, 5, 0, DateTimeKind.Utc)
+            Dim expected As Byte() = SettingsExport.Bytes(SettingsExport.Write(f.Parts(), Producer, Installed, stamp))
+            Dim target As String = IO.Path.Combine(folder, "replace.json")
+            IO.File.WriteAllText(target, New String("x"c, expected.Length + 256))
+
+            Assert.True(SettingsTransferController.WriteFile(target, expected))
+            Assert.Equal(expected, IO.File.ReadAllBytes(target))
+            Assert.Equal(New String() {target}, IO.Directory.GetFiles(folder))
+        Finally
+            IO.Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteFile_failure_logs_returns_false_preserves_target_and_leaks_no_temp_file()
+        Dim folder As String = IO.Path.Combine(IO.Path.GetTempPath(), "fms1409-" & Guid.NewGuid().ToString("N"))
+        IO.Directory.CreateDirectory(folder)
+        Dim listener As New CapturingTraceListener()
+        Diagnostics.Trace.Listeners.Add(listener)
+        Try
+            Dim missingTarget As String = IO.Path.Combine(folder, "missing", "settings.json")
+            Assert.False(SettingsTransferController.WriteFile(missingTarget, Bytes("{}")))
+            Assert.Empty(IO.Directory.GetFiles(folder))
+
+            Dim lockedTarget As String = IO.Path.Combine(folder, "locked.json")
+            IO.File.WriteAllText(lockedTarget, "keep-me")
+            Using guard As New IO.FileStream(lockedTarget, IO.FileMode.Open, IO.FileAccess.ReadWrite, IO.FileShare.None)
+                Assert.False(SettingsTransferController.WriteFile(lockedTarget, Bytes("{""new"":1}")))
+            End Using
+
+            Assert.Equal("keep-me", IO.File.ReadAllText(lockedTarget))
+            Assert.Equal(New String() {lockedTarget}, IO.Directory.GetFiles(folder))
+            Assert.Contains(listener.Messages, Function(m) m.Contains("Settings export ", StringComparison.Ordinal))
+        Finally
+            Diagnostics.Trace.Listeners.Remove(listener)
             IO.Directory.Delete(folder, True)
         End Try
     End Sub

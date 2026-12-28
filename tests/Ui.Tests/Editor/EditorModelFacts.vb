@@ -251,13 +251,36 @@ Public Class EditorModelFacts
             Assert.Equal(WindowKind.Canvas, spec.Kind)
             Assert.True(spec.Modal)
             Assert.Equal(900, spec.MinWidth)
-            Assert.Equal(700, spec.MinHeight)
+            Assert.Equal(480, spec.MinHeight)
             Assert.Equal(1100, spec.DefaultWidth)
             Assert.Equal(800, spec.DefaultHeight)
             Assert.Equal("Editor", spec.PlacementKey)
             Assert.Equal("editor", spec.ContextKey)
             Assert.Equal("image-editor", spec.HelpSurface)
         End Using
+    End Sub
+
+    <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>
+    Public Sub Editor_window_clamps_to_1080p_work_area_at_175_scale()
+        Dim spec As WindowSpec = Global.fmsl.EditorWindow.Window(Nothing, Global.fmsl.EditorDocument.Probe())
+        Dim work175Dpi As New System.Windows.Int32Rect(0, 0, 1920, 996)
+        Dim owner1080p As New System.Windows.Int32Rect(0, 0, 1920, 1080)
+
+        ' WPF WM_GETMINMAXINFO enforces MinWidth/MinHeight in physical pixels; both must stay inside 1080p @ 175%.
+        Assert.True(CDbl(spec.MinWidth) * 1.75 <= work175Dpi.Width)
+        Assert.True(CDbl(spec.MinHeight) * 1.75 <= work175Dpi.Height)
+
+        Dim rectDpi As System.Windows.Int32Rect = Sza.UiKit.Shell.WindowPlacer.DefaultRect(spec, 1.0, 1.75, owner1080p, work175Dpi)
+        Assert.InRange(rectDpi.Height, CInt(Math.Ceiling(CDbl(spec.MinHeight) * 1.75)), work175Dpi.Height)
+        Assert.InRange(rectDpi.Width, CInt(Math.Ceiling(CDbl(spec.MinWidth) * 1.75)), work175Dpi.Width)
+        Assert.True(rectDpi.Y >= work175Dpi.Y AndAlso rectDpi.Y + rectDpi.Height <= work175Dpi.Y + work175Dpi.Height)
+        Assert.False(Sza.UiKit.Shell.WindowPlacer.IsBelowMinimum(spec, 1.0, 1.75, work175Dpi, work175Dpi))
+
+        ' In-app 175% scale at 100% OS DPI on 1080p (1920x1040 work area).
+        Dim workInApp175 As New System.Windows.Int32Rect(0, 0, 1920, 1040)
+        Dim rectInApp As System.Windows.Int32Rect = Sza.UiKit.Shell.WindowPlacer.DefaultRect(spec, 1.75, 1.0, owner1080p, workInApp175)
+        Assert.InRange(rectInApp.Height, CInt(Math.Ceiling(CDbl(spec.MinHeight) * 1.75)), workInApp175.Height)
+        Assert.True(rectInApp.Y >= workInApp175.Y AndAlso rectInApp.Y + rectInApp.Height <= workInApp175.Y + workInApp175.Height)
     End Sub
 
     <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "editor")>

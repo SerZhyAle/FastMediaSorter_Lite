@@ -129,18 +129,18 @@ if (-not (Test-SafeExpendableBoundary $TestRoot ([ref]$refusal))) {
 
 # 2. Setup Operation-Owned Fixture Root
 $testRootFull = [System.IO.Path]::GetFullPath($TestRoot)
-if (-not (Test-Path -LiteralPath $testRootFull)) {
-    [void](New-Item -ItemType Directory -Path $testRootFull -Force)
+if (-not (Test-FileDoPath -Path $testRootFull)) {
+    [void](New-FileDoDirectory -Path $testRootFull)
 }
 $opChild = Join-Path $testRootFull ("fms-262-fixture-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
-[void](New-Item -ItemType Directory -Path $opChild -Force)
+[void](New-FileDoDirectory -Path $opChild)
 
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Join-Path $repo 'temp/262'
 }
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
-if (-not (Test-Path -LiteralPath $OutDir)) {
-    [void](New-Item -ItemType Directory -Path $OutDir -Force)
+if (-not (Test-FileDoPath -Path $OutDir)) {
+    [void](New-FileDoDirectory -Path $OutDir)
 }
 
 Write-Host "Operation fixture boundary: $opChild"
@@ -151,7 +151,7 @@ $builderScript = Join-Path $PSScriptRoot 'FileManagerScenes/FileManagerFixtureBu
 & $builderScript -FixtureRoot $opChild -SkipBulk:$SkipSlow
 
 $manifestSrc = Join-Path $opChild 'fixture-manifest.json'
-if (Test-Path -LiteralPath $manifestSrc) {
+if (Test-FileDoPath -Path $manifestSrc) {
     Copy-FileDoItem -Source $manifestSrc -Destination (Join-Path $OutDir 'fixture-manifest.json') -Replace -Permanent
 }
 
@@ -164,10 +164,10 @@ $env:FMS262_FIXTURE_ROOT = $opChild
 $liveServersBuilt = $false
 $workerRepo = Join-Path (Split-Path $repo -Parent) 'fms_companion'
 $goCmd = Get-Command go -ErrorAction SilentlyContinue
-$goPath = if ($goCmd) { $goCmd.Source } elseif (Test-Path 'C:\Program Files\Go\bin\go.exe') { 'C:\Program Files\Go\bin\go.exe' } else { $null }
-if ($goPath -and (Test-Path -LiteralPath (Join-Path $workerRepo 'cmd\devserve\main.go'))) {
+$goPath = if ($goCmd) { $goCmd.Source } elseif (Test-FileDoPath -Path 'C:\Program Files\Go\bin\go.exe') { 'C:\Program Files\Go\bin\go.exe' } else { $null }
+if ($goPath -and (Test-FileDoPath -Path (Join-Path $workerRepo 'cmd\devserve\main.go'))) {
     $liveDir = Join-Path $opChild 'live_servers'
-    [void](New-Item -ItemType Directory -Path $liveDir -Force)
+    [void](New-FileDoDirectory -Path $liveDir)
     $devserveExe = Join-Path $liveDir 'devserve.exe'
     $rwsftpExe = Join-Path $liveDir 'rwsftp.exe'
     $ok1 = $false
@@ -180,7 +180,7 @@ if ($goPath -and (Test-Path -LiteralPath (Join-Path $workerRepo 'cmd\devserve\ma
         Pop-Location
     }
     $rwBuild = Join-Path $liveDir 'rwsftp_src'
-    [void](New-Item -ItemType Directory -Path $rwBuild -Force)
+    [void](New-FileDoDirectory -Path $rwBuild)
     foreach ($name in 'main.go', 'go.mod') {
         Copy-FileDoItem -Source (Join-Path $PSScriptRoot "rwsftp\$name") -Destination $rwBuild -Replace -Permanent
     }
@@ -244,7 +244,7 @@ function Run-GateTest([string]$gateId, [string]$filter, [string]$description, [s
 function Run-WinFormsUiScene() {
     Write-Host "Running G1-UI / G8-UI: On-screen WinForms File Manager, Archive, Destination, Theme, RTL & Settings scenes..." -ForegroundColor Cyan
     $sceneDir = Join-Path $opChild 'scene_runner'
-    [void](New-Item -ItemType Directory -Path $sceneDir -Force)
+    [void](New-FileDoDirectory -Path $sceneDir)
     $modernProj = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Modern/FastMediaSorter.Modern.vbproj'))
     $csprojPath = Join-Path $sceneDir 'FileManagerUiScene.csproj'
     $csPath = Join-Path $sceneDir 'Program.cs'
@@ -265,7 +265,7 @@ function Run-WinFormsUiScene() {
     <ProjectReference Include="$modernProj" />
   </ItemGroup>
 </Project>
-"@ | Set-Content -LiteralPath $csprojPath -Encoding utf8
+"@ | ForEach-Object { [void](Write-FileDoText -Path $csprojPath -Text $_ -Replace) }
 
     @'
 using System;
@@ -551,7 +551,7 @@ static class Program
         }
     }
 }
-'@ | Set-Content -LiteralPath $csPath -Encoding utf8
+'@ | ForEach-Object { [void](Write-FileDoText -Path $csPath -Text $_ -Replace) }
 
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
@@ -614,12 +614,12 @@ try {
             foreach ($line in $out) { $g9Lines.Add([string]$line) }
             if ($code -ne 0 -and $g9Exit -eq 0) { $g9Exit = $code }
         }
-        [System.IO.File]::WriteAllLines($g9Log, $g9Lines, [System.Text.Encoding]::UTF8)
+        [void](Write-FileDoText -Path $g9Log -Text (($g9Lines -join "`r`n") + "`r`n") -Replace -Bom)
         Record-GateResult 'G9' 'Context help, documentation registry, product naming, and check-placement gates' $g9Exit $g9Log
     }
 
     # Collect generated screenshots
-    $screenshots = Get-ChildItem -Path $OutDir -Filter '*.png' -ErrorAction SilentlyContinue | Sort-Object Name
+    $screenshots = @(Get-FileDoFiles -Path $OutDir -Name '*.png' -Depth 1 -FullWalk -ExcludeHidden | Sort-Object name)
 
     # Write Markdown Evidence Report
     $report = [System.Text.StringBuilder]::new()
@@ -644,7 +644,7 @@ try {
     [void]$report.AppendLine()
     if ($screenshots -and $screenshots.Count -gt 0) {
         foreach ($shot in $screenshots) {
-            [void]$report.AppendLine("- ``$($shot.Name)`` ($($shot.Length) bytes)")
+            [void]$report.AppendLine("- ``$($shot.Name)`` ($($shot.sizeBytes) bytes)")
         }
     } else {
         [void]$report.AppendLine("- *(No screenshots recorded in this gate filter)*")
@@ -654,14 +654,14 @@ try {
     [void]$report.AppendLine('Live loopback Windows producer (`rwsftp` writable + `devserve` read-only) passed over both Direct LAN/loopback and `ExchangeTunnelLease` (`ExchangeForwarder`) routes, including `mkdir`, verified upload/move, `rename`, Archive-on-Device (verified ZIP creation with authorized cleanup + extraction on device), verified download with checked source delete, and Remote-to-Remote relay (`serverA` -> this PC scratch -> `serverB`). Physical Android SAF hardware benches remain opt-in via `tests/Integration/ManagerExchangeLive.ps1` per specification 262 section 54.')
 
     $reportFile = Join-Path $OutDir 'evidence.md'
-    [System.IO.File]::WriteAllText($reportFile, $report.ToString(), [System.Text.Encoding]::UTF8)
+    [void](Write-FileDoText -Path $reportFile -Text $report.ToString() -Replace -Bom)
 } finally {
     $env:FMS262_FIXTURE_ROOT = $prevFixtureEnv
     $env:FMS_SFTP_LIVE_DEVSERVE = $prevDevserveEnv
     $env:FMS_SFTP_LIVE_RW = $prevRwEnv
     # Cleanup Operation-Owned Fixture Folder
     try {
-        if (Test-Path -LiteralPath $opChild) {
+        if (Test-FileDoPath -Path $opChild) {
             Remove-FileDoItem -Path $opChild -Permanent -IgnoreErrors
         }
     } catch {

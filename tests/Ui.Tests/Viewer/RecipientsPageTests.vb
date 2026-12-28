@@ -143,6 +143,12 @@ Public NotInheritable Class RecipientsPageTests
             Dim pos As ChoiceSetting = DirectCast(RowOf(page, "recipients_position"), ChoiceSetting)
             Assert.False(pos.EnabledWhen.Invoke())
             Assert.Equal(Localization.T("Сначала включите показ таблицы поверх изображения."), pos.DisabledReason.Invoke())
+            ' Only the first dependent row carries the disabled-state note so it appears once (FMSWIN-1053).
+            For Each subId As String In {"recipients_width", "recipients_font", "recipients_opacity", "recipients_rows", "recipients_position_reset"}
+                Dim subRow As SettingBase = RowOf(page, subId)
+                Assert.False(subRow.EnabledWhen.Invoke(), subId)
+                Assert.Null(subRow.DisabledReason)
+            Next
 
             DirectCast(RowOf(page, "recipients_overlay"), BoolSetting).Write.Invoke(True)
             Assert.True(Is_Show_Recipients_Overlay)

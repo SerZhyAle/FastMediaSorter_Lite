@@ -52,7 +52,15 @@ Public Class DeviceVerbModelTests
     <InlineData("FastMediaSorterCompanion^.exe s^etup listen on --yes", True)>
     <InlineData("Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup listen on --yes' -Wait", True)>
     <InlineData("Start-Process .\FastMediaSorterCompanion.exe -ArgumentList @('setup','listen','on','--yes')", True)>
+    <InlineData("FastMediaSorterCompanion.exe exchange link --out C:\link.fmslink", True)>
+    <InlineData("FastMediaSorter_LITE.exe exchange link --from C:\link.fmslink", True)>
+    <InlineData("FastMediaSorterCompanion.exe exchange device-remove --device dev-1 --yes", True)>
+    <InlineData("FastMediaSorter_LITE.exe exchange mode personal --yes", True)>
+    <InlineData("FastMediaSorterCompanion^.exe exch^ange mo^de strict", True)>
+    <InlineData("Start-Process .\FastMediaSorter_LITE.exe -ArgumentList @('exchange','mode','personal','--yes')", True)>
     <InlineData("FastMediaSorterCompanion.exe status --json", False)>
+    <InlineData("FastMediaSorterCompanion.exe exchange status --json", False)>
+    <InlineData("FastMediaSorter_LITE.exe exchange devices --json", False)>
     <InlineData("FastMediaSorter-26.12.11-windows-x64-setup.exe /VERYSILENT", False)>
     <InlineData("dir C:\setup", False)>
     <InlineData("", False)>

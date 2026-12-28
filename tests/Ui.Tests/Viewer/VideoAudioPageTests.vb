@@ -184,6 +184,7 @@ Public NotInheritable Class VideoAudioPageTests
         Assert.Equal(Localization.T("Общий звук: аудио и видео. Начальная громкость воспроизведения, от 0 до 100 %."), volume.Description)
         Assert.Equal(0, volume.Minimum)
         Assert.Equal(100, volume.Maximum)
+        Assert.True(volume.Live)
         Assert.Equal(40, volume.Read.Invoke())
         volume.Write.Invoke(70)
         DirectCast(RowOf(page, "video_mute"), BoolSetting).Write.Invoke(True)

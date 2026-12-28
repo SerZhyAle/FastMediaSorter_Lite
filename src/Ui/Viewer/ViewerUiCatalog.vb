@@ -36,6 +36,8 @@ Friend NotInheritable Class ViewerUiCatalog
                                     .Entries = New List(Of String) From {"FastMediaSorter.log", "FastMediaSorter.prev.log"}},
                                     Sub() Return)
                             End Function) With {.States = {"default", "oversize"}},
+            New DialogScene("q.defender-exclusion", SettingsWindow.Id,
+                            Function(state) AboutPage.DefenderExclusionQuestion("C:\Program Files\FastMediaSorter")),
             New DialogScene("q.video-replace", "ask",
                             Function(state) VideoConvertDialogs.ReplaceQuestion("sample.webp", "sample.mp4",
                                                                                 String.Equals(state, "alpha", StringComparison.Ordinal))) With {
@@ -103,6 +105,8 @@ Friend NotInheritable Class ViewerUiCatalog
                             Function(state) ExternalControlPage.AlwaysQuestion("Phone")),
             New DialogScene("dlg-ec-bulk-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlDialogs.BulkAlwaysQuestion("Phone", New String() {Localization.T("Безопасные команды")})),
+            New DialogScene("dlg-ec-bulk-all-to-all", ExternalControlPage.WindowId,
+                            Function(state) ExternalControlDialogs.BulkAllToAllQuestion(New String() {Localization.T("Команды, которые управляют питанием и экраном этого устройства"), Localization.T("Команды, которые выполняют ваш текст терминала на этом устройстве")})),
             New DialogScene("dlg-ec-first-signin", ExternalControlPage.WindowId,
                             Function(state) ExternalControlDialogs.FirstSignInQuestion()),
             New DialogScene("dlg-ec-new-device", ExternalControlPage.WindowId,

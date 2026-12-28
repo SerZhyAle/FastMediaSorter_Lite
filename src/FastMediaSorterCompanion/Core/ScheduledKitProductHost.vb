@@ -16,7 +16,7 @@ Friend NotInheritable Class ShareManagerScheduledHost
 
     ''' <summary>This program's folder under LocalAppData\SZA for the service image (FMSWIN-0956). Every registration call
     ''' of the scheduled kit takes the same name.</summary>
-    Friend Const ServiceProgramFolder As String = AppCommands.SiblingInstallRecord.ShareManagerProductId
+    Friend Const ServiceProgramFolder As String = AppCommands.ShareManagerCommandTable.ProductId
 
     ''' <summary>FMSWIN-0931: the uninstaller's switch; deletes the service this copy registered.</summary>
     Friend Const RemoveServiceSwitch As String = "--remove-scheduled-service"
@@ -61,7 +61,7 @@ Friend NotInheritable Class ShareManagerScheduledHost
     ''' <summary>Installs this host, the Drive channel of the exchange side and the product name of the election.</summary>
     Friend Shared Sub Install()
         If TypeOf ScheduledKitHost.Current Is ShareManagerScheduledHost Then Return
-        ScheduledKitHost.Install(New ShareManagerScheduledHost(), AppCommands.SiblingInstallRecord.ShareManagerProductId)
+        ScheduledKitHost.Install(New ShareManagerScheduledHost(), AppCommands.ShareManagerCommandTable.ProductId)
         ' FMSWIN-0942: the library's Drive side reaches this program's channel only through these two hooks.
         ScheduledDriveRegistry.TokenPresentHook = Function() DriveChannelHosts.TokenPresent.Invoke()
         ScheduledDriveRegistry.StartServiceHook = Function()
@@ -73,6 +73,7 @@ Friend NotInheritable Class ShareManagerScheduledHost
         ' picker says a device's presence in this program's words.
         ScheduledUiContext.Live = Function() ManagerPageContext.Current.Scheduled
         ScheduledRemoteDialog.PresenceText = Function(device) ExchangeDeviceText.PresenceText(device)
+        ScheduledRemoteDialog.ProgramLabel = Function(device) ExternalControlWords.ProgramDisplayName(device.Product)
     End Sub
 
     Public Overrides Sub Log(line As String)

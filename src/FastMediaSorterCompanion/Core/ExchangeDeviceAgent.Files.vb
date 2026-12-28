@@ -124,10 +124,102 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>Receives destination folder override for tests; production defaults to <see cref="ClipboardSettings.ReceivedFolder"/>.</summary>
     Friend Property FileInboxFolderProvider As Func(Of String) = AddressOf ClipboardSettings.ReceivedFolder
 
+    ''' <summary>Optional override of the staging/resume folder for tests; production uses %TEMP%\FastMediaSorter-files.</summary>
+    Friend Property FileTempFolderProvider As Func(Of String) = Nothing
+
     Private NotInheritable Class FileFailureState
         Public Attempts As Integer
         Public RetryAfterMs As Long
     End Class
+
+    ''' <summary>Privacy-safe local staging checkpoint for DEVICE-EXCHANGE 1.45 items JC/JD.
+    ''' Stores only sealed size, aligned border offset, source device id, and SHA-256 digests of the canonical
+    ''' manifest and content key CK - never raw CK, clear file names, or raw transferId on disk.</summary>
+    Friend NotInheritable Class FileResumeCheckpoint
+        Public ReadOnly Size As Long
+        Public ReadOnly Offset As Long
+        Public ReadOnly SourceDeviceId As String
+        Public ReadOnly ManifestSha256 As String
+        Public ReadOnly ContentKeySha256 As String
+
+        Public Sub New(size As Long, offset As Long, sourceDeviceId As String, manifestSha256 As String, contentKeySha256 As String)
+            Me.Size = size
+            Me.Offset = offset
+            Me.SourceDeviceId = If(sourceDeviceId, "")
+            Me.ManifestSha256 = If(manifestSha256, "")
+            Me.ContentKeySha256 = If(contentKeySha256, "")
+        End Sub
+
+        Public Function Matches(expectedSize As Long, expectedSourceDeviceId As String,
+                                expectedManifestSha256 As String, expectedContentKeySha256 As String) As Boolean
+            If Size <> expectedSize Then Return False
+            If Not ExchangeFileTransfer.IsValidResumeOffset(Offset, expectedSize) Then Return False
+            If Not String.Equals(SourceDeviceId, expectedSourceDeviceId, StringComparison.Ordinal) Then Return False
+            Return FixedEqualsText(ManifestSha256, expectedManifestSha256) AndAlso
+                   FixedEqualsText(ContentKeySha256, expectedContentKeySha256)
+        End Function
+
+        Public Shared Function TryLoad(checkpointPath As String, stagedPath As String, ByRef checkpoint As FileResumeCheckpoint) As Boolean
+            checkpoint = Nothing
+            If String.IsNullOrEmpty(checkpointPath) OrElse String.IsNullOrEmpty(stagedPath) Then Return False
+            If Not File.Exists(checkpointPath) OrElse Not File.Exists(stagedPath) Then Return False
+            Try
+                Using doc As JsonDocument = JsonDocument.Parse(File.ReadAllBytes(checkpointPath))
+                    Dim root As JsonElement = doc.RootElement
+                    If root.ValueKind <> JsonValueKind.Object Then Return False
+                    Dim sizeEl, offsetEl, srcEl, manEl, ckEl As JsonElement
+                    Dim sizeVal, offsetVal As Long
+                    If Not root.TryGetProperty("size", sizeEl) OrElse sizeEl.ValueKind <> JsonValueKind.Number OrElse Not sizeEl.TryGetInt64(sizeVal) OrElse sizeVal <= 0L Then Return False
+                    If Not root.TryGetProperty("offset", offsetEl) OrElse offsetEl.ValueKind <> JsonValueKind.Number OrElse Not offsetEl.TryGetInt64(offsetVal) Then Return False
+                    If Not ExchangeFileTransfer.IsValidResumeOffset(offsetVal, sizeVal) Then Return False
+                    If Not root.TryGetProperty("sourceDeviceId", srcEl) OrElse srcEl.ValueKind <> JsonValueKind.String Then Return False
+                    If Not root.TryGetProperty("manifestSha256", manEl) OrElse manEl.ValueKind <> JsonValueKind.String Then Return False
+                    If Not root.TryGetProperty("contentKeySha256", ckEl) OrElse ckEl.ValueKind <> JsonValueKind.String Then Return False
+                    Dim srcId As String = srcEl.GetString()
+                    Dim manHex As String = manEl.GetString()
+                    Dim ckHex As String = ckEl.GetString()
+                    If String.IsNullOrEmpty(srcId) OrElse
+                       Not ExchangeFileTransfer.IsValidSha256Hex(manHex) OrElse
+                       Not ExchangeFileTransfer.IsValidSha256Hex(ckHex) Then Return False
+                    Dim info As New FileInfo(stagedPath)
+                    If info.Length < offsetVal Then Return False
+                    checkpoint = New FileResumeCheckpoint(sizeVal, offsetVal, srcId, manHex, ckHex)
+                    Return True
+                End Using
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is JsonException
+                Return False
+            End Try
+        End Function
+
+        Public Sub Save(checkpointPath As String)
+            Dim folder As String = Path.GetDirectoryName(checkpointPath)
+            If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+            Dim w As New ExchangeJsonWriter()
+            Try
+                w.BeginObject()
+                w.Name("size") : w.Number(Size)
+                w.Name("offset") : w.Number(Offset)
+                w.Name("sourceDeviceId") : w.Text(SourceDeviceId)
+                w.Name("manifestSha256") : w.Text(ManifestSha256)
+                w.Name("contentKeySha256") : w.Text(ContentKeySha256)
+                w.EndObject()
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(checkpointPath, w.ToArray())
+            Finally
+                w.Clear()
+            End Try
+        End Sub
+    End Class
+
+    Private Shared Function FixedEqualsText(left As String, right As String) As Boolean
+        If left Is Nothing OrElse right Is Nothing Then Return False
+        Dim a As Byte() = Encoding.UTF8.GetBytes(left)
+        Dim b As Byte() = Encoding.UTF8.GetBytes(right)
+        Return CryptographicOperations.FixedTimeEquals(a, b)
+    End Function
+
+    Friend Shared Function ManifestDigestHex(manifest As ExchangeFileManifest) As String
+        Return ExchangeFileTransfer.Sha256Hex(ExchangeFileTransfer.SerializeManifest(manifest))
+    End Function
 
     ' ---------------------------------------------------------------------------------------------- features & role
 
@@ -182,6 +274,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         SyncLock _fileLock
             _fileFailures.Clear()
         End SyncLock
+        ClearAllResumeCheckpoints()
         WakeAllFileWaiters("")
     End Sub
 
@@ -346,7 +439,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Try
             Dim boxOutcome As ExchangeFileBoxOpenOutcome = ExchangeFileTransfer.OpenBox(
                 rec.TransferId, rec.SourceDeviceId, rec.BoxJson, ownDeviceId, ownKey,
-                Function(devId) session.Sealed.TrustedKeyOf(devId), manifest, contentKey)
+                Function(devId) session.Sealed.ManualTrustedKeyOf(devId), manifest, contentKey)
 
             Select Case boxOutcome
                 Case ExchangeFileBoxOpenOutcome.NotForThisDevice,
@@ -366,32 +459,35 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                     End If
                     If IsFileBackedOff(rec.TransferId) Then Return False
 
-                    Dim fetchedPath As String = Nothing
-                    Dim fetchOutcome As FileFetchOutcome = FileFetchOutcome.Failed
-                    Dim staged As Tuple(Of FileFetchOutcome, String) = Await FetchFileBytesAsync(session, rec.TransferId, rec.Size, ct).ConfigureAwait(False)
-                    fetchOutcome = staged.Item1
-                    fetchedPath = staged.Item2
-                    If fetchOutcome = FileFetchOutcome.NotFound Then Return True
-                    If fetchOutcome <> FileFetchOutcome.Fetched OrElse String.IsNullOrEmpty(fetchedPath) Then
-                        NoteFileFailure(rec.TransferId, "fetch-" & fetchOutcome.ToString())
+                    Dim fetchResult As FileFetchResult = Await FetchFileBytesAsync(session, ownDeviceId, ownKey, rec.TransferId, rec.SourceDeviceId, rec.Size, manifest, contentKey, ct).ConfigureAwait(False)
+                    If fetchResult.Outcome = FileFetchOutcome.NotFound Then Return True
+                    If fetchResult.Outcome <> FileFetchOutcome.Fetched OrElse String.IsNullOrEmpty(fetchResult.StagedPath) Then
+                        NoteFileFailure(rec.TransferId, "fetch-" & fetchResult.Outcome.ToString())
                         Return False
                     End If
 
+                    Dim activeManifest As ExchangeFileManifest = If(fetchResult.Manifest, manifest)
+                    Dim activeSize As Long = fetchResult.ExpectedSize
+                    Dim activeKey As Byte() = If(fetchResult.ReplacedContentKey, contentKey)
+                    Dim fetchedPath As String = fetchResult.StagedPath
+                    Dim clearStaging As Boolean = False
                     Dim workDir As String = Path.Combine(FileTempFolder(), Guid.NewGuid().ToString("N"))
                     Dim tempFiles As List(Of String) = Nothing
                     Try
                         Dim openOutcome As ExchangeFileOpenOutcome
                         Using src As New FileStream(fetchedPath, FileMode.Open, FileAccess.Read, FileShare.Read, ExchangeFileSender.CopyBufferBytes, FileOptions.SequentialScan)
-                            openOutcome = ExchangeFileTransfer.OpenSegmentsToTempFiles(src, rec.Size, manifest, contentKey, workDir, tempFiles)
+                            openOutcome = ExchangeFileTransfer.OpenSegmentsToTempFiles(src, activeSize, activeManifest, activeKey, workDir, tempFiles)
                         End Using
                         If openOutcome <> ExchangeFileOpenOutcome.Opened Then
-                            ' DEVICE-EXCHANGE 1.36 item HX: surface sealed-failed / never send file-ack on verification failure.
+                            ' DEVICE-EXCHANGE 1.36 item HX / 1.45 item JD: discard staged bytes and checkpoint, place nothing, never send file-ack.
+                            clearStaging = True
                             NoteFileFailure(rec.TransferId, "sealed-failed-" & openOutcome.ToString())
                             Return False
                         End If
 
                         Dim destFolder As String = FileInboxFolderProvider.Invoke()
-                        Dim placed As IReadOnlyList(Of String) = FileInboxReceiver.PlaceVerifiedFiles(destFolder, manifest, tempFiles)
+                        Dim placed As IReadOnlyList(Of String) = FileInboxReceiver.PlaceVerifiedFiles(destFolder, activeManifest, tempFiles)
+                        clearStaging = True
                         ClearFileFailure(rec.TransferId)
                         Dim acked As Boolean = Await AckFileAsync(session, rec.TransferId, ct).ConfigureAwait(False)
                         _ports.Log.Invoke("Exchange agent: file " & tag & " received (" & placed.Count.ToString(CultureInfo.InvariantCulture) & " file(s))")
@@ -408,9 +504,12 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                         NoteFileFailure(rec.TransferId, "deposit-" & ex.GetType().Name)
                         Return False
                     Finally
+                        If fetchResult.ReplacedContentKey IsNot Nothing Then
+                            Array.Clear(fetchResult.ReplacedContentKey, 0, fetchResult.ReplacedContentKey.Length)
+                        End If
                         ExchangeFileTransfer.DeleteTempFiles(tempFiles)
                         DeleteTempDirectory(workDir)
-                        DeleteFileTemp(fetchedPath)
+                        If clearStaging Then ClearResumeCheckpoint(rec.TransferId)
                     End Try
                 Case Else
                     Return False
@@ -444,57 +543,252 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Failed = 2
     End Enum
 
-    Private Async Function FetchFileBytesAsync(session As ExchangeControlSession, transferId As String, expectedSize As Long,
-                                               ct As CancellationToken) As Task(Of Tuple(Of FileFetchOutcome, String))
+    Private NotInheritable Class FileFetchResult
+        Public ReadOnly Outcome As FileFetchOutcome
+        Public ReadOnly StagedPath As String
+        Public ReadOnly ServedOffset As Long
+        Public ReadOnly ExpectedSize As Long
+        Public ReadOnly Manifest As ExchangeFileManifest
+        Public ReadOnly ReplacedContentKey As Byte()
+
+        Public Sub New(outcome As FileFetchOutcome, Optional stagedPath As String = Nothing, Optional servedOffset As Long = 0L,
+                       Optional expectedSize As Long = 0L, Optional manifest As ExchangeFileManifest = Nothing,
+                       Optional replacedContentKey As Byte() = Nothing)
+            Me.Outcome = outcome
+            Me.StagedPath = stagedPath
+            Me.ServedOffset = servedOffset
+            Me.ExpectedSize = expectedSize
+            Me.Manifest = manifest
+            Me.ReplacedContentKey = replacedContentKey
+        End Sub
+    End Class
+
+    Private Async Function FetchFileBytesAsync(session As ExchangeControlSession, ownDeviceId As String, ownKey As ExchangeDeviceKey,
+                                               transferId As String, sourceDeviceId As String, expectedSize As Long,
+                                               expectedManifest As ExchangeFileManifest, expectedContentKey As Byte(),
+                                               ct As CancellationToken) As Task(Of FileFetchResult)
         Dim options As ExchangeControlOptions = session.ConnectionOptions
-        Dim dataStream As ExchangeOpenResult = Await ExchangeSessions.HelloAsync(options.Transport, options.Server, options.Pin, options.Credentials,
-                                                                                 options.ProductVersion, 0, ct).ConfigureAwait(False)
-        Dim tempPath As String = Nothing
+        Dim tag As String = ExchangeIds.ForLog(transferId)
+        Dim paths As Tuple(Of String, String) = ResumePathsFor(transferId)
+        Dim stagedPath As String = paths.Item1
+        Dim ckptPath As String = paths.Item2
+
+        Dim activeSize As Long = expectedSize
+        Dim activeManifest As ExchangeFileManifest = expectedManifest
+        Dim activeKey As Byte() = expectedContentKey
+        Dim replacedKey As Byte() = Nothing
+        Dim activeManifestSha As String = ManifestDigestHex(expectedManifest)
+        Dim activeCkSha As String = ExchangeFileTransfer.Sha256Hex(expectedContentKey)
+
+        Dim ckpt As FileResumeCheckpoint = Nothing
+        If FileResumeCheckpoint.TryLoad(ckptPath, stagedPath, ckpt) Then
+            If Not ckpt.Matches(activeSize, sourceDeviceId, activeManifestSha, activeCkSha) Then
+                ClearResumeCheckpoint(transferId)
+                ckpt = Nothing
+            End If
+        ElseIf File.Exists(ckptPath) OrElse File.Exists(stagedPath) Then
+            ClearResumeCheckpoint(transferId)
+        End If
+
+        Dim resumeOffered As Boolean = ExchangeFileSender.FileResumeOffered(session)
+        Dim failedClear As Boolean = False
         Try
-            If Not dataStream.IsConnected Then Return Tuple.Create(FileFetchOutcome.Failed, CType(Nothing, String))
-            Await dataStream.Writer.WriteAsync(ExchangeMessages.FileGet(transferId), ct).ConfigureAwait(False)
-            Dim reply As ExchangeEnvelope = Await ExchangeFileSender.ReadFileReplyAsync(dataStream.Reader, ct).ConfigureAwait(False)
-            If reply.Is(ExchangeEnvelopeTypes.Refused) Then
-                Dim notFound As Boolean = String.Equals(reply.Text("reason"), "not-found", StringComparison.Ordinal)
-                Return Tuple.Create(If(notFound, FileFetchOutcome.NotFound, FileFetchOutcome.Failed), CType(Nothing, String))
-            End If
-            If Not reply.Is(ExchangeEnvelopeTypes.FileData) OrElse
-               Not String.Equals(reply.Text("transferId"), transferId, StringComparison.Ordinal) OrElse
-               reply.Number("size") <> expectedSize Then
-                Return Tuple.Create(FileFetchOutcome.Failed, CType(Nothing, String))
-            End If
-            tempPath = Path.Combine(FileTempFolder(), Guid.NewGuid().ToString("N") & ".fmsfile")
-            If Not Await CopyFileExactAsync(dataStream.Stream, tempPath, expectedSize, ct).ConfigureAwait(False) Then
-                Return Tuple.Create(FileFetchOutcome.Failed, CType(Nothing, String))
-            End If
-            Dim staged As String = tempPath
-            tempPath = Nothing
-            Return Tuple.Create(FileFetchOutcome.Fetched, staged)
-        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
-            Return Tuple.Create(FileFetchOutcome.Failed, CType(Nothing, String))
+            For attempt As Integer = 0 To 1
+                Dim requestedOffset As Long = 0L
+                Dim dataStream As ExchangeOpenResult = Await ExchangeSessions.HelloAsync(options.Transport, options.Server, options.Pin, options.Credentials,
+                                                                                         options.ProductVersion, 0, ct).ConfigureAwait(False)
+                Try
+                    If Not dataStream.IsConnected Then Return New FileFetchResult(FileFetchOutcome.Failed)
+                    If attempt = 0 AndAlso resumeOffered AndAlso ckpt IsNot Nothing AndAlso
+                       ExchangeFileSender.FileResumeOffered(dataStream.Welcome.TextList("features")) Then
+                        requestedOffset = ckpt.Offset
+                    End If
+                    Dim getFrame As ExchangeEnvelope = If(requestedOffset > 0L, ExchangeMessages.FileGet(transferId, requestedOffset), ExchangeMessages.FileGet(transferId))
+                    Await dataStream.Writer.WriteAsync(getFrame, ct).ConfigureAwait(False)
+                    Dim reply As ExchangeEnvelope = Await ExchangeFileSender.ReadFileReplyAsync(dataStream.Reader, ct).ConfigureAwait(False)
+
+                    If reply.Is(ExchangeEnvelopeTypes.Refused) Then
+                        Dim reason As String = reply.Text("reason")
+                        If String.Equals(reason, "not-found", StringComparison.Ordinal) Then
+                            ClearResumeCheckpoint(transferId)
+                            Return New FileFetchResult(FileFetchOutcome.NotFound)
+                        End If
+                        If CanRetryFileGet(requestedOffset, reply.Refusal()) Then
+                            ' DEVICE-EXCHANGE 1.45 item JD: clear checkpoint and retry once from offset 0.
+                            ClearResumeCheckpoint(transferId)
+                            ckpt = Nothing
+                            _ports.Log.Invoke("Exchange agent: file " & tag & " resume offset refused (invalid-payload), retrying from 0")
+                            Continue For
+                        End If
+                        Return New FileFetchResult(FileFetchOutcome.Failed)
+                    End If
+
+                    If Not reply.Is(ExchangeEnvelopeTypes.FileData) OrElse
+                       Not String.Equals(reply.Text("transferId"), transferId, StringComparison.Ordinal) Then
+                        Return New FileFetchResult(FileFetchOutcome.Failed)
+                    End If
+
+                    Dim dataSize As Long = reply.Number("size")
+                    Dim servedOffset As Long = If(reply.Has("offset"), reply.Number("offset"), 0L)
+                    If Not ValidServedOffset(requestedOffset, servedOffset, dataSize) Then
+                        ClearResumeCheckpoint(transferId)
+                        Return New FileFetchResult(FileFetchOutcome.Failed)
+                    End If
+
+                    ' DEVICE-EXCHANGE 1.45 item JD: verify box, manifest, and CK on every fetch.
+                    Dim dataManifest As ExchangeFileManifest = Nothing
+                    Dim dataCk As Byte() = Nothing
+                    Dim dataBoxOutcome As ExchangeFileBoxOpenOutcome = ExchangeFileTransfer.OpenBox(
+                        transferId, sourceDeviceId, reply.Record("box"), ownDeviceId, ownKey,
+                        Function(devId) session.Sealed.ManualTrustedKeyOf(devId), dataManifest, dataCk)
+                    If dataBoxOutcome <> ExchangeFileBoxOpenOutcome.Opened OrElse dataManifest Is Nothing OrElse
+                       dataSize <> ExchangeFileTransfer.SealedSizeFor(dataManifest.TotalClearBytes()) Then
+                        If dataCk IsNot Nothing Then Array.Clear(dataCk, 0, dataCk.Length)
+                        ClearResumeCheckpoint(transferId)
+                        Return New FileFetchResult(FileFetchOutcome.Failed)
+                    End If
+
+                    Dim dataManifestSha As String = ManifestDigestHex(dataManifest)
+                    Dim dataCkSha As String = ExchangeFileTransfer.Sha256Hex(dataCk)
+                    Dim matchesExpected As Boolean = (dataSize = activeSize) AndAlso
+                                                     FixedEqualsText(dataManifestSha, activeManifestSha) AndAlso
+                                                     FixedEqualsText(dataCkSha, activeCkSha)
+                    If Not matchesExpected Then
+                        ClearResumeCheckpoint(transferId)
+                        ckpt = Nothing
+                        If servedOffset > 0L Then
+                            If attempt = 0 Then
+                                If replacedKey IsNot Nothing Then Array.Clear(replacedKey, 0, replacedKey.Length)
+                                replacedKey = dataCk
+                                activeKey = dataCk
+                                activeManifest = dataManifest
+                                activeSize = dataSize
+                                activeManifestSha = dataManifestSha
+                                activeCkSha = dataCkSha
+                                _ports.Log.Invoke("Exchange agent: file " & tag & " manifest or content key changed on resume, retrying from 0")
+                                Continue For
+                            End If
+                            Array.Clear(dataCk, 0, dataCk.Length)
+                            Return New FileFetchResult(FileFetchOutcome.Failed)
+                        Else
+                            If replacedKey IsNot Nothing Then Array.Clear(replacedKey, 0, replacedKey.Length)
+                            replacedKey = dataCk
+                            activeKey = dataCk
+                            activeManifest = dataManifest
+                            activeSize = dataSize
+                            activeManifestSha = dataManifestSha
+                            activeCkSha = dataCkSha
+                        End If
+                    Else
+                        Array.Clear(dataCk, 0, dataCk.Length)
+                    End If
+
+                    Dim copyOutcome As Tuple(Of Boolean, Long) = Await CopyFileIntoStagedAsync(dataStream.Stream, stagedPath, servedOffset, activeSize, ct).ConfigureAwait(False)
+                    If copyOutcome.Item1 AndAlso (servedOffset + copyOutcome.Item2) = activeSize Then
+                        Dim handoffKey As Byte() = replacedKey
+                        replacedKey = Nothing
+                        Return New FileFetchResult(FileFetchOutcome.Fetched, stagedPath, servedOffset, activeSize, activeManifest, handoffKey)
+                    End If
+
+                    ' Partial network drop: retain the largest sealed-segment border strictly below activeSize.
+                    Dim totalWritten As Long = servedOffset + copyOutcome.Item2
+                    If totalWritten >= activeSize Then
+                        ClearResumeCheckpoint(transferId)
+                        Return New FileFetchResult(FileFetchOutcome.Failed)
+                    End If
+                    Dim aligned As Long = ExchangeFileTransfer.AlignResumeOffset(totalWritten, activeSize)
+                    If aligned > 0L AndAlso File.Exists(stagedPath) Then
+                        TruncateFileTo(stagedPath, aligned)
+                        Dim nextCkpt As New FileResumeCheckpoint(activeSize, aligned, sourceDeviceId, activeManifestSha, activeCkSha)
+                        Try
+                            nextCkpt.Save(ckptPath)
+                        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                            _ports.Log.Invoke("Exchange agent: file " & tag & " interrupted, the resume offset was not saved: " & ex.GetType().Name)
+                            Return New FileFetchResult(FileFetchOutcome.Failed)
+                        End Try
+                        _ports.Log.Invoke("Exchange agent: file " & tag & " interrupted, saved resume offset " & aligned.ToString(CultureInfo.InvariantCulture))
+                    Else
+                        ClearResumeCheckpoint(transferId)
+                    End If
+                    Return New FileFetchResult(FileFetchOutcome.Failed)
+                Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+                    Return New FileFetchResult(FileFetchOutcome.Failed)
+                Finally
+                    dataStream.Dispose()
+                End Try
+            Next
+            failedClear = True
+            Return New FileFetchResult(FileFetchOutcome.Failed)
         Finally
-            dataStream.Dispose()
-            If tempPath IsNot Nothing Then DeleteFileTemp(tempPath)
+            If replacedKey IsNot Nothing Then Array.Clear(replacedKey, 0, replacedKey.Length)
+            If failedClear Then ClearResumeCheckpoint(transferId)
         End Try
     End Function
 
-    Private Shared Async Function CopyFileExactAsync(source As Stream, path As String, size As Long, ct As CancellationToken) As Task(Of Boolean)
-        Dim buffer(ExchangeFileSender.CopyBufferBytes - 1) As Byte
-        Dim remaining As Long = size
-        Using target As New FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, ExchangeFileSender.CopyBufferBytes, True)
-            Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
-                While remaining > 0L
-                    linked.CancelAfter(ExchangeFileSender.IdleMs)
-                    Dim got As Integer = Await source.ReadAsync(buffer, 0, CInt(Math.Min(remaining, CLng(buffer.Length))), linked.Token).ConfigureAwait(False)
-                    If got <= 0 Then Return False
-                    Await target.WriteAsync(buffer, 0, got, ct).ConfigureAwait(False)
-                    remaining -= CLng(got)
-                End While
-            End Using
-            Await target.FlushAsync(ct).ConfigureAwait(False)
-        End Using
-        Return True
+    Friend Shared Function CanRetryFileGet(requestedOffset As Long, refusal As ExchangeRefusal) As Boolean
+        ' Only the first request can carry an offset.
+        Return requestedOffset > 0L AndAlso refusal = ExchangeRefusal.InvalidPayload
     End Function
+
+    Friend Shared Function ValidServedOffset(requestedOffset As Long, servedOffset As Long, size As Long) As Boolean
+        If size <= 0L Then Return False
+        If servedOffset = 0L Then Return True
+        Return servedOffset = requestedOffset AndAlso ExchangeFileTransfer.IsValidResumeOffset(servedOffset, size)
+    End Function
+
+    Friend Shared Async Function CopyFileIntoStagedAsync(source As Stream, path As String, startOffset As Long, totalSize As Long,
+                                                          ct As CancellationToken) As Task(Of Tuple(Of Boolean, Long))
+        Dim remaining As Long = totalSize - startOffset
+        If remaining <= 0L Then Return Tuple.Create(False, 0L)
+        Dim folder As String = System.IO.Path.GetDirectoryName(path)
+        If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+        Dim buffer(ExchangeFileSender.CopyBufferBytes - 1) As Byte
+        Dim written As Long = 0L
+        Try
+            Dim mode As FileMode = If(startOffset > 0L, FileMode.Open, FileMode.Create)
+            Dim access As FileAccess = If(startOffset > 0L, FileAccess.ReadWrite, FileAccess.Write)
+            Using target As New FileStream(path, mode, access, FileShare.None, ExchangeFileSender.CopyBufferBytes, True)
+                If startOffset > 0L Then
+                    If target.Length < startOffset Then Return Tuple.Create(False, 0L)
+                    target.SetLength(startOffset)
+                    target.Position = startOffset
+                End If
+                Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct)
+                    While remaining > 0L
+                        linked.CancelAfter(ExchangeFileSender.IdleMs)
+                        Dim got As Integer = Await source.ReadAsync(buffer, 0, CInt(Math.Min(remaining, CLng(buffer.Length))), linked.Token).ConfigureAwait(False)
+                        If got <= 0 Then
+                            Await target.FlushAsync(CancellationToken.None).ConfigureAwait(False)
+                            Return Tuple.Create(False, written)
+                        End If
+                        Await target.WriteAsync(buffer, 0, got, ct).ConfigureAwait(False)
+                        written += CLng(got)
+                        remaining -= CLng(got)
+                    End While
+                    ' The server closes the data stream after the exact sealed suffix (item JD).
+                    linked.CancelAfter(ExchangeFileSender.IdleMs)
+                    If Await source.ReadAsync(buffer, 0, 1, linked.Token).ConfigureAwait(False) <> 0 Then
+                        Return Tuple.Create(False, written)
+                    End If
+                End Using
+                Await target.FlushAsync(ct).ConfigureAwait(False)
+            End Using
+            Return Tuple.Create(True, written)
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ObjectDisposedException
+            Return Tuple.Create(False, written)
+        End Try
+    End Function
+
+    Private Shared Sub TruncateFileTo(path As String, length As Long)
+        Try
+            If Not String.IsNullOrEmpty(path) AndAlso File.Exists(path) Then
+                Using fs As New FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None)
+                    If fs.Length > length Then fs.SetLength(length)
+                End Using
+            End If
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+    End Sub
 
     ' ---------------------------------------------------------------------------------------------- sender operations (CLI)
 
@@ -659,11 +953,43 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     End Sub
 
     Private Function FileTempFolder() As String
-        Dim folder As String = Path.Combine(Path.GetTempPath(), "FastMediaSorter-files")
+        Dim folder As String = If(FileTempFolderProvider IsNot Nothing, FileTempFolderProvider.Invoke(), Path.Combine(Path.GetTempPath(), "FastMediaSorter-files"))
         Directory.CreateDirectory(folder)
         If Interlocked.Exchange(_fileTempSwept, 1) = 0 Then SweepFileTemp(folder)
         Return folder
     End Function
+
+    Friend Function FileResumeFolder() As String
+        Dim folder As String = Path.Combine(FileTempFolder(), "resume")
+        Directory.CreateDirectory(folder)
+        Return folder
+    End Function
+
+    Friend Function ResumePathsFor(transferId As String) As Tuple(Of String, String)
+        Dim idHash As String = ExchangeFileTransfer.Sha256Hex(Encoding.UTF8.GetBytes(If(transferId, "")))
+        Dim folder As String = FileResumeFolder()
+        Return Tuple.Create(Path.Combine(folder, idHash & ".fmsfile"), Path.Combine(folder, idHash & ".fmsckpt"))
+    End Function
+
+    Friend Sub ClearResumeCheckpoint(transferId As String)
+        Dim paths As Tuple(Of String, String) = ResumePathsFor(transferId)
+        DeleteFileTemp(paths.Item1)
+        DeleteFileTemp(paths.Item2)
+        DeleteFileTemp(paths.Item2 & ".tmp")
+    End Sub
+
+    Private Sub ClearAllResumeCheckpoints()
+        Try
+            Dim root As String = If(FileTempFolderProvider IsNot Nothing, FileTempFolderProvider.Invoke(), Path.Combine(Path.GetTempPath(), "FastMediaSorter-files"))
+            Dim resumeDir As String = Path.Combine(root, "resume")
+            If Directory.Exists(resumeDir) Then
+                For Each f As String In Directory.EnumerateFiles(resumeDir)
+                    DeleteFileTemp(f)
+                Next
+            End If
+        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+    End Sub
 
     Private Shared Sub SweepFileTemp(folder As String)
         Try
@@ -671,6 +997,13 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             For Each stale As String In Directory.EnumerateFiles(folder, "*.fmsfile")
                 If File.GetLastWriteTimeUtc(stale) < limit Then DeleteFileTemp(stale)
             Next
+            Dim resumeDir As String = Path.Combine(folder, "resume")
+            If Directory.Exists(resumeDir) Then
+                Dim resumeLimit As DateTime = DateTime.UtcNow.AddDays(-7)
+                For Each stale As String In Directory.EnumerateFiles(resumeDir)
+                    If File.GetLastWriteTimeUtc(stale) < resumeLimit Then DeleteFileTemp(stale)
+                Next
+            End If
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
         End Try
     End Sub

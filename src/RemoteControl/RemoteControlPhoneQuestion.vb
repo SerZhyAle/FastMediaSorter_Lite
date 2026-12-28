@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -102,6 +102,27 @@ Friend NotInheritable Class RemoteControlPhoneQuestion
     ''' <summary>Plain text of 1 to <paramref name="limit"/> characters (Unicode scalar values), not blank, no control character.</summary>
     Friend Shared Function ValidText(value As String, limit As Integer) As Boolean
         If String.IsNullOrWhiteSpace(value) Then Return False
+#If NETFRAMEWORK Then
+        Dim count As Integer = 0
+        Dim i As Integer = 0
+        While i < value.Length
+            Dim cp As Integer
+            If Char.IsHighSurrogate(value, i) Then
+                If i + 1 >= value.Length OrElse Not Char.IsLowSurrogate(value, i + 1) Then Return False
+                cp = Char.ConvertToUtf32(value, i)
+                i += 2
+            ElseIf Char.IsLowSurrogate(value, i) Then
+                Return False
+            Else
+                cp = AscW(value(i))
+                i += 1
+            End If
+            If cp = &HFFFD OrElse Char.IsControl(Char.ConvertFromUtf32(cp), 0) Then Return False
+            count += 1
+            If count > limit Then Return False
+        End While
+        Return True
+#Else
         Dim count As Integer = 0
         For Each character As Rune In value.EnumerateRunes()
             If character = Rune.ReplacementChar OrElse Rune.IsControl(character) Then Return False
@@ -109,6 +130,7 @@ Friend NotInheritable Class RemoteControlPhoneQuestion
             If count > limit Then Return False
         Next
         Return True
+#End If
     End Function
 
     ''' <summary>Rule 30's wait for one device: over the server `timeout-seconds` + 90 s, over Drive `ttlSeconds` + 900 s +
@@ -287,15 +309,18 @@ Friend NotInheritable Class PhoneQuestionTarget
 
     Friend ReadOnly DeviceId As String
     Friend ReadOnly DeviceName As String
+    Friend ReadOnly Product As String
     Friend ReadOnly Outcome As String
 
     ''' <summary>The device's whole reply; Nothing when nothing was sent or its wait was stopped.</summary>
     Friend ReadOnly Reply As RemoteControlSendOutcome
 
-    Friend Sub New(deviceId As String, deviceName As String, outcome As String, Optional reply As RemoteControlSendOutcome = Nothing)
+    Friend Sub New(deviceId As String, deviceName As String, outcome As String, Optional reply As RemoteControlSendOutcome = Nothing,
+                   Optional product As String = "")
         Me.Reply = reply
         Me.DeviceId = If(deviceId, String.Empty)
         Me.DeviceName = If(deviceName, String.Empty)
+        Me.Product = If(product, String.Empty)
         Me.Outcome = outcome
     End Sub
 
@@ -424,7 +449,7 @@ Friend NotInheritable Class RemoteControlPhoneAsk
                 pending.Add(i)
                 If Not stopped(i) Then outcome = If(callerStopped, PhoneQuestionOutcomes.Withdrawn, PhoneQuestionOutcomes.NoReply)
             End If
-            listed.Add(New PhoneQuestionTarget(devices(i).DeviceId, devices(i).DeviceName, outcome, replies(i)))
+            listed.Add(New PhoneQuestionTarget(devices(i).DeviceId, devices(i).DeviceName, outcome, replies(i), devices(i).ProgramName))
         Next
 
         Dim withdrawals As Task = WithdrawAllAsync(question.Id, devices, carriers, pending)

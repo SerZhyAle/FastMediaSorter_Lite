@@ -536,6 +536,22 @@ Friend NotInheritable Class ResourceSessionSlot
         End If
     End Sub
 
+    ''' <summary>
+    ''' False when <paramref name="filePath"/> is a materialised remote-cache copy that does not
+    ''' belong to <paramref name="activeSession"/> (a closed or different resource). Plain folders,
+    ''' archives and non-materialised paths always return True.
+    ''' </summary>
+    Friend Shared Function OwnsTriagePath(filePath As String, activeSession As ResourceSession,
+                                          remoteCacheRoot As String) As Boolean
+        If String.IsNullOrEmpty(filePath) Then Return True
+        If Not RemoteCachePaths.IsUnderRemoteCache(filePath, remoteCacheRoot) Then Return True
+        Return activeSession IsNot Nothing AndAlso activeSession.OwnsLocalPath(filePath)
+    End Function
+
+    Friend Shared Function OwnsTriagePath(filePath As String, activeSession As ResourceSession) As Boolean
+        Return OwnsTriagePath(filePath, activeSession, RemoteCachePaths.CacheRoot())
+    End Function
+
     Private current_Session As ResourceSession
 
     Friend ReadOnly Property Current As ResourceSession

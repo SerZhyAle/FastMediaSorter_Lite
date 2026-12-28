@@ -24,7 +24,7 @@ Partial Friend NotInheritable Class ScheduledPage
             .IdentityInk = "settingsNavFiles",
             .Part = "scheduling",
             .Keywords = {Localization.T("Копирование, перенос, удаление и архивация файлов по расписанию или вручную.")},
-            .Badge = Function() If(ctx.Engine IsNot Nothing AndAlso (ctx.ScheduleLastFailure() IsNot Nothing OrElse ctx.SchedulePaused()), "!", ""),
+            .Badge = Function() If(ctx.Engine IsNot Nothing AndAlso (ctx.ScheduleLastFailure() IsNot Nothing OrElse ctx.SchedulePaused() OrElse ctx.ScheduleUnreadableFiles().Count > 0), "!", ""),
             .BadgeTone = Function() If(ctx.ScheduleLastFailure() IsNot Nothing, Tone.Danger, Tone.Warning),
             .Content = Function() Build(ctx)}
     End Function
@@ -66,9 +66,10 @@ Partial Friend NotInheritable Class ScheduledPage
     Private Shared Function Head(ctx As ScheduledUiContext) As SettingGroup
         Return New SettingGroup("operations", Localization.T("Расписание на этом компьютере")) With {
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .OpenWhen = Function() If(HeadIsAlarm(ctx), True, CType(Nothing, Boolean?)),
             .Summary = Function() If(HostNotice(ctx).Length > 0, HostNotice(ctx),
-                                       ScheduledListRows.HeadSummary(ctx.Engine IsNot Nothing, ctx.ScheduleFeatureOn(), ctx.SchedulePaused(), ctx.LastRows)),
+                                       ScheduledListRows.HeadSummary(ctx.Engine IsNot Nothing, ctx.ScheduleFeatureOn(), ctx.SchedulePaused(), ctx.LastRows, ctx.ScheduleUnreadableFiles().Count)),
             .Rows = New SettingBase() {
                 New StateSetting("managerSchedEngine", Localization.T("Расписание не работает")) With {
                     .VisibleWhen = Function() ctx.Engine Is Nothing,
@@ -80,6 +81,11 @@ Partial Friend NotInheritable Class ScheduledPage
                     .State = Function() Availability.Broken(ScheduledText.StoreTooNewText(), Nothing),
                     .Text = Function() ScheduledText.StoreTooNewText(),
                     .Tone = Function() Tone.Danger},
+                New StateSetting("managerSchedUnreadable", Localization.T("Повреждённые файлы операций")) With {
+                    .VisibleWhen = Function() ctx.ScheduleUnreadableFiles().Count > 0,
+                    .State = Function() UnreadableFilesState(ctx),
+                    .Text = Function() ScheduledText.UnreadableFilesText(ctx.ScheduleUnreadableFiles()),
+                    .Tone = Function() Tone.Warning},
                 New BoolSetting("managerSchedFeature",Localization.T("Выполнять операции по расписанию на этом компьютере")) With {
                     .Description = Localization.T("Выключите, чтобы остановить все расписания. Запуск вручную остаётся доступным."),
                     .EnabledWhen = Function() ctx.Engine IsNot Nothing,
@@ -111,7 +117,9 @@ Partial Friend NotInheritable Class ScheduledPage
                 New InfoSetting("managerSchedNote", Localization.T("О расписании")) With {
                     .VisibleWhen = Function() ctx.LastRows.Count > 0 OrElse HostNotice(ctx).Length > 0,
                     .Value = Function() If(HostNotice(ctx).Length > 0, HostNotice(ctx),
-                        FeatureSentence(ctx))}}}
+                        NoteSentence(ctx))},
+                New InfoSetting("managerSchedStore", Localization.T("Где хранится общий список")) With {
+                    .Value = Function() ScheduledStoreFiles.SharedFolder()}}}
     End Function
 
     ''' <summary>The head group opens by itself on an alarm. A packaged copy has no autostart switch of its own, so autostart
@@ -120,7 +128,8 @@ Partial Friend NotInheritable Class ScheduledPage
         If ServiceKind(ctx) = ScheduledServiceRowKind.PasswordOutOfDate Then Return True
         Return ScheduledListRows.HeadIsAlarm(ctx.Engine IsNot Nothing, ctx.ScheduleFeatureOn(), ctx.SchedulePaused(),
                                              ctx.ScheduleLastFailure() IsNot Nothing,
-                                             ServiceRunsList(ctx) OrElse ctx.IsPackaged OrElse ctx.ScheduleAutostartOn(), ctx.LastRows)
+                                             ServiceRunsList(ctx) OrElse ctx.IsPackaged OrElse ctx.ScheduleAutostartOn(), ctx.LastRows,
+                                             ctx.ScheduleUnreadableFiles().Count)
     End Function
 
     Private Shared Function ResumeCommand(ctx As ScheduledUiContext) As KitCommand
@@ -346,8 +355,9 @@ Partial Friend NotInheritable Class ScheduledPage
     ' ---- details pane (structure 3.7) -------------------------------------------------------------------------
     Friend Shared Function DetailGroups(ctx As ScheduledUiContext, r As ScheduledListRow) As SettingGroup()
         Dim op As ScheduledOperation = r.State.Operation
-        Return {New SettingGroup("details", r.NameText) With {
+        Return {New SettingGroup("details", Localization.T("Подробности")) With {
             .Flow = GroupFlow.Auto,
+            .ShowRowCount = False,
             .Rows = New SettingBase() {
                 New InfoSetting("detailSkipped", Localization.T("Последний запуск")) With {
                     .VisibleWhen = Function() r.Skipped,
@@ -380,6 +390,12 @@ Partial Friend NotInheritable Class ScheduledPage
     Private Shared Function FailureText(ctx As ScheduledUiContext) As String
         Dim failure As ScheduledFailureInfo = ctx.ScheduleLastFailure()
         Return If(failure Is Nothing, "", ScheduledText.FailureHint(failure))
+    End Function
+
+    Private Shared Function UnreadableFilesState(ctx As ScheduledUiContext) As Availability
+        Dim files As IReadOnlyList(Of String) = ctx.ScheduleUnreadableFiles()
+        If files.Count = 0 Then Return Availability.Ready
+        Return Availability.Broken(ScheduledText.UnreadableFilesText(files), Nothing)
     End Function
 
     Private Shared Function AutostartAvailability(ctx As ScheduledUiContext) As Availability

@@ -12,6 +12,8 @@ Namespace AppCommands
     Friend Module ViewerCommandTable
 
         Friend Const ExeName As String = "FastMediaSorter_LITE.exe"
+        ''' <summary>The viewer's frozen install identity: its winget PackageIdentifier (SIBLING-INVOCATION rule 1).</summary>
+        Friend Const ProductId As String = "SerZhyAle.FastMediaSorter"
         ''' <summary>1.9 (FMSWIN-0766, OCR-INVOCATION 1.3 Part 2): adds <c>page status</c> and <c>page open</c> for
         ''' showing a finished converter result in the viewer.
         ''' 1.10 (FMSWIN-0776, REMOTE-CONTROL 0.20): adds optional <c>--lang &lt;tag&gt;</c> to <c>commands</c>.
@@ -21,8 +23,19 @@ Namespace AppCommands
         ''' 1.13 (FMSWIN-0805, REMOTE-CONTROL 0.23 rule 29): adds <c>connected</c>, <c>server</c>, <c>since</c> and
         ''' <c>functions</c> to <c>exchange status</c>.
         ''' 1.14 (FMSWIN-0876): adds local-only <c>exchange sign-in</c>, <c>exchange sign-out</c>, and the five
-        ''' <c>setup</c> verbs (<c>allow-commands</c>, <c>listen</c>, <c>grant</c>, <c>revoke</c>, <c>status</c>).</summary>
-        Friend Const CliVersion As String = "1.14"
+        ''' <c>setup</c> verbs (<c>allow-commands</c>, <c>listen</c>, <c>grant</c>, <c>revoke</c>, <c>status</c>).
+        ''' 1.15 (FMSWIN-1233): adds local-only <c>sort destinations</c>, <c>sort set</c>, and <c>sort history</c>.
+        ''' 1.16 (FMSWIN-1272): adds optional <c>--code</c> to <c>exchange sign-in</c> for signing in with a one-time pairing code.
+        ''' 1.17 (FMSWIN-1320, REMOTE-CONTROL 0.29 rule 36, APP-COMMANDS 0.15): adds local-only <c>exchange devices</c>,
+        ''' <c>exchange device-remove</c>, <c>exchange link</c>, and <c>exchange mode</c>, plus <c>--secret-stdin</c> and
+        ''' <c>untrusted-cert</c> on <c>exchange sign-in</c>.
+        ''' 1.18 (FMSWIN-1379) reports <c>elevated</c> in <c>setup grant</c> and <c>setup status</c>.
+        ''' 1.19 (FMSWIN-1386, DEVICE-EXCHANGE 1.44 item JA, DN-3) adds <c>product</c> to <c>setup status</c> device rows.</summary>
+        Friend Const CliVersion As String = "1.19"
+        ''' <summary>The <c>cliVersion</c> that added personal-mode linking/mode verbs and APP-COMMANDS 0.15 alignment (FMSWIN-1320).</summary>
+        Friend Const PersonalModeSince As String = "1.17"
+        ''' <summary>The <c>cliVersion</c> that added the local sort destination and history verbs (ticket FMSWIN-1233).</summary>
+        Friend Const SortSince As String = "1.15"
         ''' <summary>The <c>cliVersion</c> that added the local exchange account and setup verbs (ticket FMSWIN-0876).</summary>
         Friend Const AccountSetupSince As String = "1.14"
         ''' <summary>The <c>cliVersion</c> that added the headless <c>picture *</c> commands (ticket FMSWIN-0802).</summary>
@@ -56,6 +69,11 @@ Namespace AppCommands
         Friend Const AccountUntrusted As String = "untrusted"
         Friend Const AccountSignedOut As String = "signed-out"
         Friend Const AccountNone As String = "none"
+        Friend Const AccountDeviceRemoved As String = "device-removed"
+        Friend Const AccountLinkWritten As String = "link-written"
+        Friend Const AccountLinked As String = "linked"
+        Friend Const ModePersonal As String = "personal"
+        Friend Const ModeStrict As String = "strict"
 
         ' setup allow-commands, setup listen, setup grant, setup status: closed state/consent tokens.
         Friend Const SwitchOn As String = "on"
@@ -236,6 +254,7 @@ Namespace AppCommands
             Dim verbArg As CommandArg = Nothing
             AddSetup(m, classArg, verbArg)
             AddPage(m)
+            AddSortCommands(m)
             AddPictureCommands(m)
 
             ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
@@ -588,13 +607,13 @@ Namespace AppCommands
             m.Commands.Add(resList)
         End Sub
 
-        ''' <summary>FMSWIN-0876: local-only viewer exchange account verbs (<c>exchange sign-in</c>, <c>exchange sign-out</c>).
+        ''' <summary>FMSWIN-0876 / FMSWIN-1320: local-only viewer exchange account, linking, and mode verbs.
         ''' Never remote (REMOTE-CONTROL rule 7).</summary>
         Private Sub AddExchangeAccount(m As CommandManifest)
             Dim signIn As New CommandSpec With {
                 .Name = "exchange sign-in",
                 .Summary = "Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent.",
-                .Synopsis = "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
+                .Synopsis = "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] (--secret-file <path> | --secret-stdin) [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
                 .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSetupSince}
             signIn.Args.Add(New CommandArg With {.Name = "server", .Kind = "string", .Required = False,
@@ -603,26 +622,31 @@ Namespace AppCommands
                                                  .Description = "a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account"})
             signIn.Args.Add(New CommandArg With {.Name = "login", .Kind = "string", .Required = False,
                                                  .Description = "account name; may be left out when the connection string carries it"})
-            signIn.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
-                                                 .Description = "a UTF-8 file with the account password (the new account's password when registering); read once, never logged and never returned"})
+            signIn.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = False,
+                                                 .Description = "a UTF-8 file with the account password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned"})
+            signIn.Args.Add(New CommandArg With {.Name = "secret-stdin", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                 .Description = "read the password or one-time code once from redirected standard input (UTF-8, single trailing LF/CRLF trimmed); mutually exclusive with --secret-file"})
+            signIn.Args.Add(New CommandArg With {.Name = "code", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                 .Description = "the secret holds a one-time code shown on another device of the account, not the password"})
             signIn.Args.Add(New CommandArg With {.Name = "invitation-word-file", .Kind = "path", .Required = False,
-                                                 .Description = "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with a connection string that carries an invitation; read once, never logged and never returned"})
+                                                 .Description = "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned"})
             signIn.Args.Add(New CommandArg With {.Name = "fingerprint", .Kind = "string", .Required = False,
                                                  .Description = "the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it"})
             signIn.Args.Add(New CommandArg With {.Name = "device-name", .Kind = "string", .Required = False,
-                                                 .Description = "name of this device in the account; <computer> (viewer) when left out"})
+                                                 .Description = "name of this device in the account; <computer> (FMS Viewer) when left out"})
             signIn.Args.Add(New CommandArg With {.Name = "replace", .Kind = "bool", .Required = False, .DefaultValue = False,
                                                  .Description = "re-enroll when this viewer already holds an entry for the same server and login"})
             signIn.Args.Add(JsonArg())
             signIn.Args.Add(ResultArg())
             signIn.OneOf.Add({"server", "connection-file"})
+            signIn.OneOf.Add({"secret-file", "secret-stdin"})
             signIn.Returns.Add(Ret("outcome", "string", AccountSignedIn & ", " & AccountRegistered & ", " & AccountAlready & " (this viewer already holds that account entry, nothing was sent) or " &
                                                         AccountUntrusted & " (refused: the certificate is not the one named, or none was named)"))
             signIn.Returns.Add(Ret("fingerprint", "string", "only with " & AccountUntrusted & ": the certificate the server presented, for the caller to compare and pass in --fingerprint"))
             signIn.ExitCodes.Add(Ex(0, "signed in, registered, or already in that account"))
             signIn.ExitCodes.Add(Ex(1, "the server refused the sign-in, or the program could not be started"))
             signIn.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
-            signIn.ExitCodes.Add(Ex(10, "invalid or missing option; also the answer when the certificate needs --fingerprint"))
+            signIn.ExitCodes.Add(Ex(10, "invalid or missing option, or untrusted-cert (certificate needs --fingerprint or does not match)"))
             signIn.ExitCodes.Add(Ex(11, "a named file cannot be read, a question or a dialog is open in the running program, or the exchange client is not offered"))
             signIn.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
             signIn.ExitCodes.Add(Ex(15, "the server could not be reached"))
@@ -658,7 +682,129 @@ Namespace AppCommands
                 "(Start-Process .\" & ExeName & " -ArgumentList 'exchange sign-out --yes' -Wait -PassThru).ExitCode",
                 "0 when this viewer holds no matching account entry"))
             m.Commands.Add(signOut)
+
+            Dim exchangeDevices As New CommandSpec With {
+                .Name = "exchange devices",
+                .Summary = "List the devices of this viewer's exchange account from what the running viewer already knows, with no extra network call; reports when the control stream is down.",
+                .Synopsis = "exchange devices [--json] [--result <path>]",
+                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = PersonalModeSince}
+            exchangeDevices.Args.Add(JsonArg())
+            exchangeDevices.Args.Add(ResultArg())
+            exchangeDevices.Returns.Add(Ret("state", "string", "the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped"))
+            exchangeDevices.Returns.Add(Ret("streamOnline", "bool", "true when a live control stream is online and the directory is current"))
+            exchangeDevices.Returns.Add(Ret("devices", "array", "one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null), thisDevice (bool), linked (bool) and optional circleEpoch (int when linked); no key, token, secret, server or login"))
+            exchangeDevices.ExitCodes.Add(Ex(0, "answered"))
+            exchangeDevices.ExitCodes.Add(Ex(10, "unknown option"))
+            exchangeDevices.ExitCodes.Add(Ex(11, "not running, no exchange account is set up, or the exchange client is not offered"))
+            exchangeDevices.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            exchangeDevices.ExitCodes.Add(Ex(15, "the control stream is down"))
+            exchangeDevices.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'exchange devices --json' -Wait",
+                "the device list of this account as JSON"))
+            m.Commands.Add(exchangeDevices)
+
+            Dim deviceRemove As New CommandSpec With {
+                .Name = "exchange device-remove",
+                .Summary = "Remove another device from this viewer's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
+                .Synopsis = "exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = True, .Since = PersonalModeSince}
+            deviceRemove.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+                                                       .Description = "name or device id of another device in this account, as exchange devices lists it"})
+            deviceRemove.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+                                                       .Description = "consent: the removed device loses access to the account until it signs in again"})
+            deviceRemove.Args.Add(JsonArg())
+            deviceRemove.Args.Add(ResultArg())
+            deviceRemove.Returns.Add(Ret("outcome", "string", AccountDeviceRemoved))
+            deviceRemove.Returns.Add(Ret("deviceId", "string", "id of the removed device"))
+            deviceRemove.Returns.Add(Ret("name", "string", "name of the removed device"))
+            deviceRemove.Returns.Add(Ret("circleRotated", "bool", "true when a personal access circle secret was rotated after revocation"))
+            deviceRemove.Returns.Add(Ret("circleEpoch", "int", "new circle epoch when circleRotated is true"))
+            deviceRemove.ExitCodes.Add(Ex(0, "the device was removed from the account"))
+            deviceRemove.ExitCodes.Add(Ex(1, "the program could not be started"))
+            deviceRemove.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            deviceRemove.ExitCodes.Add(Ex(10, "invalid or missing option, no --yes given, this device was named, or the name matches more than one device"))
+            deviceRemove.ExitCodes.Add(Ex(11, "no exchange account is set up, the device was not found, a question or a dialog is open in the running program, or the exchange client is not offered"))
+            deviceRemove.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            deviceRemove.ExitCodes.Add(Ex(15, "the control stream is down or the server did not accept the removal"))
+            deviceRemove.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange device-remove --device Phone-1 --yes' -Wait -PassThru).ExitCode",
+                "0 when Phone-1 is removed from the account"))
+            m.Commands.Add(deviceRemove)
+
+            Dim exchangeLink As New CommandSpec With {
+                .Name = "exchange link",
+                .Summary = "Create a one-time 600 s personal-access link file (--out) or link this viewer into a circle from a link file (--from). The link secret never appears in output, data, events or logs.",
+                .Synopsis = "exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 60000, .Idempotent = False, .Since = PersonalModeSince}
+            exchangeLink.Args.Add(New CommandArg With {.Name = "out", .Kind = "path", .Required = False,
+                                                       .Description = "file to write a one-time FMSLINK1: link to (UTF-8, current-user-only ACL); parent folder must exist and an existing file is refused without --overwrite"})
+            exchangeLink.Args.Add(New CommandArg With {.Name = "overwrite", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                       .Description = "replace the file named by --out when it already exists"})
+            exchangeLink.Args.Add(New CommandArg With {.Name = "from", .Kind = "path", .Required = False,
+                                                       .Description = "UTF-8 .fmslink file (max 4096 bytes) holding one FMSLINK1: invitation to enroll and link this viewer in personal mode"})
+            exchangeLink.Args.Add(New CommandArg With {.Name = "device-name", .Kind = "string", .Required = False,
+                                                       .Description = "visible name of this device when linking with --from; <computer> (FMS Viewer) when left out"})
+            exchangeLink.Args.Add(JsonArg())
+            exchangeLink.Args.Add(ResultArg())
+            exchangeLink.OneOf.Add({"out", "from"})
+            exchangeLink.Returns.Add(Ret("outcome", "string", AccountLinkWritten & " or " & AccountLinked))
+            exchangeLink.Returns.Add(Ret("expiresAt", "string", "with --out: UTC expiry time of the one-time link"))
+            exchangeLink.Returns.Add(Ret("linkIdHash", "string", "first 8 lower-case hex characters of SHA-256(UTF8(linkId))"))
+            exchangeLink.Returns.Add(Ret("mode", "string", "with --from: target access mode set after linking (" & ModePersonal & ")"))
+            exchangeLink.Returns.Add(Ret("circleEpoch", "int", "with --from: committed circle epoch"))
+            exchangeLink.ExitCodes.Add(Ex(0, "link file written or viewer linked into the circle"))
+            exchangeLink.ExitCodes.Add(Ex(1, "linking or writing failed, or the program could not be started"))
+            exchangeLink.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            exchangeLink.ExitCodes.Add(Ex(10, "invalid, missing or conflicting option, expired or malformed link file, or untrusted-cert"))
+            exchangeLink.ExitCodes.Add(Ex(11, "missing input file, missing parent folder of --out, existing file without --overwrite (reason exists), no account set up, busy, or exchange unavailable"))
+            exchangeLink.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            exchangeLink.ExitCodes.Add(Ex(13, "no space on the target disk"))
+            exchangeLink.ExitCodes.Add(Ex(14, "could not read or write the link file"))
+            exchangeLink.ExitCodes.Add(Ex(15, "the exchange server could not be reached or does not offer circle"))
+            exchangeLink.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange link --out C:\temp\device.fmslink' -Wait -PassThru).ExitCode",
+                "0 and C:\temp\device.fmslink holds the one-time link"))
+            exchangeLink.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange link --from C:\temp\device.fmslink --device-name PC-2' -Wait -PassThru).ExitCode",
+                "0 when this viewer joined the circle in personal mode"))
+            m.Commands.Add(exchangeLink)
+
+            Dim exchangeMode As New CommandSpec With {
+                .Name = "exchange mode",
+                .Summary = "Switch this viewer's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants.",
+                .Synopsis = "exchange mode personal --yes | strict [--yes] [--json] [--result <path>]",
+                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .TimeoutMs = 30000, .Idempotent = True, .Since = PersonalModeSince}
+            exchangeMode.Args.Add(New CommandArg With {.Name = "mode", .Kind = "enum", .Required = True, .Positional = True,
+                                                       .Values = {ModePersonal, ModeStrict},
+                                                       .Description = "target access mode: personal or strict"})
+            exchangeMode.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                       .Description = "consent: required when widening to personal mode"})
+            exchangeMode.Args.Add(JsonArg())
+            exchangeMode.Args.Add(ResultArg())
+            exchangeMode.Returns.Add(Ret("mode", "string", "target access mode now (" & ModePersonal & " or " & ModeStrict & ")"))
+            exchangeMode.Returns.Add(Ret("changed", "bool", "true when the stored mode changed"))
+            exchangeMode.ExitCodes.Add(Ex(0, "mode applied or already set"))
+            exchangeMode.ExitCodes.Add(Ex(1, "the mode could not be stored, or the program could not be started"))
+            exchangeMode.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
+            exchangeMode.ExitCodes.Add(Ex(10, "invalid mode or missing --yes when switching to personal"))
+            exchangeMode.ExitCodes.Add(Ex(11, "a question or a dialog is open in the running program"))
+            exchangeMode.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            exchangeMode.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange mode personal --yes' -Wait -PassThru).ExitCode",
+                "0 and local access mode is personal"))
+            exchangeMode.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'exchange mode strict' -Wait -PassThru).ExitCode",
+                "0 and local access mode is strict"))
+            m.Commands.Add(exchangeMode)
         End Sub
+
+        Private Function ElevatedReturn() As CommandReturn
+            Return Ret("elevated", "bool", "whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted")
+        End Function
 
         ''' <summary>FMSWIN-0876 (REMOTE-CONTROL rule 8): local-only viewer setup verbs. Never remote.</summary>
         Private Sub AddSetup(m As CommandManifest, ByRef classArg As CommandArg, ByRef verbArg As CommandArg)
@@ -716,6 +862,7 @@ Namespace AppCommands
             setupGrant.Returns.Add(Ret("verb", "string", "the verb granted (present when --verb was given)"))
             setupGrant.Returns.Add(Ret("consent", "string", ConsentAsk & " or " & ConsentAlways))
             setupGrant.Returns.Add(ChangedReturn())
+            setupGrant.Returns.Add(ElevatedReturn())
             AddSetupExits(setupGrant, "invalid or missing option, both or neither of --class and --verb, --consent always for a confirm: device verb, or no --yes given",
                           "no exchange account is configured or connected, no matching device with a trusted key was found, or a question or a dialog is open in the running program")
             setupGrant.Examples.Add(Sample("powershell",
@@ -746,10 +893,11 @@ Namespace AppCommands
             setupStatus.Args.Add(ResultArg())
             setupStatus.Returns.Add(Ret("allowCommands", "bool", "whether commands of a class other than safe are admitted"))
             setupStatus.Returns.Add(Ret("listening", "bool", "whether this viewer accepts commands from the person's other devices"))
-            setupStatus.Returns.Add(Ret("devices", "array", "one object per device that can be granted or holds a grant: deviceId, name, online (bool), classes (an object: each class whose commands are not all " &
+            setupStatus.Returns.Add(Ret("devices", "array", "one object per device that can be granted or holds a grant: deviceId, name, product, online (bool), classes (an object: each class whose commands are not all " &
                                                             LevelNoAccess & ", with " & ConsentAsk & ", " & ConsentAlways & " or " & ClassMixed &
                                                             " when its commands differ) and verbs (an object: each remote verb with " & LevelNoAccess & ", " &
                                                             ConsentAsk & " or " & ConsentAlways & "); no key, server or login"))
+            setupStatus.Returns.Add(ElevatedReturn())
             setupStatus.ExitCodes.Add(Ex(0, "answered"))
             setupStatus.ExitCodes.Add(Ex(11, "not running"))
             setupStatus.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
@@ -808,6 +956,87 @@ Namespace AppCommands
                 "Start-Process .\" & ExeName & " -ArgumentList 'page open --in D:\Converted\book --result C:\temp\page-open.json' -Wait",
                 "exit 0; the file holds {""shown"":true}"))
             m.Commands.Add(pageOpen)
+        End Sub
+
+        ''' <summary>FMSWIN-1233: local-only shared read/write access to the ten sorting destination slots and
+        ''' bounded recent sort move/copy history for external programs such as FileDO Commander.</summary>
+        Private Sub AddSortCommands(m As CommandManifest)
+            Dim slotKeys As String() = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"}
+
+            Dim destinations As New CommandSpec With {
+                .Name = "sort destinations",
+                .Summary = "List the ten sorting destination slots (keys 1..9 and 0, backed by MoveOn1..MoveOn9 and MoveOn0).",
+                .Synopsis = "sort destinations [--json] [--result <path>]",
+                .Risk = CommandRisk.ReadsUserData, .ColdStart = "oneshot",
+                .TimeoutMs = 5000, .Idempotent = True, .Since = SortSince}
+            destinations.Args.Add(JsonArg())
+            destinations.Args.Add(ResultArg())
+            destinations.Returns.Add(Ret("slots", "array", "ten objects in hotkey order 1..9, 0: slot (1..10), key (""1""..""9"" or ""0""), settingKey (MoveOn1..MoveOn9 or MoveOn0), path (string), configured (bool)"))
+            destinations.Returns.Add(Ret("configuredCount", "int", "number of non-empty destination slots"))
+            destinations.ExitCodes.Add(Ex(0, "answered"))
+            destinations.ExitCodes.Add(Ex(2, "not proven: the running copy did not answer in time"))
+            destinations.ExitCodes.Add(Ex(10, "unknown option"))
+            destinations.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            destinations.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'sort destinations --result C:\temp\sort-slots.json' -Wait; Get-Content C:\temp\sort-slots.json -Raw | ConvertFrom-Json",
+                "an object with slots (10 entries) and configuredCount"))
+            m.Commands.Add(destinations)
+
+            Dim setSlot As New CommandSpec With {
+                .Name = "sort set",
+                .Summary = "Update or clear one of the ten sorting destination slots safely whether the viewer is running or closed.",
+                .Synopsis = "sort set --slot <0-9> (--path <folder> | --clear) [--json] [--result <path>]",
+                .Risk = CommandRisk.WritesUserData, .ColdStart = "oneshot",
+                .TimeoutMs = 5000, .Idempotent = True, .Since = SortSince}
+            setSlot.Args.Add(New CommandArg With {.Name = "slot", .Kind = "enum", .Required = True, .Values = slotKeys,
+                                                  .Description = "hotkey digit 1..9 (MoveOn1..MoveOn9) or 0 (slot 10, MoveOn0)"})
+            setSlot.Args.Add(New CommandArg With {.Name = "path", .Kind = "path", .Required = False,
+                                                  .Description = "local/UNC folder path (relative paths resolve against the caller working directory) or saved resource locator; need not exist yet"})
+            setSlot.Args.Add(New CommandArg With {.Name = "clear", .Kind = "bool", .Required = False, .DefaultValue = False,
+                                                  .Description = "clear the slot destination"})
+            setSlot.OneOf.Add({"path", "clear"})
+            setSlot.Args.Add(JsonArg())
+            setSlot.Args.Add(ResultArg())
+            setSlot.Returns.Add(Ret("slot", "int", "internal slot index 1..10 (10 is key 0)"))
+            setSlot.Returns.Add(Ret("key", "string", "hotkey digit ""1""..""9"" or ""0"""))
+            setSlot.Returns.Add(Ret("settingKey", "string", "MoveOn1..MoveOn9 or MoveOn0"))
+            setSlot.Returns.Add(Ret("path", "string", "normalized destination path or empty string when cleared"))
+            setSlot.Returns.Add(Ret("configured", "bool", "true when the slot holds a non-empty destination"))
+            setSlot.Returns.Add(Ret("changed", "bool", "false when the slot already held the same value"))
+            setSlot.ExitCodes.Add(Ex(0, "updated or already set"))
+            setSlot.ExitCodes.Add(Ex(1, "could not save the setting"))
+            setSlot.ExitCodes.Add(Ex(2, "not proven: the running copy did not answer in time"))
+            setSlot.ExitCodes.Add(Ex(10, "invalid --slot or --path, or both or neither of --path and --clear"))
+            setSlot.ExitCodes.Add(Ex(11, "the running viewer is busy with an open dialog or the destination lock timed out"))
+            setSlot.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            setSlot.Examples.Add(Sample("powershell",
+                "(Start-Process .\" & ExeName & " -ArgumentList 'sort set --slot 1 --path D:\Sorted\Keep' -Wait -PassThru).ExitCode",
+                "0 and MoveOn1 points to D:\Sorted\Keep"))
+            m.Commands.Add(setSlot)
+
+            Dim history As New CommandSpec With {
+                .Name = "sort history",
+                .Summary = "Return recent completed sort moves and copies newest-first from the bounded local history.",
+                .Synopsis = "sort history [--last <n>] [--since <timestamp>] [--json] [--result <path>]",
+                .Risk = CommandRisk.ReadsUserData, .ColdStart = "oneshot",
+                .TimeoutMs = 5000, .Idempotent = True, .Since = SortSince}
+            history.Args.Add(New CommandArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = 50,
+                                                  .Description = "maximum number of newest entries to return (1 to 200)"})
+            history.Args.Add(New CommandArg With {.Name = "since", .Kind = "string", .Required = False,
+                                                  .Description = "ISO-8601 UTC or offset timestamp; return only entries strictly newer than this instant"})
+            history.Args.Add(JsonArg())
+            history.Args.Add(ResultArg())
+            history.Returns.Add(Ret("entries", "array", "newest-first objects: timestamp (ISO-8601 UTC), operation (move or copy), slot (1..10), key, source, destination, destinationFolder"))
+            history.Returns.Add(Ret("count", "int", "number of entries returned"))
+            history.Returns.Add(Ret("truncated", "bool", "true when additional matching entries were omitted to stay within the response size limit"))
+            history.ExitCodes.Add(Ex(0, "answered"))
+            history.ExitCodes.Add(Ex(2, "not proven: the running copy did not answer in time"))
+            history.ExitCodes.Add(Ex(10, "invalid --last or --since value"))
+            history.ExitCodes.Add(Ex(12, "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"))
+            history.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList 'sort history --last 20 --result C:\temp\sort-history.json' -Wait; Get-Content C:\temp\sort-history.json -Raw | ConvertFrom-Json",
+                "an object with entries, count and truncated"))
+            m.Commands.Add(history)
         End Sub
 
         ''' <summary>FMSWIN-0802: headless one-shot picture commands that run in the started process without opening the
@@ -1013,7 +1242,7 @@ Namespace AppCommands
             cmp.Returns.Add(New CommandReturn With {.Name = "secondHeight", .Kind = "int", .Description = "second picture height in pixels"})
             cmp.Returns.Add(New CommandReturn With {.Name = "diffPixels", .Kind = "int", .Description = "number of differing pixels"})
             cmp.Returns.Add(New CommandReturn With {.Name = "totalPixels", .Kind = "int", .Description = "total compared pixels across the union canvas"})
-            cmp.Returns.Add(New CommandReturn With {.Name = "diffPercent", .Kind = "number", .Description = "percentage of area that differs (0 to 100)"})
+            cmp.Returns.Add(New CommandReturn With {.Name = "diffPercent", .Kind = "number", .Description = "percentage of area that differs (0 to 100, rounded to 4 decimal places, half to even)"})
             cmp.Returns.Add(New CommandReturn With {.Name = "bounds", .Kind = "object", .Description = "bounding box {x, y, width, height} of all differing pixels, or null when same"})
             cmp.Returns.Add(New CommandReturn With {.Name = "out", .Kind = "path", .Description = "written diff image path when --out was given"})
             cmp.Returns.Add(New CommandReturn With {.Name = "bytes", .Kind = "int", .Description = "written diff image size in bytes when --out was given"})
@@ -1062,8 +1291,31 @@ Namespace AppCommands
         Friend Function IgnoresBusy(verb As String) As Boolean
             Return String.Equals(verb, "status", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "exchange status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "exchange devices", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "setup status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "sort destinations", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "sort history", StringComparison.Ordinal) OrElse
                    DeviceVerbRows.IsDeviceVerb(verb)
+        End Function
+
+        ''' <summary>Builds the <c>status</c> response from the viewer's live state: exit 0 with <c>ready: true</c> when idle,
+        ''' or exit 11 (<c>busy</c>) with <c>ready: false</c> while a modal window, the welcome wizard, or closing blocks commands.</summary>
+        Friend Function BuildStatusResponse(requestId As String, version As String, pid As Integer, exe As String,
+                                            busy As Boolean, acceptsRestrictedCommands As Boolean, listening As Boolean,
+                                            readyMessage As String, busyMessage As String) As CommandResponse
+            Dim data As New JsonObject()
+            data.Add("version", version)
+            data.Add("pid", pid)
+            data.Add("exe", exe)
+            data.Add("ready", Not busy)
+            data.Add("acceptsRestrictedCommands", acceptsRestrictedCommands)
+            data.Add("listening", listening)
+            If busy Then
+                Dim response As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.Busy, busyMessage)
+                response.Data = data
+                Return response
+            End If
+            Return CommandResponse.Done(requestId, readyMessage, data)
         End Function
 
     End Module

@@ -29,6 +29,8 @@ Namespace Rows
         Public Property Drafts As DraftSession
         ''' <summary>False in a dialog frame: one answer saves the whole draft, and a state line that appears when a field loses focus moves the answer buttons before the click lands (FMSWIN-0729).</summary>
         Public Property ShowPendingLine As Boolean = True
+        ''' <summary>False hides the visible-row count on every group in this scope (SettingsPage.ShowRowCounts).</summary>
+        Public Property ShowRowCounts As Boolean = True
     End Class
 
     Friend MustInherit Class RowModel
@@ -95,10 +97,11 @@ Namespace Rows
             End Get
         End Property
 
-        ''' <summary>The name announced by UI Automation for this row container.</summary>
+        ''' <summary>The name announced by UI Automation for this row container. A row with nothing to say has no
+        ''' name: the setting id is never read out (FMSWIN-1195).</summary>
         Public Overridable ReadOnly Property AccessibleName As String
             Get
-                Return If(Not String.IsNullOrWhiteSpace(_plainCaption), _plainCaption, If(Id, ""))
+                Return If(Not String.IsNullOrWhiteSpace(_plainCaption), _plainCaption, "")
             End Get
         End Property
 

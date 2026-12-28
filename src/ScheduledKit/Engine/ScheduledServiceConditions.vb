@@ -18,7 +18,8 @@ Friend Module ScheduledServiceConditions
     End Function
 
     Friend Function UnreachableLetter(op As ScheduledOperation, fixedVolume As Func(Of String, Boolean)) As String
-        Dim letter As String = UnreachableLetter(op.Source, fixedVolume)
+        ' A backup set has no source location (SCHEDULED-OPERATIONS 0.5).
+        Dim letter As String = If(op.IsBackupSet, "", UnreachableLetter(op.Source, fixedVolume))
         If letter.Length = 0 AndAlso op.NeedsDestination Then letter = UnreachableLetter(op.Destination, fixedVolume)
         Return letter
     End Function
@@ -31,20 +32,22 @@ Friend Module ScheduledServiceConditions
         Return If(fixedVolume(letter & "\"), "", letter)
     End Function
 
-    Friend Function Capabilities(fill As Boolean, backup As Boolean, dated As Boolean, exchange As Boolean) As String()
+    Friend Function Capabilities(fill As Boolean, backup As Boolean, dated As Boolean, exchange As Boolean,
+                                 Optional backupSet As Boolean = False, Optional backupSetDated As Boolean = False) As String()
         Dim result As New List(Of String) From {"copy", "move", "delete", "archive", "side:path", "side:resource"}
         If fill Then result.Add("fill_free_space")
         If backup Then result.Add("backup")
         If dated Then result.Add("backup_dated")
+        If backupSet Then result.Add("backup_set")
+        If backupSetDated Then result.Add("backup_set_dated")
         If exchange Then result.Add("side:drive")
         Return result.ToArray()
     End Function
 
     Friend Function Supports(op As ScheduledOperation, capabilities As String()) As Boolean
-        Dim action As String = ScheduledJson.ActionName(op.Action)
-        If op.Action = ScheduledAction.Backup AndAlso op.BackupRetention = BackupRetentionMode.Dated Then action = "backup_dated"
+        Dim action As String = ScheduledJson.WireAction(op)
         Return capabilities.Contains(action, StringComparer.OrdinalIgnoreCase) AndAlso
-            capabilities.Contains("side:" & op.Source.Kind.ToString().ToLowerInvariant(), StringComparer.OrdinalIgnoreCase) AndAlso
+            (op.IsBackupSet OrElse capabilities.Contains("side:" & op.Source.Kind.ToString().ToLowerInvariant(), StringComparer.OrdinalIgnoreCase)) AndAlso
             (Not op.NeedsDestination OrElse capabilities.Contains("side:" & op.Destination.Kind.ToString().ToLowerInvariant(), StringComparer.OrdinalIgnoreCase))
     End Function
 End Module

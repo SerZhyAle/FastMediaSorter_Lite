@@ -12,7 +12,7 @@ Friend NotInheritable Class ExchangeEntryText
     Private Sub New()
     End Sub
 
-    Friend Shared Function FlowFailure(result As ExchangeConnectResult, register As Boolean) As String
+    Friend Shared Function FlowFailure(result As ExchangeConnectResult, register As Boolean, Optional oneTimeCode As Boolean = False) As String
         Select Case result.Kind
             Case ExchangeConnectResultKind.InputRefused
                 Return InputRefusal(result.Input.Reason, result.Input.Looks)
@@ -21,7 +21,7 @@ Friend NotInheritable Class ExchangeEntryText
             Case ExchangeConnectResultKind.Added, ExchangeConnectResultKind.PinMismatch, ExchangeConnectResultKind.Cancelled
                 Return ""
             Case Else
-                Return If(register, RegisterFailure(result.Enroll, result.Refusal), EnrollFailure(result.Enroll, result.Refusal))
+                Return If(register, RegisterFailure(result.Enroll, result.Refusal), EnrollFailure(result.Enroll, result.Refusal, oneTimeCode))
         End Select
     End Function
 
@@ -218,7 +218,7 @@ Friend NotInheritable Class ExchangeEntryText
 
     ' ---- the answer of the server ----------------------------------------------------------------------------
 
-    Friend Shared Function EnrollFailure(outcome As ExchangeConsumerEnrollOutcome, refusal As ExchangeRefusal) As String
+    Friend Shared Function EnrollFailure(outcome As ExchangeConsumerEnrollOutcome, refusal As ExchangeRefusal, Optional oneTimeCode As Boolean = False) As String
         Select Case outcome
             Case ExchangeConsumerEnrollOutcome.BadInput
                 Return Localization.T("Укажите адрес сервера, логин и пароль.")
@@ -227,7 +227,7 @@ Friend NotInheritable Class ExchangeEntryText
             Case ExchangeConsumerEnrollOutcome.Refused
                 ' each refusal in the words of its own row of the common message table (items CZ, DA: never reworded), as the
                 ' Share Manager's EnrollRow does; an unknown reason is the generic refusal row
-                Return TableText(ConnectionDiagnosisMessages.OfWire(ExchangeRefusals.WireName(refusal)))
+                Return TableText(ConnectionDiagnosisMessages.OfWire(ExchangeRefusals.WireName(refusal), oneTimeCode))
             Case ExchangeConsumerEnrollOutcome.TlsFailed
                 Return Localization.T("По этому адресу нет сервера обмена, или он не использует защищённое соединение.")
             Case ExchangeConsumerEnrollOutcome.Network

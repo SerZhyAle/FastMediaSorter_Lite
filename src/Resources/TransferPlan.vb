@@ -806,7 +806,7 @@ Friend Module TransferExecutor
     End Sub
 
     Private Function HashFile(filePath As String) As Byte()
-        Return FileDoCli.ComputeFileSha256(filePath)
+        Return FileEngineBridge.ComputeFileSha256(filePath)
     End Function
 
     ''' <summary>The backup of a replaced destination is no longer needed (the undo window is

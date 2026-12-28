@@ -137,6 +137,74 @@ Public Class ResourceSettingsLogicTests
         Assert.Same(store, source.Secrets)
     End Sub
 
+    <Fact>
+    Public Sub RecordLastUsed_persists_utc_timestamp_for_sftp_smb_and_drive_and_preserves_other_fields()
+        Dim hive As New MemoryHive()
+        Dim sftpRes As ResourceDescriptor = Sftp("r-sftp", "NAS")
+        sftpRes.SecretHandle = "cred:1"
+        sftpRes.PinnedFingerprint = "SHA256:pin"
+        Dim smbRes As New ResourceDescriptor With {
+            .Id = "r-smb", .DisplayName = "Family", .Kind = ResourceKind.Smb, .RootPath = "\\srv\family", .UserName = "me"}
+        Dim driveRes As New ResourceDescriptor With {
+            .Id = "r-drv", .DisplayName = "Drive", .Kind = ResourceKind.Drive, .ExchangeResourceId = "ex-1", .RootPath = "/"}
+        Dim source As ResourceListSource = Seeded(hive, sftpRes, smbRes, driveRes)
+
+        Dim t1 As New DateTime(2026, 12, 22, 9, 15, 0, DateTimeKind.Utc)
+        Dim t2 As New DateTime(2026, 12, 22, 9, 20, 0, DateTimeKind.Utc)
+        Dim t3 As New DateTime(2026, 12, 22, 9, 25, 0, DateTimeKind.Utc)
+
+        Assert.True(ResourceRegistry.RecordLastUsed("R-SFTP", t1, AddressOf hive.Read, AddressOf hive.Write))
+        Assert.True(ResourceRegistry.RecordLastUsed("r-smb", t2, AddressOf hive.Read, AddressOf hive.Write))
+        Assert.True(ResourceRegistry.RecordLastUsed("r-drv", t3, AddressOf hive.Read, AddressOf hive.Write))
+
+        Dim reloaded As List(Of ResourceDescriptor) = ResourceRegistry.Load(AddressOf hive.Read, AddressOf hive.Write)
+        Dim gotSftp As ResourceDescriptor = reloaded.Single(Function(r) r.Id = "r-sftp")
+        Assert.Equal(t1, gotSftp.LastUsedUtc)
+        Assert.Equal(DateTimeKind.Utc, gotSftp.LastUsedUtc.Value.Kind)
+        Assert.Equal("NAS", gotSftp.DisplayName)
+        Assert.Equal("cred:1", gotSftp.SecretHandle)
+        Assert.Equal("SHA256:pin", gotSftp.PinnedFingerprint)
+        Assert.Equal(t2, reloaded.Single(Function(r) r.Id = "r-smb").LastUsedUtc)
+        Assert.Equal(t3, reloaded.Single(Function(r) r.Id = "r-drv").LastUsedUtc)
+
+        Dim rows As IReadOnlyList(Of ResourceRow) = source.Load()
+        Assert.Equal({"r-drv", "r-smb", "r-sftp"}, rows.Select(Function(r) r.Descriptor.Id).ToArray())
+        Assert.False(String.IsNullOrEmpty(ResourceRowText.UsedOf(rows(0).Descriptor)))
+    End Sub
+
+    <Fact>
+    Public Sub RecordLastUsed_ignores_missing_empty_or_unmanaged_mirror_ids_without_writing()
+        Dim hive As New MemoryHive()
+        Dim writes As Integer = 0
+        ResourceRegistry.Save({Sftp("r1", "NAS")}, AddressOf hive.Read, AddressOf hive.Write)
+        Dim before As String = hive.Read(ResourceRegistry.Value_Name)
+        Dim countingWrite As Action(Of String, String) =
+            Sub(name As String, value As String)
+                writes += 1
+                hive.Write(name, value)
+            End Sub
+
+        Assert.False(ResourceRegistry.RecordLastUsed(Nothing, DateTime.UtcNow, AddressOf hive.Read, countingWrite))
+        Assert.False(ResourceRegistry.RecordLastUsed("   ", DateTime.UtcNow, AddressOf hive.Read, countingWrite))
+        Assert.False(ResourceRegistry.RecordLastUsed("missing", DateTime.UtcNow, AddressOf hive.Read, countingWrite))
+        Assert.False(ResourceRegistry.RecordLastUsed(WorkerShares.ManagedIdPrefix & "local", DateTime.UtcNow, AddressOf hive.Read, countingWrite))
+
+        Assert.Equal(0, writes)
+        Assert.Equal(before, hive.Read(ResourceRegistry.Value_Name))
+    End Sub
+
+    <Fact>
+    Public Sub RecordLastUsed_normalizes_local_timestamp_to_utc()
+        Dim hive As New MemoryHive()
+        ResourceRegistry.Save({Sftp("r1", "NAS")}, AddressOf hive.Read, AddressOf hive.Write)
+        Dim localTime As New DateTime(2026, 12, 22, 10, 0, 0, DateTimeKind.Local)
+
+        Assert.True(ResourceRegistry.RecordLastUsed("r1", localTime, AddressOf hive.Read, AddressOf hive.Write))
+        Dim saved As ResourceDescriptor = ResourceRegistry.Load(AddressOf hive.Read, AddressOf hive.Write).Single()
+        Assert.Equal(DateTimeKind.Utc, saved.LastUsedUtc.Value.Kind)
+        Assert.Equal(localTime.ToUniversalTime(), saved.LastUsedUtc.Value)
+    End Sub
+
     ' ---------------------------------------------------------------- row text ----
 
     <Fact>

@@ -11,6 +11,7 @@ Friend NotInheritable Class ArgumentProbe
     Friend Property Exists As Boolean
     Friend Property Missing As Boolean
     Friend Property Denied As Boolean
+    Friend Property Invalid As Boolean
     Friend Property LastError As String = ""
 End Class
 
@@ -91,6 +92,9 @@ Friend Module ArgumentProbing
                 If isObsolete() Then Exit Do
                 files.Sleep(250)
             Catch ex As Exception
+                If PathFailure.Classify(ex) = PathFailureKind.Invalid Then
+                    result.Invalid = True : result.LastError = FailureText.Describe(ex) : Exit Do
+                End If
                 result.LastError = FailureText.Describe(ex)
                 netTries += 1
                 If netTries >= 8 Then Exit Do

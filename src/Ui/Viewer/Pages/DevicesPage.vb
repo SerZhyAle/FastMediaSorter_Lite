@@ -205,30 +205,171 @@ Friend NotInheritable Class DevicesPage
             .Commands = commandSet}
 
         Dim ecPorts As ExternalControlPorts = ctx.Host.CreateExternalControlPorts()
+        Dim myDevicesGroup As SettingGroup = BuildMyDevicesGroup(backend, ecPorts, Sub(s) activeSession = s)
         Dim ecGroup As SettingGroup = ExternalControlDialogs.SettingsGroup(
             ExchangeCommandSwitchNames.Viewer,
             Function() ecPorts,
             Sub(fromSwitch) ctx.Host.OpenExternalControlWindow(fromSwitch),
             part:="exchange-account")
+        Dim accessModeGroup As SettingGroup = BuildAccessModeGroup(backend)
 
         Return New ListPage With {
             .Subscribe = Function(changed) SubscribeWithSwitch(backend, ecPorts, changed),
-            .Above = New SettingGroup() {ecGroup},
+            .Above = New SettingGroup() {myDevicesGroup, ecGroup, accessModeGroup},
             .List = list}
+    End Function
+
+    Private Shared Function BuildMyDevicesGroup(backend As IDevicesPageBackend,
+                                                ecPorts As ExternalControlPorts,
+                                                captureSession As Action(Of IPageSession)) As SettingGroup
+        Dim addCmd As New KitCommand(ExternalControlElementIds.MyDevicesAdd, ExternalControlWords.Text(ExternalControlKeys.MyDevicesAdd),
+            Function(c)
+                captureSession(c.Session)
+                Return backend.OpenLinkScreenAsync(c.Session)
+            End Function) With {
+            .Rank = CommandRank.Primary,
+            .Glyph = "action.add"}
+
+        Dim logCmd As New KitCommand(ExternalControlElementIds.MyDevicesLog, ExternalControlWords.Text(ExternalControlKeys.MyDevicesLog),
+            Function(c)
+                captureSession(c.Session)
+                Return c.Session.ShowAsync(ExternalControlPage.LogDialog(ecPorts))
+            End Function) With {
+            .Glyph = "nav.forward"}
+
+        Return New SettingGroup(ExternalControlElementIds.MyDevices, ExternalControlWords.Text(ExternalControlKeys.MyDevices)) With {
+            .InitiallyOpen = True,
+            .Flow = GroupFlow.OneColumn,
+            .ShowRowCount = False,
+            .Commands = New KitCommand() {addCmd, logCmd},
+            .DynamicRows = Function() BuildMyDevicesRows(backend, captureSession)}
+    End Function
+
+    Private Shared Function BuildMyDevicesRows(backend As IDevicesPageBackend,
+                                               captureSession As Action(Of IPageSession)) As SettingBase()
+        Dim snap As ViewerMyDevicesSnapshot = If(backend.GetMyDevicesSnapshot(), ViewerMyDevicesSnapshot.Empty)
+        Dim rows As New List(Of SettingBase)()
+
+        If snap.ShowUpgradeOffer Then
+            rows.Add(New ActionSetting(ExternalControlElementIds.MyDevicesUpgradeOffer,
+                                       ExternalControlWords.Text(ExternalControlKeys.MyDevicesUpgradeOffer)) With {
+                .Commands = New KitCommand() {
+                    New KitCommand(ExternalControlElementIds.MyDevicesUpgradeOffer & ".action",
+                                   ExternalControlWords.Text(ExternalControlKeys.MyDevicesAdd),
+                                   Function(c)
+                                       captureSession(c.Session)
+                                       Return backend.OpenLinkScreenAsync(c.Session)
+                                   End Function) With {.Glyph = "action.add"}}})
+        End If
+
+        If snap.ServerNeedsUpdate Then
+            rows.Add(New InfoSetting(ExternalControlElementIds.MyDevicesServerUpdate, String.Empty) With {
+                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesServerUpdate),
+                .Tone = Function() Tone.Warning})
+        End If
+
+        If snap.LinkedMembers.Count = 0 Then
+            rows.Add(New InfoSetting(ExternalControlElementIds.MyDevicesEmpty, String.Empty) With {
+                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesEmpty)})
+        Else
+            For i As Integer = 0 To snap.LinkedMembers.Count - 1
+                Dim idx As Integer = i + 1
+                Dim member As ViewerMyDeviceItem = snap.LinkedMembers(i)
+                Dim cmds As New List(Of KitCommand)()
+                If member.HasOfferedStorage Then
+                    Dim entryIdOpen As String = member.EntryId
+                    Dim devIdOpen As String = member.DeviceId
+                    cmds.Add(New KitCommand(ExternalControlElementIds.MyDeviceOpenFiles(idx),
+                                            ExternalControlWords.Text(ExternalControlKeys.MyDevicesOpenFiles),
+                                            Function(c)
+                                                captureSession(c.Session)
+                                                Return backend.OpenPeerFilesAsync(entryIdOpen, devIdOpen, c.Session)
+                                            End Function) With {.Glyph = "content.folder"})
+                End If
+                Dim devIdCtrl As String = member.DeviceId
+                cmds.Add(New KitCommand(ExternalControlElementIds.MyDeviceControl(idx),
+                                        ExternalControlWords.Text(ExternalControlKeys.MyDevicesControl),
+                                        Function(c)
+                                            captureSession(c.Session)
+                                            backend.OpenPeerControl(devIdCtrl)
+                                            Return Task.CompletedTask
+                                        End Function) With {.Glyph = "action.adjust"})
+                Dim entryIdRm As String = member.EntryId
+                Dim devIdRm As String = member.DeviceId
+                cmds.Add(New KitCommand(ExternalControlElementIds.MyDeviceRemove(idx),
+                                        ExternalControlWords.Text(ExternalControlKeys.MyDevicesRemove),
+                                        Function(c)
+                                            captureSession(c.Session)
+                                            Return backend.RemoveCircleMemberAsync(entryIdRm, devIdRm, c.Session)
+                                        End Function) With {.Rank = CommandRank.Destructive, .Glyph = "action.delete"})
+
+                rows.Add(New ActionSetting(ExternalControlElementIds.MyDevice(idx), member.DisplayLabel()) With {
+                    .Description = member.PresenceText(),
+                    .Commands = cmds.ToArray()})
+            Next
+        End If
+
+        Dim updateIdx As Integer = 0
+        For Each peer As ViewerMyDeviceItem In snap.UnlinkedPeers
+            If peer.Status <> ExchangeKitMyDeviceStatus.UpdateNeeded Then Continue For
+            updateIdx += 1
+            Dim rowId As String = If(updateIdx = 1,
+                                     ExternalControlElementIds.MyDevicesUpdateDevice,
+                                     ExternalControlElementIds.MyDevicesUpdateDevice & "." & updateIdx.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            rows.Add(New InfoSetting(rowId, peer.DisplayLabel()) With {
+                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesUpdateDevice),
+                .Tone = Function() Tone.Warning})
+        Next
+
+        Return rows.ToArray()
+    End Function
+
+    Private Shared Function BuildAccessModeGroup(backend As IDevicesPageBackend) As SettingGroup
+        Dim modeChoice As New ChoiceSetting(ExternalControlElementIds.AccessMode, ExternalControlWords.Text(ExternalControlKeys.AccessMode)) With {
+            .Style = ChoiceStyle.Radio,
+            .Choices = Function() New ChoiceItem() {
+                New ChoiceItem(RemoteControlAccessModes.Token(RemoteControlAccessMode.Personal),
+                               ExternalControlWords.Text(ExternalControlKeys.AccessModePersonal)) With {
+                    .AutomationId = ExternalControlElementIds.AccessModePersonal},
+                New ChoiceItem(RemoteControlAccessModes.Token(RemoteControlAccessMode.Strict),
+                               ExternalControlWords.Text(ExternalControlKeys.AccessModeStrict)) With {
+                    .AutomationId = ExternalControlElementIds.AccessModeStrict}},
+            .Read = Function() RemoteControlAccessModes.Token(backend.GetAccessMode()),
+            .Write = Sub(v)
+                         Dim parsed As RemoteControlAccessMode = RemoteControlAccessMode.Strict
+                         If RemoteControlAccessModes.TryParse(v, parsed) Then
+                             backend.SetAccessMode(parsed)
+                         End If
+                     End Sub}
+        Dim noteRow As New InfoSetting(ExternalControlElementIds.AccessModeNote, String.Empty) With {
+            .Value = Function() ExternalControlWords.Text(ExternalControlKeys.AccessModeNote)}
+
+        Return New SettingGroup("access-mode-advanced", ExternalControlWords.Text(ExternalControlKeys.AccessMode)) With {
+            .InitiallyOpen = False,
+            .Flow = GroupFlow.OneColumn,
+            .Rows = New SettingBase() {modeChoice, noteRow}}
     End Function
 
     Private Shared Function SubscribeWithSwitch(backend As IDevicesPageBackend, ports As ExternalControlPorts, changed As Action) As IDisposable
         Dim inner As IDisposable = backend.Subscribe(changed)
-        If ports Is Nothing OrElse ports.Switch Is Nothing OrElse changed Is Nothing Then Return inner
+        If changed Is Nothing Then Return inner
         Dim disp As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
-        Dim onSwitch As EventHandler = Sub(s, e)
-                                           Try
-                                               disp.BeginInvoke(changed)
-                                           Catch
-                                           End Try
-                                       End Sub
-        AddHandler ports.Switch.Changed, onSwitch
-        Return New CombinedDispose(inner, Sub() RemoveHandler ports.Switch.Changed, onSwitch)
+        Dim post As Action = Sub()
+                                 Try
+                                     disp.BeginInvoke(changed)
+                                 Catch
+                                 End Try
+                             End Sub
+        Dim onSwitch As EventHandler = Sub(s, e) post()
+        Dim onMode As EventHandler = Sub(s, e) post()
+        If ports IsNot Nothing AndAlso ports.Switch IsNot Nothing Then AddHandler ports.Switch.Changed, onSwitch
+        If ports IsNot Nothing AndAlso ports.AccessMode IsNot Nothing Then AddHandler ports.AccessMode.Changed, onMode
+        Dim circleSub As IDisposable = backend.SubscribeCircle(post)
+        Return New CombinedDispose(inner, Sub()
+                                              If ports IsNot Nothing AndAlso ports.Switch IsNot Nothing Then RemoveHandler ports.Switch.Changed, onSwitch
+                                              If ports IsNot Nothing AndAlso ports.AccessMode IsNot Nothing Then RemoveHandler ports.AccessMode.Changed, onMode
+                                              circleSub?.Dispose()
+                                          End Sub)
     End Function
 
     Private NotInheritable Class CombinedDispose
@@ -267,7 +408,12 @@ Friend NotInheritable Class DevicesPage
     ''' <summary>What "attach everything listed" could not attach: the folders of each device with the reason of each.</summary>
     Friend Shared Function AttachAllReport(result As ExchangeAttachAllResult) As ReportDialog
         Dim sections As ReportSection() = result.Skipped.
-            GroupBy(Function(f) f.DeviceName, StringComparer.CurrentCultureIgnoreCase).
+            GroupBy(Function(f)
+                        Dim programLabel As String = ExternalControlWords.ProgramDisplayName(f.Product)
+                        If programLabel.Length = 0 Then Return f.DeviceName
+                        If String.Equals(f.DeviceName, f.Product, StringComparison.Ordinal) Then Return programLabel
+                        Return ExternalControlModel.DeviceWithProgram(f.DeviceName, programLabel)
+                    End Function, StringComparer.CurrentCultureIgnoreCase).
             Select(Function(g) New ReportSection(g.Key, g.Select(
                 Function(f) New ReportLine(f.FolderName, ExchangeResourceText.SkipReason(f)) With {.Tone = Tone.Warning}).ToArray())).ToArray()
         Return New ReportDialog("devices-attach-report", ExchangeResourceText.SectionTitle(), ExchangeEntryText.AttachAllLine(result)) With {

@@ -190,9 +190,12 @@ Public NotInheritable Class PageBodyFacts
                     }
                 }, session, host) With {.FrameDraft = frameDraft}
                 RowBench.LayoutElement(kr, 500.0, 300.0)
-                DirectCast(kr.Stack.FindRow("fb"), BoolRowModel).Checked = True
+                Dim fbRow = DirectCast(kr.Stack.FindRow("fb"), BoolRowModel)
+                fbRow.Checked = True
                 Assert.Equal(0, frameWrites)
                 Assert.True(frameDraft.Get(Of Boolean)("fb"))
+                Assert.True(fbRow.IsPending)
+                Assert.Null(fbRow.StateText)
             End Sub)
     End Sub
 

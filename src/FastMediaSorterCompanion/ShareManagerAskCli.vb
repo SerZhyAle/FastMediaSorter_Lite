@@ -201,6 +201,7 @@ Friend Module ShareManagerAskCli
             Dim o As New JsonObject()
             o.Add("deviceId", t.DeviceId)
             o.Add("name", If(t.DeviceName, ""))
+            o.Add("product", If(t.Product, ""))
             o.Add("outcome", t.Outcome)
             list.Add(o)
         Next
@@ -242,6 +243,7 @@ Friend Module ShareManagerAskCli
                 Dim o As New JsonObject()
                 o.Add("deviceId", device.DeviceId)
                 o.Add("name", If(device.DeviceName, ""))
+                o.Add("product", If(device.ProgramName, ""))
                 o.Add("cancelled", cancelled)
                 list.Add(o)
             Next
@@ -292,14 +294,27 @@ Friend Module ShareManagerAskCli
         Return False
     End Function
 
-    Private Function Label(device As RemoteControlTargetDevice) As String
-        Return If(String.IsNullOrWhiteSpace(device.DeviceName), device.DeviceId, device.DeviceName)
+    ''' <summary>Combines a device name with its item CX program display name (DEVICE-EXCHANGE item JA, DN-3).</summary>
+    Friend Function FormatDeviceWithProgram(name As String, product As String) As String
+        Dim cleanName As String = If(name, "").Trim()
+        Dim cleanProduct As String = If(product, "").Trim()
+        Dim programLabel As String = ExternalControlWords.ProgramDisplayName(cleanProduct)
+        If programLabel.Length = 0 Then Return cleanName
+        If cleanName.Length = 0 OrElse String.Equals(cleanName, cleanProduct, StringComparison.Ordinal) Then Return programLabel
+        Return ExternalControlModel.DeviceWithProgram(cleanName, programLabel)
     End Function
 
-    Private Function Labels(devices As List(Of RemoteControlTargetDevice)) As String
+    Private Function Label(device As RemoteControlTargetDevice) As String
+        Dim display As String = FormatDeviceWithProgram(device.DeviceName, device.ProgramName)
+        Return If(display.Length = 0, device.DeviceId, display)
+    End Function
+
+    ''' <summary>Formats ambiguous-device candidates with program identity and device id (DN-3).</summary>
+    Friend Function Labels(devices As List(Of RemoteControlTargetDevice)) As String
         Dim parts As New List(Of String)(devices.Count)
         For Each d As RemoteControlTargetDevice In devices
-            parts.Add(If(String.IsNullOrWhiteSpace(d.DeviceName), d.DeviceId, d.DeviceName & " (" & d.DeviceId & ")"))
+            Dim display As String = FormatDeviceWithProgram(d.DeviceName, d.ProgramName)
+            parts.Add(If(display.Length = 0, d.DeviceId, display & " (" & d.DeviceId & ")"))
         Next
         Return String.Join(", ", parts)
     End Function

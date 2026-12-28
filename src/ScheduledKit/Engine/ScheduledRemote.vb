@@ -379,7 +379,8 @@ Public NotInheritable Class ScheduledRemoteDispatcher
                     Next
                 End If
             Else
-                Dim reg As IReadOnlyList(Of ResourceDescriptor) = ResourceRegistry.Load()
+                ' Only what a scheduled operation can use (Sftp and Smb): the same list the editor's picker offers.
+                Dim reg As IReadOnlyList(Of ResourceDescriptor) = ScheduledResourceRegistry.Offered()
                 If reg IsNot Nothing Then
                     For Each r As ResourceDescriptor In reg
                         If r IsNot Nothing Then placesList.Add(New ScheduledRemotePlace(r.Id, r.DisplayName, r.ReadOnlyHint))

@@ -281,5 +281,160 @@ Public Class ResourceConnectTests
         Assert.False(ResourcePins.Persist(Resource(pin:=""), "not-a-fingerprint", AddressOf hive.Read, AddressOf hive.Write))
     End Sub
 
+    ' -------------------------------------------------- post-trust reconnect (FMSWIN-1077) ----
+
+    Private NotInheritable Class HandshakeGatedDialer
+        Implements IEndpointDialer
+
+        Private ReadOnly gate As HostKeyGate
+        Private ReadOnly hostKeyBlob As Byte()
+        Private ReadOnly results As Queue(Of ResourceFailure)
+        Friend DialCalls As Integer
+
+        Friend Sub New(gate As HostKeyGate, hostKeyBlob As Byte(), ParamArray attemptFailures As ResourceFailure())
+            Me.gate = gate
+            Me.hostKeyBlob = hostKeyBlob
+            Me.results = New Queue(Of ResourceFailure)(attemptFailures)
+        End Sub
+
+        Public Function DialAsync(endpoint As FmsEndpoint, ct As CancellationToken) As Task(Of DialResult) Implements IEndpointDialer.DialAsync
+            Interlocked.Increment(DialCalls)
+            Dim decision As HostKeyDecision = gate.Verify(hostKeyBlob, ct)
+            If Not decision.IsAccepted Then
+                Return Task.FromResult(DialResult.Failed(decision.ToFailure()))
+            End If
+            Dim failure As ResourceFailure = If(results.Count > 0, results.Dequeue(), Nothing)
+            If failure IsNot Nothing Then
+                Return Task.FromResult(DialResult.Failed(failure))
+            End If
+            Return Task.FromResult(DialResult.Verified(New FakeSession(endpoint)))
+        End Function
+    End Class
+
+    Private Shared Function SingleHostResource(Optional pin As String = "") As ResourceDescriptor
+        Return New ResourceDescriptor With {
+            .Id = "sftp-single", .Kind = ResourceKind.Sftp, .Host = "127.0.0.1", .Port = 22940,
+            .UserName = "fms", .RootPath = "/Share", .PinnedFingerprint = pin}
+    End Function
+
+    <Fact>
+    Public Sub Connect_ReconnectsOnceAfterFreshTrust_WhenInitialHandshakeTimesOut()
+        Dim blob As Byte() = {1, 2, 3, 4, 5, 6, 7, 8}
+        Dim consentCalls As Integer = 0
+        Dim persistCalls As Integer = 0
+        Dim gate As New HostKeyGate("",
+            Function(fp, token)
+                consentCalls += 1
+                Return True
+            End Function,
+            Function(fp)
+                persistCalls += 1
+                Return True
+            End Function,
+            Function() 0L)
+        Dim dialer As New HandshakeGatedDialer(gate, blob, New ResourceFailure(ResourceFailureKind.Timeout))
+
+        Dim outcome As ConnectOutcome = ResourceConnect.ConnectAsync(
+            SingleHostResource(""), "pw", Nothing, Nothing, Nothing, CancellationToken.None,
+            dialerOverride:=dialer, gateOverride:=gate).GetAwaiter().GetResult()
+
+        Assert.True(outcome.Succeeded)
+        Assert.Equal(1, consentCalls)
+        Assert.Equal(1, persistCalls)
+        Assert.Equal(2, dialer.DialCalls)
+        Assert.Equal(SshFingerprint.OfHostKey(blob), gate.Pin)
+    End Sub
+
+    <Fact>
+    Public Sub Connect_ReconnectsOnceAfterFreshTrust_AndStopsWhenSecondRoundAlsoFails()
+        Dim blob As Byte() = {9, 8, 7, 6, 5, 4, 3, 2}
+        Dim consentCalls As Integer = 0
+        Dim gate As New HostKeyGate("",
+            Function(fp, token)
+                consentCalls += 1
+                Return True
+            End Function,
+            Function(fp) True,
+            Function() 0L)
+        Dim dialer As New HandshakeGatedDialer(gate, blob,
+            New ResourceFailure(ResourceFailureKind.Transport),
+            New ResourceFailure(ResourceFailureKind.Timeout))
+
+        Dim outcome As ConnectOutcome = ResourceConnect.ConnectAsync(
+            SingleHostResource(""), "pw", Nothing, Nothing, Nothing, CancellationToken.None,
+            dialerOverride:=dialer, gateOverride:=gate).GetAwaiter().GetResult()
+
+        Assert.False(outcome.Succeeded)
+        Assert.Equal(1, consentCalls)
+        Assert.Equal(2, dialer.DialCalls)
+        Assert.Equal(ResourceFailureKind.Timeout, outcome.Failure.Kind)
+    End Sub
+
+    <Fact>
+    Public Sub Connect_TrustDeclined_DoesNotReconnect()
+        Dim blob As Byte() = {4, 5, 6, 7}
+        Dim persistCalls As Integer = 0
+        Dim gate As New HostKeyGate("",
+            Function(fp, token) False,
+            Function(fp)
+                persistCalls += 1
+                Return True
+            End Function,
+            Function() 0L)
+        Dim dialer As New HandshakeGatedDialer(gate, blob)
+
+        Dim outcome As ConnectOutcome = ResourceConnect.ConnectAsync(
+            SingleHostResource(""), "pw", Nothing, Nothing, Nothing, CancellationToken.None,
+            dialerOverride:=dialer, gateOverride:=gate).GetAwaiter().GetResult()
+
+        Assert.False(outcome.Succeeded)
+        Assert.Equal(ResourceFailureKind.Cancelled, outcome.Failure.Kind)
+        Assert.Equal(0, persistCalls)
+        Assert.Equal(1, dialer.DialCalls)
+    End Sub
+
+    <Fact>
+    Public Sub Connect_TrustAcceptedThenAuthRefused_DoesNotReconnect()
+        Dim blob As Byte() = {10, 20, 30, 40}
+        Dim gate As New HostKeyGate("", Function(fp, token) True, Function(fp) True, Function() 0L)
+        Dim dialer As New HandshakeGatedDialer(gate, blob, New ResourceFailure(ResourceFailureKind.Auth))
+
+        Dim outcome As ConnectOutcome = ResourceConnect.ConnectAsync(
+            SingleHostResource(""), "pw", Nothing, Nothing, Nothing, CancellationToken.None,
+            dialerOverride:=dialer, gateOverride:=gate).GetAwaiter().GetResult()
+
+        Assert.False(outcome.Succeeded)
+        Assert.Equal(ResourceFailureKind.Auth, outcome.Failure.Kind)
+        Assert.Equal(1, dialer.DialCalls)
+    End Sub
+
+    <Fact>
+    Public Sub Connect_AlreadyPinnedTimeout_DoesNotTriggerPostTrustReconnect()
+        Dim blob As Byte() = {11, 22, 33, 44}
+        Dim fp As String = SshFingerprint.OfHostKey(blob)
+        Dim gate As New HostKeyGate(fp, Function(f, token) False, Function(f) False, Function() 0L)
+        Dim dialer As New HandshakeGatedDialer(gate, blob, New ResourceFailure(ResourceFailureKind.Timeout))
+
+        Dim outcome As ConnectOutcome = ResourceConnect.ConnectAsync(
+            SingleHostResource(fp), "pw", Nothing, Nothing, Nothing, CancellationToken.None,
+            dialerOverride:=dialer, gateOverride:=gate).GetAwaiter().GetResult()
+
+        Assert.False(outcome.Succeeded)
+        Assert.Equal(ResourceFailureKind.Timeout, outcome.Failure.Kind)
+        Assert.Equal(1, dialer.DialCalls)
+    End Sub
+
+    <Fact>
+    Public Sub ShouldReconnectAfterTrust_CancelledToken_ReturnsFalse()
+        Dim blob As Byte() = {12, 24, 36, 48}
+        Dim gate As New HostKeyGate("", Function(fp, token) True, Function(fp) True, Function() 0L)
+        Assert.True(gate.Verify(blob, CancellationToken.None).IsAccepted)
+
+        Using cts As New CancellationTokenSource()
+            cts.Cancel()
+            Assert.False(ResourceConnect.ShouldReconnectAfterTrust(True, gate, New ResourceFailure(ResourceFailureKind.Timeout), cts.Token))
+        End Using
+    End Sub
+
 End Class
 #End If

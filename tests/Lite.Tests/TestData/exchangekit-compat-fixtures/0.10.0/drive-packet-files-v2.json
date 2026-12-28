@@ -1,0 +1,25 @@
+{
+  "packetId": "AKk0ezqEzqIl49NMi8S2bg",
+  "schemaVersion": 2,
+  "createdAtEpochMs": 1798300000123,
+  "senderDeviceName": "Desk PC (FMS Viewer)",
+  "targetDeviceName": "Laptop (FMS Viewer)",
+  "senderDeviceId": "cvICdUgbsDuahhItEKwSOg",
+  "targetDeviceId": "AKk0ezqEzqIl49NMi8S2bg",
+  "payloadKind": "FILES",
+  "fileNames": [
+    "holiday.jpg"
+  ],
+  "files": [
+    {
+      "name": "holiday.jpg",
+      "size": 2048,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "mimeType": "image/jpeg"
+    }
+  ],
+  "totalSizeBytes": 2048,
+  "ttlDays": 7,
+  "ttlSeconds": 600,
+  "status": "PENDING"
+}

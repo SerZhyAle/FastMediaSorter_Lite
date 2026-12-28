@@ -81,16 +81,17 @@ namespace FmsHarness {
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $regPath  = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 $exe      = Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe'
-$viewerLog = Join-Path $repoRoot 'bin\Release\current.log'
+$viewerLogDir = Join-Path $repoRoot 'bin\Release'
 $dumpDir  = Join-Path $env:LOCALAPPDATA 'CrashDumps'
 
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
     Write-Host "  at $($_.InvocationInfo.PositionMessage)"
-    try { Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue | Stop-Process -Force } catch {}
+    try { foreach ($n in 'FastMediaSorter_LITE', 'FastMediaSorter_x86') { Get-FileDoProcesses -Name $n | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } } } } catch {}
     try { Restore-Registry } catch {}
     Exit-Verdict 'LibvlcPlaylistCrashStress' 2 'the harness itself failed'
 }
@@ -105,7 +106,7 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (& $Condition) { return $true }
-        Start-Sleep -Milliseconds 50
+        Start-Sleep -Milliseconds 50 # Native: sub-second stress timing loop
     }
     return (& $Condition)
 }
@@ -119,18 +120,18 @@ function Get-MainWindow([int]$ProcId) {
 
 function Send-Key([IntPtr]$Hwnd, [int]$Vk) {
     [FmsHarness.Native115]::PostMessage($Hwnd, $WM_KEYDOWN, [IntPtr]$Vk, [IntPtr]1) | Out-Null
-    Start-Sleep -Milliseconds 15
+    Start-Sleep -Milliseconds 15 # Native: sub-second stress timing loop
     [FmsHarness.Native115]::PostMessage($Hwnd, $WM_KEYUP, [IntPtr]$Vk, [IntPtr]0xC0000001) | Out-Null
 }
 
 function Get-DumpNames {
-    if (-not (Test-Path -LiteralPath $dumpDir)) { return @() }
-    return @(Get-ChildItem -LiteralPath $dumpDir -Filter 'FastMediaSorter_LITE.exe.*.dmp' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+    if (-not (Test-FileDoPath -Path $dumpDir)) { return @() }
+    return @(Get-FileDoFiles -Path $dumpDir -Name 'FastMediaSorter_LITE.exe.*.dmp' -Depth 1 -FullWalk | ForEach-Object { $_.name })
 }
 
 # --- registry snapshot --------------------------------------------------------------
 
-$regExisted = Test-Path $regPath
+$regExisted = Test-Path $regPath # Native: registry provider (HKCU:)
 $regSnapshot = @()
 if ($regExisted) {
     $p = Get-ItemProperty -Path $regPath
@@ -140,14 +141,14 @@ if ($regExisted) {
 
 function Restore-Registry {
     if (-not $regExisted) {
-        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force }
+        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force } # Native: registry provider (HKCU:)
         return
     }
     $now = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
     if ($now) {
         foreach ($n in @($now.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { $_.Name })) {
             if (-not ($regSnapshot | Where-Object { $_.Name -eq $n })) {
-                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue
+                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
             }
         }
     }
@@ -155,7 +156,7 @@ function Restore-Registry {
 }
 
 function Seed-Startup {
-    New-Item -Path $regPath -Force | Out-Null
+    New-Item -Path $regPath -Force | Out-Null # Native: registry provider (HKCU:)
     Set-ItemProperty -Path $regPath -Name 'ImageFolder' -Value ''
     Set-ItemProperty -Path $regPath -Name 'LastCounter' -Value '0'
     Set-ItemProperty -Path $regPath -Name 'FirstRun' -Value '0'
@@ -164,41 +165,40 @@ function Seed-Startup {
 
 # --- inputs -------------------------------------------------------------------------
 
-if (-not (Test-Path -LiteralPath $exe)) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "no modern viewer at $exe - run build.ps1 first" }
+if (-not (Test-FileDoPath -Path $exe)) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "no modern viewer at $exe - run build.ps1 first" }
 if (Get-ViewerProcesses) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 'a viewer is already running - stop it first' }
-if (-not (Test-Path -LiteralPath $Source)) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "no source folder $Source" }
+if (-not (Test-FileDoPath -Path $Source)) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "no source folder $Source" }
 
 $music = Join-Path $WorkDir 'music'
-New-Item -ItemType Directory -Force -Path $music | Out-Null
-foreach ($mf in @(Get-ChildItem -LiteralPath $music -File -ErrorAction SilentlyContinue)) { Remove-FileDoItem -Path $mf.FullName -Permanent }
-$picked = @(Get-ChildItem -LiteralPath $Source -Filter *.mp3 -File | Sort-Object Name | Select-Object -First $Files)
+New-FileDoDirectory -Path $music | Out-Null
+foreach ($mf in @(Get-FileDoFiles -Path $music -Depth 1 -FullWalk -ExcludeHidden)) { Remove-FileDoItem -Path $mf.fullPath -Permanent }
+$picked = @(Get-FileDoFiles -Path $Source -Name '*.mp3' -Depth 1 -ExcludeHidden | Sort-Object name | Select-Object -First $Files)
 if ($picked.Count -lt 4) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "fewer than 4 MP3 files in $Source" }
-foreach ($f in $picked) { Copy-FileDoItem -Source $f.FullName -Destination (Join-Path $music ("{0:D2}_{1}" -f ([array]::IndexOf($picked, $f)), ($f.Name -replace '[^\w\.\- ]', '_'))) -Replace -Permanent }
-$localFiles = @(Get-ChildItem -LiteralPath $music -Filter *.mp3 -File | Sort-Object Name)
+foreach ($f in $picked) { Copy-FileDoItem -Source $f.fullPath -Destination (Join-Path $music ("{0:D2}_{1}" -f ([array]::IndexOf($picked, $f)), ($f.name -replace '[^\w\.\- ]', '_'))) -Replace -Permanent }
+$localFiles = @(Get-FileDoFiles -Path $music -Name '*.mp3' -Depth 1 -FullWalk -ExcludeHidden | Sort-Object name)
 
 $netFiles = @()
 if ($NetworkSource) {
-    if (-not (Test-Path -LiteralPath $NetworkSource)) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "network source $NetworkSource is not reachable" }
-    $netFiles = @(Get-ChildItem -LiteralPath $NetworkSource -Filter *.mp3 -File | Sort-Object Name | Select-Object -First $Files)
+    if (-not (Test-FileDoPath -Path $NetworkSource)) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "network source $NetworkSource is not reachable" }
+    $netFiles = @(Get-FileDoFiles -Path $NetworkSource -Name '*.mp3' -Depth 1 -ExcludeHidden | Sort-Object name | Select-Object -First $Files)
     if ($netFiles.Count -lt 4) { Exit-Verdict 'LibvlcPlaylistCrashStress' 2 "fewer than 4 MP3 files in $NetworkSource" }
 }
 
 $transcript = Join-Path $WorkDir 'transcript.txt'
-"libvlc crash stress - $(Get-Date -Format o) - runs=$Runs files=$($localFiles.Count) network=$($netFiles.Count)" | Set-Content -LiteralPath $transcript
+[void](Write-FileDoText -Path $transcript -Text ("libvlc crash stress - $(Get-Date -Format o) - runs=$Runs files=$($localFiles.Count) network=$($netFiles.Count)`r`n") -Replace)
 
 $dumpsBefore = Get-DumpNames
-$logLengthBefore = if (Test-Path -LiteralPath $viewerLog) { (Get-Item -LiteralPath $viewerLog).Length } else { 0 }
 $results = New-Object System.Collections.Generic.List[object]
 $rng = New-Object System.Random
 
 function Invoke-Run([int]$Index) {
     $mode = 'ABCD'[$Index % 4]
     $pool = if ($netFiles.Count -gt 0 -and ($Index % 2) -eq 1) { $netFiles } else { $localFiles }
-    $file = $pool[$rng.Next($pool.Count)].FullName
+    $file = $pool[$rng.Next($pool.Count)].fullPath
     $dumpsPre = Get-DumpNames
-    $logPre = if (Test-Path -LiteralPath $viewerLog) { (Get-Item -LiteralPath $viewerLog).Length } else { 0 }
+    $logSnap = Get-ViewerLogSnapshot -Directory $viewerLogDir
 
-    $proc = Start-Process -FilePath $exe -ArgumentList "`"$file`"" -PassThru
+    $proc = Start-Process -FilePath $exe -ArgumentList "`"$file`"" -PassThru # Native: interactive GUI viewer Process handle
     $mw = $null
     if (-not (Wait-True 40 { $proc.Refresh(); $mw = Get-MainWindow $proc.Id; (-not $proc.HasExited) -and ($null -ne $mw) })) {
         $proc.Refresh()
@@ -216,20 +216,20 @@ function Invoke-Run([int]$Index) {
             $i = 0
             while ([DateTime]::UtcNow -lt $end -and -not $proc.HasExited) {
                 Send-Key $hwnd $(if (($i % 5) -eq 4) { $VK_B } else { $VK_SPACE }); $i++
-                Start-Sleep -Milliseconds $rng.Next(60, 250)
+                Start-Sleep -Milliseconds $rng.Next(60, 250) # Native: sub-second stress timing loop
             }
         }
-        'B' { Start-Sleep -Milliseconds $rng.Next(300, 2000) }
+        'B' { Start-Sleep -Milliseconds $rng.Next(300, 2000) } # Native: sub-second stress timing loop
         'C' {
-            Start-Sleep -Milliseconds 600
+            Start-Sleep -Milliseconds 600 # Native: sub-second stress timing loop
             $end = [DateTime]::UtcNow.AddSeconds($FlipSeconds)
-            while ([DateTime]::UtcNow -lt $end -and -not $proc.HasExited) { Send-Key $hwnd $VK_SPACE; Start-Sleep -Milliseconds 10 }
+            while ([DateTime]::UtcNow -lt $end -and -not $proc.HasExited) { Send-Key $hwnd $VK_SPACE; Start-Sleep -Milliseconds 10 } # Native: sub-second stress timing loop
         }
         'D' {
             $end = [DateTime]::UtcNow.AddSeconds([Math]::Max(3, $FlipSeconds / 2))
-            while ([DateTime]::UtcNow -lt $end -and -not $proc.HasExited) { Send-Key $hwnd $VK_SPACE; Start-Sleep -Milliseconds $rng.Next(80, 200) }
+            while ([DateTime]::UtcNow -lt $end -and -not $proc.HasExited) { Send-Key $hwnd $VK_SPACE; Start-Sleep -Milliseconds $rng.Next(80, 200) } # Native: sub-second stress timing loop
             Send-Key $hwnd $VK_SPACE            # the flip that starts a parse ..
-            Start-Sleep -Milliseconds $rng.Next(5, 120)   # .. and the close right on top of it
+            Start-Sleep -Milliseconds $rng.Next(5, 120) # Native: sub-second stress timing loop   # .. and the close right on top of it
         }
     }
 
@@ -238,29 +238,20 @@ function Invoke-Run([int]$Index) {
         $proc.CloseMainWindow() | Out-Null
         if (-not (Wait-True 20 { $proc.Refresh(); $proc.HasExited })) {
             $outcome = 'HANG'
-            $proc.Kill()
+            $null = Stop-FileDoProcess -ProcessId $proc.Id -Force
             $proc.WaitForExit(5000) | Out-Null
         }
     }
     $proc.Refresh()
-    Start-Sleep -Milliseconds 1500   # WER writes the dump after the process is gone
+    $null = Wait-FileDoDuration '1500ms'   # WER writes the dump after the process is gone
     $new = @(Get-DumpNames | Where-Object { $dumpsPre -notcontains $_ })
     if ($new.Count -gt 0) { $outcome = 'CRASH' }
     elseif ($outcome -eq 'CLEAN' -and $proc.ExitCode -ne 0) { $outcome = "EXIT($($proc.ExitCode))" }
 
     $parses = 0
-    if (Test-Path -LiteralPath $viewerLog) {
-        $len = (Get-Item -LiteralPath $viewerLog).Length
-        if ($len -gt $logPre) {
-            $fs = [System.IO.File]::Open($viewerLog, 'Open', 'Read', 'ReadWrite')
-            try {
-                $fs.Seek($logPre, 'Begin') | Out-Null
-                $buf = New-Object byte[] ($len - $logPre)
-                $n = $fs.Read($buf, 0, $buf.Length)
-                $text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $n)
-                $parses = ([regex]::Matches($text, 'Reading audio tags:')).Count
-            } finally { $fs.Dispose() }
-        }
+    $text = Read-ViewerLogNewText -Snapshot $logSnap
+    if ($text) {
+        $parses = ([regex]::Matches($text, 'Reading audio tags:')).Count
     }
     return @{ Run = $Index; Mode = $mode; Outcome = $outcome; Dumps = $new; Parses = $parses; File = (Split-Path -Leaf $file) }
 }
@@ -272,13 +263,13 @@ try {
         $results.Add($r)
         $line = "run {0,2} mode {1}: {2}  parses={3}  {4}" -f ($i + 1), $r.Mode, $r.Outcome, $(if ($r.ContainsKey('Parses')) { $r.Parses } else { '-' }), $(if ($r.ContainsKey('File')) { $r.File } else { '' })
         Write-Host "  $line" -ForegroundColor $(if ($r.Outcome -eq 'CLEAN') { 'Green' } else { 'Red' })
-        $line | Add-Content -LiteralPath $transcript
-        if ($r.Dumps.Count -gt 0) { "   dump: $($r.Dumps -join ', ')" | Add-Content -LiteralPath $transcript }
-        Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
-        Start-Sleep -Milliseconds 700
+        [void](Add-FileDoText -Path $transcript -Text ($line + "`r`n"))
+        if ($r.Dumps.Count -gt 0) { [void](Add-FileDoText -Path $transcript -Text ("   dump: $($r.Dumps -join ', ')`r`n")) }
+        Get-ViewerProcesses | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
+        Start-Sleep -Milliseconds 700 # Native: sub-second stress timing loop
     }
 } finally {
-    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
+    Get-ViewerProcesses | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
     Restore-Registry
 }
 
@@ -286,7 +277,7 @@ $bad = @($results | Where-Object { $_.Outcome -ne 'CLEAN' })
 $totalParses = 0
 foreach ($r in $results) { if ($r.ContainsKey('Parses')) { $totalParses += $r.Parses } }
 $summary = "$($results.Count) runs, $($results.Count - $bad.Count) clean, $totalParses tag parses; transcript $transcript"
-$summary | Add-Content -LiteralPath $transcript
+[void](Add-FileDoText -Path $transcript -Text ($summary + "`r`n"))
 
 if ($bad.Count -gt 0) {
     $kinds = ($bad | ForEach-Object { $_.Outcome } | Group-Object | ForEach-Object { "$($_.Count) $($_.Name)" }) -join ', '

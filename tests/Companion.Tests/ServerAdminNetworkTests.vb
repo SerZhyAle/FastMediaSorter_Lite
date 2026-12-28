@@ -10,6 +10,7 @@ Imports FastMediaSorterCompanion
 Imports Xunit
 
 ''' <summary>Facts of ExchangeEndpointRules.SplitHostPort, ExchangeNetworkSettings and ExchangeVisibilityCheck (FMSWIN-0393 15-A2).</summary>
+<Collection(UiLanguageCollection.Name)>
 Public NotInheritable Class ServerAdminNetworkTests
 
     <Theory>

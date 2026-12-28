@@ -120,9 +120,12 @@ Namespace Shell
 
         Public ReadOnly Property DetailText As String
             Get
-                If String.IsNullOrEmpty(DetailGroup) Then Return If(DetailPage, "")
-                If String.IsNullOrEmpty(DetailPage) Then Return DetailGroup
-                Return DetailPage & " " & ChrW(&HB7) & " " & DetailGroup
+                Dim page As String = If(DetailPage, "").Trim()
+                Dim group As String = If(DetailGroup, "").Trim()
+                If String.IsNullOrEmpty(group) Then Return page
+                If String.IsNullOrEmpty(page) Then Return group
+                If String.Equals(page, group, StringComparison.CurrentCultureIgnoreCase) Then Return page
+                Return page & " " & ChrW(&HB7) & " " & group
             End Get
         End Property
 

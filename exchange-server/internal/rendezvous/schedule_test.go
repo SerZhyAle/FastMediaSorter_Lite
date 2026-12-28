@@ -150,10 +150,26 @@ func TestScheduleRequestTargetUnavailableAndUnsupported(t *testing.T) {
 		t.Fatalf("expected unavailable for non-existent device, got %q", res1.Reason)
 	}
 
-	// Target 2: device of the account, but does NOT declare schedule-v1 -> unsupported
+	// The same device without schedule-v1 must be indistinguishable from an unknown ID while offline.
 	noSchedDev := env.NewDevice("alice")
 	noSchedDev.Capabilities = []string{"e2e-v1"} // no schedule-v1
 	mustEnroll(t, noSchedDev)
+
+	offline, err := reqCtl.Request(&wire.ScheduleRequest{
+		ToDeviceID: noSchedDev.ID,
+		RequestID:  "req-offline-nosched",
+		Box:        json.RawMessage(`{"v":1}`),
+	}, 3*time.Second, wire.TypeScheduleResult)
+	if err != nil {
+		t.Fatalf("request offline target without schedule-v1: %v", err)
+	}
+	result := offline.(*wire.ScheduleResult)
+	if result.Reason != res1.Reason || result.FromDeviceID != noSchedDev.ID ||
+		result.RequestID != "req-offline-nosched" || len(result.Box) != 0 {
+		t.Fatalf("unexpected offline schedule refusal: %+v", result)
+	}
+
+	// Once online, the device can report its lack of schedule support.
 	noSchedCtl, err := noSchedDev.OnlineQuietly()
 	if err != nil {
 		t.Fatal(err)

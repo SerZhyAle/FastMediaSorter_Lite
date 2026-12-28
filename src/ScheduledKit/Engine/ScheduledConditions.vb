@@ -207,6 +207,8 @@ Friend Enum ScheduledIssueCode
     StoreTooNew = 27
     ''' <summary>A backup directory or file exclude pattern is invalid (FMSWIN-0971).</summary>
     BackupExcludeInvalid = 28
+    ''' <summary>A backup-set backup names no set (FMSWIN-1208).</summary>
+    BackupSetMissing = 29
 End Enum
 
 ''' <summary>The side of an operation an issue is about (ticket FMSWIN-0403, 14-A3); <c>None</c> for an issue of the
@@ -400,7 +402,17 @@ Friend Module ScheduledValidation
             If op.BackupRetention <> BackupRetentionMode.Dated Then op.BackupKeepMonthly = False
             op.BackupExcludeDirs = NormalizeBackupExcludes(op.BackupExcludeDirs)
             op.BackupExcludeFiles = NormalizeBackupExcludes(op.BackupExcludeFiles)
+            If op.BackupSource = BackupSourceKind.BackupSet Then
+                op.BackupSetName = If(op.BackupSetName, "").Trim()
+                ' The set carries its own excludes; `backup set run` refuses them.
+                op.BackupExcludeDirs = ""
+                op.BackupExcludeFiles = ""
+            Else
+                op.BackupSetName = ""
+            End If
         Else
+            op.BackupSource = BackupSourceKind.Folder
+            op.BackupSetName = ""
             op.BackupRetention = BackupRetentionMode.Generations
             op.BackupKeepMonthly = False
             op.BackupSkipLinks = False
@@ -449,12 +461,16 @@ Friend Module ScheduledValidation
     Private Sub ValidateBackup(op As ScheduledOperation, protectedFolders As ProtectedFolders,
                                resources As Func(Of String, ScheduledResourceFacts),
                                hasBackupPassword As Func(Of String, Boolean), issues As List(Of ScheduledIssue))
-        If Not BackupSideKindAllowed(op.Source) OrElse Not BackupSideKindAllowed(op.Destination) Then
+        Dim isSet As Boolean = op.IsBackupSet
+        If (Not isSet AndAlso Not BackupSideKindAllowed(op.Source)) OrElse Not BackupSideKindAllowed(op.Destination) Then
             issues.Add(New ScheduledIssue(ScheduledIssueCode.BackupNeedsPaths))
             Return
         End If
         Dim sourceFolder As String = ""
-        If op.Source.IsEmpty Then
+        If isSet Then
+            ' The set names its own folders: there is no source folder to check, or to be inside of.
+            If String.IsNullOrWhiteSpace(op.BackupSetName) Then issues.Add(New ScheduledIssue(ScheduledIssueCode.BackupSetMissing))
+        ElseIf op.Source.IsEmpty Then
             issues.Add(New ScheduledIssue(ScheduledIssueCode.SourceMissing))
         ElseIf op.Source.Kind = ScheduledLocationKind.Resource Then
             sourceFolder = BackupResourceFolder(op, op.Source, isDestination:=False, resources, issues)
@@ -485,7 +501,7 @@ Friend Module ScheduledValidation
             issues.Add(New ScheduledIssue(ScheduledIssueCode.DestinationInsideSource, destinationFolder))
         End If
         ' The same check on one SFTP resource, in the server's own "/" spelling (L0343).
-        Dim remoteSource As String = BackupRemoteFolder(op.Source, resources)
+        Dim remoteSource As String = If(isSet, "", BackupRemoteFolder(op.Source, resources))
         Dim remoteDestination As String = BackupRemoteFolder(op.Destination, resources)
         If remoteSource.Length > 0 AndAlso remoteDestination.Length > 0 AndAlso
            String.Equals(op.Source.ResourceId, op.Destination.ResourceId, StringComparison.OrdinalIgnoreCase) AndAlso

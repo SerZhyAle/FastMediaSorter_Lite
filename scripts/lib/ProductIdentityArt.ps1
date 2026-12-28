@@ -1,7 +1,13 @@
+if (-not (Get-Command Read-FileDoText -ErrorAction SilentlyContinue)) {
+    # Bootstrap FileDoCli.ps1 before helpers exist; keep native Test-Path.
+    $fileDoCliPath = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    if (Test-Path -LiteralPath $fileDoCliPath -PathType Leaf) { . $fileDoCliPath }
+}
+
 # The catalog family vectors use absolute, closed polygon paths (PRODUCT-IDENTITY rule 20).
 # Reject new path syntax rather than silently rasterizing a later family version incorrectly.
 function Import-IdentityShape([string]$Path, [switch]$AllowCurves) {
-    [xml]$svg = [IO.File]::ReadAllText($Path)
+    [xml]$svg = Read-FileDoText -Path $Path
     $point = '-?\d+(?:\.\d+)? -?\d+(?:\.\d+)?'
     $segment = if ($AllowCurves) { "(?:L$point|C$point $point $point)" } else { "L$point" }
     $paths = foreach ($node in $svg.DocumentElement.ChildNodes) {

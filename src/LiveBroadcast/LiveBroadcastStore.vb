@@ -168,25 +168,20 @@ Friend NotInheritable Class LiveBroadcastStore
                 Directory.CreateDirectory(dir)
             End If
 
-            Dim tempFile As String = storeFilePath & ".tmp." & Guid.NewGuid().ToString("N")
-            Using fs As New FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None)
-                Using writer As New Utf8JsonWriter(fs, New JsonWriterOptions With {.Indented = True})
-                    writer.WriteStartArray()
-                    For Each d As LiveBroadcastDescriptor In snapshot
-                        WriteDescriptor(writer, d)
-                    Next
-                    For Each raw As String In unusable
-                        writer.WriteRawValue(raw)
-                    Next
-                    writer.WriteEndArray()
-                End Using
-            End Using
-
-            If File.Exists(storeFilePath) Then
-                File.Replace(tempFile, storeFilePath, Nothing)
-            Else
-                File.Move(tempFile, storeFilePath)
-            End If
+            Sza.AtomicFile.AtomicFile.Replace(
+                storeFilePath,
+                Sub(fs As FileStream)
+                    Using writer As New Utf8JsonWriter(fs, New JsonWriterOptions With {.Indented = True})
+                        writer.WriteStartArray()
+                        For Each d As LiveBroadcastDescriptor In snapshot
+                            WriteDescriptor(writer, d)
+                        Next
+                        For Each raw As String In unusable
+                            writer.WriteRawValue(raw)
+                        Next
+                        writer.WriteEndArray()
+                    End Using
+                End Sub)
         Catch ex As Exception
             AppFileLogger.LogException("Failed to save live broadcasts store", ex)
         End Try

@@ -4,6 +4,8 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 Imports fmsl.AppCommands
 
@@ -153,9 +155,13 @@ Public Class AppCommandsTests
             ' FMSWIN-0630: REMOTE-CONTROL 0.12 rules 26 and 27 add `device screenshot` (reads-user-data) and `device exec` (runs-code).
             If o.GetString("name") = "device screenshot" Then expectedRisk = CommandRisk.ReadsUserData
             If o.GetString("name") = "device exec" Then expectedRisk = CommandRisk.RunsCode
-            ' FMSWIN-0876: local exchange account sign-in/sign-out are leaves-machine; setup status is reads-user-data.
-            If o.GetString("name") = "exchange sign-in" OrElse o.GetString("name") = "exchange sign-out" Then expectedRisk = CommandRisk.LeavesMachine
-            If o.GetString("name") = "setup status" Then expectedRisk = CommandRisk.ReadsUserData
+            ' FMSWIN-0876 / FMSWIN-1233 / FMSWIN-1320: local exchange account, linking, mode, setup status and sort verbs.
+            If o.GetString("name") = "exchange sign-in" OrElse o.GetString("name") = "exchange sign-out" OrElse
+               o.GetString("name") = "exchange device-remove" OrElse o.GetString("name") = "exchange link" OrElse
+               o.GetString("name") = "exchange mode" Then expectedRisk = CommandRisk.LeavesMachine
+            If o.GetString("name") = "exchange devices" OrElse o.GetString("name") = "setup status" OrElse
+               o.GetString("name") = "sort destinations" OrElse o.GetString("name") = "sort history" Then expectedRisk = CommandRisk.ReadsUserData
+            If o.GetString("name") = "sort set" Then expectedRisk = CommandRisk.WritesUserData
             Assert.Equal(expectedRisk, o.GetString("risk"))
         Next
         Assert.Equal({"commands", "version", "status", "show", "quit", "open", "phone-code receive",
@@ -163,9 +169,10 @@ Public Class AppCommandsTests
                       "file current", "file next", "file previous", "file first", "file last", "file goto",
                       "slideshow start", "slideshow stop", "screenshot window", "settings open",
                       "exchange status", "resource list",
-                      "exchange sign-in", "exchange sign-out",
+                      "exchange sign-in", "exchange sign-out", "exchange devices", "exchange device-remove", "exchange link", "exchange mode",
                       "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup status",
                       "page status", "page open",
+                      "sort destinations", "sort set", "sort history",
                       "picture info", "picture crop", "picture resize", "picture sheet", "picture compare",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
@@ -452,7 +459,8 @@ Public Class AppCommandsTests
             {"cancelled", Tuple.Create("failed", 16)},
             {"error", Tuple.Create("failed", 1)}, {"no-space", Tuple.Create("failed", 13)},
             {"io-error", Tuple.Create("failed", 14)}, {"network", Tuple.Create("failed", 15)},
-            {"response-too-large", Tuple.Create("failed", 1)}, {"exists", Tuple.Create("failed", 11)}}
+            {"response-too-large", Tuple.Create("failed", 1)}, {"exists", Tuple.Create("failed", 11)},
+            {"untrusted-cert", Tuple.Create("refused", 10)}}
         Assert.Equal(expected.Count, CommandReasons.All.Length)
         For Each reason As String In CommandReasons.All
             Assert.Equal(expected(reason).Item1, CommandReasons.StatusOf(reason))
@@ -667,6 +675,27 @@ Public Class AppCommandsTests
         Assert.False(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, notGuid))
     End Sub
 
+    ' FMSWIN-1124: a caller with a redirected TEMP must name the folder the running copy expects.
+
+    <Fact>
+    Public Sub The_reply_folder_follows_the_account_and_not_the_process_temporary_folder()
+        Assert.Equal("C:\acc\tmp", CommandFiles.ChooseTempPath("C:\acc\tmp", "C:\acc\temp", "D:\redirected"))
+        Assert.Equal("C:\acc\temp", CommandFiles.ChooseTempPath(Nothing, "C:\acc\temp", "D:\redirected"))
+        Assert.Equal("D:\redirected", CommandFiles.ChooseTempPath("", "%NOWHERE%\temp", "D:\redirected"))
+        Assert.Equal(Path.Combine(CommandFiles.AccountTempPath(), ViewerCommandTable.ReplyFolder),
+                     CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder))
+    End Sub
+
+    <Fact>
+    Public Sub A_reply_path_under_the_receivers_own_temporary_folder_is_still_accepted()
+        Dim id As String = Guid.NewGuid().ToString("D")
+        Dim older As New CommandRequest With {.RequestId = id,
+            .ReplyPath = Path.Combine(Path.GetTempPath(), ViewerCommandTable.ReplyFolder, id & ".reply.json")}
+        Assert.True(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, older))
+        Assert.True(CommandFiles.IsValidReplyFile(ViewerCommandTable.ReplyFolder, older.ReplyPath))
+        Assert.False(CommandFiles.IsValidReplyPath(ShareManagerCommandTable.ReplyFolder, older))
+    End Sub
+
     Private Shared Function ScratchFolder() As String
         Dim dir As String = Path.Combine(Path.GetTempPath(), "fms-appcommands-tests", Guid.NewGuid().ToString("N"))
         Directory.CreateDirectory(dir)
@@ -681,9 +710,69 @@ Public Class AppCommandsTests
             Dim data As New JsonObject()
             data.Add("pid", 7)
             CommandFiles.WriteResult(target, data)
+            Assert.Equal("{""pid"": 7}" & vbLf, File.ReadAllText(target).Replace(vbLf & "  ", "").Replace(vbLf & "}", "}"))
+            Assert.Equal(New UTF8Encoding(False).GetBytes("{" & vbLf & "  ""pid"": 7" & vbLf & "}" & vbLf), File.ReadAllBytes(target))
             CommandFiles.WriteResult(target, Nothing)
             Assert.Equal("{}" & vbLf, File.ReadAllText(target))
+            Assert.Equal(New UTF8Encoding(False).GetBytes("{}" & vbLf), File.ReadAllBytes(target))
             Assert.Single(Directory.GetFiles(dir))
+        Finally
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteWhole_RetriesTransientLockAndLeavesNoTemp()
+        Dim dir As String = ScratchFolder()
+        Try
+            Dim target As String = Path.Combine(dir, "r.json")
+            Dim first As Byte() = New UTF8Encoding(False).GetBytes("{""n"":1}" & vbLf)
+            Dim second As Byte() = New UTF8Encoding(False).GetBytes("{""n"":2}" & vbLf)
+            CommandFiles.WriteWhole(target, first)
+
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+
+            CommandFiles.WriteWhole(target, second)
+            Task.WaitAll(holder, releaser)
+
+            Assert.Equal(second, File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+        Finally
+            Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteWhole_OnPersistentLockThrowsKeepsOldBytesAndLeaksNoTemp()
+        Dim dir As String = ScratchFolder()
+        Try
+            Dim target As String = Path.Combine(dir, "r.json")
+            Dim original As Byte() = New UTF8Encoding(False).GetBytes("{""n"":1}" & vbLf)
+            Dim updated As Byte() = New UTF8Encoding(False).GetBytes("{""n"":2}" & vbLf)
+            CommandFiles.WriteWhole(target, original)
+
+            Using holder As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Dim ex As Exception = Xunit.Record.Exception(Sub() CommandFiles.WriteWhole(target, updated))
+                Assert.NotNull(ex)
+                Assert.True(TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException)
+            End Using
+
+            Assert.Equal(original, File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
         Finally
             Directory.Delete(dir, True)
         End Try
@@ -813,6 +902,15 @@ Public Class AppCommandsTests
         Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", mismatch.Options("file"), mismatch.Value("start-file"), resolved, startIndex))
         Assert.Null(resolved)
         Assert.Equal(-1, startIndex)
+
+        ' Cross-folder list defaults to index 0 when start-file is omitted, and rejects blank start-file or non-path entries.
+        Assert.True(OpenTargets.TryResolveExplicitFiles("C:\work", New String() {"C:\dir1\a.jpg", "D:\dir2\b.jpg", "C:\dir1\c.jpg"}, Nothing, resolved, startIndex))
+        Assert.Equal(New String() {"C:\dir1\a.jpg", "D:\dir2\b.jpg", "C:\dir1\c.jpg"}, resolved)
+        Assert.Equal(0, startIndex)
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", New String() {"a.jpg"}, "   ", resolved, startIndex))
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", New String() {"::fms-phone-code::abc"}, Nothing, resolved, startIndex))
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", New String() {"sftp://nas/a.jpg"}, Nothing, resolved, startIndex))
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", New String() {"share.fmscfg"}, Nothing, resolved, startIndex))
     End Sub
 
     <Fact>
@@ -916,6 +1014,49 @@ Public Class AppCommandsTests
         Assert.Equal("sftp://u@h/p", OpenTargets.ResolveAgainst("C:\work", "sftp://u@h/p"))
         Assert.Null(OpenTargets.ResolveAgainst("C:\work", ""))
         Assert.Null(OpenTargets.ResolveAgainst("C:\work", "   "))
+    End Sub
+
+    <Fact>
+    Public Sub Open_target_validation_rejects_oversized_and_invalid_paths_and_accepts_valid_shapes()
+        ' Oversized single segment (including 20,000-char repro from FMSWIN-1240) and invalid Windows path characters.
+        Assert.Null(OpenTargets.ResolveAgainst("C:\work", New String("x"c, 20000)))
+        Assert.Null(OpenTargets.ResolveAgainst("C:\work", New String("x"c, OpenTargets.MaxPathSegmentChars + 1)))
+        For Each bad As String In {"bad<name>.png", "bad>name.png", "bad|name.png", "bad?name.png",
+                                   "bad*name.png", "bad""name.png", "dir\a:b.png", "bad" & ControlChars.Tab & "name.png"}
+            Assert.Null(OpenTargets.ResolveAgainst("C:\work", bad))
+        Next
+        Dim tooLongPath As String = "C:\" & String.Join("\", Enumerable.Repeat(New String("a"c, 100), 330)) & "\file.png"
+        Assert.True(tooLongPath.Length > OpenTargets.MaxPathChars)
+        Assert.Null(OpenTargets.ResolveAgainst("C:\work", tooLongPath))
+
+        Dim resolved As String() = Nothing
+        Dim startIndex As Integer
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", New String() {New String("x"c, 20000)}, Nothing, resolved, startIndex))
+
+        ' Boundary valid segment, UNC, extended-length prefixes, and URIs carrying query/colon characters.
+        Assert.Equal("C:\work\" & New String("x"c, OpenTargets.MaxPathSegmentChars),
+                     OpenTargets.ResolveAgainst("C:\work", New String("x"c, OpenTargets.MaxPathSegmentChars)))
+        Assert.Equal("\\nas\share\a.png", OpenTargets.ResolveAgainst("C:\work", "\\nas\share\a.png"))
+        Assert.Equal("\\?\C:\a\b.png", OpenTargets.ResolveAgainst("C:\work", "\\?\C:\a\b.png"))
+        Assert.Equal("\\?\UNC\nas\share\a.png", OpenTargets.ResolveAgainst("C:\work", "\\?\UNC\nas\share\a.png"))
+        Assert.Equal("sftp://user:pass@nas:22/dir?k=v", OpenTargets.ResolveAgainst("C:\work", "sftp://user:pass@nas:22/dir?k=v"))
+        Assert.Equal("https://host/a.mp4?x=1", OpenTargets.ResolveAgainst("C:\work", "https://host/a.mp4?x=1"))
+#If Not NETFRAMEWORK Then
+        Dim longValid As String = "C:\" & String.Join("\", Enumerable.Repeat(New String("a"c, 100), 4)) & "\file.png"
+        Assert.True(longValid.Length > 260)
+        Assert.Equal(longValid, OpenTargets.ResolveAgainst("C:\work", longValid))
+#End If
+    End Sub
+
+    <Fact>
+    Public Sub Invalid_probe_and_oversized_payload_map_to_usage_exit_10()
+        Dim receiver As String = SourceText("src", "Main_Form.AppCommands.vb")
+        Assert.Contains("ElseIf probe IsNot Nothing AndAlso probe.Invalid Then", receiver)
+        Assert.Contains("CommandReasons.BadArgument", receiver)
+        Dim client As String = SourceText("src", "AppCommands", "ViewerCommandClient.vb")
+        Assert.Contains("If(refusal = PayloadRefusal.TooLarge, Delivery.TooLarge, Delivery.NoAnswer)", client)
+        Assert.Contains("Case Delivery.TooLarge", client)
+        Assert.Contains("CommandReasons.TooLarge", client)
     End Sub
 
     <Fact>
@@ -1123,8 +1264,13 @@ Public Class AppCommandsTests
         ' and 1.12 added the five headless `picture *` verbs (FMSWIN-0802),
         ' and 1.13 added REMOTE-CONTROL 0.23 rule 29 fields to `exchange status` (FMSWIN-0805);
         ' 1.14 adds local viewer `exchange sign-in`/`sign-out` and `setup` verbs (FMSWIN-0876);
+        ' 1.15 adds local viewer `sort destinations`, `sort set` and `sort history` (FMSWIN-1233);
+        ' 1.16 adds optional `--code` to `exchange sign-in` (FMSWIN-1272);
+        ' 1.17 adds personal-mode CLI verbs and APP-COMMANDS 0.15 `untrusted-cert` / `--secret-stdin` (FMSWIN-1320);
+        ' 1.18 adds `elevated` in `setup grant` and `setup status` (FMSWIN-1379);
+        ' 1.19 adds `product` to `setup status` device rows (FMSWIN-1386);
         ' the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.14", ViewerCommandTable.CliVersion)
+        Assert.Equal("1.19", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
             Dim spec As CommandSpec = manifest.Find(name)
             Assert.NotNull(spec)
@@ -1448,7 +1594,8 @@ Public Class AppCommandsTests
             Assert.Contains("""" & name & """", dispatch)
         Next
         Dim drive As String = SourceText("src", "Main_Form.AppCommandsDrive.vb")
-        For Each call_ As String In {"ReadShowMediaFile(Mode_Next)", "ReadShowMediaFile(Mode_Prev)", "JumpTo(plan.Target", "SetSlideShow(False, pause)",
+        For Each call_ As String In {"ReadShowMediaFile(Mode_Next, bypass_Throttle:=True)", "ReadShowMediaFile(Mode_Prev, bypass_Throttle:=True)",
+                                     "JumpTo(plan.Target", "SetSlideShow(False, pause)",
                                      "SetRandomSlideShow(False, pause)", "SlideShowStop()", "ManualNavigationStopsShow()"}
             Assert.Contains(call_, drive)
         Next
@@ -1456,6 +1603,30 @@ Public Class AppCommandsTests
         Assert.False(System.Text.RegularExpressions.Regex.IsMatch(drive, "current_File_Index\s*[+\-]?=(?!=)"), "the index is moved by the pipeline only")
         Assert.DoesNotContain("Slideshow_Base_Interval_Ms", drive)
         Assert.DoesNotContain("SaveSetting", drive)
+    End Sub
+
+    <Fact>
+    Public Sub Cli_file_step_verbs_bypass_repeat_throttle_without_weakening_modal_busy_guards()
+        ' FMSWIN-1061: modal dialogs still refuse `file next` and `file previous` with exit 11 (Busy).
+        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        For Each verb As String In {"file next", "file previous"}
+            Assert.False(ViewerCommandTable.IgnoresBusy(verb), verb)
+            Dim decision As DispatchDecision = CommandDispatch.Decide(Req(verb), manifest, restrictedAllowed:=True, busy:=True, receiverElevated:=False)
+            Assert.Equal(CommandReasons.Busy, decision.RefusalReason)
+            Assert.Equal(CommandExit.NotReady, CommandResponse.ForReason("r", decision.RefusalReason, "busy").ExitCode)
+        Next
+        Dim commands As String = SourceText("src", "Main_Form.AppCommands.vb")
+        Assert.Contains("If welcome_Open Then Return True", commands)
+        Assert.Contains("If Not Enabled OrElse Not IsWindowEnabled(Handle) Then Return True", commands)
+        Assert.Contains("If f IsNot Me AndAlso Not f.IsDisposed AndAlso f.Modal Then Return True", commands)
+        Dim drive As String = SourceText("src", "Main_Form.AppCommandsDrive.vb")
+        Assert.Contains("If AppDriveBlocked() Then Return DriveBusyAnswer(request.RequestId)", drive)
+        Assert.Contains("If media_Generation = generation Then Return DriveBusyAnswer(requestId)", drive)
+        Assert.Contains("ReadShowMediaFile(Mode_Next, bypass_Throttle:=True)", drive)
+        Assert.Contains("ReadShowMediaFile(Mode_Prev, bypass_Throttle:=True)", drive)
+        Dim loading As String = SourceText("src", "Main_Form.MediaLoading.vb")
+        Assert.Contains("Optional bypass_Throttle As Boolean = False", loading)
+        Assert.Contains("NavigationRules.ShouldApplyThrottle(read_Mode_Type, bypass_Throttle)", loading)
     End Sub
 
     <Fact>

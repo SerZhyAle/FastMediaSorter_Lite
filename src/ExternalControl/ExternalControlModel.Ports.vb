@@ -24,6 +24,15 @@ Partial Public NotInheritable Class ExternalControlModel
                                            String.Equals(d.KeyId, keyId, StringComparison.Ordinal))
     End Function
 
+    ''' <summary>Combines a device display name and its program label without hiding the program when the name contains parentheses (DEVICE-EXCHANGE item JA, DN-3).</summary>
+    Friend Shared Function DeviceWithProgram(name As String, program As String) As String
+        Dim cleanName As String = If(name, String.Empty).Trim()
+        Dim cleanProgram As String = If(program, String.Empty).Trim()
+        If cleanProgram.Length = 0 Then Return cleanName
+        If cleanName.Length = 0 Then Return cleanProgram
+        Return cleanName & " - " & cleanProgram
+    End Function
+
     ''' <summary>The name of a device the window shows: its own name, else the first 8 characters of its id cut with <c>..</c>.</summary>
     Friend Shared Function DeviceDisplayName(controller As ExternalControlController) As String
         Return If(String.IsNullOrWhiteSpace(controller.DeviceName), CutWithDots(controller.DeviceId, 8), controller.DeviceName)

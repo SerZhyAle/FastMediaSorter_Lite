@@ -1,4 +1,3 @@
-Imports System.IO
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports Sza.UiKit.Host
@@ -109,17 +108,11 @@ Namespace Shell
 
         ''' <summary>Writes beside the target and moves into place, so a failed write never leaves half a file.</summary>
         Friend Shared Function WriteFile(path As String, bytes As Byte()) As Boolean
-            Dim temp As String = path & ".tmp"
             Try
-                File.WriteAllBytes(temp, bytes)
-                File.Move(temp, path, True)
+                Global.Sza.AtomicFile.AtomicFile.WriteAllBytes(path, bytes)
                 Return True
             Catch ex As Exception
                 Diagnostics.Trace.TraceError("Settings export {0}: {1}", ex.GetType().Name, ex.Message)
-                Try
-                    If File.Exists(temp) Then File.Delete(temp)
-                Catch
-                End Try
                 Return False
             End Try
         End Function

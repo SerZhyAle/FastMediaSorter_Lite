@@ -64,6 +64,17 @@ Friend NotInheritable Class ResourcesPage
             .Commands = commandSet}
 
         Return New ListPage With {
+            .Subscribe = Function(changed)
+                             If changed Is Nothing Then Return Nothing
+                             Dim disp As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
+                             Return ViewerCircleRuntime.Current.SubscribeFoldersChanged(
+                                 Sub()
+                                     Try
+                                         disp.BeginInvoke(changed)
+                                     Catch
+                                     End Try
+                                 End Sub)
+                         End Function,
             .Above = New SettingGroup() {SharingGroup(ctx), PendingDraftGroup(ctx, source)},
             .List = list}
     End Function
@@ -81,7 +92,7 @@ Friend NotInheritable Class ResourcesPage
                     .Value = Function() Localization.TF("Общие папки этого компьютера показаны в списке ниже; изменять и удалять их можно в {0}.", ProductNames.ShareManager),
                     .IsData = False},
                 New ActionSetting("sftp_manager", ProductNames.ShareManager) With {
-                    .Description = Localization.T("Открывает обзор установленных компонентов."),
+                    .Description = Localization.T("Настройка общих папок, локального доступа и операций по расписанию."),
                     .Commands = New KitCommand() {
                         New KitCommand("open-share-manager", Localization.T("Открыть менеджер"),
                             Function(c)
@@ -138,6 +149,11 @@ Friend NotInheritable Class ResourcesPage
                     ctx.Host.ConnectAndEnterResource(selected(c).Descriptor,
                         Sub(message As String)
                             If Not session.Cancel.IsCancellationRequested Then session.Notify(message, Tone.Danger)
+                        End Sub,
+                        Sub()
+                            If ResourceUiRules.ShouldCloseSettingsAfterOpen(opened:=True, sessionCancelled:=session.Cancel.IsCancellationRequested) Then
+                                session.CloseWindow()
+                            End If
                         End Sub)
                     Return Task.CompletedTask
                 End Function) With {

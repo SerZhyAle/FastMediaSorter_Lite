@@ -11,6 +11,7 @@ Imports Xunit
 ''' Ticket 269 P3.4 - the queue screen of the Google Drive page (DEVICE-EXCHANGE item CS: the packets waiting in the queue, with
 ''' their size, each deletable; item CQ: the screen open keeps the poller at 10 s), on the in-memory Drive.
 ''' </summary>
+<Collection(UiLanguageCollection.Name)>
 Public Class DriveQueueScreenTests
     Implements IDisposable
 
@@ -121,6 +122,12 @@ Public Class DriveQueueScreenTests
         Assert.Equal(Localization.TF("от «{0}» для «{1}»", "Phone", "Office PC"), DriveChannelText.QueuePeer(DriveQueueRole.OtherDevices, targeted))
         Assert.Equal(Localization.TF("от «{0}»", "Phone"), DriveChannelText.QueuePeer(DriveQueueRole.Waiting, targeted))
         Assert.Equal(Localization.TF("от «{0}»", IdThere.Substring(0, 8) & ".."), DriveChannelText.QueuePeer(DriveQueueRole.Received, noName))
+        Dim parenManifest As New ExchangeDrivePacketManifest() With {
+            .SenderDeviceId = IdThere, .SenderDeviceName = "Phone (FMS)",
+            .TargetDeviceId = IdHere, .TargetDeviceName = "MARK (FMS Share)"}
+        Dim lookup As Func(Of String, String) = Function(id) If(id = IdThere, "Fast Media Sorter & Organizer for Android", ProductNames.Full)
+        Assert.Equal(Localization.TF("от «{0}» для «{1}»", "Phone (FMS) - Fast Media Sorter & Organizer for Android", "MARK (FMS Share) - " & ProductNames.Full),
+                     DriveChannelText.QueuePeer(DriveQueueRole.OtherDevices, parenManifest, lookup))
     End Sub
 
     <Fact>

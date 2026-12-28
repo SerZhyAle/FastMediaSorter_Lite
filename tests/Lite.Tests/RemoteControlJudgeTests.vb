@@ -290,5 +290,96 @@ Public Class RemoteControlJudgeTests
         Assert.Equal(RemoteControlDecisionKind.Run, approved.Kind)
     End Sub
 
+    ' ---- REMOTE-CONTROL 0.29 rule 32 & 35: personal access mode -------------------------------------------------------
+
+    <Fact>
+    Public Sub PersonalMode_VerifiedCircleMember_RunsAllSixClassesAndConfirmDeviceAndExec_EvenWithSwitchOff()
+        Dim settings As RemoteControlSettings = RemoteControlSettings.Off.WithListening(False).WithAccessMode(RemoteControlAccessMode.Personal)
+        Dim member As New RemoteControlControllerRef(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Linked PC", isVerifiedCircleMember:=True)
+
+        For Each verbSpec As Tuple(Of String, String) In {
+            Tuple.Create("status", "{}"),
+            Tuple.Create("conformance read", "{}"),
+            Tuple.Create("conformance confirm", "{}"),
+            Tuple.Create("device exec", "{""command"":""echo ok"",""timeout"":5}")}
+            Dim inbound As New RemoteControlInbound(RemoteControlTestKit.KitEntryId, member, "req-p-" & verbSpec.Item1,
+                                                    RemoteControlRequestParser.Parse(RemoteControlTestKit.Json(verbSpec.Item1, verbSpec.Item2)))
+            Dim decision As RemoteControlDecision = RemoteControlTestKit.Judge(settings, inbound)
+            Assert.Equal(RemoteControlDecisionKind.Run, decision.Kind)
+            Assert.Equal(verbSpec.Item1, decision.Verb.Name)
+        Next
+
+        ' P11: non-remotable / unknown verbs remain refused with unknown-verb even for verified members.
+        Dim unknown As New RemoteControlInbound(RemoteControlTestKit.KitEntryId, member, "req-p-unk",
+                                                RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("exchange mode", "{""mode"":""strict""}")))
+        AssertRefused(RemoteControlTestKit.Judge(settings, unknown), RemoteControlRefusal.UnknownVerb)
+    End Sub
+
+    <Fact>
+    Public Sub PersonalMode_UnlinkedOrRoguePeer_FallsBackToStrictRules()
+        Dim personal As RemoteControlSettings = RemoteControlSettings.Off.WithListening(False).WithAccessMode(RemoteControlAccessMode.Personal)
+        Dim unverified As New RemoteControlControllerRef("rogue-1", "rogue-key", "Rogue", isVerifiedCircleMember:=False)
+        Dim inbound As New RemoteControlInbound(RemoteControlTestKit.KitEntryId, unverified, "req-rogue",
+                                                RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("status")))
+        AssertRefused(RemoteControlTestKit.Judge(personal, inbound), RemoteControlRefusal.NotPermitted)
+
+        ' Even with ListeningOn = True, an unverified pre-circle-v1 peer still obeys strict grants only.
+        Dim strictWithPersonal As RemoteControlSettings = RemoteControlTestKit.Ticked().WithAccessMode(RemoteControlAccessMode.Personal)
+        Dim preCircle As New RemoteControlControllerRef(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "Legacy", isVerifiedCircleMember:=False)
+        Dim readInbound As New RemoteControlInbound(RemoteControlTestKit.KitEntryId, preCircle, "req-old-read",
+                                                    RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("conformance read")))
+        AssertRefused(RemoteControlTestKit.Judge(strictWithPersonal, readInbound), RemoteControlRefusal.NotPermitted)
+    End Sub
+
+    <Fact>
+    Public Sub PersonalMode_SwitchingBackToStrict_RestoresPreservedGrantsAndTemplates()
+        Dim cat As RemoteControlVerbCatalogue = DirectCast(RemoteControlTestKit.Catalogue(), RemoteControlVerbCatalogue)
+        Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = cat.Verbs()
+        Dim tpl As RemoteControlGrant = RemoteControlGrant.NewController(RemoteControlSettings.NewDeviceTemplateDeviceId, String.Empty, String.Empty, verbs)
+        Dim strict As RemoteControlSettings = RemoteControlTestKit.Ticked().WithNewDeviceTemplate(RemoteControlTestKit.KitEntryId, tpl)
+        Dim personal As RemoteControlSettings = strict.WithAccessMode(RemoteControlAccessMode.Personal)
+        Dim restored As RemoteControlSettings = personal.WithAccessMode(RemoteControlAccessMode.Strict)
+
+        Assert.Equal(RemoteControlAccessMode.Personal, personal.AccessMode)
+        Assert.NotNull(personal.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId))
+        Assert.NotNull(personal.NewDeviceTemplate(RemoteControlTestKit.KitEntryId))
+        Assert.Equal(RemoteControlAccessMode.Strict, restored.AccessMode)
+        Assert.NotNull(restored.Controller(RemoteControlTestKit.KitEntryId, RemoteControlTestKit.ControllerId))
+        Assert.NotNull(restored.NewDeviceTemplate(RemoteControlTestKit.KitEntryId))
+        Assert.Equal(RemoteControlDecisionKind.Run, RemoteControlTestKit.Judge(restored, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("status"))).Kind)
+        AssertRefused(RemoteControlTestKit.Judge(restored, RemoteControlTestKit.Inbound(RemoteControlTestKit.Json("conformance read"))), RemoteControlRefusal.NotPermitted)
+    End Sub
+
+    <Fact>
+    Public Sub PersonalMode_SettingsJson_NeverSerializesMode_AndIgnoresTamperedImport()
+        Dim personal As RemoteControlSettings = RemoteControlTestKit.Ticked().WithAccessMode(RemoteControlAccessMode.Personal)
+        Dim serialized As String = RemoteControlSettingsJson.Serialize(personal)
+        Assert.DoesNotContain("accessMode", serialized, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("""personal""", serialized, StringComparison.OrdinalIgnoreCase)
+
+        Dim tampered As String = "{""v"":1,""listening"":true,""accessMode"":""personal"",""mode"":""personal"",""entries"":[]}"
+        Dim parsed As RemoteControlSettings = RemoteControlSettingsJson.Parse(tampered)
+        Assert.Equal(RemoteControlAccessMode.Strict, parsed.AccessMode)
+    End Sub
+
+    <Fact>
+    Public Sub PersonalMode_StillPermitted_ReChecksModeAndVerificationLive()
+        Dim cat As IRemoteControlVerbCatalogue = RemoteControlTestKit.Catalogue()
+        Dim execVerb As RemoteControlVerbInfo = cat.TryGet("device exec")
+        Dim member As New RemoteControlControllerRef(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "PC", isVerifiedCircleMember:=True)
+        Dim nonMember As New RemoteControlControllerRef(RemoteControlTestKit.ControllerId, RemoteControlTestKit.ControllerKey, "PC", isVerifiedCircleMember:=False)
+        Dim inboundMember As New RemoteControlInbound(RemoteControlTestKit.KitEntryId, member, "req-exec",
+                                                      RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("device exec", "{""command"":""dir"",""timeout"":5}")))
+        Dim inboundNonMember As New RemoteControlInbound(RemoteControlTestKit.KitEntryId, nonMember, "req-exec",
+                                                         RemoteControlRequestParser.Parse(RemoteControlTestKit.Json("device exec", "{""command"":""dir"",""timeout"":5}")))
+        Dim personal As RemoteControlSettings = RemoteControlSettings.Off.WithListening(False).WithAccessMode(RemoteControlAccessMode.Personal)
+        Dim strict As RemoteControlSettings = personal.WithAccessMode(RemoteControlAccessMode.Strict)
+
+        Assert.True(RemoteControlJudge.StillPermitted(personal, inboundMember, RemoteControlRisk.RunsCode))
+        Assert.True(RemoteControlJudge.StillPermitted(personal, inboundMember, execVerb, cat))
+        Assert.False(RemoteControlJudge.StillPermitted(personal, inboundNonMember, execVerb, cat))
+        Assert.False(RemoteControlJudge.StillPermitted(strict, inboundMember, execVerb, cat))
+    End Sub
+
 End Class
 #End If

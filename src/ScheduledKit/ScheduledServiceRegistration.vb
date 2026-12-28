@@ -35,7 +35,13 @@ Public NotInheritable Class ScheduledServiceRegistration
         If record Is Nothing AndAlso File.Exists(Path.Combine(folder, ScheduledServiceRecord.FileName)) Then
             Return New ScheduledServiceInfo(ScheduledServicePageState.Unknown, ScheduledServicePageState.Unknown, "", InvalidData)
         End If
-        Return ScheduledServiceArguments.PageStatus(record, QueryRecord(record), ScheduledElection.Product)
+        Dim status As ScheduledServiceStatus = QueryRecord(record)
+        ' The system does not keep a refused logon in the service status; only its event log does (event 7038).
+        ' An event older than the record is stale: registration and a password update rewrite service.json.
+        Dim refused As Boolean = status.State = ScheduledServiceRunState.Stopped AndAlso status.QueryError = 0 AndAlso
+            ScheduledServiceLogonEvents.PasswordRefused(record.ServiceName,
+                File.GetLastWriteTimeUtc(Path.Combine(folder, ScheduledServiceRecord.FileName)))
+        Return ScheduledServiceArguments.PageStatus(record, status, ScheduledElection.Product, refused)
     End Function
 
     ''' <param name="programFolder">The host's own folder name under LocalAppData\SZA, e.g. its stable program id.</param>
@@ -156,7 +162,10 @@ Public NotInheritable Class ScheduledServiceRegistration
                 ValidateOwnedRecord(record, imageDirectory)
                 If ScheduledServiceArguments.IsGone(QueryRecord(record)) Then Return New ScheduledServiceResult(1060, "The service no longer exists.")
                 Using identity As WindowsIdentity = WindowsIdentity.GetCurrent()
-                    Return RunElevated(HelperArguments(PasswordSwitch, record, identity.Name, folder), CurrentExe())
+                    Dim result As ScheduledServiceResult = RunElevated(HelperArguments(PasswordSwitch, record, identity.Name, folder), CurrentExe())
+                    ' The new write time retires the refused-logon events of the old password; a failed save is logged there.
+                    If result.Success Then ScheduledServiceRecord.Write(folder, record)
+                    Return result
                 End Using
             End Using
         Catch ex As Exception When IsManagementError(ex)

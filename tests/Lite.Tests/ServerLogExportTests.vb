@@ -78,7 +78,7 @@ Public Class ServerLogExportTests
             Assert.True(result.ServerSourcesFound)
             Assert.Equal(22, result.Sources.Count)
             Using zip = ZipFile.OpenRead(result.Path)
-                Assert.Equal(24, zip.Entries.Count)
+                Assert.Equal(25, zip.Entries.Count)
                 Assert.Contains("machine/FastMediaSorterExchange day", TextOf(zip, "exchange/machine/exchange-2026-10-24.log"))
                 Assert.Contains("user/FastMediaSorterExchange day", TextOf(zip, "exchange/user/exchange-2026-10-24.log"))
                 Assert.Contains("override day", TextOf(zip, "exchange/override/exchange-2026-10-24.log"))
@@ -240,7 +240,7 @@ Public Class ServerLogExportTests
             Assert.False(result.IsPartial)
             Assert.Equal(22, result.Sources.Count)
             Using zip = ZipFile.OpenRead(result.Path)
-                Assert.Equal(24, zip.Entries.Count)
+                Assert.Equal(25, zip.Entries.Count)
                 Assert.All(result.Sources, Sub(source) Assert.NotNull(zip.GetEntry(source.EntryName)))
             End Using
         End Using

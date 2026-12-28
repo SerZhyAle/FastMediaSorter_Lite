@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -38,10 +38,14 @@ Public NotInheritable Class RemoteControlControllerRef
     ''' it: the asker of the power title of rule 22 (FMSWIN-0625). Never anything the controller wrote.</summary>
     Public ReadOnly Property DeviceName As String
 
-    Public Sub New(deviceId As String, keyId As String, Optional deviceName As String = Nothing)
+    ''' <summary>True when the host verified this sender as a DEVICE-EXCHANGE 1.43 circle member (item IT).</summary>
+    Public ReadOnly Property IsVerifiedCircleMember As Boolean
+
+    Public Sub New(deviceId As String, keyId As String, Optional deviceName As String = Nothing, Optional isVerifiedCircleMember As Boolean = False)
         Me.DeviceId = If(deviceId, String.Empty)
         Me.KeyId = If(keyId, String.Empty)
         Me.DeviceName = If(deviceName, String.Empty)
+        Me.IsVerifiedCircleMember = isVerifiedCircleMember
     End Sub
 
     Public Overrides Function ToString() As String
@@ -168,12 +172,20 @@ Public Module RemoteControlJudge
         If inbound Is Nothing Then Throw New ArgumentNullException(NameOf(inbound))
 
         Dim request As RemoteControlRequest = inbound.Parsed.Request
+        Dim isPersonalMember As Boolean = settings.AccessMode = RemoteControlAccessMode.Personal AndAlso
+                                            inbound.Controller.IsVerifiedCircleMember AndAlso
+                                            Not String.IsNullOrEmpty(inbound.Controller.KeyId)
 
-        If Not settings.ListeningOn Then Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, False, request)
+        Dim grant As RemoteControlGrant = Nothing
+        If isPersonalMember Then
+            grant = RemoteControlGrant.PersonalMember(inbound.Controller.DeviceId, inbound.Controller.KeyId, inbound.Controller.DeviceName)
+        Else
+            If Not settings.ListeningOn Then Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, False, request)
 
-        Dim grant As RemoteControlGrant = settings.Controller(inbound.EntryId, inbound.Controller.DeviceId)
-        If grant Is Nothing OrElse String.IsNullOrEmpty(inbound.Controller.KeyId) OrElse Not String.Equals(grant.KeyId, inbound.Controller.KeyId, StringComparison.Ordinal) Then
-            Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, False, request)
+            grant = settings.Controller(inbound.EntryId, inbound.Controller.DeviceId)
+            If grant Is Nothing OrElse String.IsNullOrEmpty(inbound.Controller.KeyId) OrElse Not String.Equals(grant.KeyId, inbound.Controller.KeyId, StringComparison.Ordinal) Then
+                Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, False, request)
+            End If
         End If
 
         If Not inbound.Parsed.IsOk Then Return RemoteControlDecision.Refused(inbound.Parsed.Refusal, False, Nothing)
@@ -181,9 +193,14 @@ Public Module RemoteControlJudge
         Dim verb As RemoteControlVerbInfo = If(catalogue Is Nothing, Nothing, catalogue.TryGet(request.Verb))
         If verb Is Nothing Then Return RemoteControlDecision.Refused(RemoteControlRefusal.UnknownVerb, True, request)
 
-        Dim catVerbs As IEnumerable(Of RemoteControlVerbInfo) = CatalogueVerbs(catalogue)
-        Dim level As RemoteControlGrantLevel = grant.LevelFor(verb, catVerbs)
-        If level = RemoteControlGrantLevel.NoAccess Then Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, True, request)
+        Dim level As RemoteControlGrantLevel
+        If isPersonalMember Then
+            level = RemoteControlGrantLevel.Always
+        Else
+            Dim catVerbs As IEnumerable(Of RemoteControlVerbInfo) = CatalogueVerbs(catalogue)
+            level = grant.LevelFor(verb, catVerbs)
+            If level = RemoteControlGrantLevel.NoAccess Then Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, True, request)
+        End If
 
         For Each arg As RemoteControlArg In request.Args
             If Not verb.AllowsArg(arg.Name) Then Return RemoteControlDecision.Refused(RemoteControlRefusal.BadArgument, True, request)
@@ -199,7 +216,7 @@ Public Module RemoteControlJudge
             End If
         End If
 
-        If consentGiven Then Return RemoteControlDecision.RunIt(verb, grant, request)
+        If isPersonalMember OrElse consentGiven Then Return RemoteControlDecision.RunIt(verb, grant, request)
         If verb.Confirm = RemoteControlConfirm.Device OrElse level = RemoteControlGrantLevel.Ask Then Return RemoteControlDecision.Ask(verb, grant, request)
         Return RemoteControlDecision.RunIt(verb, grant, request)
     End Function
@@ -210,6 +227,11 @@ Public Module RemoteControlJudge
     Public Function StillPermitted(settings As RemoteControlSettings, inbound As RemoteControlInbound, risk As RemoteControlRisk) As Boolean
         If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))
         If inbound Is Nothing Then Throw New ArgumentNullException(NameOf(inbound))
+        If settings.AccessMode = RemoteControlAccessMode.Personal AndAlso
+           inbound.Controller.IsVerifiedCircleMember AndAlso
+           Not String.IsNullOrEmpty(inbound.Controller.KeyId) Then
+            Return True
+        End If
         If Not settings.ListeningOn Then Return False
         Dim grant As RemoteControlGrant = settings.Controller(inbound.EntryId, inbound.Controller.DeviceId)
         Return grant IsNot Nothing AndAlso Not String.IsNullOrEmpty(inbound.Controller.KeyId) AndAlso
@@ -221,7 +243,13 @@ Public Module RemoteControlJudge
                                    verb As RemoteControlVerbInfo, Optional catalogue As IRemoteControlVerbCatalogue = Nothing) As Boolean
         If settings Is Nothing Then Throw New ArgumentNullException(NameOf(settings))
         If inbound Is Nothing Then Throw New ArgumentNullException(NameOf(inbound))
-        If verb Is Nothing OrElse Not settings.ListeningOn Then Return False
+        If verb Is Nothing Then Return False
+        If settings.AccessMode = RemoteControlAccessMode.Personal AndAlso
+           inbound.Controller.IsVerifiedCircleMember AndAlso
+           Not String.IsNullOrEmpty(inbound.Controller.KeyId) Then
+            Return True
+        End If
+        If Not settings.ListeningOn Then Return False
         Dim grant As RemoteControlGrant = settings.Controller(inbound.EntryId, inbound.Controller.DeviceId)
         Return grant IsNot Nothing AndAlso Not String.IsNullOrEmpty(inbound.Controller.KeyId) AndAlso
                String.Equals(grant.KeyId, inbound.Controller.KeyId, StringComparison.Ordinal) AndAlso

@@ -315,6 +315,7 @@ Partial Public Class Main_Form
             ' The «Ресурс» button hides with the folder menu's resource entries (ticket 118).
             RefreshResourceButton()
             LayoutToolbar()
+            SyncChromeCarriers(btn_Rename, bt_Delete)
             ApplyRecipientsOverlayHealth()
         Catch ex As Exception
             ' Leaving an archive is also what closing the window does; a control that is
@@ -388,9 +389,14 @@ Partial Public Class Main_Form
     Private Function ArchiveFileEntries() As List(Of FileEntry)
         If archive_Session Is Nothing Then Return Nothing
 
+        Dim hiddenCandidates As List(Of String) = Nothing
         Dim rows As New List(Of FileEntry)(archive_Session.Entries.Count)
         For Each entry As ArchiveEntryInfo In archive_Session.Entries
-            If Not MediaBrowsing.IsEligible(entry.EntryName, all_Supported_Extensions) Then Continue For
+            If Not MediaBrowsing.IsEligible(entry.EntryName, all_Supported_Extensions) Then
+                If hiddenCandidates Is Nothing Then hiddenCandidates = New List(Of String)()
+                hiddenCandidates.Add(entry.EntryName)
+                Continue For
+            End If
             rows.Add(New FileEntry With {
                 .FilePath = entry.TempPath,
                 .FileSize = entry.Size,
@@ -398,6 +404,7 @@ Partial Public Class Main_Form
                 .FileDate = entry.LastWrite
             })
         Next
+        UpdateEmptyFolderHiddenSummary(Current_Folder_Path, hiddenCandidates, includeArchives:=False)
         Return rows
     End Function
 

@@ -766,7 +766,7 @@ Friend NotInheritable Partial Class ScheduledEngine
                         problem = Await Task.Run(Function() executor.Preflight(op)).ConfigureAwait(False)
                     Catch ex As Exception
                         AppFileLogger.LogException("Scheduled operations: re-checking " & op.DisplayName(), ex)
-                        problem = New SideProblem(SideProblemKind.Unreachable, op.Source.Describe())
+                        problem = New SideProblem(SideProblemKind.Unreachable, op.DescribeSource())
                     End Try
                     If problem.IsProblem Then
                         SyncLock gate
@@ -914,7 +914,7 @@ Friend NotInheritable Partial Class ScheduledEngine
             .DurationMs = CLng(result.Duration.TotalMilliseconds), .Verdict = result.Verdict,
             .Source = result.SourceDescription,
             .Destination = If(result.ArchivePath.Length > 0, result.ArchivePath, result.DestinationDescription),
-            .Detail = ErrorTextOf(result)})
+            .Detail = ErrorTextOf(result), .LeftOut = result.LeftOut.Take(ScheduledJournal.HistoryLeftOutMax).ToList()})
     End Sub
 
 
@@ -936,7 +936,7 @@ Friend NotInheritable Partial Class ScheduledEngine
         journalLog.Append(New JournalEntry With {
             .Timestamp = services.Clock.Invoke(), .Kind = "note", .Code = code, .OperationId = op.Id,
             .OperationName = op.DisplayName(), .Trigger = ScheduledJson.TriggerName(trigger),
-            .Source = op.Source.Describe(), .Detail = If(detail, "")})
+            .Source = op.DescribeSource(), .Detail = If(detail, "")})
     End Sub
 
 End Class

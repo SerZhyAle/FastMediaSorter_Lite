@@ -165,9 +165,13 @@ Friend NotInheritable Class LivePasswordDialogs
     Private Sub New()
     End Sub
 
-    Friend Shared Function Prompt(accepted As StrongBox(Of String)) As SecretDialog
+    ''' <summary><paramref name="refused"/>: the previous password was refused, so the window opens saying so.</summary>
+    Friend Shared Function Prompt(accepted As StrongBox(Of String), Optional refused As Boolean = False) As SecretDialog
+        ' An empty field is never a password of a protected broadcast (1 to 64 characters): connecting with it
+        ' could only end in 401 (FMSWIN-1105).
         Dim check As Func(Of String, CancellationToken, Task(Of String)) =
             Function(secret As String, token As CancellationToken)
+                If String.IsNullOrEmpty(secret) Then Return Task.FromResult(Localization.T("Введите пароль"))
                 accepted.Value = secret
                 Return Task.FromResult(Of String)(Nothing)
             End Function
@@ -176,12 +180,13 @@ Friend NotInheritable Class LivePasswordDialogs
             .Width = DialogWidth.Medium,
             .FieldCaption = Localization.T("Пароль"),
             .MinLength = 0,
+            .InitialMessage = If(refused, ResourceCredentialRules.RetryLine(False), Nothing),
             .AcceptCaption = Localization.T("Подключиться")}
     End Function
 
-    Friend Shared Function Ask(owner As IWin32Window) As String
+    Friend Shared Function Ask(owner As IWin32Window, Optional refused As Boolean = False) As String
         Dim accepted As New StrongBox(Of String)()
-        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Prompt(accepted))
+        Dim outcome As DialogOutcome = KitDialogHost.Show(owner, Prompt(accepted, refused))
         If Not outcome.IsAffirmative OrElse accepted.Value Is Nothing Then Return Nothing
         Return accepted.Value
     End Function

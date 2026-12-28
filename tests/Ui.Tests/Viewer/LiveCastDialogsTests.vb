@@ -65,4 +65,31 @@ Public Class LiveCastDialogsTests
         Assert.Equal(Global.fmsl.LiveCastDialogs.DialogId, scene.Build.Invoke("default").Id)
     End Sub
 
+    <Theory>
+    <InlineData(0, 100, False, False, False, False)>
+    <InlineData(100, 100, False, False, False, False)>
+    <InlineData(100, 200, False, False, True, True)>
+    <InlineData(100, 200, True, False, True, False)>
+    <InlineData(100, 200, False, True, True, False)>
+    <InlineData(100, 200, True, True, True, False)>
+    Public Sub ResolveForegroundPulse_Decides_Pulse_And_Preserves_TopMost(target As Integer, foreground As Integer,
+                                                                          keepTopMost As Boolean, currentlyTopMost As Boolean,
+                                                                          expectedPulse As Boolean, expectedRestore As Boolean)
+        Dim needsPulse As Boolean = False
+        Dim restoreNonTopMost As Boolean = False
+        Global.fmsl.KitDialogHost.ResolveForegroundPulse(New IntPtr(target), New IntPtr(foreground),
+                                                         keepTopMost, currentlyTopMost,
+                                                         needsPulse, restoreNonTopMost)
+        Assert.Equal(expectedPulse, needsPulse)
+        Assert.Equal(expectedRestore, restoreNonTopMost)
+    End Sub
+
+    <Fact>
+    Public Sub Foreground_Helpers_Ignore_Zero_Handle()
+        Global.fmsl.KitDialogHost.BringHandleToForeground(IntPtr.Zero)
+        Global.fmsl.KitDialogHost.BringHandleToForeground(IntPtr.Zero, keepTopMost:=True)
+        Global.fmsl.KitDialogHost.RaiseHandleInZOrder(IntPtr.Zero)
+        Global.fmsl.KitDialogHost.RaiseHandleInZOrder(IntPtr.Zero, keepTopMost:=True)
+    End Sub
+
 End Class

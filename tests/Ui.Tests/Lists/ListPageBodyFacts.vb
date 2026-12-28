@@ -205,6 +205,94 @@ Public NotInheritable Class ListPageBodyFacts
             End Sub)
     End Sub
 
+    ''' <summary>FMSWIN-1080: ListPageBody raises IPageBody.StateChanged on the dispatcher after the initial load
+    ''' and after a Subscribe reload, both with and without Above groups, and after AboveRows refreshes.</summary>
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub StateChanged_fires_after_initial_load_and_subscribe_reload(withAbove As Boolean)
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim notice As Action = Nothing
+                Dim body As ListPageBody = Nothing
+                Dim stateChanges As Integer = 0
+                Dim headSeen As String = ""
+                Dim headAtStateChanged As String = ""
+                Dim initialGate As New TaskCompletionSource(Of IReadOnlyList(Of FixtureOperation))(TaskCreationOptions.RunContinuationsAsynchronously)
+                Dim loadCount As Integer = 0
+                Dim data As New List(Of FixtureOperation)(ListPageFixtures.Data)
+                Dim spec As New ListSpec(Of FixtureOperation)(
+                    "fixture-state-changed-" & withAbove.ToString(),
+                    Function(row) row.Id,
+                    Function(cancel)
+                        Dim current As Integer = System.Threading.Interlocked.Increment(loadCount)
+                        If current = 1 Then Return initialGate.Task
+                        Return Task.FromResult(Of IReadOnlyList(Of FixtureOperation))(data.ToArray())
+                    End Function)
+                spec.Columns = {
+                    New ListColumn(Of FixtureOperation)("name", "Название", Function(row) row.Name) With {
+                        .Required = True, .MinWidth = 140, .Weight = 2}}
+                Dim aboveGroups As SettingGroup() = Nothing
+                If withAbove Then
+                    Dim head As New SettingGroup("head", "") With {
+                        .Collapsible = False,
+                        .Rows = New SettingBase() {
+                            New StateSetting("head.state", "Head") With {
+                                .Text = Function()
+                                            headSeen = If(body Is Nothing, "-", body.List.Core.MatchedCount.ToString())
+                                            Return headSeen
+                                        End Function,
+                                .Tone = Function() Tone.Neutral}}}
+                    aboveGroups = New SettingGroup() {head}
+                End If
+                Dim content As New ListPage With {
+                    .List = spec,
+                    .Above = aboveGroups,
+                    .Subscribe = Function(changed)
+                                     notice = changed
+                                     Return New TestSubscription(Sub()
+                                                                 End Sub)
+                                 End Function}
+                Dim page As New PageNode("ops-state-" & withAbove.ToString(), "Operations", "nav.list") With {.Content = Function() content}
+                body = DirectCast(ListPageBody.Create(page, content, New FixtureSession(), host), ListPageBody)
+                Dim stateChangedHandler As EventHandler =
+                    Sub(s, e)
+                        stateChanges += 1
+                        headAtStateChanged = headSeen
+                    End Sub
+                AddHandler body.StateChanged, stateChangedHandler
+                Dim win = ListTestHost.ShowElement(body.Root, 900, 600)
+                Try
+                    Assert.NotNull(notice)
+                    initialGate.TrySetResult(data.ToArray())
+                    PumpUntil(win.Dispatcher, Function() stateChanges >= 1, 5)
+                    Dim expectedInitial As Integer = data.Count
+                    Assert.Equal(expectedInitial, body.List.Core.MatchedCount)
+                    Assert.True(stateChanges >= 1, "StateChanged did not fire after initial load")
+                    If withAbove Then
+                        Assert.Equal(expectedInitial.ToString(), headAtStateChanged)
+                    End If
+
+                    Dim beforeReload As Integer = stateChanges
+                    data.Add(New FixtureOperation With {
+                        .Id = "op99995", .Name = "Поздняя операция", .Action = "Копировать",
+                        .Source = "D:\Фото\Новая", .LastResult = "Готово", .Enabled = True})
+                    notice()
+                    PumpUntil(win.Dispatcher, Function() stateChanges > beforeReload, 5)
+                    Assert.Equal(expectedInitial + 1, body.List.Core.MatchedCount)
+                    Assert.True(stateChanges > beforeReload, "StateChanged did not fire after Subscribe reload")
+                    If withAbove Then
+                        Assert.Equal((expectedInitial + 1).ToString(), headAtStateChanged)
+                    End If
+                Finally
+                    RemoveHandler body.StateChanged, stateChangedHandler
+                    body.Close()
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
     ''' <summary>FMSWIN-0571: the page's own Refresh runs on a refresh and the list loads what it left behind,
     ''' RefreshEvery ticks while the page is the open one, and a change notice re-reads without a live read.</summary>
     <Fact>

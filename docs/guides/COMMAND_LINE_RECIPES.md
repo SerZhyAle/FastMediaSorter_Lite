@@ -82,7 +82,7 @@ Expect: exit 0; C:\temp\viewer.png is the window as drawn.
 
 ## Inspect, resize, combine and compare pictures without opening the viewer
 
-The `picture` commands run directly in the started process (`oneshot`, never forwarded) and leave every original untouched. Existing output files stay untouched unless `--overwrite` is given.
+The `picture` commands run directly in the started process (`oneshot`, `forward: never`) and leave every original untouched. Because they never forward to a running viewer, the **Allow commands from other programs** setting does not hold them (contract `APP-COMMANDS` item C.4). Existing output files stay untouched unless `--overwrite` is given.
 
 ```powershell
 Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture info D:\store-shots --width 1080 --height 1920 --no-alpha --result C:\temp\shots.json' -Wait -PassThru

@@ -59,7 +59,8 @@ Namespace Rows
                 .Reevaluate = AddressOf body.ReevaluateAll,
                 .Reveal = Sub(id) body.Reveal(id),
                 .Container = Function() ModelWalk.Resolve(page.Part, content.State, host.Parts),
-                .CommandContext = Function() New CommandContext(Nothing, Nothing, session)
+                .CommandContext = Function() New CommandContext(Nothing, Nothing, session),
+                .ShowRowCounts = content.ShowRowCounts
             }
             If content.DraftSets IsNot Nothing AndAlso content.DraftSets.Length > 0 Then
                 scope.Drafts = New DraftSession(content.DraftSets, scope)
@@ -167,6 +168,33 @@ Namespace Rows
             End If
             Return True
         End Function
+
+        ''' <summary>Focuses the first editor of the page that can take the keyboard: the target of a search hit
+        ''' that names the page and no row (FMSWIN-1217).</summary>
+        Friend Sub RevealFirstEditor()
+            If _closed OrElse _stack Is Nothing OrElse _root Is Nothing Then Return
+            _root.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, New Action(AddressOf FocusFirstEditor))
+        End Sub
+
+        Private Sub FocusFirstEditor()
+            If _closed OrElse _groupsPanel Is Nothing Then Return
+            For Each g As GroupModel In _stack.Groups
+                If Not g.IsShown Then Continue For
+                Dim rows As List(Of RowModel) = g.Rows.Where(Function(r) r.IsShown AndAlso r.IsEnabled).ToList()
+                If rows.Count = 0 Then Continue For
+                g.OpenForVisit()
+                _groupsPanel.UpdateLayout()
+                For Each row As RowModel In rows
+                    Dim sr As SettingRow = FindSettingRow(_groupsPanel, row.Id)
+                    If sr Is Nothing Then Continue For
+                    Dim editor As UIElement = FindFirstFocusableEditor(sr, skipReadOnly:=True)
+                    If editor Is Nothing Then Continue For
+                    sr.BringIntoView()
+                    editor.Focus()
+                    Return
+                Next
+            Next
+        End Sub
 
         ''' <summary>The cached values are re-read at once; a page with a Refresh then reads live state and the rows
         ''' re-read again (KIT_API 6.2). One live read runs at a time: a call that meets it asks for one more pass.</summary>
@@ -394,6 +422,12 @@ Namespace Rows
                 .Orientation = Orientation.Vertical
             }
             Grid.SetIsSharedSizeScope(_groupsPanel, True)
+            If _content.CaptionMinWidth > 0.0 Then
+                SettingRow.SetCaptionMinWidth(_groupsPanel, _content.CaptionMinWidth)
+            End If
+            If _content.ChoiceMinWidth > 0.0 Then
+                SettingRow.SetChoiceMinWidth(_groupsPanel, _content.ChoiceMinWidth)
+            End If
 
             _scroll = New ScrollViewer With {
                 .HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -510,6 +544,9 @@ Namespace Rows
                 Catch
                 End Try
             End If
+
+            ' Every row write ends here, so the header re-asks what its commands can do (FMSWIN-1217).
+            RaiseStateChanged()
         End Sub
 
         Private Sub OnGroupStateChanged(sender As Object, e As EventArgs)

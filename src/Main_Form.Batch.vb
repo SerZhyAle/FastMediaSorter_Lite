@@ -35,6 +35,8 @@ Partial Public Class Main_Form
         Public ManagerTree As ManagerTreePlan
         Public ManagerRefreshResource As Boolean
         Public SourceSession As ResourceSession
+        ''' <summary>Logical source paths captured on the UI thread for sort history (FMSWIN-1233).</summary>
+        Public SourceLocations As Dictionary(Of String, String)
         Public IsUndo As Boolean
         Public Intent As BatchIntent
         ''' <summary>The generation of the file list the run started from; list edits happen
@@ -172,8 +174,11 @@ Partial Public Class Main_Form
     ''' metadata (it arrived after the scan) is left without, and the panel asks for it once.
     ''' </summary>
     Friend Function SnapshotFileList() As PanelListSnapshot
+        Dim activeResource As ResourceSession = ActiveResourceSession()
+        Dim currentPath As String = If(Current_File_Name, "")
+        If Not ResourceSessionSlot.OwnsTriagePath(currentPath, activeResource) Then currentPath = ""
         Dim snapshot As New PanelListSnapshot With {
-            .CurrentPath = If(Current_File_Name, ""),
+            .CurrentPath = currentPath,
             .Generation = file_List_Generation,
             .Folder = If(Current_Folder_Path, ""),
             .IsLocalDisk = Not IsArchiveMode() AndAlso Not IsResourceMode() AndAlso
@@ -182,7 +187,10 @@ Partial Public Class Main_Form
         Dim table As Dictionary(Of String, FileMetaInfo) = file_Meta
         Dim append As Action(Of String) =
             Sub(path As String)
+                If Not ResourceSessionSlot.OwnsTriagePath(path, activeResource) Then Return
                 Dim row As New PanelFileRow With {.Path = path}
+                Dim displayName As String = ResourceDisplayName(path)
+                If Not String.IsNullOrEmpty(displayName) Then row.DisplayName = displayName
                 Try
                     row.Kind = MediaKindClassifier.KindOf(path)
                 Catch
@@ -374,6 +382,7 @@ Partial Public Class Main_Form
             Dim run As New BatchRunState With {
                 .IsUndo = False,
                 .SourceSession = sourceSession,
+                .SourceLocations = source_Locations,
                 .Intent = intent,
                 .ListGeneration = file_List_Generation,
                 .Entry = New BatchUndoEntry()}
@@ -606,9 +615,15 @@ Partial Public Class Main_Form
                         If was_On_Screen Then run.Redisplay = True
                     End If
                     RecordBatchItem(run, item)
+                    If Not run.IsUndo AndAlso item.Kind = FileOpKind.Move AndAlso Not String.IsNullOrEmpty(item.SlotKey) Then
+                        RecordBatchSortHistory(run, item, isCopy:=False)
+                    End If
 
                 Case FileOpKind.Copy
                     RecordBatchItem(run, item)
+                    If Not run.IsUndo AndAlso Not String.IsNullOrEmpty(item.SlotKey) Then
+                        RecordBatchSortHistory(run, item, isCopy:=True)
+                    End If
 
                 Case FileOpKind.MoveUndo
                     ' The file only arrived back now. Into the list it belongs in, at the place
@@ -637,6 +652,17 @@ Partial Public Class Main_Form
             End Select
         End If
         RaiseEvent BatchItemDone(Me, e)
+    End Sub
+
+    Private Shared Sub RecordBatchSortHistory(run As BatchRunState, item As BatchOp, isCopy As Boolean)
+        Dim historySource As String = item.Source
+        If run IsNot Nothing AndAlso run.SourceLocations IsNot Nothing Then
+            Dim mapped As String = Nothing
+            If run.SourceLocations.TryGetValue(item.Source, mapped) AndAlso Not String.IsNullOrEmpty(mapped) Then
+                historySource = mapped
+            End If
+        End If
+        AppCommands.SortHistoryStore.RecordCompleted(historySource, item.Destination, item.SlotKey, isCopy:=isCopy)
     End Sub
 
     Private Shared Sub RecordBatchItem(run As BatchRunState, item As BatchOp)

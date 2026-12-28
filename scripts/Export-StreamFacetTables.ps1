@@ -38,10 +38,11 @@ $sources = [ordered]@{
     CountryNames       = @{ File = 'facet-country-names.tsv';       Columns = 2; Header = 'name' }
 }
 
-foreach ($name in $sources.Keys) {
-    $path = Join-Path $dataDir $sources[$name].File
-    if (-not (Test-Path -LiteralPath $path)) {
-        Write-Host ("Export-StreamFacetTables: COULD NOT VERIFY - missing input {0}" -f $path)
+$sourcePaths = @(foreach ($name in $sources.Keys) { Join-Path $dataDir $sources[$name].File })
+$sourceCheck = Test-FileDoPaths -Path $sourcePaths
+for ($i = 0; $i -lt $sourcePaths.Count; $i++) {
+    if (-not $sourceCheck.paths[$i].exists) {
+        Write-Host ("Export-StreamFacetTables: COULD NOT VERIFY - missing input {0}" -f $sourcePaths[$i])
         exit 2
     }
 }
@@ -49,7 +50,7 @@ foreach ($name in $sources.Keys) {
 function Get-Rows([string]$path, [int]$columns, [string]$header) {
     $rows = New-Object System.Collections.Generic.List[string]
     $sawHeader = $false
-    foreach ($line in [System.IO.File]::ReadAllLines($path, [System.Text.Encoding]::UTF8)) {
+    foreach ($line in @(Read-FileDoLines -Path $path -Encoding 'utf-8' -MaxBytes '8MB')) {
         if ($line.Length -eq 0 -or $line.StartsWith('#')) { continue }
         $fields = $line.Split("`t")
         if (-not $sawHeader) {
@@ -108,12 +109,12 @@ foreach ($name in $sources.Keys) {
 $text = $sb.ToString()
 
 if ($Check) {
-    if (-not (Test-Path -LiteralPath $target)) {
+    if (-not (Test-FileDoPath -Path $target -PathType Leaf)) {
         Write-Host 'Export-StreamFacetTables: FAIL - src/Streams/StreamFacetTables.vb does not exist; run the script without -Check.'
         exit 1
     }
     # Line endings are not part of the comparison: git may hand a clone the file with LF or CRLF.
-    $existing = [System.IO.File]::ReadAllText($target, [System.Text.Encoding]::UTF8).Replace("`r`n", "`n")
+    $existing = (Read-FileDoText -Path $target -Encoding 'utf-8' -MaxBytes '8MB').Replace("`r`n", "`n")
     if ($existing -ceq $text.Replace("`r`n", "`n")) {
         Write-Host 'Export-StreamFacetTables: PASS - the generated file is up to date.'
         exit 0
@@ -124,6 +125,6 @@ if ($Check) {
 
 # UTF-8 WITH a byte-order mark: the net48 project is compiled by the old vbc, which reads a BOM-less file in the
 # system code page and would turn every native-script spelling into mojibake.
-[System.IO.File]::WriteAllText($target, $text, (New-Object System.Text.UTF8Encoding($true)))
+[void](Write-FileDoText -Path $target -Text $text -Replace -Encoding 'utf-8' -Bom)
 Write-Host ("Export-StreamFacetTables: wrote {0} ({1} bytes of text)" -f $target, $text.Length)
 exit 0

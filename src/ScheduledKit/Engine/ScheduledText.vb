@@ -3,7 +3,9 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
+Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.Linq
 
 ' The words of scheduled file operations (ticket 222, section 7.6).
 '
@@ -77,13 +79,28 @@ Friend Module ScheduledText
         Return Localization.TF("каждые {0} с {1}", IntervalText(interval), at)
     End Function
 
+    ''' <summary>A clock time in zero-padded 24-hour HH:mm form (e.g. "05:00", "04:30").</summary>
+    Friend Function ClockTimeText(value As DateTime) As String
+        Return value.ToString("HH:mm", CultureInfo.InvariantCulture)
+    End Function
+
+    ''' <summary>Short culture date with zero-padded 24-hour HH:mm clock time (e.g. "22.12.2026 05:00").</summary>
+    Friend Function ShortDateTimeText(value As DateTime) As String
+        Return value.ToString("d", CultureInfo.CurrentCulture) & " " & ClockTimeText(value)
+    End Function
+
+    ''' <summary>Long culture date with zero-padded 24-hour HH:mm:ss clock time.</summary>
+    Friend Function FullDateTimeText(value As DateTime) As String
+        Return value.ToString("D", CultureInfo.CurrentCulture) & " " & value.ToString("HH:mm:ss", CultureInfo.InvariantCulture)
+    End Function
+
     ''' <summary>A wall-clock time for a row: the date only when it is not today.</summary>
     Friend Function WhenText(value As DateTime?, today As DateTime) As String
         If Not value.HasValue Then Return "-"
         Dim v As DateTime = value.Value
         Return Localization.LtrValue(If(v.Date = today.Date,
-                                        v.ToString("t", CultureInfo.CurrentCulture),
-                                        v.ToString("g", CultureInfo.CurrentCulture)))
+                                        ClockTimeText(v),
+                                        ShortDateTimeText(v)))
     End Function
 
     ''' <summary>The autostart setting's state with the warning that goes with it (D2): the schedule works only
@@ -139,9 +156,20 @@ Friend Module ScheduledText
         Select Case code
             Case "locked" : Return Localization.TF("файл занят другой программой: {0}", shown)
             Case "locked-in-folder" : Return Localization.TF("файл в этой папке занят другой программой: {0}", shown)
+            Case "container-busy" : Return Localization.TF("защищённый контейнер занят другой программой: {0}", shown)
+            Case "partial-failure" : Return Localization.TF("операция завершилась частично с ошибками: {0}", shown)
             Case "denied" : Return Localization.TF("нет доступа: {0}", shown)
             Case "missing" : Return Localization.TF("файл не найден: {0}", shown)
             Case "changed" : Return Localization.TF("файл изменился, пока шла работа: {0}", shown)
+            Case "name-unsupported" : Return Localization.TF("имя оканчивается точкой или пробелом: {0}", shown)
+            Case "backup-incomplete", "backup-incomplete-not-sent"
+                Dim count As String = ""
+                Dim place As String = ""
+                SplitDetail(argument, count, place)
+                If code = "backup-incomplete" Then
+                    Return Localization.TF("резервная копия записана, но неполна: пропущено элементов: {0} ({1})", count, Localization.LtrValue(place))
+                End If
+                Return Localization.TF("резервная копия неполна и не отправлена на сервер: пропущено элементов: {0} ({1})", count, Localization.LtrValue(place))
             Case "exists" : Return Localization.TF("имя уже занято: {0}", shown)
             Case "invalid" : Return Localization.TF("недопустимое имя или путь: {0}", shown)
             Case "mismatch" : Return Localization.TF("копия не совпала с оригиналом: {0}", shown)
@@ -183,7 +211,12 @@ Friend Module ScheduledText
             Case "fill-leftovers" : Return Localization.TF("в рабочей папке остались файлы, удалите её вручную: {0}", shown)
             Case "fill-network-drive" : Return Localization.TF("сетевой диск нельзя заполнять: {0}", shown)
             Case "backup-no-password" : Return Localization.T("пароль резервной копии не сохранён на этом компьютере: введите его в операции")
-            Case "backup-filedo-unsupported" : Return Localization.T("установленный FileDO не умеет нумеровать резервные копии: обновите компонент FileDO")
+            Case "backup-filedo-unsupported" : Return WithFileDoInfo(Localization.T("установленный FileDO не умеет нумеровать резервные копии: обновите компонент FileDO"), shown)
+            Case "backup-filedo-dated-unsupported" : Return WithFileDoInfo(Localization.T("установленный FileDO не поддерживает хранение резервных копий по дням: обновите компонент FileDO"), shown)
+            Case "backup-filedo-skip-links-unsupported" : Return WithFileDoInfo(Localization.T("установленный FileDO не поддерживает пропуск символических ссылок в резервных копиях: обновите компонент FileDO"), shown)
+            Case "backup-filedo-excludes-unsupported" : Return WithFileDoInfo(Localization.T("установленный FileDO не поддерживает исключение папок и файлов в резервных копиях: обновите компонент FileDO"), shown)
+            Case "backup-filedo-set-unsupported" : Return WithFileDoInfo(Localization.T("установленный FileDO не умеет работать с наборами резервного копирования: обновите компонент FileDO"), shown)
+            Case "backup-set-unreachable" : Return Localization.TF("набор FileDO «{0}» удалён или его папки недоступны", shown)
             Case "backup-source-refused" : Return Localization.TF("FileDO не принимает эту папку для резервной копии, измените операцию: {0}", shown)
             Case "backup-destination-refused" : Return Localization.TF("FileDO не может сохранять копии в эту папку, измените операцию: {0}", shown)
             Case "backup-remote-listing" : Return Localization.TF("Не удалось прочитать полный список папки на сервере: {0}", shown)
@@ -212,6 +245,11 @@ Friend Module ScheduledText
         End Select
     End Function
 
+    Private Function WithFileDoInfo(baseMessage As String, shown As String) As String
+        If String.IsNullOrEmpty(shown) Then Return baseMessage
+        Return baseMessage & " (" & shown & ")"
+    End Function
+
     ''' <summary>"issue-DestinationInsideSource|D:\x" is a refusal; the code names the rule, the argument the place.</summary>
     Private Function IssueSentence(code As String, argument As String) As String
         Dim parsed As ScheduledIssueCode
@@ -224,6 +262,21 @@ Friend Module ScheduledText
     ''' <summary>The one plain message of SCHEDULED-OPERATIONS rule 5: the list was made by a newer version.</summary>
     Friend Function StoreTooNewText() As String
         Return Localization.TF("Список операций по расписанию сохранён более новой версией программы, поэтому он не показывается и не выполняется. Обновите программу {0}.", Localization.HostName())
+    End Function
+
+    ''' <summary>Plain-words warning for unreadable operation JSON files skipped when loading the store.</summary>
+    Friend Function UnreadableFilesText(files As IReadOnlyList(Of String)) As String
+        If files Is Nothing OrElse files.Count = 0 Then Return ""
+        If files.Count = 1 Then
+            Return Localization.TF("Не удалось прочитать файл операции {0} - он пропущен, остальные операции работают. Исправьте или удалите повреждённый файл в папке списка.",
+                                   Localization.LtrValue(files(0)))
+        End If
+        Dim shown As String = String.Join(", ", files.Take(3).Select(Function(n) Localization.LtrValue(n)))
+        If files.Count > 3 Then
+            shown = Localization.TF("{0} и ещё {1}", shown, files.Count - 3)
+        End If
+        Return Localization.TF("Не удалось прочитать файлы операций ({0}): {1} - они пропущены, остальные операции работают. Исправьте или удалите повреждённые файлы в папке списка.",
+                               files.Count, shown)
     End Function
 
     Friend Function IssueText(issue As ScheduledIssue) As String
@@ -279,6 +332,8 @@ Friend Module ScheduledText
                 Return StoreTooNewText()
             Case ScheduledIssueCode.BackupExcludeInvalid
                 Return Localization.TF("Недопустимый шаблон исключения для резервной копии: {0}", issue.Detail)
+            Case ScheduledIssueCode.BackupSetMissing
+                Return Localization.T("Выберите набор FileDO.")
             Case Else : Return Localization.T("Определение не прошло проверку.")
         End Select
     End Function
@@ -403,14 +458,28 @@ Friend Module ScheduledText
         Return location.Describe()
     End Function
 
+    ''' <summary>What the operation reads, as a row shows it: the backup set, or the source location.</summary>
+    Friend Function ShortSource(op As ScheduledOperation) As String
+        If op.IsBackupSet Then Return Localization.TF("Набор FileDO «{0}»", op.BackupSetName)
+        Return ShortLocation(op.Source)
+    End Function
+
     ''' <summary>"source -> target", or just the source for a delete.</summary>
     Friend Function WhereText(op As ScheduledOperation) As String
-        If Not op.NeedsDestination Then Return ShortLocation(op.Source)
-        Return ShortLocation(op.Source) & " -> " & ShortLocation(op.Destination)
+        If Not op.NeedsDestination Then Return ShortSource(op)
+        Return ShortSource(op) & " -> " & ShortLocation(op.Destination)
+    End Function
+
+    ''' <summary>True when a recorded verdict describes a delete destination (Recycle Bin, mixed, or permanent).</summary>
+    Friend Function IsDeleteVerdict(verdict As String) As Boolean
+        If String.IsNullOrEmpty(verdict) Then Return False
+        Return String.Equals(verdict, "recycle", StringComparison.Ordinal) OrElse
+               String.Equals(verdict, "mixed", StringComparison.Ordinal) OrElse
+               verdict.StartsWith("permanent:", StringComparison.Ordinal)
     End Function
 
     ''' <summary>The "last result" column. A failed run says to open the history (7.1).</summary>
-    Friend Function LastResultText(state As ScheduledOperationState) As String
+    Friend Function LastResultText(state As ScheduledOperationState, Optional lastVerdict As String = "") As String
         If state.IsRunning Then Return Localization.T("Выполняется..")
         If state.IsQueued Then Return Localization.T("Ждёт очереди")
         If state.UnreachableServiceLetter.Length > 0 Then
@@ -430,7 +499,13 @@ Friend Module ScheduledText
         ' The exclamation mark of a skipped run is on the name cell (RowTitleText), once; the result column only words the last run.
         Select Case record.LastOutcome
             Case ScheduledRunOutcome.None : Return Localization.T("Ещё не запускалась")
-            Case ScheduledRunOutcome.Ok : Return Localization.TF("Выполнено: {0}", FileCountText(record.LastFileCount))
+            Case ScheduledRunOutcome.Ok
+                Dim text As String = Localization.TF("Выполнено: {0}", FileCountText(record.LastFileCount))
+                If IsDeleteVerdict(lastVerdict) Then
+                    Dim verdict As String = RecordedVerdictText(lastVerdict)
+                    If verdict.Length > 0 Then text &= " (" & verdict & ")"
+                End If
+                Return text
             Case ScheduledRunOutcome.Skipped : Return Localization.T("Пропущена: устройство не в сети")
             Case ScheduledRunOutcome.Cancelled : Return Localization.T("Прервана")
             Case ScheduledRunOutcome.Refused : Return Localization.T("Не запущена: определение не прошло проверку")
@@ -448,7 +523,8 @@ Friend Module ScheduledText
         Dim code As String = ""
         Dim argument As String = ""
         SplitDetail(record.LastError, code, argument)
-        If argument.Length = 0 OrElse (code <> "locked" AndAlso code <> "changed") Then Return ""
+        If argument.Length = 0 OrElse (code <> "locked" AndAlso code <> "changed" AndAlso
+                                    Not code.StartsWith("backup-incomplete", StringComparison.Ordinal)) Then Return ""
         Return DescribeDetail(record.LastError)
     End Function
 
@@ -461,6 +537,11 @@ Friend Module ScheduledText
             Case "catchUp" : Return Localization.T("С опозданием")
             Case Else : Return Localization.T("По расписанию")
         End Select
+    End Function
+
+    ''' <summary>The entries a backup left out, one sentence per line; "" when there are none.</summary>
+    Friend Function LeftOutText(entry As JournalEntry) As String
+        Return String.Join(Environment.NewLine, entry.LeftOut.Select(Function(item) DescribeDetail(item)))
     End Function
 
     ''' <summary>One history row's result column, from the persisted entry.</summary>
@@ -506,7 +587,7 @@ Friend Module ScheduledText
 
     Private Function WhenOf(isoTime As String) As String
         Dim value As DateTime? = ScheduledJson.ParseTime(isoTime)
-        Return If(value.HasValue, value.Value.ToString("g", CultureInfo.CurrentCulture), isoTime)
+        Return If(value.HasValue, ShortDateTimeText(value.Value), isoTime)
     End Function
 
     ''' <summary>The tray item's hint: the last failure in one line.</summary>

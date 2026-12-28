@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Compare Binary
@@ -224,7 +224,7 @@ Friend NotInheritable Class ExchangeKitMemoryDriveHandler
         Dim boundary As String = contentType.Substring(at + "boundary=".Length).Trim().Trim(""""c)
         Dim semicolon As Integer = boundary.IndexOf(";"c)
         If semicolon >= 0 Then boundary = boundary.Substring(0, semicolon).Trim().Trim(""""c)
-        Dim text As String = Encoding.Latin1.GetString(body)
+        Dim text As String = ExchangeCompat.Latin1.GetString(body)
         Dim delimiter As String = "--" & boundary
         Dim parts As New List(Of String)
         Dim position As Integer = text.IndexOf(delimiter, StringComparison.Ordinal)
@@ -241,8 +241,8 @@ Friend NotInheritable Class ExchangeKitMemoryDriveHandler
         Dim headerEnd0 As Integer = parts(0).IndexOf(vbCrLf & vbCrLf, StringComparison.Ordinal)
         Dim headerEnd1 As Integer = parts(1).IndexOf(vbCrLf & vbCrLf, StringComparison.Ordinal)
         If headerEnd0 < 0 OrElse headerEnd1 < 0 Then Return False
-        metadataJson = Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(parts(0).Substring(headerEnd0 + 4)))
-        media = Encoding.Latin1.GetBytes(parts(1).Substring(headerEnd1 + 4))
+        metadataJson = Encoding.UTF8.GetString(ExchangeCompat.Latin1.GetBytes(parts(0).Substring(headerEnd0 + 4)))
+        media = ExchangeCompat.Latin1.GetBytes(parts(1).Substring(headerEnd1 + 4))
         mediaType = "application/octet-stream"
         For Each line As String In parts(1).Substring(0, headerEnd1).Split(New String() {vbCrLf}, StringSplitOptions.RemoveEmptyEntries)
             If line.StartsWith("Content-Type:", StringComparison.OrdinalIgnoreCase) Then mediaType = line.Substring("Content-Type:".Length).Trim()

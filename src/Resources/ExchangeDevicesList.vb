@@ -187,18 +187,28 @@ Friend NotInheritable Class ExchangeDevicesList
         Next
     End Sub
 
+    ''' <summary>Device display label with its program name beside it (DEVICE-EXCHANGE item JA, rule DN-3);
+    ''' never hides the program when the name contains parentheses and avoids duplicating the raw slug when unnamed.</summary>
+    Friend Shared Function GroupDeviceText(group As ExchangeDeviceGroup) As String
+        If group Is Nothing Then Return String.Empty
+        Dim programLabel As String = ExternalControlWords.ProgramDisplayName(group.Product)
+        If programLabel.Length = 0 Then Return group.Name
+        If String.Equals(group.Name, group.Product, StringComparison.Ordinal) Then Return programLabel
+        Return ExternalControlModel.DeviceWithProgram(group.Name, programLabel)
+    End Function
+
     Private Shared Function FolderRow(entryId As String, group As ExchangeDeviceGroup, row As ExchangeDeviceRow, record As ExchangeResourceRecord,
                                       viaDrive As Boolean) As DeviceListRow
         ' through Drive a tick needs no answer from the device, so only what can never be ticked reads muted (Exchange_Devices_Panel.vb:570)
         Dim tickable As Boolean = If(viaDrive, row.Supported AndAlso Not row.PinProtected, row.Supported AndAlso (row.Attached OrElse row.DeviceOnline))
         Dim state As String = If(viaDrive, ExchangeResourceText.RowStateViaDrive(row), ExchangeResourceText.RowState(row))
         Return New DeviceListRow(DeviceRowKind.Folder, entryId, group, row, record, viaDrive, PrefixOf(entryId, viaDrive) & "|" & row.ResourceId,
-                                 row.Name, group.Name, state, Not tickable)
+                                 row.Name, GroupDeviceText(group), state, Not tickable)
     End Function
 
     Private Shared Function NoFoldersRow(entryId As String, group As ExchangeDeviceGroup, viaDrive As Boolean) As DeviceListRow
         Return New DeviceListRow(DeviceRowKind.NoFolders, entryId, group, Nothing, Nothing, viaDrive, PrefixOf(entryId, viaDrive) & "|device:" & group.DeviceId,
-                                 ExchangeResourceText.NoFolders(), group.Name, String.Empty, True)
+                                 ExchangeResourceText.NoFolders(), GroupDeviceText(group), String.Empty, True)
     End Function
 
     Private Shared Function NoteRow(entryId As String, number As Integer, text As String) As DeviceListRow

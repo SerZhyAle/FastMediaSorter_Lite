@@ -78,9 +78,12 @@ Public Class LogSessionDiagnosticsTests
             AppFileLogger.LogDirectoryOverride = directoryPath
             AppFileLogger.Initialize()
             Assert.True(AppFileLogger.IsReady)
+            Dim sessionPath = AppFileLogger.LogFilePath
+            Assert.False(String.Equals(sessionPath, logPath, StringComparison.OrdinalIgnoreCase))
+            Assert.StartsWith(AppFileLogger.Session_Log_Prefix & "-", Path.GetFileName(sessionPath))
             AppFileLogger.ResetForTesting()
-            Dim text = File.ReadAllText(logPath)
-            Assert.StartsWith(original, text)
+            Assert.Equal(original, File.ReadAllText(logPath))
+            Dim text = File.ReadAllText(sessionPath)
             Assert.Contains("Previous session PID=2147483647 started 2026-10-04 13:03:08.1301 did not finish", text)
             Assert.Contains("Windows Error Reporting", text)
         Finally

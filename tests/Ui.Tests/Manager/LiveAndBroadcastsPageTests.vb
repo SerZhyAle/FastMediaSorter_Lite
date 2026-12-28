@@ -37,6 +37,16 @@ Namespace Manager
             End Try
         End Sub
 
+        <Theory> <Trait("Kind", "UiModel")>
+        <InlineData("share-main", "live", True, True)>
+        <InlineData("share-main", "live", False, False)>
+        <InlineData("share-main", "folders", True, False)>
+        <InlineData("exchange-server", "live", True, False)>
+        Public Sub LiveChip_counts_the_live_page_only_when_share_main_is_in_front(windowId As String, pageId As String,
+                                                                                 isActive As Boolean, expected As Boolean)
+            Assert.Equal(expected, LiveChip.IsLivePage(windowId, pageId, isActive))
+        End Sub
+
         <Fact>
         Public Sub ShareMain_tree_declares_live_then_broadcasts_under_sec_broadcasts()
             Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
@@ -210,7 +220,10 @@ Namespace Manager
             })
             Assert.Equal("live_cast_broadcast_pick", picker.Id)
             Dim listSpec As ListSpec(Of LiveCastTarget) = DirectCast(picker.Candidates, ListSpec(Of LiveCastTarget))
-            Assert.Equal(New String() {"title", "device", "kind"}, listSpec.Columns.Select(Function(col) col.Id).ToArray())
+            Assert.Equal(New String() {"title", "device", "program", "kind"}, listSpec.Columns.Select(Function(col) col.Id).ToArray())
+            Dim castPicker As PickerDialog = LivePageSource.CastPicker(Array.Empty(Of ExchangeDeviceRecord)())
+            Dim castSpec As ListSpec(Of ExchangeDeviceRecord) = DirectCast(castPicker.Candidates, ListSpec(Of ExchangeDeviceRecord))
+            Assert.Equal(New String() {"device", "program"}, castSpec.Columns.Select(Function(col) col.Id).ToArray())
         End Sub
 
     End Class

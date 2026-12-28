@@ -11,6 +11,8 @@ type Limits struct {
 	ClipboardBytes      int64 // the largest clipboard value of the account (22 item BZ)
 	Notes               int
 	NotesBytes          int64
+	// MarksBytes bounds the stream-marks boxes of an account (STREAM-MARKS-SYNC rule 36); 0 stores nothing.
+	MarksBytes int64
 	// The ticket channel (DEVICE-EXCHANGE 1.21 item GI). Unlike the counts above a zero is a value here: it
 	// refuses every put, so a deployment that wants the channel off sets 0 (or leaves `tickets` out of the
 	// features by not holding the store). They are deployment-wide: no per-account override exists.
@@ -21,6 +23,9 @@ type Limits struct {
 	FileBytes           int64
 	FilesPerAccount     int
 	FileBytesPerAccount int64
+	// Personal access circle box queue (DEVICE-EXCHANGE 1.43 item IV): 0 refuses new puts without trimming existing boxes.
+	CircleBoxesPerAccount int
+	CircleBytesPerAccount int64
 }
 
 // The defaults of the ticket limits (item GI): 210 MiB for one packet (the packet of items FC and FD is at most
@@ -39,6 +44,13 @@ const (
 	DefaultFileBytesPerAccount int64 = 2147483648
 )
 
+// The defaults of the personal access circle box queue limits (DEVICE-EXCHANGE 1.43 item IV):
+// 32 pending boxes and 4 MiB total stored sealed box bytes per account.
+const (
+	DefaultCircleBoxesPerAccount       = 32
+	DefaultCircleBytesPerAccount int64 = 4 << 20
+)
+
 // DefaultClipboardBytes is the clipboard limit a deployment starts with: 5 GiB, the one limit that is
 // set by default (item AS).
 const DefaultClipboardBytes int64 = 5 << 30
@@ -48,6 +60,9 @@ const DefaultClipboardBytes int64 = 5 << 30
 const DefaultNotesPerAccount = 5000
 
 const DefaultNotesBytes int64 = 256 << 20
+
+// DefaultMarksBytes is limits.marksBytesPerAccount when the operator sets none (STREAM-MARKS-SYNC rule 36).
+const DefaultMarksBytes int64 = 64 << 20
 
 // DefaultMaxAccounts is the cap on the accounts of a deployment, 10 unless the operator sets another
 // (item AS).
@@ -66,6 +81,9 @@ func (l *AccountLimits) Validate() error {
 	if l.ClipboardMaxBytes != nil && *l.ClipboardMaxBytes < 0 {
 		return ErrBadLimit
 	}
+	if l.MarksMaxBytes != nil && *l.MarksMaxBytes < 0 {
+		return ErrBadLimit
+	}
 	if l.NotesMaxBytes != nil && *l.NotesMaxBytes < 0 {
 		return ErrBadLimit
 	}
@@ -75,7 +93,7 @@ func (l *AccountLimits) Validate() error {
 // IsEmpty reports whether the override sets nothing (a nil override sets nothing).
 func (l *AccountLimits) IsEmpty() bool {
 	return l == nil || (l.DevicesPerAccount == nil && l.ResourcesPerAccount == nil && l.BroadcastsPerAccount == nil &&
-		l.BroadcastsPerDevice == nil && l.ClipboardMaxBytes == nil && l.NotesPerAccount == nil && l.NotesMaxBytes == nil)
+		l.BroadcastsPerDevice == nil && l.ClipboardMaxBytes == nil && l.NotesPerAccount == nil && l.NotesMaxBytes == nil && l.MarksMaxBytes == nil)
 }
 
 // Merge lays the members that are set in patch over l and returns the result; l is not changed.
@@ -104,6 +122,9 @@ func (l AccountLimits) Merge(patch *AccountLimits) AccountLimits {
 	if patch.NotesMaxBytes != nil {
 		l.NotesMaxBytes = patch.NotesMaxBytes
 	}
+	if patch.MarksMaxBytes != nil {
+		l.MarksMaxBytes = patch.MarksMaxBytes
+	}
 	return l
 }
 
@@ -119,9 +140,10 @@ type Policy struct {
 func DefaultPolicy() Policy {
 	return Policy{MaxAccounts: DefaultMaxAccounts, Defaults: Limits{
 		Devices: 64, Resources: 256, Broadcasts: 16, BroadcastsPerDevice: 4, ClipboardBytes: DefaultClipboardBytes,
-		Notes: DefaultNotesPerAccount, NotesBytes: DefaultNotesBytes,
+		Notes: DefaultNotesPerAccount, NotesBytes: DefaultNotesBytes, MarksBytes: DefaultMarksBytes,
 		TicketBytes: DefaultTicketBytes, TicketsPerAccount: DefaultTicketsPerAccount, TicketBytesPerAccount: DefaultTicketBytesPerAccount,
 		FileBytes: DefaultFileBytes, FilesPerAccount: DefaultFilesPerAccount, FileBytesPerAccount: DefaultFileBytesPerAccount,
+		CircleBoxesPerAccount: DefaultCircleBoxesPerAccount, CircleBytesPerAccount: DefaultCircleBytesPerAccount,
 	}}
 }
 
@@ -151,6 +173,9 @@ func (p Policy) Resolve(o *AccountLimits) Limits {
 	}
 	if o.NotesMaxBytes != nil {
 		l.NotesBytes = *o.NotesMaxBytes
+	}
+	if o.MarksMaxBytes != nil {
+		l.MarksBytes = *o.MarksMaxBytes
 	}
 	return l
 }

@@ -20,6 +20,7 @@ Namespace Companion.Tests
     ''' <see cref="RemoteSchedulePayload"/>, <see cref="ScheduledRemoteText"/>,
     ''' and <see cref="ShareManagerRemoteScheduleCli"/> (DEVICE-EXCHANGE 1.15 items FQ-FV, FMSWIN-0887).
     ''' </summary>
+    <Collection(UiLanguageCollection.Name)>
     Public Class ScheduledRemoteRequesterTests
 
         Private Shared Function MakeDef() As RemoteScheduleDefinition

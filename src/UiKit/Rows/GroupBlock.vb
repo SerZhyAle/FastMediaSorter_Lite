@@ -25,6 +25,8 @@ Namespace Rows
         Private _isOpenedForVisit As Boolean
         Private _isShown As Boolean = True
         Private _isStateFixed As Boolean
+        Private _lastOpenWhen As Boolean?
+        Private _openWhenOverridden As Boolean
         Private _state As Availability = Availability.Ready
         Private _areRowsDrawn As Boolean = True
         Private _rowCountText As String = "0"
@@ -41,8 +43,9 @@ Namespace Rows
             Me.Id = group.Id
             _caption = KitText.PlainText(group.Caption)
             Me.Description = group.Description
-            Me.Collapsible = group.Collapsible
-            Me.ShowRowCount = group.ShowRowCount
+            Me.ShowHeader = group.ShowHeader
+            Me.Collapsible = group.Collapsible AndAlso group.ShowHeader
+            Me.ShowRowCount = group.ShowRowCount AndAlso scope.ShowRowCounts
             Me.Rows = New ObservableCollection(Of RowModel)()
             Me.DraftBars = New ObservableCollection(Of DraftBarRowModel)()
             Me.HeaderCommands = If(group.HeaderCommands IsNot Nothing,
@@ -58,6 +61,7 @@ Namespace Rows
                 .CommandContext = scope.CommandContext,
                 .Reveal = scope.Reveal,
                 .Drafts = scope.Drafts,
+                .ShowPendingLine = scope.ShowPendingLine,
                 .Container = AddressOf EffectiveContainerState
             }
 
@@ -79,6 +83,8 @@ Namespace Rows
             End Get
         End Property
         Public ReadOnly Property Description As String
+        ''' <summary>False collapses the group header band while keeping Caption for search and accessibility.</summary>
+        Public ReadOnly Property ShowHeader As Boolean
         Public ReadOnly Property Collapsible As Boolean
         ''' <summary>FMSWIN-0982: False collapses the header's visible-row count (copied once from the declaration).</summary>
         Public ReadOnly Property ShowRowCount As Boolean
@@ -103,6 +109,9 @@ Namespace Rows
                 _isOpen = target
                 _isOpenedForVisit = False
                 _rememberedOpen = target
+                If _lastOpenWhen.HasValue Then
+                    _openWhenOverridden = (target <> _lastOpenWhen.Value)
+                End If
                 RaiseChanged(NameOf(IsOpen))
                 UpdateSummary()
                 RaiseEvent OpenStateChanged(Me, EventArgs.Empty)
@@ -126,6 +135,8 @@ Namespace Rows
             Return If(Not String.IsNullOrWhiteSpace(Caption), Caption, If(Id, ""))
         End Function
 
+        Friend Event VisibilityChanged As EventHandler
+
         Public Property IsShown As Boolean
             Get
                 Return _isShown
@@ -134,6 +145,7 @@ Namespace Rows
                 If _isShown = value Then Return
                 _isShown = value
                 RaiseChanged(NameOf(IsShown))
+                RaiseEvent VisibilityChanged(Me, EventArgs.Empty)
             End Set
         End Property
 
@@ -171,13 +183,13 @@ Namespace Rows
                 SetOpenInternal(True, recordRemembered:=True)
                 Return
             End If
-            If Group.OpenWhen IsNot Nothing Then
-                Dim forced As Boolean? = Group.OpenWhen.Invoke()
-                If forced.HasValue Then
-                    _isStateFixed = True
+            Dim forced As Boolean? = EvaluateOpenWhen()
+            If forced.HasValue Then
+                _isStateFixed = True
+                If Not _openWhenOverridden Then
                     SetOpenInternal(forced.Value, recordRemembered:=False)
-                    Return
                 End If
+                Return
             End If
             _isStateFixed = False
             Dim target As Boolean = If(remembered.HasValue, remembered.Value, Group.InitiallyOpen)
@@ -227,13 +239,15 @@ Namespace Rows
             End If
 
             If Group.OpenWhen IsNot Nothing Then
-                Dim forced As Boolean? = Group.OpenWhen.Invoke()
+                Dim forced As Boolean? = EvaluateOpenWhen()
                 If forced.HasValue Then
                     If Not _isStateFixed Then
                         _isStateFixed = True
                         RaiseChanged(NameOf(IsStateFixed))
                     End If
-                    SetOpenInternal(forced.Value, recordRemembered:=False)
+                    If Not _openWhenOverridden Then
+                        SetOpenInternal(forced.Value, recordRemembered:=False)
+                    End If
                 ElseIf _isStateFixed Then
                     _isStateFixed = False
                     RaiseChanged(NameOf(IsStateFixed))
@@ -287,19 +301,31 @@ Namespace Rows
                 _rememberedOpen = True
                 Return
             End If
-            If Group.OpenWhen IsNot Nothing Then
-                Dim forced As Boolean? = Group.OpenWhen.Invoke()
-                If forced.HasValue Then
-                    _isStateFixed = True
-                    _isOpen = forced.Value
-                    _rememberedOpen = forced.Value
-                    Return
-                End If
+            Dim forced As Boolean? = EvaluateOpenWhen()
+            If forced.HasValue Then
+                _isStateFixed = True
+                _isOpen = forced.Value
+                _rememberedOpen = forced.Value
+                Return
             End If
             Dim remVal As Boolean? = If(_remembered IsNot Nothing, _remembered.Invoke(Id), Nothing)
             _isOpen = If(remVal.HasValue, remVal.Value, Group.InitiallyOpen)
             _rememberedOpen = _isOpen
         End Sub
+
+        Private Function EvaluateOpenWhen() As Boolean?
+            If Group.OpenWhen Is Nothing Then
+                _lastOpenWhen = Nothing
+                _openWhenOverridden = False
+                Return Nothing
+            End If
+            Dim forced As Boolean? = Group.OpenWhen.Invoke()
+            If Not Nullable.Equals(forced, _lastOpenWhen) Then
+                _lastOpenWhen = forced
+                _openWhenOverridden = False
+            End If
+            Return forced
+        End Function
 
         Private Sub SetOpenInternal(open As Boolean, recordRemembered As Boolean)
             Dim target As Boolean = If(Not Collapsible, True, open)
@@ -503,6 +529,19 @@ Namespace Rows
                 AddHandler block._model.PropertyChanged, AddressOf block.OnModelPropertyChanged
                 AddHandler block._model.RowVisibilityChanged, AddressOf block.OnRowVisibilityChanged
                 AddHandler block._model.Refreshed, AddressOf block.OnModelRefreshed
+                If block._model.Group.CaptionMinWidth > 0.0 Then
+                    SettingRow.SetCaptionMinWidth(block, block._model.Group.CaptionMinWidth)
+                Else
+                    block.ClearValue(SettingRow.CaptionMinWidthProperty)
+                End If
+                If block._model.Group.ChoiceMinWidth > 0.0 Then
+                    SettingRow.SetChoiceMinWidth(block, block._model.Group.ChoiceMinWidth)
+                Else
+                    block.ClearValue(SettingRow.ChoiceMinWidthProperty)
+                End If
+            Else
+                block.ClearValue(SettingRow.CaptionMinWidthProperty)
+                block.ClearValue(SettingRow.ChoiceMinWidthProperty)
             End If
             block.SyncCommandHosts()
             block.UpdateMarkerAngle()
@@ -518,10 +557,17 @@ Namespace Rows
                 UpdateMarkerAngle()
                 NotifyExpandCollapseChanged()
             End If
+            If String.Equals(e.PropertyName, NameOf(GroupModel.IsShown), StringComparison.Ordinal) OrElse String.IsNullOrEmpty(e.PropertyName) Then
+                QueueRowsPeerReset()
+            End If
         End Sub
 
         Private Sub OnRowVisibilityChanged(sender As Object, e As EventArgs)
-            If _rowsControl Is Nothing OrElse _rowsPeerResetQueued Then Return
+            QueueRowsPeerReset()
+        End Sub
+
+        Friend Sub QueueRowsPeerReset()
+            If _rowsPeerResetQueued Then Return
             _rowsPeerResetQueued = True
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, New Action(AddressOf ResetRowsAutomationPeer))
         End Sub
@@ -646,6 +692,28 @@ Namespace Rows
 
         Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
             Return AutomationControlType.Group
+        End Function
+
+        Private Function IsGroupVisible() As Boolean
+            Dim block As GroupBlock = DirectCast(Owner, GroupBlock)
+            If block.Visibility <> Visibility.Visible Then Return False
+            If block.Model IsNot Nothing AndAlso Not block.Model.IsShown Then Return False
+            Return True
+        End Function
+
+        Protected Overrides Function IsControlElementCore() As Boolean
+            If Not IsGroupVisible() Then Return False
+            Return MyBase.IsControlElementCore()
+        End Function
+
+        Protected Overrides Function IsContentElementCore() As Boolean
+            If Not IsGroupVisible() Then Return False
+            Return MyBase.IsContentElementCore()
+        End Function
+
+        Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
+            If Not IsGroupVisible() Then Return New List(Of AutomationPeer)()
+            Return MyBase.GetChildrenCore()
         End Function
 
         Protected Overrides Function GetAutomationIdCore() As String
@@ -869,6 +937,77 @@ Namespace Rows
                 CollectChildPeers(child, result)
             Next
         End Sub
+
+    End Class
+
+    ''' <summary>ItemsControl for a stack of setting groups whose automation peer omits hidden groups.</summary>
+    Friend NotInheritable Class GroupsItemsControl
+        Inherits ItemsControl
+
+        Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+            Return New GroupsItemsControlAutomationPeer(Me)
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class GroupsItemsControlAutomationPeer
+        Inherits ItemsControlAutomationPeer
+
+        Public Sub New(owner As ItemsControl)
+            MyBase.New(owner)
+        End Sub
+
+        Protected Overrides Function CreateItemAutomationPeer(item As Object) As ItemAutomationPeer
+            Return New GroupItemAutomationPeer(item, Me)
+        End Function
+
+        ' Never call ResetChildrenCache from here: KitRows resets it asynchronously after IsShown flips.
+        Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
+            Dim children As List(Of AutomationPeer) = MyBase.GetChildrenCore()
+            If children Is Nothing Then Return Nothing
+            Dim shown As New List(Of AutomationPeer)(children.Count)
+            For Each peer As AutomationPeer In children
+                Dim group As GroupModel = TryCast(TryCast(peer, ItemAutomationPeer)?.Item, GroupModel)
+                If group IsNot Nothing AndAlso Not group.IsShown Then Continue For
+                shown.Add(peer)
+            Next
+            Return shown
+        End Function
+
+    End Class
+
+    Friend NotInheritable Class GroupItemAutomationPeer
+        Inherits ItemAutomationPeer
+
+        Public Sub New(item As Object, itemsControlAutomationPeer As ItemsControlAutomationPeer)
+            MyBase.New(item, itemsControlAutomationPeer)
+        End Sub
+
+        Protected Overrides Function GetAutomationControlTypeCore() As AutomationControlType
+            Return AutomationControlType.DataItem
+        End Function
+
+        Protected Overrides Function GetClassNameCore() As String
+            Return "ItemsControlItem"
+        End Function
+
+        Protected Overrides Function GetNameCore() As String
+            Dim group As GroupModel = TryCast(Item, GroupModel)
+            If group IsNot Nothing Then Return group.Caption
+            Return MyBase.GetNameCore()
+        End Function
+
+        Protected Overrides Function GetChildrenCore() As List(Of AutomationPeer)
+            Dim group As GroupModel = TryCast(Item, GroupModel)
+            If group IsNot Nothing AndAlso Not group.IsShown Then Return New List(Of AutomationPeer)()
+            Dim ic As ItemsControl = TryCast(ItemsControlAutomationPeer?.Owner, ItemsControl)
+            If ic Is Nothing Then Return Nothing
+            Dim container As DependencyObject = ic.ItemContainerGenerator.ContainerFromItem(Item)
+            If container Is Nothing Then Return Nothing
+            Dim ui As UIElement = TryCast(container, UIElement)
+            If ui IsNot Nothing AndAlso ui.Visibility <> Visibility.Visible Then Return New List(Of AutomationPeer)()
+            Return MyBase.GetChildrenCore()
+        End Function
 
     End Class
 

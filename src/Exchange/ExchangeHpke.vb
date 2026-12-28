@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Security.Cryptography
@@ -109,7 +109,7 @@ Friend NotInheritable Class ExchangeHpke
     Private Shared ReadOnly SuiteIdKem As Byte() = Concat(Encoding.ASCII.GetBytes("KEM"), I2Osp2(KemId))
     Private Shared ReadOnly SuiteIdHpke As Byte() = Concat(Encoding.ASCII.GetBytes("HPKE"), I2Osp2(KemId), I2Osp2(KdfId), I2Osp2(AeadId))
     ' The order of the P-256 group, for DeriveKeyPair.
-    Private Shared ReadOnly GroupOrder As Byte() = Convert.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551")
+    Private Shared ReadOnly GroupOrder As Byte() = ExchangeCompat.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551")
 
     Private Sub New()
     End Sub

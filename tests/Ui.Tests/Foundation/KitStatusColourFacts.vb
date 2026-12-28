@@ -237,4 +237,21 @@ Public NotInheritable Class KitStatusColourFacts
         Next
     End Sub
 
+    ''' <summary>FMSWIN-1166: a disabled frame is the disabled-text colour in a contrast theme and keeps the
+    ''' ordinary frame tones outside one.</summary>
+    <Fact>
+    Public Sub Disabled_frames_are_grey_text_only_in_contrast_themes()
+        For Each shape As Tuple(Of Color, Color, String) In ContrastShapes
+            Dim pal As New KitPalette(False, True, KitPalette.HighContrastBase(ContrastBaseColors(shape.Item1, shape.Item2)))
+            Assert.Equal(pal.ColorOf("TextDisabled"), pal.ColorOf("DisabledFrame"))
+            Assert.Equal(pal.ColorOf("TextDisabled"), pal.ColorOf("DisabledHairline"))
+        Next
+
+        For Each pal As KitPalette In {New KitPalette(False, False, HostTypeFacts.LightBaseColors()),
+                                       New KitPalette(True, False, HostTypeFacts.DarkBaseColors())}
+            Assert.Equal(pal.ColorOf("BorderDim"), pal.ColorOf("DisabledFrame"))
+            Assert.Equal(pal.ColorOf("Hairline"), pal.ColorOf("DisabledHairline"))
+        Next
+    End Sub
+
 End Class

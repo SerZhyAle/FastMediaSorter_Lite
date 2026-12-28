@@ -121,7 +121,7 @@ Friend NotInheritable Class FilesPage
     Private Shared Function SecureGroup(ctx As ViewerPageContext) As SettingGroup
         Dim entryLimit = Keyed(PageRows.Number(ctx, "archive_entry_limit", Localization.T("Лимит одной записи архива"),
             Localization.T("Запись крупнее этого не распаковывается, а показывает честный отказ вместо картинки."),
-            ModernViewerPreferences.ArchiveMaxEntryMbMin, ModernViewerPreferences.ArchiveMaxEntryMbMax, 512, "MB",
+            ModernViewerPreferences.ArchiveMaxEntryMbMin, ModernViewerPreferences.ArchiveMaxEntryMbMax, 512, Localization.T("МБ"),
             Function(p) p.ArchiveMaxEntryMb, Sub(p, v) p.ArchiveMaxEntryMb = v), "ArchiveMaxEntryMb")
 
         Dim entriesLimit = Keyed(PageRows.Number(ctx, "archive_entries_limit", Localization.T("Лимит записей в архиве"),
@@ -136,7 +136,7 @@ Friend NotInheritable Class FilesPage
         ' Only the number of minutes is a setting: the password itself lives in the program's memory and is never shown here.
         Dim remember = Keyed(PageRows.Number(ctx, "secure_remember_minutes", Localization.T("Помнить пароль"),
             Localization.T("Пароль хранится только в памяти программы и нигде не записывается. 0 - помнить до закрытия программы."),
-            ModernViewerPreferences.SecureRememberMinutesMin, ModernViewerPreferences.SecureRememberMinutesMax, 15, "min",
+            ModernViewerPreferences.SecureRememberMinutesMin, ModernViewerPreferences.SecureRememberMinutesMax, 15, Localization.T("мин"),
             Function(p) p.SecureRememberMinutes, Sub(p, v) p.SecureRememberMinutes = v), "SecureRememberMinutes")
 
         Dim trueName = Defaulted(PageRows.Bool(ctx, "secure_show_true_name", Localization.T("Показывать настоящее имя файла"),

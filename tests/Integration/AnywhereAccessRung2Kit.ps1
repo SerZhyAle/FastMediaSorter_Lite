@@ -65,11 +65,11 @@ function Stop-ExchangeServerProcess {
     if ($null -eq $Proc) { return }
     try {
         if (-not $Proc.HasExited) {
-            if ($ExePath -and $ConfigPath -and (Test-Path -LiteralPath $ConfigPath)) {
+            if ($ExePath -and $ConfigPath -and (Test-FileDoPath -Path $ConfigPath)) {
                 try { & $ExePath stop --config $ConfigPath 2>$null | Out-Null } catch {}
             }
             if (-not $Proc.WaitForExit(3000)) {
-                try { $Proc.Kill() } catch {}
+                try { $null = Stop-FileDoProcess -ProcessId $Proc.Id -Force } catch {}
                 try { $Proc.WaitForExit(3000) | Out-Null } catch {}
             }
         }
@@ -84,10 +84,10 @@ $script:bootstrapCreated = $false
 
 trap {
     Stop-ExchangeServerProcess -ExePath $script:resolvedServerExe -ConfigPath $script:configPath -Proc $script:serverProc
-    if ($script:bootstrapCreated -and $BootstrapFile -and (Test-Path -LiteralPath $BootstrapFile)) {
+    if ($script:bootstrapCreated -and $BootstrapFile -and (Test-FileDoPath -Path $BootstrapFile)) {
         try { Remove-FileDoItem -Path $BootstrapFile -Permanent -IgnoreErrors } catch {}
     }
-    if (-not $KeepWorkDir -and $script:workDir -and (Test-Path -LiteralPath $script:workDir)) {
+    if (-not $KeepWorkDir -and $script:workDir -and (Test-FileDoPath -Path $script:workDir)) {
         try { Remove-FileDoItem -Path $script:workDir -Permanent -IgnoreErrors } catch {}
     }
     Write-Host "  $($_.Exception.Message)"
@@ -111,8 +111,8 @@ function Get-FreeTcpPort {
 function Get-FmsWinVersionString {
     param([string]$Root)
     $exe = Join-Path $Root 'bin\Release\FastMediaSorter_LITE.exe'
-    if (Test-Path -LiteralPath $exe -PathType Leaf) {
-        $v = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+    if (Test-FileDoPath -Path $exe -PathType Leaf) {
+        $v = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
         if ($v) { return $v }
     }
     return 'dev'
@@ -121,21 +121,21 @@ function Get-FmsWinVersionString {
 function Resolve-ServerExecutable {
     param([string]$Root, [string]$Explicit, [switch]$AllowBuild)
     if ($Explicit) {
-        if (-not (Test-Path -LiteralPath $Explicit -PathType Leaf)) { return '' }
+        if (-not (Test-FileDoPath -Path $Explicit -PathType Leaf)) { return '' }
         return $Explicit
     }
     $bundled = Join-Path $Root 'exchange-server\fms-exchange-server.exe'
-    if (Test-Path -LiteralPath $bundled -PathType Leaf) {
+    if (Test-FileDoPath -Path $bundled -PathType Leaf) {
         return $bundled
     }
     if ($AllowBuild) {
         $buildScript = Join-Path $Root 'exchange-server\build.ps1'
-        if (Test-Path -LiteralPath $buildScript -PathType Leaf) {
+        if (Test-FileDoPath -Path $buildScript -PathType Leaf) {
             $tmpOut = Join-Path $script:workDir 'server-bin'
-            New-Item -ItemType Directory -Force -Path $tmpOut | Out-Null
+            New-FileDoDirectory -Path $tmpOut | Out-Null
             & $buildScript -OutDir $tmpOut -Version (Get-Date -Format 'yy.M.d.HHmm') | Out-Null
             $built = Join-Path $tmpOut 'fms-exchange-server.exe'
-            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $built -PathType Leaf)) {
+            if ($LASTEXITCODE -eq 0 -and (Test-FileDoPath -Path $built -PathType Leaf)) {
                 return $built
             }
         }
@@ -169,7 +169,7 @@ function Start-ThrowAwayExchangeServer {
     }
 
     $dataDir = Join-Path $WorkDir 'exchange-data'
-    New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+    New-FileDoDirectory -Path $dataDir | Out-Null
     $cfgPath = Join-Path $dataDir 'exchange.json'
     $script:configPath = $cfgPath
 
@@ -191,30 +191,23 @@ function Start-ThrowAwayExchangeServer {
     $serveOut = Join-Path $WorkDir 'serve.out.log'
     $serveErr = Join-Path $WorkDir 'serve.err.log'
     $proc = Start-Process -FilePath $ServerExePath -ArgumentList ('serve --config "{0}"' -f $cfgPath) `
-        -RedirectStandardOutput $serveOut -RedirectStandardError $serveErr -PassThru -WindowStyle Hidden
+        -RedirectStandardOutput $serveOut -RedirectStandardError $serveErr -PassThru -WindowStyle Hidden # Native: requires Process handle for HasExited/WaitForExit/ExitCode lifecycle
     $script:serverProc = $proc
 
     $dialHost = if ($BindHost -eq '0.0.0.0' -or $BindHost -eq '::') { '127.0.0.1' } else { $BindHost }
     $ready = $false
     $deadline = [DateTime]::UtcNow.AddSeconds(10)
     while ([DateTime]::UtcNow -lt $deadline -and -not $proc.HasExited) {
-        $probeTcp = $null
-        try {
-            $probeTcp = New-Object System.Net.Sockets.TcpClient
-            $ar = $probeTcp.BeginConnect($dialHost, $BindPort, $null, $null)
-            if ($ar.AsyncWaitHandle.WaitOne(40) -and $probeTcp.Connected) {
-                $probeTcp.EndConnect($ar)
-                $ready = $true
-                break
-            }
-        } catch {
-        } finally {
-            if ($null -ne $probeTcp) { try { $probeTcp.Dispose() } catch {} }
+        if (Test-FileDoPort -Target "${dialHost}:$BindPort" -Timeout '200ms') {
+            $ready = $true
+            break
         }
         [System.Threading.Thread]::Sleep(30)
     }
     if (-not $ready) {
-        $tail = @((Get-Content -LiteralPath $serveErr -ErrorAction SilentlyContinue) + (Get-Content -LiteralPath $serveOut -ErrorAction SilentlyContinue)) |
+        $errLines = if (Test-FileDoPath -Path $serveErr -PathType Leaf) { try { @(Read-FileDoLines -Path $serveErr) } catch { @() } } else { @() }
+        $outLines = if (Test-FileDoPath -Path $serveOut -PathType Leaf) { try { @(Read-FileDoLines -Path $serveOut) } catch { @() } } else { @() }
+        $tail = @($errLines + $outLines) |
             Select-Object -Last 5
         throw "fms-exchange-server did not listen on $listenAddr ($($tail -join ' | '))"
     }
@@ -326,7 +319,7 @@ function Invoke-SelfTestSuite {
 
     # --- 3. Unit check: Third-party SFTP planning + host-key pin check ---
     $script:workDir = Join-Path ([IO.Path]::GetTempPath()) ('fms-rung2-selftest-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-    New-Item -ItemType Directory -Force -Path $script:workDir | Out-Null
+    New-FileDoDirectory -Path $script:workDir | Out-Null
 
     $fakeOpenSsh = [pscustomobject]@{ Kind = 'OpenSSH'; ExePath = 'sftp.exe'; Version = 'OpenSSH_9.5'; SshKeygenPath = 'ssh-keygen.exe' }
     $planSsh = New-ThirdPartySftpPlan -ClientInfo $fakeOpenSsh -ServerHost '127.0.0.1' -Port 22050 -Username 'u1' -ExpectedFingerprint 'SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU' -WorkDir $script:workDir
@@ -344,9 +337,9 @@ function Invoke-SelfTestSuite {
             '| --- | --- | --- | --- | --- | --- | --- |'
             '| `ANYWHERE-ACCESS` | fms-lite | P/C | partial 1.0 | 1.0 | 2026-11-26 | Existing note. |'
         )
-        [IO.File]::WriteAllText($regFixture, ($fixtureLines -join $nl) + $nl, [System.Text.UTF8Encoding]::new($false))
+        [void](Write-FileDoText -Path $regFixture -Text (($fixtureLines -join $nl) + $nl) -Replace)
         $null = Update-ContractRegistryFile -RegistryPath $regFixture -ProductPrefix 'fms-lite' -ContractId 'ANYWHERE-ACCESS' -EvidenceNote '2026-12-10 (FMSWIN-0692): Rung 2 verified.' -NewDate '2026-12-10'
-        $afterText = [IO.File]::ReadAllText($regFixture, [System.Text.UTF8Encoding]::new($false))
+        $afterText = Read-FileDoText -Path $regFixture
         $hasCr = $afterText.Contains("`r`n")
         if (($nlKind -eq 'CRLF') -ne $hasCr) { throw "Registry updater flipped line endings on $nlKind fixture" }
         if (-not $afterText.Contains('Rung 2 verified.') -or -not $afterText.Contains('| 2026-12-10 |')) { throw "Registry updater lost expected fields on $nlKind" }
@@ -643,9 +636,9 @@ function Invoke-SelfTestSuite {
         }
         $art = Write-Rung2Artifacts -OutDir $outTarget -VectorDocument $vecDoc -Summary $summary
         foreach ($p in @($art.VectorsPath, $art.ProvenancePath, $art.RegistryLinesPath)) {
-            if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw "Missing emitted artifact: $p" }
+            if (-not (Test-FileDoPath -Path $p -PathType Leaf)) { throw "Missing emitted artifact: $p" }
         }
-        $null = Get-Content -LiteralPath $art.VectorsPath -Raw | ConvertFrom-Json -Depth 32
+        $null = Read-FileDoText -Path $art.VectorsPath | ConvertFrom-Json -Depth 32
     } finally {
         Close-ExchangeConnection $consHello
         Close-ExchangeConnection $consCtrl
@@ -653,12 +646,12 @@ function Invoke-SelfTestSuite {
         Close-ExchangeConnection $prodCtrl
         Stop-ExchangeServerProcess -ExePath $srvExe -ConfigPath $srv.ConfigPath -Proc $srv.Process
         $script:serverProc = $null
-        if (-not $KeepWorkDir -and (Test-Path -LiteralPath $script:workDir)) {
+        if (-not $KeepWorkDir -and (Test-FileDoPath -Path $script:workDir)) {
             Remove-FileDoItem -Path $script:workDir -Permanent
         }
     }
 
-    if (Test-Path -LiteralPath $script:workDir) { throw "Cleanup failed: $($script:workDir) still exists" }
+    if (Test-FileDoPath -Path $script:workDir) { throw "Cleanup failed: $($script:workDir) still exists" }
     $sw.Stop()
     $elapsed = [Math]::Round($sw.Elapsed.TotalSeconds, 2)
     Exit-Verdict $check 0 "unit checks + loopback rung 2 wire/grant/publicPort/redaction/teardown passed in ${elapsed}s ($($transcript.Count) frames)"
@@ -668,7 +661,7 @@ function Invoke-PairedLiveRun {
     Write-Subject $check "paired ANYWHERE-ACCESS §9 rung 2 run (FMS_Win + phone producer); $(Get-TreeLabel $repoRoot)"
 
     $script:workDir = Join-Path ([IO.Path]::GetTempPath()) ('fms-rung2-live-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
-    New-Item -ItemType Directory -Force -Path $script:workDir | Out-Null
+    New-FileDoDirectory -Path $script:workDir | Out-Null
 
     $srvExe = Resolve-ServerExecutable -Root $repoRoot -Explicit $ServerExe -AllowBuild
     if (-not $srvExe) {
@@ -713,7 +706,7 @@ function Invoke-PairedLiveRun {
     try {
         if ($BootstrapFile) {
             $bDir = Split-Path -Parent $BootstrapFile
-            if ($bDir -and -not (Test-Path -LiteralPath $bDir)) { New-Item -ItemType Directory -Force -Path $bDir | Out-Null }
+            if ($bDir -and -not (Test-FileDoPath -Path $bDir)) { New-FileDoDirectory -Path $bDir | Out-Null }
             $bootObj = [ordered]@{
                 listen           = "$($srv.BindHost):$($srv.Port)"
                 publicEndpoint   = $srv.PublicEndpoint
@@ -725,7 +718,7 @@ function Invoke-PairedLiveRun {
                 guestPassword    = $srv.GuestPassword
                 portRange        = $srv.PortRange
             }
-            [IO.File]::WriteAllText($BootstrapFile, ($bootObj | ConvertTo-Json -Depth 4), [System.Text.UTF8Encoding]::new($false))
+            [void](Write-FileDoText -Path $BootstrapFile -Text ($bootObj | ConvertTo-Json -Depth 4) -Replace)
             $script:bootstrapCreated = $true
         }
 
@@ -773,8 +766,8 @@ function Invoke-PairedLiveRun {
         $pubPort = if ($targetRes.PSObject.Properties['publicPort']) { [int]$targetRes.publicPort } else { 0 }
 
         $prodInfo = $null
-        if ($ProducerInfoFile -and (Test-Path -LiteralPath $ProducerInfoFile -PathType Leaf)) {
-            $prodInfo = Get-Content -LiteralPath $ProducerInfoFile -Raw | ConvertFrom-Json -Depth 12
+        if ($ProducerInfoFile -and (Test-FileDoPath -Path $ProducerInfoFile -PathType Leaf)) {
+            $prodInfo = Read-FileDoText -Path $ProducerInfoFile | ConvertFrom-Json -Depth 12
         }
 
         $sftpUser = if ($prodInfo -and $prodInfo.PSObject.Properties['sftpUser']) { [string]$prodInfo.sftpUser } else { '' }
@@ -848,7 +841,7 @@ function Invoke-PairedLiveRun {
             Exit-Verdict $check 2 'third-party SFTP client check requires publicPort and producer SFTP credentials/fingerprint (-ProducerInfoFile)'
         }
         $sftpWork = Join-Path $script:workDir 'sftp-run'
-        New-Item -ItemType Directory -Force -Path $sftpWork | Out-Null
+        New-FileDoDirectory -Path $sftpWork | Out-Null
         $sftpVerdict = Invoke-ThirdPartySftpCheck -ClientInfo $sftpClient -ServerHost $srv.DialHost -Port $pubPort `
             -Username $sftpUser -Password $sftpPass -ExpectedFingerprint $sftpFp -WorkDir $sftpWork -ExpectedFile $expectedFile
         if (-not $sftpVerdict.Passed) {
@@ -894,11 +887,11 @@ function Invoke-PairedLiveRun {
 
         if ($WriteRegistry) {
             $catRoot = if ($CatalogRoot) { $CatalogRoot } else { $env:FMS_CONTRACTS_ROOT }
-            if (-not $catRoot -or -not (Test-Path -LiteralPath (Join-Path $catRoot '_meta\REGISTRY.md'))) {
+            if (-not $catRoot -or -not (Test-FileDoPath -Path (Join-Path $catRoot '_meta\REGISTRY.md'))) {
                 Exit-Verdict $check 2 'CatalogRoot (-CatalogRoot or FMS_CONTRACTS_ROOT) not found for -WriteRegistry'
             }
             $propDir = Join-Path $catRoot "anywhere-access\proposed-vectors\rung2-$dateStr"
-            New-Item -ItemType Directory -Force -Path $propDir | Out-Null
+            New-FileDoDirectory -Path $propDir | Out-Null
             Copy-FileDoItem -Source $art.VectorsPath -Destination (Join-Path $propDir 'joint-vectors-rung2.json') -Replace -Permanent
             Copy-FileDoItem -Source $art.ProvenancePath -Destination (Join-Path $propDir 'PROVENANCE.txt') -Replace -Permanent
 
@@ -927,10 +920,10 @@ function Invoke-PairedLiveRun {
         }
         Stop-ExchangeServerProcess -ExePath $srvExe -ConfigPath $srv.ConfigPath -Proc $srv.Process
         $script:serverProc = $null
-        if ($script:bootstrapCreated -and $BootstrapFile -and (Test-Path -LiteralPath $BootstrapFile)) {
+        if ($script:bootstrapCreated -and $BootstrapFile -and (Test-FileDoPath -Path $BootstrapFile)) {
             Remove-FileDoItem -Path $BootstrapFile -Permanent -IgnoreErrors
         }
-        if (-not $KeepWorkDir -and (Test-Path -LiteralPath $script:workDir)) {
+        if (-not $KeepWorkDir -and (Test-FileDoPath -Path $script:workDir)) {
             Remove-FileDoItem -Path $script:workDir -Permanent -IgnoreErrors
         }
     }

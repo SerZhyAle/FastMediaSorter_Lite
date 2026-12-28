@@ -38,6 +38,7 @@ Namespace AppCommands
             OlderCopy
             NoTarget
             NoAnswer
+            TooLarge
         End Enum
 
         <DllImport("user32.dll", CharSet:=CharSet.Auto)>
@@ -62,6 +63,7 @@ Namespace AppCommands
         Private Const WM_COPYDATA As Integer = &H4A
         Private Const SMTO_ABORTIFHUNG As Integer = &H2
         Private Const STD_OUTPUT_HANDLE As Integer = -11
+        Private Const STD_ERROR_HANDLE As Integer = -12
         Private Const ATTACH_PARENT_PROCESS As Integer = -1
 
         ''' <summary>
@@ -91,8 +93,9 @@ Namespace AppCommands
             Dim wantsJson As Boolean = parsed.Flag("json")
             Dim resultPath As String = parsed.Value("result")
 
+            Dim fromRemoteShell As Boolean = Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable))
             Dim accountRefusal As ParseRefusal = Nothing
-            If Not ViewerExchangeAccountCli.ValidateArguments(parsed, accountRefusal) Then
+            If Not ViewerExchangeAccountCli.ValidateArguments(parsed, accountRefusal, fromRemoteShell) Then
                 exitCode = Emit(CommandResponse.ForReason(requestId, accountRefusal.Reason, AppCommandsText.ForRefusal(accountRefusal)),
                                 wantsJson, Nothing, parsed.Spec.Name)
                 Return True
@@ -100,9 +103,16 @@ Namespace AppCommands
 
             ' FMSWIN-0747 / FMSWIN-0876: a shell that device exec opened carries the mark, and setup verbs do not exist in it.
             Dim setupRefusal As ParseRefusal = Nothing
-            If Not ViewerSetupCli.ValidateArguments(parsed, setupRefusal,
-                    Not String.IsNullOrEmpty(Environment.GetEnvironmentVariable(DeviceVerbModel.ExecMarkVariable))) Then
+            If Not ViewerSetupCli.ValidateArguments(parsed, setupRefusal, fromRemoteShell) Then
                 exitCode = Emit(CommandResponse.ForReason(requestId, setupRefusal.Reason, AppCommandsText.ForRefusal(setupRefusal)),
+                                wantsJson, Nothing, parsed.Spec.Name)
+                Return True
+            End If
+
+            ' FMSWIN-1233: validate sort verb options before forwarding or running oneshot.
+            Dim sortRefusal As ParseRefusal = Nothing
+            If Not ViewerSortCommands.ValidateArguments(parsed, Environment.CurrentDirectory, sortRefusal) Then
+                exitCode = Emit(CommandResponse.ForReason(requestId, sortRefusal.Reason, AppCommandsText.ForRefusal(sortRefusal)),
                                 wantsJson, Nothing, parsed.Spec.Name)
                 Return True
             End If
@@ -130,7 +140,9 @@ Namespace AppCommands
                         Function() HtmlRuntimeService.Detect().Status), wantsJson, resultPath, parsed.Spec.Name)
                     Return True
                 Case "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"
-                    ' Oneshot (FMSWIN-0802): runs in this process, never touches the mutex or opens a viewer window.
+                    ' Oneshot, forward: never (FMSWIN-0802, APP-COMMANDS item C.4): runs in this process with the
+                    ' caller's own rights, never touches the mutex or a viewer window, and is not held by
+                    ' AllowAppCommands (CommandDispatch.IsAdmittedByRisk admits IsNeverForwarded verbs).
                     Dim picResponse As CommandResponse = PictureCliRunner.Run(parsed, requestId, Environment.CurrentDirectory)
                     exitCode = Emit(picResponse, wantsJson, If(picResponse.ExitCode = CommandExit.Done, resultPath, Nothing), parsed.Spec.Name)
                     Return True
@@ -219,75 +231,189 @@ Namespace AppCommands
             request.Args.AddRange(parsed.RawArgs)
             If resultPath IsNot Nothing Then request.ResultPath = SafeFullPath(resultPath)
 
-            ' Item AC: a command of cold start "start" finds a viewer or brings one up, and one bound covers the
-            ' start, the wait for it and the command itself.
-            Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
-            Dim deadlineMs As Long = CommandRequest.MonotonicMs() + parsed.Spec.CompletionMs()
-            Dim startViewer As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
-                Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, String.Empty,
-                    If(parsed.Spec.Name = "open" OrElse parsed.Spec.Name = "page open", ColdStartHandOff.MarkTargetFollows, ColdStartHandOff.MarkPlain)))
-            If mayStart AndAlso Not TryBringUpViewer(parsed, requestId, wantsJson, resultPath, startViewer, deadlineMs, exitCode) Then Return True
-
-            Dim outcome As Delivery = Deliver(request)
-            While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
-                ' The instance that held the claim a moment ago has gone (a quit under way). Nothing was written to
-                ' it, so the request may still go to the next one.
-                Thread.Sleep(RetryPauseMs)
-                If Not TryBringUpViewer(parsed, requestId, wantsJson, resultPath, startViewer, deadlineMs, exitCode) Then Return True
-                outcome = Deliver(request)
-            End While
-            Select Case outcome
-                Case Delivery.NoTarget
-                    Select Case parsed.Spec.ColdStart
-                        Case "start"
-                            ' No instance holds the claim after the start: the command failed (item AC.3).
-                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                                                                      AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath, parsed.Spec.Name)
-                            Return True
-                        Case "oneshot"
-                            Select Case parsed.Spec.Name
-                                Case "exchange status"
-                                    exitCode = Emit(ViewerExchangeObserve.ExchangeStatusResponse(requestId, running:=False), wantsJson, resultPath, parsed.Spec.Name)
-                                    Return True
-                                Case "resource list"
-                                    If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
-                                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
-                                                                                  AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing, parsed.Spec.Name)
-                                        Return True
-                                    End If
-                                    exitCode = Emit(ViewerExchangeObserve.ResourceListResponse(requestId), wantsJson, resultPath, parsed.Spec.Name)
-                                    Return True
-                                Case Else
-                                    ' quit with nothing running is done (rule 17).
-                                    exitCode = Emit(CommandResponse.Done(requestId, Localization.T("Приложение не было запущено.")), wantsJson, resultPath, parsed.Spec.Name)
-                                    Return True
-                            End Select
-                        Case Else
-                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
-                                                                      AppCommandsText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath, parsed.Spec.Name)
-                            Return True
-                    End Select
-                Case Delivery.OlderCopy
-                    If parsed.Spec.Name = "show" Then ForwardLegacyShow()
-                    If parsed.Spec.Name = "open" Then ForwardLegacyOpen(parsed)
-                    exitCode = Emit(New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                                              .ExitCode = CommandExit.NotProven, .Reason = CommandReasons.Schema,
-                                                              .Message = AppCommandsText.OlderCopy()}, wantsJson, Nothing, parsed.Spec.Name)
+            ' APP-COMMANDS 0.15 item AO.5: stage --secret-stdin once in a private ACL temp file (zeroed and deleted in Finally).
+            Dim stdinSecretTemp As String = Nothing
+            If String.Equals(parsed.Spec.Name, ViewerExchangeAccountCli.SignInVerb, StringComparison.Ordinal) AndAlso parsed.Flag("secret-stdin") Then
+                Dim stdinSecret As String = Nothing
+                If Not CommandFiles.TryReadSecretFromStdin(stdinSecret) OrElse String.IsNullOrWhiteSpace(stdinSecret) Then
+                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                        AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--secret-stdin"})),
+                        wantsJson, Nothing, parsed.Spec.Name)
                     Return True
-                Case Delivery.NoAnswer
-                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
-                                                              AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
+                End If
+                Try
+                    Dim secretDir As String = CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder)
+                    IO.Directory.CreateDirectory(secretDir)
+                    stdinSecretTemp = IO.Path.Combine(secretDir, "stdin-" & requestId & ".secret")
+                    Dim rawBytes As Byte() = New UTF8Encoding(False).GetBytes(stdinSecret)
+                    Try
+                        IO.File.WriteAllBytes(stdinSecretTemp, rawBytes)
+                        TryApplyCurrentUserFileAcl(stdinSecretTemp)
+                    Finally
+                        Array.Clear(rawBytes, 0, rawBytes.Length)
+                    End Try
+                Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                    CleanupTempSecret(stdinSecretTemp)
+                    exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.IoError, AppCommandsText.ForReason(CommandReasons.OperationFailed)),
+                                    wantsJson, Nothing, parsed.Spec.Name)
                     Return True
-            End Select
-
-            Dim replyMs As Integer = If(mayStart, CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())), parsed.Spec.CompletionMs())
-            Dim response As CommandResponse = WaitForReply(request.ReplyPath, replyMs, requestId)
-            If response Is Nothing Then
-                response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
+                Finally
+                    stdinSecret = Nothing
+                End Try
+                RewriteStdinArgToSecretFile(request.Args, stdinSecretTemp)
             End If
-            exitCode = Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done OrElse response.Data IsNot Nothing, request.ResultPath, Nothing), parsed.Spec.Name)
-            Return True
+
+            Try
+                ' Item AC: a command of cold start "start" finds a viewer or brings one up, and one bound covers the
+                ' start, the wait for it and the command itself.
+                Dim mayStart As Boolean = (parsed.Spec.ColdStart = "start")
+                Dim deadlineMs As Long = CommandRequest.MonotonicMs() + parsed.Spec.CompletionMs()
+                Dim startViewer As Func(Of Func(Of Boolean)) = ColdStartHandOff.Once(
+                    Function() ColdStartHandOff.StartDetached(Environment.ProcessPath, String.Empty,
+                        If(parsed.Spec.Name = "open" OrElse parsed.Spec.Name = "page open", ColdStartHandOff.MarkTargetFollows, ColdStartHandOff.MarkPlain)))
+                If mayStart AndAlso Not TryBringUpViewer(parsed, requestId, wantsJson, resultPath, startViewer, deadlineMs, exitCode) Then Return True
+
+                Dim outcome As Delivery = Deliver(request)
+                While mayStart AndAlso outcome = Delivery.NoTarget AndAlso CommandRequest.MonotonicMs() < deadlineMs
+                    ' The instance that held the claim a moment ago has gone (a quit under way). Nothing was written to
+                    ' it, so the request may still go to the next one.
+                    Thread.Sleep(RetryPauseMs)
+                    If Not TryBringUpViewer(parsed, requestId, wantsJson, resultPath, startViewer, deadlineMs, exitCode) Then Return True
+                    outcome = Deliver(request)
+                End While
+                Select Case outcome
+                    Case Delivery.NoTarget
+                        Select Case parsed.Spec.ColdStart
+                            Case "start"
+                                ' No instance holds the claim after the start: the command failed (item AC.3).
+                                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                                                                          AppCommandsText.ForReason(CommandReasons.OperationFailed)), wantsJson, resultPath, parsed.Spec.Name)
+                                Return True
+                            Case "oneshot"
+                                Select Case parsed.Spec.Name
+                                    Case "exchange status"
+                                        exitCode = Emit(ViewerExchangeObserve.ExchangeStatusResponse(requestId, running:=False), wantsJson, resultPath, parsed.Spec.Name)
+                                        Return True
+                                    Case "resource list"
+                                        If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
+                                                                                      AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing, parsed.Spec.Name)
+                                            Return True
+                                        End If
+                                        exitCode = Emit(ViewerExchangeObserve.ResourceListResponse(requestId), wantsJson, resultPath, parsed.Spec.Name)
+                                        Return True
+                                    Case ViewerSortCommands.DestinationsVerb
+                                        If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
+                                                                                      AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing, parsed.Spec.Name)
+                                            Return True
+                                        End If
+                                        exitCode = Emit(ViewerSortCommands.ReadDestinationsFromSettingsResponse(requestId), wantsJson, resultPath, parsed.Spec.Name)
+                                        Return True
+                                    Case ViewerSortCommands.SetVerb
+                                        If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
+                                                                                      AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing, parsed.Spec.Name)
+                                            Return True
+                                        End If
+                                        Dim setResp As CommandResponse = ViewerSortCommands.SetDestinationInSettingsResponse(requestId, parsed, Environment.CurrentDirectory)
+                                        exitCode = Emit(setResp, wantsJson, If(setResp.ExitCode = CommandExit.Done OrElse setResp.Data IsNot Nothing, resultPath, Nothing), parsed.Spec.Name)
+                                        Return True
+                                    Case ViewerSortCommands.HistoryVerb
+                                        If Not CommandDispatch.IsAdmittedByRisk(parsed.Spec, False, AppCommandsSetting.IsAllowed()) Then
+                                            exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.SwitchOff,
+                                                                                      AppCommandsText.ForReason(CommandReasons.SwitchOff)), wantsJson, Nothing, parsed.Spec.Name)
+                                            Return True
+                                        End If
+                                        Dim histResp As CommandResponse = ViewerSortCommands.HistoryResponse(requestId, parsed, useLiveStore:=False)
+                                        exitCode = Emit(histResp, wantsJson, If(histResp.ExitCode = CommandExit.Done OrElse histResp.Data IsNot Nothing, resultPath, Nothing), parsed.Spec.Name)
+                                        Return True
+                                    Case Else
+                                        ' quit with nothing running is done (rule 17).
+                                        exitCode = Emit(CommandResponse.Done(requestId, Localization.T("Приложение не было запущено.")), wantsJson, resultPath, parsed.Spec.Name)
+                                        Return True
+                                End Select
+                            Case Else
+                                exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
+                                                                          AppCommandsText.ForReason(CommandReasons.NotRunning)), wantsJson, resultPath, parsed.Spec.Name)
+                                Return True
+                        End Select
+                    Case Delivery.OlderCopy
+                        If parsed.Spec.Name = "show" Then ForwardLegacyShow()
+                        If parsed.Spec.Name = "open" Then ForwardLegacyOpen(parsed)
+                        exitCode = Emit(New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
+                                                                  .ExitCode = CommandExit.NotProven, .Reason = CommandReasons.Schema,
+                                                                  .Message = AppCommandsText.OlderCopy()}, wantsJson, Nothing, parsed.Spec.Name)
+                        Return True
+                    Case Delivery.NoAnswer
+                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.Timeout,
+                                                                  AppCommandsText.ForReason(CommandReasons.Timeout)), wantsJson, Nothing, parsed.Spec.Name)
+                        Return True
+                    Case Delivery.TooLarge
+                        exitCode = Emit(CommandResponse.ForReason(requestId, CommandReasons.TooLarge,
+                                                                  AppCommandsText.ForReason(CommandReasons.TooLarge)), wantsJson, Nothing, parsed.Spec.Name)
+                        Return True
+                End Select
+
+                Dim replyMs As Integer = If(mayStart, CInt(Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())), parsed.Spec.CompletionMs())
+                Dim response As CommandResponse = WaitForReply(request.ReplyPath, replyMs, requestId)
+                If response Is Nothing Then
+                    response = CommandResponse.ForReason(requestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
+                End If
+                exitCode = Emit(response, wantsJson, If(response.ExitCode = CommandExit.Done OrElse response.Data IsNot Nothing, request.ResultPath, Nothing), parsed.Spec.Name)
+                Return True
+            Finally
+                CleanupTempSecret(stdinSecretTemp)
+            End Try
         End Function
+
+        Private Sub RewriteStdinArgToSecretFile(argsList As List(Of String), secretPath As String)
+            If argsList Is Nothing Then Return
+            For i As Integer = argsList.Count - 1 To 0 Step -1
+                Dim tok As String = argsList(i)
+                If String.Equals(tok, "--secret-stdin", StringComparison.OrdinalIgnoreCase) OrElse
+                   tok.StartsWith("--secret-stdin=", StringComparison.OrdinalIgnoreCase) Then
+                    argsList.RemoveAt(i)
+                End If
+            Next
+            Dim sepIndex As Integer = argsList.IndexOf("--")
+            If sepIndex >= 0 Then
+                argsList.Insert(sepIndex, secretPath)
+                argsList.Insert(sepIndex, "--secret-file")
+            Else
+                argsList.Add("--secret-file")
+                argsList.Add(secretPath)
+            End If
+        End Sub
+
+        Private Sub TryApplyCurrentUserFileAcl(path As String)
+            Try
+                Dim user As System.Security.Principal.SecurityIdentifier = System.Security.Principal.WindowsIdentity.GetCurrent().User
+                If user Is Nothing Then Return
+                Dim sec As New System.Security.AccessControl.FileSecurity()
+                sec.SetAccessRuleProtection(True, False)
+                sec.AddAccessRule(New System.Security.AccessControl.FileSystemAccessRule(
+                    user, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow))
+                Dim fileInfo As New IO.FileInfo(path)
+                System.IO.FileSystemAclExtensions.SetAccessControl(fileInfo, sec)
+            Catch
+            End Try
+        End Sub
+
+        Private Sub CleanupTempSecret(path As String)
+            If String.IsNullOrEmpty(path) Then Return
+            Try
+                If IO.File.Exists(path) Then
+                    Dim info As New IO.FileInfo(path)
+                    If info.Length > 0 AndAlso info.Length <= CommandBounds.MaxSecretBytes Then
+                        Dim zeros(CInt(info.Length) - 1) As Byte
+                        IO.File.WriteAllBytes(path, zeros)
+                    End If
+                    IO.File.Delete(path)
+                End If
+            Catch
+            End Try
+        End Sub
 
         ''' <summary>
         ''' APP-COMMANDS 0.4 item AC, for a command of cold start <c>start</c>. True: a viewer is there to take the
@@ -432,7 +558,9 @@ Namespace AppCommands
             Dim watch As Stopwatch = Stopwatch.StartNew()
             ' Item Y.1: the issue time of this attempt, so a viewer that takes it past the bound does not run it.
             request.IssuedAtMs = CommandRequest.MonotonicMs()
-            If Not CopyDataTransport.TryEncode(request.ToLine(), payload, refusal) Then Return Delivery.NoAnswer
+            If Not CopyDataTransport.TryEncode(request.ToLine(), payload, refusal) Then
+                Return If(refusal = PayloadRefusal.TooLarge, Delivery.TooLarge, Delivery.NoAnswer)
+            End If
             Dim sawViewer As Boolean = False
             Dim sawZero As Boolean = False
             Do
@@ -580,22 +708,67 @@ Namespace AppCommands
 
         Private attached As Boolean
 
-        ''' <summary>A window program has no console of its own: use a redirected standard output when there
-        ''' is one, otherwise the console of the process that started us (rule 9).</summary>
+        ''' <summary>A window program has no console of its own: use a redirected standard output/error with UTF-8
+        ''' without BOM when redirected, otherwise attach to the parent's console without changing its code page (rule 9).</summary>
         Private Sub AttachOutput()
             If attached Then Return
             attached = True
+            Dim utf8 As New UTF8Encoding(False)
+            Dim outHandle As IntPtr = IntPtr.Zero
+            Dim errHandle As IntPtr = IntPtr.Zero
             Try
-                Dim handle As IntPtr = GetStdHandle(STD_OUTPUT_HANDLE)
-                If handle = IntPtr.Zero OrElse handle = New IntPtr(-1) Then
-                    ' The parent's console keeps its own code page: it is not ours to change.
-                    AttachConsole(ATTACH_PARENT_PROCESS)
-                Else
-                    ' Redirected into a file or a pipe: UTF-8, as every file of this profile.
-                    Console.OutputEncoding = New UTF8Encoding(False)
-                End If
+                outHandle = GetStdHandle(STD_OUTPUT_HANDLE)
             Catch ex As Exception
             End Try
+            Try
+                errHandle = GetStdHandle(STD_ERROR_HANDLE)
+            Catch ex As Exception
+            End Try
+
+            Dim hasOutHandle As Boolean = (outHandle <> IntPtr.Zero AndAlso outHandle <> New IntPtr(-1))
+            Dim hasErrHandle As Boolean = (errHandle <> IntPtr.Zero AndAlso errHandle <> New IntPtr(-1))
+
+            If Not hasOutHandle Then
+                ' No redirected stdout handle: attach to the parent's console and keep its code page.
+                Try
+                    AttachConsole(ATTACH_PARENT_PROCESS)
+                Catch ex As Exception
+                End Try
+            End If
+
+            Dim outRedirected As Boolean = False
+            Dim errRedirected As Boolean = False
+            If hasOutHandle Then
+                Try
+                    outRedirected = Console.IsOutputRedirected
+                Catch ex As Exception
+                End Try
+            End If
+            If hasErrHandle Then
+                Try
+                    errRedirected = Console.IsErrorRedirected
+                Catch ex As Exception
+                End Try
+            End If
+
+            If outRedirected Then
+                ' Redirected into a file or a pipe: UTF-8 without BOM, as every file of this profile.
+                Try
+                    Console.OutputEncoding = utf8
+                Catch ex As Exception
+                End Try
+                Try
+                    Console.SetOut(New StreamWriter(Console.OpenStandardOutput(), utf8) With {.AutoFlush = True})
+                Catch ex As Exception
+                End Try
+            End If
+
+            If errRedirected Then
+                Try
+                    Console.SetError(New StreamWriter(Console.OpenStandardError(), utf8) With {.AutoFlush = True})
+                Catch ex As Exception
+                End Try
+            End If
         End Sub
 
     End Module

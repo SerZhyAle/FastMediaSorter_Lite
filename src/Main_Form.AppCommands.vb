@@ -163,15 +163,16 @@ Partial Public Class Main_Form
         End If
         Select Case parsed.Spec.Name
             Case "status"
-                Dim data As New fmsl.AppCommands.JsonObject()
-                data.Add("version", Application.ProductVersion)
-                data.Add("pid", Environment.ProcessId)
-                data.Add("exe", IO.Path.GetFileName(If(Environment.ProcessPath, ViewerCommandTable.ExeName)))
-                data.Add("ready", True)
-                data.Add("acceptsRestrictedCommands", AppCommandsSetting.IsAllowed())
-                data.Add("listening", RemoteControlListening())
-                Return CommandResponse.Done(request.RequestId,
-                    Localization.TF("Приложение {0} {1} запущено и готово.", ProductNames.Compact, Application.ProductVersion), data)
+                Return ViewerCommandTable.BuildStatusResponse(
+                    request.RequestId,
+                    Application.ProductVersion,
+                    Environment.ProcessId,
+                    IO.Path.GetFileName(If(Environment.ProcessPath, ViewerCommandTable.ExeName)),
+                    AppCommandBusy(),
+                    AppCommandsSetting.IsAllowed(),
+                    RemoteControlListening(),
+                    Localization.TF("Приложение {0} {1} запущено и готово.", ProductNames.Compact, Application.ProductVersion),
+                    AppCommandsText.ForReason(CommandReasons.Busy))
             Case "show"
                 Dim page As String = parsed.Value("page")
                 If String.Equals(page, "external-control", StringComparison.Ordinal) Then
@@ -207,12 +208,24 @@ Partial Public Class Main_Form
             Case "exchange status"
                 Return ViewerExchangeObserve.ExchangeStatusResponse(request.RequestId, running:=True, receivingBroadcast:=IsLiveBroadcastRunning())
             Case ViewerExchangeAccountCli.SignInVerb, ViewerExchangeAccountCli.SignOutVerb,
+                 ViewerExchangeAccountCli.DevicesVerb, ViewerExchangeAccountCli.DeviceRemoveVerb,
+                 ViewerExchangeAccountCli.LinkVerb, ViewerExchangeAccountCli.ModeVerb,
                  ViewerSetupCli.AllowVerb, ViewerSetupCli.ListenVerb, ViewerSetupCli.GrantVerb,
                  ViewerSetupCli.RevokeVerb, ViewerSetupCli.StatusVerb
                 RunViewerExchangeCommandAsync(request, parsed, finish)
                 Return Nothing
             Case "resource list"
                 Return ViewerExchangeObserve.ResourceListResponse(request.RequestId)
+            Case ViewerSortCommands.DestinationsVerb
+                Dim slots(9) As String
+                For slot As Integer = 1 To 10
+                    slots(slot - 1) = If(Hardkeys_to_move_mediafile(slot), String.Empty)
+                Next
+                Return ViewerSortCommands.DestinationsResponse(request.RequestId, slots)
+            Case ViewerSortCommands.SetVerb
+                Return ExecuteSortSet(request, parsed)
+            Case ViewerSortCommands.HistoryVerb
+                Return ViewerSortCommands.HistoryResponse(request.RequestId, parsed, useLiveStore:=True)
             Case "page status"
                 Return ViewerPageCommands.BuildPageStatusResponse(
                     request.RequestId, GetModernPreferences().HtmlViewerEnabled, HtmlRuntimeService.PlatformOutcome(),
@@ -222,6 +235,34 @@ Partial Public Class Main_Form
             Case Else
                 Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
         End Select
+    End Function
+
+    Private Function ExecuteSortSet(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
+        Dim refusal As ParseRefusal = Nothing
+        If Not ViewerSortCommands.ValidateArguments(parsed, request.WorkingDir, refusal) Then
+            Return CommandResponse.ForReason(request.RequestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
+        End If
+
+        Dim slot As Integer
+        Dim keyDigit As String = String.Empty
+        ViewerSortCommands.TryParseSlotKey(parsed.Value("slot"), slot, keyDigit)
+
+        Dim targetPath As String = String.Empty
+        If Not parsed.Flag("clear") Then
+            ViewerSortCommands.TryResolveTargetPath(request.WorkingDir, parsed.Value("path"), targetPath)
+        End If
+
+        Dim previous As String = RecipientSlotStore.Normalize(Hardkeys_to_move_mediafile(slot))
+        Dim normalizedTarget As String = RecipientSlotStore.Normalize(targetPath)
+        Dim changed As Boolean = Not String.Equals(previous, normalizedTarget, StringComparison.Ordinal)
+
+        RecipientSlotStore.Store(slot, normalizedTarget, Sub() SaveSettingsNow())
+        If changed Then
+            RefreshSlotHealth(normalizedTarget, Nothing)
+            If Is_Show_Recipients_Overlay Then ApplyRecipientsOverlay()
+        End If
+
+        Return ViewerSortCommands.SetSlotResponse(request.RequestId, slot, normalizedTarget, changed)
     End Function
 
     ''' <summary>Runs the viewer's local-only exchange account and setup verbs asynchronously so network/directory
@@ -251,9 +292,46 @@ Partial Public Class Main_Form
                         ApplyResourceChanges(Array.Empty(Of String)())
                         ShowAppCommandNotice(response.Message)
                     End If
+                Case ViewerExchangeAccountCli.DevicesVerb
+                    response = ViewerExchangeAccountCli.Devices(request.RequestId)
+                Case ViewerExchangeAccountCli.DeviceRemoveVerb
+                    response = Await ViewerExchangeAccountCli.DeviceRemoveAsync(
+                        parsed, request.RequestId,
+                        removeCircleMember:=Function(entryId, devId, ct) ViewerCircleRuntime.Current.RemoveCircleMemberAsync(entryId, devId, ct)).ConfigureAwait(True)
+                    If Not IsDisposed AndAlso Not Disposing AndAlso ViewerExchangeAccountCli.Changed(response) Then
+                        ExchangeViewerCommands.Current()?.Reconcile()
+                        ApplyResourceChanges(Array.Empty(Of String)())
+                        ShowAppCommandNotice(response.Message)
+                    End If
+                Case ViewerExchangeAccountCli.LinkVerb
+                    response = Await ViewerExchangeAccountCli.LinkAsync(
+                        parsed, request.WorkingDir, request.RequestId, ExchangeAccessModes.Viewer,
+                        createLinkInvite:=Async Function(entryId, ct)
+                                              Dim session As ViewerLinkInviteSession = Await ViewerCircleRuntime.Current.CreateLinkInviteAsync(entryId, ct).ConfigureAwait(False)
+                                              Return New ViewerExchangeAccountCli.ViewerLinkInviteHandle(session.LinkValue, session.LinkId, session.ExpiresAtUnix, session)
+                                          End Function,
+                        joinByLinkInputWithName:=Function(inp, devName, trust, ct) ViewerCircleRuntime.Current.JoinByLinkInputAsync(inp, trust, ct, devName)).ConfigureAwait(True)
+                    If Not IsDisposed AndAlso Not Disposing Then
+                        If ViewerExchangeAccountCli.Changed(response) Then
+                            ExchangeViewerCommands.Current()?.Reconcile()
+                            ApplyResourceChanges(Array.Empty(Of String)())
+                            ShowAppCommandNotice(response.Message)
+                        ElseIf response.ExitCode = CommandExit.Done AndAlso response.Data IsNot Nothing AndAlso
+                               String.Equals(response.Data.GetString("outcome"), ViewerCommandTable.AccountLinkWritten, StringComparison.Ordinal) Then
+                            ShowAppCommandNotice(Localization.T("Другая программа создала одноразовую ссылку для добавления устройства."))
+                        End If
+                    End If
+                Case ViewerExchangeAccountCli.ModeVerb
+                    response = ViewerExchangeAccountCli.SetMode(parsed, request.RequestId, ExchangeAccessModes.Viewer)
+                    If Not IsDisposed AndAlso Not Disposing AndAlso ViewerExchangeAccountCli.Changed(response) Then
+                        ViewerSetupCli.AppendPersonLog(parsed, request.CallerPid, ExchangeEntryStore.CreateDefault())
+                        ExchangeViewerCommands.Current()?.Reconcile()
+                        ShowAppCommandNotice(response.Message)
+                    End If
                 Case Else
                     response = Await ViewerSetupCli.RunAsync(
-                        parsed, request.RequestId, ExchangeViewerCommands.Current(), ExchangeCommandSwitches.Viewer).ConfigureAwait(True)
+                        parsed, request.RequestId, ExchangeViewerCommands.Current(), ExchangeCommandSwitches.Viewer,
+                        elevated:=SingleInstanceProtocol.IsProcessElevated()).ConfigureAwait(True)
                     If Not IsDisposed AndAlso Not Disposing AndAlso ViewerSetupCli.Changed(response) Then
                         ViewerSetupCli.AppendPersonLog(parsed, request.CallerPid, ExchangeEntryStore.CreateDefault())
                         ShowAppCommandNotice(response.Message)
@@ -514,23 +592,27 @@ Partial Public Class Main_Form
 
     ''' <summary>The window committed the open: say what it turned out to be, once the listing is in.</summary>
     Private Sub AppOpenFacts(watch As AppOpenWatch)
-        If watch.SelectedFiles IsNot Nothing AndAlso Not String.Equals(Current_Image_Path, watch.Target, StringComparison.OrdinalIgnoreCase) Then
-            ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Cancelled,
-                Localization.T("Открытие отменено или заменено другим действием.")))
-            Return
-        End If
         Dim probe As ArgumentProbe = app_Last_Probe
         If probe Is Nothing OrElse (Not probe.Exists AndAlso Not probe.IsDirectory) Then
             If probe IsNot Nothing AndAlso probe.Denied Then
                 ' Locked by a writer: the existing watcher opens it when it unlocks, so this is not a failure and not proof.
                 ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Timeout,
                     Localization.T("Файл занят, откроется сам, когда освободится.")))
+            ElseIf probe IsNot Nothing AndAlso probe.Invalid Then
+                ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.BadArgument,
+                    AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
+                                                                      .Detail = CommandLineParser.DetailBadValue, .Token = "target"})))
             ElseIf probe IsNot Nothing AndAlso probe.Missing Then
                 ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.TargetMissing,
                     Localization.T("Файл или папка не найдены.")))
             Else
                 ReplyOpen(watch, NetworkAnswer(watch.RequestId))
             End If
+            Return
+        End If
+        If watch.SelectedFiles IsNot Nothing AndAlso Not String.Equals(Current_Image_Path, watch.Target, StringComparison.OrdinalIgnoreCase) Then
+            ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Cancelled,
+                Localization.T("Открытие отменено или заменено другим действием.")))
             Return
         End If
 

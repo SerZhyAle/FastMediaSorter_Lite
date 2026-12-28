@@ -79,7 +79,7 @@ $notGiven = @($owed.Keys | Where-Object { [string]::IsNullOrWhiteSpace($owed[$_]
 if ($notGiven.Count -gt 0) {
     Exit-Verdict 'Test-WindowsStoreConformance' 2 "not given: $(($notGiven | ForEach-Object { "-$_" }) -join ', ')"
 }
-if (-not (Test-Path -LiteralPath $MsixPath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $MsixPath -PathType Leaf)) {
     Exit-Verdict 'Test-WindowsStoreConformance' 2 "MSIX package not found: $MsixPath"
 }
 
@@ -97,7 +97,7 @@ function Add-Result([string]$Rule, [string]$Message, $Pass) {
 # The archive's file names and its manifest text, read via FileDO archive list/extract (with native fallback).
 # A package that is not a readable ZIP is a defective package (1), not an unrun check.
 function Read-MsixArchive([string]$PackagePath) {
-    $resolved = (Resolve-Path -LiteralPath $PackagePath).Path
+    $resolved = Resolve-FileDoPath -Path $PackagePath
     try {
         $entries = @(Get-FileDoArchiveEntries -Path $resolved)
     } catch {
@@ -110,7 +110,7 @@ function Read-MsixArchive([string]$PackagePath) {
         $tmpManifest = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "fms-msix-manifest-$([guid]::NewGuid().ToString('N')).xml")
         try {
             Expand-FileDoArchiveEntry -ArchivePath $resolved -EntryPath 'AppxManifest.xml' -Destination $tmpManifest -Replace
-            $manifest = [System.IO.File]::ReadAllText($tmpManifest)
+            $manifest = Read-FileDoText -Path $tmpManifest -MaxBytes '4MB'
         } finally {
             Remove-FileDoItem -Path $tmpManifest -Permanent -IgnoreErrors
         }

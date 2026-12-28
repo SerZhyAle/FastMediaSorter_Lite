@@ -129,5 +129,33 @@ Public Class ChromeToolTipTests
         Assert.Contains("ChromeToolTip.Attach(toolTip,", lifecycle)
     End Sub
 
+    <Fact>
+    Public Sub ShouldSuppressPopup_blocks_non_menu_tooltips_while_menu_is_open()
+        Assert.False(ChromeToolTip.ShouldSuppressPopup(menuVisible:=False, associatedInMenu:=False))
+        Assert.False(ChromeToolTip.ShouldSuppressPopup(menuVisible:=False, associatedInMenu:=True))
+        Assert.True(ChromeToolTip.ShouldSuppressPopup(menuVisible:=True, associatedInMenu:=False))
+        Assert.False(ChromeToolTip.ShouldSuppressPopup(menuVisible:=True, associatedInMenu:=True))
+    End Sub
+
+    <Fact>
+    Public Sub ChromeMenu_and_pathbox_dismiss_active_tooltips_when_opening_menus()
+        Dim root As New DirectoryInfo(AppContext.BaseDirectory)
+        While root IsNot Nothing AndAlso Not File.Exists(Path.Combine(root.FullName, "src", "Main_Form.vb"))
+            root = root.Parent
+        End While
+        Assert.NotNull(root)
+
+        Dim menu As String = File.ReadAllText(Path.Combine(root.FullName, "src", "Chrome", "ChromeMenu.vb"))
+        Assert.Contains("ChromeToolTip.DismissAll()", menu)
+
+        Dim tip As String = File.ReadAllText(Path.Combine(root.FullName, "src", "Chrome", "ChromeToolTip.vb"))
+        Assert.Contains("ShouldSuppressPopup(ChromeMenu.PopupVisible, IsInsideChromeMenu(control))", tip)
+        Assert.Contains("Public Shared Sub DismissAll()", tip)
+
+        Dim pathBox As String = File.ReadAllText(Path.Combine(root.FullName, "src", "Chrome", "ChromePathBox.vb"))
+        Assert.Contains("Public Sub HideTooltip()", pathBox)
+        Assert.Contains("HideTooltip()", pathBox)
+    End Sub
+
 End Class
 #End If

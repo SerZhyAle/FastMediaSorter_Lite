@@ -88,11 +88,37 @@ Friend Module RuntimeInstallPlan
 #End If
 
     ''' <summary>
+    ''' Copyleft LibVLC 3.0.21 plugins and lua/ scripts excluded with zero format/feature loss
+    ''' (FMSWIN-1266; kept in step with scripts/libvlc-plugin-policy.json).
+    ''' </summary>
+    Private ReadOnly ExcludedVlcPlugins As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+        "plugins/codec/libx26410b_plugin.dll",
+        "plugins/lua/liblua_plugin.dll",
+        "plugins/spu/libremoteosd_plugin.dll",
+        "plugins/video_filter/libhqdn3d_plugin.dll",
+        "plugins/visualization/libglspectrum_plugin.dll",
+        "plugins/visualization/libvisual_plugin.dll",
+        "plugins/video_chroma/libi420_rgb_mmx_plugin.dll",
+        "plugins/video_chroma/libi420_rgb_sse2_plugin.dll"
+    }
+
+    ''' <summary>
+    ''' True when a relative path inside the LibVLC archive belongs to the excluded zero-loss
+    ''' copyleft set (plugins or the lua/ script tree).
+    ''' </summary>
+    Friend Function IsExcludedVlcEntry(relative As String) As Boolean
+        If String.IsNullOrEmpty(relative) Then Return False
+        Dim normalized As String = relative.Replace("\"c, "/"c).TrimStart("/"c)
+        If normalized.StartsWith("lua/", StringComparison.OrdinalIgnoreCase) Then Return True
+        Return ExcludedVlcPlugins.Contains(normalized)
+    End Function
+
+    ''' <summary>
     ''' Maps one archive entry to a path RELATIVE to the runtime folder of the given
     ''' architecture, or "" when the entry is not part of that runtime (another architecture,
-    ''' a folder entry, the .nuspec, a .lib). The mapped path is NOT yet known to be safe -
-    ''' <see cref="ContainedDestination"/> decides that, so a hostile entry is refused rather
-    ''' than silently skipped.
+    ''' a folder entry, the .nuspec, a .lib, or an excluded GPL plugin). The mapped path is
+    ''' NOT yet known to be safe - <see cref="ContainedDestination"/> decides that, so a hostile
+    ''' entry is refused rather than silently skipped.
     ''' </summary>
     Friend Function MapEntry(kind As OptionalRuntimeKind, fullName As String, is64BitProcess As Boolean) As String
         If String.IsNullOrEmpty(fullName) Then Return ""
@@ -118,7 +144,9 @@ Friend Module RuntimeInstallPlan
         End Select
 
         If Not normalized.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) Then Return ""
-        Return normalized.Substring(prefix.Length)
+        Dim relative As String = normalized.Substring(prefix.Length)
+        If kind = OptionalRuntimeKind.Vlc AndAlso IsExcludedVlcEntry(relative) Then Return ""
+        Return relative
     End Function
 
     ''' <summary>

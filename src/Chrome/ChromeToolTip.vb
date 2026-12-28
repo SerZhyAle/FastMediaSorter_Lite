@@ -1,6 +1,7 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.Windows.Forms
 
@@ -25,7 +26,62 @@ End Structure
 ''' 6x2 logical padding, up to 480 logical px wide, TextPrimary ink, RTL-aware.</summary>
 Friend NotInheritable Class ChromeToolTip
 
+    Private NotInheritable Class ActiveToolTipEntry
+        Public ReadOnly Tip As WeakReference(Of ToolTip)
+        Public ReadOnly Target As WeakReference(Of Control)
+
+        Public Sub New(tip As ToolTip, target As Control)
+            Me.Tip = New WeakReference(Of ToolTip)(tip)
+            Me.Target = New WeakReference(Of Control)(target)
+        End Sub
+    End Class
+
+    Private Shared ReadOnly activeEntries As New List(Of ActiveToolTipEntry)()
+
     Private Sub New()
+    End Sub
+
+    ''' <summary>Suppresses non-menu chrome tooltips while a <see cref="ChromeMenu"/> chain is open so
+    ''' a delayed hover popup on the folder box or toolbar cannot overlap the menu (FMSWIN-1065).</summary>
+    Public Shared Function ShouldSuppressPopup(menuVisible As Boolean, associatedInMenu As Boolean) As Boolean
+        Return menuVisible AndAlso Not associatedInMenu
+    End Function
+
+    Private Shared Function IsInsideChromeMenu(control As Control) As Boolean
+        If control Is Nothing OrElse control.IsDisposed Then Return False
+        Return TypeOf control.FindForm() Is ChromeMenu
+    End Function
+
+    Private Shared Sub RecordActive(tip As ToolTip, control As Control)
+        If tip Is Nothing OrElse control Is Nothing Then Return
+        For i As Integer = activeEntries.Count - 1 To 0 Step -1
+            Dim t As ToolTip = Nothing
+            Dim c As Control = Nothing
+            If Not activeEntries(i).Tip.TryGetTarget(t) OrElse Not activeEntries(i).Target.TryGetTarget(c) OrElse
+               c.IsDisposed OrElse (Object.ReferenceEquals(t, tip) AndAlso Object.ReferenceEquals(c, control)) Then
+                activeEntries.RemoveAt(i)
+            End If
+        Next
+        activeEntries.Add(New ActiveToolTipEntry(tip, control))
+    End Sub
+
+    ''' <summary>Dismisses every currently shown chrome tooltip immediately (FMSWIN-1065).
+    ''' Called when a <see cref="ChromeMenu"/> opens so a topmost hover tooltip never lingers over it.</summary>
+    Public Shared Sub DismissAll()
+        If activeEntries.Count = 0 Then Return
+        Dim snapshot As ActiveToolTipEntry() = activeEntries.ToArray()
+        activeEntries.Clear()
+        For Each entry As ActiveToolTipEntry In snapshot
+            Dim tip As ToolTip = Nothing
+            Dim control As Control = Nothing
+            If entry.Tip.TryGetTarget(tip) AndAlso entry.Target.TryGetTarget(control) AndAlso
+               Not control.IsDisposed AndAlso control.IsHandleCreated Then
+                Try
+                    tip.Hide(control)
+                Catch
+                End Try
+            End If
+        Next
     End Sub
 
     ''' <summary>Live application-theme palette provider set by the viewer host (ThemeService.Palette).
@@ -102,6 +158,11 @@ Friend NotInheritable Class ChromeToolTip
         tip.OwnerDraw = True
         AddHandler tip.Popup, Sub(sender, args)
                                   Dim control As Control = args.AssociatedControl
+                                  If ShouldSuppressPopup(ChromeMenu.PopupVisible, IsInsideChromeMenu(control)) Then
+                                      args.Cancel = True
+                                      Return
+                                  End If
+                                  RecordActive(tip, control)
                                   Dim text As String = If(control IsNot Nothing, tip.GetToolTip(control), "")
                                   Dim font As Font = ResolveFont(fontProvider, control)
                                   Dim scale As Single = ResolveScale(scaleProvider)

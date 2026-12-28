@@ -67,15 +67,15 @@ function Get-FileSha([string]$Path) { Get-FileDoSha256 -Path $Path }
 if ($Verify) {
     if (-not $Manifest) { $Manifest = Join-Path $Out 'manifest.json' }
     Write-Subject 'New-LabContent' "received copy $Verify against $Manifest"
-    if (-not (Test-Path -LiteralPath $Manifest)) { Exit-Verdict 'New-LabContent' 2 "no manifest: $Manifest" }
+    if (-not (Test-FileDoPath -Path $Manifest -PathType Leaf)) { Exit-Verdict 'New-LabContent' 2 "no manifest: $Manifest" }
     $m = (Read-LabJson $Manifest).Data
     $verifyHashes = Get-FileDoDirSha256Map -Path $Verify
     $bad = 0; $ok = 0; $missing = 0
     foreach ($f in $m.files) {
         $p = Join-Path $Verify ($f.path -replace '/', '\')
-        if (-not (Test-Path -LiteralPath $p)) { $missing++; Write-Host "  missing  $($f.path)"; continue }
+        if (-not $verifyHashes.ContainsKey($f.path) -and -not (Test-FileDoPath -Path $p -PathType Leaf)) { $missing++; Write-Host "  missing  $($f.path)"; continue }
         $sha = if ($verifyHashes.ContainsKey($f.path)) { $verifyHashes[$f.path] } else { Get-FileSha $p }
-        if ($sha -eq $f.sha256) { $ok++ } else { $bad++; Write-Host "  differs  $($f.path) ($((Get-Item -LiteralPath $p).Length) bytes, expected $($f.bytes))" }
+        if ($sha -eq $f.sha256) { $ok++ } else { $bad++; Write-Host "  differs  $($f.path) ($((Get-FileDoInfo -Path $p).sizeBytes) bytes, expected $($f.bytes))" }
     }
     $detail = "$ok same, $bad differ, $missing missing of $($m.files.Count)"
     if ($bad -or $missing) { Exit-Verdict 'New-LabContent' 1 $detail }
@@ -83,13 +83,16 @@ if ($Verify) {
 }
 
 Write-Subject 'New-LabContent' "content set seed $Seed, profile $Profile -> $Out"
-if ((Test-Path -LiteralPath $Out) -and (Get-ChildItem -LiteralPath $Out -Force | Select-Object -First 1)) {
+$outExists = Test-FileDoPath -Path $Out -PathType Container
+$outExistingFiles = if ($outExists) { @(Get-FileDoFiles -Path $Out -Depth 1) } else { @() }
+$outExistingDirs = if ($outExists) { @(Get-FileDoDirectories -Path $Out -Depth 1) } else { @() }
+if ($outExists -and ($outExistingFiles.Count -gt 0 -or $outExistingDirs.Count -gt 0)) {
     if (-not $Force) { Exit-Verdict 'New-LabContent' 2 "output folder is not empty (pass -Force to regenerate it): $Out" }
     # only a folder this generator made is cleared: it must hold its manifest
-    if (-not (Test-Path -LiteralPath (Join-Path $Out 'manifest.json'))) { Exit-Verdict 'New-LabContent' 2 "refusing to clear a folder without a lab manifest: $Out" }
-    Get-ChildItem -LiteralPath $Out -Force | ForEach-Object { Remove-FileDoItem -Path $_.FullName -Permanent }
+    if (-not (Test-FileDoPath -Path (Join-Path $Out 'manifest.json') -PathType Leaf)) { Exit-Verdict 'New-LabContent' 2 "refusing to clear a folder without a lab manifest: $Out" }
+    foreach ($ef in $outExistingFiles) { Remove-FileDoItem -Path $ef.fullPath -Permanent }
+    foreach ($ed in $outExistingDirs) { Remove-FileDoItem -Path $ed.fullPath -Permanent }
 }
-New-Item -ItemType Directory -Path $Out -Force | Out-Null
 
 $small = ($Profile -eq 'small')
 $all = @('photos', 'photo-large', 'video-timecode', 'audio-tone', 'docs-13', 'names-13', 'tree-deep', 'tree-wide', 'large-file', 'clipboard-bounds', 'clipboard-file', 'notes', 'schedules', 'ticket-text', 'ticket-voice', 'settings-sample')
@@ -98,8 +101,9 @@ foreach ($k in $Kinds) { if ($k -notin $all) { Exit-Verdict 'New-LabContent' 2 "
 $toolDependent = @{}
 $skipped = [Collections.Generic.List[object]]::new()
 
-function New-KindFolder([string]$Kind) { $d = Join-Path $Out $Kind; New-Item -ItemType Directory -Path $d -Force | Out-Null; return $d }
-function Write-Text([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, $utf8) }
+# One call makes the folders of all kinds: every FileDO call is a process start (FMSWIN-1194).
+New-FileDoDirectory -Path (@($Out) + @($Kinds | Select-Object -Unique | ForEach-Object { Join-Path $Out $_ })) | Out-Null
+function Write-Text([string]$Path, [string]$Text) { [void](Write-FileDoText -Path $Path -Text $Text -Replace -Encoding 'utf-8') }
 # One seeded generator per kind, so adding a kind never shifts another kind's bytes.
 function New-KindRandom([string]$Kind) {
     $h = 17; foreach ($c in $Kind.ToCharArray()) { $h = (($h * 31) + [int]$c) % 1000003 }
@@ -167,6 +171,7 @@ function Write-ToneWav([string]$Path, [int]$Seconds) {
         [BitConverter]::GetBytes([int16]$b).CopyTo($marker, $i * 2)
     }
     $dataLen = $rate * 2 * $Seconds
+    # Native File.Create/BinaryWriter: streams binary PCM WAV bytes directly.
     $fs = [IO.File]::Create($Path); $bw = [IO.BinaryWriter]::new($fs)
     try {
         $bw.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $bw.Write([int](36 + $dataLen)); $bw.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt '))
@@ -179,6 +184,7 @@ function Write-ToneWav([string]$Path, [int]$Seconds) {
 # --- a deterministic incompressible file of exact length ---
 function Write-PseudoRandomFile([string]$Path, [long]$Length, [Random]$Rng) {
     $block = [byte[]]::new(1048576); $Rng.NextBytes($block)
+    # Native FileStream: writes 1 MiB buffered binary blocks (up to 2 GiB + 1 byte).
     $fs = [IO.FileStream]::new($Path, 'Create', 'Write', 'None', 1048576)
     try {
         $written = [long]0; $i = [long]0
@@ -206,7 +212,7 @@ function New-ExactText([long]$Bytes, [string]$Head, [switch]$Straddle) {
 $kindSeconds = [ordered]@{}
 foreach ($kind in $Kinds) {
     $rng = New-KindRandom $kind
-    $dir = New-KindFolder $kind
+    $dir = Join-Path $Out $kind
     $kindStart = $watch.Elapsed.TotalSeconds
     switch ($kind) {
         'photos' {
@@ -232,13 +238,13 @@ foreach ($kind in $Kinds) {
                 $vf = "drawtext=${font}:timecode='00\:00\:00\:00':rate=30:fontsize=h/8:fontcolor=white:box=1:boxcolor=black@0.6:x=w/20:y=h/20,drawtext=${font}:text='LAB $Seed':fontsize=h/12:fontcolor=yellow:x=w/20:y=h-h/6"
                 $file = Join-Path $dir ("timecode_{0}_{1}s.mp4" -f $sp.S, $sp.D)
                 & $ff -hide_banner -loglevel error -y -f lavfi -i "testsrc2=size=$($sp.S):rate=30:duration=$($sp.D)" -f lavfi -i "sine=frequency=1000:beep_factor=4:sample_rate=48000:duration=$($sp.D)" -vf $vf -c:v libx264 -preset veryfast -threads 1 -pix_fmt yuv420p -g 30 -c:a aac -b:a 128k -shortest -fflags +bitexact -flags:v +bitexact -flags:a +bitexact -map_metadata -1 $file
-                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $file)) { throw "ffmpeg failed for $file" }
+                if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $file -PathType Leaf)) { throw "ffmpeg failed for $file" }
             }
         }
         'audio-tone' { Write-ToneWav (Join-Path $dir ("tone_1khz_{0}s.wav" -f $(if ($small) { 20 } else { 120 }))) $(if ($small) { 20 } else { 120 }) }
         'docs-13' {
             foreach ($l in $sentences.Keys) { Write-Text (Join-Path $dir "$l.txt") (($sentences[$l] -f $Seed) + "`n") }
-            [IO.File]::WriteAllText((Join-Path $dir 'utf16-ru.txt'), ($sentences['ru'] -f $Seed) + "`r`n", [Text.UnicodeEncoding]::new($false, $true))
+            [void](Write-FileDoText -Path (Join-Path $dir 'utf16-ru.txt') -Text (($sentences['ru'] -f $Seed) + "`r`n") -Replace -Encoding 'utf-16le' -Bom)
             $md = "# Exchange lab`n`n" + (($sentences.Keys | ForEach-Object { "- **$_** - " + ($sentences[$_] -f $Seed) }) -join "`n") + "`n"
             Write-Text (Join-Path $dir 'all-languages.md') $md
         }
@@ -251,12 +257,16 @@ foreach ($kind in $Kinds) {
         }
         'tree-deep' {
             $depth = if ($small) { 8 } else { 24 }
+            $deepest = $dir
+            for ($d = 1; $d -le $depth; $d++) { $deepest = Join-Path $deepest ("level-{0:D2}" -f $d) }
+            New-FileDoDirectory -Path $deepest | Out-Null
             $p = $dir
-            for ($d = 1; $d -le $depth; $d++) { $p = Join-Path $p ("level-{0:D2}" -f $d); New-Item -ItemType Directory -Path $p -Force | Out-Null; Write-Text (Join-Path $p "at-level-$d.txt") "depth $d, seed $Seed`n" }
+            for ($d = 1; $d -le $depth; $d++) { $p = Join-Path $p ("level-{0:D2}" -f $d); Write-Text (Join-Path $p "at-level-$d.txt") "depth $d, seed $Seed`n" }
         }
         'tree-wide' {
             $n = if ($small) { 300 } else { 3000 }
             $buf = [byte[]]::new(1024)
+            # Native WriteAllBytes loop: generates 300-3000 binary files without per-file process spawns.
             for ($i = 1; $i -le $n; $i++) { $rng.NextBytes($buf); [IO.File]::WriteAllBytes((Join-Path $dir ("f{0:D5}.bin" -f $i)), $buf) }
         }
         'large-file' {
@@ -324,17 +334,17 @@ foreach ($kind in $Kinds) {
 
 # --- manifest ---
 $outHashes = Get-FileDoDirSha256Map -Path $Out
-$files = foreach ($f in (Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { $_.Name -notin @('manifest.json', 'run.json') } | Sort-Object FullName)) {
-    $rel = $f.FullName.Substring($Out.Length).TrimStart('\').Replace('\', '/')
+$files = foreach ($f in (Get-FileDoFiles -Path $Out | Where-Object { $_.name -notin @('manifest.json', 'run.json') } | Sort-Object fullPath)) {
+    $rel = $f.path
     $kind = $rel.Split('/')[0]
-    $sha = if ($outHashes.ContainsKey($rel)) { $outHashes[$rel] } else { Get-FileSha $f.FullName }
-    [ordered]@{ path = $rel; kind = $kind; bytes = $f.Length; sha256 = $sha; deterministic = (-not $toolDependent.ContainsKey($kind)) }
+    $sha = if ($outHashes.ContainsKey($rel)) { $outHashes[$rel] } else { Get-FileSha $f.fullPath }
+    [ordered]@{ path = $rel; kind = $kind; bytes = [int64]$f.sizeBytes; sha256 = $sha; deterministic = (-not $toolDependent.ContainsKey($kind)) }
 }
 $files = @($files)
 $manifestObj = [ordered]@{ schema = 'fms-exchange-lab-content/1'; seed = $Seed; profile = $Profile; clipboardBytes = $ClipboardBytes; files = $files }
-[IO.File]::WriteAllText((Join-Path $Out 'manifest.json'), ($manifestObj | ConvertTo-Json -Depth 6) + "`n", $utf8)
+[void](Write-FileDoText -Path (Join-Path $Out 'manifest.json') -Text (($manifestObj | ConvertTo-Json -Depth 6) + "`n") -Replace -Encoding 'utf-8')
 $run = [ordered]@{ generated = (Get-Date).ToString('s'); machine = $env:COMPUTERNAME; tools = $toolDependent; skipped = @($skipped); kindSeconds = $kindSeconds; seconds = [Math]::Round($watch.Elapsed.TotalSeconds, 1) }
-[IO.File]::WriteAllText((Join-Path $Out 'run.json'), ($run | ConvertTo-Json -Depth 6) + "`n", $utf8)
+[void](Write-FileDoText -Path (Join-Path $Out 'run.json') -Text (($run | ConvertTo-Json -Depth 6) + "`n") -Replace -Encoding 'utf-8')
 
 $total = [long]0; foreach ($f in $files) { $total += [long]$f.bytes }
 $detail = "$($files.Count) files, $([Math]::Round($total / 1MB, 1)) MiB, seed $Seed $Profile; $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s"

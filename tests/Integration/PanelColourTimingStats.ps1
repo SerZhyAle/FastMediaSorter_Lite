@@ -9,6 +9,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$repo = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+. (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
 
 function Get-PanelColourStats([string[]] $Lines) {
     $values = [System.Collections.Generic.List[double]]::new()
@@ -51,7 +53,7 @@ try {
         if ($rejected -ne 3) { throw 'Statistics self-test failed to reject bad input.' }
         Write-Output 'PanelColourTimingStats self-test: PASS (100 samples, p50=50, p95=95, layouts=50; bad input rejected)'
     } else {
-        $result = Get-PanelColourStats @(Get-Content -LiteralPath $LogPath)
+        $result = Get-PanelColourStats @(Read-FileDoLines -Path $LogPath -MaxBytes '16MB')
         $culture = [System.Globalization.CultureInfo]::InvariantCulture
         Write-Output ('Panel colour timing: samples={0} | p50={1} ms | p95={2} ms | layouts={3}' -f
             $result.Count, $result.P50.ToString($culture), $result.P95.ToString($culture), $result.Layouts)

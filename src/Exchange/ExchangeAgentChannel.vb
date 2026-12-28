@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -340,8 +340,8 @@ Friend NotInheritable Class ExchangeAgentPipe
 
     ''' <summary>The pipe of a user: the prefix and the first 16 hex characters of the SHA-256 of the SID.</summary>
     Public Shared Function NameForSid(sid As String) As String
-        Dim h As Byte() = SHA256.HashData(Encoding.UTF8.GetBytes(If(sid, "")))
-        Return NamePrefix & Convert.ToHexString(h, 0, 8).ToLowerInvariant()
+        Dim h As Byte() = ExchangeCompat.Sha256(Encoding.UTF8.GetBytes(If(sid, "")))
+        Return NamePrefix & ExchangeCompat.ToHexString(h, 0, 8).ToLowerInvariant()
     End Function
 
     Public Shared Function CurrentUserSid() As String

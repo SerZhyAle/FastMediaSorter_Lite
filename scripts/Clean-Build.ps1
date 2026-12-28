@@ -91,7 +91,7 @@ $ErrorActionPreference = "Stop"
 if (-not ($Stage -or $Dist -or $Bin -or $Temp -or $All)) { $All = $true }
 if ($All) { $Stage = $true; $Dist = $true; $Bin = $true; $Temp = $true }
 
-$solutionDir = if ($SolutionDir) { (Resolve-Path -LiteralPath $SolutionDir).Path } else { Split-Path $PSScriptRoot -Parent }
+$solutionDir = if ($SolutionDir) { (Resolve-FileDoPath -Path $SolutionDir) } else { Split-Path $PSScriptRoot -Parent }
 
 $script:reclaimed = 0L
 $now = Get-Date
@@ -121,30 +121,53 @@ function Test-TooYoung([System.IO.FileSystemInfo]$Item) {
     return (Get-EntryTime $Item) -gt $now.AddHours(-$MinAgeHours)
 }
 
+function Get-DirectEntries([string]$Dir) {
+    $items = New-Object System.Collections.Generic.List[System.IO.FileSystemInfo]
+    foreach ($d in @(Get-FileDoDirectories -Path $Dir -Depth 1)) {
+        # Sub-second FileSystemInfo.LastWriteTime metadata on already-listed entries; keep native.
+        $info = Get-Item -LiteralPath $d.fullPath -Force -ErrorAction SilentlyContinue
+        if ($info) { $items.Add($info) }
+    }
+    foreach ($f in @(Get-FileDoFiles -Path $Dir -Depth 1)) {
+        # Sub-second FileSystemInfo.LastWriteTime metadata on already-listed entries; keep native.
+        $info = Get-Item -LiteralPath $f.fullPath -Force -ErrorAction SilentlyContinue
+        if ($info) { $items.Add($info) }
+    }
+    return $items.ToArray()
+}
+
 # Newest file write anywhere under a temp\ entry (a folder's own time does not move when
 # a nested file changes); an empty folder is judged by its own time.
 function Get-NewestWrite([System.IO.FileSystemInfo]$Item) {
     if (-not $Item.PSIsContainer) { return $Item.LastWriteTime }
-    $newest = [datetime]::MinValue
-    Get-ChildItem -LiteralPath $Item.FullName -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
-        if ($_.LastWriteTime -gt $newest) { $newest = $_.LastWriteTime }
+    try {
+        $newestFile = @(Get-FileDoFiles -Path $Item.FullName -Sort mtime -Descending -Limit 1)
+        if ($newestFile.Count -eq 0) { return $Item.LastWriteTime }
+        # Sub-second FileSystemInfo.LastWriteTime metadata on already-listed entry; keep native.
+        $info = Get-Item -LiteralPath $newestFile[0].fullPath -Force -ErrorAction SilentlyContinue
+        if ($info) { return $info.LastWriteTime }
+    } catch {
+        # Keep unreadable entries rather than guessing they are stale.
+        return $now
     }
-    if ($newest -eq [datetime]::MinValue) { return $Item.LastWriteTime }
-    return $newest
+    return $Item.LastWriteTime
 }
 
 function Get-PathSize([string]$Path) {
-    if (-not (Test-Path $Path)) { return 0L }
-    $item = Get-Item -LiteralPath $Path -Force
-    if ($item.PSIsContainer) {
-        return (Get-ChildItem -LiteralPath $Path -Recurse -File -Force -ErrorAction SilentlyContinue |
-            Measure-Object -Property Length -Sum).Sum
+    if (-not (Test-FileDoPath -Path $Path)) { return 0L }
+    $info = Get-FileDoInfo -Path $Path
+    if ($info.type -eq 'folder') {
+        try {
+            return [long](Get-FileDoSizes -Path $Path -Depth 1).totalBytes
+        } catch {
+            return 0L
+        }
     }
-    return $item.Length
+    return [long]$info.sizeBytes
 }
 
 function Remove-Old([string]$Path, [string]$Label) {
-    if (-not (Test-Path $Path)) { return }
+    if (-not (Test-FileDoPath -Path $Path)) { return }
     $bytes = [long](Get-PathSize $Path)
     try {
         Remove-FileDoItem -Path $Path -Permanent
@@ -162,8 +185,8 @@ if ($KeepVersion) { Write-Host "Keeping version: $KeepVersion" }
 # --- temp\build\stage\ : versioned payload trees ----------------------------
 if ($Stage) {
     $stageDir = Join-Path $solutionDir "temp\build\stage"
-    if (Test-Path $stageDir) {
-        Get-ChildItem -LiteralPath $stageDir -Force -ErrorAction SilentlyContinue | ForEach-Object {
+    if (Test-FileDoPath -Path $stageDir) {
+        Get-DirectEntries $stageDir | ForEach-Object {
             if ($KeepVersion -and $_.Name -like "*-$KeepVersion-*") { return }
             if (Test-TooYoung $_) { Write-Host "  kept temp\build\stage\$($_.Name) (younger than $MinAgeHours h)"; return }
             Remove-Old $_.FullName "temp\build\stage\$($_.Name)"
@@ -174,11 +197,14 @@ if ($Stage) {
 # --- dist\ : packaged artifacts + .sha256 sidecars --------------------------
 if ($Dist) {
     $distDir = Join-Path $solutionDir "dist"
-    if (Test-Path $distDir) {
-        Get-ChildItem -LiteralPath $distDir -File -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($KeepVersion -and $_.Name -like "*-$KeepVersion-*") { return }
-            if (Test-TooYoung $_) { Write-Host "  kept dist\$($_.Name) (younger than $MinAgeHours h)"; return }
-            Remove-Old $_.FullName "dist\$($_.Name)"
+    if (Test-FileDoPath -Path $distDir) {
+        Get-FileDoFiles -Path $distDir -Depth 1 | ForEach-Object {
+            # Sub-second FileSystemInfo.LastWriteTime metadata on already-listed entries; keep native.
+            $entry = Get-Item -LiteralPath $_.fullPath -Force -ErrorAction SilentlyContinue
+            if (-not $entry) { return }
+            if ($KeepVersion -and $entry.Name -like "*-$KeepVersion-*") { return }
+            if (Test-TooYoung $entry) { Write-Host "  kept dist\$($entry.Name) (younger than $MinAgeHours h)"; return }
+            Remove-Old $entry.FullName "dist\$($entry.Name)"
         }
     }
 }
@@ -189,7 +215,7 @@ if ($Dist) {
 if ($Bin) {
     $binKeep = @("Release", "Debug", "SingleFile")
     $binDir = Join-Path $solutionDir "bin"
-    if (Test-Path $binDir) {
+    if (Test-FileDoPath -Path $binDir) {
         Get-FileDoDirectories -Path $binDir -Depth 1 | ForEach-Object {
             if ($binKeep -contains $_.name) { return }
             Remove-Old $_.fullPath "bin\$($_.name)"
@@ -201,9 +227,9 @@ if ($Bin) {
 # --- temp\ scratch + stale runtime log --------------------------------------
 if ($Temp) {
     $tempDir = Join-Path $solutionDir "temp"
-    if (Test-Path $tempDir) {
+    if (Test-FileDoPath -Path $tempDir) {
         $tempCutoff = $now.AddDays(-$TempMinAgeDays)
-        Get-ChildItem -LiteralPath $tempDir -Force -ErrorAction SilentlyContinue | ForEach-Object {
+        Get-DirectEntries $tempDir | ForEach-Object {
             if (Test-SharedTempName $_.Name) { return }
             if ((Get-NewestWrite $_) -gt $tempCutoff) { return }
             Remove-Old $_.FullName "temp\$($_.Name)"

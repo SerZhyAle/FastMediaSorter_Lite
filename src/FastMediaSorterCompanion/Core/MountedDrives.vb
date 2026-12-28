@@ -35,6 +35,16 @@ Friend NotInheritable Class MountedDrives
 
     ''' <summary>The ready drives, in the system's order. Reads only.</summary>
     Friend Shared Function List() As IReadOnlyList(Of MountedDrive)
+        Dim engineDrives As IReadOnlyList(Of FileEngineDriveEntry) = Nothing
+        If FileEngineBridge.TryQueryDrives(engineDrives) AndAlso engineDrives IsNot Nothing Then
+            Dim listResult As New List(Of MountedDrive)(engineDrives.Count)
+            For Each d As FileEngineDriveEntry In engineDrives
+                If d Is Nothing OrElse Not d.IsReady OrElse String.IsNullOrEmpty(d.Root) Then Continue For
+                Dim labelText As String = If(d.VolumeName, "")
+                listResult.Add(New MountedDrive(d.Root, Function() labelText))
+            Next
+            Return listResult.ToArray()
+        End If
         Return DriveInfo.GetDrives().Where(Function(d) d.IsReady).
             Select(Function(d) New MountedDrive(d.Name, Function() LabelOf(d))).ToArray()
     End Function

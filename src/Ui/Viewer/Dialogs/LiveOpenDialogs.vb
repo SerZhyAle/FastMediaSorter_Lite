@@ -43,7 +43,7 @@ Friend NotInheritable Class LiveOpenDialogs
 
         Dim readInput As Func(Of String) = Function() If(draft.Get(Of String)("input"), String.Empty)
 
-        Dim input As New TextSetting("input", Localization.T("Вставьте код FMSBCAST1:, ссылку или URL потока")) With {
+        Dim input As New TextSetting("input", Localization.T("Вставьте код или ссылку трансляции")) With {
             .LtrValue = True,
             .Read = Function() String.Empty,
             .Validate = Function(v) If(String.IsNullOrWhiteSpace(v), Localization.T("Введите адрес или код трансляции"), Nothing)}
@@ -65,12 +65,12 @@ Friend NotInheritable Class LiveOpenDialogs
         Else
             Dim autoCastCmd As New KitCommand(
                 "open-autocast-settings",
-                Localization.T("Автоприём входящих трансляций - в настройках.."),
+                Localization.T("Настроить автоприём.."),
                 Function(ctx)
                     holder.Value = New LiveOpenAnswer(Nothing, Nothing, settingsRequested:=True)
                     ctx.Session?.CloseWindow()
                     Return Task.CompletedTask
-                End Function) With {.Glyph = "nav.settings"}
+                End Function) With {.Glyph = "app.settings"}
             sourceRows.Add(New ActionSetting("auto-cast", String.Empty) With {
                 .Commands = New KitCommand() {autoCastCmd}})
         End If
@@ -90,6 +90,8 @@ Friend NotInheritable Class LiveOpenDialogs
                 Return Task.FromResult(Of IReadOnlyList(Of LiveRecentRow))(rows)
             End Function
 
+        Dim hasRecent As Boolean = If(sampleRecent IsNot Nothing, sampleRecent.Count > 0, LiveOpenFlow.RecentRows(store).Count > 0)
+
         Dim pickRowCmd As New KitCommand(
             "pick-recent",
             Localization.T("Выбрать"),
@@ -107,7 +109,9 @@ Friend NotInheritable Class LiveOpenDialogs
                 draft.SetValue("input", chosen.Url)
                 draft.SetValue("is-live", True)
                 Return Task.CompletedTask
-            End Function) With {.NeedsSelection = True}
+            End Function) With {
+                .NeedsSelection = True,
+                .Visible = Function() If(showDevices.Value AndAlso directoryRows.Value IsNot Nothing, directoryRows.Value.Count > 0, hasRecent)}
 
         Dim recentListSpec As New ListSpec(Of LiveRecentRow)(
             "live-open.recent",
@@ -153,7 +157,7 @@ Friend NotInheritable Class LiveOpenDialogs
                     Dim picked As String = ViewerDialogDoors.PickOpenFile(
                         session.OwnerHandle,
                         Localization.T("Выбрать файл .fmsbcast"),
-                        Localization.T("Файлы трансляций (*.fmsbcast)|*.fmsbcast|Все файлы (*.*)|*.*"))
+                        Localization.T("Трансляции (*.fmsbcast)|*.fmsbcast|Все файлы (*.*)|*.*"))
                     If String.IsNullOrEmpty(picked) Then Return Task.CompletedTask
                     Dim res As LiveBroadcastReadResult
                     If PhoneConnectionIntake.IsImageFile(picked) Then
@@ -190,6 +194,12 @@ Friend NotInheritable Class LiveOpenDialogs
                             session.Notify(Localization.T("Подключение.."), Tone.Info)
                         Else
                             Dim broadcasts = result.Snapshot.Broadcasts
+                            Dim devicesById As New Dictionary(Of String, ExchangeDeviceRecord)(StringComparer.Ordinal)
+                            For Each dev As ExchangeDeviceRecord In result.Snapshot.Devices
+                                If dev IsNot Nothing AndAlso Not String.IsNullOrEmpty(dev.DeviceId) Then
+                                    devicesById(dev.DeviceId) = dev
+                                End If
+                            Next
                             Dim parsedRows As New List(Of LiveDirectoryRow)(broadcasts.Count)
                             For Each rec As ExchangeBroadcastRecord In broadcasts
                                 parsedRows.Add(LiveBroadcastRecords.RowOf(rec.Raw))
@@ -200,14 +210,24 @@ Friend NotInheritable Class LiveOpenDialogs
                                 If superseded.Contains(i) Then Continue For
                                 Dim rec As ExchangeBroadcastRecord = broadcasts(i)
                                 Dim row As LiveDirectoryRow = parsedRows(i)
+                                Dim devRec As ExchangeDeviceRecord = Nothing
+                                devicesById.TryGetValue(rec.DeviceId, devRec)
+                                Dim deviceLabel As String = If(devRec Is Nothing, String.Empty,
+                                    ExternalControlModel.DeviceWithProgram(devRec.DeviceName, ExternalControlWords.ProgramDisplayName(devRec.Product)))
                                 If Not row.IsPlayable Then
+                                    Dim baseRefTitle As String = If(String.IsNullOrWhiteSpace(rec.Title), row.RefusalText, rec.Title)
+                                    Dim refTitle As String = If(deviceLabel.Length = 0, baseRefTitle,
+                                        If(String.IsNullOrWhiteSpace(baseRefTitle), deviceLabel, deviceLabel & " - " & baseRefTitle))
                                     built.Add(New LiveRecentRow("ref:" & rec.BroadcastId,
-                                                                If(String.IsNullOrWhiteSpace(rec.Title), row.RefusalText, rec.Title),
+                                                                refTitle,
                                                                 row.RefusalText, String.Empty, Nothing, Nothing, row.RefusalText))
                                 Else
                                     Dim d As LiveBroadcastDescriptor = row.Descriptor
+                                    Dim baseTitle As String = If(Not String.IsNullOrWhiteSpace(d.Title), d.Title, rec.Title)
+                                    Dim rowTitle As String = If(deviceLabel.Length = 0, baseTitle,
+                                        If(String.IsNullOrWhiteSpace(baseTitle), deviceLabel, deviceLabel & " - " & baseTitle))
                                     built.Add(New LiveRecentRow("dir:" & rec.BroadcastId,
-                                                                If(d.Title, rec.Title), LiveOpenFlow.HostOf(d.Url), d.Url, d, rec.BroadcastId))
+                                                                rowTitle, LiveOpenFlow.HostOf(d.Url), d.Url, d, rec.BroadcastId))
                                 End If
                             Next
                             directoryRows.Value = built

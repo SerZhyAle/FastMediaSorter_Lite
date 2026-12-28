@@ -225,15 +225,17 @@ Public Class LoggerOwnershipTests
             AppFileLogger.Initialize()
 
             Assert.False(AppFileLogger.IsReady)
+            Assert.True(AppFileLogger.SessionLogUnavailable)
+            Assert.Equal("", AppFileLogger.LogFilePath)
             Assert.False(AppFileLogger.HandlersAttached)
+            Assert.False(AppFileLogger.CrashCaptureInstalled)
             Assert.Equal(0, box.ListenerDelta)
-            ' No handle is left open on the log: it can be opened exclusively and deleted.
-            Dim logFile As String = Path.Combine(box.Directory, "current.log")
-            If File.Exists(logFile) Then
+            ' No handle is left open on any session log: each can be opened exclusively and deleted.
+            For Each logFile As String In Directory.GetFiles(box.Directory, AppFileLogger.Session_Log_Prefix & "-*.log")
                 Using exclusive As New FileStream(logFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
                 End Using
                 File.Delete(logFile)
-            End If
+            Next
         End Using
     End Sub
 
@@ -257,25 +259,34 @@ Public Class LoggerOwnershipTests
                                                      End Sub
             AppFileLogger.Initialize() ' fails
             Assert.False(AppFileLogger.IsReady)
+            Assert.True(AppFileLogger.SessionLogUnavailable)
 
             AppFileLogger.Initialize() ' retries
             Assert.True(AppFileLogger.IsReady)
+            Assert.False(AppFileLogger.SessionLogUnavailable)
             Assert.True(AppFileLogger.HandlersAttached)
+            Assert.True(AppFileLogger.CrashCaptureInstalled)
+            Assert.Equal(Path.Combine(box.Directory, "crash.log"), AppFileLogger.CrashLogFilePath)
+            Assert.False(File.Exists(AppFileLogger.CrashLogFilePath))
             Assert.Equal(1, box.ListenerDelta)
 
             AppFileLogger.Initialize() ' a third call is a no-op, not a second subscription
             Assert.Equal(1, box.ListenerDelta)
 
-            AppFileLogger.WriteLine("written after the retry")
-            Dim logFile As String = Path.Combine(box.Directory, "current.log")
+            AppFileLogger.WriteLine("written after the retry token=retry-secret-123")
+            Dim logFile As String = AppFileLogger.LogFilePath
+            Assert.False(String.IsNullOrEmpty(logFile))
+            Assert.StartsWith(AppFileLogger.Session_Log_Prefix & "-", Path.GetFileName(logFile))
             Using reader As New FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
                 Using sr As New StreamReader(reader)
                     Dim text As String = sr.ReadToEnd()
                     Assert.Contains("written after the retry", text)
+                    Assert.Contains("[REDACTED]", text)
+                    Assert.DoesNotContain("retry-secret-123", text)
                     Assert.Equal(1, text.Split(New String() {"Session started:"}, StringSplitOptions.None).Length - 1)
 #If Not NETFRAMEWORK Then
-                    Dim stateLines As String() = text.Split(New String() {Environment.NewLine}, StringSplitOptions.None).
-                        Where(Function(line) line.StartsWith("State: ", StringComparison.Ordinal)).ToArray()
+                    Dim stateLines As String() = text.Split(New String() {vbLf}, StringSplitOptions.None).
+                        Where(Function(line) line.Contains("] [INFO] State: ", StringComparison.Ordinal)).ToArray()
                     Dim state As String = Assert.Single(stateLines)
                     Assert.Contains(ProductNames.Full, state)
                     Assert.Contains("; os=", state)
@@ -287,6 +298,71 @@ Public Class LoggerOwnershipTests
 #End If
                 End Using
             End Using
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Unwritable_log_directory_override_exposes_session_log_unavailable()
+        Dim blockerFile As String = Path.Combine(Path.GetTempPath(), "fms-log-blocker-" & Guid.NewGuid().ToString("N"))
+        File.WriteAllText(blockerFile, "not a directory")
+        Try
+            AppFileLogger.ResetForTesting()
+            AppFileLogger.LogDirectoryOverride = blockerFile
+            AppFileLogger.Initialize()
+
+            Assert.False(AppFileLogger.IsReady)
+            Assert.True(AppFileLogger.SessionLogUnavailable)
+            Assert.Equal("", AppFileLogger.LogFilePath)
+            Assert.False(AppFileLogger.HandlersAttached)
+        Finally
+            AppFileLogger.ResetForTesting()
+            AppFileLogger.LogDirectoryOverride = Nothing
+            Try : File.Delete(blockerFile) : Catch : End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Session_log_redacts_secrets_and_trace_fragments_and_preserves_legacy_files()
+        Using box As New Sandbox()
+            Dim legacyCurrent As String = Path.Combine(box.Directory, "current.log")
+            Dim legacyPrevious As String = Path.Combine(box.Directory, "previous.log")
+            File.WriteAllText(legacyCurrent, "legacy current")
+            File.WriteAllText(legacyPrevious, "legacy previous")
+
+            AppFileLogger.Initialize()
+            Assert.True(AppFileLogger.IsReady)
+            Assert.False(AppFileLogger.SessionLogUnavailable)
+
+            AppFileLogger.WriteLine("direct token=direct-secret-42")
+#If Not NETFRAMEWORK Then
+            AppFileLogger.WriteLine("pin oldPin=4321 newPin=8765")
+            Trace.Write("fragment token=")
+            Trace.WriteLine("frag-secret-99")
+            Trace.Flush()
+#Else
+            Debug.Write("fragment token=")
+            Debug.WriteLine("frag-secret-99")
+            Debug.Flush()
+#End If
+
+            Dim logFile As String = AppFileLogger.LogFilePath
+            Using reader As New FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                Using sr As New StreamReader(reader)
+                    Dim text As String = sr.ReadToEnd()
+                    Assert.Contains("direct token=[REDACTED]", text)
+                    Assert.DoesNotContain("direct-secret-42", text)
+#If Not NETFRAMEWORK Then
+                    Assert.Contains("oldPin=[REDACTED]", text)
+                    Assert.Contains("newPin=[REDACTED]", text)
+                    Assert.DoesNotContain("4321", text)
+                    Assert.DoesNotContain("8765", text)
+                    Assert.Contains("fragment token=[REDACTED]", text)
+                    Assert.DoesNotContain("frag-secret-99", text)
+#End If
+                End Using
+            End Using
+            Assert.Equal("legacy current", File.ReadAllText(legacyCurrent))
+            Assert.Equal("legacy previous", File.ReadAllText(legacyPrevious))
         End Using
     End Sub
 

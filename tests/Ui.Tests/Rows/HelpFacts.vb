@@ -216,6 +216,12 @@ Public NotInheritable Class HelpFacts
         Assert.False(HelpRoute.OpenDialog(host, "no-such-surface", "size", Nothing))
         Assert.False(HelpRoute.OpenDialog(host, "", Nothing, Nothing))
         Assert.Equal(2, host.Opened.Count)
+
+        host.AddEntry("exchange-server-settings", Nothing)
+        host.AddEntry("exchange-connection-string", Nothing)
+        Assert.True(HelpRoute.OpenDialog(host, "exchange-server-settings", "exchange-connection-string", Nothing))
+        Assert.Equal(Tuple.Create("exchange-connection-string", CType(Nothing, String)), host.Opened.Last())
+        Assert.Equal(3, host.Opened.Count)
     End Sub
 
     <Fact>

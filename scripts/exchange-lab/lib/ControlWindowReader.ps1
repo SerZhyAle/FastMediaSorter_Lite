@@ -5,6 +5,10 @@
 # representations (Windows UI Automation, Android/Wear OS uiautomator XML, Web DOM data-key), and the
 # contract's role/platform/drive profile (target, controller, drive, platform).
 
+if (-not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue)) {
+    . (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'lib\FileDoCli.ps1')
+}
+
 function ConvertTo-WindowComparedText([string]$Text) {
     if ($null -eq $Text) { return '' }
     $t = [regex]::Replace($Text, '\$\{[^}]*\}|\{[^{}]*\}|%\d+\$[sd]|%[sd]', '{}')
@@ -24,7 +28,7 @@ function Test-WindowWordMatch([string]$Actual, [string]$ExpectedTemplate) {
 
 function Get-ControlWindowContract([string]$CatalogRoot) {
     $windowPath = Join-Path $CatalogRoot 'remote-control\WINDOW.md'
-    if (-not (Test-Path -LiteralPath $windowPath)) {
+    if (-not (Test-FileDoPath -Path $windowPath -PathType Leaf)) {
         throw "WINDOW.md not found in catalog: $windowPath"
     }
 
@@ -36,7 +40,7 @@ function Get-ControlWindowContract([string]$CatalogRoot) {
     $section = ''
     $tableKind = ''
 
-    foreach ($line in [IO.File]::ReadAllLines($windowPath, [Text.Encoding]::UTF8)) {
+    foreach ($line in @(Read-FileDoLines -Path $windowPath -Encoding 'utf-8')) {
         if (-not $version -and $line -match '`REMOTE-CONTROL` (\d+\.\d+)') { $version = $Matches[1] }
         if ($line -match '^## (\d+)\.') {
             $section = $Matches[1]

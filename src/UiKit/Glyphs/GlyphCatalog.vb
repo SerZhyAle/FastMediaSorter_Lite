@@ -8,7 +8,8 @@ Imports System.Xml.Linq
 
 Namespace Glyphs
 
-    ''' <summary>The vendored glyphs as frozen geometries, read once each through IKitHost.OpenAsset("glyphs/&lt;id&gt;.svg").</summary>
+    ''' <summary>The ICON-SET glyphs as frozen geometries. Resolution order: explicit geometryProvider delegate,
+    ''' host IKitGlyphProvider, host OpenAsset("glyphs/&lt;id&gt;.svg"), then embedded KitGlyphPack.Default.</summary>
     Public NotInheritable Class GlyphCatalog
 
         Private Shared ReadOnly TransformPattern As New Regex("([a-zA-Z]+)\s*\(([^)]*)\)", RegexOptions.Compiled)
@@ -16,17 +17,23 @@ Namespace Glyphs
 
         Private ReadOnly _host As Global.Sza.UiKit.Host.IKitHost
         Private ReadOnly _geometryProvider As Func(Of String, Geometry)
+        Private ReadOnly _useEmbeddedDefaults As Boolean
         Private ReadOnly _cache As New Dictionary(Of String, Geometry)(StringComparer.Ordinal)
         Private ReadOnly _sync As New Object()
 
         Public Sub New(host As Global.Sza.UiKit.Host.IKitHost)
-            Me.New(host, Nothing)
+            Me.New(host, Nothing, True)
         End Sub
 
         Public Sub New(host As Global.Sza.UiKit.Host.IKitHost, geometryProvider As Func(Of String, Geometry))
+            Me.New(host, geometryProvider, True)
+        End Sub
+
+        Public Sub New(host As Global.Sza.UiKit.Host.IKitHost, geometryProvider As Func(Of String, Geometry), useEmbeddedDefaults As Boolean)
             If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
             _host = host
             _geometryProvider = geometryProvider
+            _useEmbeddedDefaults = useEmbeddedDefaults
         End Sub
 
         Public ReadOnly Property ViewBox As Double
@@ -74,25 +81,42 @@ Namespace Glyphs
             Try
                 Dim precompiled As Geometry = ResolvePrecompiledGeometry(glyphId)
                 If precompiled IsNot Nothing Then
-                    If precompiled.IsFrozen Then Return precompiled
-                    Dim copy As Geometry = precompiled.Clone()
-                    If copy.CanFreeze Then copy.Freeze()
-                    Return copy
+                    Return FreezeGeometry(precompiled)
                 End If
+            Catch
+            End Try
+            Try
                 Using stream As Stream = _host.OpenAsset("glyphs/" & glyphId & ".svg")
-                    If stream Is Nothing Then Return Nothing
-                    Using reader As New StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks:=True)
-                        Return ParseSvg(reader.ReadToEnd())
-                    End Using
+                    If stream IsNot Nothing Then
+                        Using reader As New StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks:=True)
+                            Dim parsed As Geometry = ParseSvg(reader.ReadToEnd())
+                            If parsed IsNot Nothing Then Return parsed
+                        End Using
+                    End If
                 End Using
             Catch
-                Return Nothing
             End Try
+            If _useEmbeddedDefaults Then
+                Try
+                    Dim embedded As Geometry = KitGlyphPack.Default.TryGetGlyphGeometry(glyphId)
+                    If embedded IsNot Nothing Then Return FreezeGeometry(embedded)
+                Catch
+                End Try
+            End If
+            Return Nothing
+        End Function
+
+        Private Shared Function FreezeGeometry(geometry As Geometry) As Geometry
+            If geometry.IsFrozen Then Return geometry
+            Dim copy As Geometry = geometry.Clone()
+            If copy.CanFreeze Then copy.Freeze()
+            Return copy
         End Function
 
         Private Function ResolvePrecompiledGeometry(glyphId As String) As Geometry
             If _geometryProvider IsNot Nothing Then
-                Return _geometryProvider.Invoke(glyphId)
+                Dim supplied As Geometry = _geometryProvider.Invoke(glyphId)
+                If supplied IsNot Nothing Then Return supplied
             End If
             Dim provider As Global.Sza.UiKit.Host.IKitGlyphProvider = TryCast(_host, Global.Sza.UiKit.Host.IKitGlyphProvider)
             If provider IsNot Nothing Then
@@ -158,7 +182,14 @@ Namespace Glyphs
                         Dim det As Double = Math.Abs(m.M11 * m.M22 - m.M12 * m.M21)
                         Dim scale As Double = Math.Sqrt(det)
                         If scale <= 0.0 Then scale = 1.0
-                        Dim pen As New Pen(Brushes.Black, strokeWidth * scale)
+                        Dim lineCap As PenLineCap = ParseLineCap(Inherited(element, "stroke-linecap"))
+                        Dim lineJoin As PenLineJoin = ParseLineJoin(Inherited(element, "stroke-linejoin"))
+                        Dim pen As New Pen(Brushes.Black, strokeWidth * scale) With {
+                            .StartLineCap = lineCap,
+                            .EndLineCap = lineCap,
+                            .DashCap = lineCap,
+                            .LineJoin = lineJoin
+                        }
                         pen.Freeze()
                         Dim widened As PathGeometry = pg.GetWidenedPathGeometry(pen)
                         If widened.CanFreeze Then widened.Freeze()
@@ -215,6 +246,22 @@ Namespace Glyphs
         Private Shared Function Attr(element As XElement, name As String) As String
             Dim a As XAttribute = element.Attribute(name)
             Return If(a Is Nothing, "", a.Value.Trim())
+        End Function
+
+        Private Shared Function ParseLineCap(value As String) As PenLineCap
+            Select Case value.ToLowerInvariant()
+                Case "round" : Return PenLineCap.Round
+                Case "square" : Return PenLineCap.Square
+                Case Else : Return PenLineCap.Flat
+            End Select
+        End Function
+
+        Private Shared Function ParseLineJoin(value As String) As PenLineJoin
+            Select Case value.ToLowerInvariant()
+                Case "round" : Return PenLineJoin.Round
+                Case "bevel" : Return PenLineJoin.Bevel
+                Case Else : Return PenLineJoin.Miter
+            End Select
         End Function
 
         Private Shared Function ParseNumber(text As String) As Double

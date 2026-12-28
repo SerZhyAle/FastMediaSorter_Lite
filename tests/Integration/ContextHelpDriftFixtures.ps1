@@ -37,26 +37,38 @@ $inputs = @('scripts/settings-help-copy.json', 'scripts/site-addresses.jsonl', '
     'src/Localization/Localization.DeviceVocabulary.vb', 'docs/help/context-help-capture-evidence.json',
     'scripts/help-element-glyphs.json', 'src/Icons/IconMap.vb')
 # The vendored glyphs a page may inline (the generator's own input list).
-$inputs += @(Get-ChildItem -LiteralPath (Join-Path $repo 'assets/glyphs') -Filter '*.svg' -File | ForEach-Object { "assets/glyphs/$($_.Name)" })
-foreach ($rel in @($generator) + @($inputs | ForEach-Object { Join-Path $repo $_ })) {
-    if (-not (Test-Path -LiteralPath $rel)) { Exit-Verdict $check 2 "input not found: $rel" }
+$inputs += @(Get-FileDoFiles -Path (Join-Path $repo 'assets/glyphs') -Name '*.svg' -Depth 1 | ForEach-Object { "assets/glyphs/$($_.name)" })
+$requiredPaths = @($generator) + @($inputs | ForEach-Object { Join-Path $repo $_ })
+$reqCheck = Test-FileDoPaths -Path $requiredPaths
+for ($ri = 0; $ri -lt $requiredPaths.Count; $ri++) {
+    if (-not $reqCheck.paths[$ri].exists) { Exit-Verdict $check 2 "input not found: $($requiredPaths[$ri])" }
 }
 Write-Subject $check 'scripts/Build-ContextHelp.ps1 -Check against a scratch tree holding a freshly generated help corpus'
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('fms-help-fixtures-' + [Guid]::NewGuid().ToString('N'))
 $findings = [Collections.Generic.List[string]]::new()
 try {
+    $inputDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($rel in $inputs) {
+        [void]$inputDirs.Add((Split-Path (Join-Path $scratch $rel) -Parent))
+    }
+    if ($inputDirs.Count -gt 0) { [void](New-FileDoDirectory -Path ([string[]]@($inputDirs))) }
     foreach ($rel in $inputs) {
         $dest = Join-Path $scratch $rel
-        [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
         Copy-FileDoItem -Source (Join-Path $repo $rel) -Destination $dest -Replace -Permanent
     }
-    $committed = (Resolve-Path -LiteralPath (Join-Path $repo 'docs\help')).Path.TrimEnd('\')
-    foreach ($png in Get-ChildItem -LiteralPath $committed -Recurse -File -Filter '*.png') {
-        $rel = $png.FullName.Substring($committed.Length).TrimStart('\')
-        if ($rel -like 'exchange-mark\*') { continue }
+    $committed = (Resolve-FileDoPath -Path (Join-Path $repo 'docs\help')).TrimEnd('\')
+    $pngFiles = @(Get-FileDoFiles -Path $committed -Name '*.png' | Where-Object { ($_.path -replace '/', '\') -notlike 'exchange-mark\*' })
+    $pngDirs = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($png in $pngFiles) {
+        $rel = $png.path -replace '/', '\'
+        [void]$pngDirs.Add((Split-Path (Join-Path $scratch (Join-Path 'docs\help' $rel)) -Parent))
+    }
+    if ($pngDirs.Count -gt 0) { [void](New-FileDoDirectory -Path ([string[]]@($pngDirs))) }
+    foreach ($png in $pngFiles) {
+        $rel = $png.path -replace '/', '\'
         $dest = Join-Path $scratch (Join-Path 'docs\help' $rel)
-        [IO.Directory]::CreateDirectory((Split-Path $dest -Parent)) | Out-Null
+        # Empty 0-byte binary PNG stand-in; avoids per-PNG text process spawns.
         [IO.File]::WriteAllBytes($dest, [byte[]]@())
     }
     $log = & pwsh -NoProfile -File $generator -Root $scratch 2>&1 | Out-String
@@ -75,30 +87,31 @@ try {
     if ($r.Code -ne 0) { $findings.Add("case 1: a corpus the generator wrote was not accepted (exit $($r.Code)): $($r.Output.Trim())") }
 
     # 2. a hand edit
-    $original = [IO.File]::ReadAllBytes($pageEn)
-    [IO.File]::WriteAllBytes($pageEn, [byte[]]($original + [Text.Encoding]::UTF8.GetBytes('<!-- hand edit -->')))
+    $bakEn = Join-Path $scratch 'backup-en.html'
+    Copy-FileDoItem -Source $pageEn -Destination $bakEn -Replace -Permanent
+    [void](Add-FileDoText -Path $pageEn -Text '<!-- hand edit -->')
     $r = Invoke-Drift
     if ($r.Code -ne 1) { $findings.Add("case 2: a hand-edited page ended with exit $($r.Code), wanted 1") }
     if ($r.Output -notmatch 'differs: en\\index\.html') { $findings.Add("case 2: the edited page is not named as differing: $($r.Output.Trim())") }
-    [IO.File]::WriteAllBytes($pageEn, $original)
+    Move-FileDoItem -Source $bakEn -Destination $pageEn -Replace -Permanent
 
     # 3. a missing page
-    $kept = [IO.File]::ReadAllBytes($pageRu)
-    Remove-FileDoItem -Path $pageRu -Permanent
+    $bakRu = Join-Path $scratch 'backup-ru.html'
+    Move-FileDoItem -Source $pageRu -Destination $bakRu -Replace -Permanent
     $r = Invoke-Drift
     if ($r.Code -ne 1) { $findings.Add("case 3: a missing page ended with exit $($r.Code), wanted 1") }
     if ($r.Output -notmatch 'missing: ru\\index\.html') { $findings.Add("case 3: the missing page is not named: $($r.Output.Trim())") }
-    [IO.File]::WriteAllBytes($pageRu, $kept)
+    Move-FileDoItem -Source $bakRu -Destination $pageRu -Replace -Permanent
 
     # 4. a stale page
-    [IO.File]::WriteAllText($stray, '<!doctype html><title>x</title>')
+    [void](Write-FileDoText -Path $stray -Text '<!doctype html><title>x</title>' -Replace)
     $r = Invoke-Drift
     if ($r.Code -ne 1) { $findings.Add("case 4: a page the generator does not write ended with exit $($r.Code), wanted 1") }
     if ($r.Output -notmatch 'stale: en\\hand-written\.html') { $findings.Add("case 4: the stale page is not named: $($r.Output.Trim())") }
     Remove-FileDoItem -Path $stray -Permanent
 }
 finally {
-    if (Test-Path -LiteralPath $scratch) { Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors }
+    if (Test-FileDoPath -Path $scratch) { Remove-FileDoItem -Path $scratch -Permanent -IgnoreErrors }
 }
 
 if ($findings.Count -gt 0) {

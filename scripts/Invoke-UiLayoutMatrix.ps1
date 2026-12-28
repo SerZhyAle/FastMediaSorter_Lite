@@ -28,6 +28,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Invoke-UiLayoutMatrix' 2 'the script itself failed' }
 
@@ -39,17 +40,17 @@ $scaleList = (Split-UiList $Scales) -join ','
 $themeList = (Split-UiList $Themes) -join ','
 
 $bin = Join-Path $root 'tests\Ui.Tests\bin\Debug'
-$assemblies = @(Get-ChildItem -LiteralPath $bin -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object Name -in 'Ui.Tests.dll', 'Sza.UiKit.dll', 'FastMediaSorter_LITE.dll', 'FastMediaSorterCompanion.dll')
+$assemblies = @(Get-FileDoFiles -Path $bin -Sort mtime -Descending |
+        Where-Object { $_.name -in 'Ui.Tests.dll', 'Sza.UiKit.dll', 'FastMediaSorter_LITE.dll', 'FastMediaSorterCompanion.dll' })
 if (-not $assemblies) { Exit-Verdict 'Invoke-UiLayoutMatrix' 2 'tests\Ui.Tests is not built' }
-$build = ($assemblies | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc.ToString('yyyyMMdd-HHmmss')
+$build = [DateTimeOffset]::Parse([string]$assemblies[0].modTime, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).UtcDateTime.ToString('yyyyMMdd-HHmmss')
 
 $ledgerPath = [IO.Path]::GetFullPath($Ledger, $root)
 $cells = Join-Path (Split-Path $ledgerPath -Parent) 'cells'
-New-Item -ItemType Directory -Force -Path $cells | Out-Null
+[void](New-FileDoDirectory -Path $cells)
 $done = @{}
-if (Test-Path -LiteralPath $ledgerPath) {
-    foreach ($line in Get-Content -LiteralPath $ledgerPath) {
+if (Test-FileDoPath -Path $ledgerPath -PathType Leaf) {
+    foreach ($line in (Read-FileDoLines -Path $ledgerPath)) {
         if (-not $line.Trim()) { continue }
         $row = $line | ConvertFrom-Json
         if ($row.exit -in 0, 1) { $done[$row.key] = $row.exit }
@@ -72,15 +73,15 @@ foreach ($id in $windows) {
         $code = $LASTEXITCODE
         $watch.Stop()
         $log = Join-Path $cells "$build-$id-$language-$UiProfile-$([guid]::NewGuid().ToString('N')).log"
-        $output | Set-Content -LiteralPath $log -Encoding utf8NoBOM
+        [void](Write-FileDoText -Path $log -Text $(if ($output.Count -gt 0) { ($output -join [Environment]::NewLine) + [Environment]::NewLine } else { '' }) -Replace)
         $verdict = @($output | Where-Object { $_ -match '^Test-UiLayout: (PASS|FAIL|COULD NOT VERIFY|NOT APPLICABLE)' }) | Select-Object -Last 1
         if (-not $verdict) { $code = 2; $verdict = 'no verdict line' }
         elseif ($code -notin 0, 1) { $code = 2 }
-        [ordered]@{
+        [void](Add-FileDoDataRecord -Path $ledgerPath -Record ([ordered]@{
             key = $key; build = $build; window = $id; language = $language; scales = $scaleList; themes = $themeList
             profile = $UiProfile; exit = $code; verdict = $verdict; seconds = [int]$watch.Elapsed.TotalSeconds
             log = [IO.Path]::GetRelativePath($root, $log); at = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
-        } | ConvertTo-Json -Compress | Add-Content -LiteralPath $ledgerPath -Encoding utf8NoBOM
+        }))
         if ($code -eq 0) { $passed++ } elseif ($code -eq 1) { $failed++ } else { $broken++ }
         Write-Host ("  {0} {1} ({2} s) {3}" -f $id, $language, [int]$watch.Elapsed.TotalSeconds, $verdict)
     }

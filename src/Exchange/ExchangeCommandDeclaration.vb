@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 ' FMSWIN-0373 P5. REMOTE-CONTROL 0.6 rule 1: discovery is opt-in. A device advertises `command-v1` only at an `enroll` made while its
@@ -37,6 +37,11 @@ Friend NotInheritable Class ExchangeCommandDeclaration
     ''' <summary>True when this device should be advertising `command-v1`: its switch is on and it holds the key.</summary>
     Friend Shared Function Wanted(commandSwitch As IExchangeCommandSwitch, hasKey As Boolean) As Boolean
         Return hasKey AndAlso commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn
+    End Function
+
+    ''' <summary>True when this device should advertise `command-v1`: either personal circle mode is active or the strict switch is on, with a device key.</summary>
+    Friend Shared Function Wanted(commandSwitch As IExchangeCommandSwitch, hasKey As Boolean, personalActive As Boolean) As Boolean
+        Return hasKey AndAlso (personalActive OrElse (commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn))
     End Function
 
     ''' <summary>True when the server's copy of the declaration differs from the wanted one and an `enroll` should present the new one.</summary>

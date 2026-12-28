@@ -14,7 +14,7 @@ Imports System.Text.Json.Nodes
 Imports System.Threading
 
 ' FMSWIN-0901: the share worker as a component another host ships and starts for its own published
-' folders (contract WORKER-IPC 0.20, WORKER-LAUNCH 1.2). The host supplies the worker exe, its own data
+' folders (contract WORKER-IPC 0.21, WORKER-LAUNCH 1.2). The host supplies the worker exe, its own data
 ' folder and its own control pipe name; the worker is the prebuilt fms-share-worker.exe from the
 ' fms_companion repository and is never built here. The firewall/elevation gate stays the host's.
 
@@ -46,6 +46,10 @@ Public NotInheritable Class ExchangeKitServedRoot
     Public Property PinProtected As Boolean
     ''' <summary>The root belongs to this kind of host ("fms" or empty); another owner's root is not published by the kit.</summary>
     Public Property Owner As String = ""
+    ''' <summary>FMSWIN-1338: deleting a file under this root moves it to the Recycle Bin of the user the worker runs as,
+    ''' never deleting permanently (WORKER-IPC 0.21 item D). Absent or False means deletes are permanent. Trust this member
+    ''' only when <see cref="ExchangeKitWorkerStatus.RecycleDeleteSupported"/> is True.</summary>
+    Public Property RecycleBin As Boolean
 End Class
 
 ''' <summary>The worker's answer: <c>ok</c>, its error text and the raw JSON for anything else.</summary>
@@ -72,6 +76,13 @@ Public NotInheritable Class ExchangeKitWorkerStatus
     Public Property LastStartError As String = ""
     ''' <summary>FMSWIN-0957: the worker enforces per-root PINs (WORKER-IPC 0.20 schema 3).</summary>
     Public Property ResourcePinSupported As Boolean
+    ''' <summary>FMSWIN-1338: the worker honours <c>SetSharedFolders.blockedPaths</c> (WORKER-IPC 0.21 item A).
+    ''' Absent or False on an older worker: refuse to serve a drive root or any folder holding a secret store.</summary>
+    Public Property BlockedPathsSupported As Boolean
+    ''' <summary>FMSWIN-1338: the worker deletes files under roots marked <see cref="ExchangeKitServedRoot.RecycleBin"/>
+    ''' to the Recycle Bin and reports that member per root (WORKER-IPC 0.21 items A and D). Absent or False means
+    ''' deletes are permanent.</summary>
+    Public Property RecycleDeleteSupported As Boolean
     ''' <summary>FMSWIN-0957: the LAN address the worker reports (reachability.lanAddress), else "".</summary>
     Public Property LanAddress As String = ""
     ''' <summary>FMSWIN-0957: the roots the worker serves.</summary>
@@ -159,15 +170,29 @@ Public NotInheritable Class ExchangeKitShareWorker
         End Try
     End Function
 
-    ''' <summary>Replaces the worker's whole folder list with <paramref name="folders"/>.</summary>
+    ''' <summary>Replaces the worker's whole folder list with <paramref name="folders"/>. It names no blocked paths, so it
+    ''' also clears the list an earlier call set (WORKER-IPC 0.21 item B): a host that protects paths uses the overload
+    ''' with <c>blockedPaths</c> on every call.</summary>
     Public Function SetSharedFolders(folders As IEnumerable(Of ExchangeKitSharedFolder), Optional timeoutMs As Integer = 5000) As ExchangeKitWorkerAnswer
         Dim request = SetSharedFoldersRequest(folders)
         Return Send(request, timeoutMs, RequestSchema(request))
     End Function
 
+    ''' <summary>FMSWIN-1338: replaces the worker's folder list and <paramref name="blockedPaths"/> list (WORKER-IPC 0.21
+    ''' item B). Check <see cref="ExchangeKitWorkerStatus.BlockedPathsSupported"/> before offering a drive root or a folder
+    ''' holding a secret store. Every call replaces the persisted list, so pass all of it each time. Passing Nothing omits
+    ''' <c>blockedPaths</c> on the wire (byte-identical to the overload without it) and an empty sequence sends an empty
+    ''' array; either way nothing stays blocked. A relative entry is refused by the worker with <c>Ok = False</c> and
+    ''' changes nothing.</summary>
+    Public Function SetSharedFolders(folders As IEnumerable(Of ExchangeKitSharedFolder), blockedPaths As IEnumerable(Of String), Optional timeoutMs As Integer = 5000) As ExchangeKitWorkerAnswer
+        Dim request = SetSharedFoldersRequest(folders, blockedPaths)
+        Return Send(request, timeoutMs, RequestSchema(request))
+    End Function
+
     ''' <summary>FMSWIN-0957: the folder list request. A root that names a PIN state carries <c>accessPin</c>, and then the whole
-    ''' request is schema 3 (WORKER-IPC 0.20 resource PIN); otherwise it stays the schema-1 request of 0.5.</summary>
-    Friend Shared Function SetSharedFoldersRequest(folders As IEnumerable(Of ExchangeKitSharedFolder)) As JsonObject
+    ''' request is schema 3 (WORKER-IPC 0.20 resource PIN); otherwise it stays the schema-1 request of 0.5. FMSWIN-1338: when
+    ''' <paramref name="blockedPaths"/> is non-Nothing it is added as <c>blockedPaths</c> on either schema (WORKER-IPC 0.21).</summary>
+    Friend Shared Function SetSharedFoldersRequest(folders As IEnumerable(Of ExchangeKitSharedFolder), Optional blockedPaths As IEnumerable(Of String) = Nothing) As JsonObject
         Dim list As New JsonArray()
         Dim pins As Boolean = False
         For Each f In folders
@@ -179,6 +204,13 @@ Public NotInheritable Class ExchangeKitShareWorker
             list.Add(row)
         Next
         Dim request As New JsonObject From {{"type", "SetSharedFolders"}, {"folders", list}}
+        If blockedPaths IsNot Nothing Then
+            Dim blocked As New JsonArray()
+            For Each p In blockedPaths
+                blocked.Add(If(p, ""))
+            Next
+            request("blockedPaths") = blocked
+        End If
         If pins Then request(PinSchemaMarker) = True
         Return request
     End Function
@@ -236,6 +268,8 @@ Public NotInheritable Class ExchangeKitShareWorker
                 Case JsonValueKind.True, JsonValueKind.False
                     If p.NameEquals("running") Then result.Running = p.Value.GetBoolean()
                     If p.NameEquals("resourcePinSupported") Then result.ResourcePinSupported = p.Value.GetBoolean()
+                    If p.NameEquals("blockedPathsSupported") Then result.BlockedPathsSupported = p.Value.GetBoolean()
+                    If p.NameEquals("recycleDeleteSupported") Then result.RecycleDeleteSupported = p.Value.GetBoolean()
                 Case JsonValueKind.Object
                     If p.NameEquals("reachability") Then
                         Dim lan As JsonElement
@@ -275,6 +309,7 @@ Public NotInheritable Class ExchangeKitShareWorker
                     If m.NameEquals("owner") Then root.Owner = s
                 ElseIf m.Value.ValueKind = JsonValueKind.True OrElse m.Value.ValueKind = JsonValueKind.False Then
                     If m.NameEquals("pinProtected") Then root.PinProtected = m.Value.GetBoolean()
+                    If m.NameEquals("recycleBin") Then root.RecycleBin = m.Value.GetBoolean()
                 End If
             Next
             list.Add(root)

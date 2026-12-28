@@ -18,6 +18,7 @@ Public Class CommandRowLayoutTests
         Dim thread As New Thread(
             Sub()
                 Try
+                    TestThreadDpi.PinUnaware()
                     Using form As New Form With {.ClientSize = New Size(1000, 600), .ShowInTaskbar = False,
                         .StartPosition = FormStartPosition.Manual, .Location = New Point(-5000, -5000)}
                         Dim section As New CollapsibleSection("commands", "Commands") With {.Dock = DockStyle.Top}

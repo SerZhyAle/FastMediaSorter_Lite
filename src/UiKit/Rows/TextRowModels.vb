@@ -362,12 +362,19 @@ Namespace Rows
 
         Private _source As SliderSetting
         Private _position As Double
+        Private _notifyingFromModel As Boolean
 
         Public Sub New(setting As SliderSetting, scope As RowScope)
             MyBase.New(setting, scope)
             _source = setting
             InitializeModel()
         End Sub
+
+        Friend ReadOnly Property IsNotifyingFromModel As Boolean
+            Get
+                Return _notifyingFromModel
+            End Get
+        End Property
 
         Public ReadOnly Property Source As SliderSetting
             Get
@@ -405,10 +412,9 @@ Namespace Rows
             Set(value As Double)
                 If Math.Abs(_position - value) < 0.0001 Then Return
                 _position = value
-                RaiseChanged(NameOf(Position))
-                RaiseChanged(NameOf(PositionText))
                 Dim rounded As Integer = CInt(Math.Round(_position))
                 If Source.Live Then
+                    RaisePositionChanged()
                     If Coerce(rounded) <> Me.Value Then
                         Commit(rounded)
                     Else
@@ -416,6 +422,7 @@ Namespace Rows
                     End If
                 Else
                     IsEditing = (rounded <> Me.Value)
+                    RaisePositionChanged()
                 End If
             End Set
         End Property
@@ -435,14 +442,23 @@ Namespace Rows
 
         Protected Overrides Sub OnValueChanged()
             _position = Me.Value
-            RaiseChanged(NameOf(Position))
-            RaiseChanged(NameOf(PositionText))
             IsEditing = False
+            RaisePositionChanged()
+        End Sub
+
+        Private Sub RaisePositionChanged()
+            _notifyingFromModel = True
+            Try
+                RaiseChanged(NameOf(Position))
+                RaiseChanged(NameOf(PositionText))
+            Finally
+                _notifyingFromModel = False
+            End Try
         End Sub
 
         Public Sub CommitEdit() Implements IEditCommit.CommitEdit
             Dim rounded As Integer = CInt(Math.Round(_position))
-            If Source.Live AndAlso Not IsEditing AndAlso Coerce(rounded) = Me.Value Then Return
+            If Not IsEditing AndAlso Coerce(rounded) = Me.Value Then Return
             Commit(rounded)
         End Sub
 

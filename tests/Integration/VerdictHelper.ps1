@@ -24,11 +24,11 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'VerdictHelper' 2 't
 Write-Subject 'VerdictHelper' 'scripts/lib/Verdict.ps1 readers against throw-away child checks'
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-verdict-helper-" + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 
 function New-Child([string]$name, [string]$body) {
     $path = Join-Path $work "$name.ps1"
-    [IO.File]::WriteAllText($path, ". '$VerdictLib'`n$body`n")
+    [void](Write-FileDoText -Path $path -Text ". '$VerdictLib'`n$body`n" -Replace)
     $path
 }
 

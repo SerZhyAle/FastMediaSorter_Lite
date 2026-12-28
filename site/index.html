@@ -211,7 +211,7 @@
     <div class="grid">
       <article class="card scenario-card" id="door-1"><span class="pill">Manager first</span><h3>I need a media and file manager</h3><p>Sort and look at photos and videos with one key per file, and manage files in local folders, on SFTP and SMB servers and on the devices of an exchange account. The full package installs the manager, with local sharing and scheduled file operations as optional parts that stay off until you switch them on; choose the Compact type in Setup to leave both out. Sorting needs no server.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#get">Download the full package</a></div></article>
       <article class="card scenario-card" id="door-2"><span class="pill">Server first</span><h3>I want a server for my folders</h3><p>Open this PC's folders on an Android phone, another copy of the program or any SFTP client. The Server edition (setup.exe or winget, administrator rights) installs the Folder Share Server - the local sharing service - as a Windows service that runs with nobody signed in; its Share Manager also brings scheduled file operations, which run in the signed-in session, and the manager is an optional, unticked extra.</p><div class="scenario-foot"><a class="btn btn-ghost" href="server.html">Server edition: the folder-sharing service</a><a class="btn btn-ghost" href="publish-folders-android.html">How the SFTP service works</a></div></article>
-      <article class="card scenario-card" id="door-3"><span class="pill">Scheduled first</span><h3>I want file operations on a schedule</h3><p>Copy, move, delete and archive files on a timetable, with a preview before a task runs and a journal of every run. Scheduled operations need no folder sharing, no server, no open port and no administrator rights: they are installed together with the Share Manager (the Scheduled operations item of Setup, ticked in the full package) and run while it runs in your signed-in session. Open them from the tray, from the viewer's folder menu or with a key you assign.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#get">Download the full package</a></div></article>
+      <article class="card scenario-card" id="door-3"><span class="pill">Scheduled first</span><h3>I want file operations on a schedule</h3><p>Copy, move, delete and archive files on a timetable, with a preview before a task runs and a journal of every run. Scheduled operations need no folder sharing, no server and no open port: they are installed together with the Share Manager (the Scheduled operations item of Setup, ticked in the full package) and run in your signed-in session or through its optional Windows service (not in the Store copy). Open them from Scheduled operations in the Share Manager, from the tray, from the viewer's folder menu or with a key you assign.</p><div class="scenario-foot"><a class="btn btn-ghost" href="#get">Download the full package</a></div></article>
       <article class="card scenario-card" id="door-4"><span class="pill gold">Your own server</span><h3><span><span class="exchange-picture"><img class="exchange-mark" src="assets/exchange-mark/svg/exchange-mark-small.svg" width="32" height="32" alt="Exchange server"></span> Media Exchange Server</span></h3><p>A server you run yourself: your devices enroll into an account you create on it and reach each other through it when they cannot reach each other directly. It is not folder sharing, and neither the manager nor local sharing needs it.</p></article>
     </div>
   </section>
@@ -270,10 +270,10 @@
     <div class="tools-grid" id="inside">
       <a href="#features"><b>Media and file manager</b><span>Always installed - view and sort photos and videos, manage files</span></a>
       <a href="publish-folders-android.html"><b>Local sharing</b><span>Optional - Share Manager and SFTP worker, with FileDO .fdd disk hosting as a capability of sharing; off until you enable it</span></a>
-      <a href="docs/help/en/scheduled-operation.html"><b>Scheduled file operations</b><span>Optional - copy, move, delete and archive on a timetable; installed together with the Share Manager, run in your signed-in session, no sharing needed</span></a>
+      <a href="docs/help/en/scheduled-operation.html"><b>Scheduled file operations</b><span>Optional - copy, move, delete and archive on a timetable; installed together with the Share Manager, run in your signed-in session or via its optional service, no sharing needed</span></a>
       <a href="#editions"><b>Codecs and OCR models</b><span>Optional - offline playback and text recognition; the Compact type leaves them (and sharing and scheduled operations) out</span></a>
     </div>
-    <p class="dl-meta">Inside the full package: the media and file manager and, as optional parts that stay off until you switch them on, local sharing (the Share Manager and its SFTP worker, with the connection to an exchange account and FileDO .fdd disk hosting as a capability of sharing), scheduled file operations (installed together with the Share Manager: the same payload, no separate download and no Windows service), offline video codecs and OCR models. Choose the Compact type to leave sharing and scheduled operations out. The Media Exchange Server is not in this package.</p>
+    <p class="dl-meta">Inside the full package: the media and file manager and, as optional parts that stay off until you switch them on, local sharing (the Share Manager and its SFTP worker, with the connection to an exchange account and FileDO .fdd disk hosting as a capability of sharing), scheduled file operations (installed together with the Share Manager: the same payload, no separate download, optional Windows service in non-Store copies), offline video codecs and OCR models. Choose the Compact type to leave sharing and scheduled operations out. The Media Exchange Server is not in this package.</p>
 
     <p class="dl-meta">
       Windows will warn you about these downloads: they are not code-signed. <a href="trust.html">What the warning is, why it appears, and exactly what to click</a>.
@@ -302,7 +302,7 @@
         Built for speed and the keyboard. No clutter, no cloud accounts.
       </p>
       <p class="section-desc">
-        Fast Media Sorter is a local Windows app for reviewing a shoot, cleaning a Downloads folder, or breaking a large media archive into useful folders. Preview the next file, then move, copy, rename or delete it with one key instead of dragging files around all day. In the 64-bit program, the file manager mode (F3) also works with files in local folders, on SFTP and SMB servers and on the devices of an exchange account, and Share Manager can run file operations on a schedule.
+        Fast Media Sorter is a local Windows app for reviewing a shoot, cleaning a Downloads folder, or breaking a large media archive into useful folders. Preview the next file, then move, copy, rename or delete it with one key instead of dragging files around all day. In the 64-bit program, the file manager mode (F3) also works with files in local folders, on SFTP and SMB servers and on the devices of an exchange account, and Share Manager can run file operations on a schedule. For a dedicated Windows two-panel file manager across every device connected through the exchange server and the Google Drive channel, see <a href="https://serzhyale.github.io/FileDO/commander/">FileDO Commander</a> (from the separate FileDO installer).
       </p>
       <p class="section-desc">
         «Sharing» in the name means giving your media to someone else: your Android phone, another copy of the program or any SFTP client. It stays off until you switch it on. <a href="publish-folders-android.html">How the SFTP service works</a> · <a href="publish-folders-android.html">Network and router, step by step</a>
@@ -321,6 +321,8 @@
       <article class="card" id="jpeg-xl"><h3>JPEG XL images</h3><p>Open still and animated JXL images in the 64-bit viewer without an extra Windows codec. Save edits as PNG, JPEG or WEBP; JXL output is not offered.</p></article>
       <article class="card" id="live-broadcast"><h3>Live broadcast</h3><p>Share a screen, one window, camera, microphone or system audio from Share Manager. Open a live broadcast in the 64-bit viewer using its link, code or .fmsbcast file. Capture starts only when you press Start.</p></article>
       <article class="card"><h3>Commands from my other devices</h3><p>In the 64-bit viewer and Share Manager, turn on listening in your exchange settings, choose which devices may control the program, and review recent commands on this PC.</p></article>
+      <article class="card"><h3>Your devices, linked once</h3><p>In the 64-bit viewer and Share Manager, link your own devices on your exchange account with a QR code, a .fmslink file or a 6-digit code. Linked devices then open each other's folders without passwords or confirmations; folder PINs still apply, and you choose what is open to them.</p></article>
+      <article class="card"><h3>Animated desktop wallpaper</h3><p>An optional animated wallpaper for Windows 10 and 11: install it in the 64-bit viewer under Settings, About. A tray icon pauses it and sets colours, speed and density; it pauses by itself under Energy Saver, on a locked screen or when covered by other windows.</p></article>
 
       <article class="card">
         <h3>File operations</h3>
@@ -563,7 +565,7 @@
   <div class="note">
     <span class="tag">Related tools</span>
     <div class="xlinks xlinks-tight">
-      <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/">Need mobile? → the Android app</a>
+      <a href="https://fastmediasorter.sza.od.ua/">Need mobile? → the Android app</a>
       <a href="https://play.google.com/store/apps/details?id=com.sza.fastmediasorter" target="_blank" rel="noopener noreferrer">Google Play<span class="sr-only"> (opens in a new tab)</span></a>
       <a href="https://github.com/SerZhyAle/FastMediaSorter_mob_v2/releases" target="_blank" rel="noopener noreferrer">APK (GitHub)<span class="sr-only"> (opens in a new tab)</span></a>
       <a href="https://serzhyale.github.io/doc-html-translate/">
@@ -571,6 +573,9 @@
       </a>
       <a href="https://serzhyale.github.io/FileDO/">
         Check storage for fakes or duplicates? → FileDO
+      </a>
+      <a href="https://serzhyale.github.io/FileDO/commander/">
+        Two-panel Windows file manager for exchange-server and Google Drive devices? → FileDO Commander
       </a>
       <a href="docs/how-to-filedo-disks.html">
         Share FileDO .fdd virtual disks with your phone? → FileDO disk guide
@@ -604,7 +609,7 @@
   <!-- gen:family -->
   <h2 class="sec-head sec-head-family">More tools by SZA</h2>
   <div class="tools-grid">
-    <a href="https://serzhyale.github.io/FastMediaSorter_mob_v2/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a>
+    <a href="https://fastmediasorter.sza.od.ua/"><b>Fast Media Sorter &amp; Organizer</b><span>Android media sorter</span></a>
     <a href="https://serzhyale.github.io/FastMediaSorter_WEB/"><b>FastMediaSorter for Web</b><span>Browser media sorter</span></a>
     <a href="https://serzhyale.github.io/CyrFlip/"><b>CyrFlip</b><span>Windows layout fixer</span></a>
     <a href="https://serzhyale.github.io/doc-html-translate/"><b>doc-html-translate</b><span>Windows ebook converter</span></a>

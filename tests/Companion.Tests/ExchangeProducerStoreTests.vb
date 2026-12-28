@@ -199,4 +199,67 @@ Public Class ExchangeProducerStoreTests
         Assert.DoesNotContain("Registry", src, StringComparison.Ordinal)
     End Sub
 
+    ' --- Sza.AtomicFile migration (FMSWIN-1407) ---
+
+    <Fact>
+    Public Sub PreChangeFixture_ReadsUnchanged_AndResavesByteIdentically()
+        Dim folder As String = NewFolder()
+        Try
+            Dim cipher As New ExchangeDeviceAgentTests.XorCipher()
+            Dim expected As Byte() = cipher.Protect(Encoding.UTF8.GetBytes(
+                "FMSXPRD1" & vbLf &
+                "{""deviceId"":""" & Device & """,""shares"":{""Photos"":{""resourceId"":""" & Rid1 & """,""shareId"":""" & Sid & """}},""carrier"":{""name"":""Photos"",""port"":40007}}"))
+            Directory.CreateDirectory(folder)
+            Dim store As New ExchangeProducerStore(folder, cipher)
+            File.WriteAllBytes(store.FilePath, expected)
+
+            Dim loaded As ExchangeProducerState = store.Load(Device)
+            Assert.Equal(Rid1, loaded.Get("Photos").ResourceId)
+            Assert.Equal(expected, File.ReadAllBytes(store.FilePath))
+
+            Assert.True(store.Save(Device, loaded))
+            Assert.Equal(expected, File.ReadAllBytes(store.FilePath))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Cleanup(folder)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Save_RetriesTransientLock_AndReturnsFalseOnPersistentLockWithoutTmpLeak()
+        Dim folder As String = NewFolder()
+        Try
+            Dim store As New ExchangeProducerStore(folder, New ExchangeDeviceAgentTests.XorCipher())
+            Dim first As ExchangeProducerState = ExchangeProducerState.Empty.WithEntry("Photos", New ExchangeProducerEntry(Rid1, Sid))
+            Dim second As ExchangeProducerState = ExchangeProducerState.Empty.WithEntry("Videos", New ExchangeProducerEntry(Rid2, ""))
+            Assert.True(store.Save(Device, first))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+
+            Using ready As New System.Threading.ManualResetEventSlim(False),
+                  release As New System.Threading.ManualResetEventSlim(False)
+                Dim holder As System.Threading.Tasks.Task = System.Threading.Tasks.Task.Run(
+                    Sub()
+                        Using lockStream As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                            ready.Set()
+                            release.Wait(100)
+                        End Using
+                    End Sub)
+                Assert.True(ready.Wait(5000))
+                Assert.True(store.Save(Device, second))
+                holder.GetAwaiter().GetResult()
+            End Using
+            Assert.Equal(Rid2, store.Load(Device).Get("Videos").ResourceId)
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+
+            Dim before As Byte() = File.ReadAllBytes(store.FilePath)
+            Using lockStream As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Assert.False(store.Save(Device, first))
+            End Using
+            Assert.Equal(before, File.ReadAllBytes(store.FilePath))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Cleanup(folder)
+        End Try
+    End Sub
+
 End Class

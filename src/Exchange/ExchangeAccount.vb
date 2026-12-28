@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports Microsoft.Win32
@@ -25,9 +25,15 @@ End Interface
 Friend NotInheritable Class ExchangeRegistrySettings
     Implements IExchangeSettingsPort
 
-    Private Shared ReadOnly Property KeyPath As String
+    Private ReadOnly _keyPath As String
+
+    Public Sub New(Optional keyPath As String = Nothing)
+        _keyPath = If(keyPath, "")
+    End Sub
+
+    Private ReadOnly Property KeyPath As String
         Get
-            Return ExchangeHost.Current.RegistryKeyPath
+            Return If(_keyPath.Length > 0, _keyPath, ExchangeHost.Current.RegistryKeyPath)
         End Get
     End Property
 
@@ -80,8 +86,11 @@ Friend NotInheritable Class ExchangeAccount
     Public ReadOnly Certificate As ExchangeCertificateKind
     Public ReadOnly DeviceId As String
     Public ReadOnly DeviceName As String
+    ''' <summary>The `accountKind` the server last named ("" when it named none).</summary>
+    Public ReadOnly AccountKind As String
 
-    Public Sub New(server As String, login As String, pin As String, certificate As ExchangeCertificateKind, deviceId As String, deviceName As String, Optional keyPin As String = "")
+    Public Sub New(server As String, login As String, pin As String, certificate As ExchangeCertificateKind, deviceId As String, deviceName As String, Optional keyPin As String = "", Optional accountKind As String = "")
+        Me.AccountKind = If(accountKind, "")
         Me.Server = If(server, "")
         Me.Login = If(login, "")
         Me.Pin = If(pin, "")
@@ -97,11 +106,21 @@ Friend NotInheritable Class ExchangeAccount
     End Function
 
     Public Function WithPin(newPin As String, kind As ExchangeCertificateKind, Optional newKeyPin As String = "") As ExchangeAccount
-        Return New ExchangeAccount(Server, Login, newPin, kind, DeviceId, DeviceName, newKeyPin)
+        Return New ExchangeAccount(Server, Login, newPin, kind, DeviceId, DeviceName, newKeyPin, AccountKind)
     End Function
 
     Public Function WithDeviceName(name As String) As ExchangeAccount
-        Return New ExchangeAccount(Server, Login, Pin, Certificate, DeviceId, name, KeyPin)
+        Return New ExchangeAccount(Server, Login, Pin, Certificate, DeviceId, name, KeyPin, AccountKind)
+    End Function
+
+    Public ReadOnly Property IsGuest As Boolean
+        Get
+            Return String.Equals(AccountKind, "guest", StringComparison.Ordinal)
+        End Get
+    End Property
+
+    Public Function WithAccountKind(value As String) As ExchangeAccount
+        Return New ExchangeAccount(Server, Login, Pin, Certificate, DeviceId, DeviceName, KeyPin, value)
     End Function
 
     ''' <summary>The login and the server are not secrets, but the text still names no member.</summary>
@@ -120,12 +139,13 @@ Friend NotInheritable Class ExchangeAccountStore
     Friend Const PinName As String = "Exchange_AccountPin"
     Friend Const KeyPinName As String = "Exchange_AccountKeyPin"
     Friend Const CertificateName As String = "Exchange_AccountCertificate"
+    Friend Const AccountKindName As String = "Exchange_AccountKind"
     ''' <summary>"1" once the person disconnected the account of a server that runs on this very PC: the local join (this PC enrolling itself
     ''' in that server) does not run again by itself, or "Disconnect" would be undone at the next start. An explicit sign-in clears it.</summary>
     Friend Const LocalJoinDeclinedName As String = "Exchange_LocalJoinDeclined"
 
     ''' <summary>Every value this store owns, so a test can assert that a dormant run wrote none of them.</summary>
-    Friend Shared ReadOnly AllNames As String() = {DeviceIdName, DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName, LocalJoinDeclinedName}
+    Friend Shared ReadOnly AllNames As String() = {DeviceIdName, DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName, AccountKindName, LocalJoinDeclinedName}
 
     Private ReadOnly _port As IExchangeSettingsPort
 
@@ -150,7 +170,7 @@ Friend NotInheritable Class ExchangeAccountStore
         End Select
         Dim pin As String = _port.GetValue(PinName)
         If Not ExchangeTrust.IsFingerprint(pin) Then pin = ""
-        Return New ExchangeAccount(server, login, pin, kind, deviceId, _port.GetValue(DeviceNameName), _port.GetValue(KeyPinName))
+        Return New ExchangeAccount(server, login, pin, kind, deviceId, _port.GetValue(DeviceNameName), _port.GetValue(KeyPinName), _port.GetValue(AccountKindName))
     End Function
 
     Public Function IsConfigured() As Boolean
@@ -181,8 +201,21 @@ Friend NotInheritable Class ExchangeAccountStore
         _port.SetValue(PinName, account.Pin)
         _port.SetValue(KeyPinName, account.KeyPin)
         _port.SetValue(CertificateName, If(account.Certificate = ExchangeCertificateKind.CaSigned, "ca-signed", If(account.Certificate = ExchangeCertificateKind.Pinned, "pinned", "")))
+        WriteAccountKind(account.AccountKind)
         ' an account is configured again: whatever the person declined before is over
         _port.DeleteValue(LocalJoinDeclinedName)
+    End Sub
+
+    ''' <summary>Keeps what a `welcome` said about this device's account. Writes only on a change.</summary>
+    Public Sub RecordAccountKind(deviceId As String, kind As String)
+        Dim current As ExchangeAccount = Load()
+        If current Is Nothing OrElse Not String.Equals(current.DeviceId, deviceId, StringComparison.Ordinal) OrElse
+           String.Equals(current.AccountKind, If(kind, ""), StringComparison.Ordinal) Then Return
+        WriteAccountKind(kind)
+    End Sub
+
+    Private Sub WriteAccountKind(kind As String)
+        If String.IsNullOrEmpty(kind) Then _port.DeleteValue(AccountKindName) Else _port.SetValue(AccountKindName, kind)
     End Sub
 
     ''' <summary>True when the person disconnected the local account on purpose: the local join stays out of it.</summary>
@@ -198,7 +231,7 @@ Friend NotInheritable Class ExchangeAccountStore
     ''' account rotates the token instead of adding a second device. Another account of the same server refuses it (the server keeps it in the
     ''' old one), and the agent then takes a new id (FMSWIN-0751).</summary>
     Public Sub Forget()
-        For Each name As String In {DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName}
+        For Each name As String In {DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName, AccountKindName}
             _port.DeleteValue(name)
         Next
     End Sub
@@ -243,11 +276,15 @@ Friend NotInheritable Class ExchangeDeviceDescription
     ''' <summary>The switch "Listen to commands from my other devices" of THIS program was on when the description was built (FMSWIN-0373
     ''' P5, REMOTE-CONTROL 0.6 rule 1). Only a wish: the capability goes on the wire through <see cref="CarriesCommandCapability"/>.</summary>
     Public ReadOnly DeclaresCommand As Boolean
+    ''' <summary>Optional `circle` device-record member JSON (DEVICE-EXCHANGE 1.43 item IT), or "" when unlinked.</summary>
+    Public ReadOnly CircleJson As String
 
     Public Sub New(deviceId As String, deviceName As String, product As String, productVersion As String, platform As String,
-                   roles As IEnumerable(Of String), receiverJson As String, Optional e2eKem As String = "", Optional declaresCommand As Boolean = False)
+                   roles As IEnumerable(Of String), receiverJson As String, Optional e2eKem As String = "", Optional declaresCommand As Boolean = False,
+                   Optional circleJson As String = "")
         Me.E2eKem = If(e2eKem, "")
         Me.DeclaresCommand = declaresCommand
+        Me.CircleJson = If(circleJson, "")
         Me.DeviceId = deviceId
         Me.DeviceName = deviceName
         Me.Product = product
@@ -265,6 +302,47 @@ Friend NotInheritable Class ExchangeDeviceDescription
         Return DeclaresCommand AndAlso ExchangeDeviceKey.TryParseKem(E2eKem, point)
     End Function
 
+    ''' <summary>Wire ceiling for a device name (DEVICE-EXCHANGE item AM).</summary>
+    Friend Const MaxDeviceNameLength As Integer = 64
+    ''' <summary>Fallback Windows host name when the machine name is empty or control-only (DEVICE-EXCHANGE item JA, rule DN-1).</summary>
+    Friend Const DefaultWindowsHostName As String = "Windows PC"
+
+    ''' <summary>Returns the fixed untranslated DN-1 short program name for a Windows kit host's <c>product</c> value, or "" when unknown.</summary>
+    Public Shared Function DefaultShortNameForProduct(product As String) As String
+        Select Case If(product, "").Trim().ToLowerInvariant()
+            Case "streamsplayer-windows" : Return "STREAMS Player"
+            Case "cyrflip-windows" : Return "CyrFlip"
+            Case "filedo-windows" : Return "FileDO"
+            Case "fms-windows" : Return "FMS Viewer"
+            Case Else : Return ""
+        End Select
+    End Function
+
+    ''' <summary>Builds "&lt;host&gt; (&lt;shortName&gt;)" clipped host-first to 64 characters without splitting a surrogate pair
+    ''' and without appending a duplicate suffix (DEVICE-EXCHANGE item JA, rules DN-1 and DN-2).</summary>
+    Public Shared Function DefaultName(host As String, shortName As String) As String
+        Dim cleanHost As String = NormalizeNamePart(host)
+        If cleanHost.Length = 0 Then cleanHost = DefaultWindowsHostName
+        Dim cleanShort As String = NormalizeNamePart(shortName)
+        If cleanShort.Length = 0 Then Return ClipWithoutSplitting(cleanHost, MaxDeviceNameLength)
+
+        Dim suffix As String = " (" & cleanShort & ")"
+        Dim maxHostLength As Integer = MaxDeviceNameLength - suffix.Length
+        If maxHostLength < 0 Then Return ClipWithoutSplitting(cleanHost, MaxDeviceNameLength)
+
+        If cleanHost.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) Then
+            If cleanHost.Length <= MaxDeviceNameLength Then Return cleanHost
+            Dim baseHost As String = cleanHost.Substring(0, cleanHost.Length - suffix.Length)
+            Dim clippedBase As String = ClipWithoutSplitting(baseHost, maxHostLength).TrimEnd()
+            If clippedBase.Length = 0 Then Return "(" & cleanShort & ")"
+            Return clippedBase & suffix
+        End If
+
+        Dim clippedHost As String = ClipWithoutSplitting(cleanHost, maxHostLength).TrimEnd()
+        If clippedHost.Length = 0 Then Return "(" & cleanShort & ")"
+        Return clippedHost & suffix
+    End Function
+
     ''' <summary>The server bounds a name at 64 characters and a platform at 32; a longer one would close the stream, so it is cut here.</summary>
     Public Shared Function Clip(text As String, max As Integer) As String
         If String.IsNullOrEmpty(text) Then Return ""
@@ -274,9 +352,34 @@ Friend NotInheritable Class ExchangeDeviceDescription
             ' control characters are refused by the server, so they never leave here
             If Not Char.IsControl(c) Then sb.Append(c)
         Next
-        Dim r As String = sb.ToString()
-        If r.Length <= max Then Return r
-        r = r.Substring(0, max)
+        Return ClipWithoutSplitting(sb.ToString(), max)
+    End Function
+
+    Private Shared Function NormalizeNamePart(text As String) As String
+        If String.IsNullOrEmpty(text) Then Return ""
+        Dim sb As New System.Text.StringBuilder(text.Length)
+        Dim pendingSpace As Boolean = False
+        For Each c As Char In text
+            If Char.IsControl(c) Then
+                If Char.IsWhiteSpace(c) AndAlso sb.Length > 0 Then pendingSpace = True
+                Continue For
+            End If
+            If Char.IsWhiteSpace(c) Then
+                If sb.Length > 0 Then pendingSpace = True
+                Continue For
+            End If
+            If pendingSpace Then
+                sb.Append(" "c)
+                pendingSpace = False
+            End If
+            sb.Append(c)
+        Next
+        Return sb.ToString()
+    End Function
+
+    Private Shared Function ClipWithoutSplitting(text As String, max As Integer) As String
+        If text.Length <= max Then Return text
+        Dim r As String = text.Substring(0, max)
         ' do not cut a surrogate pair in half
         If r.Length > 0 AndAlso Char.IsHighSurrogate(r(r.Length - 1)) Then r = r.Substring(0, r.Length - 1)
         Return r

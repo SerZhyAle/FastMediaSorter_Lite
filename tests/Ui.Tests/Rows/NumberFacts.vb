@@ -294,4 +294,33 @@ Public NotInheritable Class NumberFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Time_row_zero_pads_single_digit_hours_and_minutes()
+        Sta.Run(
+            Sub()
+                Dim timeVal As Integer = 5 * 60 + 0
+                Dim grp As New SettingGroup("gtime", "Time") With {
+                    .InitiallyOpen = True,
+                    .Rows = New SettingBase() {
+                        New TimeSetting("tm", "Start") With {
+                            .MinuteStep = 1,
+                            .Read = Function() timeVal,
+                            .Write = Sub(v) timeVal = v
+                        }
+                    }
+                }
+
+                Dim bench As RowBench = RowBench.Show(New SettingGroup() {grp}, 744.0, cultureName:="ru")
+                Dim hourBox = TryCast(bench.Editor("tm"), NumberBox)
+                Assert.NotNull(hourBox)
+                Assert.Equal(2, hourBox.MinDigits)
+                Assert.Equal("05", hourBox.GetDisplayedText())
+
+                Dim minuteBox As New NumberBox With {.MinDigits = 2, .Value = 0D}
+                Assert.Equal("00", minuteBox.FormatNumber(0D))
+                Assert.Equal("04", minuteBox.FormatNumber(4D))
+                Assert.Equal("30", minuteBox.FormatNumber(30D))
+            End Sub)
+    End Sub
+
 End Class

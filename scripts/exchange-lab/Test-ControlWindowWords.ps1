@@ -37,20 +37,24 @@ $ErrorActionPreference = 'Stop'
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\Lab.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-ControlWindowWords' 2 'the check itself failed' }
 
 $languages = @('en', 'ru', 'uk')
 
 # Words a role owes. A key in none of the lists is owed by a target and by a controller alike.
-$targetKeys = '^(switch|switch-note|state-.*|open-exchange|sign-in|t[1-5]|t[35]-.*|all-devices|sum-.*|col-.*|mixed|row-basics|bulk-.*|undo|no-access|ask|ask-lock-screen(-note)?|always|always-.*|save-failed|asks-here|open-log|prompt-.*|allow|decline|power-.*)$'
+$targetKeys = '^(switch|switch-note|state-.*|open-exchange|sign-in|t[1-5]|t[35]-.*|all-devices|new-devices|sum-.*|col-.*|mixed|row-basics|bulk-.*|undo|no-access|ask|ask-lock-screen(-note)?|always|always-.*|save-failed|asks-here|open-log|prompt-.*|allow|decline|power-.*)$'
 $askTargetKeys = @('ask-lock-screen', 'ask-lock-screen-note', 't5-asks', 't5-asks-empty') # WINDOW.md 0.24 T1/T5: omitted by targets that do not implement device ask
-$controllerKeys = '^(c[1-3]|c[13]-empty|connected-to|send|send-.*|waiting|waiting-gd|g-.*|more|not-allowed-there|do:.*|arg:.*|out:timeout)$'
+$controllerKeys = '^(c[1-3]|c[13]-empty|c1-no-account(-channel|-surface)?|open-exchange-surface|connected-to|send|send-.*|waiting|waiting-gd|g-.*|more|not-allowed-there|do:.*|arg:.*|out:timeout)$'
 $bothRolesKeys = '^view-'                                             # a program with one role has no views to switch
-$driveKeys = @('state-no-channel', 'state-offline-channel', 't3-empty-channel', 'transport-via-gd', 'waiting-gd', 'transport-server')
-$serverOnlyKeys = @('state-no-server', 'state-offline', 't3-empty')   # the same lines of a program with no Drive carrier
+$driveKeys = @('state-no-channel', 'state-offline-channel', 't3-empty-channel', 'transport-via-gd', 'waiting-gd', 'transport-server', 'c1-no-account-channel')
+$serverOnlyKeys = @('state-no-server', 'state-offline', 't3-empty', 'c1-no-account')  # the same lines of a program with no Drive carrier
+$exchangeSurfaceKeys = @('c1-no-account-surface', 'open-exchange-surface') # WINDOW.md 0.33 C1: standalone non-Settings Exchange account surface
+$settingsOnlyC1Keys = @('c1-no-account', 'open-exchange')             # excluded for non-target programs whose Exchange account is a standalone surface
 $retiredKeys = @('allow-device', 'send-title')                        # kept in the contract for older builds
 $watchLeavesOut = @('open-exchange', 'sign-in', 'open', 'col-command', 'col-none', 'col-ask', 'col-always', 'switch-note', 'g-terminal',
+    'c1-no-account', 'c1-no-account-channel',
     'do:device notify', 'do:device ask', 'do:device ask-cancel', 'do:share add', 'do:schedule add', 'do:device exec',
     'arg:title', 'arg:text', 'arg:question', 'arg:options', 'arg:timeout-seconds', 'arg:folder', 'arg:for', 'arg:command')
 
@@ -68,7 +72,7 @@ $words = [Collections.Generic.List[object]]::new()
 $inWords = $false
 $prefix = ''
 $version = ''
-foreach ($line in [IO.File]::ReadAllLines($windowPath, [Text.Encoding]::UTF8)) {
+foreach ($line in @(Read-FileDoLines -Path $windowPath -Encoding 'utf-8')) {
     if (-not $version -and $line -match '`REMOTE-CONTROL` (\d+\.\d+)') { $version = $Matches[1] }
     if ($line -match '^## ') { $inWords = $line -match '^## 6\.' }
     if ($line -match '^\| (Key|Verb|Field|Outcome) \|') { $prefix = @{ Key = ''; Verb = 'do:'; Field = 'arg:'; Outcome = 'out:' }[$Matches[1]] }
@@ -98,13 +102,14 @@ function Get-ProgramStrings([string]$Repo, $Sources) {
         $glob = $s.glob -replace '\\', '/'
         $fixed = ($glob -split '[*?]')[0]
         $base = Join-Path $Repo ($fixed.Substring(0, $fixed.LastIndexOf('/')))
-        if (-not (Test-Path -LiteralPath $base)) { continue }
+        if (-not (Test-FileDoPath -Path $base -PathType Container)) { continue }
         $rx = '^' + [regex]::Escape($glob).Replace('\*', '[^/]*').Replace('\?', '[^/]') + '$'
-        foreach ($f in [IO.Directory]::EnumerateFiles($base, '*', [IO.SearchOption]::AllDirectories)) {
+        foreach ($fi in @(Get-FileDoFiles -Path $base)) {
+            $f = $fi.fullPath
             $rel = $f.Substring($Repo.Length).TrimStart('\', '/') -replace '\\', '/'
             if ($rel -notmatch $rx) { continue }
             if ($s.format -eq 'android-xml' -and $rel -notmatch '/values(-ru|-uk)?/[^/]+$') { continue }
-            $raw = [IO.File]::ReadAllText($f, [Text.Encoding]::UTF8)
+            $raw = Read-FileDoText -Path $f -Encoding 'utf-8'
             $files++
             if ($s.format -in @('android-xml', 'xaml-strings')) {
                 foreach ($m in [regex]::Matches($raw, '<(?:\w+:)?(string|item|String)\b[^>]*>(.*?)</(?:\w+:)?\1>', 'Singleline')) {
@@ -135,7 +140,7 @@ $result = [Collections.Generic.List[object]]::new()
 $notRead = [Collections.Generic.List[string]]::new()
 foreach ($p in $programs) {
     $repo = $repos[$p.project]
-    if (-not $repo -or -not (Test-Path -LiteralPath $repo)) { $notRead.Add($p.id); continue }
+    if (-not $repo -or -not (Test-FileDoPath -Path $repo -PathType Container)) { $notRead.Add($p.id); continue }
     $strings = Get-ProgramStrings $repo @(@($p.strings) + @($p.window.strings) | Where-Object { $_ })
     if (-not $strings.Files) { $notRead.Add($p.id); continue }
     $implementsAskTarget = ($p.window.PSObject.Properties['deviceAsk'] -and [bool]$p.window.deviceAsk)
@@ -147,12 +152,15 @@ foreach ($p in $programs) {
             }
         }
     }
+    $usesExchangeSurface = ($p.window.PSObject.Properties['exchangeSurface'] -and [bool]$p.window.exchangeSurface)
     $owed = @($words | Where-Object {
         $k = $_.Key
         if ($k -in $retiredKeys) { return $false }
         if ($k -in $askTargetKeys -and -not $implementsAskTarget) { return $false }
         if ($k -in $driveKeys -and -not $p.window.drive) { return $false }
         if ($k -in $serverOnlyKeys -and $p.window.drive) { return $false }
+        if ($k -in $exchangeSurfaceKeys -and -not $usesExchangeSurface) { return $false }
+        if ($k -in $settingsOnlyC1Keys -and $usesExchangeSurface -and -not $p.window.target) { return $false }
         if ($p.platform -eq 'wear-os' -and $k -in $watchLeavesOut) { return $false }
         if ($k -match $bothRolesKeys -and -not ($p.window.target -and $p.window.controller)) { return $false }
         if ($k -match $targetKeys -and -not $p.window.target) { return $false }
@@ -172,7 +180,7 @@ foreach ($p in $programs) {
     if ($differs.Count) { Write-Host "      other text in:      $($differs -join '; ')" }
 }
 if ($notRead.Count) { Write-Host "  not read: $($notRead -join ', ') (no repository in the node map, or no string file)" }
-if ($Out) { [IO.File]::WriteAllText($Out, ([ordered]@{ contract = $version; generated = (Get-Date).ToString('s'); programs = $result; notRead = $notRead } | ConvertTo-Json -Depth 8) + "`n", [Text.UTF8Encoding]::new($false)) }
+if ($Out) { [void](Write-FileDoText -Path $Out -Text (([ordered]@{ contract = $version; generated = (Get-Date).ToString('s'); programs = $result; notRead = $notRead } | ConvertTo-Json -Depth 8) + "`n") -Replace -Encoding 'utf-8') }
 
 $bad = @($result | Where-Object { $_.same -ne $_.owed }).Count
 $detail = "WINDOW.md $version, $($result.Count) programs, $bad with other or missing words$(if ($notRead.Count) { ", $($notRead.Count) not read" }); $([int]$watch.Elapsed.TotalMilliseconds) ms"

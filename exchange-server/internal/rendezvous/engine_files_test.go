@@ -1,10 +1,13 @@
 package rendezvous_test
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -338,4 +341,203 @@ func isRefused(e wire.Envelope, want wire.Reason) bool {
 func isType[T wire.Envelope](e wire.Envelope) bool {
 	_, ok := e.(T)
 	return ok
+}
+
+// Conformance tests for DEVICE-EXCHANGE 1.45 (FILE-TRANSFER-RESUME-2026-12-27.md, items JC to JF).
+
+func ftRawFrame(body string) []byte {
+	f := make([]byte, 4+len(body))
+	binary.BigEndian.PutUint32(f, uint32(len(body)))
+	copy(f[4:], body)
+	return f
+}
+
+func ftReadOneFrame(t *testing.T, c *testkit.Conn) []byte {
+	t.Helper()
+	_ = c.Conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	var hdr [4]byte
+	if _, err := io.ReadFull(c.Conn, hdr[:]); err != nil {
+		t.Fatalf("read frame header: %v", err)
+	}
+	n := binary.BigEndian.Uint32(hdr[:])
+	body := make([]byte, n)
+	if _, err := io.ReadFull(c.Conn, body); err != nil {
+		t.Fatalf("read frame body (%d): %v", n, err)
+	}
+	return body
+}
+
+func TestFileResumeFeatureAdvertisementMatrix(t *testing.T) {
+	cases := []struct {
+		name           string
+		files, sealed  bool
+		wantFileResume bool
+	}{
+		{"neither", false, false, false},
+		{"files-only", true, false, false},
+		{"sealed-only", false, true, false},
+		{"both", true, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			o := looseOpts("alice")
+			o.Files = tc.files
+			o.Sealed = tc.sealed
+			env := testkit.StartServer(t, o)
+			d := env.NewDevice("alice")
+			en := mustEnroll(t, d)
+			if slices.Contains(en.Features, wire.FeatureFiles) != tc.wantFileResume ||
+				slices.Contains(en.Features, wire.FeatureFileResume) != tc.wantFileResume {
+				t.Fatalf("enrolled features %v mismatch for files=%v sealed=%v", en.Features, tc.files, tc.sealed)
+			}
+			hc, hw, err := d.Hello()
+			if err != nil {
+				t.Fatalf("hello: %v", err)
+			}
+			_ = hc.Close()
+			wl, ok := hw.(*wire.Welcome)
+			if !ok {
+				t.Fatalf("want welcome, got %T", hw)
+			}
+			if slices.Contains(wl.Features, wire.FeatureFiles) != tc.wantFileResume ||
+				slices.Contains(wl.Features, wire.FeatureFileResume) != tc.wantFileResume {
+				t.Fatalf("welcome features %v mismatch for files=%v sealed=%v", wl.Features, tc.files, tc.sealed)
+			}
+		})
+	}
+}
+
+func TestFileResumeSegmentBorderParityCheckOrderAndClose(t *testing.T) {
+	o := ftOpts("alice", "bob")
+	env := testkit.StartServer(t, o)
+	if _, err := env.Ops.SetKind("bob", accounts.KindGuest); err != nil {
+		t.Fatal(err)
+	}
+	guest, _ := ntDeviceRoles(t, env, "bob", nil)
+	sender, _ := ftSender(t, env, "alice")
+	noInbox, _ := ftSender(t, env, "alice")
+	receiver, rc := ftReceiver(t, env, "alice")
+
+	// 3-segment transfer matching vectors/file-resume-v1/00-transfer-fixture.json size (132144 bytes).
+	blob3 := make([]byte, 132144)
+	for i := range blob3 {
+		blob3[i] = byte((i*31 + 7) & 0xff)
+	}
+	// 1-segment transfer matching 03-offset-past-end.json exact-size case (65552 bytes).
+	blob1 := make([]byte, wire.SealedSegmentSize)
+	for i := range blob1 {
+		blob1[i] = byte((i*17 + 3) & 0xff)
+	}
+	box := ntBox("resume-box")
+	if ans := ftPut(t, sender, ftID1, receiver.ID, box, blob3); !isType[*wire.FileStored](ans) {
+		t.Fatalf("put blob3: want file-stored, got %s", ntDescribe(ans))
+	}
+	_ = ftExpect[*wire.FileArrived](t, rc)
+	if ans := ftPut(t, sender, ftID2, receiver.ID, box, blob1); !isType[*wire.FileStored](ans) {
+		t.Fatalf("put blob1: want file-stored, got %s", ntDescribe(ans))
+	}
+	_ = ftExpect[*wire.FileArrived](t, rc)
+
+	getRaw := func(d *testkit.Device, fg *wire.FileGet) (wire.Envelope, []byte, []byte, bool) {
+		t.Helper()
+		gc, _, err := d.Hello()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer gc.Close()
+		if err := gc.Send(fg); err != nil {
+			t.Fatal(err)
+		}
+		rawResp := ftReadOneFrame(t, gc)
+		envResp, err := wire.Decode(rawResp)
+		if err != nil {
+			t.Fatalf("decode response: %v (%s)", err, rawResp)
+		}
+		if _, ok := envResp.(*wire.FileData); !ok {
+			return envResp, rawResp, nil, false
+		}
+		_ = gc.Conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		rest, rerr := io.ReadAll(gc.Conn)
+		if rerr != nil {
+			t.Fatalf("read raw payload: %v", rerr)
+		}
+		return envResp, rawResp, rest, true
+	}
+
+	// 1. Omitted offset -> byte-for-byte 1.36 parity (no "offset" member in file-data) + full blob + EOF.
+	envResp, rawResp, rest, _ := getRaw(receiver, &wire.FileGet{TransferID: ftID1})
+	fd := envResp.(*wire.FileData)
+	if strings.Contains(string(rawResp), `"offset"`) || fd.Offset != nil {
+		t.Fatalf("omitted offset must omit offset in file-data, got %s", rawResp)
+	}
+	if fd.Size != int64(len(blob3)) || !bytes.Equal(rest, blob3) {
+		t.Fatalf("omitted offset payload mismatch: size=%d got=%d", fd.Size, len(rest))
+	}
+
+	// 2. Explicit offset 0 -> file-data includes "offset":0 + full blob + EOF.
+	envResp, rawResp, rest, _ = getRaw(receiver, &wire.FileGet{TransferID: ftID1, Offset: ftInt64Ptr(0)})
+	fd = envResp.(*wire.FileData)
+	if !strings.Contains(string(rawResp), `"offset":0`) || fd.Offset == nil || *fd.Offset != 0 {
+		t.Fatalf("explicit offset 0 must emit offset:0 in file-data, got %s", rawResp)
+	}
+	if fd.Size != int64(len(blob3)) || !bytes.Equal(rest, blob3) {
+		t.Fatalf("explicit offset 0 payload mismatch: size=%d got=%d", fd.Size, len(rest))
+	}
+
+	// 3. Valid segment-border resumes: offset 65552 (segment 1) and 131104 (segment 2, final).
+	for _, off := range []int64{wire.SealedSegmentSize, 2 * wire.SealedSegmentSize} {
+		envResp, rawResp, rest, _ = getRaw(receiver, &wire.FileGet{TransferID: ftID1, Offset: ftInt64Ptr(off)})
+		fd = envResp.(*wire.FileData)
+		if fd.Size != int64(len(blob3)) || fd.Offset == nil || *fd.Offset != off {
+			t.Fatalf("offset %d: bad file-data header %s", off, rawResp)
+		}
+		want := blob3[off:]
+		if !bytes.Equal(rest, want) {
+			t.Fatalf("offset %d: got %d bytes, want %d bytes matching tail", off, len(rest), len(want))
+		}
+	}
+
+	// 4. Deterministic check order (item JC):
+	//    guest -> not-permitted (even with invalid offset & missing id)
+	if r, _, _, _ := getRaw(guest, &wire.FileGet{TransferID: ftID3, Offset: ftInt64Ptr(1)}); !isRefused(r, wire.ReasonNotPermitted) {
+		t.Fatalf("guest file-get want not-permitted, got %s", ntDescribe(r))
+	}
+	//    non-file-inbox -> not-permitted (even with invalid offset & missing id)
+	if r, _, _, _ := getRaw(noInbox, &wire.FileGet{TransferID: ftID3, Offset: ftInt64Ptr(1)}); !isRefused(r, wire.ReasonNotPermitted) {
+		t.Fatalf("non-inbox file-get want not-permitted, got %s", ntDescribe(r))
+	}
+	//    missing transfer -> not-found (before invalid-payload check)
+	if r, _, _, _ := getRaw(receiver, &wire.FileGet{TransferID: ftID3, Offset: ftInt64Ptr(1)}); !isRefused(r, wire.ReasonNotFound) {
+		t.Fatalf("missing transfer with bad offset want not-found, got %s", ntDescribe(r))
+	}
+	//    off-border (65536 clear size, 1) -> invalid-payload
+	for _, badOff := range []int64{65536, 1, 196656} {
+		if r, _, _, _ := getRaw(receiver, &wire.FileGet{TransferID: ftID1, Offset: ftInt64Ptr(badOff)}); !isRefused(r, wire.ReasonInvalidPayload) {
+			t.Fatalf("blob3 offset %d want invalid-payload, got %s", badOff, ntDescribe(r))
+		}
+	}
+	//    exact-size (65552 == 65552) -> invalid-payload
+	if r, _, _, _ := getRaw(receiver, &wire.FileGet{TransferID: ftID2, Offset: ftInt64Ptr(wire.SealedSegmentSize)}); !isRefused(r, wire.ReasonInvalidPayload) {
+		t.Fatalf("blob1 exact-size offset 65552 want invalid-payload, got %s", ntDescribe(r))
+	}
+
+	// 5. Invalid envelope offset (negative, fractional, wrong type, null) closes stream silently per 7.1.
+	for _, badVal := range []string{`-65552`, `1.5`, `65552.0`, `"65552"`, `true`, `null`} {
+		gc, _, err := receiver.Hello()
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := `{"schemaVersion":2,"type":"file-get","transferId":"` + ftID1 + `","offset":` + badVal + `}`
+		if _, err := gc.Conn.Write(ftRawFrame(raw)); err != nil {
+			_ = gc.Close()
+			t.Fatal(err)
+		}
+		_ = gc.Conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		var one [1]byte
+		n, rerr := gc.Conn.Read(one[:])
+		_ = gc.Close()
+		if n != 0 || rerr != io.EOF {
+			t.Fatalf("invalid offset %s: want silent close (0, EOF), got (%d, %v)", badVal, n, rerr)
+		}
+	}
 }

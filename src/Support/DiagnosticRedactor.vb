@@ -7,28 +7,61 @@ Option Compare Binary
 Imports System.IO
 Imports System.Text
 Imports System.Text.RegularExpressions
-Imports System.Text.Json
+Imports Sza.DiagnosticsKit
 
-''' <summary>DIAGNOSTIC-REPORT sections 7, 8 C and 10. One instance per ordered log stream;
-''' export starts at byte zero so a PEM body cannot become a raw tail after compaction.</summary>
+''' <summary>DIAGNOSTIC-REPORT sections 7, 8 C and 10. Delegates redaction to Sza.DiagnosticsKit.DiagnosticRedactor;
+''' keeps per-stream PEM state and the temporary scalar oldPin/newPin rule (win-suite:WINSUT-0262).
+''' One instance per ordered log stream; export starts at byte zero so a PEM body cannot become a raw tail after compaction.</summary>
 Public NotInheritable Class DiagnosticRedactor
     Private inPrivateKey As Boolean
-    Private Const Marker As String = "[REDACTED]"
-    Private Const SecretNames As String = "(?:[a-z0-9_-]{0,80}(?:password|token|secret|accesspin|pairingcode|fingerprint|salt|login|serveraddress)|pass|pin|auth|api[_-]?key|authorization|x-amz-signature|x-amz-credential|wmsauthsign|hdnts|hdnea|policy|key-pair-id|user|username|exchangeserver|oldpin|newpin)"
-    Private Shared ReadOnly KeyBegin As Regex = Pattern("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
-    Private Shared ReadOnly KeyEnd As Regex = Pattern("-----END [A-Z0-9 ]*PRIVATE KEY-----")
-    Private Shared ReadOnly UserInfo As Regex = Pattern("(?<scheme>\b[a-z][a-z0-9+.-]*://)[^\s<>""']*@")
-    Private Shared ReadOnly AccountPath As Regex = Pattern("(?<kind>/(?:live|movie|series)/)[^/\s]+/[^/\s]+/")
-    Private Shared ReadOnly QuotedValue As Regex = Pattern("(?<prefix>[""']?" & SecretNames & "[""']?\s*[:=]\s*)(?<quote>[""'])(?:\\.|(?!\k<quote>).)*\k<quote>")
-    Private Shared ReadOnly BareValue As Regex = Pattern("(?<prefix>(?<![a-z0-9_-])[""']?" & SecretNames & "[""']?\s*[:=]\s*)(?![""'\[{])[^\s&;,}\]""']+")
-    Private Shared ReadOnly StructuredSecret As Regex = Pattern("[""']?" & SecretNames & "[""']?\s*[:=]\s*[\[{]")
-    Private Shared ReadOnly AuthHeader As Regex = Pattern("(?<prefix>\b(?:authorization|proxy-authorization)\s*:\s*).*")
-    Private Shared ReadOnly Profile As Regex = Pattern("[a-z]:[\\/]Users[\\/][^\\/\s""<>]+|/data/user/\d+/[^/\s""<>]+")
-    Private Shared ReadOnly StructuredAssignment As Regex = Pattern("^(?<prefix>[a-z][a-z0-9_.-]*=)(?<value>.*)$")
-    Private Shared ReadOnly SecretKey As Regex = Pattern("^(?:" & SecretNames & ")$")
+    Private ReadOnly inner As Sza.DiagnosticsKit.DiagnosticRedactor
+    Private Shared ReadOnly SharedInner As Sza.DiagnosticsKit.DiagnosticRedactor = BuildSharedInner()
+    Private Shared ReadOnly KeyBegin As Regex = CreatePattern("-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
+    Private Shared ReadOnly KeyEnd As Regex = CreatePattern("-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----")
+    ' Temporary parity adapter for win-suite:WINSUT-0262: Sza.DiagnosticsKit 26.1227.1529 matches
+    ' oldPin/newPin in ExactNames (structured keys) but not as free-text scalar assignments.
+    Private Shared ReadOnly LegacyPinAssignment As Regex = CreatePattern(
+        "(?<prefix>(?<![A-Za-z0-9_-])[""']?(?:old|new)[_-]?pin[""']?\s*[:=]\s*)(?:(?<dq>""(?:\\.|[^\\""\r\n])*"")|(?<sq>'(?:\\.|[^\\'\r\n])*')|(?![""'\[{])[^\s&;,}\]""']+)")
 
-    Private Shared Function Pattern(expression As String) As Regex
-        Return New Regex(expression, RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant Or RegexOptions.Compiled, TimeSpan.FromMilliseconds(50))
+    Public Sub New()
+        inner = SharedInner
+    End Sub
+
+    ''' <summary>Shared Sza.DiagnosticsKit redactor carrying host parity rules (win-suite:WINSUT-0262).</summary>
+    Friend Shared ReadOnly Property KitRedactor As Sza.DiagnosticsKit.DiagnosticRedactor
+        Get
+            Return SharedInner
+        End Get
+    End Property
+
+    Friend Sub New(configure As Action(Of RedactionOptions))
+        Dim options As New RedactionOptions()
+        options.AddLineRule(AddressOf RedactLegacyPins)
+        If configure IsNot Nothing Then configure(options)
+        inner = New Sza.DiagnosticsKit.DiagnosticRedactor(options)
+    End Sub
+
+    Private Shared Function CreatePattern(expression As String) As Regex
+        Return New Regex(expression, RegexOptions.IgnoreCase Or RegexOptions.CultureInvariant Or RegexOptions.Compiled, TimeSpan.FromMilliseconds(250))
+    End Function
+
+    Private Shared Function BuildSharedInner() As Sza.DiagnosticsKit.DiagnosticRedactor
+        Dim options As New RedactionOptions()
+        options.AddLineRule(AddressOf RedactLegacyPins)
+        Return New Sza.DiagnosticsKit.DiagnosticRedactor(options)
+    End Function
+
+    Private Shared Function RedactLegacyPins(line As String) As String
+        If line.IndexOf("pin", StringComparison.OrdinalIgnoreCase) < 0 Then Return line
+        Return LegacyPinAssignment.Replace(line, Function(m)
+                                                     If m.Groups("dq").Success Then
+                                                         Return m.Groups("prefix").Value & """" & Sza.DiagnosticsKit.DiagnosticRedactor.RedactedToken & """"
+                                                     End If
+                                                     If m.Groups("sq").Success Then
+                                                         Return m.Groups("prefix").Value & "'" & Sza.DiagnosticsKit.DiagnosticRedactor.RedactedToken & "'"
+                                                     End If
+                                                     Return m.Groups("prefix").Value & Sza.DiagnosticsKit.DiagnosticRedactor.RedactedToken
+                                                 End Function)
     End Function
 
     Public Function RedactLine(line As String) As String
@@ -40,70 +73,22 @@ Public NotInheritable Class DiagnosticRedactor
             If inPrivateKey OrElse begins Then
                 Dim wasInside = inPrivateKey
                 inPrivateKey = Not ends
-                Return If(wasInside, "", Marker)
+                Return If(wasInside, "", Sza.DiagnosticsKit.DiagnosticRedactor.RedactedToken)
             End If
-            Dim clean = line
-            Dim objectAt = clean.IndexOf("{"c)
-            If objectAt >= 0 AndAlso Not clean.Contains("="c) Then
-                Try
-                    Using document = JsonDocument.Parse(clean.Substring(objectAt))
-                        If ContainsPrivateField(document.RootElement) Then Return Marker
-                    End Using
-                Catch ex As JsonException
-                    Return Marker
-                End Try
-            End If
-            Dim assignment = StructuredAssignment.Match(clean)
-            If assignment.Success Then
-                Dim value = assignment.Groups("value").Value.Trim()
-                If value.StartsWith("{"c) OrElse value.StartsWith("["c) Then
-                    ' Parse property names, including escaped names, before deciding whether to export a structured value.
-                    Try
-                        Using document = JsonDocument.Parse(value)
-                            If ContainsPrivateField(document.RootElement) Then Return assignment.Groups("prefix").Value & Marker
-                        End Using
-                    Catch ex As JsonException
-                        Return assignment.Groups("prefix").Value & Marker
-                    End Try
-                ElseIf value.IndexOf("Host=", StringComparison.OrdinalIgnoreCase) >= 0 AndAlso value.Contains(";"c) Then
-                    Return assignment.Groups("prefix").Value & Marker
-                End If
-            End If
-            If clean.Contains("://") Then clean = UserInfo.Replace(clean, "${scheme}" & Marker & "@")
-            If clean.Contains("/") Then clean = AccountPath.Replace(clean, "${kind}" & Marker & "/" & Marker & "/")
-            If clean.Contains("="c) OrElse clean.Contains(":"c) Then
-                If (clean.Contains("["c) OrElse clean.Contains("{"c)) AndAlso StructuredSecret.IsMatch(clean) Then Return Marker
-                If clean.IndexOf("authorization", StringComparison.OrdinalIgnoreCase) >= 0 Then
-                    clean = AuthHeader.Replace(clean, "${prefix}" & Marker)
-                End If
-                If clean.Contains(""""c) OrElse clean.Contains("'"c) Then
-                    clean = QuotedValue.Replace(clean, "${prefix}${quote}" & Marker & "${quote}")
-                End If
-                clean = BareValue.Replace(clean, "${prefix}" & Marker)
-            End If
-            If clean.IndexOf("Users", StringComparison.OrdinalIgnoreCase) >= 0 OrElse clean.Contains("/data/user/") Then clean = Profile.Replace(clean, "<USER>")
-            Return clean
         Catch ex As RegexMatchTimeoutException
-            Return "[Diag] PATH REDACTION TIMEOUT | dropped_line_bytes=" & Encoding.UTF8.GetByteCount(line).ToString(Globalization.CultureInfo.InvariantCulture)
+            Return DiagnosticMarkers.FormatRedactionTimeout(Encoding.UTF8.GetByteCount(line))
         End Try
-    End Function
-
-    Private Shared Function ContainsPrivateField(value As JsonElement) As Boolean
-        Select Case value.ValueKind
-            Case JsonValueKind.Object
-                For Each member In value.EnumerateObject()
-                    If SecretKey.IsMatch(member.Name) OrElse ContainsPrivateField(member.Value) Then Return True
-                Next
-            Case JsonValueKind.Array
-                For Each member In value.EnumerateArray()
-                    If ContainsPrivateField(member) Then Return True
-                Next
-        End Select
-        Return False
+        Return inner.RedactLine(line)
     End Function
 
     Public Function Redact(text As String) As String
         If String.IsNullOrEmpty(text) Then Return If(text, "")
+        If Not inPrivateKey AndAlso text.IndexOf("PRIVATE KEY", StringComparison.OrdinalIgnoreCase) < 0 Then
+            Dim trimmed = text.TrimStart()
+            If trimmed.Length > 0 AndAlso (trimmed(0) = "{"c OrElse trimmed(0) = "["c) Then
+                Return inner.RedactDocument(text)
+            End If
+        End If
         Dim result As New StringBuilder()
         Using reader As New StringReader(text)
             Dim line = reader.ReadLine()
@@ -147,7 +132,7 @@ Friend NotInheritable Class DiagnosticTextWriter
             For Each c In value
                 If c = ChrW(10) Then
                     Dim clean = redactor.RedactLine(pending.ToString().TrimEnd(ChrW(13)))
-                    inner.WriteLine(If(dropping, "[Diag] LOG OMITTED | reason=oversized_untrusted | source_bytes=" & droppedBytes.ToString(Globalization.CultureInfo.InvariantCulture), clean))
+                    inner.WriteLine(If(dropping, DiagnosticMarkers.FormatOmitted(DiagnosticMarkers.ReasonOversizedUntrusted, droppedBytes), clean))
                     pending.Clear()
                     dropping = False
                     droppedBytes = 0

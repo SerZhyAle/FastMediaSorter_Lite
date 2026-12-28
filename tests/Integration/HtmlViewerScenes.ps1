@@ -136,6 +136,7 @@ $ExePath = if ($ExePath) { [IO.Path]::GetFullPath($ExePath, $callerPwd) } else {
 $WorkDir = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 $check = 'HtmlViewerScenes'
 $allScenes = 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9', 'S10', 'S11', 'S12'
 # -Only S5,S7 runs just those; S1-S4 are one chain (S4 needs the viewer S2 left, S3 the folders S2 made).
@@ -325,7 +326,6 @@ $regPath    = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 $localApp   = [Environment]::GetFolderPath('LocalApplicationData')
 $udfRoot    = Join-Path $localApp 'SZA\FastMediaSorter\documents\webview'
 $exeDir     = Split-Path -Parent $ExePath
-$viewerLog  = Join-Path $exeDir 'current.log'
 
 # The document panel's window title (the reader's accessible name) and its '»' overflow item. The
 # scene drives the Russian UI the owner's language key selects; another language cannot be driven by name.
@@ -339,20 +339,20 @@ Write-Subject $check "$ExePath, fixtures and evidence in $WorkDir"
 if (-not [Environment]::UserInteractive -or -not [FmsHtmlScenesNative]::InputDesktopIsUsable()) {
     Exit-Verdict $check 2 'no interactive desktop (a service session or a locked workstation)'
 }
-if (-not (Test-Path -LiteralPath $ExePath)) {
+if (-not (Test-FileDoPath -Path $ExePath)) {
     Exit-Verdict $check 2 "no viewer at $ExePath - build one first (see -ExePath)"
 }
 if ((Split-Path -Leaf $ExePath) -ne 'FastMediaSorter_LITE.exe') {
     Exit-Verdict $check 2 'only the mainline FastMediaSorter_LITE.exe has an HTML viewer; the net48 x86 exe is out of scope'
 }
-if (-not (Test-Path -LiteralPath (Join-Path $exeDir 'webview2\win-x64\WebView2Loader.dll'))) {
+if (-not (Test-FileDoPath -Path (Join-Path $exeDir 'webview2\win-x64\WebView2Loader.dll'))) {
     Exit-Verdict $check 2 "no webview2\win-x64\WebView2Loader.dll beside $ExePath - a build without the HTML viewer payload"
 }
 $runtimeVersion = ''
 foreach ($hive in 'HKLM:\SOFTWARE\WOW6432Node', 'HKLM:\SOFTWARE', 'HKCU:\SOFTWARE') {
     $key = "$hive\Microsoft\EdgeUpdate\Clients\$edgeClient"
-    $pv = (Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue)
-    if ($null -ne $pv -and $pv.PSObject.Properties.Name -contains 'pv' -and $pv.pv) { $runtimeVersion = [string]$pv.pv; break }
+    $pv = try { Get-FileDoRegistryValue -Key $key -Name 'pv' } catch { $null }
+    if ($pv) { $runtimeVersion = [string]$pv; break }
 }
 if (-not $runtimeVersion) {
     Exit-Verdict $check 2 'no Microsoft Edge WebView2 Runtime is registered (EdgeUpdate client key has no pv)'
@@ -364,25 +364,25 @@ if (Test-FileDoProcessRunning -Name 'FastMediaSorterCompanion') {
     Write-Host 'Note: the Share Manager is running; it shares the settings hive and could write to it during the run.'
 }
 
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
-$exeVersion = (Get-Item -LiteralPath $ExePath).VersionInfo.FileVersion
+New-FileDoDirectory -Path $WorkDir | Out-Null
+$exeVersion = (Get-Item -LiteralPath $ExePath).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
 Write-Host "Runtime $runtimeVersion; viewer $exeVersion"
 
 # --- fixtures ------------------------------------------------------------------------------
 
 $fixtureA = Join-Path $WorkDir 'fixtures\a\scene-a.html'
 $fixtureB = Join-Path $WorkDir 'fixtures\b\scene-b.html'
-New-Item -ItemType Directory -Force -Path (Split-Path -Parent $fixtureA), (Split-Path -Parent $fixtureB) | Out-Null
+New-FileDoDirectory -Path (Split-Path -Parent $fixtureA), (Split-Path -Parent $fixtureB) | Out-Null
 $markerA = 'FMS-HTML-FIXTURE-275 rendered heading'
 $markerB = 'FMS-HTML-FIXTURE-275-B remote image and script'
-[IO.File]::WriteAllText($fixtureA, @"
+[void](Write-FileDoText -Path $fixtureA -Text @"
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>FMS HTML scene A</title>
 <style>body{font:30px "Segoe UI",sans-serif;background:#fff3c4;color:#1a1a1a;margin:48px}h1{color:#0a4d8c}</style></head>
 <body><h1>$markerA</h1>
 <p>Read as a styled page, not as markup: the HTML view is on.</p></body></html>
-"@, (New-Object Text.UTF8Encoding($false)))
-[IO.File]::WriteAllText($fixtureB, @'
+"@ -Replace)
+[void](Write-FileDoText -Path $fixtureB -Text @'
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>FMS HTML scene B</title>
 <style>body{font:30px "Segoe UI",sans-serif;background:#d9f2d9;color:#1a1a1a;margin:48px}h1{color:#14532d}</style></head>
@@ -390,7 +390,7 @@ $markerB = 'FMS-HTML-FIXTURE-275-B remote image and script'
 <p>An image from https://example.invalid and a script sit in this page.</p>
 <img src="https://example.invalid/x.png" alt="remote image" width="64" height="64">
 <script>document.title = 'SCRIPT-RAN';</script></body></html>
-'@, (New-Object Text.UTF8Encoding($false)))
+'@ -Replace)
 
 # --- helpers -------------------------------------------------------------------------------
 
@@ -398,7 +398,7 @@ function Wait-Until([scriptblock]$Condition, [int]$TimeoutSeconds, [int]$StepMs 
     $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (& $Condition) { return $true }
-        Start-Sleep -Milliseconds $StepMs
+        Start-Sleep -Milliseconds $StepMs # Native: sub-second UI settle / poll loop
     }
     return [bool](& $Condition)
 }
@@ -406,7 +406,7 @@ function Wait-Until([scriptblock]$Condition, [int]$TimeoutSeconds, [int]$StepMs 
 # The owned user-data folders: GUID-named children of local\ and online\ (HtmlRuntimeService.OwnedChildren).
 function Get-OwnedUdfs([string]$Profile) {
     $dir = Join-Path $udfRoot $Profile
-    if (-not (Test-Path -LiteralPath $dir)) { return @() }
+    if (-not (Test-FileDoPath -Path $dir)) { return @() }
     return @(Get-FileDoDirectories -Path $dir -Depth 1 |
         Where-Object { $_.name -match '^[0-9a-f]{32}$' } | ForEach-Object { $_.fullPath })
 }
@@ -434,9 +434,8 @@ function Get-UserDataDir($Process) {
 # What the viewer recorded as the file it last showed (written when the window closes, so it can only be
 # read after Stop-Viewer): the proof, in any build, that it took the fixture from its command line.
 function Get-LastShownFile {
-    $item = Get-ItemProperty -LiteralPath $regPath -Name 'LastPlayedFile' -ErrorAction SilentlyContinue
-    if ($null -eq $item) { return '' }
-    return [string]$item.LastPlayedFile
+    $item = try { Get-FileDoRegistryValue -Key $regPath -Name 'LastPlayedFile' } catch { $null }
+    return [string]$item
 }
 
 function Update-Viewer($Process) {
@@ -538,14 +537,14 @@ function Invoke-ViewerItem($Process, [string]$Name) {
         $more = Find-ByName $root.Handle $script:panelOverflowName
         if ($null -eq $more) { continue }
         if (-not (Invoke-Element $more $root.Handle)) { break }
-        Start-Sleep -Milliseconds 800
+        Start-Sleep -Milliseconds 800 # Native: sub-second UI settle / poll loop
         foreach ($opened in @(Get-ViewerRoots $Process)) {
             $e = Find-ByName $opened.Handle $Name
             if ($null -ne $e) { if (Invoke-Element $e $opened.Handle) { return $true } }
         }
         # It is not in the overflow either: close the menu again, with an Escape posted to the viewer's
         # own window (the menu's key handling lives there, and an open menu consumes the key).
-        [FmsHtmlScenesNative]::PostKey((Get-WindowHandle $Process), 0x1B); Start-Sleep -Milliseconds 400
+        [FmsHtmlScenesNative]::PostKey((Get-WindowHandle $Process), 0x1B); Start-Sleep -Milliseconds 400 # Native: sub-second UI settle / poll loop
         break
     }
     # A failed press says what the items are actually named, so a hand-run can see what moved.
@@ -594,7 +593,7 @@ function Get-LoadedModuleNames($Process) {
 }
 
 function Start-Viewer([string]$File) {
-    return Start-Process -FilePath $ExePath -ArgumentList "`"$File`"" -WorkingDirectory $exeDir -PassThru
+    return Start-Process -FilePath $ExePath -ArgumentList "`"$File`"" -WorkingDirectory $exeDir -PassThru # Native: interactive GUI viewer Process handle
 }
 
 # CloseMainWindow then wait; Kill is the last resort and is reported, never silent.
@@ -604,23 +603,18 @@ function Stop-Viewer($Process) {
     if ($Process.HasExited) { return 'had already exited' }
     [void]$Process.CloseMainWindow()
     if ($Process.WaitForExit(20000)) { return 'closed by CloseMainWindow' }
-    try { $Process.Kill($true) } catch { }
+    try { $null = Stop-FileDoProcess -ProcessId $Process.Id -Force -Tree } catch { }
     [void]$Process.WaitForExit(5000)
     return 'KILLED after 20 s: the window did not close'
 }
 
-function Get-LogSize { if (Test-Path -LiteralPath $viewerLog) { return (Get-Item -LiteralPath $viewerLog).Length } else { return 0L } }
+function Get-LogSize { return (Get-ViewerLogSnapshot -Directory $exeDir) }
 
-# The lines the viewer appended to current.log since $From that mention the HTML viewer or a fault.
-function Get-LogEvidence([long]$From) {
-    if (-not (Test-Path -LiteralPath $viewerLog)) { return @() }
+# The lines the viewer appended to the newest viewer-*.log (or legacy current.log) since $From that mention the HTML viewer or a fault.
+function Get-LogEvidence($From) {
     try {
-        $fs = [IO.File]::Open($viewerLog, 'Open', 'Read', 'ReadWrite')
-        try {
-            if ($fs.Length -le $From) { return @() }
-            [void]$fs.Seek($From, 'Begin')
-            $text = (New-Object IO.StreamReader($fs, [Text.Encoding]::UTF8)).ReadToEnd()
-        } finally { $fs.Dispose() }
+        $text = Read-ViewerLogNewText -Snapshot $From
+        if (-not $text) { return @() }
         return @($text -split "\r?\n" | Where-Object { $_ -match 'webview|html (view|runtime|host)|exception|unhandled' } | Select-Object -First 12)
     } catch { return @() }
 }
@@ -633,12 +627,12 @@ function Add-Scene([string]$Id, [string]$Result, [string]$Reason) {
 
 # --- settings: export, lend, restore ------------------------------------------------------
 
-$keyExisted = Test-Path -LiteralPath $regPath
+$keyExisted = Test-Path -LiteralPath $regPath # Native: registry provider (HKCU:)
 $regBackup  = Join-Path $WorkDir 'settings-before.reg'
 $regAfter   = Join-Path $WorkDir 'settings-after.reg'
 if ($keyExisted) {
     & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regBackup) -or (Get-Item -LiteralPath $regBackup).Length -eq 0) {
+    if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $regBackup) -or (Get-FileDoInfo -Path $regBackup).sizeBytes -eq 0) {
         Exit-Verdict $check 2 'the settings key could not be exported - refusing to run a viewer against an unsaved key'
     }
 }
@@ -646,7 +640,7 @@ $restoreIdentical = $null   # $true / $false once the key has been put back and 
 
 # Lent values are not put back one by one: the whole key goes back from the export (finally block).
 function Lend-Setting([string]$Name, [string]$Value) {
-    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null } # Native: registry provider (HKCU:)
     Set-ItemProperty -LiteralPath $regPath -Name $Name -Value $Value
 }
 
@@ -697,7 +691,7 @@ function Open-FindBox($Process) {
                 }
             } catch { }
         }
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 200 # Native: sub-second UI settle / poll loop
     }
     return $null
 }
@@ -730,7 +724,7 @@ function Open-HtmlScene([string]$File, [string]$Marker) {
         if ($baseline -notcontains $u -and -not $extra.Contains($u)) { $extra.Add($u) }
     }
     $alive = Update-Viewer $v
-    if ($ok -and $alive) { Start-Sleep -Seconds 2 }
+    if ($ok -and $alive) { $null = Wait-FileDoDuration '2s' }
     return [pscustomobject]@{ Process = $v; Ready = ([bool]$ok -and $alive) }
 }
 
@@ -748,7 +742,7 @@ function Get-HeadingRect([IntPtr]$Window, [string]$Marker) {
 # "(connected, sent no request)". It waits first - a connection that stays silent is written down only once
 # its read times out (1.5 s).
 function Receive-Probes($Listener, $Into) {
-    Start-Sleep -Milliseconds 2000
+    $null = Wait-FileDoDuration '2000ms'
     foreach ($line in $Listener.Drain()) { $Into.Add($line) }
 }
 
@@ -772,13 +766,13 @@ try {
     Lend-Setting 'HtmlViewerEnabled' '0'
     Lend-Setting 'HtmlOnlinePagesEnabled' '0'
     Lend-Setting 'HtmlHistoryLimit' '0'
-    $rootExistedBefore = Test-Path -LiteralPath $udfRoot
+    $rootExistedBefore = Test-FileDoPath -Path $udfRoot
     $baseline = @(Get-OwnedUdfs 'local') + @(Get-OwnedUdfs 'online')
 
     $logFrom = Get-LogSize
     $viewer = Start-Viewer $fixtureA
     $shown = Wait-Until { (Update-Viewer $viewer) -and (Get-WindowHandle $viewer) -ne [IntPtr]::Zero } $StartTimeoutSeconds
-    if ($shown) { Start-Sleep -Seconds $SettleSeconds }
+    if ($shown) { if ($SettleSeconds -gt 0) { $null = Wait-FileDoDuration "$($SettleSeconds)s" } }
     $f = Read-Facts $viewer
     $shot = if ($f.Alive) { Save-WindowShot $f.Window 's1-feature-off.png' } else { '(viewer gone)' }
     $now = @(Get-OwnedUdfs 'local') + @(Get-OwnedUdfs 'online')
@@ -797,7 +791,7 @@ try {
         Add-Scene 'S1' 'COULD NOT VERIFY' "the viewer did not record the fixture as its last shown file (LastPlayedFile = '$lastShown'; closing: $s1Close)"
     } else {
         if ($newUdfs.Count -gt 0) { $why += "a user-data folder was created: $($newUdfs -join ', ')" }
-        if ((Test-Path -LiteralPath $udfRoot) -and -not $rootExistedBefore) { $why += 'documents\webview was created' }
+        if ((Test-FileDoPath -Path $udfRoot) -and -not $rootExistedBefore) { $why += 'documents\webview was created' }
         if ($f.WebViews.Count -gt 0) { $why += "$($f.WebViews.Count) msedgewebview2.exe descendant(s) of the viewer" }
         if ($f.Loader -eq $true) { $why += 'WebView2Loader.dll is loaded in the viewer' }
         if ($null -ne $f.Panel) { $why += "the document panel '$($f.Panel)' is on screen" }
@@ -806,7 +800,7 @@ try {
             Add-Scene 'S1' 'PASS' "feature off: the fixture was the file shown (LastPlayedFile), no user-data folder, no msedgewebview2 child, $loaderText, no HTML document panel"
         } else { Add-Scene 'S1' 'FAIL' ($why -join '; ') }
     }
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
 
     # ----- S2: feature on, online off --------------------------------------------------------
     Lend-Setting 'HtmlViewerEnabled' '1'
@@ -827,7 +821,7 @@ try {
         $kids = @(Get-WebViewDescendants $viewer.Id | ForEach-Object { Get-UserDataDir $_ })
         return ($kids -contains $fresh[0].TrimEnd('\')) -and ($null -ne (Find-DocumentPanel $viewer)) -and (Test-RenderedText $w $markerA)
     } $StartTimeoutSeconds 1000
-    if ($ready -and (Update-Viewer $viewer)) { Start-Sleep -Seconds $SettleSeconds }
+    if ($ready -and (Update-Viewer $viewer)) { if ($SettleSeconds -gt 0) { $null = Wait-FileDoDuration "$($SettleSeconds)s" } }
     $f = Read-Facts $viewer
     $shot = if ($f.Alive) { Save-WindowShot $f.Window 's2-feature-on.png' } else { '(viewer gone)' }
     $freshLocal = @(Get-OwnedUdfs 'local' | Where-Object { $baseline -notcontains $_ })
@@ -860,9 +854,9 @@ try {
         Add-Scene 'S4' 'COULD NOT VERIFY' 'S2 did not leave a running viewer showing the HTML view'
     } else {
         $logFrom = Get-LogSize
-        Start-Process -FilePath $ExePath -ArgumentList "`"$fixtureB`"" -WorkingDirectory $exeDir -Wait
+        Start-Process -FilePath $ExePath -ArgumentList "`"$fixtureB`"" -WorkingDirectory $exeDir -Wait # Native: interactive GUI viewer Process handle
         $titleOk = Wait-Until { (Update-Viewer $viewer) -and (Test-RenderedText (Get-WindowHandle $viewer) $markerB) } 30
-        if ($titleOk) { Start-Sleep -Seconds $SettleSeconds }
+        if ($titleOk) { if ($SettleSeconds -gt 0) { $null = Wait-FileDoDuration "$($SettleSeconds)s" } }
         $f = Read-Facts $viewer
         $shot = if ($f.Alive) { Save-WindowShot $f.Window 's4-remote-image-and-script.png' } else { '(viewer gone)' }
         foreach ($u in (@(Get-OwnedUdfs 'local') + @(Get-OwnedUdfs 'online'))) {
@@ -892,24 +886,24 @@ try {
     if ($created.Count -eq 0) {
         Add-Scene 'S3' 'COULD NOT VERIFY' 'S2 created no owned folder, so there is nothing to see removed'
     } else {
-        $goneAtExit = Wait-Until { @($created | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0 } 25 500
+        $goneAtExit = Wait-Until { @($created | Where-Object { Test-FileDoPath -Path $_ }).Count -eq 0 } 25 500
         if ($goneAtExit) {
             Add-Scene 'S3' 'PASS' "$($created.Count) owned folder(s) removed once the viewer closed (route: deleted at browser-process exit); viewer $closeResult"
         } else {
-            $left = @($created | Where-Object { Test-Path -LiteralPath $_ })
-            $strays = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+            $left = @($created | Where-Object { Test-FileDoPath -Path $_ })
+            $strays = @(Get-FileDoProcessDetails -Name 'msedgewebview2.exe' |
                 Where-Object { $u = Get-UserDataDir $_; $u -and ($created -contains $u) })
             $leftBytes = [long](($left | ForEach-Object {
-                (Get-ChildItem -LiteralPath $_ -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum
+                (Get-FileDoFiles -Path $_ -FullWalk | Measure-Object sizeBytes -Sum).Sum
             } | Measure-Object -Sum).Sum)
             Write-Host ("  S3: {0} folder(s) ({1:N0} bytes) still there 25 s after the viewer closed; msedgewebview2 still on them: {2}. Trying the second route: a new launch sweeps." -f $left.Count, $leftBytes, $strays.Count)
             $baselineNow = @(Get-OwnedUdfs 'local')
             $viewer = Start-Viewer $fixtureA
             $swept = Wait-Until {
                 if (-not (Update-Viewer $viewer)) { return $true }
-                (@($left | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0)
+                (@($left | Where-Object { Test-FileDoPath -Path $_ }).Count -eq 0)
             } $StartTimeoutSeconds 1000
-            $stillThere = @($left | Where-Object { Test-Path -LiteralPath $_ })
+            $stillThere = @($left | Where-Object { Test-FileDoPath -Path $_ })
             foreach ($u in (Get-OwnedUdfs 'local')) { if ($baselineNow -notcontains $u -and $created -notcontains $u) { $created += $u } }
             Write-Host "  S3 sweep launch: viewer $(Stop-Viewer $viewer)"
             $viewer = $null
@@ -948,7 +942,7 @@ try {
         try {
             $port = $listener.Port
             $probeDir = Join-Path $WorkDir 'fixtures\d'
-            New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
+            New-FileDoDirectory -Path $probeDir | Out-Null
             $markerD = 'FMS-HTML-EGRESS-275 offline probe page'
             $markerD2 = 'FMS-HTML-EGRESS-275 refresh probe page'
             $templateD = @'
@@ -995,7 +989,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
 '@
             function New-ProbeFile([string]$Name, [string]$Template, [string]$Guid) {
                 $path = Join-Path $probeDir $Name
-                [IO.File]::WriteAllText($path, $Template.Replace('@PORT@', "$port").Replace('@GUID@', $Guid), (New-Object Text.UTF8Encoding($false)))
+                [void](Write-FileDoText -Path $path -Text $Template.Replace('@PORT@', "$port").Replace('@GUID@', $Guid) -Replace)
                 return $path
             }
             $guidControl = [guid]::NewGuid().ToString('N').Substring(0, 12)
@@ -1012,27 +1006,27 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
             $selfBytes = [Text.Encoding]::ASCII.GetBytes("GET /instrument HTTP/1.1`r`n`r`n")
             $self.GetStream().Write($selfBytes, 0, $selfBytes.Length)
             $self.Close()
-            Start-Sleep -Milliseconds 300
+            Start-Sleep -Milliseconds 300 # Native: sub-second UI settle / poll loop
             Receive-Probes $listener $instrument
-            [void](Resolve-DnsName "fms275-$guidControl-instrument.example.invalid" -ErrorAction SilentlyContinue)
+            [void](Resolve-FileDoDns -HostName "fms275-$guidControl-instrument.example.invalid")
             $dnsSeesQueries = @(@(Get-ProbeDns $guidControl) | Where-Object { $_ -like '*instrument*' }).Count -gt 0
 
             # positive control: the same pages, unrestricted, in headless Edge
             $edge = @('C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', 'C:\Program Files\Microsoft\Edge\Application\msedge.exe') |
-                Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+                Where-Object { Test-FileDoPath -Path $_ } | Select-Object -First 1
             $controlHits = New-Object System.Collections.Generic.List[string]
             $controlRefreshHits = New-Object System.Collections.Generic.List[string]
             if ($edge) {
                 foreach ($run in @(@($controlD, $controlHits), @($controlD2, $controlRefreshHits))) {
                     $profileDir = Join-Path $WorkDir ('edge-control-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
                     $url = 'file:///' + $run[0].Replace('\', '/')
-                    $p = Start-Process -FilePath $edge -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $WorkDir 'edge-control-dom.txt') -ArgumentList @(
+                    $p = Start-Process -FilePath $edge -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $WorkDir 'edge-control-dom.txt') -ArgumentList @( # Native: headless Edge Process handle
                         '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', "--user-data-dir=`"$profileDir`"", '--virtual-time-budget=8000', '--dump-dom', "`"$url`"")
-                    if (-not $p.WaitForExit(40000)) { try { $p.Kill($true) } catch { } }
-                    Start-Sleep -Milliseconds 500
+                    if (-not $p.WaitForExit(40000)) { try { $null = Stop-FileDoProcess -ProcessId $p.Id -Force -Tree } catch { } }
+                    Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / poll loop
                     Receive-Probes $listener $run[1]
-                    Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" -ErrorAction SilentlyContinue |
-                        Where-Object { $_.CommandLine -like "*$profileDir*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+                    Get-FileDoProcessDetails -Name 'msedge.exe' |
+                        Where-Object { $_.commandLine -like "*$profileDir*" } | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
                 }
             }
             $controlDnsNames = @(Get-ProbeDns $guidControl | Where-Object { $_ -notlike '*instrument*' })
@@ -1048,21 +1042,21 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
             $subjectHits = New-Object System.Collections.Generic.List[string]
             $o = Open-HtmlScene $subjectD $markerD
             $s5Viewer = $o.Process
-            if ($o.Ready) { Start-Sleep -Seconds $SettleSeconds }
+            if ($o.Ready) { if ($SettleSeconds -gt 0) { $null = Wait-FileDoDuration "$($SettleSeconds)s" } }
             Receive-Probes $listener $subjectHits
             $pageRendered = $o.Ready -and (Test-RenderedText (Get-WindowHandle $s5Viewer) $markerD)
             $shot = if ($o.Ready) { Save-WindowShot (Get-WindowHandle $s5Viewer) 's5-egress-page.png' } else { '(viewer not ready)' }
             $ids = @($s5Viewer.Id) + @(Get-WebViewDescendants $s5Viewer.Id | ForEach-Object { [int]$_.ProcessId })
-            $remotes = @(Get-NetTCPConnection -OwningProcess $ids -ErrorAction SilentlyContinue |
+            $remotes = @(Get-FileDoPorts -Protocol tcp | Where-Object { $ids -contains $_.pid } |
                 Where-Object { $_.RemoteAddress -notin '127.0.0.1', '::1', '0.0.0.0', '::' } |
                 ForEach-Object { "$($_.RemoteAddress):$($_.RemotePort)" } | Sort-Object -Unique)
             # the refresh/base page, forwarded into the running viewer
             $refreshHits = New-Object System.Collections.Generic.List[string]
             $refreshShown = $false
             if ($pageRendered) {
-                Start-Process -FilePath $ExePath -ArgumentList "`"$subjectD2`"" -WorkingDirectory $exeDir -Wait
+                Start-Process -FilePath $ExePath -ArgumentList "`"$subjectD2`"" -WorkingDirectory $exeDir -Wait # Native: interactive GUI viewer Process handle
                 $refreshShown = Wait-Marker $s5Viewer $markerD2 30
-                if ($refreshShown) { Start-Sleep -Seconds $SettleSeconds }
+                if ($refreshShown) { if ($SettleSeconds -gt 0) { $null = Wait-FileDoDuration "$($SettleSeconds)s" } }
                 Receive-Probes $listener $refreshHits
             }
             $subjectDns = @(Get-ProbeDns $guidSubject)
@@ -1095,7 +1089,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
             if ($null -ne $s5Viewer) { Write-Host "  S5 viewer (cleanup): $(Stop-Viewer $s5Viewer)" }
             $listener.Dispose()
         }
-        Start-Sleep -Seconds 2
+        $null = Wait-FileDoDuration '2s'
     }
 
     # ----- S6: a leftover profile is swept although the viewer is switched OFF -----------------------
@@ -1105,25 +1099,25 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         Lend-HtmlOn
         $o = Open-HtmlScene $fixtureA $markerA
         $s6Viewer = $o.Process
-        $leftover = @($extra | Where-Object { Test-Path -LiteralPath $_ })
+        $leftover = @($extra | Where-Object { Test-FileDoPath -Path $_ })
         if (-not $o.Ready -or $leftover.Count -eq 0) {
             Write-Host "  S6 viewer: $(Stop-Viewer $s6Viewer)"
             Add-Scene 'S6' 'COULD NOT VERIFY' 'the HTML view did not come up, so there is no owned folder to leave behind'
         } else {
-            try { $s6Viewer.Kill($true) } catch { }
+            try { $null = Stop-FileDoProcess -ProcessId $s6Viewer.Id -Force -Tree } catch { }
             [void]$s6Viewer.WaitForExit(10000)
             # the browser processes follow their host; the folder stays
-            $browsersGone = Wait-Until { @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+            $browsersGone = Wait-Until { @(Get-FileDoProcessDetails -Name 'msedgewebview2.exe' |
                 Where-Object { $u = Get-UserDataDir $_; $u -and ($leftover -contains $u) }).Count -eq 0 } 25 500
-            $stillThere = @($leftover | Where-Object { Test-Path -LiteralPath $_ })
+            $stillThere = @($leftover | Where-Object { Test-FileDoPath -Path $_ })
             Write-Host ("  S6: viewer killed; browser processes gone {0}; {1} owned folder(s) left behind" -f $browsersGone, $stillThere.Count)
             if (-not $browsersGone -or $stillThere.Count -eq 0) {
                 Add-Scene 'S6' 'COULD NOT VERIFY' 'the killed viewer left no owned folder that no browser process held, so the sweep has nothing to show'
             } else {
                 Lend-Setting 'HtmlViewerEnabled' '0'
                 $s6Viewer = Start-Viewer $fixtureA
-                $swept = Wait-Until { (-not (Update-Viewer $s6Viewer)) -or (@($stillThere | Where-Object { Test-Path -LiteralPath $_ }).Count -eq 0) } 30 500
-                $survivors = @($stillThere | Where-Object { Test-Path -LiteralPath $_ })
+                $swept = Wait-Until { (-not (Update-Viewer $s6Viewer)) -or (@($stillThere | Where-Object { Test-FileDoPath -Path $_ }).Count -eq 0) } 30 500
+                $survivors = @($stillThere | Where-Object { Test-FileDoPath -Path $_ })
                 $loaderLoaded = $false
                 if (Update-Viewer $s6Viewer) {
                     $mods = Get-LoadedModuleNames $s6Viewer
@@ -1137,7 +1131,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 }
             }
         }
-        Start-Sleep -Seconds 2
+        $null = Wait-FileDoDuration '2s'
     }
 
     # ----- S7: paging, files released, delete from the page (H09 form half, H12) ---------------------
@@ -1151,14 +1145,14 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         $eDir = Join-Path $WorkDir 'fixtures\e'
         # the page's own resources sit in a subfolder: next to it they would be pages of the folder (a picture
         # is a file to page to), and Delete would land on them
-        New-Item -ItemType Directory -Force -Path (Join-Path $eDir 'res') | Out-Null
+        New-FileDoDirectory -Path (Join-Path $eDir 'res') | Out-Null
         $pic = New-Object System.Drawing.Bitmap 16, 16
         try { $pic.Save((Join-Path $eDir 'res\e2-pic.png'), [System.Drawing.Imaging.ImageFormat]::Png) } finally { $pic.Dispose() }
-        [IO.File]::WriteAllText((Join-Path $eDir 'res\e2-style.css'), 'h1{color:#7a1f1f}', (New-Object Text.UTF8Encoding($false)))
+        [void](Write-FileDoText -Path (Join-Path $eDir 'res\e2-style.css') -Text 'h1{color:#7a1f1f}' -Replace)
         foreach ($n in 1, 2, 3) {
             $extraHead = if ($n -eq 2) { '<link rel="stylesheet" href="res/e2-style.css">' } else { '' }
             $extraBody = if ($n -eq 2) { '<img src="res/e2-pic.png" width="16" height="16" alt="pic">' } else { '' }
-            [IO.File]::WriteAllText((Join-Path $eDir "e$n.html"), "<!DOCTYPE html><html><head><meta charset=`"utf-8`"><title>E$n</title>$extraHead</head><body><h1>FMS-HTML-PAGE-E$n marker</h1><p>page $n of 3</p>$extraBody</body></html>", (New-Object Text.UTF8Encoding($false)))
+            [void](Write-FileDoText -Path (Join-Path $eDir "e$n.html") -Text "<!DOCTYPE html><html><head><meta charset=`"utf-8`"><title>E$n</title>$extraHead</head><body><h1>FMS-HTML-PAGE-E$n marker</h1><p>page $n of 3</p>$extraBody</body></html>" -Replace)
         }
         $e1 = Join-Path $eDir 'e1.html'; $e2 = Join-Path $eDir 'e2.html'
         $o = Open-HtmlScene $e1 'FMS-HTML-PAGE-E1 marker'
@@ -1187,14 +1181,14 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                     $againE2 = $nextOk -and (Wait-Marker $s7Viewer 'FMS-HTML-PAGE-E2 marker' 20)
                     $facts += "row Next -> E2: $againE2"
                     if (-not $againE2) { $why += "the rows' Next item did not page to the second page" }
-                    Start-Sleep -Seconds 2
+                    $null = Wait-FileDoDuration '2s'
                     # 3. the shown page and the resources it links are not held open
                     if ($againE2) {
                         foreach ($leaf in 'e2.html', 'res\e2-style.css', 'res\e2-pic.png') {
                             $path = Join-Path $eDir $leaf
                             $held = $null
                             try {
-                                $fs = [IO.File]::Open($path, 'Open', 'ReadWrite', 'None'); $fs.Dispose()
+                                $fs = [IO.File]::Open($path, 'Open', 'ReadWrite', 'None'); $fs.Dispose() # Native: deliberate exclusive file-lock probe
                                 $moved = "$path.moved"
                                 Move-FileDoItem -Source $path -Destination $moved -Permanent
                                 Move-FileDoItem -Source $moved -Destination $path -Permanent
@@ -1206,14 +1200,15 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                     # 4. Delete on the canvas: the file goes, the viewer shows another page and stays in the HTML view
                     if ($againE2 -and $why.Count -eq 0) {
                         [FmsHtmlScenesNative]::PostKey($w, 0x2E)
-                        $gone = Wait-Until { -not (Test-Path -LiteralPath $e2) } 15 300
+                        $gone = Wait-Until { -not (Test-FileDoPath -Path $e2) } 15 300
                         $logFrom = Get-LogSize
                         $other = $gone -and ((Wait-Marker $s7Viewer 'FMS-HTML-PAGE-E3 marker' 40) -or (Wait-Marker $s7Viewer 'FMS-HTML-PAGE-E1 marker' 5))
                         $stillHtml = (Update-Viewer $s7Viewer) -and ($null -ne (Find-DocumentPanel $s7Viewer))
                         if (-not $other -or -not $stillHtml) {
                             Write-Host ("  S7 after the delete: title '{0}', viewer alive {1}, owned folders now {2}" -f $s7Viewer.MainWindowTitle, (Update-Viewer $s7Viewer), (@(Get-OwnedUdfs 'local').Count))
                             foreach ($l in (Get-LogEvidence $logFrom)) { Write-Host "  log: $l" }
-                            if (Test-Path -LiteralPath $viewerLog) { Get-Content -LiteralPath $viewerLog -Tail 25 | ForEach-Object { Write-Host "  logtail: $_" } }
+                            $activeLog = Resolve-ViewerLogPath -Directory $exeDir
+                            if (Test-FileDoPath -Path $activeLog) { Read-FileDoLines -Path $activeLog -Tail 25 | ForEach-Object { Write-Host "  logtail: $_" } }
                         }
                         $facts += "Delete -> e2.html gone: $gone; another page shown: $other; HTML view still up: $stillHtml"
                         if (-not $gone) { $why += 'a posted Delete did not remove the shown page' }
@@ -1229,7 +1224,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         } finally {
             Write-Host "  S7 viewer: $(Stop-Viewer $s7Viewer)"
         }
-        Start-Sleep -Seconds 2
+        $null = Wait-FileDoDuration '2s'
     }
 
     # ----- S8 / S9: zoom and find through the toolbar, on the real Runtime (H10) -----------------------
@@ -1239,15 +1234,15 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
     if ((Want 'S8') -or (Want 'S9')) {
         Lend-HtmlOn
         $fDir = Join-Path $WorkDir 'fixtures\f'
-        New-Item -ItemType Directory -Force -Path $fDir | Out-Null
+        New-FileDoDirectory -Path $fDir | Out-Null
         $fFile = Join-Path $fDir 'find.html'
         $fMarker = 'FMS-HTML-FIND-275 heading'
-        [IO.File]::WriteAllText($fFile, @"
+        [void](Write-FileDoText -Path $fFile -Text @"
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>FMS find</title><style>body{font:28px "Segoe UI",sans-serif;margin:40px}</style></head>
 <body><h1>$fMarker</h1><p>needle one near the top</p>
 <div style="height:2600px">spacer</div><p>NEEDLE two far down</p>
 <div style="height:2600px">spacer</div><p>needle three further down</p><div style="height:900px">end</div></body></html>
-"@, (New-Object Text.UTF8Encoding($false)))
+"@ -Replace)
         $o = Open-HtmlScene $fFile $fMarker
         $s8Viewer = $o.Process
         try {
@@ -1261,13 +1256,13 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 $h0 = Get-HeadingRect $w $fMarker
                 if (Want 'S8') {
                     $facts = @(); $why = @(); $pressed = @()
-                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Увеличить'); Start-Sleep -Milliseconds 1500
+                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Увеличить'); $null = Wait-FileDoDuration '1500ms'
                     $hIn = Get-HeadingRect $w $fMarker
-                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Сбросить масштаб'); Start-Sleep -Milliseconds 1500
+                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Сбросить масштаб'); $null = Wait-FileDoDuration '1500ms'
                     $hReset = Get-HeadingRect $w $fMarker
-                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Уменьшить'); Start-Sleep -Milliseconds 1500
+                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Уменьшить'); $null = Wait-FileDoDuration '1500ms'
                     $hOut = Get-HeadingRect $w $fMarker
-                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Сбросить масштаб'); Start-Sleep -Milliseconds 1000
+                    $pressed += [bool](Invoke-ViewerItem $s8Viewer 'Сбросить масштаб'); $null = Wait-FileDoDuration '1000ms'
                     if ($pressed -contains $false) { $why += "a zoom item could not be pressed through UI Automation (pressed: $($pressed -join ', '))" }
                     elseif ($null -eq $h0 -or $null -eq $hIn -or $null -eq $hReset -or $null -eq $hOut) { $why += 'the heading rectangle could not be read through UI Automation' }
                     else {
@@ -1299,14 +1294,14 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                     elseif ($null -eq $h0) { $why += 'the heading rectangle could not be read' }
                     else {
                         $queryValue.SetValue('needle')
-                        Start-Sleep -Milliseconds 300
-                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); Start-Sleep -Milliseconds 1500    # Enter on a new term starts the find: match 1
+                        Start-Sleep -Milliseconds 300 # Native: sub-second UI settle / poll loop
+                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); $null = Wait-FileDoDuration '1500ms'    # Enter on a new term starts the find: match 1
                         $t1 = (Get-HeadingRect $w $fMarker).Top
-                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); Start-Sleep -Milliseconds 1500    # the same term: match 2, far below
+                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); $null = Wait-FileDoDuration '1500ms'    # the same term: match 2, far below
                         $t2 = (Get-HeadingRect $w $fMarker).Top
-                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); Start-Sleep -Milliseconds 1500    # match 3, further down
+                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); $null = Wait-FileDoDuration '1500ms'    # match 3, further down
                         $t3 = (Get-HeadingRect $w $fMarker).Top
-                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); Start-Sleep -Milliseconds 1500    # wraps to match 1
+                        [FmsHtmlScenesNative]::PostKey($queryHwnd, 0x0D); $null = Wait-FileDoDuration '1500ms'    # wraps to match 1
                         $t4 = (Get-HeadingRect $w $fMarker).Top
                         $pressed += [bool]([FmsHtmlScenesNative]::PostShiftedKey($queryHwnd, 0x0D, 1500))     # Shift+Enter: back to match 3
                         $t5 = (Get-HeadingRect $w $fMarker).Top
@@ -1383,7 +1378,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
 
 
     function New-Page([string]$Path, [string]$Title, [string]$Marker, [string]$Extra = '') {
-        [IO.File]::WriteAllText($Path, "<!DOCTYPE html><html><head><meta charset=`"utf-8`"><title>$Title</title><style>body{font:28px `"Segoe UI`",sans-serif;margin:40px}</style></head><body><h1>$Marker</h1><p>$Title</p>$Extra</body></html>", (New-Object Text.UTF8Encoding($false)))
+        [void](Write-FileDoText -Path $Path -Text "<!DOCTYPE html><html><head><meta charset=`"utf-8`"><title>$Title</title><style>body{font:28px `"Segoe UI`",sans-serif;margin:40px}</style></head><body><h1>$Marker</h1><p>$Title</p>$Extra</body></html>" -Replace)
     }
 
     # ----- S10: keys typed while the PAGE has the focus (H09 page half, AC-5) ------------------------------
@@ -1394,8 +1389,8 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         Lend-HtmlOn
         $gDir = Join-Path $WorkDir 'fixtures\g'
         $gSlot = Join-Path $WorkDir 'fixtures\g-slot1'
-        foreach ($d in $gDir, $gSlot) { if (Test-Path -LiteralPath $d) { Remove-FileDoItem -Path $d -Permanent } }
-        New-Item -ItemType Directory -Force -Path $gDir, $gSlot | Out-Null
+        foreach ($d in $gDir, $gSlot) { if (Test-FileDoPath -Path $d) { Remove-FileDoItem -Path $d -Permanent } }
+        New-FileDoDirectory -Path $gDir, $gSlot | Out-Null
         Lend-Setting 'ConfirmDelete' 'never'
         Lend-Setting 'DeleteToRecycleBin' '0'
         Lend-Setting 'IncludeDocumentInNavigation' '1'
@@ -1419,7 +1414,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 } else {
                     $facts += "focus entered the page by $($enter.Route)"
                     $t0 = (Get-HeadingRect $w 'FMS-HTML-PAGE-G1 marker').Top
-                    [FmsHtmlScenesNative]::PostKey($enter.Target, 0x23); Start-Sleep -Milliseconds 1500   # End
+                    [FmsHtmlScenesNative]::PostKey($enter.Target, 0x23); $null = Wait-FileDoDuration '1500ms'   # End
                     $hEnd = Get-HeadingRect $w 'FMS-HTML-PAGE-G1 marker'
                     $tEnd = if ($null -ne $hEnd) { $hEnd.Top } else { [double]::NegativeInfinity }
                     $scrolled = $tEnd -lt $t0 - 1000
@@ -1427,12 +1422,12 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                     if (-not $scrolled) {
                         Add-Scene 'S10' 'COULD NOT VERIFY' ("a key posted to the page's focus window did not reach the page (End did not scroll: {0:N0} -> {1:N0}), so the silence of the other keys would prove nothing" -f $t0, $tEnd)
                     } else {
-                        [FmsHtmlScenesNative]::PostKey($enter.Target, 0x24); Start-Sleep -Milliseconds 800     # Home
+                        [FmsHtmlScenesNative]::PostKey($enter.Target, 0x24); Start-Sleep -Milliseconds 800 # Native: sub-second UI settle / poll loop     # Home
                         foreach ($k in @(@{ Vk = 0x4E; Name = 'N' }, @{ Vk = 0x42; Name = 'B' }, @{ Vk = 0x20; Name = 'Space' }, @{ Vk = 0x31; Name = '1' }, @{ Vk = 0x2E; Name = 'Delete' })) {
                             [FmsHtmlScenesNative]::PostKey($enter.Target, $k.Vk)
-                            Start-Sleep -Milliseconds 1500
+                            $null = Wait-FileDoDuration '1500ms'
                             $still = (Update-Viewer $s10Viewer) -and (Test-RenderedText (Get-WindowHandle $s10Viewer) 'FMS-HTML-PAGE-G1 marker') -and -not (Test-RenderedText (Get-WindowHandle $s10Viewer) 'FMS-HTML-PAGE-G2 marker')
-                            $kept = (Test-Path -LiteralPath $g1) -and (@(Get-ChildItem -LiteralPath $gSlot -Force).Count -eq 0)
+                            $kept = (Test-FileDoPath -Path $g1) -and (@(@(Get-FileDoFiles -Path $gSlot -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $gSlot)).Count -eq 0)
                             $facts += "$($k.Name) in the page: same page $still, file in place and slot empty $kept"
                             if (-not $still) { $why += "$($k.Name) typed in the page changed the shown file" }
                             if (-not $kept) { $why += "$($k.Name) typed in the page moved or deleted the file" }
@@ -1477,7 +1472,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         } finally {
             Write-Host "  S10 viewer: $(Stop-Viewer $s10Viewer)"
         }
-        Start-Sleep -Seconds 2
+        $null = Wait-FileDoDuration '2s'
     }
 
     # ----- S11: move and copy into folder slots against an open page (H12) --------------------------------
@@ -1488,9 +1483,9 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         $hDir = Join-Path $WorkDir 'fixtures\h'
         $hMove = Join-Path $WorkDir 'fixtures\h-slot1-move'
         $hCopy = Join-Path $WorkDir 'fixtures\h-slot2-copy'
-        foreach ($d in $hDir, $hMove, $hCopy) { if (Test-Path -LiteralPath $d) { Remove-FileDoItem -Path $d -Permanent } }
-        New-Item -ItemType Directory -Force -Path (Join-Path $hDir 'res'), $hMove, $hCopy | Out-Null
-        [IO.File]::WriteAllText((Join-Path $hDir 'res\h.css'), 'h1{color:#7a1f1f}', (New-Object Text.UTF8Encoding($false)))
+        foreach ($d in $hDir, $hMove, $hCopy) { if (Test-FileDoPath -Path $d) { Remove-FileDoItem -Path $d -Permanent } }
+        New-FileDoDirectory -Path (Join-Path $hDir 'res'), $hMove, $hCopy | Out-Null
+        [void](Write-FileDoText -Path (Join-Path $hDir 'res\h.css') -Text 'h1{color:#7a1f1f}' -Replace)
         Lend-Setting 'IncludeDocumentInNavigation' '1'
         Lend-Setting 'AdvanceAfterCopy' '1'
         Lend-Setting 'MoveOn1' $hMove
@@ -1506,20 +1501,20 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 $facts = @(); $why = @()
                 # 1. Shift+2: copy h1 into slot 2, h1 stays, the view advances to h2
                 $shifted = [FmsHtmlScenesNative]::PostShiftedKey($w, 0x32, 1500)
-                $copied = Wait-Until { Test-Path -LiteralPath (Join-Path $hCopy 'h1.html') } 15 300
+                $copied = Wait-Until { Test-FileDoPath -Path (Join-Path $hCopy 'h1.html') } 15 300
                 $advanced = Wait-Marker $s11Viewer 'FMS-HTML-PAGE-H2 marker' 20
                 $sameBytes = $copied -and ((Get-FileDoSha256 -Path (Join-Path $hCopy 'h1.html')) -eq (Get-FileDoSha256 -Path $h1))
-                $facts += "Shift+2 (Shift lent: $shifted): copy in slot 2 $copied, identical $sameBytes, original kept $(Test-Path -LiteralPath $h1), advanced to H2 $advanced"
+                $facts += "Shift+2 (Shift lent: $shifted): copy in slot 2 $copied, identical $sameBytes, original kept $(Test-FileDoPath -Path $h1), advanced to H2 $advanced"
                 if (-not $shifted) { Add-Scene 'S11' 'COULD NOT VERIFY' 'Shift could not be held for the posted key (the viewer input queue could not be attached)' }
                 else {
                     if (-not $copied -or -not $sameBytes) { $why += 'Shift+2 did not copy the shown page into slot 2' }
-                    if (-not (Test-Path -LiteralPath $h1)) { $why += 'Shift+2 removed the original (a move, not a copy)' }
+                    if (-not (Test-FileDoPath -Path $h1)) { $why += 'Shift+2 removed the original (a move, not a copy)' }
                     if (-not $advanced) { $why += 'the copy did not advance to the next page (AdvanceAfterCopy lent on)' }
                     # 2. 1: move h2 into slot 1, h2 leaves the folder, another page comes up in the HTML view
                     if ($advanced) {
-                        Start-Sleep -Seconds 1
+                        $null = Wait-FileDoDuration '1s'
                         [FmsHtmlScenesNative]::PostKey((Get-WindowHandle $s11Viewer), 0x31)
-                        $moved = Wait-Until { (Test-Path -LiteralPath (Join-Path $hMove 'h2.html')) -and -not (Test-Path -LiteralPath $h2) } 20 300
+                        $moved = Wait-Until { (Test-FileDoPath -Path (Join-Path $hMove 'h2.html')) -and -not (Test-FileDoPath -Path $h2) } 20 300
                         $next = $moved -and ((Wait-Marker $s11Viewer 'FMS-HTML-PAGE-H3 marker' 20) -or (Wait-Marker $s11Viewer 'FMS-HTML-PAGE-H1 marker' 5))
                         $stillHtml = (Update-Viewer $s11Viewer) -and ($null -ne (Find-DocumentPanel $s11Viewer))
                         $facts += "1: h2.html moved into slot 1 $moved, another page shown $next, HTML view up $stillHtml"
@@ -1527,7 +1522,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                         elseif (-not $next) { $why += 'after the move no other page was shown' }
                         elseif (-not $stillHtml) { $why += 'the viewer left the HTML view or exited after the move' }
                     }
-                    $cssKept = (Test-Path -LiteralPath (Join-Path $hDir 'res\h.css')) -and -not (Test-Path -LiteralPath (Join-Path $hMove 'res'))
+                    $cssKept = (Test-FileDoPath -Path (Join-Path $hDir 'res\h.css')) -and -not (Test-FileDoPath -Path (Join-Path $hMove 'res'))
                     $facts += "linked stylesheet left in place $cssKept"
                     if (-not $cssKept) { $why += 'the linked stylesheet moved with the page' }
                     $shot = if (Update-Viewer $s11Viewer) { Save-WindowShot (Get-WindowHandle $s11Viewer) 's11-after-move.png' } else { '(viewer gone)' }
@@ -1539,7 +1534,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
         } finally {
             Write-Host "  S11 viewer: $(Stop-Viewer $s11Viewer)"
         }
-        Start-Sleep -Seconds 2
+        $null = Wait-FileDoDuration '2s'
     }
 
     # ----- S12: print, browser hand-off and source (H14) ------------------------------------------------
@@ -1549,8 +1544,8 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
     if (Want 'S12') {
         Lend-HtmlOn
         $iDir = Join-Path $WorkDir 'fixtures\i'
-        if (Test-Path -LiteralPath $iDir) { Remove-FileDoItem -Path $iDir -Permanent }
-        New-Item -ItemType Directory -Force -Path $iDir | Out-Null
+        if (Test-FileDoPath -Path $iDir) { Remove-FileDoItem -Path $iDir -Permanent }
+        New-FileDoDirectory -Path $iDir | Out-Null
         $iTitle = 'FMS-H14-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
         $i1 = Join-Path $iDir 'i1.html'
         New-Page $i1 $iTitle 'FMS-HTML-PAGE-I1 marker'
@@ -1601,7 +1596,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                         $pat.Invoke()
                         $closed = Wait-Until { $null -eq (& $findCancel) } 10 500
                     }
-                    if (Update-Viewer $s12Viewer) { [FmsHtmlScenesNative]::PostKey((Get-WindowHandle $s12Viewer), 0x10); Start-Sleep -Milliseconds 600 }
+                    if (Update-Viewer $s12Viewer) { [FmsHtmlScenesNative]::PostKey((Get-WindowHandle $s12Viewer), 0x10); Start-Sleep -Milliseconds 600 } # Native: sub-second UI settle / poll loop
                     $stillHtml = (Update-Viewer $s12Viewer) -and ($null -ne (Find-DocumentPanel $s12Viewer)) -and (Test-RenderedText (Get-WindowHandle $s12Viewer) 'FMS-HTML-PAGE-I1 marker')
                     $facts += "Print opened the print dialog (the browser's own Cancel button '$cancelName' appeared, none before), Cancel closed it $closed, page still shown $stillHtml (shot $printShot)"
                     if (-not $closed) { $why += 'Cancel did not close the print dialog' }
@@ -1610,7 +1605,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 # 2. browser hand-off: a top-level window of another process takes the page's title
                 $browserExe = ''
                 try {
-                    $choice = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -ErrorAction Stop).ProgId
+                    $choice = [string](Get-FileDoRegistryValue -Key 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice' -Name 'ProgId')
                     $browserExe = $choice
                 } catch { }
                 $invoked = Invoke-ViewerItem $s12Viewer 'Открыть в браузере'
@@ -1623,7 +1618,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 elseif ($null -eq $hit) { $unknown += "no browser window took the page title '$iTitle' within 20 s after Open in browser (https handler $browserExe)" }
                 else {
                     $hp = $hit -split '\|', 4
-                    $proc = Get-Process -Id ([int]$hp[2]) -ErrorAction SilentlyContinue
+                    $proc = Get-Process -Id ([int]$hp[2]) -ErrorAction SilentlyContinue # Native: single-PID lookup for ProcessName (browser hand-off check)
                     $facts += "Open in browser: '$($hp[3])' in $(if ($proc) { $proc.ProcessName } else { 'pid ' + $hp[2] }) (https handler $browserExe; the tab stays open)"
                 }
                 # 3. source: the document panel goes (the window's pin is on for the run - a hidden panel is
@@ -1632,7 +1627,7 @@ li{list-style-image:url("http://127.0.0.1:@PORT@/list-image")}
                 $gone = $sourceOk -and (Wait-Until {
                     if (-not (Update-Viewer $s12Viewer)) { return $false }
                     ($null -eq (Find-DocumentPanel $s12Viewer)) -and -not (Test-RenderedText (Get-WindowHandle $s12Viewer) 'FMS-HTML-PAGE-I1 marker') } 15 500)
-                Start-Sleep -Seconds 1
+                $null = Wait-FileDoDuration '1s'
                 $alive = Update-Viewer $s12Viewer
                 $srcShot = if ($alive) { Save-WindowShot (Get-WindowHandle $s12Viewer) 's12-source.png' } else { '(viewer gone)' }
                 $title = if ($alive) { $s12Viewer.MainWindowTitle } else { '' }
@@ -1654,9 +1649,9 @@ catch {
 }
 finally {
     if ($null -ne $viewer) { Write-Host "  viewer (cleanup): $(Stop-Viewer $viewer)" }
-    Get-Process -Name FastMediaSorter_LITE -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq $ExePath } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
+    Get-FileDoProcesses -Name 'FastMediaSorter_LITE' |
+        Where-Object { $_.path -eq $ExePath } | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
+    $null = Wait-FileDoDuration '2s'
 
     # Folders this run made and the viewer left behind: removed by exact path, GUID-named children of
     # the owned parents only. An empty documents\webview tree this run created goes too.
@@ -1664,11 +1659,11 @@ finally {
         $parent = Split-Path -Parent $u
         $isOwned = ($parent -eq (Join-Path $udfRoot 'local') -or $parent -eq (Join-Path $udfRoot 'online')) -and
             ((Split-Path -Leaf $u) -match '^[0-9a-f]{32}$')
-        if ($isOwned -and (Test-Path -LiteralPath $u)) { Remove-FileDoItem -Path $u -Permanent -IgnoreErrors }
+        if ($isOwned -and (Test-FileDoPath -Path $u)) { Remove-FileDoItem -Path $u -Permanent -IgnoreErrors }
     }
     if ($null -ne $rootExistedBefore -and -not $rootExistedBefore) {
         foreach ($d in (Join-Path $udfRoot 'local'), (Join-Path $udfRoot 'online'), $udfRoot, (Split-Path -Parent $udfRoot)) {
-            if ((Test-Path -LiteralPath $d) -and @(Get-ChildItem -LiteralPath $d -Force).Count -eq 0) {
+            if ((Test-FileDoPath -Path $d) -and @(@(Get-FileDoFiles -Path $d -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $d)).Count -eq 0) {
                 Remove-FileDoItem -Path $d -Permanent -IgnoreErrors
             }
         }
@@ -1680,12 +1675,12 @@ finally {
         & reg.exe import $regBackup 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host "  The settings import FAILED - the export is at $regBackup" }
         & reg.exe export $regKey $regAfter /y 2>&1 | Out-Null
-        if ((Test-Path -LiteralPath $regAfter) -and (Test-Path -LiteralPath $regBackup)) {
+        if ((Test-FileDoPath -Path $regAfter) -and (Test-FileDoPath -Path $regBackup)) {
             $restoreIdentical = ((Get-FileDoSha256 -Path $regAfter) -eq (Get-FileDoSha256 -Path $regBackup))
         } else { $restoreIdentical = $false }
     } else {
         & reg.exe delete $regKey /f 2>&1 | Out-Null
-        $restoreIdentical = -not (Test-Path -LiteralPath $regPath)
+        $restoreIdentical = -not (Test-Path -LiteralPath $regPath) # Native: registry provider (HKCU:)
     }
     Write-Host ("Settings restored; the re-export is {0} the export taken before the run." -f $(if ($restoreIdentical) { 'byte-identical to' } else { 'DIFFERENT from' }))
 }

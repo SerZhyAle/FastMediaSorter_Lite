@@ -236,29 +236,13 @@ Public NotInheritable Class TextPositionMemory
     End Function
 
     Private Function WriteFile(content As String) As String
-        Dim temp As String = Nothing
         Try
             Dim folder As String = System.IO.Path.GetDirectoryName(statePath)
             If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
-            temp = statePath & "." & Guid.NewGuid().ToString("N") & ".tmp"
-            File.WriteAllText(temp, content, New UTF8Encoding(False))
-            If File.Exists(statePath) Then
-                File.Replace(temp, statePath, Nothing)
-            Else
-                File.Move(temp, statePath)
-            End If
-            temp = Nothing
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(statePath, New UTF8Encoding(False).GetBytes(content))
             Return ""
         Catch ex As Exception
             Return "save-failed: the position memory could not be written and stays in memory only"
-        Finally
-            If temp IsNot Nothing Then
-                Try
-                    File.Delete(temp)
-                Catch ex As Exception
-                    ' A leftover temp file is harmless; the next save uses a new name.
-                End Try
-            End If
         End Try
     End Function
 End Class

@@ -57,10 +57,41 @@ Partial Public Class Main_Form
         Return ActiveMediaImage() IsNot Nothing
     End Function
 
+    ''' <summary>Area of panel_Media available for fitting a picture or single-page PDF:
+    ''' starts from PdfReaderViewport (excluding an open PDF side pane) and shrinks
+    ''' vertically for pinned, anchored floating panels (FMSWIN-1130).</summary>
+    Private Function MediaFitViewport() As Rectangle
+        If panel_Media Is Nothing Then Return Rectangle.Empty
+        Dim area As Rectangle = PdfReaderViewport()
+        Dim topInset As Integer = 0
+        Dim bottomInset As Integer = 0
+        ChromePinnedVerticalInsets(topInset, bottomInset)
+        Return ZoomMath.FitViewportWithPinnedInsets(area, topInset, bottomInset)
+    End Function
+
+    ''' <summary>Keeps both picture boxes' Fit viewport aligned with the area left free by
+    ''' pinned, anchored floating panels (FMSWIN-1130). No-op when the viewport did not move.</summary>
+    Private Sub SyncMediaFitViewport()
+        If panel_Media Is Nothing OrElse Picture_Box_1 Is Nothing OrElse Picture_Box_2 Is Nothing Then Return
+        Dim full As Rectangle = panel_Media.ClientRectangle
+        Dim target As Rectangle = MediaFitViewport()
+        Dim boxViewport As Rectangle = If(target = full, Rectangle.Empty, target)
+        If Picture_Box_1.FitViewport = boxViewport AndAlso Picture_Box_2.FitViewport = boxViewport Then Return
+        Picture_Box_1.FitViewport = boxViewport
+        Picture_Box_2.FitViewport = boxViewport
+        If MediaIsAtFit() Then
+            ApplyPdfReaderFitViewport()
+            Picture_Box_1.Invalidate()
+            Picture_Box_2.Invalidate()
+            UpdateZoomLabel()
+            If is_form_shown Then Draw_Perspective()
+        End If
+    End Sub
+
     ''' <summary>Scale the image would have at Fit, for the panel it is shown in.</summary>
     Private Function FitFactorFor(img As Image) As Double
         If img Is Nothing OrElse panel_Media Is Nothing Then Return 1.0
-        Dim viewport = PdfReaderViewport()
+        Dim viewport = MediaFitViewport()
         Return ZoomMath.FitFactor(img.Width, img.Height, viewport.Width, viewport.Height)
     End Function
 
@@ -91,14 +122,15 @@ Partial Public Class Main_Form
 
     ''' <summary>
     ''' The image's rectangle in panel coordinates as painted right now: the viewport
-    ''' bounds while zoomed, the SizeMode = Zoom letterbox at Fit. The one rectangle
-    ''' the zoom anchor, the OCR overlay and the perspective background all agree on.
+    ''' bounds while zoomed, the SizeMode = Zoom rectangle at Fit (including enlarging
+    ''' images smaller than the viewport). The one rectangle the zoom anchor, the OCR
+    ''' overlay, the PDF viewport and the perspective background all agree on.
     ''' </summary>
     Private Function DisplayedImageRectangleOnPanel(img As Image) As Rectangle
         If img Is Nothing OrElse panel_Media Is Nothing Then Return Rectangle.Empty
         If zoom_Mode_Free Then Return current_ImageBounds
-        Dim viewport = PdfReaderViewport()
-        Dim rect = ZoomMath.FitBounds(img.Width, img.Height, viewport.Size)
+        Dim viewport = MediaFitViewport()
+        Dim rect = ZoomMath.PictureBoxZoomBounds(img.Width, img.Height, viewport.Size)
         rect.Offset(viewport.Location)
         Return rect
     End Function
@@ -222,18 +254,21 @@ Partial Public Class Main_Form
     Private Sub UpdateZoomLabel()
         If lbl_Zoom Is Nothing Then Return
         Dim img As Image = ActiveMediaImage()
+        Dim nextText As String
         If img Is Nothing Then
-            lbl_Zoom.Text = ""
-            Return
-        End If
-
-        Dim percent As Integer = CInt(Math.Round(CurrentZoomFactor() * 100))
-        If Not zoom_Mode_Free Then
-            ' At Fit the number is informative, not a state the user chose - say so.
-            lbl_Zoom.Text = Localization.TF("Вписать {0} %", percent.ToString())
+            nextText = ""
         Else
-            lbl_Zoom.Text = percent.ToString() & " %"
+            Dim percent As Integer = CInt(Math.Round(CurrentZoomFactor() * 100))
+            If Not zoom_Mode_Free Then
+                ' At Fit the number is informative, not a state the user chose - say so.
+                nextText = Localization.TF("Вписать {0} %", percent.ToString())
+            Else
+                nextText = percent.ToString() & " %"
+            End If
         End If
+        If String.Equals(lbl_Zoom.Text, nextText, StringComparison.Ordinal) Then Return
+        lbl_Zoom.Text = nextText
+        SyncChromeCarriers(lbl_Zoom)
     End Sub
 
     ''' <summary>

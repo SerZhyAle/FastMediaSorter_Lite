@@ -109,12 +109,12 @@ function Resolve-MsBuild {
     $fromVsWhere = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" `
         -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe 2>$null |
         Select-Object -First 1
-    if ($fromVsWhere -and (Test-Path $fromVsWhere)) { return $fromVsWhere }
+    if ($fromVsWhere -and (Test-FileDoPath -Path $fromVsWhere)) { return $fromVsWhere }
 
     foreach ($fallback in @(
         "C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe",
         "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe")) {
-        if (Test-Path $fallback) { return $fallback }
+        if (Test-FileDoPath -Path $fallback) { return $fallback }
     }
     throw "MSBuild not found. Install Visual Studio or add MSBuild to PATH."
 }
@@ -127,15 +127,15 @@ function Resolve-Iscc {
         (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
         "${env:ProgramFiles}\Inno Setup 6\ISCC.exe")) {
-        if (Test-Path $candidate) { return $candidate }
+        if (Test-FileDoPath -Path $candidate) { return $candidate }
     }
     return ""
 }
 
 function Get-RelativePath {
     param([string]$BasePath, [string]$TargetPath)
-    $baseResolved = (Resolve-Path $BasePath).Path.TrimEnd('\') + '\'
-    $targetResolved = (Resolve-Path $TargetPath).Path
+    $baseResolved = (Resolve-FileDoPath -Path $BasePath).TrimEnd('\') + '\'
+    $targetResolved = (Resolve-FileDoPath -Path $TargetPath)
     $baseUri = New-Object System.Uri($baseResolved)
     $targetUri = New-Object System.Uri($targetResolved)
     return [System.Uri]::UnescapeDataString($baseUri.MakeRelativeUri($targetUri).ToString().Replace('/', '\'))
@@ -179,7 +179,7 @@ if ($SkipBuild) {
     if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code $LASTEXITCODE." }
 }
 
-if (-not (Test-Path (Join-Path $releaseDir $legacyExeName))) {
+if (-not (Test-FileDoPath -Path (Join-Path $releaseDir $legacyExeName))) {
     throw "Release executable not found in $releaseDir. Run without -SkipBuild first."
 }
 
@@ -197,7 +197,7 @@ if ($IncludeExchange) {
         if ($LASTEXITCODE -ne 0) { throw "exchange-server\build.ps1 exited with code $LASTEXITCODE (2 = no 64-bit Go). -IncludeExchange cannot ship without the binary." }
     }
     foreach ($f in @("fms-exchange-server.exe", "fms-exchange-server.exe.sha256")) {
-        if (-not (Test-Path (Join-Path $exchangeBin $f))) {
+        if (-not (Test-FileDoPath -Path (Join-Path $exchangeBin $f))) {
             throw "-IncludeExchange: $exchangeBin\$f is missing. Run .\build.ps1 (it builds and deploys the exchange server) or drop -SkipBuild."
         }
     }
@@ -209,28 +209,29 @@ if ($IncludeExchange) {
 Remove-FileDoItem -Path $stageDir -Permanent -IgnoreErrors
 # The record of an earlier run of this version must not outlive the stage it described.
 Remove-FileDoItem -Path (Get-InstallerPayloadManifestPath -Stage $stageDir) -Permanent -IgnoreErrors
-New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+[void](New-FileDoDirectory -Path @($stageDir, $distDir))
 
 # Exclude local runtime logs, including the Share Manager's rotated companion.log.old.
 # Keep local executable backups on disk, outside the distributed payload.
-Get-ChildItem $releaseDir -Recurse -File |
-    Where-Object { $_.Extension -notin '.pdb', '.xml', '.log' -and $_.Name -notlike '*.log.old' -and $_.Name -notlike '*.previous-*.exe' } |
+$stageCreatedDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+Get-FileDoFiles -Path $releaseDir -ExcludeHidden |
+    Where-Object { [IO.Path]::GetExtension($_.name) -notin '.pdb', '.xml', '.log' -and $_.name -notlike '*.log.old' -and $_.name -notlike '*.previous-*.exe' } |
     ForEach-Object {
-        $relative = Get-RelativePath -BasePath $releaseDir -TargetPath $_.FullName
+        $relative = Get-RelativePath -BasePath $releaseDir -TargetPath $_.fullPath
         # The exchange server (specification 133) is never taken from this wildcard copy: a
         # development copy that build.ps1 deployed into bin\Release must not ride into a setup.exe
         # by luck. With the gate open the tree is staged below by scripts\Stage-ExchangePayload.ps1
         # (exactly five files, checked); with it shut there is no exchange\ in the stage at all.
         if (-not (Test-InstallerStageFile -RelativePath $relative -SkipOcr:$SkipOcr)) { return }
         $destination = Join-Path $stageDir $relative
-        New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
-        Copy-FileDoItem -Source $_.FullName -Destination $destination -Replace -Permanent
+        $destParent = Split-Path $destination -Parent
+        if ($stageCreatedDirs.Add($destParent)) { [void](New-FileDoDirectory -Path $destParent) }
+        Copy-FileDoItem -Source $_.fullPath -Destination $destination -Replace -Permanent
     }
 
 foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
     $source = Join-Path $solutionDir $extra
-    if (Test-Path $source) { Copy-FileDoItem -Source $source -Destination $stageDir -Replace -Permanent }
+    if (Test-FileDoPath -Path $source) { Copy-FileDoItem -Source $source -Destination $stageDir -Replace -Permanent }
 }
 
 if ($IncludeExchange) {
@@ -240,9 +241,9 @@ if ($IncludeExchange) {
 # The Android-share worker must ship in companion\ next to the exe or the Share
 # Manager finds nothing at runtime. MSBuild does not stage it - mirror the
 # vendored payload in explicitly (same rule as build.ps1's Deploy-Companion).
-if (Test-Path -LiteralPath (Join-Path $payloadDir 'fms-share-worker.exe') -PathType Leaf) {
+if (Test-FileDoPath -Path (Join-Path $payloadDir 'fms-share-worker.exe') -PathType Leaf) {
     $companionDest = Join-Path $stageDir "companion"
-    New-Item -ItemType Directory -Path $companionDest -Force | Out-Null
+    [void](New-FileDoDirectory -Path $companionDest)
     Copy-FileDoItem -Source $payloadDir -Destination $companionDest -Replace -Permanent
     & (Join-Path $PSScriptRoot "Stage-FileDoPayload.ps1") -Destination $stageDir
     Write-Host "Bundled companion worker -> companion\"
@@ -257,21 +258,28 @@ if (Test-Path -LiteralPath (Join-Path $payloadDir 'fms-share-worker.exe') -PathT
 # the exe alone: IncludeNativeLibrariesForSelfExtract is false, so the loose
 # Magick.Native-Q8-x64.dll beside it is what decodes AVIF/HEIC/HEIF.
 $modernProj = Join-Path $solutionDir "src\Modern\FastMediaSorter.Modern.vbproj"
-if (Test-Path $modernProj) {
+if (Test-FileDoPath -Path $modernProj) {
     $modernPub = Join-Path $stageDir "modern-publish-tmp"
     Write-Host "Publishing the .NET 10 x64 viewer (self-contained single-file).."
     & dotnet publish $modernProj -c Release -r win-x64 -p:ReleaseVersion=$Version -o $modernPub -v minimal --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish (modern viewer) failed with exit code $LASTEXITCODE." }
     $modernExe = Join-Path $modernPub $exeName
-    if (-not (Test-Path $modernExe)) { throw "Modern viewer exe not found at $modernExe after publish." }
-    Get-ChildItem $modernPub -File |
-        Where-Object { $_.Extension -notin ".pdb", ".xml" } |
-        ForEach-Object { Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $stageDir $_.Name) -Replace -Permanent }
+    if (-not (Test-FileDoPath -Path $modernExe)) { throw "Modern viewer exe not found at $modernExe after publish." }
+    Get-FileDoFiles -Path $modernPub -Depth 1 -ExcludeHidden |
+        Where-Object { [IO.Path]::GetExtension($_.name) -notin ".pdb", ".xml" } |
+        ForEach-Object { Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $stageDir $_.name) -Replace -Permanent }
     # Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
     $loader = Join-Path $modernPub "webview2\win-x64\WebView2Loader.dll"
-    if (-not (Test-Path -LiteralPath $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
-    New-Item -ItemType Directory -Path (Join-Path $stageDir "webview2\win-x64") -Force | Out-Null
+    if (-not (Test-FileDoPath -Path $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
+    [void](New-FileDoDirectory -Path (Join-Path $stageDir "webview2\win-x64"))
     Copy-FileDoItem -Source $loader -Destination (Join-Path $stageDir "webview2\win-x64") -Replace -Permanent
+    # FMSWIN-1266: keep LGPL LibVLCSharp bindings as separate loose files under lib\net10\.
+    [void](New-FileDoDirectory -Path (Join-Path $stageDir "lib\net10"))
+    foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
+        $bindingSrc = Join-Path $modernPub "lib\net10\$binding"
+        if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The modern publish output has no lib\net10\$binding." }
+        Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $stageDir "lib\net10\$binding") -Replace -Permanent
+    }
     Remove-FileDoItem -Path $modernPub -Permanent -IgnoreErrors
     Write-Host "Bundled the x64 mainline viewer -> $exeName"
 } else {
@@ -281,13 +289,13 @@ if (Test-Path $modernProj) {
 # The Companion app itself (Share Manager, net10) - published self-contained next
 # to the viewer exe, so the installer's `share` component can ship it.
 $companionProj = Join-Path $solutionDir "src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj"
-if (Test-Path $companionProj) {
+if (Test-FileDoPath -Path $companionProj) {
     $companionPub = Join-Path $stageDir "companion-publish-tmp"
     Write-Host "Publishing Companion (Share Manager, net10 self-contained).."
     & dotnet publish $companionProj -c Release -r win-x64 -p:ReleaseVersion=$Version -o $companionPub -v minimal --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish (Companion) failed with exit code $LASTEXITCODE." }
     $companionExe = Join-Path $companionPub "FastMediaSorterCompanion.exe"
-    if (-not (Test-Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
+    if (-not (Test-FileDoPath -Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
     Copy-FileDoItem -Source $companionExe -Destination $stageDir -Replace -Permanent
     Remove-FileDoItem -Path $companionPub -Permanent -IgnoreErrors
     Write-Host "Bundled Companion exe -> FastMediaSorterCompanion.exe"
@@ -306,10 +314,14 @@ if ($SkipOcr) {
     & (Join-Path $PSScriptRoot "Prepare-OcrOfflinePayload.ps1") @ocrArgs
 }
 
+& (Join-Path $PSScriptRoot "Remove-ExcludedLibVlcPlugins.ps1") -RootDir $stageDir -Quiet
+
 # Specification 275 section 9.2, judged on the stage the installer is compiled from: one x64
 # WebView2 loader in webview2\win-x64, from the pinned SDK, and the notices naming it.
 & (Join-Path $PSScriptRoot "Test-HtmlHostArtifacts.ps1") -Path $stageDir
 if ($LASTEXITCODE -ne 0) { throw "The installer stage does not hold the WebView2 host of specification 275 (exit $LASTEXITCODE)." }
+& (Join-Path $PSScriptRoot "Test-LibVlcComplianceArtifacts.ps1") -Path $stageDir
+if ($LASTEXITCODE -ne 0) { throw "The installer stage does not hold the LibVLC compliance rules of FMSWIN-1266 (exit $LASTEXITCODE)." }
 
 # --- judge and record the stage (L0307) ---------------------------------------
 # One User stage feeds BOTH setups. It is judged against the options this run was given - the
@@ -321,8 +333,8 @@ $ocrMode = if ($SkipOcr) { 'none' } elseif ($IncludeBest) { 'best' } else { 'fas
 $payloadManifest = New-InstallerPayloadManifest -Stage $stageDir -Version $Version -OcrModels $ocrMode -Exchange ([bool]$IncludeExchange)
 
 # --- compile installer ------------------------------------------------------
-$stageAbs = (Resolve-Path $stageDir).Path
-$distAbs  = (Resolve-Path $distDir).Path
+$stageAbs = (Resolve-FileDoPath -Path $stageDir)
+$distAbs  = (Resolve-FileDoPath -Path $distDir)
 $isccArgs = @("/DVersion=$Version", "/DSourceDir=$stageAbs", "/O$distAbs")
 # The shipping gate, proven on the stage rather than assumed: the component is compiled in
 # exactly when the stage carries the tree, and a stage with an exchange\ that the gate did not
@@ -341,17 +353,18 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE
 
 $setupName = "FastMediaSorter-$Version-windows-x64-setup.exe"
 $setupPath = Join-Path $distDir $setupName
-if (-not (Test-Path $setupPath)) { throw "Installer was not produced at $setupPath." }
+if (-not (Test-FileDoPath -Path $setupPath)) { throw "Installer was not produced at $setupPath." }
 
 $setupHash = Get-FileDoSha256 -Path $setupPath -Upper
-"$setupHash  $setupName" | Out-File -FilePath ($setupPath + ".sha256") -Encoding ascii
+[void](Write-FileDoText -Path ($setupPath + ".sha256") -Text ("$setupHash  $setupName" + [Environment]::NewLine) -Encoding 'ascii' -Replace)
 
-$sizeMb = [Math]::Round((Get-Item $setupPath).Length / 1MB, 1)
+$sizeMb = [Math]::Round((Get-FileDoInfo -Path $setupPath).sizeBytes / 1MB, 1)
 Write-Host ""
 Write-Host "Installer ready - copy this file to any Windows machine and run it:" -ForegroundColor Green
 Write-Host "  $setupPath  ($sizeMb MB)"
 Write-Host "  SHA256: $setupHash"
 
+# Interactive Explorer GUI launch; keep native.
 if ($Open) { Start-Process explorer.exe "/select,`"$setupPath`"" }
 
 . (Join-Path $PSScriptRoot 'lib\ReleaseLedgerHook.ps1')

@@ -14,7 +14,7 @@
     <OptionInfer>On</OptionInfer>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Sza.ExchangeKit" Version="0.7.0" />
+    <PackageReference Include="Sza.ExchangeKit" Version="26.1228.1943" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />
   </ItemGroup>
 </Project>

@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -75,6 +75,21 @@ Friend NotInheritable Class ExchangeFileSender
                features.Contains(ExchangeWire.FeatureFiles)
     End Function
 
+    ''' <summary>DEVICE-EXCHANGE 1.45 item JC: True when `features` (`welcome.features` or `enrolled.features`) lists
+    ''' `sealed`, `files`, and `file-resume`.</summary>
+    Friend Shared Function FileResumeOffered(features As IReadOnlyList(Of String)) As Boolean
+        Return features IsNot Nothing AndAlso
+               features.Contains(ExchangeSealedNames.FeatureSealed) AndAlso
+               features.Contains(ExchangeWire.FeatureFiles) AndAlso
+               features.Contains(ExchangeWire.FeatureFileResume)
+    End Function
+
+    ''' <summary>DEVICE-EXCHANGE 1.45 item JC: True when the connected session advertises `file-resume` alongside `files` and `sealed`.</summary>
+    Friend Shared Function FileResumeOffered(session As ExchangeControlSession) As Boolean
+        If session Is Nothing Then Return False
+        Return FileResumeOffered(session.Features)
+    End Function
+
     ''' <summary>Seals and uploads <paramref name="filePaths"/> to <paramref name="targetDeviceId"/> on a fresh data stream,
     ''' optionally waiting for delivery (`delivered`, `cancelled`, or timeout).</summary>
     ''' <param name="session">An online session that holds the directory.</param>
@@ -96,7 +111,7 @@ Friend NotInheritable Class ExchangeFileSender
         End If
         Dim targetRec As ExchangeDeviceRecord = session.Model.Snapshot().Devices.FirstOrDefault(
             Function(d) String.Equals(d.DeviceId, targetDeviceId, StringComparison.Ordinal))
-        Dim trustedKem As String = session.Sealed.TrustedKeyOf(targetDeviceId)
+        Dim trustedKem As String = session.Sealed.ManualTrustedKeyOf(targetDeviceId)
         If targetRec Is Nothing OrElse targetRec.Roles Is Nothing OrElse
            Not targetRec.Roles.Contains(ExchangeWire.RoleFileInbox) OrElse
            Not targetRec.HasCapability(ExchangeSealedNames.CapabilityE2e) OrElse
@@ -207,12 +222,12 @@ Friend NotInheritable Class ExchangeFileSender
                                                     waiterTcs As TaskCompletionSource(Of String),
                                                     timeoutSeconds As Integer, ct As CancellationToken) As Task(Of String)
         Dim boundMs As Long = CLng(Math.Max(1, timeoutSeconds)) * 1000L
-        Dim deadlineMs As Long = Environment.TickCount64 + boundMs
+        Dim deadlineMs As Long = ExchangeCompat.TickCount64 + boundMs
         While Not ct.IsCancellationRequested
             If waiterTcs.Task.IsCompleted Then
                 Return Await waiterTcs.Task.ConfigureAwait(False)
             End If
-            Dim remainingMs As Long = deadlineMs - Environment.TickCount64
+            Dim remainingMs As Long = deadlineMs - ExchangeCompat.TickCount64
             If remainingMs <= 0L Then Return ""
             Dim stepMs As Integer = CInt(Math.Min(CLng(StatePollIntervalMs), remainingMs))
             Dim delayTask As Task = Task.Delay(stepMs, ct)

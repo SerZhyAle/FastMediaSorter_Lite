@@ -38,7 +38,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\AuditCampaign.ps1')
 
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
-$Root = (Resolve-Path -LiteralPath $Root).Path
+$Root = Resolve-FileDoPath -Path $Root
 if (-not $OutDir) { $OutDir = Join-Path $Root 'PLAN\057_full_code_audit' }
 if (-not $SpecDir) { $SpecDir = Join-Path $Root 'PLAN' }
 if (-not $Readme) { $Readme = Join-Path $SpecDir 'README.md' }
@@ -48,7 +48,7 @@ if (-not $Registry) {
     $Registry = @(
         foreach ($d in 'PLAN', 'PLAN\DONE') {
             $p = Join-Path $Root $d
-            if (Test-Path -LiteralPath $p) { Get-ChildItem -LiteralPath $p -Filter '045_*.md' -File | ForEach-Object { $_.FullName } }
+            if (Test-FileDoPath -Path $p -PathType Container) { Get-FileDoFiles -Path $p -Name '045_*.md' -Depth 1 -ExcludeHidden | ForEach-Object { $_.fullPath } }
         }
     ) | Select-Object -First 1
 }
@@ -56,9 +56,9 @@ if (-not $Registry) {
 $manifestPath = Join-Path $OutDir 'manifest.json'
 $manifest = Read-Manifest $manifestPath
 if (-not $manifest) { throw "no manifest at $manifestPath - run scripts/Audit-Partition.ps1 first" }
-if (-not (Test-Path -LiteralPath $Template)) { throw "slice template not found: $Template" }
-if (-not (Test-Path -LiteralPath $Queue)) { throw "queue not found: $Queue" }
-if (-not (Test-Path -LiteralPath $Readme)) { throw "ticket index not found: $Readme" }
+if (-not (Test-FileDoPath -Path $Template)) { throw "slice template not found: $Template" }
+if (-not (Test-FileDoPath -Path $Queue)) { throw "queue not found: $Queue" }
+if (-not (Test-FileDoPath -Path $Readme)) { throw "ticket index not found: $Readme" }
 
 # --- tail: files of the current tree that no slice holds ---------------------
 if ($Tail) {
@@ -88,7 +88,7 @@ if ($Tail) {
             changedLines = 0; findings045 = @(); siblings = @(); signals = $sigRec
             risk = (Get-RiskScore $hits 0 0 $lines ([int]$manifest.limits.maxLines)); dataSample = @()
         }
-        $raw = Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+        $raw = Read-FileDoText -Path $manifestPath | ConvertFrom-Json -AsHashtable
         $raw.slices = @($raw.slices) + @($rec)
         $raw.riskOrder = @($raw.riskOrder) + @($name)
         Write-Utf8Lf $manifestPath (ConvertTo-StableJson $raw)
@@ -100,9 +100,9 @@ if ($Tail) {
 # --- the earlier registry: finding titles and the "found sound" coverage ------
 $titles = @{}
 $sound = @{}
-if ($Registry -and (Test-Path -LiteralPath $Registry)) {
+if ($Registry -and (Test-FileDoPath -Path $Registry)) {
     $inSound = $false; $cur = $null
-    foreach ($line in [System.IO.File]::ReadAllLines($Registry)) {
+    foreach ($line in @(Read-FileDoLines -Path $Registry)) {
         if ($line -match '^\|\s*([A-Z]-\d{2,3})\s*\|\s*(P[1-4])\s*\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|\s*([^|]*)\|') {
             $titles[$Matches[1]] = [pscustomobject]@{ Confidence = $Matches[3].Trim(); Runtime = $Matches[4].Trim(); Title = $Matches[5].Trim() }
         }
@@ -117,7 +117,7 @@ if ($Registry -and (Test-Path -LiteralPath $Registry)) {
 }
 
 # --- slice files ---------------------------------------------------------------
-$templateText = [System.IO.File]::ReadAllText($Template)
+$templateText = Read-FileDoText -Path $Template
 $order = @($manifest.riskOrder)
 foreach ($s in $manifest.slices) { if ($order -notcontains $s.name) { $order += $s.name } }
 $byName = @{}; foreach ($s in $manifest.slices) { $byName[$s.name] = $s }
@@ -125,7 +125,7 @@ $created = [System.Collections.Generic.List[string]]::new()
 
 # --- ticket numbers: README.md names the next one, and a number is never reused ------
 function Read-TextLines([string]$Path) {
-    $text = [System.IO.File]::ReadAllText($Path)
+    $text = Read-FileDoText -Path $Path
     $nl = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($l in ($text -split "`r?`n")) { $lines.Add($l) }
@@ -135,7 +135,7 @@ function Read-TextLines([string]$Path) {
 }
 function Write-TextLines([string]$Path, $Doc) {
     $out = ($Doc.Lines -join $Doc.Nl) + $(if ($Doc.Trailing) { $Doc.Nl } else { '' })
-    [System.IO.File]::WriteAllText($Path, $out, [System.Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $Path -Text $out -Replace -Encoding 'utf-8')
 }
 
 $readmeDoc = Read-TextLines $Readme
@@ -149,7 +149,7 @@ for ($i = 0; $i -lt $readmeDoc.Lines.Count; $i++) {
 if ($nextAt -lt 0) { throw "$Readme does not name the next available ticket number (**NNN**)" }
 $used = @{}
 foreach ($d in $SpecDir, (Join-Path $SpecDir 'done')) {
-    if (Test-Path -LiteralPath $d) { Get-ChildItem -LiteralPath $d -File | ForEach-Object { if ($_.Name -match '^(\d{3})_') { $used[[int]$Matches[1]] = $true } } }
+    if (Test-FileDoPath -Path $d -PathType Container) { Get-FileDoFiles -Path $d -Depth 1 -ExcludeHidden | ForEach-Object { if ($_.name -match '^(\d{3})_') { $used[[int]$Matches[1]] = $true } } }
 }
 foreach ($l in $readmeDoc.Lines) { if ($l -match '^\|\s*(\d{3})\s*\|') { $used[[int]$Matches[1]] = $true } }
 $lastRow = -1

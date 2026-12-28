@@ -9,12 +9,42 @@
 $script:InstallerLibRoot = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'FileDoCli.ps1')
 
+$script:LibVlcPolicyCache = $null
+function Get-LibVlcCompliancePolicy {
+    if ($null -eq $script:LibVlcPolicyCache) {
+        $p = Join-Path $script:InstallerLibRoot '..\libvlc-plugin-policy.json'
+        if (Test-FileDoPath -Path $p -PathType Leaf) {
+            $script:LibVlcPolicyCache = Read-FileDoText -Path $p -MaxBytes '1MB' | ConvertFrom-Json
+        } else {
+            $script:LibVlcPolicyCache = [pscustomobject]@{ excludedPlugins = @(); excludedDirectories = @() }
+        }
+    }
+    return $script:LibVlcPolicyCache
+}
+
+function Test-ExcludedLibVlcStagePath {
+    param([Parameter(Mandatory)][string]$RelativePath)
+    $norm = ($RelativePath -replace '/', '\').TrimStart('\')
+    if ($norm -ieq 'LibVLCSharp.dll' -or $norm -ieq 'LibVLCSharp.WinForms.dll') { return $true }
+    if ($norm -notlike 'libvlc\win-x64\*' -and $norm -notlike 'libvlc\win-x86\*') { return $false }
+    $sub = ($norm -replace '^libvlc\\win-(?:x64|x86)\\', '') -replace '\\', '/'
+    $policy = Get-LibVlcCompliancePolicy
+    foreach ($dir in @($policy.excludedDirectories)) {
+        if ($sub -like "$dir/*") { return $true }
+    }
+    foreach ($ex in @($policy.excludedPlugins)) {
+        if ($sub -ieq [string]$ex) { return $true }
+    }
+    return $false
+}
+
 function Test-InstallerStageFile {
     param([Parameter(Mandatory)][string]$RelativePath, [switch]$SkipOcr)
 
     # Models are populated separately from the verified manifest, according to the options.
     if ($RelativePath -like 'exchange\*' -or $RelativePath -like 'tessdata\*' -or
         $RelativePath -like 'tessdata-best\*') { return $false }
+    if (Test-ExcludedLibVlcStagePath -RelativePath $RelativePath) { return $false }
     if ($SkipOcr -and (($RelativePath -like 'x86\*' -and $RelativePath -ne 'x86\libwebpdecoder.dll') -or
         $RelativePath -like 'libvlc\win-x86\*' -or $RelativePath -like 'runtimes\win-x86\*')) { return $false }
     return $true
@@ -22,8 +52,8 @@ function Test-InstallerStageFile {
 
 function Get-InstallerComponentMap {
     $path = Join-Path $script:InstallerLibRoot '..\installer-components.json'
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "The installer component map is missing: $path" }
-    Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { throw "The installer component map is missing: $path" }
+    Read-FileDoText -Path $path | ConvertFrom-Json
 }
 
 # YY.M.D.HHmm -> the numeric form a version resource holds (26.7.30.0108 is stored as 26.7.30.108).
@@ -55,9 +85,10 @@ function Assert-InstallerExeVersion {
     param([Parameter(Mandatory)][string]$Stage, [Parameter(Mandatory)][string]$Relative, [Parameter(Mandatory)][string]$Version, [string]$Remedy)
     $expected = ConvertTo-InstallerVersionNumbers $Version
     $path = Join-Path $Stage $Relative
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) {
         throw "Missing $Relative in the User stage '$Stage'. $Remedy"
     }
+    # PE FileVersionInfo metadata not exposed by FileDO; keep native.
     $info = (Get-Item -LiteralPath $path).VersionInfo
     $actual = @($info.FileMajorPart, $info.FileMinorPart, $info.FileBuildPart, $info.FilePrivatePart) -join '.'
     if ($actual -ne $expected) {
@@ -67,19 +98,19 @@ function Assert-InstallerExeVersion {
 
 function Get-InstallerStageRelativePaths {
     param([Parameter(Mandatory)][string]$Stage)
-    $root = (Resolve-Path -LiteralPath $Stage).Path.TrimEnd('\')
-    foreach ($file in Get-ChildItem -LiteralPath $root -Recurse -File -Force) {
-        $file.FullName.Substring($root.Length).TrimStart('\')
+    $root = (Resolve-FileDoPath -Path $Stage).TrimEnd('\')
+    foreach ($file in Get-FileDoFiles -Path $root) {
+        ($file.path -replace '/', '\').TrimStart('\')
     }
 }
 
 function Test-InstallerStagePathPresent {
     param([Parameter(Mandatory)][string]$Stage, [Parameter(Mandatory)][string]$Relative)
     $path = Join-Path $Stage $Relative
-    if (Test-Path -LiteralPath $path -PathType Container) {
-        return [bool](Get-ChildItem -LiteralPath $path -Recurse -File -Force | Select-Object -First 1)
+    if (Test-FileDoPath -Path $path -PathType Container) {
+        return (@(Get-FileDoFiles -Path $path -Limit 1).Count -gt 0)
     }
-    return (Test-Path -LiteralPath $path -PathType Leaf)
+    return (Test-FileDoPath -Path $path -PathType Leaf)
 }
 
 # The stage-relative files a capability owns ('viewer' owns the rest of the stage).
@@ -114,17 +145,24 @@ function Assert-InstallerStageComplete {
         [switch]$SkipFileDoVerbCheck
     )
     $remedy = "Run scripts\Build-Installer.ps1 -Version $Version with the intended payload options, then retry."
-    if (-not (Test-Path -LiteralPath $Stage -PathType Container)) { throw "The User stage '$Stage' does not exist. $remedy" }
+    if (-not (Test-FileDoPath -Path $Stage -PathType Container)) { throw "The User stage '$Stage' does not exist. $remedy" }
     foreach ($exe in @('FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'FastMediaSorterCompanion.exe')) {
         Assert-InstallerExeVersion -Stage $Stage -Relative $exe -Version $Version -Remedy $remedy
     }
 
-    $sharing = @('companion\fms-share-worker.exe', 'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
+    # The component map gives Magick.Native to the viewer, but the Share Manager loads it too (FMSWIN-1268).
+    $sharing = @('Magick.Native-Q8-x64.dll', 'companion\fms-share-worker.exe', 'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
                  'filedo\filedo.carried', 'filedo\LICENSE', 'filedo\THIRD-PARTY-NOTICES.txt')
-    foreach ($rel in $sharing) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Stage $rel) -PathType Leaf)) { throw "Missing $rel in the User stage '$Stage'. $remedy" }
+    $sharingFull = @($sharing | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Stage $_)) })
+    $sharingByPath = @{}
+    foreach ($row in @((Test-FileDoPaths -Path $sharingFull).paths)) {
+        $sharingByPath[[IO.Path]::GetFullPath($row.path)] = $row
     }
-    $record = (Get-Content -LiteralPath (Join-Path $Stage 'filedo\filedo.sha256') -Raw).Trim()
+    for ($i = 0; $i -lt $sharing.Count; $i++) {
+        $row = $sharingByPath[$sharingFull[$i]]
+        if (-not $row -or -not $row.exists -or $row.kind -ne 'file') { throw "Missing $($sharing[$i]) in the User stage '$Stage'. $remedy" }
+    }
+    $record = (Read-FileDoText -Path (Join-Path $Stage 'filedo\filedo.sha256')).Trim()
     if ($record -notmatch '^([a-fA-F0-9]{64})\s+\*?filedo\.exe$' -or
         (Get-FileDoSha256 -Path (Join-Path $Stage 'filedo\filedo.exe') -Upper) -ne $Matches[1]) {
         throw "The FileDO checksum is invalid in the User stage '$Stage'. $remedy"
@@ -138,6 +176,12 @@ function Assert-InstallerStageComplete {
         & (Join-Path $PSScriptRoot '..\Test-FileDoPayloadVerbs.ps1') -FileDoDir (Join-Path $Stage 'filedo')
         if ($LASTEXITCODE -ne 0) {
             throw "The staged FileDO in '$Stage' does not advertise every verb the programs call (exit $LASTEXITCODE). $remedy"
+        }
+        # FMSWIN-1157: also prove the staged FileDO answers the disk-sharing capability probe
+        # with an accepted FDD-BEHAVIOUR outcome (11 or pre-2.0 5) and a single schema-1 result.
+        & (Join-Path $PSScriptRoot '..\Test-FileDoDiskProbe.ps1') -FileDoDir (Join-Path $Stage 'filedo') -WorkerDir (Join-Path $Stage 'companion')
+        if ($LASTEXITCODE -ne 0) {
+            throw "The staged FileDO in '$Stage' failed the disk-sharing capability probe (exit $LASTEXITCODE). $remedy"
         }
     }
 
@@ -159,8 +203,14 @@ function Assert-InstallerStageComplete {
     if ($OcrModels -ne 'none') { $deep += 'tessdata\eng.traineddata' }
     if ($OcrModels -eq 'best') { $deep += 'tessdata-best\eng.traineddata' }
     if ($Exchange) { $deep += 'exchange\fms-exchange-server.exe' }
-    foreach ($rel in $deep) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Stage $rel) -PathType Leaf)) { throw "Missing $rel in the User stage '$Stage'. $remedy" }
+    $deepFull = @($deep | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Stage $_)) })
+    $deepByPath = @{}
+    foreach ($row in @((Test-FileDoPaths -Path $deepFull).paths)) {
+        $deepByPath[[IO.Path]::GetFullPath($row.path)] = $row
+    }
+    for ($i = 0; $i -lt $deep.Count; $i++) {
+        $row = $deepByPath[$deepFull[$i]]
+        if (-not $row -or -not $row.exists -or $row.kind -ne 'file') { throw "Missing $($deep[$i]) in the User stage '$Stage'. $remedy" }
     }
 }
 
@@ -175,12 +225,17 @@ function New-InstallerPayloadManifest {
         [switch]$SkipFileDoVerbCheck
     )
     Assert-InstallerStageComplete -Stage $Stage -Version $Version -OcrModels $OcrModels -Exchange $Exchange -SkipFileDoVerbCheck:$SkipFileDoVerbCheck
-    $root = (Resolve-Path -LiteralPath $Stage).Path.TrimEnd('\')
+    $root = (Resolve-FileDoPath -Path $Stage).TrimEnd('\')
     $hashMap = Get-FileDoDirSha256Map -Path $root -Upper
-    $files = foreach ($rel in (Get-InstallerStageRelativePaths -Stage $root | Sort-Object)) {
+    $sizeByRel = @{}
+    foreach ($entry in @(Get-FileDoFiles -Path $root)) {
+        $rel = ($entry.path -replace '/', '\').TrimStart('\')
+        $sizeByRel[$rel] = [int64]$entry.sizeBytes
+    }
+    $files = foreach ($rel in ($sizeByRel.Keys | Sort-Object)) {
         $full = [IO.Path]::GetFullPath((Join-Path $root $rel))
         $sha = if ($hashMap.ContainsKey($full)) { $hashMap[$full] } else { Get-FileDoSha256 -Path $full -Upper }
-        [ordered]@{ path = $rel; size = (Get-Item -LiteralPath $full).Length; sha256 = $sha }
+        [ordered]@{ path = $rel; size = $sizeByRel[$rel]; sha256 = $sha }
     }
     $manifest = [ordered]@{
         schema    = 1
@@ -190,19 +245,19 @@ function New-InstallerPayloadManifest {
         files     = @($files)
     }
     $path = Get-InstallerPayloadManifestPath -Stage $root
-    [IO.File]::WriteAllText($path, ($manifest | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $path -Text ($manifest | ConvertTo-Json -Depth 5) -Encoding 'utf-8' -Replace)
     Write-Host "Payload manifest: $path ($(@($files).Count) files; OCR models '$OcrModels'; exchange gate $(if ($Exchange) { 'open' } else { 'shut' }))"
-    Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    Read-FileDoText -Path $path | ConvertFrom-Json
 }
 
 function Read-InstallerPayloadManifest {
     param([Parameter(Mandatory)][string]$Stage, [Parameter(Mandatory)][string]$Version)
     $remedy = "Run scripts\Build-Installer.ps1 -Version $Version with the intended payload options first (it records the stage), then retry."
     $path = Get-InstallerPayloadManifestPath -Stage $Stage
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) {
         throw "The User stage '$Stage' has no payload manifest ($path): it was not produced by this version's User packaging, so its options and freshness cannot be established. $remedy"
     }
-    $manifest = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json
+    $manifest = Read-FileDoText -Path $path | ConvertFrom-Json
     if ([int]$manifest.schema -ne 1) { throw "Unsupported payload manifest schema '$($manifest.schema)' in $path." }
     if ([string]$manifest.version -ne $Version) {
         throw "The payload manifest $path records version $($manifest.version), but this packaging is for $Version. The stage belongs to another build. $remedy"
@@ -215,12 +270,17 @@ function Read-InstallerPayloadManifest {
 # none changed. A stale or half-rebuilt stage cannot pass.
 function Assert-InstallerStageMatchesManifest {
     param([Parameter(Mandatory)]$Manifest, [Parameter(Mandatory)][string]$Stage)
-    $root = (Resolve-Path -LiteralPath $Stage).Path.TrimEnd('\')
+    $root = (Resolve-FileDoPath -Path $Stage).TrimEnd('\')
     $remedy = "Rebuild the User stage with scripts\Build-Installer.ps1 -Version $($Manifest.version) and retry."
     $expected = @{}
     foreach ($f in $Manifest.files) { $expected[[string]$f.path] = $f }
     $actual = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($rel in Get-InstallerStageRelativePaths -Stage $root) { [void]$actual.Add($rel) }
+    $sizeByRel = @{}
+    foreach ($entry in @(Get-FileDoFiles -Path $root)) {
+        $rel = ($entry.path -replace '/', '\').TrimStart('\')
+        [void]$actual.Add($rel)
+        $sizeByRel[$rel] = [int64]$entry.sizeBytes
+    }
     $missing = @($expected.Keys | Where-Object { -not $actual.Contains($_) } | Sort-Object)
     $extra = @($actual | Where-Object { -not $expected.ContainsKey($_) } | Sort-Object)
     $changed = New-Object Collections.Generic.List[string]
@@ -229,7 +289,7 @@ function Assert-InstallerStageMatchesManifest {
         $full = [IO.Path]::GetFullPath((Join-Path $root $rel))
         $f = $expected[$rel]
         $actualSha = if ($hashMap.ContainsKey($full)) { $hashMap[$full] } else { Get-FileDoSha256 -Path $full -Upper }
-        if ((Get-Item -LiteralPath $full).Length -ne [int64]$f.size -or
+        if ($sizeByRel[$rel] -ne [int64]$f.size -or
             $actualSha -ne [string]$f.sha256) { $changed.Add($rel) }
     }
     if ($missing.Count -or $extra.Count -or $changed.Count) {

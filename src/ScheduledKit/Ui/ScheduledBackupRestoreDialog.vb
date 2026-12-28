@@ -189,6 +189,7 @@ Friend NotInheritable Class ScheduledBackupRestoreDialog
                 Return JobResult.Done(Localization.T("Резервная копия успешно восстановлена."), BuildSuccessReport(ctx, op, copy, res))
             End Function) With {
             .Subject = Localization.TF("{0} -> {1}", copyTitle, Localization.LtrValue(targetFolder)),
+            .Width = DialogWidth.Medium,
             .Stages = New String() {
                 Localization.T("Проверка архива и папки назначения"),
                 Localization.T("Восстановление файлов")},

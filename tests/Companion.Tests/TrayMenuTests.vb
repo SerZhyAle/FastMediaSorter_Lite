@@ -59,6 +59,7 @@ Public Class TrayMenuTests
             Assert.NotNull(menu.Items("trayLive"))
             Assert.NotNull(menu.Items("trayLiveStop"))
             Assert.NotNull(menu.Items("trayScheduled"))
+            Assert.Equal(Localization.T("Операции по расписанию"), menu.Items("trayScheduled").Text)
             Assert.NotNull(menu.Items("trayPause"))
             Assert.NotNull(menu.Items("trayExchange"))
             Assert.NotNull(menu.Items("traySettings"))
@@ -118,6 +119,14 @@ Public Class TrayMenuTests
                 If TypeOf item Is ToolStripMenuItem Then Assert.False(String.IsNullOrEmpty(item.AccessibilityObject.Name), item.Name)
             Next
         End Using
+    End Sub
+
+    <Fact>
+    Public Sub Tray_tooltip_is_suppressed_while_context_menu_is_open_and_restored_after()
+        Assert.Equal("", TrayContext.ResolveTrayTooltipText(menuOpen:=True, text:="Share Manager - Fast Media Sorter & Sharing"))
+        Assert.Equal("Share Manager - Fast Media Sorter & Sharing",
+                     TrayContext.ResolveTrayTooltipText(menuOpen:=False, text:="Share Manager - Fast Media Sorter & Sharing"))
+        Assert.Equal("", TrayContext.ResolveTrayTooltipText(menuOpen:=False, text:=Nothing))
     End Sub
 
     Private Shared Function MakeSnapshot(tray As TrayState, broadcasts As Boolean, exchangeInstalled As Boolean, onAir As Boolean) As ManagerSnapshot

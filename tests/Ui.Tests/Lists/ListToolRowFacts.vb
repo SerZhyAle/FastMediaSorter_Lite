@@ -94,4 +94,40 @@ Public NotInheritable Class ListToolRowFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Facet_labels_keep_heading_gap_before_dropdowns_and_gutter_between_facets()
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost()
+                Dim m = host.Metrics()
+                Dim data = ListFixtures.Rows(5)
+                Dim ran As New List(Of String)()
+                Dim session As New FixtureSession()
+                Dim spec = ListFixtures.Grouped(data, ran)
+                Dim list As New KitList(spec, session, Nothing, host)
+                Dim win = ListTestHost.Show(list, 900, 400)
+                Try
+                    ListTestHost.WaitFor(list.RefreshAsync(), win.Dispatcher)
+                    Dim panel = TryCast(list.ToolRow.Template.FindName("PART_ToolStart", list.ToolRow), StackPanel)
+                    Assert.NotNull(panel)
+
+                    Dim labels = panel.Children.OfType(Of TextBlock)().ToArray()
+                    Dim combos = panel.Children.OfType(Of ComboBox)().ToArray()
+                    Assert.NotEmpty(labels)
+                    Assert.Equal(labels.Length, combos.Length)
+
+                    For Each lbl As TextBlock In labels
+                        Assert.Equal(m.HeadingGap, lbl.Margin.Right)
+                        Assert.True(lbl.Margin.Right > m.ToolbarGap)
+                    Next
+                    For Each combo As ComboBox In combos
+                        Assert.Equal(m.Gutter, combo.Margin.Right)
+                        Assert.True(combo.Margin.Right > m.HeadingGap)
+                    Next
+                Finally
+                    win.Close()
+                End Try
+            End Sub)
+    End Sub
+
 End Class

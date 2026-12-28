@@ -1245,6 +1245,29 @@ Partial Public Class Main_Form
             Await Task.Run(
                 Sub()
                     cancellation.Token.ThrowIfCancellationRequested()
+                    Dim engineResult As FileEngineFdSecVerifyResult = Nothing
+                    Dim credBytes As Byte() = credential.CopyBytes()
+                    Try
+                        FileEngineBridge.TryVerifyFdSecContainer(filePath, credBytes, cancellation.Token, engineResult)
+                    Finally
+                        FdSecPrimitives.Wipe(credBytes)
+                    End Try
+                    If engineResult IsNot Nothing Then
+                        Select Case engineResult.Outcome
+                            Case FileEngineFdSecVerifyOutcome.Verified
+                                Return
+                            Case FileEngineFdSecVerifyOutcome.CredentialOrTamper
+                                Throw FdSecException.CredentialOrTamper("file-engine:credential-or-tamper")
+                            Case FileEngineFdSecVerifyOutcome.Damaged
+                                Throw FdSecException.Damaged("file-engine:damaged")
+                            Case FileEngineFdSecVerifyOutcome.Unsupported
+                                Throw FdSecException.Unsupported("file-engine:unsupported")
+                            Case FileEngineFdSecVerifyOutcome.Stopped
+                                Throw New OperationCanceledException()
+                            Case FileEngineFdSecVerifyOutcome.IoError
+                                Throw FileEngineBridge.ToException(engineResult.RawResult, filePath, ct:=cancellation.Token, lookupHolders:=False)
+                        End Select
+                    End If
                     Using probe As FdSecContainer = FdSecContainer.OpenFile(filePath, credential, keyCache:=cache)
                         Dim clock As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
                         probe.VerifyAll(cancellation.Token,

@@ -24,8 +24,13 @@ Friend NotInheritable Class ManagerUiCatalog
             Concat(ServerWindowSpec.Dialogs(ctx)).
             ToArray()
         Return New KitCatalog("manager",
-                              New WindowSpec() {ScheduledManager(ctx), ScheduledJournal(ctx), ShareMain(ctx), ExchangeServer(ctx), ExternalControl(ctx)},
+                              New WindowSpec() {ScheduledManager(ctx), ScheduledJournal(ctx), ShareMain(ctx), ExchangeServer(ctx), ExternalControl(ctx), OfferedFolders(ctx)},
                               dialogs)
+    End Function
+
+    ''' <summary>W5 «Что открыто моим устройствам» (FMSWIN-1317, REMOTE-CONTROL 0.29 rule 33 P10a, WINDOW.md 0.29 section 4b).</summary>
+    Friend Shared Function OfferedFolders(ctx As ManagerPageContext) As WindowSpec
+        Return OfferedFoldersPage.Window(ctx)
     End Function
 
     ''' <summary>W4 «Внешнее управление» (FMSWIN-0778, REMOTE-CONTROL 0.21, WINDOW.md section 3).</summary>
@@ -68,6 +73,7 @@ Friend NotInheritable Class ManagerUiCatalog
     End Function
 
     Friend Shared Function ShareMainTree(ctx As ManagerPageContext) As NavTree
+        ctx?.SyncLiveRevision()
         Return New NavTree With {.Sections = New NavSection() {
             New NavSection("sec-overview", "") With {.Entries = OverviewEntries(ctx)},
             New NavSection("sec-windows", Localization.T("Переход")) With {.Entries = WindowEntries(ctx)},
@@ -93,7 +99,8 @@ Friend NotInheritable Class ManagerUiCatalog
                String.Equals(windowId, "scheduled-history", StringComparison.Ordinal) OrElse
                String.Equals(windowId, "share-main", StringComparison.Ordinal) OrElse
                String.Equals(windowId, ServerWindowSpec.WindowId, StringComparison.Ordinal) OrElse
-               String.Equals(windowId, ExternalControlPage.WindowId, StringComparison.Ordinal)
+               String.Equals(windowId, ExternalControlPage.WindowId, StringComparison.Ordinal) OrElse
+               String.Equals(windowId, OfferedFoldersPage.WindowId, StringComparison.Ordinal)
     End Function
 
     Private Shared Function ContainsPageId(entries As NavEntry(), pageId As String) As Boolean
@@ -122,9 +129,9 @@ Friend NotInheritable Class ManagerUiCatalog
                                NetworkPage.Node(ctx), HostingPage.Node(ctx)}
     End Function
 
-    ''' <summary>Specification 13: exchange-account, exchange-publishing, exchange-clipboard, drive (external-control is its own window, FMSWIN-0778).</summary>
+    ''' <summary>Specification 13 + FMSWIN-1319: my-devices, exchange-account, exchange-publishing, exchange-clipboard, drive (external-control is its own window, FMSWIN-0778).</summary>
     Private Shared Function AccountEntries(ctx As ManagerPageContext) As NavEntry()
-        Return New NavEntry() {ExchangeAccountPage.Node(ctx), PublishingPage.Node(ctx), ClipboardPage.Node(ctx), DrivePage.Node(ctx)}
+        Return New NavEntry() {MyDevicesPage.Node(ctx), ExchangeAccountPage.Node(ctx), PublishingPage.Node(ctx), ClipboardPage.Node(ctx), DrivePage.Node(ctx)}
     End Function
 
     ''' <summary>Specification 16: live, broadcasts.</summary>

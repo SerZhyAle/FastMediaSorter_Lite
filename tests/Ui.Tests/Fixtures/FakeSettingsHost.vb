@@ -428,7 +428,8 @@ Namespace Fixtures
             Calls.Add("OpenExchangeServerWindow")
         End Sub
 
-        Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing) Implements ISettingsViewerHost.ConnectAndEnterResource
+        Public Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing,
+                                           Optional onOpened As Action = Nothing) Implements ISettingsViewerHost.ConnectAndEnterResource
             Calls.Add("ConnectAndEnterResource:" & If(descriptor?.Id, ""))
         End Sub
 
@@ -513,6 +514,10 @@ Namespace Fixtures
             Calls.Add("OpenExternalControlWindow:" & openedFromSwitchOn.ToString())
         End Sub
 
+        Public Sub OpenExternalControlForDevice(deviceId As String) Implements ISettingsViewerHost.OpenExternalControlForDevice
+            Calls.Add("OpenExternalControlForDevice:" & If(deviceId, ""))
+        End Sub
+
         Public Sub OpenDevicesSettings() Implements ISettingsViewerHost.OpenDevicesSettings
             Calls.Add("OpenDevicesSettings")
         End Sub
@@ -546,6 +551,9 @@ Namespace Fixtures
 
         Private ReadOnly _empty As Boolean
         Private _autoAttach As Boolean
+        Friend CustomMyDevicesSnapshot As ViewerMyDevicesSnapshot
+        Friend AccessModeValue As RemoteControlAccessMode = RemoteControlAccessMode.Strict
+        Friend ReadOnly Actions As New List(Of String)()
         Private ReadOnly _entry As New ExchangeEntry(
             "entry-1", "exchange.example.org:443", "alex", "", ExchangeCertificateKind.CaSigned,
             "pc-1", "Desktop", "Home Exchange", False)
@@ -651,6 +659,47 @@ Namespace Fixtures
         Public Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SetAutoAttachAsync
             _autoAttach = enabled
             Return If(session Is Nothing, Task.CompletedTask, session.RefreshAsync())
+        End Function
+
+        Public Function GetMyDevicesSnapshot() As ViewerMyDevicesSnapshot Implements IDevicesPageBackend.GetMyDevicesSnapshot
+            If CustomMyDevicesSnapshot IsNot Nothing Then Return CustomMyDevicesSnapshot
+            Return New ViewerMyDevicesSnapshot(
+                If(_empty, 0, 1), False, AccessModeValue, False, False,
+                Array.Empty(Of ViewerMyDeviceItem)(), Array.Empty(Of ViewerMyDeviceItem)(),
+                If(_empty, String.Empty, _entry.Id))
+        End Function
+
+        Public Function GetAccessMode() As RemoteControlAccessMode Implements IDevicesPageBackend.GetAccessMode
+            Return AccessModeValue
+        End Function
+
+        Public Function SetAccessMode(mode As RemoteControlAccessMode) As Boolean Implements IDevicesPageBackend.SetAccessMode
+            AccessModeValue = mode
+            Actions.Add("SetAccessMode:" & RemoteControlAccessModes.Token(mode))
+            Return True
+        End Function
+
+        Public Function OpenLinkScreenAsync(session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.OpenLinkScreenAsync
+            Actions.Add("OpenLinkScreen")
+            Return Task.CompletedTask
+        End Function
+
+        Public Function OpenPeerFilesAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.OpenPeerFilesAsync
+            Actions.Add("OpenPeerFiles:" & entryId & ":" & deviceId)
+            Return Task.CompletedTask
+        End Function
+
+        Public Sub OpenPeerControl(deviceId As String) Implements IDevicesPageBackend.OpenPeerControl
+            Actions.Add("OpenPeerControl:" & deviceId)
+        End Sub
+
+        Public Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.RemoveCircleMemberAsync
+            Actions.Add("RemoveCircleMember:" & entryId & ":" & deviceId)
+            Return Task.CompletedTask
+        End Function
+
+        Public Function SubscribeCircle(onChanged As Action) As IDisposable Implements IDevicesPageBackend.SubscribeCircle
+            Return Nothing
         End Function
     End Class
 

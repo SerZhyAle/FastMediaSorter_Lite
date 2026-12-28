@@ -453,6 +453,7 @@ Partial Public Class Main_Form
         If WelcomeRules.DeferToNextLaunch(WelcomeDoneStored(), welcome_Fresh_Profile, welcome_File_Argument) Then
             SaveSetting(App_name, Second_App_Name, WelcomeRules.PendingValue, "1")
         End If
+        DismissAutoWelcomeForIncomingFile()
         ' Live broadcast descriptor, .fmsbcast file, barcode text, or intent link (spec 023 §4)
         If TryHandleLiveBroadcastArgument(argument_For_Path) Then Return
 
@@ -579,6 +580,24 @@ Partial Public Class Main_Form
     ''' <summary>Acts on what the probe found. UI thread, both builds.</summary>
     Private Sub ApplyArgument(argument_For_Path As String, is_No_Back_Flag_In_This_Call As Boolean, probe As ArgumentProbe, ticket As Integer)
         Try
+            If Not probe.IsDirectory AndAlso Not probe.Exists Then
+                Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0280: arg not reachable (missing=" & probe.Missing.ToString() & " denied=" & probe.Denied.ToString() & "): [" & argument_For_Path & "] reason=" & probe.LastError)
+                If probe.Denied Then
+                    ' Locked by a writer (downloading). Watch for it to unlock and
+                    ' open it automatically rather than making the user retry.
+                    pending_Unlock.Begin(ticket, argument_For_Path, MonotonicClock.NowMs() + Unlock_Wait_Ms,
+                                         is_No_Back_Flag_In_This_Call)
+                    pending_Unlock_Timer.Stop()
+                    pending_Unlock_Timer.Start()
+                    lbl_Status.Text = Localization.TF("Файл занят, ждём разблокировки (качается?): {0}", Path.GetFileName(argument_For_Path))
+                ElseIf probe.Missing Then
+                    lbl_Status.Text = Localization.TF("Файл не найден: {0}", Path.GetFileName(argument_For_Path))
+                Else
+                    lbl_Status.Text = Localization.TF("Сетевой ресурс недоступен, повторите: {0}", Path.GetFileName(argument_For_Path))
+                End If
+                Return
+            End If
+
 #If Not NETFRAMEWORK Then
             ' Any change of context leaves the archive first, with its temporary directory
             ' (§4.3). EnterArchive below does the same, so opening one archive straight
@@ -616,24 +635,6 @@ Partial Public Class Main_Form
 
                 ReadShowMediaFile(Mode_FolderAndFile)
             Else
-                If Not probe.Exists Then
-                    Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0280: arg not reachable (missing=" & probe.Missing.ToString() & " denied=" & probe.Denied.ToString() & "): [" & argument_For_Path & "] reason=" & probe.LastError)
-                    If probe.Denied Then
-                        ' Locked by a writer (downloading). Watch for it to unlock and
-                        ' open it automatically rather than making the user retry.
-                        pending_Unlock.Begin(ticket, argument_For_Path, MonotonicClock.NowMs() + Unlock_Wait_Ms,
-                                             is_No_Back_Flag_In_This_Call)
-                        pending_Unlock_Timer.Stop()
-                        pending_Unlock_Timer.Start()
-                        lbl_Status.Text = Localization.TF("Файл занят, ждём разблокировки (качается?): {0}", Path.GetFileName(argument_For_Path))
-                    ElseIf probe.Missing Then
-                        lbl_Status.Text = Localization.TF("Файл не найден: {0}", Path.GetFileName(argument_For_Path))
-                    Else
-                        lbl_Status.Text = Localization.TF("Сетевой ресурс недоступен, повторите: {0}", Path.GetFileName(argument_For_Path))
-                    End If
-                    Return
-                End If
-
                 Dim argument_Folder_Path As String = Path.GetDirectoryName(argument_For_Path)
 
                 If Not String.Equals(Current_Folder_Path, argument_Folder_Path, StringComparison.OrdinalIgnoreCase) Then
@@ -958,7 +959,12 @@ Partial Public Class Main_Form
         If Table_Form IsNot Nothing Then Table_Form.LngCh()
 #End If
 
+#If NETFRAMEWORK Then
         lbl_Help_Info.Visible = GetSetting(App_name, Second_App_Name, "FirstRun", "1") = "1"
+#Else
+        ' Do not show or flash the full "Start with F4" overlay when launched directly onto a file or folder.
+        lbl_Help_Info.Visible = Not welcome_File_Argument AndAlso GetSetting(App_name, Second_App_Name, "FirstRun", "1") = "1"
+#End If
 
         Is_Copying_not_Moving = GetSetting(App_name, Second_App_Name, "CopyMode", "0") = "1"
         chkbox_Top_Most.Checked = GetSetting(App_name, Second_App_Name, "chkTopMost", "0") = "1"
@@ -1344,7 +1350,7 @@ Partial Public Class Main_Form
                     Return
             End Select
             LeaveArchive()
-            LeaveResource()
+            LeaveResource(preserveFolderForShutdown:=True)
             ShutdownRemoteSlots()
             SecureShutdown()
 #End If
@@ -1459,7 +1465,7 @@ Partial Public Class Main_Form
             SettingsFlush.SaveNow()
 #If Not NETFRAMEWORK Then
             LeaveArchive()
-            LeaveResource()
+            LeaveResource(preserveFolderForShutdown:=True)
             ShutdownRemoteSlots()
             SecureShutdown()
 #End If
@@ -1510,6 +1516,7 @@ Partial Public Class Main_Form
         TearDownTextEditor()
         ReleaseTextDocument()
         FlushTextPlaces()
+        AppCommands.SortHistoryStore.FlushPending()
         ClearEpubPlaceholderData()
 #End If
         ShutdownOcrTranslate()

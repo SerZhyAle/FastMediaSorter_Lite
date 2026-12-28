@@ -247,5 +247,36 @@ Public Class ManagerDirectoryProviderTests
         Assert.Equal(6, values.Length)
     End Sub
 
+    <Theory>
+    <InlineData(&H80070015, 21)>
+    <InlineData(&H80070022, 34)>
+    <InlineData(&H80070458, 1112)>
+    <InlineData(&H8007048F, 1167)>
+    Public Sub Device_not_ready_codes_classify_as_local_io_not_transport(hresult As Integer, expectedCode As Integer)
+        Dim listing As DirectoryListing = LocalProvider.ListingFailure(New IOException("not ready", hresult))
+        Assert.Equal(DirectoryOutcome.Failed, listing.Outcome)
+        Assert.NotNull(listing.Failure)
+        Assert.Equal(ResourceFailureKind.LocalIO, listing.Failure.Kind)
+        Assert.True(listing.Failure.StatusCode.HasValue)
+        Assert.Equal(expectedCode, listing.Failure.StatusCode.Value)
+        Assert.False(listing.Failure.IsRetryable)
+
+        Dim result As New ManagerListingResult(0, ManagerIntent.Go, Nothing, ManagerStatusKind.Disconnected, Nothing, listing.Failure)
+        Dim described As String = ManagerListingText.Describe(result)
+        Dim networkText As String = ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Transport))
+        Assert.NotEqual(networkText, described)
+        Assert.Equal(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.LocalIO, expectedCode)), described)
+    End Sub
+
+    <Fact>
+    Public Sub Network_error_code_stays_transport()
+        Dim listing As DirectoryListing = LocalProvider.ListingFailure(New IOException("network path not found", &H80070035))
+        Assert.Equal(DirectoryOutcome.Failed, listing.Outcome)
+        Assert.NotNull(listing.Failure)
+        Assert.Equal(ResourceFailureKind.Transport, listing.Failure.Kind)
+        Assert.True(listing.Failure.StatusCode.HasValue)
+        Assert.Equal(53, listing.Failure.StatusCode.Value)
+    End Sub
+
 End Class
 #End If

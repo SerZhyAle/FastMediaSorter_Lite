@@ -749,5 +749,68 @@ Public Class ExchangeSealedBoxTests
         Assert.DoesNotContain("not-in-any-message", text)
     End Sub
 
+    Private NotInheritable Class PassthroughKeyCipher
+        Implements IExchangeSecretCipher
+
+        Public Function Protect(plain As Byte()) As Byte() Implements IExchangeSecretCipher.Protect
+            Return CType(plain.Clone(), Byte())
+        End Function
+
+        Public Function Unprotect(blob As Byte()) As Byte() Implements IExchangeSecretCipher.Unprotect
+            Return CType(blob.Clone(), Byte())
+        End Function
+    End Class
+
+    <Fact>
+    Public Sub DeviceKeyStore_pre_change_fixture_reads_and_writes_byte_identically()
+        Dim dir As String = TempDirectory()
+        Dim freshDir As String = TempDirectory()
+        Try
+            Directory.CreateDirectory(dir)
+            Const pcId As String = "cvICdUgbsDuahhItEKwSOg"
+            Dim fixtureBytes As Byte() = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "exchangekit-compat-fixtures", "0.10.0", "device-key.txt"))
+            Dim cipher As New PassthroughKeyCipher()
+            Dim store As New ExchangeDeviceKeyStore(dir, cipher)
+            File.WriteAllBytes(store.FilePathFor(pcId), fixtureBytes)
+
+            Using loaded As ExchangeDeviceKey = store.TryLoad(pcId)
+                Assert.NotNull(loaded)
+                Dim fresh As New ExchangeDeviceKeyStore(freshDir, cipher)
+                Assert.True(fresh.Save(pcId, loaded))
+                Assert.Equal(fixtureBytes, File.ReadAllBytes(fresh.FilePathFor(pcId)))
+                Assert.Empty(Directory.GetFiles(freshDir, "*.tmp"))
+            End Using
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+            If Directory.Exists(freshDir) Then Directory.Delete(freshDir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub DeviceKeyStore_non_overwrite_and_persistent_denial_leave_existing_key_intact_without_temp_leaks()
+        Dim dir As String = TempDirectory()
+        Dim blocker As String = Path.Combine(Path.GetTempPath(), "fms-key-blocker-" & Guid.NewGuid().ToString("N"))
+        Try
+            Dim id As String = ExchangeIds.NewId()
+            Dim store As New ExchangeDeviceKeyStore(dir, New ReversibleTestCipher())
+            Using first As ExchangeDeviceKey = ExchangeDeviceKey.Generate(), other As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+                Assert.True(store.Save(id, first))
+                Dim original As Byte() = File.ReadAllBytes(store.FilePathFor(id))
+                Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+
+                Assert.False(store.Save(id, other))
+                Assert.Equal(original, File.ReadAllBytes(store.FilePathFor(id)))
+                Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+
+                File.WriteAllText(blocker, "blocker")
+                Dim blockedStore As New ExchangeDeviceKeyStore(blocker, New ReversibleTestCipher())
+                Assert.False(blockedStore.Save(id, other))
+            End Using
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+            If File.Exists(blocker) Then File.Delete(blocker)
+        End Try
+    End Sub
+
 End Class
 #End If

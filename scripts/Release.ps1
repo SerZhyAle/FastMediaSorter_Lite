@@ -44,7 +44,9 @@
      12. scripts\Test-RemoteConformanceAbsent.ps1 - neither test verb of the conformance build
                                              ("conformance read", "conformance confirm") is in any
                                              staged program, bundle or file (REMOTE-CONTROL 0.6
-                                             rule 17, case R13; ticket FMSWIN-0373).
+                                             rule 17, case R13; ticket FMSWIN-0373);
+     13. tests\Integration\ReleaseVisualGate.ps1 - runs the visual and UI checks on a stage machine
+                                             and fails closed if skipped, failed, or unverifiable.
     Steps 1-7 all run whatever the one before returned. The build runs only when they all passed:
     a release that is already blocked does not need the slowest step to say so.
 
@@ -90,9 +92,7 @@ param(
     [switch]$Push,
     [switch]$SkipLocalCheck,
     [switch]$SkipTests,
-    [switch]$AllowDirty,
-    # Package 52 target (FMSWIN-1017 / FMSWIN-1020): opt-in until LayoutWalk OOM and ui-standard-gallery.json mismatches are fixed.
-    [switch]$VisualGate
+    [switch]$AllowDirty
 )
 
 $ErrorActionPreference = "Stop"
@@ -101,6 +101,9 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $tag = "v$Version"
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 . (Join-Path $PSScriptRoot 'lib\StoreChannel.ps1')
+$fileDoLib = Join-Path $PSScriptRoot 'lib\FileDoCli.ps1'
+if (-not [IO.File]::Exists($fileDoLib) -and (Get-Variable -Name 'VerdictFileDoLib' -Scope Script -ErrorAction SilentlyContinue) -and $script:VerdictFileDoLib) { $fileDoLib = $script:VerdictFileDoLib } # native: bootstrap guard (ReleaseVisualGate scratch root omits FileDoCli.ps1)
+if ([IO.File]::Exists($fileDoLib)) { . $fileDoLib } # native: bootstrap guard before loading FileDoCli.ps1
 
 function Say([string]$msg, [string]$color = "Cyan") { Write-Host $msg -ForegroundColor $color }
 function Step([string]$msg) { Write-Host ""; Write-Host "==> $msg" -ForegroundColor Yellow }
@@ -156,7 +159,7 @@ if ($dirty) {
 if ($Push) {
     # The net48 build regenerates this tracked file. It must already carry the candidate
     # version in the commit, or the build would change the tree after it was judged.
-    $versionSource = Get-Content -LiteralPath (Join-Path $repoRoot 'src\My Project\VersionInfo.vb') -Raw
+    $versionSource = Read-FileDoText -Path (Join-Path $repoRoot 'src\My Project\VersionInfo.vb') -Encoding 'utf-8'
     $escapedVersion = [regex]::Escape($Version)
     if ($versionSource -notmatch "AssemblyVersion\(`"$escapedVersion`"\)" -or
         $versionSource -notmatch "AssemblyFileVersion\(`"$escapedVersion`"\)") {
@@ -179,7 +182,8 @@ if (-not $SkipLocalCheck) {
         $outputs += Join-Path $repoRoot "dist\$name"
         $outputs += Join-Path $repoRoot "dist\$name.sha256"
     }
-    $occupied = @($outputs | Where-Object { Test-Path -LiteralPath $_ })
+    $outCheck = Test-FileDoPaths -Path $outputs
+    $occupied = @(for ($oi = 0; $oi -lt $outputs.Count; $oi++) { if ($outCheck.paths[$oi].exists) { $outputs[$oi] } })
     if ($occupied.Count -gt 0) {
         Exit-Verdict 'Release-Preflight' 1 "$tag; package output already exists at $($occupied[0]) - choose another -Version to preserve it"
     }
@@ -245,16 +249,18 @@ if ($SkipLocalCheck) {
     Add-Step 'Test-ArtifactVersion' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-ImageBackendArtifacts' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-HtmlHostArtifacts' $null 'skipped' 'skipped with the build'
+    Add-Step 'Test-LibVlcComplianceArtifacts' $null 'skipped' 'skipped with the build'
     Add-Step 'Test-RemoteConformanceAbsent' $null 'skipped' 'skipped with the build'
-    if ($VisualGate) { Add-Step 'ReleaseVisualGate' $null 'skipped' 'skipped with the local package build' }
+    Add-Step 'ReleaseVisualGate' $null 'skipped' 'skipped with the local package build'
 } elseif ($blocked.Count -gt 0) {
     Say "`nThe package build is not run: $(($blocked | ForEach-Object Name) -join ', ') did not pass." "Yellow"
     Add-Step 'Build-OfflineRelease' $null 'not run' 'not run - an earlier step did not pass'
     Add-Step 'Test-ArtifactVersion' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-ImageBackendArtifacts' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-HtmlHostArtifacts' $null 'not run' 'not run - nothing was built'
+    Add-Step 'Test-LibVlcComplianceArtifacts' $null 'not run' 'not run - nothing was built'
     Add-Step 'Test-RemoteConformanceAbsent' $null 'not run' 'not run - nothing was built'
-    if ($VisualGate) { Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - an earlier step did not pass' }
+    Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - an earlier step did not pass'
 } else {
     Say "`nBuilds everything release.yml builds: the ZIP, the User installer and the Server installer." "Gray"
     # Preserve existing stage, dist and temp files; the package builder still recreates this version's own stage.
@@ -272,32 +278,35 @@ if ($SkipLocalCheck) {
         )
         Invoke-Step "The built package carries $Version" 'Test-ArtifactVersion.ps1' @('-Expect', $Version, '-Path', ($artifacts -join ','))
         # Specification 270: no ImageSharp in any staged program, bundle or embedded payload; natives present.
-        $imageStages = @($stage, "$stage-server", (Join-Path "$stage-server" 'viewer')) | Where-Object { Test-Path -LiteralPath $_ }
+        $stageCandidates = @($stage, "$stage-server", (Join-Path "$stage-server" 'viewer'))
+        $stageCheck = Test-FileDoPaths -Path $stageCandidates
+        $imageStages = @(for ($si = 0; $si -lt $stageCandidates.Count; $si++) { if ($stageCheck.paths[$si].exists) { $stageCandidates[$si] } })
         Invoke-Step "The staged packages carry the image backend of specification 270" 'Test-ImageBackendArtifacts.ps1' @('-Path', ($imageStages -join ','))
         # Specification 275 section 9.2: one x64 WebView2 loader beside each staged viewer, none in the
         # Manager-only Server root.
         Invoke-Step "The staged packages carry the WebView2 host of specification 275" 'Test-HtmlHostArtifacts.ps1' @('-Path', ($imageStages -join ','))
+        # FMSWIN-1266: excluded GPL LibVLC plugins absent, LibVLCSharp bindings loose per runtime, truthful notices.
+        Invoke-Step "The staged packages hold the LibVLC compliance rules of FMSWIN-1266" 'Test-LibVlcComplianceArtifacts.ps1' @('-Path', ($imageStages -join ','))
         # REMOTE-CONTROL 0.6 rule 17 / case R13: neither test verb of the conformance build is in any staged file.
         Invoke-Step "The staged packages hold neither conformance verb (REMOTE-CONTROL R13)" 'Test-RemoteConformanceAbsent.ps1' @('-Path', ($imageStages -join ','))
-        if ($VisualGate) {
-            $packageChecks = @($steps | Where-Object { $_.Name -in 'Build-OfflineRelease', 'Test-ArtifactVersion', 'Test-ImageBackendArtifacts', 'Test-HtmlHostArtifacts', 'Test-RemoteConformanceAbsent' })
-            if (@($packageChecks | Where-Object { $_.Code -ne 0 }).Count -eq 0) {
-                $visualEvidence = Join-Path $repoRoot "temp\FMSWIN-1017\$Version\evidence"
-                Invoke-Step "STAGING visual and UI checks" '..\tests\Integration\ReleaseVisualGate.ps1' @(
-                    '-Run', '-Version', $Version,
-                    '-ProductDir', $stage,
-                    '-EvidenceDir', $visualEvidence
-                )
-            } else {
-                Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - a package artifact check did not pass'
-            }
+        $packageChecks = @($steps | Where-Object { $_.Name -in 'Build-OfflineRelease', 'Test-ArtifactVersion', 'Test-ImageBackendArtifacts', 'Test-HtmlHostArtifacts', 'Test-LibVlcComplianceArtifacts', 'Test-RemoteConformanceAbsent' })
+        if (@($packageChecks | Where-Object { $_.Code -ne 0 }).Count -eq 0) {
+            $visualEvidence = Join-Path $repoRoot "temp\FMSWIN-1017\$Version\evidence"
+            Invoke-Step "STAGING visual and UI checks" '..\tests\Integration\ReleaseVisualGate.ps1' @(
+                '-Run', '-Version', $Version,
+                '-ProductDir', $stage,
+                '-EvidenceDir', $visualEvidence
+            )
+        } else {
+            Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - a package artifact check did not pass'
         }
     } else {
         Add-Step 'Test-ArtifactVersion' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-ImageBackendArtifacts' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-HtmlHostArtifacts' $null 'not run' 'not run - the build failed'
+        Add-Step 'Test-LibVlcComplianceArtifacts' $null 'not run' 'not run - the build failed'
         Add-Step 'Test-RemoteConformanceAbsent' $null 'not run' 'not run - the build failed'
-        if ($VisualGate) { Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - the build failed' }
+        Add-Step 'ReleaseVisualGate' $null 'not run' 'not run - the build failed'
     }
 }
 

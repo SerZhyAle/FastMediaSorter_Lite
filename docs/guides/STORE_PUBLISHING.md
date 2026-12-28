@@ -423,7 +423,7 @@ https://github.com/SerZhyAle/FastMediaSorter_Lite
 
 ### Description (UK)
 ```
-Розберіть тисячі фото та відео за хвилини однією клавішею на файл - і керуйте файлами на цьому ПК та на серверах. Fast Media Sorter & Sharing for Windows - це медіа- та файловий менеджер для Windows: він переглядає й сортує зображення та відео з клавіатури, відкриває локальні теки та сервери SFTP і SMB у режимі файлового менеджера і постачається з вбудованим Share Manager, який також може роздавати вибрані вами теки - за бажанням, вимкнено, доки ви не ввімкнете.
+Розберіть тисячі фото та відео за хвилини однією клавішею на файл - і керуйте файлами на цьому ПК та на серверах. Fast Media Sorter & Sharing - це медіа- та файловий менеджер для Windows: він переглядає й сортує зображення та відео з клавіатури, відкриває локальні теки та сервери SFTP і SMB у режимі файлового менеджера і постачається з вбудованим Share Manager, який також може роздавати вибрані вами теки - за бажанням, вимкнено, доки ви не ввімкнете.
 
 Відкрийте теку й гортайте її миттєво: повноекранне слайд-шоу, швидка навігація панеллю та переміщення / копіювання / перейменування / видалення однією клавішею. Призначте теки на гарячі клавіші та розкладайте файли одним натисканням - або ввімкніть панель отримувачів і клацайте по цих теках призначення прямо поверх зображення, сортуючи однією рукою мишею. Відео відтворюється через вбудований рушій VLC - H.264/MP4, AVI, MKV, VP9, ZMBV тощо - а порожні смуги обабіч кадру заповнюються фоном "ambilight" під колір зображення.
 
@@ -448,7 +448,7 @@ https://github.com/SerZhyAle/FastMediaSorter_Lite
 
 ### Description (DE)
 ```
-Sortieren Sie Tausende von Fotos und Videos in Minuten mit einer Taste pro Datei - und verwalten Sie Dateien auf diesem PC und auf Servern. Fast Media Sorter & Sharing for Windows ist ein Medien- und Dateimanager für Windows: Er zeigt und sortiert Bilder und Videos über die Tastatur, öffnet lokale Ordner sowie SFTP- und SMB-Server im Dateimanager-Modus und enthält den gebündelten Share Manager, der ausgewählte Ordner freigeben kann - optional und standardmäßig deaktiviert.
+Sortieren Sie Tausende Fotos und Videos in Minuten mit einer Taste - und verwalten Sie Dateien auf PC und Servern. Fast Media Sorter & Sharing ist ein Medien- und Dateimanager für Windows: Er zeigt und sortiert Bilder und Videos über die Tastatur, öffnet lokale Ordner sowie SFTP- und SMB-Server im Dateimanager-Modus und enthält den gebündelten Share Manager, der ausgewählte Ordner freigeben kann - optional und standardmäßig deaktiviert.
 
 Öffnen Sie einen Ordner und fliegen Sie hindurch: Vollbild-Diashow, schnelle Panel-Navigation und Verschieben / Kopieren / Umbenennen / Löschen mit einer einzigen Taste. Weisen Sie Ordner Schnelltasten zu und sortieren Sie jedes Element mit einem Tastendruck - oder aktivieren Sie das Empfänger-Panel, um Zielordner direkt über dem Bild mit der Maus anzuklicken. Videos werden über die integrierte VLC-Engine abgespielt (H.264/MP4, AVI, MKV, VP9, ZMBV und mehr), mit farblich passendem "Ambilight"-Hintergrund.
 
@@ -475,7 +475,7 @@ Aktivieren Sie im 64-Bit-Viewer und im Share Manager den Befehlsempfang in den A
 
 ### Description (IT)
 ```
-Ordina migliaia di foto e video in pochi minuti con un solo tasto per file e gestisci i tuoi file su questo PC e sui server. Fast Media Sorter & Sharing for Windows è un gestore di media e file per Windows: visualizza e ordina immagini e video da tastiera, apre cartelle locali e server SFTP e SMB in modalità file manager e include Share Manager per condividere le cartelle desiderate (funzione opzionale e disattivata per impostazione predefinita).
+Ordina migliaia di foto e video in pochi minuti con un solo tasto per file e gestisci i tuoi file su questo PC e sui server. Fast Media Sorter & Sharing è un gestore di media e file per Windows: visualizza e ordina immagini e video da tastiera, apre cartelle locali e server SFTP e SMB in modalità file manager e include Share Manager per condividere le cartelle desiderate (funzione opzionale e disattivata per impostazione predefinita).
 
 Apri una cartella ed esplorala all'istante: presentazione a schermo intero, navigazione rapida tramite pannello e spostamento, copia, ridenominazione ed eliminazione con un solo tasto. Assegna le cartelle a tasti di scelta rapida oppure attiva il pannello destinatari per fare clic sulle cartelle direttamente sopra l'immagine e ordinare con una sola mano tramite mouse. Riproduce un'ampia gamma di video tramite il motore VLC integrato (H.264/MP4, AVI, MKV, VP9, ZMBV e altri) con sfondo "ambilight" che riempie i bordi con i colori dell'immagine.
 
@@ -502,7 +502,7 @@ Nel visualizzatore a 64 bit e in Share Manager, attiva la ricezione nelle impost
 
 ### Description (ES)
 ```
-Organice miles de fotos y vídeos en cuestión de minutos con una sola tecla por archivo y administre sus ficheros en este PC y en servidores. Fast Media Sorter & Sharing for Windows es un gestor de medios y archivos para Windows: visualiza y clasifica imágenes y vídeo desde el teclado, abre carpetas locales y servidores SFTP y SMB en modo explorador de archivos e incluye el complemento Share Manager para compartir carpetas seleccionadas (opcional y desactivado de forma predeterminada).
+Organice miles de fotos y vídeos en minutos con una tecla por archivo y gestione archivos en este PC y en servidores. Fast Media Sorter & Sharing es un gestor de medios y archivos para Windows: visualiza y clasifica imágenes y vídeo desde el teclado, abre carpetas locales y servidores SFTP y SMB en modo explorador de archivos e incluye el complemento Share Manager para compartir carpetas seleccionadas (opcional y desactivado de forma predeterminada).
 
 Abra una carpeta y navegue al instante: pase de diapositivas a pantalla completa, navegación rápida mediante panel y mover, copiar, renombrar o eliminar con una sola tecla. Asigne carpetas a teclas de acceso rápido o active el panel de destinatarios para hacer clic en las carpetas de destino directamente sobre la imagen y clasificar con una sola mano mediante el ratón. Reproduce una gran variedad de vídeos mediante su motor VLC integrado (H.264/MP4, AVI, MKV, VP9, ZMBV y más) y añade un fondo "ambilight" que rellena los márgenes con los tonos de la imagen.
 
@@ -529,7 +529,7 @@ En el visor de 64 bits y en Share Manager, activa la recepción en la configurac
 
 ### Description (FR)
 ```
-Triez des milliers de photos et de vidéos en quelques minutes avec une seule touche par fichier, et gérez vos fichiers sur ce PC et sur vos serveurs. Fast Media Sorter & Sharing for Windows est un gestionnaire de médias et de fichiers pour Windows : il visualise et classe les images et vidéos depuis le clavier, ouvre les dossiers locaux ainsi que les serveurs SFTP et SMB en mode gestionnaire de fichiers, et intègre Share Manager pour partager les dossiers de votre choix (fonction optionnelle, désactivée par défaut).
+Triez des milliers de photos et vidéos en minutes d'une touche par fichier, et gérez vos fichiers sur PC et serveurs. Fast Media Sorter & Sharing est un gestionnaire de médias et de fichiers pour Windows : il visualise et classe les images et vidéos depuis le clavier, ouvre les dossiers locaux ainsi que les serveurs SFTP et SMB en mode gestionnaire de fichiers, et intègre Share Manager pour partager les dossiers de votre choix (fonction optionnelle, désactivée par défaut).
 
 Ouvrez un dossier et parcourez-le instantanément : diaporama en plein écran, navigation rapide par panneau et déplacement, copie, renommage ou suppression d'une seule touche. Associez des dossiers à des raccourcis clavier pour classer chaque élément d'une simple pression, ou activez le panneau des destinataires pour cliquer directement sur l'image et trier à la souris d'une seule main. Les vidéos sont lues via le moteur VLC intégré (H.264/MP4, AVI, MKV, VP9, ZMBV, etc.), avec un fond "ambilight" qui harmonise les bordures aux teintes de l'image.
 
@@ -556,7 +556,7 @@ Dans la visionneuse 64 bits et Share Manager, activez la réception dans les par
 
 ### Description (PT-BR)
 ```
-Organize milhares de fotos e vídeos em minutos com uma tecla por arquivo e gerencie arquivos neste PC e em servidores. O Fast Media Sorter & Sharing for Windows é um gerenciador de mídia e arquivos para Windows: visualiza e organiza imagens e vídeos pelo teclado, abre pastas locais e servidores SFTP e SMB no modo gerenciador de arquivos e inclui o Share Manager para compartilhar as pastas que você escolher (recurso opcional, desativado por padrão).
+Organize milhares de fotos e vídeos em minutos com uma tecla por arquivo e gerencie arquivos neste PC e em servidores. O Fast Media Sorter & Sharing é um gerenciador de mídia e arquivos para Windows: visualiza e organiza imagens e vídeos pelo teclado, abre pastas locais e servidores SFTP e SMB no modo gerenciador de arquivos e inclui o Share Manager para compartilhar as pastas que você escolher (recurso opcional, desativado por padrão).
 
 Abra uma pasta e navegue instantaneamente: apresentação de slides em tela cheia, navegação rápida por painel e comandos de mover, copiar, renomear e excluir com uma única tecla. Associe pastas a teclas de atalho para classificar itens com um só toque ou ative o painel de destinatários para clicar nas pastas de destino diretamente sobre a imagem com o mouse. Reproduz vídeos com motor VLC integrado (H.264/MP4, AVI, MKV, VP9, ZMBV e mais), com fundo "ambilight" que preenche as bordas com as cores da imagem.
 
@@ -583,7 +583,7 @@ No visualizador de 64 bits e no Share Manager, ative o recebimento nas configura
 
 ### Description (AR)
 ```
-رتّب آلاف الصور ومقاطع الفيديو في دقائق بمفتاح واحد لكل ملف، وأدر ملفاتك على هذا الكمبيوتر وعلى الخوادم. برنامج Fast Media Sorter & Sharing for Windows هو مدير وسائط وملفات لنظام Windows: يعرض الصور والفيديو ويرتبها من لوحة المفاتيح، ويفتح المجلدات المحلية وخوادم SFTP وSMB في وضع مدير الملفات، ويأتي مع تطبيق Share Manager المدمج لمشاركة المجلدات التي تختارها (ميزة اختيارية معطّلة افتراضيًا).
+رتّب آلاف الصور ومقاطع الفيديو في دقائق بمفتاح واحد لكل ملف، وأدر ملفاتك على هذا الكمبيوتر وعلى الخوادم. برنامج Fast Media Sorter & Sharing هو مدير وسائط وملفات لنظام Windows: يعرض الصور والفيديو ويرتبها من لوحة المفاتيح، ويفتح المجلدات المحلية وخوادم SFTP وSMB في وضع مدير الملفات، ويأتي مع تطبيق Share Manager المدمج لمشاركة المجلدات التي تختارها (ميزة اختيارية معطّلة افتراضيًا).
 
 افتح أي مجلد وتصفحه بسلاسة: عرض شرائح بملء الشاشة، وتنقل سريع باللوحة المصغرة، وأوامر نقل ونسخ وإعادة تسمية وحذف بضغطة زر واحدة. عيّن المجلدات لمفاتيح الاختصار لفرز كل عنصر بلمسة واحدة، أو فعّل لوحة الوجهات للنقر على مجلدات الوجهة مباشرة فوق الصورة والفرز بيد واحدة باستخدام الفأرة. يشغّل الفيديو عبر محرك VLC المدمج (H.264/MP4 وAVI وMKV وVP9 وZMBV وغيرها) مع خلفية "ambilight" تملأ الحواف بألوان متناسقة مع الصورة.
 
@@ -610,7 +610,7 @@ No visualizador de 64 bits e no Share Manager, ative o recebimento nas configura
 
 ### Description (HI)
 ```
-हज़ारों फ़ोटो और वीडियो को प्रति फ़ाइल एक कुंजी से मिनटों में व्यवस्थित करें और इस पीसी तथा सर्वर पर फ़ाइलें प्रबंधित करें। Fast Media Sorter & Sharing for Windows एक शक्तिशाली मीडिया और फ़ाइल मैनेजर है: यह कीबोर्ड से चित्र और वीडियो देखता और छाँटता है, फ़ाइल मैनेजर मोड में स्थानीय फ़ोल्डर तथा SFTP व SMB सर्वर खोलता है, और इसमें शेयर मैनेजर शामिल है जो आपके चुने फ़ोल्डर साझा कर सकता है (वैकल्पिक, डिफ़ॉल्ट रूप से बंद)।
+हज़ारों फ़ोटो और वीडियो को प्रति फ़ाइल एक कुंजी से मिनटों में व्यवस्थित करें और इस पीसी तथा सर्वर पर फ़ाइलें प्रबंधित करें। Fast Media Sorter & Sharing एक मीडिया और फ़ाइल मैनेजर है: यह कीबोर्ड से चित्र और वीडियो देखता और छाँटता है, फ़ाइल मैनेजर मोड में स्थानीय फ़ोल्डर तथा SFTP व SMB सर्वर खोलता है, और इसमें शेयर मैनेजर शामिल है जो आपके चुने फ़ोल्डर साझा कर सकता है (वैकल्पिक, डिफ़ॉल्ट रूप से बंद)।
 
 फ़ोल्डर खोलें और तेज़ी से नेविगेट करें: फ़ुल-स्क्रीन स्लाइडशो, त्वरित पैनल नेविगेशन, और एक कुंजी से मूव / कॉपी / नाम बदलें / डिलीट करें। फ़ोल्डर को शॉर्टकट कुंजियों में असाइन करें और एक ही बटन से फ़ाइलें छाँटें - या माउस से एक हाथ से छाँटने के लिए छवि के ऊपर प्राप्तकर्ता पैनल सक्षम करें। यह इन-बिल्ट VLC इंजन से वीडियो चलाता है (H.264/MP4, AVI, MKV, VP9, ZMBV आदि) और किनारों को रंगीन "एम्बिलाइट" पृष्ठभूमि से भरता है।
 
@@ -637,7 +637,7 @@ Microsoft Store पर यह ऐप "FastMediaSorter LITE" के रूप म
 
 ### Description (BN)
 ```
-প্রতি ফাইলে মাত্র একটি কী চেপে কয়েক মিনিটে হাজার হাজার ছবি ও ভিডিও সাজান এবং এই পিসি ও সার্ভারে ফাইল পরিচালনা করুন। Fast Media Sorter & Sharing for Windows হলো Windows-এর জন্য একটি মিডিয়া ও ফাইল ম্যানেজার: এটি কীবোর্ড থেকে ছবি ও ভিডিও প্রদর্শন ও বিন্যাস করে, ফাইল ম্যানেজার মোডে লোকাল ফোল্ডার এবং SFTP ও SMB সার্ভার খোলে এবং নির্বাচিত ফোল্ডার শেয়ার করতে Share Manager সরবরাহ করে (ঐচ্ছিক, ডিফল্টভাবে নিষ্ক্রিয়)।
+প্রতি ফাইলে মাত্র একটি কী চেপে কয়েক মিনিটে হাজার হাজার ছবি ও ভিডিও সাজান এবং এই পিসি ও সার্ভারে ফাইল পরিচালনা করুন। Fast Media Sorter & Sharing হলো Windows-এর জন্য একটি মিডিয়া ও ফাইল ম্যানেজার: এটি কীবোর্ড থেকে ছবি ও ভিডিও প্রদর্শন ও বিন্যাস করে, ফাইল ম্যানেজার মোডে লোকাল ফোল্ডার এবং SFTP ও SMB সার্ভার খোলে এবং নির্বাচিত ফোল্ডার শেয়ার করতে Share Manager সরবরাহ করে (ঐচ্ছিক, ডিফল্টভাবে নিষ্ক্রিয়)।
 
 যেকোনো ফোল্ডার খুলুন এবং দ্রুত ব্রাউজ করুন: ফুল-স্ক্রিন স্লাইডশো, দ্রুত প্যানেল নেভিগেশন এবং একটি কী চেপে সরানো / কপি / নাম পরিবর্তন / মুছে ফেলা। শর্টকাট কী-তে ফোল্ডার নির্ধারণ করুন এবং এক চাপে ফাইল সাজান - অথবা মাউস দিয়ে সহজে সাজানোর জন্য ছবির ওপর প্রাপক প্যানেল চালু করুন। এটি নিজস্ব VLC ইঞ্জিনের মাধ্যমে ভিডিও চালায় (H.264/MP4, AVI, MKV, VP9, ZMBV ইত্যাদি) এবং ছবির রঙের সাথে মিলিয়ে "ambilight" ব্যাকগ্রাউন্ড প্রদর্শন করে।
 
@@ -664,7 +664,7 @@ Microsoft Store-এ এই অ্যাপটি "FastMediaSorter LITE" না�
 
 ### Description (UR)
 ```
-ہر فائل کے لیے ایک کلید سے منٹوں میں ہزاروں تصاویر اور ویڈیوز ترتیب دیں اور اس پی سی اور سرورز پر فائلیں منظم کریں۔ Fast Media Sorter & Sharing for Windows ونڈوز کے لیے ایک جدید میڈیا اور فائل مینیجر ہے: یہ کی بورڈ کے ذریعے تصاویر اور ویڈیوز دکھاتا اور ترتیب دیتا ہے، فائل مینیجر موڈ میں مقامی فولڈرز اور SFTP اور SMB سرورز کھولتا ہے، اور اس میں Share Manager شامل ہے جو آپ کے منتخب کردہ فولڈرز شیئر کر سکتا ہے (اختیاری، پہلے سے بند)۔
+ہر فائل کے لیے ایک کلید سے منٹوں میں ہزاروں تصاویر اور ویڈیوز ترتیب دیں اور اس پی سی اور سرورز پر فائلیں منظم کریں۔ Fast Media Sorter & Sharing ونڈوز کے لیے ایک جدید میڈیا اور فائل مینیجر ہے: یہ کی بورڈ کے ذریعے تصاویر اور ویڈیوز دکھاتا اور ترتیب دیتا ہے، فائل مینیجر موڈ میں مقامی فولڈرز اور SFTP اور SMB سرورز کھولتا ہے، اور اس میں Share Manager شامل ہے جو آپ کے منتخب کردہ فولڈرز شیئر کر سکتا ہے (اختیاری، پہلے سے بند)۔
 
 کوئی بھی فولڈر کھولیں اور تیزی سے براؤز کریں: فل سکرین سلائیڈ شو، فوری پینل نیویگیشن، اور ایک کلید سے فائل منتقل، نقل، نام تبدیل یا حذف کریں۔ فولڈرز کو شارٹ کٹ کلیدوں پر تفویض کریں اور ایک ہی بٹن سے فائلیں ترتیب دیں - یا ماؤس سے ایک ہاتھ سے چھانٹنے کے لیے تصویر کے اوپر موصول کنندہ پینل آن کریں۔ یہ اپنے بلٹ ان VLC انجن کے ذریعے ویڈیو چلاتا ہے (H.264/MP4، AVI، MKV، VP9، ZMBV وغیرہ) اور کناروں کو رنگین "ambilight" پس منظر سے بھرتا ہے۔
 
@@ -691,11 +691,11 @@ Microsoft Store پر یہ ایپ "FastMediaSorter LITE" کے نام سے شائ�
 
 ### Description (ZH-HANS)
 ```
-每个文件只需按一个键，即可在几分钟内整理数千张照片和视频，并在本机及服务器上轻松管理文件。Fast Media Sorter & Sharing for Windows 是一款适用于 Windows 的媒体与文件管理器：通过键盘浏览和整理照片与视频，在文件管理器模式下打开本地文件夹以及 SFTP 和 SMB 服务器，并自带 Share Manager 组件来共享您挑选的文件夹（可选功能，默认处于关闭状态）。
+每个文件只需按一个键，即可在几分钟内整理数千张照片和视频，并在本机及服务器上轻松管理文件。Fast Media Sorter & Sharing 是一款适用于 Windows 的媒体与文件管理器：通过键盘浏览和整理照片与视频，在文件管理器模式下打开本地文件夹以及 SFTP 和 SMB 服务器，并自带 Share Manager 组件来共享您挑选的文件夹（可选功能，默认处于关闭状态）。
 
 打开任意文件夹并飞速浏览：全屏幻灯片、快速缩略图面板导航，以及一键移动、复制、重命名或删除。将目标文件夹绑定到快捷键即可单手按键归档，或者开启悬浮目标面板，直接在画面上点击文件夹进行单手鼠标整理。内置 VLC 引擎流畅播放多种格式视频（H.264/MP4、AVI、MKV、VP9、ZMBV 等），并配备匹配画面色调的 "ambilight" 背景流光效果。
 
-采用现代 64 位原生架构重构，自带独立运行时：无需安装额外依赖，也无需 .NET Framework 环境。直接打开静态和动态 WEBP 图片，无需依赖部分 Windows 版本缺少的扩展编解码器；无需付费即可直接打开 iPhone 及现代相机拍摄的 HEIC/HEIF 和 AVIF 照片。同时原生支持 JPEG XL (JXL)。编辑后的图片可保存为 PNG、JPEG 或 WEBP。视频播放具备完整的控制栏（快进快退、音量、音轨及字幕语言记忆）和“打开网络地址”流媒体功能。鼠标指针处平滑缩放与拖拽平移，右键和中键菜单将各项操作直接呈现在画面之上。
+采用现代 64 位原生架构重构，自带独立运行时：无需安装额外依赖，也无需 .NET Framework 环境。直接打开静态和动态 WEBP 图片，无需依赖部分 Windows 版本缺少的扩展编解码器；无需付费即可直接打开 iPhone 及现代相机拍摄的 HEIC/HEIF 和 AVIF 照片。同时原生支持 JPEG XL (JXL)。编辑后的图片可保存为 PNG、JPEG 或 WEBP。视频播放具备完整的控制栏（快进快退、音量、音轨及字幕语言记忆）和"打开网络地址"流媒体功能。鼠标指针处平滑缩放与拖拽平移，右键和中键菜单将各项操作直接呈现在画面之上。
 
 内置文件管理器：图像面板（F3）可从整理模式切换为文件管理器模式，具备地址栏、历史记录、位置列表（本地驱动器、SFTP 及 SMB 服务器）以及文件操作队列。混合文件夹支持：纯文本直接显示文本，PDF 逐页翻阅，EPUB 显示封面，其他文件显示信息卡片。FileDO 生成的密码保护型 .fd-sec 加密容器可直接在内存中解码并查看，磁盘不留痕迹。
 

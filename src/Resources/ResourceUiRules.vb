@@ -25,5 +25,17 @@ Friend Module ResourceUiRules
         notify.Invoke(message)
     End Sub
 
+    ''' <summary>Decides whether the Settings window should close automatically after opening a saved resource.</summary>
+    Friend Function ShouldCloseSettingsAfterOpen(opened As Boolean, sessionCancelled As Boolean) As Boolean
+        Return opened AndAlso Not sessionCancelled
+    End Function
+
+    ''' <summary>Invokes the Settings auto-close callback only when opening succeeded and the Settings session is still active.</summary>
+    Friend Sub NotifySettingsOpened(onOpened As Action, Optional opened As Boolean = True,
+                                    Optional sessionCancelled As Boolean = False)
+        If onOpened Is Nothing OrElse Not ShouldCloseSettingsAfterOpen(opened, sessionCancelled) Then Return
+        onOpened.Invoke()
+    End Sub
+
 End Module
 #End If

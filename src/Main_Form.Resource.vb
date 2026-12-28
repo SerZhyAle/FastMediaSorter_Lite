@@ -151,7 +151,9 @@ Partial Public Class Main_Form
     ''' only turns a connected provider into the current folder, and disposes it again if that
     ''' fails. A plain folder is not a resource and never comes through here.
     ''' </summary>
-    Friend Async Sub EnterResource(resource As ResourceDescriptor, provider As IFileSystemProvider, notifyFailure As Action(Of String))
+    Friend Async Sub EnterResource(resource As ResourceDescriptor, provider As IFileSystemProvider, notifyFailure As Action(Of String),
+                                    Optional selectRemotePath As String = Nothing,
+                                    Optional onOpened As Action = Nothing)
         LeaveArchive()
         LeaveResource()
         SlideShowStop()
@@ -163,6 +165,7 @@ Partial Public Class Main_Form
         Dim previousBox As String = If(previousFolder = "", "", cmbox_Media_Folder.Text)
         Dim sessionDir As String = ""
         Dim session As ResourceSession = Nothing
+        Dim openedSuccessfully As Boolean = False
         Try
             ' Only now, not at startup: someone who never opens a resource should not pay
             ' for a directory walk.
@@ -200,9 +203,29 @@ Partial Public Class Main_Form
             is_External_Input_Received = False
             was_External_Input_Previously = False
 
-            ReadShowMediaFile(Mode_FolderAndFile)
+            If Not String.IsNullOrEmpty(selectRemotePath) Then
+                CancelFolderScan()
+                is_Nav_Backwards = False
+                If LoadFiles() Then
+                    ClearExternalInputState()
+                    lbl_Status.Text = ""
+                    Dim matched As ResourceEntry = ManagerActivationResult.FindMatchingEntry(resource.Kind, session.Entries, selectRemotePath)
+                    Dim targetIndex As Integer = If(matched IsNot Nothing, IndexOfFileInList(matched.LocalPath), -1)
+                    current_File_Index = If(targetIndex >= 0, targetIndex, 0)
+                    ReadShowMediaFile(Mode_SetFile, bypass_Throttle:=True)
+                    If targetIndex < 0 Then
+                        Notify(Localization.TF("Не удалось открыть файл: {0}", ManagerPathRules.LeafName(resource.Kind, selectRemotePath)), NotifyLevel.Warning)
+                    End If
+                Else
+                    BlankActiveMediaSurface()
+                    Notify(Localization.TF("Не удалось открыть файл: {0}", ManagerPathRules.LeafName(resource.Kind, selectRemotePath)), NotifyLevel.Warning)
+                End If
+            Else
+                ReadShowMediaFile(Mode_FolderAndFile)
+            End If
             ShowResourceListingLimit(session)
             ApplyRecipientsOverlayHealth()
+            openedSuccessfully = True
         Catch ex As Exception
             AppFileLogger.LogException("Resource: opening " & If(resource?.DisplayName, ""), ex)
             If session IsNot Nothing AndAlso resource_Slot.Current Is session Then
@@ -221,10 +244,14 @@ Partial Public Class Main_Form
                 ' link dropped), never the exception's own text.
                 Dim failure As ResourceFailure = ResourceFailure.FromException(ex)
                 Dim message As String = Localization.TF("«{0}»: {1}", If(resource?.DisplayName, ""), ResourceMessages.ForFailure(failure))
-                lbl_Status.Text = message
+                Notify(message, NotifyLevel.Error)
                 ResourceUiRules.NotifySettingsOpenFailure(notifyFailure, message, failure)
             End If
         End Try
+        If openedSuccessfully AndAlso generation = resource_Open_Generation AndAlso Not IsDisposed Then
+            RecordResourceLastUsed(If(resource?.Id, ""))
+            ResourceUiRules.NotifySettingsOpened(onOpened)
+        End If
     End Sub
 
     Private Sub ShowResourceListingLimit(session As ResourceSession)
@@ -259,7 +286,7 @@ Partial Public Class Main_Form
     ''' which today is always. Playback and the picture boxes let go of the materialised
     ''' file first (ResourceSessionSlot.Leave).
     ''' </summary>
-    Friend Sub LeaveResource()
+    Friend Sub LeaveResource(Optional preserveFolderForShutdown As Boolean = False)
         resource_Open_Generation += 1
         ' A connect that is still dialling belongs to the context being left (Main_Form.ResourceOpen.vb).
         resource_Connect_Cancel?.Cancel()
@@ -277,7 +304,34 @@ Partial Public Class Main_Form
                                 SlideShowStop()
                                 ReleaseActiveMedia()
                             End Sub)
+        If Not preserveFolderForShutdown AndAlso Not IsDisposed Then
+            ClearClosedResourceState()
+        End If
         ApplyRecipientsOverlayHealth()
+    End Sub
+
+    Private Sub ClearClosedResourceState()
+        is_Files_Array_Active = False
+        files_Array = Array.Empty(Of String)()
+        files_List = New List(Of String)()
+        file_Meta = Nothing
+        Current_File_Name = ""
+        Current_Image_Path = ""
+        current_File_Index = 0
+        total_File_Count = 0
+        folder_List_Loaded_For = ""
+        NoteFileListReplaced()
+        If ResourceLocator.IsLocator(Current_Folder_Path) OrElse RemoteCachePaths.IsSessionCopy(Current_Folder_Path) Then
+            Current_Folder_Path = ""
+            is_TextBox_Editing = True
+            Try
+                cmbox_Media_Folder.Text = ""
+            Finally
+                is_TextBox_Editing = False
+            End Try
+        End If
+        lbl_File_Number.Text = ""
+        lbl_Current_File.Text = ""
     End Sub
 
     ' --------------------------------------------------------------- the file list ----
@@ -302,9 +356,15 @@ Partial Public Class Main_Form
             If listed Is Nothing Then listed = local_Provider.ListEntries(folderPath, Threading.CancellationToken.None)
         End If
 
+        Dim hiddenCandidates As List(Of String) = Nothing
         Dim rows As New List(Of FileEntry)(listed.Count)
         For Each entry As ResourceEntry In listed
-            If entry.IsDirectory OrElse Not MediaBrowsing.IsEligible(entry.Name, all_Supported_Extensions) Then Continue For
+            If entry.IsDirectory Then Continue For
+            If Not MediaBrowsing.IsEligible(entry.Name, all_Supported_Extensions) Then
+                If hiddenCandidates Is Nothing Then hiddenCandidates = New List(Of String)()
+                hiddenCandidates.Add(entry.Name)
+                Continue For
+            End If
             rows.Add(New FileEntry With {
                 .FilePath = entry.LocalPath,
                 .FileSize = entry.Length,
@@ -312,6 +372,7 @@ Partial Public Class Main_Form
                 .FileDate = entry.LastWriteUtc.ToLocalTime()
             })
         Next
+        UpdateEmptyFolderHiddenSummary(folderPath, hiddenCandidates, includeArchives:=session Is Nothing)
         Return rows
     End Function
 
@@ -377,14 +438,14 @@ Partial Public Class Main_Form
             If generation <> media_Generation OrElse session IsNot ActiveResourceSession() OrElse IsDisposed Then Return False
             If outcome = EnsureLocalOutcome.Ready OrElse outcome = EnsureLocalOutcome.NotOurs Then Return True
             BlankActiveMediaSurface()
-            lbl_Status.Text = FetchFailureText(session)
+            Notify(FetchFailureText(session), NotifyLevel.Error)
             savedStatus = Nothing
             Return False
         Catch ex As Exception
             AppFileLogger.LogException("Resource: fetching for display", ex)
             If generation = media_Generation AndAlso Not IsDisposed Then
                 BlankActiveMediaSurface()
-                lbl_Status.Text = FetchFailureText(session)
+                Notify(FetchFailureText(session), NotifyLevel.Error)
                 savedStatus = Nothing
             End If
             Return False
@@ -413,8 +474,12 @@ Partial Public Class Main_Form
         Current_Image_Path = ""
         current_File_Index = 0
         total_File_Count = 0
+        is_Files_Array_Active = False
         files_Array = Array.Empty(Of String)()
         files_List = New List(Of String)()
+        file_Meta = Nothing
+        folder_List_Loaded_For = ""
+        NoteFileListReplaced()
         BlankActiveMediaSurface()
         lbl_File_Number.Text = ""
         lbl_Current_File.Text = ""

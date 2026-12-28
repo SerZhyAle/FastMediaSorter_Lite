@@ -4,6 +4,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Threading
+Imports Sza.FileEngineKit
 
 ''' <summary>
 ''' Local folders and UNC shares - the provider the viewer has always had, now behind the
@@ -176,18 +177,25 @@ Friend NotInheritable Class LocalProvider
     End Function
 
     Private Const ErrorDirNotEmpty As Integer = 145
+    Private Const FacilityWin32 As Integer = &H8007
+    Private Const ErrorNotReady As Integer = 21
+    Private Const ErrorWrongDisk As Integer = 34
+    Private Const ErrorNoMediaInDrive As Integer = 1112
+    Private Const ErrorDeviceNotConnected As Integer = 1167
 
     Private Enum ListingKind
         Missing
         Denied
         Cancelled
         Transport
+        DeviceNotReady
         Other
     End Enum
 
     ''' <summary>What an exception of a local or UNC call says about the directory. The Windows network error codes
     ''' come first: a share that does not answer is reported by some runtimes as "not found", and "the folder is gone"
-    ''' would be a lie about a NAS that is only asleep.</summary>
+    ''' would be a lie about a NAS that is only asleep. Device-not-ready Win32 codes are classified before
+    ''' <see cref="PathFailure.Classify"/> so an empty optical or removable drive is never reported as a server failure.</summary>
     Private Shared Function ClassifyLocal(ex As Exception) As ListingKind
         If ex Is Nothing Then Return ListingKind.Other
         If TypeOf ex Is OperationCanceledException Then Return ListingKind.Cancelled
@@ -197,16 +205,24 @@ Friend NotInheritable Class LocalProvider
         End Select
         If TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is System.Security.SecurityException Then Return ListingKind.Denied
         If TypeOf ex Is FileNotFoundException OrElse TypeOf ex Is DirectoryNotFoundException Then Return ListingKind.Missing
+        If TypeOf ex Is IOException AndAlso ((ex.HResult >> 16) And &HFFFF) = FacilityWin32 Then
+            Select Case ex.HResult And &HFFFF
+                Case ErrorNotReady, ErrorWrongDisk, ErrorNoMediaInDrive, ErrorDeviceNotConnected
+                    Return ListingKind.DeviceNotReady
+            End Select
+        End If
         If TypeOf ex Is IOException AndAlso PathFailure.Classify(ex) = PathFailureKind.Transport Then Return ListingKind.Transport
         Return ListingKind.Other
     End Function
 
     Private Shared Function LocalFailure(ex As Exception) As ResourceFailure
-        If ClassifyLocal(ex) = ListingKind.Transport Then Return New ResourceFailure(ResourceFailureKind.Transport, ex.HResult And &HFFFF, "share did not answer")
+        Dim kind As ListingKind = ClassifyLocal(ex)
+        If kind = ListingKind.Transport Then Return New ResourceFailure(ResourceFailureKind.Transport, ex.HResult And &HFFFF, "share did not answer")
+        If kind = ListingKind.DeviceNotReady Then Return New ResourceFailure(ResourceFailureKind.LocalIO, ex.HResult And &HFFFF, "device not ready")
         Return ResourceFailure.FromException(ex)
     End Function
 
-    Private Shared Function ListingFailure(ex As Exception) As DirectoryListing
+    Friend Shared Function ListingFailure(ex As Exception) As DirectoryListing
         Select Case ClassifyLocal(ex)
             Case ListingKind.Cancelled : Return DirectoryListing.Cancelled()
             Case ListingKind.Missing : Return DirectoryListing.Missing()
@@ -249,8 +265,8 @@ Friend NotInheritable Class LocalProvider
 
     Public Sub Download(remotePath As String, localPath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Download
         ct.ThrowIfCancellationRequested()
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryCopyFile(remotePath, localPath, overwrite:=True, permanentReplace:=True, ct, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryCopyFile(remotePath, localPath, overwrite:=True, permanentReplace:=True, ct, verdict) Then
             File.Copy(remotePath, localPath, True)
         End If
         progress?.Report(New FileInfo(localPath).Length)
@@ -258,23 +274,23 @@ Friend NotInheritable Class LocalProvider
 
     Public Sub Upload(localPath As String, remotePath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Upload
         ct.ThrowIfCancellationRequested()
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryCopyFile(localPath, remotePath, overwrite:=True, permanentReplace:=True, ct, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryCopyFile(localPath, remotePath, overwrite:=True, permanentReplace:=True, ct, verdict) Then
             File.Copy(localPath, remotePath, True)
         End If
         progress?.Report(New FileInfo(remotePath).Length)
     End Sub
 
     Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryDeleteFile(remotePath, permanent:=True, CancellationToken.None, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryDeleteFile(remotePath, permanent:=True, CancellationToken.None, verdict) Then
             File.Delete(remotePath)
         End If
     End Sub
 
     Public Sub Rename(remotePath As String, newRemotePath As String) Implements IFileSystemProvider.Rename
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryMoveFile(remotePath, newRemotePath, overwrite:=False, permanentReplace:=True, CancellationToken.None, verdict) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryMoveFile(remotePath, newRemotePath, overwrite:=False, permanentReplace:=True, CancellationToken.None, verdict) Then
             If Directory.Exists(remotePath) Then
                 Directory.Move(remotePath, newRemotePath)
             Else

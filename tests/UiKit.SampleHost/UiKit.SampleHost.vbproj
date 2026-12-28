@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-1392: standalone headless WPF sample consumer referencing Sza.UiKit as a NuGet package
+       and linking UiKit.NativeConsumer's NativeChoiceTableWindow.vb (zero source reference to src/UiKit,
+       and never mutates tests/UiKit.NativeConsumer/obj during isolated baseline restores).
+       scripts/Run-UiKitSampleSwap.ps1 compiles it against the previous release in dist\nuget\,
+       swaps in the newly built Sza.UiKit.dll, instantiates NativeChoiceTableWindow offscreen,
+       verifies the loaded assembly version, and asserts exit 0. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <MyType>Empty</MyType>
+    <RootNamespace>UiKitSample</RootNamespace>
+    <AssemblyName>UiKit.SampleHost</AssemblyName>
+    <StartupObject>UiKitSample.Program</StartupObject>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <Compile Include="..\UiKit.NativeConsumer\NativeChoiceTableWindow.vb" Link="NativeChoiceTableWindow.vb" />
+  </ItemGroup>
+</Project>

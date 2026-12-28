@@ -200,8 +200,7 @@ Namespace Lists
                 Try
                     commitProblem = Await _editor.CommitAsync(_row, value)
                 Catch ex As Exception
-                    System.Diagnostics.Trace.TraceError("CellEdit {0}/{1}: {2}: {3}", _list.Spec.Id, _columnId, ex.GetType().Name, ex.Message)
-                    commitProblem = If(_host?.Strings?.CommandFailed, "Command failed.")
+                    commitProblem = KitErrorReporting.ReportCommandFailure(_host, $"CellEdit {_list.Spec.Id}/{_columnId}", $"{_list.Spec.Id}/{_columnId}", ex, "Command failed.")
                 End Try
 
                 If Not String.IsNullOrEmpty(commitProblem) Then

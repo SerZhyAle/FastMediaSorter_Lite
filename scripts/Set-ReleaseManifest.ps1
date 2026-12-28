@@ -42,6 +42,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 $Root = Split-Path $PSScriptRoot -Parent
 $RepoSlug = 'SerZhyAle/FastMediaSorter_Lite'
 $ManifestFile = Join-Path $PSScriptRoot 'release-manifest.json'
@@ -92,7 +93,7 @@ $manifest = [ordered]@{
     files   = $files
 }
 $text = (($manifest | ConvertTo-Json -Depth 4) -replace "`r`n", "`n") + "`n"
-[IO.File]::WriteAllText($ManifestFile, $text, (New-Object Text.UTF8Encoding $false))
+[void](Write-FileDoText -Path $ManifestFile -Text $text -Replace -Encoding 'utf-8')
 $withFacts = @($files.Values | Where-Object { $_.Contains('size') -and $_.Contains('sha256') }).Count
 Write-Host "Wrote scripts/release-manifest.json: $tag, published $date, $($assets.Count) assets with their .sha256 sidecars, $withFacts with size and SHA-256."
 

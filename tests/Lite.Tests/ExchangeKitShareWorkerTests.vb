@@ -131,11 +131,80 @@ Public Class ExchangeKitShareWorkerTests
         Dim a = ExchangeKitShareWorker.ParseAnswer("{""schemaVersion"":1,""ok"":true,""status"":{""running"":true,""resourcePinSupported"":true," &
                                                    """reachability"":{""lanAddress"":""192.168.1.5""},""roots"":[{""name"":""Photos"",""hostPath"":""C:\\Photos"",""pinProtected"":true,""owner"":""fms""},7]}}")
         Assert.True(a.Status.ResourcePinSupported)
+        Assert.False(a.Status.BlockedPathsSupported)
+        Assert.False(a.Status.RecycleDeleteSupported)
         Assert.Equal("192.168.1.5", a.Status.LanAddress)
         Assert.Single(a.Status.Roots)
         Assert.Equal("Photos", a.Status.Roots(0).Name)
         Assert.Equal("C:\Photos", a.Status.Roots(0).HostPath)
         Assert.True(a.Status.Roots(0).PinProtected)
+        Assert.False(a.Status.Roots(0).RecycleBin)
+    End Sub
+
+    ''' <summary>FMSWIN-1338: blockedPaths is omitted when unset (byte-identical) and sent on schema 1 and 3 when supplied;
+    ''' an empty sequence clears the list and a Nothing entry is passed as empty string so the worker refuses it.</summary>
+    <Fact>
+    Public Sub BlockedPathsOverloadPreservesPlainWireShapeAndEmitsOnSchema1And3()
+        Dim folders = {New ExchangeKitSharedFolder With {.Name = "DriveC", .HostPath = "C:\"}}
+        Dim plain = ExchangeKitShareWorker.SetSharedFoldersRequest(folders)
+        Dim plainJson = Encoding.UTF8.GetString(ExchangeKitShareWorker.SerializeRequest(plain, ExchangeKitShareWorker.RequestSchema(plain)))
+        Assert.Equal("{""schemaVersion"":1,""type"":""SetSharedFolders"",""folders"":[{""name"":""DriveC"",""hostPath"":""C:\\"",""readOnly"":false,""owner"":""fms""}]}", plainJson)
+
+        Dim withBlocked = ExchangeKitShareWorker.SetSharedFoldersRequest(folders, {"C:\Secrets", Nothing})
+        Assert.Equal(1, ExchangeKitShareWorker.RequestSchema(withBlocked))
+        Dim blockedJson = Encoding.UTF8.GetString(ExchangeKitShareWorker.SerializeRequest(withBlocked, 1))
+        Assert.Contains("""blockedPaths"":[""C:\\Secrets"",""""]", blockedJson)
+
+        Dim cleared = ExchangeKitShareWorker.SetSharedFoldersRequest(folders, Array.Empty(Of String)())
+        Assert.Equal(1, ExchangeKitShareWorker.RequestSchema(cleared))
+        Dim clearedJson = Encoding.UTF8.GetString(ExchangeKitShareWorker.SerializeRequest(cleared, 1))
+        Assert.Contains("""blockedPaths"":[]", clearedJson)
+
+        Dim pinned = ExchangeKitShareWorker.SetSharedFoldersRequest(
+            {New ExchangeKitSharedFolder With {.Name = "DriveC", .HostPath = "C:\", .AccessPin = "4321"}},
+            {"C:\Secrets"})
+        Assert.Equal(3, ExchangeKitShareWorker.RequestSchema(pinned))
+        Dim pinnedJson = Encoding.UTF8.GetString(ExchangeKitShareWorker.SerializeRequest(pinned, 3))
+        Assert.StartsWith("{""schemaVersion"":3,""type"":""SetSharedFolders""", pinnedJson)
+        Assert.Contains("""accessPin"":""4321""", pinnedJson)
+        Assert.Contains("""blockedPaths"":[""C:\\Secrets""]", pinnedJson)
+    End Sub
+
+    ''' <summary>FMSWIN-1338: the additive SetSharedFolders overload sends blockedPaths over the pipe without breaking the timeout overload.</summary>
+    <Fact>
+    Public Sub BlockedPathsOverloadSendsOnHostPipe()
+        Dim pipeName = "fmswin1338-test-" & Guid.NewGuid().ToString("N")
+        Dim received As String = ""
+        Dim server = Task.Run(Sub()
+                                  Using srv As New NamedPipeServerStream(pipeName, PipeDirection.InOut, 1)
+                                      srv.WaitForConnection()
+                                      Dim buf(4095) As Byte
+                                      Dim n = srv.Read(buf, 0, buf.Length)
+                                      received = Encoding.UTF8.GetString(buf, 0, n)
+                                      Dim reply = Encoding.UTF8.GetBytes("{""ok"":true,""schemaVersion"":1}")
+                                      srv.Write(reply, 0, reply.Length)
+                                      srv.Flush()
+                                  End Using
+                              End Sub)
+        Dim worker As New ExchangeKitShareWorker(Opts(pipeName))
+        Dim answer = worker.SetSharedFolders({New ExchangeKitSharedFolder With {.Name = "DriveC", .HostPath = "C:\"}}, {"C:\Secrets"}, 3000)
+        Assert.True(server.Wait(3000))
+        Assert.True(answer.Ok)
+        Assert.StartsWith("{""schemaVersion"":1,""type"":""SetSharedFolders""", received)
+        Assert.Contains("""blockedPaths"":[""C:\\Secrets""]", received)
+    End Sub
+
+    ''' <summary>FMSWIN-1338: reads WORKER-IPC 0.21 capabilities and per-root recycleBin flag.</summary>
+    <Fact>
+    Public Sub ReadsBlockedPathsAndRecycleDeleteCapabilities()
+        Dim a = ExchangeKitShareWorker.ParseAnswer("{""schemaVersion"":1,""ok"":true,""status"":{""running"":true," &
+                                                   """blockedPathsSupported"":true,""recycleDeleteSupported"":true," &
+                                                   """roots"":[{""name"":""DriveC"",""hostPath"":""C:\\"",""recycleBin"":true},{""name"":""Usb"",""hostPath"":""E:\\"",""recycleBin"":false}]}}")
+        Assert.True(a.Status.BlockedPathsSupported)
+        Assert.True(a.Status.RecycleDeleteSupported)
+        Assert.Equal(2, a.Status.Roots.Count)
+        Assert.True(a.Status.Roots(0).RecycleBin)
+        Assert.False(a.Status.Roots(1).RecycleBin)
     End Sub
 
     Private Shared Function RepoRoot() As String

@@ -82,7 +82,7 @@ Friend NotInheritable Class HelpPage
         Dim aboutGroup As New SettingGroup("about", Localization.T("О программе")) With {
             .InitiallyOpen = True,
             .Rows = New SettingBase() {
-                New InfoSetting("managerDescription", ProductNames.Full) With {
+                New InfoSetting("managerDescription", KitHost.ProductDisplayName()) With {
                     .Value = Function() AboutText.Description(Function(id) ctx.HasPart(id))},
                 New InfoSetting("partsNotInstalled", Localization.T("Сведения")) With {
                     .Value = Function()

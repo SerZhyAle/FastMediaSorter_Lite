@@ -215,6 +215,7 @@ jobs:
               $rel  = Get-RelativePath -BasePath $release -TargetPath $_.FullName
               # Never from this wildcard copy: the exchange tree is staged below, behind the gate.
               if ($rel -like 'exchange\*') { return }
+              if ($rel -ieq 'LibVLCSharp.dll' -or $rel -ieq 'LibVLCSharp.WinForms.dll') { return }
               $dest = Join-Path $stage $rel
               New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
               Copy-Item $_.FullName $dest
@@ -240,6 +241,13 @@ jobs:
           if (-not (Test-Path $loader)) { throw "The modern publish output has no webview2/win-x64/WebView2Loader.dll" }
           New-Item -ItemType Directory -Path (Join-Path $stage 'webview2\win-x64') -Force | Out-Null
           Copy-Item $loader (Join-Path $stage 'webview2\win-x64') -Force
+          # FMSWIN-1266: keep LGPL LibVLCSharp bindings loose under lib\net10\.
+          New-Item -ItemType Directory -Path (Join-Path $stage 'lib\net10') -Force | Out-Null
+          foreach ($binding in @('LibVLCSharp.dll', 'LibVLCSharp.WinForms.dll')) {
+            $bindingSrc = "modern-publish/lib/net10/$binding"
+            if (-not (Test-Path $bindingSrc)) { throw "The modern publish output has no lib/net10/$binding" }
+            Copy-Item $bindingSrc (Join-Path $stage "lib\net10\$binding") -Force
+          }
 
           # Android Folder Share payload: the Companion exe (published above) next
           # to the viewer exe, and the committed Go worker under companion\. Both are
@@ -286,7 +294,11 @@ jobs:
           key: tessdata-${{ hashFiles('scripts/Prepare-OcrOfflinePayload.ps1', 'scripts/tessdata.sha256') }}-v2
 
       - name: Add offline OCR payload
-        run: .\scripts\Prepare-OcrOfflinePayload.ps1 -StageDir '${{ steps.stage.outputs.stage }}' -IncludeBest
+        run: |
+          .\scripts\Prepare-OcrOfflinePayload.ps1 -StageDir '${{ steps.stage.outputs.stage }}' -IncludeBest
+          .\scripts\Remove-ExcludedLibVlcPlugins.ps1 -RootDir '${{ steps.stage.outputs.stage }}' -Quiet
+          .\scripts\Test-LibVlcComplianceArtifacts.ps1 -Path '${{ steps.stage.outputs.stage }}'
+          if ($LASTEXITCODE -ne 0) { throw "The release stage failed LibVLC compliance (exit $LASTEXITCODE)." }
 
       # Judge and record the stage (L0307). The release carries the best OCR models, the VLC codecs
       # and PDFium, and the exchange tree only while the gate is open; a stage that lacks a payload

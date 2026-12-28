@@ -36,6 +36,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 $Root = Split-Path $PSScriptRoot -Parent
 if (-not $OutDir) { $OutDir = Join-Path $Root 'PLAN\207_promotion\metrics' }
 $today = Get-Date -Format 'yyyy-MM-dd'
@@ -187,7 +188,7 @@ function Get-HttpStatus([string]$url) {
         $unknown
     }
 }
-$copy = Get-Content (Join-Path $PSScriptRoot 'site-copy.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$copy = Read-FileDoText -Path (Join-Path $PSScriptRoot 'site-copy.json') -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 $measures.http = [ordered]@{
     landing         = Get-HttpStatus "$Site/"
     sitemap         = Get-HttpStatus "$Site/sitemap.xml"
@@ -200,14 +201,23 @@ $measures.http = [ordered]@{
 # --- the tree's own side ----------------------------------------------------------------------------------------------
 $tree = [ordered]@{}
 $sitemapPath = Join-Path $Root 'site/sitemap.xml'
-if (Test-Path -LiteralPath $sitemapPath) {
-    $sm = [IO.File]::ReadAllText($sitemapPath, [Text.UTF8Encoding]::new($false))
+$landing = Join-Path $Root 'site/index.html'
+$privacyPath = Join-Path $Root 'docs\privacy.html'
+$whatsNewPath = Join-Path $Root 'site/whats-new.html'
+$supportPath = Join-Path $Root 'site/support.html'
+$treePathsCheck = Test-FileDoPaths -Path @($sitemapPath, $landing, $privacyPath, $whatsNewPath, $supportPath)
+$hasSitemap = [bool]$treePathsCheck.paths[0].exists
+$hasLanding = [bool]$treePathsCheck.paths[1].exists
+$hasPrivacy = [bool]$treePathsCheck.paths[2].exists
+$hasWhatsNew = [bool]$treePathsCheck.paths[3].exists
+$hasSupport = [bool]$treePathsCheck.paths[4].exists
+if ($hasSitemap) {
+    $sm = Read-FileDoText -Path $sitemapPath -Encoding 'utf-8' -MaxBytes '8MB'
     $tree.sitemapUrls = ([regex]::Matches($sm, '<loc>')).Count
     $tree.sitemapLastmod = ([regex]::Matches($sm, '<lastmod>')).Count
 } else { $tree.sitemapUrls = $unknown; $tree.sitemapLastmod = $unknown }
-$landing = Join-Path $Root 'site/index.html'
-if (Test-Path -LiteralPath $landing) {
-    $h = [IO.File]::ReadAllText($landing, [Text.UTF8Encoding]::new($false))
+if ($hasLanding) {
+    $h = Read-FileDoText -Path $landing -Encoding 'utf-8' -MaxBytes '8MB'
     $tree.landingHead = [ordered]@{
         canonical = [bool]($h -match '<link rel="canonical" href="https://')
         ogImageWidth = [bool]($h -match 'og:image:width')
@@ -217,22 +227,23 @@ if (Test-Path -LiteralPath $landing) {
         jsonLdBlocks = ([regex]::Matches($h, 'application/ld\+json')).Count
     }
 }
-$served = @(Get-ChildItem -LiteralPath (Join-Path $Root 'site') -Filter '*.html' -File) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'site/lang') -Filter '*.html' -Recurse -File -ErrorAction SilentlyContinue) +
-    @(Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter '*.html' -File -ErrorAction SilentlyContinue)
+$served = @(Get-FileDoFiles -Path (Join-Path $Root 'site') -Name '*.html' -Depth 1 -ExcludeHidden) +
+    @(Get-FileDoFiles -Path (Join-Path $Root 'site/lang') -Name '*.html' -ExcludeHidden) +
+    @(Get-FileDoFiles -Path (Join-Path $Root 'docs') -Name '*.html' -Depth 1 -ExcludeHidden)
 $banned = [ordered]@{ metaKeywords = 'name="keywords"'; aggregateRating = 'aggregateRating'; softwareVersion = 'softwareVersion'; faqPage = 'FAQPage'; howTo = '"HowTo"'; utm = 'utm_' }
 $bannedCounts = [ordered]@{}
 foreach ($k in $banned.Keys) { $bannedCounts[$k] = 0 }
 foreach ($f in $served) {
-    $t = [IO.File]::ReadAllText($f.FullName, [Text.UTF8Encoding]::new($false))
+    $t = Read-FileDoText -Path $f.fullPath -Encoding 'utf-8' -MaxBytes '8MB'
     foreach ($k in $banned.Keys) { if ($t.Contains($banned[$k])) { $bannedCounts[$k]++ } }
 }
 $tree.pagesWithBannedMarkup = $bannedCounts
 $tree.mandatoryPages = [ordered]@{
-    landing = (Test-Path -LiteralPath $landing)
-    privacy = (Test-Path -LiteralPath (Join-Path $Root 'docs\privacy.html'))
-    guides = @(Get-ChildItem -LiteralPath (Join-Path $Root 'docs') -Filter 'how-to-*.html' -File -ErrorAction SilentlyContinue).Count
-    whatsNew = (Test-Path -LiteralPath (Join-Path $Root 'site/whats-new.html'))
-    support = (Test-Path -LiteralPath (Join-Path $Root 'site/support.html'))
+    landing = $hasLanding
+    privacy = $hasPrivacy
+    guides = @(Get-FileDoFiles -Path (Join-Path $Root 'docs') -Name 'how-to-*.html' -Depth 1 -ExcludeHidden).Count
+    whatsNew = $hasWhatsNew
+    support = $hasSupport
 }
 $measures.tree = $tree
 
@@ -245,9 +256,9 @@ $doc = [ordered]@{
     measures   = $measures
     notes      = @($notes)
 }
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+New-FileDoDirectory -Path $OutDir | Out-Null
 $file = Join-Path $OutDir "metrics-$today.json"
-[IO.File]::WriteAllText($file, (($doc | ConvertTo-Json -Depth 8) -replace "`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
+[void](Write-FileDoText -Path $file -Text ((($doc | ConvertTo-Json -Depth 8) -replace "`r`n", "`n") + "`n") -Replace -Encoding 'utf-8')
 
 function Cell($v) { if ($v -is [string] -and $v -eq $unknown) { $unknown } else { "$v" } }
 $m = $measures
@@ -260,9 +271,9 @@ Write-Host '| Date | Stars | Forks | Downloads (excl. .sha256) | Views 14 d (uni
 Write-Host ("| {0} | {1} | {2} | {3} | {4} | {5} | {6} | unknown | unknown | unknown |" -f $today, (Cell $m.stars), (Cell $m.forks), (Cell $m.downloads), $uv, $uc, $sr)
 Write-Host '(Store acquisitions, Search Console and the indexed-page count live in owner-held consoles: they stay "unknown" until read there.)'
 foreach ($n in $notes) { Write-Host "  note: $n" }
-$prev = @(Get-ChildItem -LiteralPath $OutDir -Filter 'metrics-*.json' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne "metrics-$today.json" } | Sort-Object Name -Descending)
+$prev = @(Get-FileDoFiles -Path $OutDir -Name 'metrics-*.json' -Depth 1 -ExcludeHidden | Where-Object { $_.name -ne "metrics-$today.json" } | Sort-Object name -Descending)
 if ($prev.Count -gt 0) {
-    $prevDate = [datetime]::ParseExact($prev[0].BaseName.Substring('metrics-'.Length), 'yyyy-MM-dd', $null)
+    $prevDate = [datetime]::ParseExact(([IO.Path]::GetFileNameWithoutExtension($prev[0].name)).Substring('metrics-'.Length), 'yyyy-MM-dd', $null)
     $age = [int]((Get-Date).Date - $prevDate).TotalDays
-    Write-Host "  previous checkpoint: $($prev[0].Name), $age day(s) ago$(if ($age -gt 14) { ' - OVER fourteen days: the traffic API has forgotten the gap' })"
+    Write-Host "  previous checkpoint: $($prev[0].name), $age day(s) ago$(if ($age -gt 14) { ' - OVER fourteen days: the traffic API has forgotten the gap' })"
 }

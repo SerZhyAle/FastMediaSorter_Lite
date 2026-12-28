@@ -19,11 +19,20 @@ Friend NotInheritable Class ScheduledRemoteDialog
     Private Sub New()
     End Sub
 
+    ''' <summary>The program display label of a device of the account, given by the host (DEVICE-EXCHANGE item JA, rule DN-3);
+    ''' Nothing = fall back to the raw product only when the device has no name.</summary>
+    Friend Shared Property ProgramLabel As Func(Of ExchangeDeviceRecord, String)
+
     Friend Shared Function DeviceLabel(device As ExchangeDeviceRecord) As String
         If device Is Nothing Then Return "-"
-        If Not String.IsNullOrWhiteSpace(device.DeviceName) Then Return device.DeviceName
-        If Not String.IsNullOrWhiteSpace(device.Product) Then Return device.Product
-        Return device.DeviceId
+        Dim program As String = If(ProgramLabel Is Nothing, String.Empty, If(ProgramLabel.Invoke(device), String.Empty).Trim())
+        If String.IsNullOrWhiteSpace(device.DeviceName) Then
+            If program.Length > 0 Then Return program
+            If Not String.IsNullOrWhiteSpace(device.Product) Then Return device.Product
+            Return device.DeviceId
+        End If
+        If program.Length = 0 Then Return device.DeviceName
+        Return device.DeviceName & " - " & program
     End Function
 
     ''' <summary>The presence words of a device of the account, given by the host (FMSWIN-0943: the Share Manager's

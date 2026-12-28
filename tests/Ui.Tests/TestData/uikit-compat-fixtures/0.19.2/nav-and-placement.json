@@ -1,0 +1,47 @@
+{
+  "nav": {
+    "lastPageId": "general",
+    "railWidthUnits": 240,
+    "sections": {
+      "main": true,
+      "advanced": false
+    },
+    "pages": {
+      "general": {
+        "groups": {
+          "display": true,
+          "backup": false
+        },
+        "anchorId": "theme",
+        "anchorOffset": 12.5,
+        "focusId": "language",
+        "view": "ordinary"
+      }
+    }
+  },
+  "navLegacy": {
+    "lastPageId": "viewer",
+    "sections": {
+      "main": true
+    },
+    "pages": {
+      "viewer": {
+        "groups": {
+          "media": true
+        },
+        "view": "compact"
+      }
+    }
+  },
+  "placement": {
+    "isEmpty": false,
+    "left": 120,
+    "top": 80,
+    "width": 1024,
+    "height": 680,
+    "maximized": true
+  },
+  "placementEmpty": {
+    "isEmpty": true
+  }
+}

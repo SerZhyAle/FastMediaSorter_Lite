@@ -20,7 +20,7 @@
                       Manager and/or viewer before setup and restarts them afterwards via one-shot interactive
                       scheduled tasks (`FastMediaSorterCompanion.exe --tray`, viewer exe), printing before/after
                       versions, service states (`FastMediaSorterExchangeServer`, `FastMediaSorterCompanionSFTP`),
-                      and process start times.
+                      and process start times, and fails the verdict if a recorded component or task disappears.
     -Action Prepare   `setup allow-commands on`, `setup listen on`, then `exchange sign-in` with the map's account
     -Action Grant     `setup grant` for every -Grant row, the device found by its name in `setup status`
     -Action Command   one command line as it is given in -Line (Share Manager by default, or -Program Viewer)
@@ -65,6 +65,29 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict $me 2 'the run itsel
 function Format-LabValueOrAbsent($Value) {
     if ($null -eq $Value -or [string]::IsNullOrWhiteSpace([string]$Value)) { return 'absent' }
     return ([string]$Value).Trim()
+}
+
+function Split-LabSelectionTokens([string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value)) { return @() }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $list = [Collections.Generic.List[string]]::new()
+    foreach ($part in ($Value -split ',')) {
+        $trimmed = $part.Trim()
+        if ($trimmed -and $seen.Add($trimmed)) { $list.Add($trimmed) }
+    }
+    return $list.ToArray()
+}
+
+function Find-LabDroppedSelectionTokens([string]$BeforeValue, [string]$AfterValue) {
+    $beforeTokens = @(Split-LabSelectionTokens $BeforeValue)
+    if ($beforeTokens.Count -eq 0) { return @() }
+    $afterSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($token in @(Split-LabSelectionTokens $AfterValue)) { [void]$afterSet.Add($token) }
+    $dropped = [Collections.Generic.List[string]]::new()
+    foreach ($token in $beforeTokens) {
+        if (-not $afterSet.Contains($token)) { $dropped.Add($token) }
+    }
+    return $dropped.ToArray()
 }
 
 function Format-LabServiceBrief($Svc) {
@@ -132,6 +155,9 @@ function Format-LabInstallOutput {
     }
 
     $out = [Collections.Generic.List[string]]::new()
+    $droppedComponents = @()
+    $droppedTasks = @()
+    $droppedParts = @()
     if ($plan) {
         $dirShown = Format-LabValueOrAbsent $plan.installDir
         $out.Add("install: edition=$($plan.edition) setup=$($plan.setupFile) dir=$dirShown")
@@ -174,9 +200,27 @@ function Format-LabInstallOutput {
                 $out.Add("service ${svcName} (before): $bs")
             }
         }
-        if ($before -and $after -and ($before.edition -eq 'server' -or $after.edition -eq 'server')) {
+        if ($before -and $after) {
+            $beforeEdition = if ($before.PSObject.Properties['edition'] -and $before.edition) { [string]$before.edition } else { '' }
+            $afterEdition = if ($after.PSObject.Properties['edition'] -and $after.edition) { [string]$after.edition } else { '' }
+            $sameEdition = (-not $beforeEdition) -or (-not $afterEdition) -or ($beforeEdition -ieq $afterEdition)
+            if ($sameEdition -and $beforeEdition -ine 'none') {
+                $beforeComp = if ($before.PSObject.Properties['components']) { [string]$before.components } else { '' }
+                $afterComp = if ($after.PSObject.Properties['components']) { [string]$after.components } else { '' }
+                $beforeTasks = if ($before.PSObject.Properties['tasks']) { [string]$before.tasks } else { '' }
+                $afterTasks = if ($after.PSObject.Properties['tasks']) { [string]$after.tasks } else { '' }
+                $droppedComponents = @(Find-LabDroppedSelectionTokens $beforeComp $afterComp)
+                $droppedTasks = @(Find-LabDroppedSelectionTokens $beforeTasks $afterTasks)
+            }
+        }
+        if ($droppedComponents.Count -gt 0) { $droppedParts += "components=$($droppedComponents -join ',')" }
+        if ($droppedTasks.Count -gt 0) { $droppedParts += "tasks=$($droppedTasks -join ',')" }
+        if ($before -and $after -and ($before.edition -eq 'server' -or $after.edition -eq 'server' -or $droppedParts.Count -gt 0)) {
             $out.Add("components: $(Format-LabValueOrAbsent $before.components) -> $(Format-LabValueOrAbsent $after.components)")
             $out.Add("tasks: $(Format-LabValueOrAbsent $before.tasks) -> $(Format-LabValueOrAbsent $after.tasks)")
+        }
+        if ($droppedParts.Count -gt 0) {
+            $out.Add("ERROR: recorded selection dropped: $($droppedParts -join '; ')")
         }
         foreach ($p in @($before.processes | Where-Object { $_ -and ($_.inInstallDir -or $_.sessionId -eq 0) })) {
             $u = if ($p.userId) { " user=$($p.userId)" } else { '' }
@@ -227,6 +271,9 @@ function Format-LabInstallOutput {
     } elseif ($failedRestores.Count -gt 0) {
         $exitCode = 1
         $reason = "desktop session restore failed: $($failedRestores -join '; ')"
+    } elseif ($droppedParts.Count -gt 0) {
+        $exitCode = 1
+        $reason = "recorded selection dropped: $($droppedParts -join '; ')"
     } elseif (-not $nodeVersion) {
         $exitCode = 2
         $reason = "setup finished, but Share Manager was not found on $NodeName"
@@ -347,6 +394,64 @@ if ($SelfTest) {
     $noAnswerRes = Format-LabInstallOutput -Lines @('ssh: connect to host failed') -NodeName 'W25'
     Assert-True 'fmt-no-answer-exit2' ($noAnswerRes.exitCode -eq 2) "exit=$($noAnswerRes.exitCode)"
 
+    # 10. Dropped recorded components or tasks fail the verdict (FMSWIN-1120)
+    $w25DropLines = @(
+        ('INSTALL plan ' + (@{ edition = 'server'; setupFile = 'FastMediaSorter-26.12.20.1850-windows-x64-server-setup.exe'; installDir = 'C:\Program Files\FastMediaSorter_Server'; components = 'server,filedo,viewer,viewer\codecs,viewer\pdf,viewer\ocr,exchange'; tasks = 'openmanager,exchangeservice'; logPath = 'C:\ExchangeLab\setup\s.log' } | ConvertTo-Json -Compress))
+        ('INSTALL before ' + (@{ edition = 'server'; components = 'server,filedo,viewer,viewer\codecs,viewer\pdf,viewer\ocr,exchange'; tasks = 'openmanager,exchangeservice'; versions = @{ shareManager = '26.12.17.2309'; exchangeServer = '26.12.17.2309' }; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'INSTALL exit 0'
+        'INSTALL restored []'
+        ('INSTALL after ' + (@{ edition = 'server'; components = 'server,filedo,viewer,viewer\codecs,viewer\pdf,viewer\ocr'; tasks = 'openmanager'; versions = @{ shareManager = '26.12.20.1850'; exchangeServer = '26.12.17.2309' }; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'NODE version 26.12.20.1850'
+    )
+    $w25DropRes = Format-LabInstallOutput -Lines $w25DropLines -NodeName 'W25'
+    Assert-True 'fmt-drop-both-exit1' ($w25DropRes.exitCode -eq 1 -and $w25DropRes.reason -eq 'recorded selection dropped: components=exchange; tasks=exchangeservice') "exit=$($w25DropRes.exitCode) reason=$($w25DropRes.reason)"
+    Assert-True 'fmt-drop-both-line' (($w25DropRes.lines -join "`n") -match 'ERROR: recorded selection dropped: components=exchange; tasks=exchangeservice') 'missing dropped selection error line'
+
+    $compOnlyDropLines = @(
+        ('INSTALL before ' + (@{ edition = 'server'; components = 'server,filedo,viewer\ocr'; tasks = 'openmanager'; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'INSTALL exit 0'
+        ('INSTALL after ' + (@{ edition = 'server'; components = 'server,filedo'; tasks = 'openmanager'; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'NODE version 26.12.20.1850'
+    )
+    $compOnlyDropRes = Format-LabInstallOutput -Lines $compOnlyDropLines -NodeName 'W25'
+    Assert-True 'fmt-drop-comp-only' ($compOnlyDropRes.exitCode -eq 1 -and $compOnlyDropRes.reason -eq 'recorded selection dropped: components=viewer\ocr') "exit=$($compOnlyDropRes.exitCode) reason=$($compOnlyDropRes.reason)"
+
+    $taskOnlyDropLines = @(
+        ('INSTALL before ' + (@{ edition = 'server'; components = 'server,filedo,exchange'; tasks = 'exchangeservice'; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'INSTALL exit 0'
+        ('INSTALL after ' + (@{ edition = 'server'; components = 'server,filedo,exchange'; tasks = ''; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'NODE version 26.12.20.1850'
+    )
+    $taskOnlyDropRes = Format-LabInstallOutput -Lines $taskOnlyDropLines -NodeName 'W25'
+    Assert-True 'fmt-drop-task-only' ($taskOnlyDropRes.exitCode -eq 1 -and $taskOnlyDropRes.reason -eq 'recorded selection dropped: tasks=exchangeservice') "exit=$($taskOnlyDropRes.exitCode) reason=$($taskOnlyDropRes.reason)"
+
+    $userDropLines = @(
+        ('INSTALL before ' + (@{ edition = 'user'; components = 'core,share,share\exchange'; tasks = ''; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'INSTALL exit 0'
+        ('INSTALL after ' + (@{ edition = 'user'; components = 'core,share'; tasks = ''; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'NODE version 26.12.20.1850'
+    )
+    $userDropRes = Format-LabInstallOutput -Lines $userDropLines -NodeName 'W25'
+    Assert-True 'fmt-drop-user-comp' ($userDropRes.exitCode -eq 1 -and $userDropRes.reason -eq 'recorded selection dropped: components=share\exchange') "exit=$($userDropRes.exitCode) reason=$($userDropRes.reason)"
+
+    $freshLines = @(
+        ('INSTALL before ' + (@{ edition = 'none'; components = ''; tasks = ''; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'INSTALL exit 0'
+        ('INSTALL after ' + (@{ edition = 'server'; components = 'server,filedo'; tasks = 'openmanager'; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'NODE version 26.12.20.1850'
+    )
+    $freshRes = Format-LabInstallOutput -Lines $freshLines -NodeName 'W25'
+    Assert-True 'fmt-fresh-install-ok' ($freshRes.exitCode -eq 0) "exit=$($freshRes.exitCode) reason=$($freshRes.reason)"
+
+    $reorderedLines = @(
+        ('INSTALL before ' + (@{ edition = 'server'; components = 'server,filedo,exchange'; tasks = 'openmanager,exchangeservice'; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'INSTALL exit 0'
+        ('INSTALL after ' + (@{ edition = 'server'; components = 'EXCHANGE,server,filedo,viewer'; tasks = 'ExchangeService,openmanager'; versions = @{}; services = @{}; processes = @() } | ConvertTo-Json -Depth 8 -Compress))
+        'NODE version 26.12.20.1850'
+    )
+    $reorderedRes = Format-LabInstallOutput -Lines $reorderedLines -NodeName 'W25'
+    Assert-True 'fmt-reordered-additive-ok' ($reorderedRes.exitCode -eq 0) "exit=$($reorderedRes.exitCode) reason=$($reorderedRes.reason)"
+
     $ms = [int]$watch.Elapsed.TotalMilliseconds
     if ($fails.Count -gt 0) {
         foreach ($f in $fails) { Write-Host "  FAIL: $f" }
@@ -368,6 +473,7 @@ $folder = $target.labFolder
 $common = @('-i', $key, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10')
 
 function Copy-ToNode([string]$Path, [string]$RemoteFolder) {
+    # Remote SSH command string: kept native.
     $mkdirCmd = "powershell -NoProfile -Command `"New-Item -ItemType Directory -Force '$($RemoteFolder.Replace("'", "''"))' | Out-Null`""
     $mkdirSaid = & ssh @common -p $ssh.port $hostName $mkdirCmd 2>&1
     if ($LASTEXITCODE -ne 0) { throw "could not create remote folder $RemoteFolder on ${Node}: $mkdirSaid" }
@@ -434,12 +540,12 @@ switch ($Action) {
         [void](Show-Steps (Invoke-Node $steps) $steps.Count)
     }
     'Install' {
-        if (-not (Test-Path -LiteralPath $SetupFile)) { Exit-Verdict $me 2 '-SetupFile names no file' }
+        if (-not (Test-FileDoPath -Path $SetupFile -PathType Leaf)) { Exit-Verdict $me 2 '-SetupFile names no file' }
         $sum = "$SetupFile.sha256"
-        if (-not (Test-Path -LiteralPath $sum)) {
+        if (-not (Test-FileDoPath -Path $sum -PathType Leaf)) {
             $sum = Join-Path $lab ("work\$([IO.Path]::GetFileName($SetupFile)).sha256")
-            New-Item -ItemType Directory -Force (Split-Path $sum) | Out-Null
-            [IO.File]::WriteAllText($sum, (Get-FileDoSha256 -Path $SetupFile -Upper))
+            New-FileDoDirectory -Path (Split-Path $sum) | Out-Null
+            [void](Write-FileDoText -Path $sum -Text (Get-FileDoSha256 -Path $SetupFile -Upper) -Replace -Encoding 'utf-8')
         }
         Copy-ToNode $SetupFile "$folder\setup"
         Copy-ToNode $sum "$folder\setup"

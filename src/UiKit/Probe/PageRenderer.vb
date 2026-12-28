@@ -143,13 +143,9 @@ Namespace Probe
             If String.IsNullOrWhiteSpace(path) Then Throw New ArgumentException("Path is required.", NameOf(path))
             Dim dir As String = IO.Path.GetDirectoryName(path)
             If Not String.IsNullOrEmpty(dir) Then Directory.CreateDirectory(dir)
-            Dim tmp As String = path & ".tmp"
             Dim enc As New PngBitmapEncoder()
             enc.Frames.Add(BitmapFrame.Create(bitmap))
-            Using fs As New FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None)
-                enc.Save(fs)
-            End Using
-            File.Move(tmp, path, overwrite:=True)
+            Global.Sza.AtomicFile.AtomicFile.Replace(path, Sub(fs) enc.Save(fs))
         End Sub
 
     End Class

@@ -54,13 +54,13 @@ $lab = Resolve-LabRoot $LabRoot
 Write-Subject $me "$Action ($lab)"
 
 $shaperJs = Join-Path $PSScriptRoot 'lib\link-shaper.mjs'
-if (-not (Test-Path -LiteralPath $shaperJs)) {
+if (-not (Test-FileDoPath -Path $shaperJs -PathType Leaf)) {
     Exit-Verdict $me 2 "link-shaper.mjs missing: $shaperJs"
 }
 
 $map = Get-LabNodeMap $lab
 $nodeExe = ''
-if ($map -and $map.agent -and $map.agent.node -and (Test-Path -LiteralPath $map.agent.node)) {
+if ($map -and $map.agent -and $map.agent.node -and (Test-FileDoPath -Path $map.agent.node -PathType Leaf)) {
     $nodeExe = $map.agent.node
 } else {
     $cmd = Get-Command node -ErrorAction SilentlyContinue
@@ -71,6 +71,7 @@ if (-not $nodeExe) {
 }
 
 if ($Action -eq 'SelfTest') {
+    # Native ProcessStartInfo: captures UTF-8 JSON stdout/stderr in memory without temp log files.
     $psi = [Diagnostics.ProcessStartInfo]::new($nodeExe)
     $psi.ArgumentList.Add($shaperJs)
     $psi.ArgumentList.Add('self-test')
@@ -97,8 +98,8 @@ $runningFile = Join-Path $folder 'running.json'
 $controlBase = "http://127.0.0.1:$ControlPort"
 
 function Get-RunningState {
-    if (-not (Test-Path -LiteralPath $runningFile)) { return $null }
-    return (Get-Content -LiteralPath $runningFile -Raw | ConvertFrom-Json)
+    if (-not (Test-FileDoPath -Path $runningFile -PathType Leaf)) { return $null }
+    return (Read-FileDoText -Path $runningFile -Encoding 'utf-8' | ConvertFrom-Json)
 }
 
 function Invoke-Control([string]$Method, [string]$Path, $Body = $null) {
@@ -125,20 +126,22 @@ function Stop-All {
         try { [void](Invoke-Control 'POST' '/shutdown') } catch { }
         foreach ($i in 1..20) {
             if (-not (Test-ControlUp)) { break }
-            Start-Sleep -Milliseconds 150
+            [void](Wait-FileDoDuration -Duration '150ms')
         }
     }
     if ($st) {
         if ($st.pid) {
+            # Native Get-Process: StartTime.Ticks needed for PID-reuse guard.
             $p = Get-Process -Id $st.pid -ErrorAction SilentlyContinue
             if ($p -and $p.ProcessName -eq 'node' -and $p.StartTime.Ticks -eq $st.startedTicks) {
-                Stop-Process -Id $st.pid -Force -Confirm:$false -ErrorAction SilentlyContinue
+                try { [void](Stop-FileDoProcess -ProcessId $st.pid -Name 'node' -Force) } catch { }
             }
         }
         foreach ($t in @($st.tunnels)) {
+            # Native Get-Process: StartTime.Ticks needed for PID-reuse guard.
             $p = Get-Process -Id $t.pid -ErrorAction SilentlyContinue
             if ($p -and $p.ProcessName -eq 'ssh' -and $p.StartTime.Ticks -eq $t.startedTicks) {
-                Stop-Process -Id $t.pid -Force -Confirm:$false -ErrorAction SilentlyContinue
+                try { [void](Stop-FileDoProcess -ProcessId $t.pid -Name 'ssh' -Force) } catch { }
             }
         }
         foreach ($r in @($st.adbReverses)) {
@@ -147,42 +150,44 @@ function Stop-All {
             }
         }
     }
-    if (Test-Path -LiteralPath $runningFile) { Remove-FileDoItem -Path $runningFile -Permanent }
-    if (Test-Path -LiteralPath $readyFile) { Remove-FileDoItem -Path $readyFile -Permanent }
+    if (Test-FileDoPath -Path $runningFile -PathType Leaf) { Remove-FileDoItem -Path $runningFile -Permanent }
+    if (Test-FileDoPath -Path $readyFile -PathType Leaf) { Remove-FileDoItem -Path $readyFile -Permanent }
 }
 
 switch ($Action) {
     'Start' {
         Stop-All
         foreach ($checkPort in $ProxyPort, $ControlPort) {
-            if (Get-NetTCPConnection -State Listen -LocalPort $checkPort -ErrorAction SilentlyContinue) {
+            if (@(Get-FileDoPorts -Listen -Protocol tcp -Port $checkPort).Count) {
                 Exit-Verdict $me 2 "port $checkPort is taken by another program"
             }
         }
         $dataDir = Join-Path $folder 'data'
-        New-Item -ItemType Directory -Path $folder, $dataDir -Force | Out-Null
+        New-FileDoDirectory -Path @($folder, $dataDir) | Out-Null
         $argList = @(
-            "`"$shaperJs`"", 'serve',
+            $shaperJs, 'serve',
             '--proxy-port', [string]$ProxyPort,
             '--control-port', [string]$ControlPort,
-            '--data-dir', "`"$dataDir`"",
-            '--ready-file', "`"$readyFile`""
+            '--data-dir', $dataDir,
+            '--ready-file', $readyFile
         )
         if ($MitmHost -and $CaCert -and $CaKey) {
-            $argList += @('--mitm-host', "`"$MitmHost`"", '--ca-cert', "`"$CaCert`"", '--ca-key', "`"$CaKey`"")
+            $argList += @('--mitm-host', $MitmHost, '--ca-cert', $CaCert, '--ca-key', $CaKey)
         }
-        $proc = Start-Process -FilePath $nodeExe -WindowStyle Hidden -PassThru -ArgumentList $argList `
-            -RedirectStandardOutput (Join-Path $folder 'shaper.out.txt') `
-            -RedirectStandardError (Join-Path $folder 'shaper.err.txt')
+        $launch = Invoke-FileDoCommand -Program $nodeExe -ArgumentList $argList `
+            -LogPath (Join-Path $folder 'shaper.out.txt') `
+            -ErrLogPath (Join-Path $folder 'shaper.err.txt') -Detach
+        # Native Get-Process: StartTime.Ticks needed for PID-reuse guard.
+        $proc = if ($launch.id -gt 0) { Get-Process -Id $launch.id -ErrorAction SilentlyContinue } else { $null }
 
         $up = $false
         foreach ($i in 1..40) {
-            Start-Sleep -Milliseconds 150
-            if ((Test-Path -LiteralPath $readyFile) -and (Test-ControlUp)) { $up = $true; break }
+            [void](Wait-FileDoDuration -Duration '150ms')
+            if ((Test-FileDoPath -Path $readyFile -PathType Leaf) -and (Test-ControlUp)) { $up = $true; break }
         }
         if (-not $up) {
             $errFile = Join-Path $folder 'shaper.err.txt'
-            if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile | Select-Object -First 8 | ForEach-Object { Write-Host "  $_" } }
+            if (Test-FileDoPath -Path $errFile -PathType Leaf) { Read-FileDoLines -Path $errFile -Head 8 -Encoding 'utf-8' | ForEach-Object { Write-Host "  $_" } }
             Stop-All
             Exit-Verdict $me 1 'the link shaper did not start'
         }
@@ -196,13 +201,17 @@ switch ($Action) {
                 $key = if ([IO.Path]::IsPathRooted($node.ssh.keyFile)) { $node.ssh.keyFile } else { Join-Path $lab $node.ssh.keyFile }
                 $p = $null
                 foreach ($try in 1..6) {
-                    $p = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @(
-                        '-N', '-E', "`"$(Join-Path $folder "tunnel-$id.err.txt")`"", '-i', "`"$key`"", '-o', 'BatchMode=yes',
-                        '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-p', $node.ssh.port,
-                        '-R', "127.0.0.1:${ProxyPort}:127.0.0.1:$ProxyPort", "$($node.ssh.user)@$($node.address)")
-                    Start-Sleep -Seconds 3
-                    if (-not $p.HasExited) { break }
-                    Start-Sleep -Seconds 5
+                    $tLaunch = Invoke-FileDoCommand -Program 'ssh' -ArgumentList @(
+                        '-N', '-E', (Join-Path $folder "tunnel-$id.err.txt"), '-i', $key, '-o', 'BatchMode=yes',
+                        '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-p', [string]$node.ssh.port,
+                        '-R', "127.0.0.1:${ProxyPort}:127.0.0.1:$ProxyPort", "$($node.ssh.user)@$($node.address)") -Detach
+                    [void](Wait-FileDoDuration -Duration '3s')
+                    if ($tLaunch.id -gt 0 -and (Test-FileDoProcessRunning -ProcessId $tLaunch.id)) {
+                        # Native Get-Process: StartTime.Ticks needed for PID-reuse guard.
+                        $p = Get-Process -Id $tLaunch.id -ErrorAction SilentlyContinue
+                        if ($p -and -not $p.HasExited) { break }
+                    }
+                    [void](Wait-FileDoDuration -Duration '5s')
                 }
                 if (-not $p -or $p.HasExited) { Stop-All; Exit-Verdict $me 2 "no tunnel to $id (see link-shaper\tunnel-$id.err.txt)" }
                 $tunnels += @{ node = $id; pid = $p.Id; startedTicks = $p.StartTime.Ticks }
@@ -215,14 +224,14 @@ switch ($Action) {
             $adbReverses += @{ serial = $serial; port = $ProxyPort }
         }
         $runningObj = @{
-            pid          = $proc.Id
-            startedTicks = $proc.StartTime.Ticks
+            pid          = if ($proc) { $proc.Id } else { $launch.id }
+            startedTicks = if ($proc) { $proc.StartTime.Ticks } else { 0 }
             proxyPort    = $ProxyPort
             controlPort  = $ControlPort
             tunnels      = @($tunnels)
             adbReverses  = @($adbReverses)
         }
-        [IO.File]::WriteAllText($runningFile, (ConvertTo-Json -InputObject $runningObj -Depth 5) + "`n", [Text.UTF8Encoding]::new($false))
+        [void](Write-FileDoText -Path $runningFile -Text ((ConvertTo-Json -InputObject $runningObj -Depth 5) + "`n") -Replace -Encoding 'utf-8')
         Write-Host "  proxy http://127.0.0.1:$ProxyPort, control $controlBase"
     }
     'Status' {

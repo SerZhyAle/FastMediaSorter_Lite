@@ -12,14 +12,14 @@
     The engineering fast tier checks placement, documentation, contract pointers and scheduled kit neutrality;
     the release fast tier runs the offline visual-gate regression;
     the ui fast tier checks the UI standard source scan (KIT_API 8.5 W2/W3/W8) and kit theme resource keys without compiling;
-    the filedo fast tier runs the FileDO CLI helper self-test (live FileDO + native fallback).
+    the filedo area runs the release-tier FileDO CLI helper self-test (live FileDO + native fallback, > 5 s; release or explicit owner run).
     Other areas without a measured fast check report COULD NOT VERIFY. Full builds and suites are release or explicit-owner runs.
 
 .PARAMETER Fast
     Run only the measured check for -Area, without a build or test suite.
 
 .PARAMETER Area
-    The affected area. Measured fast checks exist for 'engineering', 'ui', 'filedo', and 'release'.
+    The affected area. Measured <= 5 s fast checks exist for 'engineering', 'ui', and 'release'; 'filedo' runs the release-tier self-test (> 5 s).
 
 .PARAMETER Build
     modern    src\Modern\FastMediaSorter.Modern.vbproj  (the net10 x64 mainline, Debug)
@@ -96,7 +96,7 @@ if ($Fast) {
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-UiKitConsumption.ps1')
         )
     } elseif ($Area -eq 'filedo') {
-        Write-Subject 'Invoke-Tests' "fast FileDO CLI helper self-test (live + native fallback); $(Get-TreeLabel $root)"
+        Write-Subject 'Invoke-Tests' "release-tier FileDO CLI helper self-test (live + native fallback, > 5 s); $(Get-TreeLabel $root)"
         $checks = @(
             Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-FileDoCli.ps1')
         )
@@ -147,15 +147,14 @@ $proj = Join-Path $root $projects["${kind}:${name}"]
 Write-Subject 'Invoke-Tests' "$kind $name ($($projects["${kind}:${name}"])); $(Get-TreeLabel $root)"
 
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
-if (-not $dotnet -and (Test-Path 'C:\Program Files\dotnet\dotnet.exe')) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
+if (-not $dotnet -and (Test-FileDoPath -Path 'C:\Program Files\dotnet\dotnet.exe' -PathType Leaf)) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
 if (-not $dotnet) { Stop-Run 2 'dotnet not found on PATH' }
-if (-not (Test-Path -LiteralPath $proj)) { Stop-Run 2 "project missing: $proj" }
+if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) { Stop-Run 2 "project missing: $proj" }
 
 $logDir = Join-Path ([IO.Path]::GetTempPath()) 'fms-tests'
-New-Item -ItemType Directory -Force $logDir | Out-Null
-foreach ($oldLog in @(Get-ChildItem $logDir -Filter *.log -ErrorAction SilentlyContinue |
-    Sort-Object LastWriteTime -Descending | Select-Object -Skip 25)) {
-    Remove-FileDoItem -Path $oldLog.FullName -Permanent -IgnoreErrors
+[void](New-FileDoDirectory -Path $logDir)
+foreach ($oldLog in @(Get-FileDoFiles -Path $logDir -Name '*.log' -Depth 1 -Sort mtime -Descending | Select-Object -Skip 25)) {
+    Remove-FileDoItem -Path $oldLog.fullPath -Permanent -IgnoreErrors
 }
 
 # Target frameworks to run: only the multi-targeted viewer suite has a choice.
@@ -187,7 +186,7 @@ function Invoke-One([string]$framework) {
     $lines = @(& $dotnet @a 2>&1 | ForEach-Object { $_.ToString() })
     $exit = $LASTEXITCODE
     $sw.Stop()
-    Set-Content -LiteralPath $log -Value $lines -Encoding utf8
+    [void](Write-FileDoText -Path $log -Text $(if ($lines.Count -gt 0) { ($lines -join [Environment]::NewLine) + [Environment]::NewLine } else { '' }) -Replace)
 
     # compile / restore errors, once each
     $seen = [System.Collections.Generic.HashSet[string]]::new()

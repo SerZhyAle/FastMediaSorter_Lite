@@ -34,6 +34,7 @@
                   SelectedValuePath="Id"
                   SelectedValue="{Binding SelectedId, Mode=TwoWay}"
                   IsDropDownOpen="{Binding IsDropDownOpen, Mode=TwoWay}"
+                  MinWidth="{Binding EffectiveChoiceMinWidth, RelativeSource={RelativeSource AncestorType=rows:SettingRow}, FallbackValue=0}"
                   MaxWidth="{DynamicResource Metric.PathMaxWidth}"
                   HorizontalAlignment="Left"
                   AutomationProperties.AutomationId="{Binding Id}"
@@ -320,6 +321,7 @@
                             Minimum="0"
                             Maximum="23"
                             Increment="1"
+                            MinDigits="2"
                             Width="{DynamicResource Metric.NumberWidth}"
                             rows:EditorHooks.CommitOn="EnterAndFocusLoss"
                             AutomationProperties.AutomationId="{Binding Id}"
@@ -336,6 +338,7 @@
                             Minimum="-1"
                             Maximum="60"
                             Increment="{Binding Source.MinuteStep}"
+                            MinDigits="2"
                             Width="{DynamicResource Metric.NumberWidth}"
                             rows:EditorHooks.CommitOn="EnterAndFocusLoss"
                             AutomationProperties.Name="{Binding PlainCaption}" />
@@ -508,9 +511,19 @@
 
     <!-- 03-H begin: Pick -->
     <DataTemplate DataType="{x:Type rows:PickRowModel}">
-        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <rows:CappedWidth Limit="{DynamicResource Metric.EditorMaxWidth}" VerticalAlignment="Center">
-                <TextBox Style="{DynamicResource Kit.TextBox}"
+        <rows:CappedWidth Limit="{DynamicResource Metric.RowMaxWidth}"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Center">
+            <Grid HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Grid.Column="0"
+                         Style="{DynamicResource Kit.TextBox}"
+                         HorizontalAlignment="Stretch"
+                         VerticalAlignment="Center"
                          IsReadOnly="{Binding IsReadOnly}"
                          rows:EditorHooks.CommitOn="EnterAndFocusLoss"
                          rows:EditorHooks.LtrValue="{Binding LtrValue}"
@@ -522,11 +535,12 @@
                         <Binding Path="Text" Mode="TwoWay" UpdateSourceTrigger="PropertyChanged" />
                     </TextBox.Text>
                 </TextBox>
-            </rows:CappedWidth>
-            <!-- A container: focus goes to the buttons in it, never to the list itself. -->
-            <ItemsControl x:Name="PART_DirectPickers"
-                          ItemsSource="{Binding DirectPickers}"
-                          Focusable="False" IsTabStop="False">
+                <!-- A container: focus goes to the buttons in it, never to the list itself. -->
+                <ItemsControl x:Name="PART_DirectPickers"
+                              Grid.Column="1"
+                              VerticalAlignment="Center"
+                              ItemsSource="{Binding DirectPickers}"
+                              Focusable="False" IsTabStop="False">
                 <ItemsControl.ItemContainerStyle>
                     <Style TargetType="{x:Type ContentPresenter}">
                         <Setter Property="AutomationProperties.Name" Value="{Binding Converter={StaticResource Rows.ItemName}}" />
@@ -570,7 +584,8 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <StackPanel Orientation="Horizontal"
+            <StackPanel Grid.Column="2"
+                        Orientation="Horizontal"
                         VerticalAlignment="Center"
                         Visibility="{Binding HasOverflowPickers, Converter={StaticResource Rows.BoolToVis}}">
                 <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
@@ -602,13 +617,15 @@
                     </Button.Content>
                 </Button>
             </StackPanel>
-        </WrapPanel>
+            </Grid>
+        </rows:CappedWidth>
     </DataTemplate>
     <!-- 03-H end: Pick -->
 
     <!-- 03-H begin: Shortcut -->
     <DataTemplate DataType="{x:Type rows:ShortcutRowModel}">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- In a narrow row the buttons move to the next line instead of running past the window edge. -->
+        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
             <rows:ShortcutBox IsCapturing="{Binding IsCapturing, Mode=TwoWay}"
                               PromptText="{Binding PressChordPrompt}"
                               MinWidth="{DynamicResource Metric.KeyBoxMinWidth}"
@@ -619,6 +636,7 @@
                     <Binding Path="Shown" />
                 </rows:ShortcutBox.Text>
             </rows:ShortcutBox>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Border Width="{DynamicResource Metric.Gap}" IsHitTestVisible="False" />
             <Button Style="{DynamicResource Kit.RowButton}"
                     Command="{Binding ChangeCommand}"
@@ -644,6 +662,8 @@
                     </TextBlock>
                 </Button.Content>
             </Button>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <Border Width="{DynamicResource Metric.GroupGap}"
                     Visibility="{Binding CanReset, Converter={StaticResource Rows.BoolToVis}}"
                     IsHitTestVisible="False" />
@@ -659,7 +679,8 @@
                     </TextBlock>
                 </Button.Content>
             </Button>
-        </StackPanel>
+            </StackPanel>
+        </WrapPanel>
     </DataTemplate>
     <!-- 03-H end: Shortcut -->
 

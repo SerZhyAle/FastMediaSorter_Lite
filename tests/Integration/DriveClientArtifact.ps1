@@ -27,11 +27,12 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict $name 2 'the self-te
 Write-Subject $name 'scripts/Test-DriveClientArtifact.ps1 against throw-away executables and archives'
 
 $Check = Join-Path $RepoRoot 'scripts\Test-DriveClientArtifact.ps1'
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $csc)) { Exit-Verdict $name 2 'the .NET Framework C# compiler (csc.exe) was not found' }
+if (-not (Test-FileDoPath -Path $csc -PathType Leaf)) { Exit-Verdict $name 2 'the .NET Framework C# compiler (csc.exe) was not found' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-drive-client-artifact-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 
 # Fake values with the real shapes, made here so no file holds one.
 $rand = { param($n) -join (1..$n | ForEach-Object { 'abcdefghijklmnopqrstuvwxyz0123456789'[(Get-Random -Maximum 36)] }) }
@@ -45,7 +46,7 @@ $secretValues = @($idA, $secretA, $idB, $secretB)
 # $pairs: ordered list of key/value; $marker = $false leaves out the ExchangeDriveClientConfig type.
 function New-Exe([string]$folder, [object[]]$pairs, [bool]$marker = $true) {
     $dir = Join-Path $work $folder
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    [void](New-FileDoDirectory -Path $dir)
     $src = Join-Path $dir 'p.cs'
     $sb = [Text.StringBuilder]::new()
     for ($i = 0; $i -lt $pairs.Count; $i += 2) {
@@ -54,7 +55,7 @@ function New-Exe([string]$folder, [object[]]$pairs, [bool]$marker = $true) {
     [void]$sb.AppendLine('[assembly: System.Reflection.AssemblyMetadata("Unrelated", "value")]')
     $type = if ($marker) { 'ExchangeDriveClientConfig' } else { 'SomethingElse' }
     [void]$sb.AppendLine("class $type { static void Main() { } }")
-    [IO.File]::WriteAllText($src, $sb.ToString())
+    [void](Write-FileDoText -Path $src -Text $sb.ToString() -Replace)
     $exe = Join-Path $dir 'FastMediaSorterCompanion.exe'
     $out = & $csc /nologo /target:exe "/out:$exe" $src 2>&1
     if ($LASTEXITCODE -ne 0) { throw "csc failed for ${folder}: $out" }
@@ -63,10 +64,8 @@ function New-Exe([string]$folder, [object[]]$pairs, [bool]$marker = $true) {
 }
 
 function New-Archive([string]$fileName, [string]$exe, [string]$entryName) {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $path = Join-Path $work $fileName
-    $zip = [IO.Compression.ZipFile]::Open($path, 'Create')
-    try { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $exe, $entryName) } finally { $zip.Dispose() }
+    $null = Add-FileDoArchiveEntry -ArchivePath $path -FilePath $exe -NameInArchive $entryName -Create
     $path
 }
 
@@ -102,8 +101,9 @@ try {
     $zipPath = New-Archive 'portable.zip' $configured 'FastMediaSorter/FastMediaSorterCompanion.exe'
     $msixPath = New-Archive 'package.msix' $configured 'FastMediaSorterCompanion.exe'
     $setup = Join-Path $work 'FastMediaSorter-1.2.3-windows-x64-setup.exe'
+    # Synthetic binary stub mimicking an unreadable Inno setup.
     [IO.File]::WriteAllBytes($setup, [byte[]](1..64))
-    $emptyDir = Join-Path $work 'empty'; New-Item -ItemType Directory -Force -Path $emptyDir | Out-Null
+    $emptyDir = Join-Path $work 'empty'; [void](New-FileDoDirectory -Path $emptyDir)
 
     Expect 'configured exe passes Configured'         0 'client pair present'            @('-Path', $configured)
     Expect 'configured exe fails Unconfigured'        1 'client pair present'            @('-Path', $configured, '-Expect', 'Unconfigured')

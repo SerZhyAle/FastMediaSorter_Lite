@@ -1,0 +1,17 @@
+{"in":"Ctrl+A","canonical":"Ctrl+A","keyData":131137,"extended":false,"inert":false}
+{"in":"Control+Return","canonical":"Ctrl+Enter","keyData":131085,"extended":false,"inert":false}
+{"in":"Ctrl+NumpadEnter","canonical":"Ctrl+NumpadEnter","keyData":131085,"extended":true,"inert":false}
+{"in":"shift+ctrl+esc","canonical":"Ctrl+Shift+Esc","keyData":196635,"extended":false,"inert":false}
+{"in":"Win+Meta+Left","canonical":"Win+Left","keyData":37,"extended":false,"windows":true,"inert":false}
+{"in":"Alt+Del","canonical":"Alt+Delete","keyData":262190,"extended":false,"inert":false}
+{"in":"PgUp","canonical":"PageUp","keyData":33,"extended":false,"inert":false}
+{"in":"PgDn","canonical":"PageDown","keyData":34,"extended":false,"inert":false}
+{"in":"f12","canonical":"F12","keyData":123,"extended":false,"inert":false}
+{"in":"numpad5","canonical":"Numpad5","keyData":101,"extended":false,"inert":false}
+{"in":"0","canonical":"0","keyData":48,"extended":false,"inert":false}
+{"in":"Ctrl+Shift+Alt+Win+Space","canonical":"Ctrl+Shift+Alt+Win+Space","keyData":458784,"extended":false,"windows":true,"inert":false}
+{"in":"","inert":true}
+{"in":"Ctrl+","inert":true}
+{"in":"Ctrl+A+B","inert":true}
+{"in":"MouseLeft","inert":true}
+{"in":"UnknownKey","inert":true}

@@ -101,6 +101,22 @@ Public Class SettingsTransferTests
     End Sub
 
     <Fact>
+    Public Sub WriteExport_replaces_a_file_with_utf8_bytes_without_a_mark_and_leaves_no_temporary()
+        Dim folder As String = Path.Combine(Path.GetTempPath(), "fms-export-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(folder)
+        Try
+            Dim target As String = Path.Combine(folder, "x.json")
+            File.WriteAllText(target, "old")
+            Dim text As String = "{""name"":""" & ChrW(&HE9) & ChrW(&H424) & """}" & vbCrLf & "}" & vbLf
+            Assert.Equal("ok", SettingsTransfer.WriteExport(target, text).Tone)
+            Dim written As String = Assert.Single(Directory.GetFiles(folder))
+            Assert.Equal(New System.Text.UTF8Encoding(False).GetBytes(text), File.ReadAllBytes(written))
+        Finally
+            Directory.Delete(folder, True)
+        End Try
+    End Sub
+
+    <Fact>
     Public Sub WriteExport_to_an_unwritable_path_is_a_danger_answer()
         Dim result As CommandResult = SettingsTransfer.WriteExport(Path.Combine(Path.GetTempPath(), "fms-no-dir-" & Guid.NewGuid().ToString("N"), "x.json"), "{}")
         Assert.Equal("danger", result.Tone)

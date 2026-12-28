@@ -8,6 +8,9 @@
 
 $script:LabToolRoot = Split-Path $PSScriptRoot -Parent
 $script:LabRepoRoot = Split-Path (Split-Path $script:LabToolRoot -Parent) -Parent
+if (-not (Get-Command New-FileDoDirectory -ErrorAction SilentlyContinue)) {
+    . (Join-Path $script:LabRepoRoot 'scripts\lib\FileDoCli.ps1')
+}
 
 function Get-LabToolRoot { $script:LabToolRoot }
 function Get-LabRepoRoot { $script:LabRepoRoot }
@@ -27,12 +30,12 @@ function Resolve-LabCatalogRoot([string]$CatalogRoot = '') {
     if (-not $CatalogRoot) { $CatalogRoot = $env:FMS_CONTRACTS_ROOT }
     if (-not $CatalogRoot) { $CatalogRoot = [Environment]::GetEnvironmentVariable('FMS_CONTRACTS_ROOT', 'User') }
     if (-not $CatalogRoot) { $CatalogRoot = $env:SZA_CONTRACTS_ROOT }
-    if ($CatalogRoot -and (Test-Path -LiteralPath (Join-Path $CatalogRoot 'README.md'))) { return [IO.Path]::GetFullPath($CatalogRoot) }
+    if ($CatalogRoot -and (Test-FileDoPath -Path (Join-Path $CatalogRoot 'README.md') -PathType Leaf)) { return [IO.Path]::GetFullPath($CatalogRoot) }
     return ''
 }
 
 function Read-LabJson([string]$Path) {
-    $raw = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    $raw = Read-FileDoText -Path $Path -Encoding 'utf-8'
     return @{ Raw = $raw; Data = ($raw | ConvertFrom-Json -Depth 64) }
 }
 
@@ -40,8 +43,8 @@ function Read-LabJson([string]$Path) {
 function Test-LabJsonSchema([string]$Path, [string]$SchemaName) {
     $problems = [Collections.Generic.List[string]]::new()
     $schemaPath = Join-Path $script:LabToolRoot $SchemaName
-    $schema = [IO.File]::ReadAllText($schemaPath, [Text.Encoding]::UTF8)
-    $raw = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    $schema = Read-FileDoText -Path $schemaPath -Encoding 'utf-8'
+    $raw = Read-FileDoText -Path $Path -Encoding 'utf-8'
     $before = $Error.Count
     $ok = $false
     try { $ok = Test-Json -Json $raw -Schema $schema -ErrorAction SilentlyContinue } catch { $problems.Add("$([IO.Path]::GetFileName($Path)): $($_.Exception.Message)") }
@@ -56,7 +59,7 @@ function Test-LabJsonSchema([string]$Path, [string]$SchemaName) {
 # The node map: the local one when present, else nothing (the example is only ever validated).
 function Get-LabNodeMap([string]$LabRoot) {
     $path = Join-Path $LabRoot 'nodes.json'
-    if (-not (Test-Path -LiteralPath $path)) { return $null }
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { return $null }
     $map = (Read-LabJson $path).Data
     $map | Add-Member -NotePropertyName '_path' -NotePropertyValue $path -Force
     return $map
@@ -65,24 +68,24 @@ function Get-LabNodeMap([string]$LabRoot) {
 # A secret named by a node map entry (secretFile, relative to the lab root). Never printed.
 function Read-LabSecret([string]$LabRoot, [string]$SecretFile) {
     $path = if ([IO.Path]::IsPathRooted($SecretFile)) { $SecretFile } else { Join-Path $LabRoot $SecretFile }
-    if (-not (Test-Path -LiteralPath $path)) { throw "secret file not found: $SecretFile" }
-    return ([IO.File]::ReadAllText($path)).Trim()
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { throw "secret file not found: $SecretFile" }
+    return (Read-FileDoText -Path $path -Encoding 'utf-8').Trim()
 }
 
 # A new run folder under <lab>\runs\<yyyyMMdd-HHmmss>-<name>; every step writes its record there at once.
 function New-LabRunFolder([string]$LabRoot, [string]$Name) {
     $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
     $dir = Join-Path $LabRoot ("runs\$stamp-$Name")
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    New-FileDoDirectory -Path $dir | Out-Null
     return $dir
 }
 
 function Write-LabRecord([string]$RunFolder, [string]$Name, $Object) {
     $path = Join-Path $RunFolder $Name
     $parent = Split-Path $path -Parent
-    if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    if (-not (Test-FileDoPath -Path $parent -PathType Container)) { New-FileDoDirectory -Path $parent | Out-Null }
     $json = $Object | ConvertTo-Json -Depth 32
-    [IO.File]::WriteAllText($path, $json + "`n", [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $path -Text ($json + "`n") -Replace -Encoding 'utf-8')
     return $path
 }
 
@@ -91,7 +94,7 @@ function Write-LabRecord([string]$RunFolder, [string]$Name, $Object) {
 function Get-LabAgentTool($Map, [string]$AgentClient = '') {
     $client = if ($AgentClient) { $AgentClient } elseif ($Map.agent -and $Map.agent.client -and $Map.agent.client -notmatch '<') { $Map.agent.client } else { '' }
     if (-not $client -and $Map.repos -and $Map.repos.'fms-web' -and $Map.repos.'fms-web' -notmatch '<') { $client = Join-Path $Map.repos.'fms-web' 'agent-client\cli.js' }
-    if ($client -and -not (Test-Path -LiteralPath $client)) { $client = '' }
+    if ($client -and -not (Test-FileDoPath -Path $client -PathType Leaf)) { $client = '' }
     $node = if ($Map.agent -and $Map.agent.node) { $Map.agent.node } else { (Get-Command node -ErrorAction SilentlyContinue).Source }
     return @{ Client = $client; Node = $node }
 }
@@ -102,7 +105,7 @@ function Get-LabAgentHome([string]$LabRoot, $Map, [string]$Account = '') {
     $default = if ($Map.agent.vaultHome) { $Map.agent.vaultHome } else { 'agent-home' }
     $name = if (-not $Account -or $Account -eq $Map.agent.account) { $default } else { "agent-home-$Account" }
     $dir = Join-Path $LabRoot $name
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    New-FileDoDirectory -Path $dir | Out-Null
     return $dir
 }
 
@@ -119,6 +122,7 @@ function Invoke-LabAgentCall {
         [string]$Record = '',
         [int]$TimeoutMs = 20000
     )
+    # Native ProcessStartInfo: sets per-identity LOCALAPPDATA env, pipes secrets on stdin, and captures JSON stdout/stderr in memory.
     $psi = [Diagnostics.ProcessStartInfo]::new($Tool.Node)
     $psi.ArgumentList.Add($Tool.Client); foreach ($a in $CliArgs) { $psi.ArgumentList.Add($a) }
     # The client prints text for a person unless it is asked for JSON.
@@ -132,7 +136,10 @@ function Invoke-LabAgentCall {
     if ($null -ne $StdIn) { $p.StandardInput.Write($StdIn) }
     $p.StandardInput.Close()
     $outTask = $p.StandardOutput.ReadToEndAsync(); $errTask = $p.StandardError.ReadToEndAsync()
-    if (-not $p.WaitForExit($TimeoutMs + 15000)) { $p.Kill($true); throw "agent client did not finish: $($CliArgs[0])" }
+    if (-not $p.WaitForExit($TimeoutMs + 15000)) {
+        try { [void](Stop-FileDoProcess -ProcessId $p.Id -Tree -Force -Wait '3s') } catch { $p.Kill($true) }
+        throw "agent client did not finish: $($CliArgs[0])"
+    }
     $sw.Stop()
     $out = $outTask.Result.Trim(); $err = $errTask.Result.Trim()
     $data = $null

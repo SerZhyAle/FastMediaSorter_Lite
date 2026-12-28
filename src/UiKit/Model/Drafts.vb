@@ -64,6 +64,9 @@ Namespace Model
 
         Public Event Changed As EventHandler
 
+        ''' <summary>The row behind the latest <see cref="Changed"/>; Nothing when the change is not about one row.</summary>
+        Friend Property LastChangedId As String
+
         Friend Sub Bind(rowId As String, read As Func(Of Object))
             If String.IsNullOrEmpty(rowId) Then Return
             Dim copy As New Dictionary(Of String, Func(Of Object))(_readers, StringComparer.Ordinal)
@@ -89,6 +92,7 @@ Namespace Model
                     If Not _secrets.ContainsKey(rowId) AndAlso Not _takenSecretIds.Contains(rowId) Then
                         _order.Remove(rowId)
                     End If
+                    LastChangedId = rowId
                     RaiseEvent Changed(Me, EventArgs.Empty)
                 End If
                 Return
@@ -103,6 +107,7 @@ Namespace Model
             nextMap(rowId) = value
             _pending = nextMap
             If Not _order.Contains(rowId) Then _order.Add(rowId)
+            LastChangedId = rowId
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
@@ -120,6 +125,7 @@ Namespace Model
                 If _takenSecretIds.Remove(rowId) Then removed = True
                 If removed Then
                     If Not _pending.ContainsKey(rowId) Then _order.Remove(rowId)
+                    LastChangedId = rowId
                     RaiseEvent Changed(Me, EventArgs.Empty)
                 End If
                 Return
@@ -132,6 +138,7 @@ Namespace Model
             _takenSecretIds.Remove(rowId)
             _secrets(rowId) = value
             If Not _order.Contains(rowId) Then _order.Add(rowId)
+            LastChangedId = rowId
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
@@ -140,6 +147,7 @@ Namespace Model
             WipeSecrets()
             _takenSecretIds.Clear()
             _order.Clear()
+            LastChangedId = Nothing
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 
@@ -155,6 +163,7 @@ Namespace Model
         End Sub
 
         Friend Sub RaiseChanged()
+            LastChangedId = Nothing
             RaiseEvent Changed(Me, EventArgs.Empty)
         End Sub
 

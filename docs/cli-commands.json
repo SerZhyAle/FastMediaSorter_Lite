@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Fast Media Sorter & Sharing",
   "exe": "FastMediaSorter_LITE.exe",
-  "cliVersion": "1.14",
+  "cliVersion": "1.19",
   "commands": [
     {
       "name": "commands",
@@ -1595,7 +1595,7 @@
       "name": "exchange sign-in",
       "aliases": [],
       "summary": "Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent.",
-      "synopsis": "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
+      "synopsis": "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] (--secret-file <path> | --secret-stdin) [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]",
       "args": [
         {
           "name": "server",
@@ -1618,14 +1618,28 @@
         {
           "name": "secret-file",
           "kind": "path",
-          "required": true,
-          "description": "a UTF-8 file with the account password (the new account's password when registering); read once, never logged and never returned"
+          "required": false,
+          "description": "a UTF-8 file with the account password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned"
+        },
+        {
+          "name": "secret-stdin",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "read the password or one-time code once from redirected standard input (UTF-8, single trailing LF/CRLF trimmed); mutually exclusive with --secret-file"
+        },
+        {
+          "name": "code",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "the secret holds a one-time code shown on another device of the account, not the password"
         },
         {
           "name": "invitation-word-file",
           "kind": "path",
           "required": false,
-          "description": "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with a connection string that carries an invitation; read once, never logged and never returned"
+          "description": "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned"
         },
         {
           "name": "fingerprint",
@@ -1637,7 +1651,7 @@
           "name": "device-name",
           "kind": "string",
           "required": false,
-          "description": "name of this device in the account; <computer> (viewer) when left out"
+          "description": "name of this device in the account; <computer> (FMS Viewer) when left out"
         },
         {
           "name": "replace",
@@ -1664,6 +1678,10 @@
         [
           "server",
           "connection-file"
+        ],
+        [
+          "secret-file",
+          "secret-stdin"
         ]
       ],
       "returns": [
@@ -1699,7 +1717,7 @@
         },
         {
           "code": 10,
-          "meaning": "invalid or missing option; also the answer when the certificate needs --fingerprint"
+          "meaning": "invalid or missing option, or untrusted-cert (certificate needs --fingerprint or does not match)"
         },
         {
           "code": 11,
@@ -1818,6 +1836,415 @@
         }
       ],
       "since": "1.14"
+    },
+    {
+      "name": "exchange devices",
+      "aliases": [],
+      "summary": "List the devices of this viewer's exchange account from what the running viewer already knows, with no extra network call; reports when the control stream is down.",
+      "synopsis": "exchange devices [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped"
+        },
+        {
+          "name": "streamOnline",
+          "kind": "bool",
+          "description": "true when a live control stream is online and the directory is current"
+        },
+        {
+          "name": "devices",
+          "kind": "array",
+          "description": "one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null), thisDevice (bool), linked (bool) and optional circleEpoch (int when linked); no key, token, secret, server or login"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 11,
+          "meaning": "not running, no exchange account is set up, or the exchange client is not offered"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange devices --json' -Wait",
+          "expect": "the device list of this account as JSON"
+        }
+      ],
+      "since": "1.17"
+    },
+    {
+      "name": "exchange device-remove",
+      "aliases": [],
+      "summary": "Remove another device from this viewer's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
+      "synopsis": "exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "device",
+          "kind": "string",
+          "required": true,
+          "description": "name or device id of another device in this account, as exchange devices lists it"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": true,
+          "description": "consent: the removed device loses access to the account until it signs in again"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "device-removed"
+        },
+        {
+          "name": "deviceId",
+          "kind": "string",
+          "description": "id of the removed device"
+        },
+        {
+          "name": "name",
+          "kind": "string",
+          "description": "name of the removed device"
+        },
+        {
+          "name": "circleRotated",
+          "kind": "bool",
+          "description": "true when a personal access circle secret was rotated after revocation"
+        },
+        {
+          "name": "circleEpoch",
+          "kind": "int",
+          "description": "new circle epoch when circleRotated is true"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the device was removed from the account"
+        },
+        {
+          "code": 1,
+          "meaning": "the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or missing option, no --yes given, this device was named, or the name matches more than one device"
+        },
+        {
+          "code": 11,
+          "meaning": "no exchange account is set up, the device was not found, a question or a dialog is open in the running program, or the exchange client is not offered"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 15,
+          "meaning": "the control stream is down or the server did not accept the removal"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange device-remove --device Phone-1 --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 when Phone-1 is removed from the account"
+        }
+      ],
+      "since": "1.17"
+    },
+    {
+      "name": "exchange link",
+      "aliases": [],
+      "summary": "Create a one-time 600 s personal-access link file (--out) or link this viewer into a circle from a link file (--from). The link secret never appears in output, data, events or logs.",
+      "synopsis": "exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "out",
+          "kind": "path",
+          "required": false,
+          "description": "file to write a one-time FMSLINK1: link to (UTF-8, current-user-only ACL); parent folder must exist and an existing file is refused without --overwrite"
+        },
+        {
+          "name": "overwrite",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "replace the file named by --out when it already exists"
+        },
+        {
+          "name": "from",
+          "kind": "path",
+          "required": false,
+          "description": "UTF-8 .fmslink file (max 4096 bytes) holding one FMSLINK1: invitation to enroll and link this viewer in personal mode"
+        },
+        {
+          "name": "device-name",
+          "kind": "string",
+          "required": false,
+          "description": "visible name of this device when linking with --from; <computer> (FMS Viewer) when left out"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "oneOf": [
+        [
+          "out",
+          "from"
+        ]
+      ],
+      "returns": [
+        {
+          "name": "outcome",
+          "kind": "string",
+          "description": "link-written or linked"
+        },
+        {
+          "name": "expiresAt",
+          "kind": "string",
+          "description": "with --out: UTC expiry time of the one-time link"
+        },
+        {
+          "name": "linkIdHash",
+          "kind": "string",
+          "description": "first 8 lower-case hex characters of SHA-256(UTF8(linkId))"
+        },
+        {
+          "name": "mode",
+          "kind": "string",
+          "description": "with --from: target access mode set after linking (personal)"
+        },
+        {
+          "name": "circleEpoch",
+          "kind": "int",
+          "description": "with --from: committed circle epoch"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 60000,
+      "interactive": false,
+      "idempotent": false,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "link file written or viewer linked into the circle"
+        },
+        {
+          "code": 1,
+          "meaning": "linking or writing failed, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid, missing or conflicting option, expired or malformed link file, or untrusted-cert"
+        },
+        {
+          "code": 11,
+          "meaning": "missing input file, missing parent folder of --out, existing file without --overwrite (reason exists), no account set up, busy, or exchange unavailable"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        },
+        {
+          "code": 13,
+          "meaning": "no space on the target disk"
+        },
+        {
+          "code": 14,
+          "meaning": "could not read or write the link file"
+        },
+        {
+          "code": 15,
+          "meaning": "the exchange server could not be reached or does not offer circle"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange link --out C:\\temp\\device.fmslink' -Wait -PassThru).ExitCode",
+          "expect": "0 and C:\\temp\\device.fmslink holds the one-time link"
+        },
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange link --from C:\\temp\\device.fmslink --device-name PC-2' -Wait -PassThru).ExitCode",
+          "expect": "0 when this viewer joined the circle in personal mode"
+        }
+      ],
+      "since": "1.17"
+    },
+    {
+      "name": "exchange mode",
+      "aliases": [],
+      "summary": "Switch this viewer's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants.",
+      "synopsis": "exchange mode personal --yes | strict [--yes] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "mode",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "personal",
+            "strict"
+          ],
+          "description": "target access mode: personal or strict"
+        },
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "consent: required when widening to personal mode"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "mode",
+          "kind": "string",
+          "description": "target access mode now (personal or strict)"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "true when the stored mode changed"
+        }
+      ],
+      "risk": "leaves-machine",
+      "coldStart": "start",
+      "wait": "done",
+      "timeoutMs": 30000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "mode applied or already set"
+        },
+        {
+          "code": 1,
+          "meaning": "the mode could not be stored, or the program could not be started"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the program may still be working"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid mode or missing --yes when switching to personal"
+        },
+        {
+          "code": 11,
+          "meaning": "a question or a dialog is open in the running program"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange mode personal --yes' -Wait -PassThru).ExitCode",
+          "expect": "0 and local access mode is personal"
+        },
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'exchange mode strict' -Wait -PassThru).ExitCode",
+          "expect": "0 and local access mode is strict"
+        }
+      ],
+      "since": "1.17"
     },
     {
       "name": "setup allow-commands",
@@ -2117,6 +2544,11 @@
           "name": "changed",
           "kind": "bool",
           "description": "false when it already stood as asked"
+        },
+        {
+          "name": "elevated",
+          "kind": "bool",
+          "description": "whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted"
         }
       ],
       "risk": "safe",
@@ -2265,7 +2697,12 @@
         {
           "name": "devices",
           "kind": "array",
-          "description": "one object per device that can be granted or holds a grant: deviceId, name, online (bool), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login"
+          "description": "one object per device that can be granted or holds a grant: deviceId, name, product, online (bool), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login"
+        },
+        {
+          "name": "elevated",
+          "kind": "bool",
+          "description": "whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted"
         }
       ],
       "risk": "reads-user-data",
@@ -2434,6 +2871,284 @@
         }
       ],
       "since": "1.9"
+    },
+    {
+      "name": "sort destinations",
+      "aliases": [],
+      "summary": "List the ten sorting destination slots (keys 1..9 and 0, backed by MoveOn1..MoveOn9 and MoveOn0).",
+      "synopsis": "sort destinations [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "slots",
+          "kind": "array",
+          "description": "ten objects in hotkey order 1..9, 0: slot (1..10), key (\"1\"..\"9\" or \"0\"), settingKey (MoveOn1..MoveOn9 or MoveOn0), path (string), configured (bool)"
+        },
+        {
+          "name": "configuredCount",
+          "kind": "int",
+          "description": "number of non-empty destination slots"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the running copy did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "unknown option"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'sort destinations --result C:\\temp\\sort-slots.json' -Wait; Get-Content C:\\temp\\sort-slots.json -Raw | ConvertFrom-Json",
+          "expect": "an object with slots (10 entries) and configuredCount"
+        }
+      ],
+      "since": "1.15"
+    },
+    {
+      "name": "sort set",
+      "aliases": [],
+      "summary": "Update or clear one of the ten sorting destination slots safely whether the viewer is running or closed.",
+      "synopsis": "sort set --slot <0-9> (--path <folder> | --clear) [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "slot",
+          "kind": "enum",
+          "required": true,
+          "values": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "0"
+          ],
+          "description": "hotkey digit 1..9 (MoveOn1..MoveOn9) or 0 (slot 10, MoveOn0)"
+        },
+        {
+          "name": "path",
+          "kind": "path",
+          "required": false,
+          "description": "local/UNC folder path (relative paths resolve against the caller working directory) or saved resource locator; need not exist yet"
+        },
+        {
+          "name": "clear",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "clear the slot destination"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "oneOf": [
+        [
+          "path",
+          "clear"
+        ]
+      ],
+      "returns": [
+        {
+          "name": "slot",
+          "kind": "int",
+          "description": "internal slot index 1..10 (10 is key 0)"
+        },
+        {
+          "name": "key",
+          "kind": "string",
+          "description": "hotkey digit \"1\"..\"9\" or \"0\""
+        },
+        {
+          "name": "settingKey",
+          "kind": "string",
+          "description": "MoveOn1..MoveOn9 or MoveOn0"
+        },
+        {
+          "name": "path",
+          "kind": "string",
+          "description": "normalized destination path or empty string when cleared"
+        },
+        {
+          "name": "configured",
+          "kind": "bool",
+          "description": "true when the slot holds a non-empty destination"
+        },
+        {
+          "name": "changed",
+          "kind": "bool",
+          "description": "false when the slot already held the same value"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "updated or already set"
+        },
+        {
+          "code": 1,
+          "meaning": "could not save the setting"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the running copy did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid --slot or --path, or both or neither of --path and --clear"
+        },
+        {
+          "code": 11,
+          "meaning": "the running viewer is busy with an open dialog or the destination lock timed out"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "(Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'sort set --slot 1 --path D:\\Sorted\\Keep' -Wait -PassThru).ExitCode",
+          "expect": "0 and MoveOn1 points to D:\\Sorted\\Keep"
+        }
+      ],
+      "since": "1.15"
+    },
+    {
+      "name": "sort history",
+      "aliases": [],
+      "summary": "Return recent completed sort moves and copies newest-first from the bounded local history.",
+      "synopsis": "sort history [--last <n>] [--since <timestamp>] [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "last",
+          "kind": "int",
+          "required": false,
+          "default": 50,
+          "description": "maximum number of newest entries to return (1 to 200)"
+        },
+        {
+          "name": "since",
+          "kind": "string",
+          "required": false,
+          "description": "ISO-8601 UTC or offset timestamp; return only entries strictly newer than this instant"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "entries",
+          "kind": "array",
+          "description": "newest-first objects: timestamp (ISO-8601 UTC), operation (move or copy), slot (1..10), key, source, destination, destinationFolder"
+        },
+        {
+          "name": "count",
+          "kind": "int",
+          "description": "number of entries returned"
+        },
+        {
+          "name": "truncated",
+          "kind": "bool",
+          "description": "true when additional matching entries were omitted to stay within the response size limit"
+        }
+      ],
+      "risk": "reads-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered"
+        },
+        {
+          "code": 2,
+          "meaning": "not proven: the running copy did not answer in time"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid --last or --since value"
+        },
+        {
+          "code": 12,
+          "meaning": "the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorter_LITE.exe -ArgumentList 'sort history --last 20 --result C:\\temp\\sort-history.json' -Wait; Get-Content C:\\temp\\sort-history.json -Raw | ConvertFrom-Json",
+          "expect": "an object with entries, count and truncated"
+        }
+      ],
+      "since": "1.15"
     },
     {
       "name": "picture info",
@@ -3151,7 +3866,7 @@
         {
           "name": "diffPercent",
           "kind": "number",
-          "description": "percentage of area that differs (0 to 100)"
+          "description": "percentage of area that differs (0 to 100, rounded to 4 decimal places, half to even)"
         },
         {
           "name": "bounds",

@@ -113,26 +113,26 @@ $exampleNodes = Test-NodeMapFile (Join-Path $PSScriptRoot 'nodes.example.json') 
 if ($Local -and -not $NodeMap) { $NodeMap = Join-Path (Resolve-LabRoot $LabRoot) 'nodes.json' }
 $localNote = ''
 if ($NodeMap) {
-    if (Test-Path -LiteralPath $NodeMap) { [void](Test-NodeMapFile $NodeMap $false); $localNote = '; local node map checked' }
+    if (Test-FileDoPath -Path $NodeMap -PathType Leaf) { [void](Test-NodeMapFile $NodeMap $false); $localNote = '; local node map checked' }
     else { Problem "node map not found: $NodeMap" }
 }
 
 # --- scenarios ---
 $scenarioDir = Join-Path $PSScriptRoot 'scenarios'
-$scenarioFiles = @(Get-ChildItem -LiteralPath $scenarioDir -Filter 'F*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name)
+$scenarioFiles = @(Get-FileDoFiles -Path $scenarioDir -Depth 1 -Name 'F*.json' | Sort-Object name)
 $all = [Collections.Generic.List[object]]::new()
 $ids = @{}
 $areas = @{}
 foreach ($f in $scenarioFiles) {
-    foreach ($p in (Test-LabJsonSchema $f.FullName 'scenario.schema.json')) { Problem $p }
-    $doc = (Read-LabJson $f.FullName).Data
-    if ($areas.ContainsKey($doc.area)) { Problem "$($f.Name): area $($doc.area) is also in $($areas[$doc.area].File)" }
-    $areas[$doc.area] = @{ File = $f.Name; Happy = 0; HappyWithFailures = 0; Count = 0 }
+    foreach ($p in (Test-LabJsonSchema $f.fullPath 'scenario.schema.json')) { Problem $p }
+    $doc = (Read-LabJson $f.fullPath).Data
+    if ($areas.ContainsKey($doc.area)) { Problem "$($f.name): area $($doc.area) is also in $($areas[$doc.area].File)" }
+    $areas[$doc.area] = @{ File = $f.name; Happy = 0; HappyWithFailures = 0; Count = 0 }
     foreach ($s in @($doc.scenarios)) {
         if (-not $s.id) { continue }
-        if ($ids.ContainsKey($s.id)) { Problem "$($f.Name): duplicate scenario id $($s.id)" }
+        if ($ids.ContainsKey($s.id)) { Problem "$($f.name): duplicate scenario id $($s.id)" }
         $ids[$s.id] = $true
-        if (-not $s.id.StartsWith("$($doc.area)-")) { Problem "$($f.Name): $($s.id) is not under area $($doc.area)" }
+        if (-not $s.id.StartsWith("$($doc.area)-")) { Problem "$($f.name): $($s.id) is not under area $($doc.area)" }
         $areas[$doc.area].Count++
         if ($s.kind -eq 'happy') {
             $areas[$doc.area].Happy++
@@ -166,7 +166,7 @@ foreach ($n in 1..15) {
 $lexPath = Join-Path $PSScriptRoot 'lexicon\novice-words.json'
 $termCount = 0
 $unitCount = 0
-if (Test-Path -LiteralPath $lexPath) {
+if (Test-FileDoPath -Path $lexPath -PathType Leaf) {
     $lex = (Read-LabJson $lexPath).Data
     $langs = Get-LabLanguages
     foreach ($t in @($lex.terms)) {
@@ -199,10 +199,12 @@ if (Test-Path -LiteralPath $lexPath) {
 
 # --- run kits and local helpers ---
 function Test-RepoScriptRefs([string]$FilePath, [string]$Label, [bool]$CheckRelative) {
-    $lines = [IO.File]::ReadAllLines($FilePath, [Text.Encoding]::UTF8)
+    $lines = @(Read-FileDoLines -Path $FilePath -Encoding 'utf-8')
     $repoEsc = [regex]::Escape($repo)
     $absPattern = "(?i)$repoEsc[/\\](?:tools|scripts)[/\\][A-Za-z0-9_.\-/\\]+"
     $relPattern = '(?<![A-Za-z0-9_>\\\/:])(?:tools|scripts)[/\\][A-Za-z0-9_.\-/\\]+'
+    $refs = [Collections.Generic.List[object]]::new()
+    $uniquePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     for ($i = 0; $i -lt $lines.Length; $i++) {
         $line = $lines[$i]
         if (-not $line) { continue }
@@ -212,16 +214,31 @@ function Test-RepoScriptRefs([string]$FilePath, [string]$Label, [bool]$CheckRela
                 $tok = $m.Value.TrimEnd('.', ',', ')', '`', "'", '"', ';', ':')
                 if (-not $tok -or $tok.EndsWith('/') -or $tok.EndsWith('\') -or $tok -match '[*<>]' -or $tok.Contains('..')) { continue }
                 if (-not $seen.Add($tok)) { continue }
-                $full = Join-Path $repo ($tok -replace '/', '\')
-                if (-not (Test-Path -LiteralPath $full)) { Problem "${Label}:$($i + 1): references missing path '$tok'" }
+                $full = [IO.Path]::GetFullPath((Join-Path $repo ($tok -replace '/', '\')))
+                $refs.Add([pscustomobject]@{ Line = ($i + 1); Tok = $tok; Full = $full })
+                [void]$uniquePaths.Add($full)
             }
         }
         foreach ($m in [regex]::Matches($line, $absPattern)) {
             $tok = $m.Value.TrimEnd('.', ',', ')', '`', "'", '"', ';', ':')
             if (-not $tok -or $tok.EndsWith('/') -or $tok.EndsWith('\') -or $tok -match '[*<>]' -or $tok.Contains('..')) { continue }
             if (-not $seen.Add($tok)) { continue }
-            $full = $tok -replace '/', '\'
-            if (-not (Test-Path -LiteralPath $full)) { Problem "${Label}:$($i + 1): references missing path '$tok'" }
+            $full = [IO.Path]::GetFullPath(($tok -replace '/', '\'))
+            $refs.Add([pscustomobject]@{ Line = ($i + 1); Tok = $tok; Full = $full })
+            [void]$uniquePaths.Add($full)
+        }
+    }
+    if ($uniquePaths.Count -eq 0) { return }
+    $batch = Test-FileDoPaths -Path @($uniquePaths)
+    $existsMap = @{}
+    foreach ($entry in $batch.paths) {
+        if ($entry -and $entry.path) {
+            $existsMap[[IO.Path]::GetFullPath([string]$entry.path)] = [bool]$entry.exists
+        }
+    }
+    foreach ($r in $refs) {
+        if (-not $existsMap.ContainsKey($r.Full) -or -not $existsMap[$r.Full]) {
+            Problem "${Label}:$($r.Line): references missing path '$($r.Tok)'"
         }
     }
 }
@@ -231,38 +248,48 @@ if ($KitPaths.Count -gt 0) {
     foreach ($kp in $KitPaths) {
         if (-not $kp) { continue }
         $fullKit = if ([IO.Path]::IsPathRooted($kp)) { $kp } else { Join-Path $repo $kp }
-        if (-not (Test-Path -LiteralPath $fullKit)) { Problem "run kit not found: $kp"; continue }
+        if (-not (Test-FileDoPath -Path $fullKit -PathType Leaf)) { Problem "run kit not found: $kp"; continue }
         $kitCount++
         $label = if ($fullKit.StartsWith($repo + '\', [StringComparison]::OrdinalIgnoreCase)) { $fullKit.Substring($repo.Length + 1) } else { $kp }
         Test-RepoScriptRefs $fullKit $label $true
     }
 } else {
     $planDir = Join-Path $repo 'PLAN'
-    if (Test-Path -LiteralPath $planDir) {
+    if (Test-FileDoPath -Path $planDir -PathType Container) {
         $kitDirs = @(Get-FileDoDirectories -Path $planDir -Depth 1 | Where-Object { $_.name -notin @('DONE', 'archive') } | Sort-Object name)
-        foreach ($kd in $kitDirs) {
-            $kitFile = Join-Path $kd.fullPath 'RUN_KIT.md'
-            if (-not (Test-Path -LiteralPath $kitFile)) { continue }
-            $kitCount++
-            $label = "PLAN\$($kd.name)\RUN_KIT.md"
-            Test-RepoScriptRefs $kitFile $label $true
+        if ($kitDirs.Count -gt 0) {
+            $kitCandidates = @($kitDirs | ForEach-Object { Join-Path $_.fullPath 'RUN_KIT.md' })
+            $kitBatch = Test-FileDoPaths -Path $kitCandidates
+            $kitExists = @{}
+            foreach ($entry in $kitBatch.paths) {
+                if ($entry -and $entry.path -and $entry.exists -and $entry.kind -eq 'file') {
+                    $kitExists[[IO.Path]::GetFullPath([string]$entry.path)] = $true
+                }
+            }
+            foreach ($kd in $kitDirs) {
+                $kitFile = [IO.Path]::GetFullPath((Join-Path $kd.fullPath 'RUN_KIT.md'))
+                if (-not $kitExists.ContainsKey($kitFile)) { continue }
+                $kitCount++
+                $label = "PLAN\$($kd.name)\RUN_KIT.md"
+                Test-RepoScriptRefs $kitFile $label $true
+            }
         }
     }
 }
 
 if ($Local -or $LabRoot) {
     $resolvedLab = Resolve-LabRoot $LabRoot
-    if (Test-Path -LiteralPath $resolvedLab) {
+    if (Test-FileDoPath -Path $resolvedLab -PathType Container) {
         $skipLabDirs = @('runs', 'secrets', 'builds', 'content', 'staging', 'fault-fixture', 'home-server', 'drive-probe', 'chrome-profile', 'chrome-profiles')
-        $helperFiles = [Collections.Generic.List[IO.FileInfo]]::new()
-        foreach ($f in @(Get-ChildItem -LiteralPath $resolvedLab -Filter '*.ps1' -File -ErrorAction SilentlyContinue)) { $helperFiles.Add($f) }
+        $helperFiles = [Collections.Generic.List[object]]::new()
+        foreach ($f in @(Get-FileDoFiles -Path $resolvedLab -Depth 1 -Name '*.ps1')) { $helperFiles.Add($f) }
         foreach ($d in @(Get-FileDoDirectories -Path $resolvedLab -Depth 1 | Sort-Object name)) {
             if ($d.name -in $skipLabDirs -or $d.name -like 'agent-home*') { continue }
-            foreach ($f in @(Get-ChildItem -LiteralPath $d.fullPath -Filter '*.ps1' -File -ErrorAction SilentlyContinue | Sort-Object Name)) { $helperFiles.Add($f) }
+            foreach ($f in @(Get-FileDoFiles -Path $d.fullPath -Depth 1 -Name '*.ps1' | Sort-Object name)) { $helperFiles.Add($f) }
         }
         foreach ($hf in $helperFiles) {
-            $hLabel = $hf.FullName.Substring($resolvedLab.Length + 1)
-            Test-RepoScriptRefs $hf.FullName "lab helper $hLabel" $false
+            $hLabel = $hf.fullPath.Substring($resolvedLab.Length + 1)
+            Test-RepoScriptRefs $hf.fullPath "lab helper $hLabel" $false
         }
         $localNote += "; $($helperFiles.Count) local helpers checked"
     }
@@ -298,7 +325,7 @@ if ($CatalogRoot) {
             $out.contracts[$c] = [ordered]@{}
             foreach ($k in $matrix[$c].Keys) { $out.contracts[$c][$k] = [ordered]@{ title = $items[$c][$k].Title; scenarios = @($matrix[$c][$k]) } }
         }
-        [IO.File]::WriteAllText($MatrixOut, ($out | ConvertTo-Json -Depth 8) + "`n", [Text.UTF8Encoding]::new($false))
+        [void](Write-FileDoText -Path $MatrixOut -Text (($out | ConvertTo-Json -Depth 8) + "`n") -Replace -Encoding 'utf-8')
     }
 } else {
     $coverage = 'coverage not checked: no contract catalog'

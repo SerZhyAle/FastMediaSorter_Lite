@@ -1,5 +1,6 @@
 Imports System.Windows
 Imports System.Windows.Automation
+Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports System.Windows.Media
 Imports Sza.UiKit.Glyphs
@@ -27,6 +28,8 @@ Namespace Controls
         Private ReadOnly _icon As FrameworkElement
         Private ReadOnly _swatch As Border
         Private ReadOnly _activity As ProgressBar
+        Private ReadOnly _dropGap As Border
+        Private ReadOnly _dropMark As KitGlyph
         Private _lastSwatchColor As Color?
         Private _appliedChecked As Boolean
 
@@ -54,7 +57,7 @@ Namespace Controls
                 _icon = CommandIcon(command, runner.Host)
                 If _icon IsNot Nothing Then _badge.Children.Add(_icon)
             End If
-            _activity = New ProgressBar With {.IsIndeterminate = False, .Visibility = Visibility.Hidden,
+            _activity = New DecorativeActivityBar With {.IsIndeterminate = False, .Visibility = Visibility.Collapsed,
                 .Height = metrics.ProgressHeight, .VerticalAlignment = VerticalAlignment.Center, .Focusable = False}
             _badge.Children.Add(_activity)
             panel.Children.Add(_badge)
@@ -62,10 +65,22 @@ Namespace Controls
             If Not command.HideCaption Then
                 panel.Children.Add(_label)
             End If
+            If command.Submenu IsNot Nothing Then
+                _dropGap = New Border With {.IsHitTestVisible = False}
+                _dropGap.SetResourceReference(WidthProperty, "Metric.GroupGap")
+                panel.Children.Add(_dropGap)
+                _dropMark = New KitGlyph With {
+                    .GlyphId = "nav.dropdown",
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                _dropMark.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+                Probe.ProbeHint.SetAllow(_dropMark, Probe.ProbeAllow.Decorative)
+                panel.Children.Add(_dropMark)
+            End If
             Content = panel
             Dim targetHeight As Double = Math.Max(metrics.TargetMin, metrics.ControlHeight)
             MinHeight = targetHeight
-            If command.HideCaption Then
+            If command.HideCaption AndAlso command.Submenu Is Nothing Then
                 Dim minGlyphWidth As Double = If(look = CommandLook.Flat, metrics.Glyph + (10.0 * metrics.Factor), targetHeight)
                 Dim btnWidth As Double = Math.Max(targetHeight, minGlyphWidth)
                 Width = btnWidth
@@ -83,6 +98,7 @@ Namespace Controls
             End If
             AutomationProperties.SetAutomationId(Me, command.Id)
             ToolTipService.SetShowOnDisabled(Me, True)
+            AddHandler IsEnabledChanged, AddressOf OnIsEnabledChanged
             AddHandler Click, AddressOf OnClickCommand
             Refresh()
         End Sub
@@ -125,11 +141,14 @@ Namespace Controls
                                    (_swatch IsNot Nothing AndAlso _swatch.Visibility <> Visibility.Collapsed) OrElse
                                    busy,
                                    Visibility.Visible, Visibility.Collapsed)
-            _activity.Visibility = If(busy, Visibility.Visible, Visibility.Hidden)
+            If _dropGap IsNot Nothing Then
+                Dim hasPreceding As Boolean = (Not Command.HideCaption) OrElse (_badge.Visibility = Visibility.Visible)
+                _dropGap.Visibility = If(hasPreceding, Visibility.Visible, Visibility.Collapsed)
+            End If
+            _activity.Visibility = If(busy, Visibility.Visible, Visibility.Collapsed)
             _activity.IsIndeterminate = busy
             IsEnabled = _runner.Evaluate(Command, args, reason)
-            ' The glyph carries its own ink, so the disabled caption colour does not reach it.
-            TryCast(_icon, KitGlyph)?.SetResourceReference(KitGlyph.InkProperty, InkKey(Command.Rank, IsEnabled))
+            ApplyGlyphInk()
             Dim isHeld As Boolean = If(Command.Checked IsNot Nothing, Command.Checked.Invoke(), False)
             IsChecked = isHeld
             If isHeld Then
@@ -148,6 +167,15 @@ Namespace Controls
             AutomationProperties.SetName(Me, ShellRules.PlainCaption(caption))
             AutomationProperties.SetHelpText(Me, String.Join(" ", {reason, Command.Shortcut}.Where(
                 Function(value) Not String.IsNullOrEmpty(value))))
+        End Sub
+
+        Private Sub OnIsEnabledChanged(sender As Object, e As DependencyPropertyChangedEventArgs)
+            ApplyGlyphInk()
+        End Sub
+
+        Private Sub ApplyGlyphInk()
+            ' The glyph carries its own ink, so the disabled caption colour does not reach it.
+            TryCast(_icon, KitGlyph)?.SetResourceReference(KitGlyph.InkProperty, InkKey(Command.Rank, IsEnabled))
         End Sub
 
         Private Async Sub OnClickCommand(sender As Object, e As RoutedEventArgs)
@@ -203,5 +231,15 @@ Namespace Controls
             If Not enabled Then Return "Theme.TextDisabled"
             Return If(rank = CommandRank.Destructive, "Theme.Danger", "Theme.TextPrimary")
         End Function
+
+        ''' <summary>Internal button busy indicator omitted from UIA so toolbar buttons do not expose anonymous
+        ''' ControlType.ProgressBar children to screen readers or automation (FMSWIN-1067).</summary>
+        Private NotInheritable Class DecorativeActivityBar
+            Inherits ProgressBar
+
+            Protected Overrides Function OnCreateAutomationPeer() As AutomationPeer
+                Return Nothing
+            End Function
+        End Class
     End Class
 End Namespace

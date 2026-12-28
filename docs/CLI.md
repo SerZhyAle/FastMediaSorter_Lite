@@ -2,11 +2,11 @@
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.14, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.19, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.
 
-The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-commands`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
+The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-commands` of your account (a `TEMP` redirected in your shell does not move it; the running copy's own `%TEMP%` is accepted too): a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
 
 ## Commands
 
@@ -33,6 +33,10 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`resource list`](#resource-list) | List configured media resources (names and types, never passwords or addresses). | `reads-user-data` | answers by itself, starts no window | 5000 ms |
 | [`exchange sign-in`](#exchange-sign-in) | Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange sign-out`](#exchange-sign-out) | Sign this viewer out of its exchange account entry (or all entries when no filter is given): forgets the local token, entry and keys, and revokes the device on the server when connected. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange devices`](#exchange-devices) | List the devices of this viewer's exchange account from what the running viewer already knows, with no extra network call; reports when the control stream is down. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`exchange device-remove`](#exchange-device-remove) | Remove another device from this viewer's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange link`](#exchange-link) | Create a one-time 600 s personal-access link file (--out) or link this viewer into a circle from a link file (--from). The link secret never appears in output, data, events or logs. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange mode`](#exchange-mode) | Switch this viewer's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants. | `leaves-machine` | starts the program | 30000 ms |
 | [`setup allow-commands`](#setup-allow-commands) | Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
 | [`setup listen`](#setup-listen) | Turn on or off whether this viewer accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant. | `safe` | starts the program | 30000 ms |
 | [`setup grant`](#setup-grant) | Let one controller device of the exchange account ask this viewer for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted. | `safe` | starts the program | 30000 ms |
@@ -40,6 +44,9 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`setup status`](#setup-status) | Say how the switches stand and which controller devices of the viewer's exchange entries hold which grants. | `reads-user-data` | exit 11, not running | 5000 ms |
 | [`page status`](#page-status) | Report whether the HTML page viewer can show a finished converter result now. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`page open`](#page-open) | Show a finished doc-html-translate output folder in the viewer. | `safe` | starts the program | 60000 ms |
+| [`sort destinations`](#sort-destinations) | List the ten sorting destination slots (keys 1..9 and 0, backed by MoveOn1..MoveOn9 and MoveOn0). | `reads-user-data` | answers by itself, starts no window | 5000 ms |
+| [`sort set`](#sort-set) | Update or clear one of the ten sorting destination slots safely whether the viewer is running or closed. | `writes-user-data` | answers by itself, starts no window | 5000 ms |
+| [`sort history`](#sort-history) | Return recent completed sort moves and copies newest-first from the bounded local history. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
 | [`picture info`](#picture-info) | Read dimensions, format, transparency, orientation and file size for one picture or a folder, and optionally check required limits. | `reads-user-data` | answers by itself, starts no window | 60000 ms |
 | [`picture crop`](#picture-crop) | Cut a rectangle out of a picture and write it to a new file, optionally magnified so small details are easier to see. | `writes-user-data` | answers by itself, starts no window | 60000 ms |
 | [`picture resize`](#picture-resize) | Resize or convert one picture or a folder of pictures into a new file or folder without changing the originals. | `writes-user-data` | answers by itself, starts no window | 300000 ms |
@@ -79,7 +86,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 
 ## Risk classes and the setting
 
-A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, General) is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it.
+A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (Settings, General) is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it. A command marked `forward: never` runs in the started process with the caller's own rights and reaches nothing a running copy holds, so this setting does not hold it (contract `APP-COMMANDS` item C.4).
 
 ## Remote commands
 
@@ -93,7 +100,7 @@ List the commands this program accepts.
 commands [--json] [--developer] [--lang <tag>]
 ```
 
-- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 5000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 
 | Option | Kind | Required | Meaning |
@@ -121,7 +128,7 @@ Print the version of this program.
 version [--json]
 ```
 
-- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 5000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.2.
 
 | Option | Kind | Required | Meaning |
@@ -731,7 +738,7 @@ Expect: the number of configured media resources.
 Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent.
 
 ```
-exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]
+exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] (--secret-file <path> | --secret-stdin) [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--replace] [--json] [--result <path>]
 ```
 
 - Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.14.
@@ -741,15 +748,19 @@ exchange sign-in (--server <host:port> | --connection-file <path>) [--login <nam
 | `--server` | string | no | address of the exchange server, host:port; needs --login |
 | `--connection-file` | path | no | a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account |
 | `--login` | string | no | account name; may be left out when the connection string carries it |
-| `--secret-file` | path | yes | a UTF-8 file with the account password (the new account's password when registering); read once, never logged and never returned |
-| `--invitation-word-file` | path | no | a UTF-8 file with the shared invitation word to register a new account; cannot be combined with a connection string that carries an invitation; read once, never logged and never returned |
+| `--secret-file` | path | no | a UTF-8 file with the account password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned |
+| `--secret-stdin` | bool | no | read the password or one-time code once from redirected standard input (UTF-8, single trailing LF/CRLF trimmed); mutually exclusive with --secret-file |
+| `--code` | bool | no | the secret holds a one-time code shown on another device of the account, not the password |
+| `--invitation-word-file` | path | no | a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned |
 | `--fingerprint` | string | no | the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it |
-| `--device-name` | string | no | name of this device in the account; <computer> (viewer) when left out |
+| `--device-name` | string | no | name of this device in the account; <computer> (FMS Viewer) when left out |
 | `--replace` | bool | no | re-enroll when this viewer already holds an entry for the same server and login |
 | `--json` | bool | no | print the response line instead of a sentence |
 | `--result` | path | no | write the returned data to this file, whole |
 
 Exactly one of `--server`, `--connection-file` is given.
+
+Exactly one of `--secret-file`, `--secret-stdin` is given.
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -761,7 +772,7 @@ Exactly one of `--server`, `--connection-file` is given.
 | 0 | signed in, registered, or already in that account |
 | 1 | the server refused the sign-in, or the program could not be started |
 | 2 | not proven: the program may still be working |
-| 10 | invalid or missing option; also the answer when the certificate needs --fingerprint |
+| 10 | invalid or missing option, or untrusted-cert (certificate needs --fingerprint or does not match) |
 | 11 | a named file cannot be read, a question or a dialog is open in the running program, or the exchange client is not offered |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
 | 15 | the server could not be reached |
@@ -810,6 +821,178 @@ exchange sign-out [--server <host:port>] [--login <name>] --yes [--json] [--resu
 ```
 
 Expect: 0 when this viewer holds no matching account entry.
+
+## exchange devices
+
+List the devices of this viewer's exchange account from what the running viewer already knows, with no extra network call; reports when the control stream is down.
+
+```
+exchange devices [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.17.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | the last known state of the connection: not-configured, connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped |
+| `streamOnline` | bool | true when a live control stream is online and the directory is current |
+| `devices` | array | one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null), thisDevice (bool), linked (bool) and optional circleEpoch (int when linked); no key, token, secret, server or login |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 10 | unknown option |
+| 11 | not running, no exchange account is set up, or the exchange client is not offered |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange devices --json' -Wait
+```
+
+Expect: the device list of this account as JSON.
+
+## exchange device-remove
+
+Remove another device from this viewer's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.
+
+```
+exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.17.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | name or device id of another device in this account, as exchange devices lists it |
+| `--yes` | bool | yes | consent: the removed device loses access to the account until it signs in again |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | device-removed |
+| `deviceId` | string | id of the removed device |
+| `name` | string | name of the removed device |
+| `circleRotated` | bool | true when a personal access circle secret was rotated after revocation |
+| `circleEpoch` | int | new circle epoch when circleRotated is true |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the device was removed from the account |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid or missing option, no --yes given, this device was named, or the name matches more than one device |
+| 11 | no exchange account is set up, the device was not found, a question or a dialog is open in the running program, or the exchange client is not offered |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 15 | the control stream is down or the server did not accept the removal |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange device-remove --device Phone-1 --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when Phone-1 is removed from the account.
+
+## exchange link
+
+Create a one-time 600 s personal-access link file (--out) or link this viewer into a circle from a link file (--from). The link secret never appears in output, data, events or logs.
+
+```
+exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: no; since 1.17.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--out` | path | no | file to write a one-time FMSLINK1: link to (UTF-8, current-user-only ACL); parent folder must exist and an existing file is refused without --overwrite |
+| `--overwrite` | bool | no | replace the file named by --out when it already exists |
+| `--from` | path | no | UTF-8 .fmslink file (max 4096 bytes) holding one FMSLINK1: invitation to enroll and link this viewer in personal mode |
+| `--device-name` | string | no | visible name of this device when linking with --from; <computer> (FMS Viewer) when left out |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--out`, `--from` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | link-written or linked |
+| `expiresAt` | string | with --out: UTC expiry time of the one-time link |
+| `linkIdHash` | string | first 8 lower-case hex characters of SHA-256(UTF8(linkId)) |
+| `mode` | string | with --from: target access mode set after linking (personal) |
+| `circleEpoch` | int | with --from: committed circle epoch |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | link file written or viewer linked into the circle |
+| 1 | linking or writing failed, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid, missing or conflicting option, expired or malformed link file, or untrusted-cert |
+| 11 | missing input file, missing parent folder of --out, existing file without --overwrite (reason exists), no account set up, busy, or exchange unavailable |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 13 | no space on the target disk |
+| 14 | could not read or write the link file |
+| 15 | the exchange server could not be reached or does not offer circle |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange link --out C:\temp\device.fmslink' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and C:\temp\device.fmslink holds the one-time link.
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange link --from C:\temp\device.fmslink --device-name PC-2' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when this viewer joined the circle in personal mode.
+
+## exchange mode
+
+Switch this viewer's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants.
+
+```
+exchange mode personal --yes | strict [--yes] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.17.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<mode>` | enum | yes | target access mode: personal or strict |
+| `--yes` | bool | no | consent: required when widening to personal mode |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `mode` | string | target access mode now (personal or strict) |
+| `changed` | bool | true when the stored mode changed |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | mode applied or already set |
+| 1 | the mode could not be stored, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid mode or missing --yes when switching to personal |
+| 11 | a question or a dialog is open in the running program |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange mode personal --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and local access mode is personal.
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange mode strict' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and local access mode is strict.
 
 ## setup allow-commands
 
@@ -912,6 +1095,7 @@ Exactly one of `--class`, `--verb` is given.
 | `verb` | string | the verb granted (present when --verb was given) |
 | `consent` | string | ask or always |
 | `changed` | bool | false when it already stood as asked |
+| `elevated` | bool | whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted |
 
 | Exit | Meaning |
 | --- | --- |
@@ -981,7 +1165,8 @@ setup status [--json] [--result <path>]
 | --- | --- | --- |
 | `allowCommands` | bool | whether commands of a class other than safe are admitted |
 | `listening` | bool | whether this viewer accepts commands from the person's other devices |
-| `devices` | array | one object per device that can be granted or holds a grant: deviceId, name, online (bool), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login |
+| `devices` | array | one object per device that can be granted or holds a grant: deviceId, name, product, online (bool), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login |
+| `elevated` | bool | whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted |
 
 | Exit | Meaning |
 | --- | --- |
@@ -1003,7 +1188,7 @@ Report whether the HTML page viewer can show a finished converter result now.
 page status [--json] [--result <path>]
 ```
 
-- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.9.
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 5000 ms; idempotent: yes; since 1.9.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1067,6 +1252,119 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'page open --in D:\Conver
 
 Expect: exit 0; the file holds {"shown":true}.
 
+## sort destinations
+
+List the ten sorting destination slots (keys 1..9 and 0, backed by MoveOn1..MoveOn9 and MoveOn0).
+
+```
+sort destinations [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.15.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `slots` | array | ten objects in hotkey order 1..9, 0: slot (1..10), key ("1".."9" or "0"), settingKey (MoveOn1..MoveOn9 or MoveOn0), path (string), configured (bool) |
+| `configuredCount` | int | number of non-empty destination slots |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 2 | not proven: the running copy did not answer in time |
+| 10 | unknown option |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'sort destinations --result C:\temp\sort-slots.json' -Wait; Get-Content C:\temp\sort-slots.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with slots (10 entries) and configuredCount.
+
+## sort set
+
+Update or clear one of the ten sorting destination slots safely whether the viewer is running or closed.
+
+```
+sort set --slot <0-9> (--path <folder> | --clear) [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.15.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--slot` | enum | yes | hotkey digit 1..9 (MoveOn1..MoveOn9) or 0 (slot 10, MoveOn0) |
+| `--path` | path | no | local/UNC folder path (relative paths resolve against the caller working directory) or saved resource locator; need not exist yet |
+| `--clear` | bool | no | clear the slot destination |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--path`, `--clear` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `slot` | int | internal slot index 1..10 (10 is key 0) |
+| `key` | string | hotkey digit "1".."9" or "0" |
+| `settingKey` | string | MoveOn1..MoveOn9 or MoveOn0 |
+| `path` | string | normalized destination path or empty string when cleared |
+| `configured` | bool | true when the slot holds a non-empty destination |
+| `changed` | bool | false when the slot already held the same value |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | updated or already set |
+| 1 | could not save the setting |
+| 2 | not proven: the running copy did not answer in time |
+| 10 | invalid --slot or --path, or both or neither of --path and --clear |
+| 11 | the running viewer is busy with an open dialog or the destination lock timed out |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+(Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'sort set --slot 1 --path D:\Sorted\Keep' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and MoveOn1 points to D:\Sorted\Keep.
+
+## sort history
+
+Return recent completed sort moves and copies newest-first from the bounded local history.
+
+```
+sort history [--last <n>] [--since <timestamp>] [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.15.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--last` | int | no | maximum number of newest entries to return (1 to 200) |
+| `--since` | string | no | ISO-8601 UTC or offset timestamp; return only entries strictly newer than this instant |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `entries` | array | newest-first objects: timestamp (ISO-8601 UTC), operation (move or copy), slot (1..10), key, source, destination, destinationFolder |
+| `count` | int | number of entries returned |
+| `truncated` | bool | true when additional matching entries were omitted to stay within the response size limit |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered |
+| 2 | not proven: the running copy did not answer in time |
+| 10 | invalid --last or --since value |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'sort history --last 20 --result C:\temp\sort-history.json' -Wait; Get-Content C:\temp\sort-history.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with entries, count and truncated.
+
 ## picture info
 
 Read dimensions, format, transparency, orientation and file size for one picture or a folder, and optionally check required limits.
@@ -1075,7 +1373,7 @@ Read dimensions, format, transparency, orientation and file size for one picture
 picture info <target> [--recursive] [--width <n>] [--height <n>] [--min-width <n>] [--min-height <n>] [--max-width <n>] [--max-height <n>] [--format <format>] [--no-alpha] [--json] [--result <path>]
 ```
 
-- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 60000 ms; idempotent: yes; since 1.12.
+- Risk: `reads-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 60000 ms; idempotent: yes; since 1.12.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1121,7 +1419,7 @@ Cut a rectangle out of a picture and write it to a new file, optionally magnifie
 picture crop <input> --x <n> --y <n> --width <n> --height <n> --out <path> [--scale <n>] [--quality <n>] [--overwrite] [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 60000 ms; idempotent: yes; since 1.12.
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 60000 ms; idempotent: yes; since 1.12.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1167,7 +1465,7 @@ Resize or convert one picture or a folder of pictures into a new file or folder 
 picture resize <input> --out <path> [--max-side <n>] [--width <n>] [--height <n>] [--format <format>] [--quality <n>] [--allow-upscale] [--recursive] [--overwrite] [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 300000 ms; idempotent: yes; since 1.12.
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 300000 ms; idempotent: yes; since 1.12.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1212,7 +1510,7 @@ Place several pictures side by side on one sheet with each picture's file name c
 picture sheet --in <path> [--in <path> ...] --out <path> [--columns <n>] [--cell-width <n>] [--cell-height <n>] [--padding <n>] [--background <color>] [--no-caption] [--overwrite] [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 120000 ms; idempotent: yes; since 1.12.
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 120000 ms; idempotent: yes; since 1.12.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1261,7 +1559,7 @@ Compare two pictures, report whether they are the same or differ, how much area 
 picture compare <first> <second> [--out <path>] [--tolerance <n>] [--overwrite] [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 60000 ms; idempotent: yes; since 1.12.
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 60000 ms; idempotent: yes; since 1.12.
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
@@ -1284,7 +1582,7 @@ picture compare <first> <second> [--out <path>] [--tolerance <n>] [--overwrite] 
 | `secondHeight` | int | second picture height in pixels |
 | `diffPixels` | int | number of differing pixels |
 | `totalPixels` | int | total compared pixels across the union canvas |
-| `diffPercent` | number | percentage of area that differs (0 to 100) |
+| `diffPercent` | number | percentage of area that differs (0 to 100, rounded to 4 decimal places, half to even) |
 | `bounds` | object | bounding box {x, y, width, height} of all differing pixels, or null when same |
 | `out` | path | written diff image path when --out was given |
 | `bytes` | int | written diff image size in bytes when --out was given |
@@ -1869,7 +2167,7 @@ Developer command: build a stream-catalog.zip from an M3U or M3U8 playlist or a 
 stream-catalog build <input> [--out <zip>] [--overwrite] [--force] [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 600000 ms; idempotent: yes; since 1.0.
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 600000 ms; idempotent: yes; since 1.0.
 - Also reached by: `--build-stream-catalog`, `-build-stream-catalog`, `/build-stream-catalog`, `--build-catalog`, `-build-catalog`, `/build-catalog`.
 
 | Option | Kind | Required | Meaning |
@@ -1907,7 +2205,7 @@ Developer command: run the catalog checks V1 to V12 on an existing stream-catalo
 stream-catalog check <archive> [--json] [--result <path>]
 ```
 
-- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; answer: `done` within 120000 ms; idempotent: yes; since 1.0.
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 120000 ms; idempotent: yes; since 1.0.
 - Also reached by: `--check-stream-catalog`, `-check-stream-catalog`, `/check-stream-catalog`, `--check-catalog`, `-check-catalog`, `/check-catalog`.
 
 | Option | Kind | Required | Meaning |
@@ -1938,11 +2236,11 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.28, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.34, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.
 
-The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-share-manager-commands`: a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
+The running copy writes its answer file into one folder only, `%TEMP%\FastMediaSorter-share-manager-commands` of your account (a `TEMP` redirected in your shell does not move it; the running copy's own `%TEMP%` is accepted too): a request that names a reply path anywhere else is not run, nothing is written for it, and the program notes it in its log.
 
 ### Commands
 
@@ -1964,15 +2262,18 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`clipboard send`](#share-manager-clipboard-send) | Send the clipboard to the exchange server and say how it went. | `leaves-machine` | answers by itself, starts no window | 120000 ms |
 | [`clipboard get`](#share-manager-clipboard-get) | Fetch the newest clipboard from the exchange server into the local clipboard and say how it went. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
 | [`share list`](#share-manager-share-list) | List the folders the Share Manager shares and the state of each. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`disk list`](#share-manager-disk-list) | Say whether shared FileDO .fdd disks can be served on this PC, why not, and list them. | `reads-user-data` | exit 11, not running | 10000 ms |
 | [`schedule list`](#share-manager-schedule-list) | List the scheduled file operations with their next run and their last result; with no manager running the program reads the operations, answers and exits, starting no scheduler. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
 | [`exchange status`](#share-manager-exchange-status) | Say what the exchange client last knew about its server; no network call is made. With no manager running the program reads whether an account is set up, answers (state stopped, no request waiting) and exits. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`exchange devices`](#share-manager-exchange-devices) | List the devices of this PC's exchange account from what the running manager already knows, with no extra network call; reports when the control stream is down. | `reads-user-data` | exit 11, not running | 5000 ms |
 | [`exchange sign-in`](#share-manager-exchange-sign-in) | Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange sign-out`](#share-manager-exchange-sign-out) | Sign this device out of its exchange account: the server forgets the device, this PC forgets the account. | `leaves-machine` | starts the program | 60000 ms |
-| [`exchange device-remove`](#share-manager-exchange-device-remove) | Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange device-remove`](#share-manager-exchange-device-remove) | Remove another device from this PC's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange password-change`](#share-manager-exchange-password-change) | Change the exchange account password over this device's live control stream. Password rules are checked before anything is sent; this PC stays signed in and the account's other devices must sign in again. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange account-delete`](#share-manager-exchange-account-delete) | Permanently delete the exchange account this PC is signed in to and disconnect all its devices. Nothing is cleared locally unless the server confirmed the deletion; local files stay. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange pairing-code`](#share-manager-exchange-pairing-code) | Request a one-time pairing code for another device and write it to the file named by --out only; the code never appears in returned data, logs or screen text. Pass that file to exchange sign-in --code --secret-file on the other device. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange link`](#share-manager-exchange-link) | Create a one-time 600 s personal-access link file (--out) or link this device into a circle from a link file (--from). The link secret never appears in output, data, events or logs. | `leaves-machine` | starts the program | 60000 ms |
+| [`exchange mode`](#share-manager-exchange-mode) | Switch this program's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants. | `leaves-machine` | starts the program | 30000 ms |
 | [`file send`](#share-manager-file-send) | Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard. | `leaves-machine` | exit 11, not running | 60000 ms |
 | [`file queue`](#share-manager-file-queue) | List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all). | `reads-user-data` | exit 11, not running | 15000 ms |
 | [`file cancel`](#share-manager-file-cancel) | Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server. | `leaves-machine` | exit 11, not running | 15000 ms |
@@ -1984,7 +2285,10 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`setup grant`](#share-manager-setup-grant) | Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted. | `safe` | starts the program | 30000 ms |
 | [`setup revoke`](#share-manager-setup-revoke) | Take every grant of one device back at once. | `safe` | starts the program | 30000 ms |
 | [`setup ticket-receive`](#share-manager-setup-ticket-receive) | Turn receiving sealed tickets from the person's phone on with an inbox folder, or off again. The person sees on the screen that it was changed; the device declares or withdraws the ticket-inbox role when connected. | `safe` | starts the program | 30000 ms |
-| [`setup status`](#share-manager-setup-status) | Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`setup server-features`](#share-manager-setup-server-features) | Turn the sharing server features on or off. Windows asks for administrator confirmation; turning off stops sharing. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
+| [`setup lan-only`](#share-manager-setup-lan-only) | Turn 'Local network only (no internet access)' on or off. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
+| [`setup lan-viewers`](#share-manager-setup-lan-viewers) | Turn 'Allow viewers on my network' of the live broadcast on or off, with the port viewers connect to. The person sees on the screen that it was changed. | `safe` | starts the program | 30000 ms |
+| [`setup status`](#share-manager-setup-status) | Say how the switches, server features and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants. | `reads-user-data` | exit 11, not running | 5000 ms |
 | [`schedule add`](#share-manager-schedule-add) | Create or update a scheduled backup operation without opening a window. | `writes-user-data` | starts the program | 30000 ms |
 | [`schedule remove`](#share-manager-schedule-remove) | Delete a scheduled operation definition without touching any backup files. | `writes-user-data` | starts the program | 30000 ms |
 | [`schedule run`](#share-manager-schedule-run) | Queue one scheduled operation or all enabled operations for immediate execution on the single lane; with --wait, wait for completion and exit with its outcome. | `writes-user-data` | starts the program | 600000 ms |
@@ -2029,7 +2333,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 
 ### Risk classes and the setting
 
-A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (the viewer's Settings window, Files, Keys and associations; the Share Manager reads the same value) is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it.
+A `safe` command is always accepted. A command of any other class (`reads-user-data`, `writes-user-data`, `leaves-machine`) is refused with exit 12 while the setting **Allow commands from other programs** (the viewer's Settings window, Files, Keys and associations; the Share Manager reads the same value) is off. It is off until the person turns it on, there or with the Share Manager's command `setup allow-commands on --yes` typed on this computer; no other device can change it. A command marked `forward: never` runs in the started process with the caller's own rights and reaches nothing a running copy holds, so this setting does not hold it (contract `APP-COMMANDS` item C.4).
 
 ### Remote commands
 
@@ -2045,7 +2349,7 @@ List the commands this program accepts.
 commands [--json] [--lang <tag>]
 ```
 
-- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 5000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 
 | Option | Kind | Required | Meaning |
@@ -2074,7 +2378,7 @@ Print the version of this program.
 version [--json]
 ```
 
-- Risk: `safe`; with nothing running: answers by itself, starts no window; answer: `done` within 5000 ms; idempotent: yes; since 1.0.
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 5000 ms; idempotent: yes; since 1.0.
 - Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.4.
 
 | Option | Kind | Required | Meaning |
@@ -2125,6 +2429,8 @@ status [--json] [--result <path>]
 | `workerAvailable` | bool | whether the sharing worker payload is installed |
 | `sharing` | bool | whether sharing is switched on now |
 | `listening` | bool | whether this program listens to commands from the person's other devices (REMOTE-CONTROL rule 8) |
+| `lastStartErrorKind` | string | why sharing did not start: in-use, excluded-range (a port range Windows reserves) or other; empty while it runs, when nothing failed or when the sharing worker did not answer |
+| `lastStartErrorPort` | int | the port the failed start was to listen on; 0 when lastStartErrorKind is empty |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2153,7 +2459,7 @@ show [--page <page>]
 
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
-| `--page` | enum | no | the page to open: a page of the main window, of the scheduled operations window or of the exchange server window; a jump id opens the window it points to |
+| `--page` | enum | no | the page to open: a page of the main window, of the scheduled operations window, of the exchange server window or of a standalone window (external-control, offered-screen); a jump id opens the window it points to |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2255,7 +2561,7 @@ Expect: exit 0; the tray icon is up and no window is shown.
 Propose a folder to share; the person answers the proposal in the manager before anything is shared.
 
 ```
-share add <folder>
+share add <folder> [--json] [--result <path>]
 ```
 
 - Risk: `leaves-machine`; with nothing running: starts the program; answer: `accepted` within 30000 ms; idempotent: yes; since 1.0.
@@ -2265,6 +2571,8 @@ share add <folder>
 | Option | Kind | Required | Meaning |
 | --- | --- | --- | --- |
 | `<folder>` | path | yes | a folder by drive letter or UNC path, no .. segment and no wildcard |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -2595,6 +2903,9 @@ share list [--json] [--result <path>]
 | Returned | Kind | Meaning |
 | --- | --- | --- |
 | `shares` | array | one object per shared folder: folder (the path), state (serving or stopped) and writable (true when the folder accepts uploads); no password, PIN, token or address of a peer |
+| `lastStartErrorKind` | string | why sharing did not start: in-use, excluded-range (a port range Windows reserves) or other; empty while it runs or when nothing failed |
+| `lastStartErrorPort` | int | the port the failed start was to listen on; 0 when lastStartErrorKind is empty |
+| `lastStartError` | string | the sharing worker's own text of that failure; empty when lastStartErrorKind is empty |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2608,6 +2919,42 @@ Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'share list --result 
 ```
 
 Expect: the number of shared folders.
+
+<a id="share-manager-disk-list"></a>
+
+### disk list
+
+Say whether shared FileDO .fdd disks can be served on this PC, why not, and list them.
+
+```
+disk list [--json] [--result <path>]
+```
+
+- Risk: `reads-user-data`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.30.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `available` | bool | true when the sharing worker can serve .fdd disks now |
+| `reason` | string | why disk sharing is not available, as the sharing worker words it; empty when available |
+| `disks` | array | one object per shared disk: path, name, state, holder, readOnly, autostart and error (empty when the disk has none); no password, PIN or key |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered, disk sharing available or not |
+| 1 | the sharing worker did not answer |
+| 11 | not running |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'disk list --result C:\temp\disks.json' -Wait; Get-Content C:\temp\disks.json -Raw | ConvertFrom-Json
+```
+
+Expect: an object with available, reason and a disks array.
 
 <a id="share-manager-schedule-list"></a>
 
@@ -2701,7 +3048,7 @@ exchange devices [--json] [--result <path>]
 | --- | --- | --- |
 | `state` | string | the last known state of the connection: connecting, online, reconnecting, sign-in-again, pin-mismatch, update-needed, defect or stopped |
 | `streamOnline` | bool | true when the control stream is online and the directory is current |
-| `devices` | array | one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null) and thisDevice (bool); no key, server or login |
+| `devices` | array | one object per device when online: deviceId, name, product, online (bool), lastSeen (ISO 8601 UTC or null), thisDevice (bool), linked (bool) and optional circleEpoch (int when linked); no key, token, secret, server or login |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2724,7 +3071,7 @@ Expect: the device list of this account as JSON.
 Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published.
 
 ```
-exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] --secret-file <path> [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]
+exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] (--secret-file <path> | --secret-stdin) [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]
 ```
 
 - Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: yes; since 1.9.
@@ -2734,17 +3081,20 @@ exchange sign-in (--server <host:port> | --connection-file <path>) [--login <nam
 | `--server` | string | no | address of the exchange server, host:port; needs --login |
 | `--connection-file` | path | no | a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account |
 | `--login` | string | no | account name; may be left out when the connection string carries it |
-| `--secret-file` | path | yes | a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned |
-| `--code` | bool | no | the secret file holds a one-time code shown on another device of the account, not the password |
+| `--secret-file` | path | no | a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned |
+| `--secret-stdin` | bool | no | read the password or one-time code once from redirected standard input (UTF-8, single trailing LF/CRLF trimmed); mutually exclusive with --secret-file |
+| `--code` | bool | no | the secret holds a one-time code shown on another device of the account, not the password |
 | `--invitation-word-file` | path | no | a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned |
 | `--fingerprint` | string | no | the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it |
-| `--device-name` | string | no | name of this device in the account; the computer's name when left out |
+| `--device-name` | string | no | name of this device in the account; <computer> (FMS Share) when left out |
 | `--autostart` | bool | no | start the Share Manager when the user signs in to Windows, so the device stays connected |
 | `--replace` | bool | no | leave the account this device is signed in to now; without it a different server or login is refused |
 | `--json` | bool | no | print the response line instead of a sentence |
 | `--result` | path | no | write the returned data to this file, whole |
 
 Exactly one of `--server`, `--connection-file` is given.
+
+Exactly one of `--secret-file`, `--secret-stdin` is given.
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
@@ -2756,7 +3106,7 @@ Exactly one of `--server`, `--connection-file` is given.
 | 0 | signed in, registered, or already in that account |
 | 1 | the server refused the sign-in, or the program could not be started |
 | 2 | not proven: the program may still be working |
-| 10 | invalid or missing option; also the answer when the certificate needs --fingerprint or another account needs --replace |
+| 10 | invalid or missing option, untrusted-cert (certificate needs --fingerprint or does not match), or another account needs --replace |
 | 11 | a named file cannot be read, a question or a dialog is open in the running program, or the exchange is not part of this installation |
 | 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
 | 15 | the server could not be reached |
@@ -2809,7 +3159,7 @@ Expect: 0 when this PC holds no account.
 
 ### exchange device-remove
 
-Remove another device from this PC's exchange account. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.
+Remove another device from this PC's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.
 
 ```
 exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]
@@ -2829,6 +3179,8 @@ exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]
 | `outcome` | string | device-removed |
 | `deviceId` | string | id of the removed device |
 | `name` | string | name of the removed device |
+| `circleRotated` | bool | true when a personal access circle secret was rotated after revocation |
+| `circleEpoch` | int | new circle epoch when circleRotated is true |
 
 | Exit | Meaning |
 | --- | --- |
@@ -2967,6 +3319,106 @@ exchange pairing-code --out <path> [--overwrite] [--json] [--result <path>]
 ```
 
 Expect: 0 and C:\temp\code.txt holds the one-time code.
+
+<a id="share-manager-exchange-link"></a>
+
+### exchange link
+
+Create a one-time 600 s personal-access link file (--out) or link this device into a circle from a link file (--from). The link secret never appears in output, data, events or logs.
+
+```
+exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 60000 ms; idempotent: no; since 1.31.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--out` | path | no | file to write a one-time FMSLINK1: link to (UTF-8, current-user-only ACL); parent folder must exist and an existing file is refused without --overwrite |
+| `--overwrite` | bool | no | replace the file named by --out when it already exists |
+| `--from` | path | no | UTF-8 .fmslink file (max 4096 bytes) holding one FMSLINK1: invitation to enroll and link this device in personal mode |
+| `--device-name` | string | no | visible name of this device when linking with --from; <computer> (FMS Share) when left out |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+Exactly one of `--out`, `--from` is given.
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `outcome` | string | link-written or linked |
+| `expiresAt` | string | with --out: UTC expiry time of the one-time link |
+| `linkIdHash` | string | first 8 lower-case hex characters of SHA-256(UTF8(linkId)) |
+| `mode` | string | with --from: target access mode set after linking (personal) |
+| `circleEpoch` | int | with --from: committed circle epoch |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | link file written or device linked into the circle |
+| 1 | linking or writing failed, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid, missing or conflicting option, expired or malformed link file, or untrusted-cert |
+| 11 | missing input file, missing parent folder of --out, existing file without --overwrite (reason exists), no account set up, busy, or exchange unavailable |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+| 13 | no space on the target disk |
+| 14 | could not read or write the link file |
+| 15 | the exchange server could not be reached or does not offer circle |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange link --out C:\temp\device.fmslink' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and C:\temp\device.fmslink holds the one-time link.
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange link --from C:\temp\device.fmslink --device-name PC-2' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 when this device joined the circle in personal mode.
+
+<a id="share-manager-exchange-mode"></a>
+
+### exchange mode
+
+Switch this program's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants.
+
+```
+exchange mode personal --yes | strict [--yes] [--json] [--result <path>]
+```
+
+- Risk: `leaves-machine`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.31.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<mode>` | enum | yes | target access mode: personal or strict |
+| `--yes` | bool | no | consent: required when widening to personal mode |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `mode` | string | target access mode now (personal or strict) |
+| `changed` | bool | true when the stored mode changed |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | mode applied or already set |
+| 1 | the mode could not be stored, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid mode or missing --yes when switching to personal |
+| 11 | a question or a dialog is open in the running program |
+| 12 | the setting that lets other programs ask this app to work with files, screen, clipboard or the network is off |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange mode personal --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and local access mode is personal.
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'exchange mode strict' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and local access mode is strict.
 
 <a id="share-manager-file-send"></a>
 
@@ -3158,7 +3610,7 @@ exchange ask --device <name-or-id> [--device <name-or-id>..] --question <text> -
 | `questionId` | string | the question id, for exchange ask-cancel |
 | `deviceId` | string | id of the device that answered; empty when none did |
 | `deviceName` | string | name of the device that answered; empty when none did |
-| `devices` | array | one object per asked device: deviceId, name and outcome (answered, no-reply, withdrawn, unreachable or failed); no question text |
+| `devices` | array | one object per asked device: deviceId, name, product and outcome (answered, no-reply, withdrawn, unreachable or failed); no question text |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3200,7 +3652,7 @@ exchange ask-cancel --question-id <id> [--device <name-or-id>..] [--json] [--res
 | --- | --- | --- |
 | `outcome` | string | withdrawn or not-found (no waiting question with this id here or on the named devices) |
 | `questionId` | string | the question id |
-| `devices` | array | one object per named device: deviceId, name and cancelled (bool, true when the device withdrew the question) |
+| `devices` | array | one object per named device: deviceId, name, product and cancelled (bool, true when the device withdrew the question) |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3324,6 +3776,7 @@ Exactly one of `--class`, `--verb` is given.
 | `consent` | string | ask or always |
 | `transport` | string | server or drive (comma-separated when both carriers matched) |
 | `changed` | bool | false when it already stood as asked |
+| `elevated` | bool | whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3430,11 +3883,130 @@ Expect: 0 and ticket receiving is on for D:\Tickets\Inbox.
 
 Expect: 0 and ticket receiving is off.
 
+<a id="share-manager-setup-server-features"></a>
+
+### setup server-features
+
+Turn the sharing server features on or off. Windows asks for administrator confirmation; turning off stops sharing. The person sees on the screen that it was changed.
+
+```
+setup server-features on --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.29.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--yes` | bool | no | consent: open the Windows Firewall for the sharing server; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `enabled` | bool | whether the server features are on now |
+| `host` | string | who hosts the server: none, user or service |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a dialog is open, the sharing component is not installed, or the features cannot be turned off here (Windows service or Store package) |
+| 16 | the administrator confirmation was declined |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup server-features on --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and the server features are on.
+
+<a id="share-manager-setup-lan-only"></a>
+
+### setup lan-only
+
+Turn 'Local network only (no internet access)' on or off. The person sees on the screen that it was changed.
+
+```
+setup lan-only on | off --yes [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.29.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--yes` | bool | no | consent: allow access from the internet again; needed with off |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `lanOnly` | bool | the switch now |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --yes given with off; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a question or a dialog is open in the running program |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup lan-only on' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and shared folders are reachable from the local network only.
+
+<a id="share-manager-setup-lan-viewers"></a>
+
+### setup lan-viewers
+
+Turn 'Allow viewers on my network' of the live broadcast on or off, with the port viewers connect to. The person sees on the screen that it was changed.
+
+```
+setup lan-viewers on [--port <number>] --yes | off [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.29.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `<state>` | enum | yes | the state to set |
+| `--port` | int | no | the port viewers connect to, 1024 to 65535; only with on, and not while a broadcast is on air |
+| `--yes` | bool | no | consent: let devices of the local network watch this computer's video; needed with on |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `enabled` | bool | the switch now |
+| `port` | int | the port now |
+| `onAir` | bool | whether a broadcast is running |
+| `changed` | bool | false when it already stood as asked |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | set, or already as asked |
+| 1 | the change could not be saved, or the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | invalid --port, --port given with off, or no --yes given with on; also the answer inside a shell that device exec opened, where these commands do not exist |
+| 11 | a dialog is open, or a broadcast is on air and --port asks for another port |
+
+```powershell
+(Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'setup lan-viewers on --port 8765 --yes' -Wait -PassThru).ExitCode
+```
+
+Expect: 0 and viewers on the local network are allowed.
+
 <a id="share-manager-setup-status"></a>
 
 ### setup status
 
-Say how the switches and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.
+Say how the switches, server features and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.
 
 ```
 setup status [--json] [--result <path>]
@@ -3449,10 +4021,14 @@ setup status [--json] [--result <path>]
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
+| `elevated` | bool | whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted |
 | `allowCommands` | bool | whether commands of a class other than safe are admitted |
 | `listening` | bool | whether this program accepts commands from the person's other devices |
 | `ticketReceive` | object | ticket receiver state: enabled (bool), folderExists (bool, whether the configured inbox folder exists now) and roleDeclared (bool, whether the ticket-inbox role is declared to the server); no folder path |
-| `devices` | array | one object per device that can be granted or holds a grant: deviceId, name, online (bool), transport (server or drive), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login |
+| `serverFeatures` | object | enabled (bool) and host (none, user or service) |
+| `lanOnly` | bool | whether sharing is for the local network only |
+| `lanViewers` | object | live broadcast viewers on the local network: enabled (bool), port (int) and onAir (bool) |
+| `devices` | array | one object per device that can be granted or holds a grant: deviceId, name, product, online (bool), transport (server or drive), classes (an object: each class whose commands are not all no-access, with ask, always or mixed when its commands differ) and verbs (an object: each remote verb with no-access, ask or always); no key, server or login |
 
 | Exit | Meaning |
 | --- | --- |
@@ -3626,7 +4202,7 @@ schedule history [--operation <id|name>] [--last <n>] [--json] [--result <path>]
 
 | Returned | Kind | Meaning |
 | --- | --- | --- |
-| `entries` | array | newest-first journal objects: time (ISO 8601 with offset), operationId, operation, kind (run or note), trigger, outcome, files (int), failed (int), bytes (int64), durationMs (int64), generation (int or null), retiredGeneration (int or null), retiredCount (int or null), keptCount (int or null), keepDays (int or null), monthlyKept (int or null), skippedLinks (int or null) and detail |
+| `entries` | array | newest-first journal objects: time (ISO 8601 with offset), operationId, operation, kind (run or note), trigger, outcome, files (int), failed (int), bytes (int64), durationMs (int64), generation (int or null), retiredGeneration (int or null), retiredCount (int or null), keptCount (int or null), keepDays (int or null), monthlyKept (int or null), skippedLinks (int or null), detail and leftOut (array of code\|path: what an incomplete backup did not take) |
 
 | Exit | Meaning |
 | --- | --- |

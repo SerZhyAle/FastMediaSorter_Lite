@@ -75,6 +75,140 @@ Friend NotInheritable Class FilePanelPlaces
         End Select
     End Function
 
+    ''' <summary>Viewer-side display metadata for a logical drive in the Places tree.</summary>
+    Friend NotInheritable Class LocalDriveDisplayInfo
+        Friend Sub New(driveType As DriveType, isReady As Boolean, volumeLabel As String)
+            Me.DriveType = driveType
+            Me.IsReady = isReady
+            Me.VolumeLabel = If(volumeLabel, "").Trim()
+        End Sub
+
+        Friend ReadOnly Property DriveType As DriveType
+        Friend ReadOnly Property IsReady As Boolean
+        Friend ReadOnly Property VolumeLabel As String
+    End Class
+
+    ''' <summary>Maps a FileDO <c>query drives</c> drive type token to <see cref="DriveType"/>.</summary>
+    Friend Shared Function ParseDriveType(rawType As String) As DriveType
+        If String.IsNullOrWhiteSpace(rawType) Then Return DriveType.Unknown
+        Select Case rawType.Trim().ToLowerInvariant()
+            Case "fixed" : Return DriveType.Fixed
+            Case "removable" : Return DriveType.Removable
+            Case "cdrom", "cd-rom", "optical" : Return DriveType.CDRom
+            Case "network", "remote" : Return DriveType.Network
+            Case "ram", "ramdisk" : Return DriveType.Ram
+            Case "no-root-directory", "norootdirectory" : Return DriveType.NoRootDirectory
+            Case Else : Return DriveType.Unknown
+        End Select
+    End Function
+
+    ''' <summary>Reads logical drives and display metadata via <c>filedo query drives --json</c>.</summary>
+    Friend Shared Function TryQueryLocalDrives(ByRef roots As String(),
+                                               ByRef displayByRoot As Dictionary(Of String, LocalDriveDisplayInfo)) As Boolean
+        roots = Array.Empty(Of String)()
+        displayByRoot = New Dictionary(Of String, LocalDriveDisplayInfo)(StringComparer.OrdinalIgnoreCase)
+        Dim engineDrives As IReadOnlyList(Of FileEngineDriveEntry) = Nothing
+        If Not FileEngineBridge.TryQueryDrives(engineDrives) OrElse engineDrives Is Nothing Then Return False
+        Dim rootList As New List(Of String)(engineDrives.Count)
+        For Each d As FileEngineDriveEntry In engineDrives
+            If d Is Nothing OrElse String.IsNullOrWhiteSpace(d.Root) Then Continue For
+            rootList.Add(d.Root)
+            displayByRoot(d.Root) = New LocalDriveDisplayInfo(ParseDriveType(d.DriveTypeRaw), d.IsReady, d.VolumeName)
+        Next
+        If rootList.Count = 0 Then Return False
+        roots = rootList.ToArray()
+        Return True
+    End Function
+
+    ''' <summary>Reads logical drives via FileDO when available, falling back to <see cref="DriveInfo.GetDrives"/>.</summary>
+    Friend Shared Sub ReadLocalDrives(ByRef roots As String(),
+                                      ByRef displayByRoot As Dictionary(Of String, LocalDriveDisplayInfo))
+        If TryQueryLocalDrives(roots, displayByRoot) Then Return
+        displayByRoot = New Dictionary(Of String, LocalDriveDisplayInfo)(StringComparer.OrdinalIgnoreCase)
+        Dim rootList As New List(Of String)()
+        Try
+            For Each drive As DriveInfo In DriveInfo.GetDrives()
+                Dim name As String = ""
+                Try
+                    name = drive.Name
+                Catch
+                    Continue For
+                End Try
+                If String.IsNullOrWhiteSpace(name) Then Continue For
+                rootList.Add(name)
+                Dim kind As DriveType = DriveType.Unknown
+                Dim isReady As Boolean = False
+                Dim label As String = ""
+                Try
+                    kind = drive.DriveType
+                Catch
+                    kind = DriveType.Unknown
+                End Try
+                Try
+                    isReady = drive.IsReady
+                Catch
+                    isReady = False
+                End Try
+                If isReady Then
+                    Try
+                        label = If(drive.VolumeLabel, "").Trim()
+                    Catch
+                        label = ""
+                    End Try
+                End If
+                displayByRoot(name) = New LocalDriveDisplayInfo(kind, isReady, label)
+            Next
+            roots = rootList.ToArray()
+            Return
+        Catch
+        End Try
+        Try
+            roots = Environment.GetLogicalDrives()
+        Catch
+            roots = Array.Empty(Of String)()
+        End Try
+    End Sub
+
+    ''' <summary>Maps a Windows drive type to its ICON-SET catalog glyph (not content.disk-container, which is .fdd).</summary>
+    Friend Shared Function DriveGlyph(info As LocalDriveDisplayInfo) As String
+        If info Is Nothing Then Return "system.storage"
+        Select Case info.DriveType
+            Case DriveType.Removable, DriveType.CDRom
+                Return "source.removable"
+            Case DriveType.Network
+                Return "system.local-network"
+            Case Else
+                Return "system.storage"
+        End Select
+    End Function
+
+    ''' <summary>Formats a local drive caption with volume label and optical/empty/not-ready cue.</summary>
+    Friend Shared Function DriveCaption(baseTitle As String, info As LocalDriveDisplayInfo) As String
+        Dim title As String = If(baseTitle, "").Trim()
+        If info Is Nothing Then Return title
+        Select Case info.DriveType
+            Case DriveType.CDRom
+                If Not info.IsReady Then Return Localization.TF("{0} CD/DVD (пусто)", title)
+                If info.VolumeLabel.Length > 0 Then Return title & " CD/DVD (" & info.VolumeLabel & ")"
+                Return title & " CD/DVD"
+            Case DriveType.Removable
+                If Not info.IsReady Then Return Localization.TF("{0} (пусто)", title)
+                If info.VolumeLabel.Length > 0 Then Return title & " (" & info.VolumeLabel & ")"
+                Return Localization.TF("{0} (съёмный)", title)
+            Case Else
+                If Not info.IsReady Then Return Localization.TF("{0} (не готов)", title)
+                If info.VolumeLabel.Length > 0 Then Return title & " (" & info.VolumeLabel & ")"
+                Return title
+        End Select
+    End Function
+
+    ''' <summary>Returns True only when a drive can be expanded (ready, non-probe).</summary>
+    Friend Shared Function DriveHasChildren(isProbe As Boolean, info As LocalDriveDisplayInfo) As Boolean
+        If isProbe Then Return False
+        If info Is Nothing Then Return True
+        Return info.IsReady
+    End Function
+
     Friend Shared Function IsSectionNode(nodeId As String) As Boolean
         Return String.Equals(nodeId, LocalSectionId, StringComparison.Ordinal) OrElse
                String.Equals(nodeId, NetworkSectionId, StringComparison.Ordinal) OrElse
@@ -105,7 +239,10 @@ Friend NotInheritable Class FilePanelPlaces
         End If
 
         If panel.ExchangeSectionVisible() Then
-            Dim caption As String = ExchangeResourceText.SectionTitle()
+            Dim caption As String = If(ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal AndAlso
+                                       ViewerCircleRuntime.Current.HasAnyActiveCircle(),
+                                       ExternalControlWords.Text(ExternalControlKeys.MyDevices),
+                                       ExchangeResourceText.SectionTitle())
             If String.IsNullOrEmpty(caption) Then caption = Localization.T("Мои устройства")
             roots.Add(New TreeNodeSpec(DevicesSectionId, caption, "content.devices") With {
                 .HasChildren = True,
@@ -121,8 +258,11 @@ Friend NotInheritable Class FilePanelPlaces
             Dim list As New List(Of TreeNodeSpec)()
             For Each place As ManagerPlace In panel.LocalPlaces
                 Dim captured As ManagerPlace = place
-                list.Add(New TreeNodeSpec(DriveNodePrefix & place.Id, place.Title, "content.disk-container") With {
-                    .HasChildren = Not panel.IsProbe,
+                Dim driveInfo As LocalDriveDisplayInfo = panel.LocalDriveInfoOf(place.Id)
+                list.Add(New TreeNodeSpec(DriveNodePrefix & place.Id,
+                                          DriveCaption(place.Title, driveInfo),
+                                          DriveGlyph(driveInfo)) With {
+                    .HasChildren = DriveHasChildren(panel.IsProbe, driveInfo),
                     .IsHeading = False,
                     .State = Function() PlaceAvailability(panel, captured)
                 })

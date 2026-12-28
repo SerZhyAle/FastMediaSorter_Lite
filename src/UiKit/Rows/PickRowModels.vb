@@ -410,6 +410,9 @@ Namespace Rows
 
         Private _text As String = ""
         Private _displayedText As String = ""
+        Private ReadOnly _directPickers As New ObservableCollection(Of PickerModel)()
+        Private ReadOnly _overflowPickers As New ObservableCollection(Of PickerModel)()
+        Private _hasOverflowPickers As Boolean
 
         Protected Sub New(setting As PickSettingBase, scope As RowScope)
             MyBase.New(setting, scope)
@@ -457,23 +460,19 @@ Namespace Rows
 
         Public ReadOnly Property DirectPickers As IReadOnlyList(Of PickerModel)
             Get
-                Dim list = Pickers
-                If list.Count >= 3 Then Return New ReadOnlyCollection(Of PickerModel)(New PickerModel() {list(0)})
-                Return list
+                Return _directPickers
             End Get
         End Property
 
         Public ReadOnly Property OverflowPickers As IReadOnlyList(Of PickerModel)
             Get
-                Dim list = Pickers
-                If list.Count < 3 Then Return New ReadOnlyCollection(Of PickerModel)(Array.Empty(Of PickerModel)())
-                Return New ReadOnlyCollection(Of PickerModel)(list.Skip(1).ToArray())
+                Return _overflowPickers
             End Get
         End Property
 
         Public ReadOnly Property HasOverflowPickers As Boolean
             Get
-                Return Pickers.Count >= 3
+                Return _hasOverflowPickers
             End Get
         End Property
 
@@ -493,12 +492,51 @@ Namespace Rows
             IsEditing = False
         End Sub
 
-        Protected Sub NotifyPickersChanged()
-            RaiseChanged(NameOf(Pickers))
-            RaiseChanged(NameOf(DirectPickers))
-            RaiseChanged(NameOf(OverflowPickers))
-            RaiseChanged(NameOf(HasOverflowPickers))
+        ''' <summary>Updates the observable direct/overflow collections in place so unchanged picker buttons keep their
+        ''' containers and UIA AutomationId/Name across Reevaluate() calls (FMSWIN-1067).</summary>
+        Protected Sub SyncPickerCollections()
+            Dim list As IReadOnlyList(Of PickerModel) = Pickers
+            Dim hasOverflow As Boolean = list.Count >= 3
+            Dim targetDirect As IReadOnlyList(Of PickerModel) = If(hasOverflow,
+                New PickerModel() {list(0)},
+                list)
+            Dim targetOverflow As IReadOnlyList(Of PickerModel) = If(hasOverflow,
+                list.Skip(1).ToArray(),
+                Array.Empty(Of PickerModel)())
+
+            Dim directChanged As Boolean = SyncCollection(_directPickers, targetDirect)
+            Dim overflowChanged As Boolean = SyncCollection(_overflowPickers, targetOverflow)
+            If _hasOverflowPickers <> hasOverflow Then
+                _hasOverflowPickers = hasOverflow
+                RaiseChanged(NameOf(HasOverflowPickers))
+            End If
+            If directChanged OrElse overflowChanged Then
+                RaiseChanged(NameOf(Pickers))
+            End If
         End Sub
+
+        Private Shared Function SyncCollection(target As ObservableCollection(Of PickerModel),
+                                               desired As IReadOnlyList(Of PickerModel)) As Boolean
+            Dim changed As Boolean = False
+            For i As Integer = target.Count - 1 To 0 Step -1
+                If Not desired.Contains(target(i)) Then
+                    target.RemoveAt(i)
+                    changed = True
+                End If
+            Next
+            For i As Integer = 0 To desired.Count - 1
+                Dim item As PickerModel = desired(i)
+                If i < target.Count AndAlso Object.ReferenceEquals(target(i), item) Then Continue For
+                Dim existing As Integer = target.IndexOf(item)
+                If existing >= 0 Then
+                    target.Move(existing, i)
+                Else
+                    target.Insert(i, item)
+                End If
+                changed = True
+            Next
+            Return changed
+        End Function
 
         Public MustOverride Sub CommitEdit() Implements IEditCommit.CommitEdit
         Public MustOverride Sub CancelEdit() Implements IEditCommit.CancelEdit
@@ -572,7 +610,7 @@ Namespace Rows
                 pm.IsShown = desc.VisibleWhen Is Nothing OrElse desc.VisibleWhen.Invoke()
                 pm.DisabledReason = If(desc.DisabledReason Is Nothing, Nothing, desc.DisabledReason.Invoke())
             Next
-            NotifyPickersChanged()
+            SyncPickerCollections()
         End Sub
 
         Friend Overrides Function Revalidate() As Boolean
@@ -674,6 +712,7 @@ Namespace Rows
 
     Friend NotInheritable Class ShortcutRowModel
         Inherits ValueRowModel(Of String)
+        Implements IEditCommit
 
         Private ReadOnly _shortcut As ShortcutSetting
         Private _isCapturing As Boolean
@@ -704,6 +743,7 @@ Namespace Rows
                 IsEditing = value
                 RaiseChanged(NameOf(IsCapturing))
                 RaiseChanged(NameOf(Shown))
+                _shortcut.CaptureChanged?.Invoke(value)
             End Set
         End Property
 
@@ -776,7 +816,7 @@ Namespace Rows
             If Not String.IsNullOrEmpty(warning) Then
                 ShowWarning(warning)
             Else
-                ClearRefusal()
+                AcceptPending()
             End If
         End Sub
 
@@ -785,12 +825,33 @@ Namespace Rows
             Dim toCommit As String = _pendingCombo
             _pendingCombo = Nothing
             IsCapturing = False
+            ' A warning shown for the pending chord goes away with the confirmation.
+            ClearRefusal()
             If String.IsNullOrEmpty(toCommit) Then
-                ClearRefusal()
                 RaiseChanged(NameOf(Shown))
                 Return
             End If
             Commit(toCommit)
+        End Sub
+
+        ''' <summary>OK and Apply flush every row: a clean pending chord is saved, anything unconfirmed is dropped.</summary>
+        Public Sub CommitEdit() Implements IEditCommit.CommitEdit
+            If Not _isCapturing Then Return
+            If Not String.IsNullOrEmpty(_pendingCombo) AndAlso
+               String.IsNullOrEmpty(_shortcut.Check?.Invoke(_pendingCombo)) Then
+                AcceptPending()
+            Else
+                CancelCapture()
+            End If
+        End Sub
+
+        Public Sub CancelEdit() Implements IEditCommit.CancelEdit
+            If _isCapturing Then CancelCapture()
+        End Sub
+
+        Friend Overrides Sub Close()
+            CancelEdit()
+            MyBase.Close()
         End Sub
 
         Public Sub CancelCapture()

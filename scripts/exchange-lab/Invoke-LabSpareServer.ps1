@@ -6,7 +6,7 @@
 .DESCRIPTION
     Runs this repository's own fms-exchange-server.exe on the orchestrator with its data in <lab>\spare. It listens on the
     loopback address only, so no firewall rule and no port of the house is opened; a lab PC reaches it through an SSH
-    tunnel from its own loopback address (the nodes of -Tunnel), an emulator through db reverse.
+    tunnel from its own loopback address (the nodes of -Tunnel), an emulator through adb reverse.
 
     -Action Start     copies the server program (-Server, or the newest local build), makes the data folder and the
                       account lab-spare when they are missing, starts the server and the tunnels
@@ -54,31 +54,35 @@ $name = 'lab-spare.localtest.me'
 
 function Get-Server { @(Get-FileDoProcesses -Name 'fms-exchange-server' | Where-Object { $_.path -ieq $exe }) }
 function Get-Tunnels {
-    if (-not (Test-Path -LiteralPath $running)) { return @() }
-    return @((Get-Content -LiteralPath $running -Raw | ConvertFrom-Json).tunnels | Where-Object {
+    if (-not (Test-FileDoPath -Path $running -PathType Leaf)) { return @() }
+    return @((Read-FileDoText -Path $running -Encoding 'utf-8' | ConvertFrom-Json).tunnels | Where-Object {
+        # Native Get-Process: StartTime.Ticks needed for PID-reuse guard.
         $p = Get-Process -Id $_.pid -ErrorAction SilentlyContinue
         $p -and $p.ProcessName -eq 'ssh' -and $p.StartTime.Ticks -eq $_.startedTicks
     })
 }
 function Stop-All {
-    foreach ($t in Get-Tunnels) { Stop-Process -Id $t.pid -Force -Confirm:$false }
+    foreach ($t in Get-Tunnels) { [void](Stop-FileDoProcess -ProcessId $t.pid -Name 'ssh' -Force) }
     if (@(Get-Server).Count) {
         & $exe stop --config $config 2>&1 | Out-Null
-        foreach ($i in 1..20) { if (-not @(Get-Server).Count) { break }; Start-Sleep -Milliseconds 250 }
+        foreach ($i in 1..20) { if (-not @(Get-Server).Count) { break }; [void](Wait-FileDoDuration -Duration '250ms') }
     }
-    if (Test-Path -LiteralPath $running) { Remove-FileDoItem -Path $running -Permanent }
+    if (Test-FileDoPath -Path $running -PathType Leaf) { Remove-FileDoItem -Path $running -Permanent }
 }
 
 switch ($Action) {
     'Start' {
         if (-not $Server) {
-            $Server = @(Get-ChildItem (Join-Path $repoRoot 'bin\Release\exchange\fms-exchange-server.exe'), (Join-Path $repoRoot 'bin\ExchangePublish\fms-exchange-server.exe') -ErrorAction SilentlyContinue |
-                Sort-Object LastWriteTime -Descending)[0].FullName
+            $candidates = @((Join-Path $repoRoot 'bin\Release\exchange\fms-exchange-server.exe'), (Join-Path $repoRoot 'bin\ExchangePublish\fms-exchange-server.exe'))
+            $existingCandidates = @($candidates | Where-Object { $_ -and (Test-FileDoPath -Path $_ -PathType Leaf) })
+            if ($existingCandidates.Count -gt 0) {
+                $Server = @($existingCandidates | Sort-Object { (Get-FileDoInfo -Path $_).modTime } -Descending)[0]
+            }
         }
-        if (-not $Server -or -not (Test-Path -LiteralPath $Server)) { Exit-Verdict $me 2 'no local build of fms-exchange-server.exe' }
+        if (-not $Server -or -not (Test-FileDoPath -Path $Server -PathType Leaf)) { Exit-Verdict $me 2 'no local build of fms-exchange-server.exe' }
         Stop-All
-        if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { Exit-Verdict $me 2 "port $Port is taken by another program" }
-        New-Item -ItemType Directory -Force (Split-Path $exe), (Split-Path $secret) | Out-Null
+        if (@(Get-FileDoPorts -Listen -Protocol tcp -Port $Port).Count) { Exit-Verdict $me 2 "port $Port is taken by another program" }
+        New-FileDoDirectory -Path @((Split-Path $exe), (Split-Path $secret)) | Out-Null
         Copy-FileDoItem -Source $Server -Destination $exe -Replace -Permanent
         $state = & $exe inspect --init --config $config | Out-String | ConvertFrom-Json
         foreach ($set in @('set-listen', "127.0.0.1:$Port"), @('set-endpoint', "${name}:$Port"), @('set-port-range', '24500-24509')) {
@@ -88,15 +92,15 @@ switch ($Action) {
         if ($state.accounts -eq 0) {
             $made = @(& $exe account add $login --generate --config $config 2>$null)
             if ($LASTEXITCODE -ne 0 -or -not $made) { Exit-Verdict $me 1 "the account $login was not made" }
-            [IO.File]::WriteAllText($secret, $made[0].Trim())
+            [void](Write-FileDoText -Path $secret -Text $made[0].Trim() -Replace -Encoding 'utf-8')
         }
-        # No redirection by Start-Process here and below: it hands this script's own output pipe to the child, and the caller
-        # would then wait for the server to end.
+        # Detach via FileDO so this script's own output pipe is not held open by the server child.
+        $outFile = Join-Path $folder 'serve.out.txt'
         $errFile = Join-Path $folder 'serve.err.txt'
-        Start-Process cmd.exe -WindowStyle Hidden -ArgumentList ('/d /c ""{0}" serve --config "{1}" 2> "{2}""' -f $exe, $config, $errFile)
-        $up = $false
-        foreach ($i in 1..40) { Start-Sleep -Milliseconds 250; if (Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue) { $up = $true; break } }
-        if (-not $up) { Get-Content (Join-Path $folder 'serve.err.txt') | Select-Object -First 5 | ForEach-Object { Write-Host "  $_" }; Exit-Verdict $me 1 'the server did not start' }
+        [void](Invoke-FileDoCommand -Program $exe -ArgumentList @('serve', '--config', $config) -LogPath $outFile -ErrLogPath $errFile -Detach)
+        $up = Wait-FileDoPort -Target "127.0.0.1:$Port" -Timeout '10s'
+        # A listener that never appears answers $false after the timeout.
+        if (-not $up) { if (Test-FileDoPath -Path $errFile -PathType Leaf) { Read-FileDoLines -Path $errFile -Head 5 -Encoding 'utf-8' | ForEach-Object { Write-Host "  $_" } }; Exit-Verdict $me 1 'the server did not start' }
         $tunnels = @()
         if ($Tunnel.Count) {
             $map = Get-LabNodeMap $lab
@@ -105,19 +109,24 @@ switch ($Action) {
                 if (-not $node -or -not $node.PSObject.Properties['ssh']) { Stop-All; Exit-Verdict $me 2 "the node map has no node $id with SSH" }
                 $key = if ([IO.Path]::IsPathRooted($node.ssh.keyFile)) { $node.ssh.keyFile } else { Join-Path $lab $node.ssh.keyFile }
                 # The far side frees the port of a tunnel that was just closed only after a while, so it is tried again.
+                $p = $null
                 foreach ($try in 1..6) {
-                    $p = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @(
-                        '-N', '-E', "`"$(Join-Path $folder "tunnel-$id.err.txt")`"", '-i', "`"$key`"", '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-p', $node.ssh.port,
-                        '-R', "127.0.0.1:${Port}:127.0.0.1:$Port", "$($node.ssh.user)@$($node.address)")
-                    Start-Sleep -Seconds 3
-                    if (-not $p.HasExited) { break }
-                    Start-Sleep -Seconds 5
+                    $launch = Invoke-FileDoCommand -Program 'ssh' -ArgumentList @(
+                        '-N', '-E', (Join-Path $folder "tunnel-$id.err.txt"), '-i', $key, '-o', 'BatchMode=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-p', [string]$node.ssh.port,
+                        '-R', "127.0.0.1:${Port}:127.0.0.1:$Port", "$($node.ssh.user)@$($node.address)") -Detach
+                    [void](Wait-FileDoDuration -Duration '3s')
+                    if ($launch.id -gt 0 -and (Test-FileDoProcessRunning -ProcessId $launch.id)) {
+                        # Native Get-Process: StartTime.Ticks needed for PID-reuse guard.
+                        $p = Get-Process -Id $launch.id -ErrorAction SilentlyContinue
+                        if ($p -and -not $p.HasExited) { break }
+                    }
+                    [void](Wait-FileDoDuration -Duration '5s')
                 }
-                if ($p.HasExited) { Stop-All; Exit-Verdict $me 2 "no tunnel to $id (see spare\tunnel-$id.err.txt)" }
+                if (-not $p -or $p.HasExited) { Stop-All; Exit-Verdict $me 2 "no tunnel to $id (see spare\tunnel-$id.err.txt)" }
                 $tunnels += @{ node = $id; pid = $p.Id; startedTicks = $p.StartTime.Ticks }
             }
         }
-        [IO.File]::WriteAllText($running, (ConvertTo-Json -InputObject @{ tunnels = @($tunnels) } -Depth 4))
+        [void](Write-FileDoText -Path $running -Text (ConvertTo-Json -InputObject @{ tunnels = @($tunnels) } -Depth 4) -Replace -Encoding 'utf-8')
         Write-Host "  host ${name}:$Port, fingerprint $($state.fingerprint) - the node map's server 'spare' carries both"
     }
     'Server' {
@@ -125,7 +134,7 @@ switch ($Action) {
         $words = @($Line -split ' ' | Where-Object { $_ })
         $said = @(& $exe @words --config $config 2>&1 | ForEach-Object { "$_" })
         $code = $LASTEXITCODE
-        if ($Out) { [IO.File]::WriteAllText($Out, ($said -join "`n")) } else { $said | ForEach-Object { Write-Host "  $_" } }
+        if ($Out) { [void](Write-FileDoText -Path $Out -Text ($said -join "`n") -Replace -Encoding 'utf-8') } else { $said | ForEach-Object { Write-Host "  $_" } }
         if ($code -ne 0) { Exit-Verdict $me 1 "exit $code" }
     }
     'Status' {
@@ -136,8 +145,8 @@ switch ($Action) {
     'Stop' { Stop-All }
     'Erase' {
         Stop-All
-        if (Test-Path -LiteralPath $folder) { Remove-FileDoItem -Path $folder -Permanent }
-        if (Test-Path -LiteralPath $secret) { Remove-FileDoItem -Path $secret -Permanent }
+        if (Test-FileDoPath -Path $folder) { Remove-FileDoItem -Path $folder -Permanent }
+        if (Test-FileDoPath -Path $secret -PathType Leaf) { Remove-FileDoItem -Path $secret -Permanent }
     }
 }
 Exit-Verdict $me 0 $Action

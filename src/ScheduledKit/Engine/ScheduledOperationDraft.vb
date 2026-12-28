@@ -32,6 +32,9 @@ Friend NotInheritable Class ScheduledOperationDraft
     Friend Property Sealed As Boolean
     Friend Property ExcludeDirs As String = ""
     Friend Property ExcludeFiles As String = ""
+    ''' <summary>Backup only (FMSWIN-1208): a folder, or the FileDO backup set <see cref="BackupSetName"/>.</summary>
+    Friend Property BackupSource As BackupSourceKind = BackupSourceKind.Folder
+    Friend Property BackupSetName As String = ""
     Friend Property Types As ScheduledTypeMask = ScheduledTypeMask.AllFiles
     Friend Property TimeFilter As ScheduledTimeFilter = ScheduledTimeFilter.All
     Friend Property Masks As String = ""
@@ -74,6 +77,8 @@ Friend NotInheritable Class ScheduledOperationDraft
             .Sealed = op.BackupSealed,
             .ExcludeDirs = op.BackupExcludeDirs,
             .ExcludeFiles = op.BackupExcludeFiles,
+            .BackupSource = op.BackupSource,
+            .BackupSetName = op.BackupSetName,
             .Types = c.TypeMask,
             .TimeFilter = c.TimeFilter,
             .Masks = c.NameMask,
@@ -129,6 +134,10 @@ Friend NotInheritable Class ScheduledOperationDraft
             op.BackupSealed = Sealed
             op.BackupExcludeDirs = ScheduledValidation.NormalizeBackupExcludes(ExcludeDirs)
             op.BackupExcludeFiles = ScheduledValidation.NormalizeBackupExcludes(ExcludeFiles)
+            op.BackupSource = BackupSource
+            op.BackupSetName = If(BackupSource = BackupSourceKind.BackupSet, If(BackupSetName, "").Trim(), "")
+            ' A set names its own folders: a folder picked before the switch is not part of the definition.
+            If BackupSource = BackupSourceKind.BackupSet Then op.Source = New ScheduledLocation()
         End If
         op.Conditions = New ScheduledConditions With {
             .TypeMask = Types,

@@ -34,6 +34,7 @@ Namespace Shell
         Private ReadOnly _pending As New Queue(Of NavEntry)()
         Private _isComplete As Boolean
         Private _generation As Integer
+        Private _pendingOp As DispatcherOperation
 
         Friend Sub New(host As IKitHost, catalog As KitCatalog)
             If host Is Nothing Then Throw New ArgumentNullException(NameOf(host))
@@ -91,6 +92,11 @@ Namespace Shell
 
         Friend Sub Drop()
             _generation += 1
+            Dim op As DispatcherOperation = _pendingOp
+            _pendingOp = Nothing
+            If op IsNot Nothing AndAlso op.Status = DispatcherOperationStatus.Pending Then
+                op.Abort()
+            End If
             _entries.Clear()
             _pending.Clear()
             _isComplete = False
@@ -131,7 +137,26 @@ Namespace Shell
             Dim culture As CultureInfo = If(_host.UiCulture, CultureInfo.CurrentUICulture)
 
             For Each h As SearchHit In hits
-                Dim caption As String = If(h.Caption, "")
+                Dim rawCaption As String = If(h.Caption, "")
+                Dim isPageOrJump As Boolean = String.IsNullOrEmpty(h.RowId) AndAlso String.IsNullOrEmpty(h.GroupId)
+                Dim detailPage As String = If(isPageOrJump, Nothing, h.PageCaption)
+                Dim detailGroup As String = If(isPageOrJump, Nothing, h.GroupCaption)
+                Dim caption As String = rawCaption
+                If String.IsNullOrWhiteSpace(caption) Then
+                    If Not String.IsNullOrWhiteSpace(h.GroupCaption) Then
+                        caption = h.GroupCaption
+                        detailGroup = Nothing
+                    ElseIf Not String.IsNullOrWhiteSpace(h.PageCaption) Then
+                        caption = h.PageCaption
+                        detailPage = Nothing
+                    End If
+                End If
+                If Not isPageOrJump AndAlso String.IsNullOrWhiteSpace(rawCaption) AndAlso
+                   Not String.IsNullOrEmpty(detailPage) AndAlso
+                   String.Equals(caption.Trim(), detailPage.Trim(), StringComparison.CurrentCultureIgnoreCase) Then
+                    detailPage = Nothing
+                End If
+
                 Dim startIdx As Integer = -1
                 Dim matchLen As Integer = 0
                 If trimmed.Length > 0 AndAlso caption.Length > 0 Then
@@ -147,8 +172,8 @@ Namespace Shell
                     .Hit = h,
                     .MarkStart = If(startIdx >= 0, startIdx, 0),
                     .MarkLength = matchLen,
-                    .DetailPage = h.PageCaption,
-                    .DetailGroup = h.GroupCaption,
+                    .DetailPage = detailPage,
+                    .DetailGroup = detailGroup,
                     .Reason = h.Reason
                 }
                 rows.Add(row)
@@ -158,18 +183,20 @@ Namespace Shell
         End Function
 
         Private Sub ScheduleNext(dispatcher As Dispatcher, gen As Integer)
-            dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
-                                   New Action(Sub()
-                                                  If gen <> _generation OrElse _isComplete Then Return
-                                                  If _pending.Count > 0 Then
-                                                      IndexOne(_pending.Dequeue())
-                                                  End If
-                                                  If _pending.Count = 0 Then
-                                                      _isComplete = True
-                                                  Else
-                                                      ScheduleNext(dispatcher, gen)
-                                                  End If
-                                              End Sub))
+            _pendingOp = dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
+                                                New Action(Sub()
+                                                               _pendingOp = Nothing
+                                                               If gen <> _generation OrElse _isComplete Then Return
+                                                               If _pending.Count > 0 Then
+                                                                   IndexOne(_pending.Dequeue())
+                                                               End If
+                                                               If gen <> _generation Then Return
+                                                               If _pending.Count = 0 Then
+                                                                   _isComplete = True
+                                                               Else
+                                                                   ScheduleNext(dispatcher, gen)
+                                                               End If
+                                                           End Sub))
         End Sub
 
         Private Sub EnsureComplete()

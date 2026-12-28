@@ -60,19 +60,7 @@ Public Module TextDraftManager
         Dim protectedBytes As Byte() = ProtectedData.Protect(Serialize(draft), Nothing, DataProtectionScope.CurrentUser)
         Dim target As String = PathFor(folder, draft.SourcePath)
         Dim temporary As String = target & "." & Guid.NewGuid().ToString("N") & TextFileSaver.TemporarySuffix
-        Try
-            Using stream As New FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)
-                stream.Write(protectedBytes, 0, protectedBytes.Length)
-                stream.Flush(True)
-            End Using
-            If File.Exists(target) Then
-                File.Replace(temporary, target, Nothing, True)
-            Else
-                File.Move(temporary, target)
-            End If
-        Finally
-            If File.Exists(temporary) Then File.Delete(temporary)
-        End Try
+        Sza.AtomicFile.AtomicFile.Replace(target, temporary, Sub(stream As FileStream) stream.Write(protectedBytes, 0, protectedBytes.Length))
     End Sub
 
     ''' <summary>The draft of a file, or Nothing when there is none, it belongs to another user, it is damaged or a later

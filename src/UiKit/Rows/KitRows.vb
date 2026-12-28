@@ -1,5 +1,6 @@
 Imports System.Collections.ObjectModel
 Imports System.Windows
+Imports System.Windows.Automation.Peers
 Imports System.Windows.Controls
 Imports System.Windows.Threading
 Imports Sza.UiKit.Host
@@ -18,6 +19,8 @@ Namespace Controls
         Private _stack As GroupStack
         Private _frameDraft As DraftValues
         Private _built As Boolean
+        Private _groupsControl As ItemsControl
+        Private _groupsPeerResetQueued As Boolean
 
         Shared Sub New()
             DefaultStyleKeyProperty.OverrideMetadata(GetType(KitRows),
@@ -86,6 +89,7 @@ Namespace Controls
         Public Overrides Sub OnApplyTemplate()
             EnsureBuilt()
             MyBase.OnApplyTemplate()
+            _groupsControl = TryCast(GetTemplateChild("PART_Groups"), ItemsControl)
         End Sub
 
         Friend Function ValidateAll() As Boolean
@@ -131,7 +135,10 @@ Namespace Controls
         End Sub
 
         Friend Sub Close()
-            If _stack IsNot Nothing Then _stack.Close()
+            If _stack IsNot Nothing Then
+                RemoveHandler _stack.GroupVisibilityChanged, AddressOf OnGroupVisibilityChanged
+                _stack.Close()
+            End If
         End Sub
 
         Private Sub EnsureBuilt()
@@ -140,7 +147,10 @@ Namespace Controls
         End Sub
 
         Private Sub Rebuild()
-            If _stack IsNot Nothing Then _stack.Close()
+            If _stack IsNot Nothing Then
+                RemoveHandler _stack.GroupVisibilityChanged, AddressOf OnGroupVisibilityChanged
+                _stack.Close()
+            End If
             _scope = New RowScope(_host, _session, "") With {
                 .Reevaluate = Sub() If _stack IsNot Nothing Then _stack.Reevaluate(),
                 .Reveal = Sub(id) Reveal(id),
@@ -151,9 +161,30 @@ Namespace Controls
                 _scope.ShowPendingLine = False
             End If
             _stack = New GroupStack(_groupsInput, _scope, Nothing)
+            AddHandler _stack.GroupVisibilityChanged, AddressOf OnGroupVisibilityChanged
             _stack.Refresh()
             SetValue(GroupsPropertyKey, _stack.Groups)
             _built = True
+        End Sub
+
+        Private Sub OnGroupVisibilityChanged(sender As Object, e As EventArgs)
+            If _groupsControl Is Nothing OrElse _groupsPeerResetQueued Then Return
+            _groupsPeerResetQueued = True
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, New Action(AddressOf ResetGroupsAutomationPeer))
+        End Sub
+
+        Private Sub ResetGroupsAutomationPeer()
+            _groupsPeerResetQueued = False
+            If _groupsControl Is Nothing Then Return
+            Dim peer As AutomationPeer = UIElementAutomationPeer.FromElement(_groupsControl)
+            If peer Is Nothing Then Return
+            peer.ResetChildrenCache()
+            Dim children As List(Of AutomationPeer) = peer.GetChildren()
+            If children IsNot Nothing Then
+                For Each child As AutomationPeer In children
+                    child.ResetChildrenCache()
+                Next
+            End If
         End Sub
 
         Private Sub OnRowsSizeChanged(sender As Object, e As SizeChangedEventArgs)

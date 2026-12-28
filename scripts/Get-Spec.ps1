@@ -31,15 +31,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 $root = Split-Path $PSScriptRoot -Parent
 $dir = Join-Path $root 'PLAN'
 $catalog = Join-Path $dir 'spec-catalog.jsonl'
-if (-not (Test-Path -LiteralPath $catalog)) { Write-Host "Get-Spec: catalog missing: $catalog"; exit 2 }
+if (-not (Test-FileDoPath -Path $catalog -PathType Leaf)) { Write-Host "Get-Spec: catalog missing: $catalog"; exit 2 }
 
 function Read-Records([string]$name) {
     $path = Join-Path $dir $name
-    if (-not (Test-Path -LiteralPath $path)) { return }
-    foreach ($l in [IO.File]::ReadAllLines($path)) {
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { return }
+    foreach ($l in @(Read-FileDoLines -Path $path -Encoding 'utf-8' -MaxBytes '16MB')) {
         if ($l.Trim()) { $l | ConvertFrom-Json }
     }
 }
@@ -67,7 +68,7 @@ if ($Id) {
 
     $r = $rows | Where-Object { $_.id -eq $key } | Select-Object -First 1
     $files = @(foreach ($d in @($dir, (Join-Path $dir 'DONE'))) {
-            Get-ChildItem -LiteralPath $d -File -Filter "${key}_*.md" -ErrorAction SilentlyContinue
+            Get-FileDoFiles -Path $d -Name "${key}_*.md" -Depth 1 -ExcludeHidden
         })
     if (-not $r -and -not $files) { Write-Host "ticket ${key} - not in the catalog and no file"; exit 0 }
     if ($r) {
@@ -76,8 +77,9 @@ if ($Id) {
         if ($r.statusNote) { Write-Host "  note: $(Short $r.statusNote 900)" }
     }
     foreach ($f in $files) {
-        $where = if ($f.Directory.Name -eq 'DONE') { 'DONE\' } else { 'active' }
-        Write-Host ("  file: {0}  ({1:N0} B, {2})" -f $f.FullName.Replace($root + '\', ''), $f.Length, $where)
+        $parentName = [IO.Path]::GetFileName([IO.Path]::GetDirectoryName($f.fullPath))
+        $where = if ($parentName -eq 'DONE') { 'DONE\' } else { 'active' }
+        Write-Host ("  file: {0}  ({1:N0} B, {2})" -f $f.fullPath.Replace($root + '\', ''), [int64]$f.sizeBytes, $where)
     }
     exit 0
 }

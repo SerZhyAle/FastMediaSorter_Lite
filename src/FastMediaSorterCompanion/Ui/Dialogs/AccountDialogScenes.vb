@@ -79,6 +79,9 @@ Friend NotInheritable Class AccountDialogScenes
             New DialogScene("dlg-ec-bulk-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlDialogs.BulkAlwaysQuestion("Pixel 8", New String() {Localization.T("Безопасные команды")})) With {
                 .States = New String() {"default"}},
+            New DialogScene("dlg-ec-bulk-all-to-all", ExternalControlPage.WindowId,
+                            Function(state) ExternalControlDialogs.BulkAllToAllQuestion(New String() {Localization.T("Команды, которые управляют питанием и экраном этого устройства"), Localization.T("Команды, которые выполняют ваш текст терминала на этом устройстве")})) With {
+                .States = New String() {"default"}},
             New DialogScene("dlg-ec-log", ExternalControlPage.WindowId, Function(state) ExternalControlLogScene(state)) With {
                 .States = New String() {"default", "empty"}},
             New DialogScene("dlg-drv-signout", "share-main",
@@ -86,7 +89,23 @@ Friend NotInheritable Class AccountDialogScenes
                 .States = New String() {"default"}},
             New DialogScene("dlg-drv-queue-delete", "share-main",
                             Function(state) DrivePage.QueueDeleteQuestion()) With {
+                .States = New String() {"default"}},
+            New DialogScene(ExternalControlElementIds.LinkScreen, "share-main",
+                            Function(state) LinkScreenScene(state)) With {
+                .States = New String() {"default", "sas"}},
+            New DialogScene(ExternalControlElementIds.LinkQr, "share-main",
+                            Function(state) ManagerLinkDeviceDialog.CreateQrHandOverDialog(
+                                "FMSLINK1:sample-not-a-working-link", DateTime.UtcNow.AddMinutes(10), Nothing, IntPtr.Zero, Nothing)) With {
+                .States = New String() {"default"}},
+            New DialogScene(ExternalControlElementIds.LinkSasPrompt, "share-main",
+                            Function(state) ManagerLinkDeviceDialog.CreateSasPromptQuestion("Pixel 8", "123456")) With {
                 .States = New String() {"default"}}}
+    End Function
+
+    ''' <summary>FMSWIN-1319: single-act link-screen scene over no live agent or file picker.</summary>
+    Private Shared Function LinkScreenScene(state As String) As DialogSpec
+        Dim sas As ManagerLinkSasState = If(IsState(state, "sas"), New ManagerLinkSasState("Pixel 8", "123456"), Nothing)
+        Return ManagerLinkDeviceDialog.CreateDialog(Nothing, activeSas:=sas)
     End Function
 
     ''' <summary>dlg-ec-log (13-I): twelve sample lines or empty, never reading the machine's log file.</summary>

@@ -82,8 +82,8 @@ $outFull = [IO.Path]::GetFullPath($outFull).TrimEnd('\', '/')
 
 Write-Subject $checkName "the files declared in scripts/site-served.json, assembled into $outFull; $(Get-TreeLabel $root)"
 
-if (-not (Test-Path -LiteralPath $declPath -PathType Leaf)) { Exit-Verdict $checkName 2 "declaration not found: $declPath" }
-try { $decl = Get-Content -LiteralPath $declPath -Raw -Encoding UTF8 | ConvertFrom-Json }
+if (-not (Test-FileDoPath -Path $declPath -PathType Leaf)) { Exit-Verdict $checkName 2 "declaration not found: $declPath" }
+try { $decl = Read-FileDoText -Path $declPath | ConvertFrom-Json }
 catch { Exit-Verdict $checkName 2 "declaration is not valid JSON: $declPath" }
 
 # --- the output folder must be safe to write and, if it holds anything, safe to empty ----------------
@@ -91,10 +91,10 @@ $rootWithSep = $root + $sep
 if ($outFull -eq $root -or $rootWithSep.StartsWith($outFull + $sep, [StringComparison]::OrdinalIgnoreCase)) {
     Exit-Verdict $checkName 2 "-OutDir is the repository root or one of its parents: $outFull"
 }
-if (Test-Path -LiteralPath $outFull -PathType Leaf) { Exit-Verdict $checkName 2 "-OutDir is a file: $outFull" }
+if (Test-FileDoPath -Path $outFull -PathType Leaf) { Exit-Verdict $checkName 2 "-OutDir is a file: $outFull" }
 $existing = @()
-if (Test-Path -LiteralPath $outFull -PathType Container) {
-    $existing = @(Get-ChildItem -LiteralPath $outFull -Force)
+if (Test-FileDoPath -Path $outFull -PathType Container) {
+    $existing = @(Get-FileDoFiles -Path $outFull -Depth 1) + @(Get-FileDoDirectories -Path $outFull -Depth 1)
     if ($existing.Count -gt 0 -and -not $Clean) { Exit-Verdict $checkName 2 "-OutDir is not empty (pass -Clean to empty it): $outFull" }
 }
 if ($existing.Count -gt 0 -and $outFull.StartsWith($rootWithSep, [StringComparison]::OrdinalIgnoreCase)) {
@@ -164,15 +164,20 @@ function Test-Match($m, [string]$rel) {
 
 # True when every segment of $rel exists under the root with exactly this case: the artifact is served by a
 # case-sensitive host, a case-insensitive disk would let a typo through.
+$script:ExactCaseDirCache = @{}
 function Test-ExactCase([string]$rel) {
     if (-not $rel) { return $true }
     $cur = $root
     foreach ($seg in $rel.Split('/')) {
-        $hit = $false
-        foreach ($e in [IO.Directory]::EnumerateFileSystemEntries($cur)) {
-            if ([IO.Path]::GetFileName($e) -ceq $seg) { $hit = $true; $cur = $e; break }
+        if (-not $script:ExactCaseDirCache.ContainsKey($cur)) {
+            $names = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($e in @(Get-FileDoFiles -Path $cur -Depth 1) + @(Get-FileDoDirectories -Path $cur -Depth 1)) {
+                [void]$names.Add([string]$e.name)
+            }
+            $script:ExactCaseDirCache[$cur] = $names
         }
-        if (-not $hit) { return $false }
+        if (-not $script:ExactCaseDirCache[$cur].Contains($seg)) { return $false }
+        $cur = Join-Path $cur $seg
     }
     return $true
 }
@@ -209,21 +214,22 @@ foreach ($m in $includes) {
     if ($exactOk) {
         $found = @()
         switch ($m.Kind) {
-            'tree' { if (Test-Path -LiteralPath $dir -PathType Container) { $found = @(Get-ChildItem -LiteralPath $dir -File -Recurse -Force) } }
-            'file' { $f = Join-Path $root ($m.Pattern.Replace('/', [string]$sep)); if (Test-Path -LiteralPath $f -PathType Leaf) { $found = @(Get-Item -LiteralPath $f -Force) } }
+            'tree' { if (Test-FileDoPath -Path $dir -PathType Container) { $found = @(Get-FileDoFiles -Path $dir -FullWalk) } }
+            'file' { $f = Join-Path $root ($m.Pattern.Replace('/', [string]$sep)); if (Test-FileDoPath -Path $f -PathType Leaf) { $found = @([pscustomobject]@{ fullPath = $f }) } }
             default {
-                if (Test-Path -LiteralPath $dir -PathType Container) {
-                    $found = @(Get-ChildItem -LiteralPath $dir -File -Force -Recurse:$m.Recursive)
+                if (Test-FileDoPath -Path $dir -PathType Container) {
+                    $depth = if ($m.Recursive) { 0 } else { 1 }
+                    $found = @(Get-FileDoFiles -Path $dir -Depth $depth -FullWalk)
                 }
             }
         }
         foreach ($f in $found) {
-            $rel = $f.FullName.Substring($root.Length + 1).Replace('\', '/')
+            $rel = $f.fullPath.Substring($root.Length + 1).Replace('\', '/')
             if (-not (Test-Match $m $rel)) { continue }
             $destRel = if ($m.StripPrefix -and $rel.StartsWith($m.StripPrefix, [StringComparison]::Ordinal)) { $rel.Substring($m.StripPrefix.Length) } else { $rel }
             $count++
             if (-not $picked.ContainsKey($destRel)) {
-                $picked[$destRel] = $f.FullName
+                $picked[$destRel] = $f.fullPath
                 $srcRelOf[$destRel] = $rel
                 $destRelOfSrc[$rel] = $destRel
             }
@@ -265,8 +271,8 @@ foreach ($src in $picked.Values) {
 }
 
 # --- empty the output folder (only after the whole declaration proved usable), then copy ---------------------
-foreach ($child in $existing) { Remove-FileDoItem -Path $child.FullName -Permanent }
-[void][IO.Directory]::CreateDirectory($outFull)
+foreach ($child in $existing) { Remove-FileDoItem -Path $child.fullPath -Permanent }
+New-FileDoDirectory -Path $outFull | Out-Null
 $copiedRel = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 # Batch whole-directory subtrees when every file under a source directory is picked and maps uniformly to one dest dir.
 $dirGroups = @{}
@@ -286,7 +292,7 @@ foreach ($key in ($dirGroups.Keys | Sort-Object)) {
     if ($destRels.Count -lt 5) { continue }
     $srcParentRel, $dstParentRel = $key -split "`t", 2
     $srcDir = [IO.Path]::Combine($root, $srcParentRel.Replace('/', [string]$sep))
-    $diskFiles = @([IO.Directory]::EnumerateFiles($srcDir, '*', [IO.SearchOption]::AllDirectories))
+    $diskFiles = @(Get-FileDoFiles -Path $srcDir -FullWalk | ForEach-Object { $_.fullPath })
     if ($diskFiles.Count -ne $destRels.Count) { continue }
     $allPicked = $true
     foreach ($df in $diskFiles) {
@@ -307,7 +313,7 @@ foreach ($rel in ($picked.Keys | Sort-Object)) {
     if ($copiedRel.Contains($rel)) { continue }
     $dest = [IO.Path]::Combine($outFull, $rel.Replace('/', [string]$sep))
     $destDir = [IO.Path]::GetDirectoryName($dest)
-    if ($madeDirs.Add($destDir)) { [void][IO.Directory]::CreateDirectory($destDir) }
+    if ($madeDirs.Add($destDir)) { New-FileDoDirectory -Path $destDir | Out-Null }
     Copy-FileDoItem -Source $picked[$rel] -Destination $dest -Replace
 }
 
@@ -315,11 +321,11 @@ foreach ($rel in ($picked.Keys | Sort-Object)) {
 $outFiles = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $ciMap = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
 $bytes = [long]0
-foreach ($p in [IO.Directory]::EnumerateFiles($outFull, '*', [IO.SearchOption]::AllDirectories)) {
-    $rel = $p.Substring($outFull.Length + 1).Replace('\', '/')
+foreach ($entry in @(Get-FileDoFiles -Path $outFull -FullWalk)) {
+    $rel = $entry.path
     [void]$outFiles.Add($rel)
     if (-not $ciMap.ContainsKey($rel)) { $ciMap[$rel] = $rel }
-    $bytes += ([IO.FileInfo]::new($p)).Length
+    $bytes += [long]$entry.sizeBytes
 }
 
 $referenced = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -433,33 +439,32 @@ function Scan-Css([string]$rel, [string]$text) {
     foreach ($r in $refs) { $k, $v = $r -split "`t", 2; Resolve-Ref $rel $k $v }
 }
 
-$utf8 = [Text.UTF8Encoding]::new($false)
 $pageCount = 0
 $cssCount = 0
 foreach ($rel in ($outFiles | Sort-Object)) {
     $ext = [IO.Path]::GetExtension($rel).ToLowerInvariant()
     if ($ext -ne '.html' -and $ext -ne '.css') { continue }
-    $text = [IO.File]::ReadAllText([IO.Path]::Combine($outFull, $rel.Replace('/', [string]$sep)), $utf8)
+    $text = Read-FileDoText -Path ([IO.Path]::Combine($outFull, $rel.Replace('/', [string]$sep)))
     if ($ext -eq '.html') { $pageCount++; Scan-Html $rel $text } else { $cssCount++; Scan-Css $rel $text }
 }
 
 # --- the declared address lists of the site -------------------------------------------------------------------
 $listNote = @()
 if ($outFiles.Contains('sitemap.xml')) {
-    $sm = [IO.File]::ReadAllText([IO.Path]::Combine($outFull, 'sitemap.xml'), $utf8)
+    $sm = Read-FileDoText -Path ([IO.Path]::Combine($outFull, 'sitemap.xml'))
     $n = 0
     foreach ($m in [regex]::Matches($sm, '<loc>\s*([^<]+?)\s*</loc>')) { $n++; Resolve-Ref '' 'sitemap loc' $m.Groups[1].Value }
     foreach ($m in [regex]::Matches($sm, '<xhtml:link\b[^>]*\shref="([^"]+)"')) { $n++; Resolve-Ref '' 'sitemap alternate' $m.Groups[1].Value }
     $listNote += "sitemap.xml $n addresses"
 } else { $offenders.Add('sitemap.xml is not in the artifact') }
 if ($outFiles.Contains('search-index.json')) {
-    $idx = [IO.File]::ReadAllText([IO.Path]::Combine($outFull, 'search-index.json'), $utf8) | ConvertFrom-Json
+    $idx = Read-FileDoText -Path ([IO.Path]::Combine($outFull, 'search-index.json')) | ConvertFrom-Json
     $n = 0
     foreach ($e in @($idx)) { $u = [string](Get-Prop $e 'url'); if ($u) { $n++; Resolve-Ref '' 'search-index url' $u } }
     $listNote += "search-index.json $n addresses"
 } else { $offenders.Add('search-index.json is not in the artifact') }
 if ($outFiles.Contains('robots.txt')) {
-    $rb = [IO.File]::ReadAllText([IO.Path]::Combine($outFull, 'robots.txt'), $utf8)
+    $rb = Read-FileDoText -Path ([IO.Path]::Combine($outFull, 'robots.txt'))
     foreach ($m in [regex]::Matches($rb, '(?im)^\s*Sitemap:\s*(\S+)')) { Resolve-Ref '' 'robots Sitemap' $m.Groups[1].Value }
 } else { $offenders.Add('robots.txt is not in the artifact') }
 

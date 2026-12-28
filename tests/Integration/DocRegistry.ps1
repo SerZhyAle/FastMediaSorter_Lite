@@ -12,11 +12,10 @@ $failures = [Collections.Generic.List[string]]::new()
 $checks = 0
 Write-Subject 'DocRegistry' 'isolated registry, link, anchor, asset, style and source-fact fixtures'
 try {
-    New-Item -ItemType Directory -Path (Join-Path $fixture 'docs'), (Join-Path $fixture 'src/Modern') -Force | Out-Null
+    [void](New-FileDoDirectory -Path @((Join-Path $fixture 'docs'), (Join-Path $fixture 'src/Modern')))
     function Put([string]$path, [string]$text) {
         $full = Join-Path $fixture $path
-        [void][IO.Directory]::CreateDirectory((Split-Path $full -Parent))
-        [IO.File]::WriteAllText($full, $text)
+        [void](Write-FileDoText -Path $full -Text $text -Replace)
     }
     Put 'CLAUDE.md' 'The same five Designer pages become a layout of nine pages, plus four that exist only there.'
     Put 'src/Table_Form.Designer.vb' ((1..5 | ForEach-Object { "Me.Tab_Control.Controls.Add(Me.Tab_Page_$_)" }) -join "`n")
@@ -84,7 +83,7 @@ Inline `...` is a literal.
     Assert-Gate 'excluded asset' 1 'asset outside maintained inventory'
     Put 'docs/sample.md' $baseline
     $policyPath = Join-Path $PSScriptRoot '../../docs/document-registry-policy.json'
-    $policy = Get-Content -LiteralPath $policyPath -Raw | ConvertFrom-Json -AsHashtable
+    $policy = Read-FileDoText -Path $policyPath -MaxBytes '8MB' | ConvertFrom-Json -AsHashtable
     $excludedRoots = @('dev/', 'temp/scratch/', 'exchange-server/cmd/exchange-vectors/testdata/', 'tests/Companion.Tests/TestData/')
     $artifacts = @(
         'dev/contracts/README.md',

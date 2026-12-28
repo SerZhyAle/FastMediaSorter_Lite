@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 ' Ticket 180 T-1. The JSON the wire is written in, byte for byte as the Go module's encoder writes it

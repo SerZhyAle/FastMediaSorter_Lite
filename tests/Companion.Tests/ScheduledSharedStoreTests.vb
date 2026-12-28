@@ -442,4 +442,70 @@ Public Class ScheduledSharedStoreTests
         End Using
     End Sub
 
+    ' --- Sza.AtomicFile migration (FMSWIN-1407) ---------------------------------------------------------------
+
+    <Fact>
+    Public Sub ReplaceText_and_ReplaceBytes_create_and_replace_with_exact_utf8_no_bom_bytes_and_no_tmp_leak()
+        Using tree As New ScratchTree()
+            Dim folder As String = tree.Dir("atomic")
+            Dim target As String = Path.Combine(folder, "sample.json")
+            Dim text As String = "{""name"":""Операція""}"
+            Dim expectedTextBytes As Byte() = New System.Text.UTF8Encoding(False).GetBytes(text)
+
+            ScheduledStoreFiles.ReplaceText(target, text)
+            Assert.Equal(expectedTextBytes, System.IO.File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+
+            Dim updated As Byte() = New Byte() {0, 1, 2, 255}
+            ScheduledStoreFiles.ReplaceBytes(target, updated)
+            Assert.Equal(updated, System.IO.File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ReplaceBytes_retries_past_a_transient_lock_and_leaves_no_tmp()
+        Using tree As New ScratchTree()
+            Dim folder As String = tree.Dir("atomic-transient")
+            Dim target As String = Path.Combine(folder, "sample.json")
+            ScheduledStoreFiles.ReplaceText(target, "before")
+            Using ready As New System.Threading.ManualResetEventSlim(False),
+                  release As New System.Threading.ManualResetEventSlim(False)
+                Dim holder As System.Threading.Tasks.Task = System.Threading.Tasks.Task.Run(
+                    Sub()
+                        Using lockStream As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                            ready.Set()
+                            release.Wait(100)
+                        End Using
+                    End Sub)
+                Assert.True(ready.Wait(5000))
+                ScheduledStoreFiles.ReplaceText(target, "after")
+                holder.GetAwaiter().GetResult()
+            End Using
+            Assert.Equal("after", System.IO.File.ReadAllText(target, New System.Text.UTF8Encoding(False)))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ReplaceBytes_surfaces_error_on_persistent_lock_keeps_old_file_and_leaves_no_tmp()
+        Using tree As New ScratchTree()
+            Dim folder As String = tree.Dir("atomic-persistent")
+            Dim target As String = Path.Combine(folder, "sample.json")
+            Dim before As Byte() = New System.Text.UTF8Encoding(False).GetBytes("before")
+            ScheduledStoreFiles.ReplaceBytes(target, before)
+            Dim thrown As Exception = Nothing
+            Using lockStream As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Try
+                    ScheduledStoreFiles.ReplaceText(target, "after")
+                Catch ex As Exception
+                    thrown = ex
+                End Try
+            End Using
+            Assert.True(TypeOf thrown Is IOException OrElse TypeOf thrown Is UnauthorizedAccessException)
+            Assert.Equal(before, System.IO.File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        End Using
+    End Sub
+
 End Class

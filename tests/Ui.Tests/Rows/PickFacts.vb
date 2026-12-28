@@ -469,4 +469,83 @@ Public NotInheritable Class PickFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Pick_row_stretches_path_input_across_available_width_and_stays_unclipped_when_compact()
+        Sta.Run(
+            Sub()
+                Dim pickedVal As String = "C:\A"
+                Dim makeGroup = Function() As SettingGroup
+                                    Return New SettingGroup("g_pick_wide", "Paths") With {
+                                        .InitiallyOpen = True,
+                                        .Flow = GroupFlow.OneColumn,
+                                        .Rows = New SettingBase() {
+                                            New PickSetting(Of String)("pk_wide", "Source") With {
+                                                .LtrValue = True,
+                                                .Read = Function() pickedVal,
+                                                .Write = Sub(v) pickedVal = v,
+                                                .Display = Function(v) If(v, ""),
+                                                .Parse = Function(t) t,
+                                                .Pickers = New ValuePicker(Of String)() {
+                                                    New ValuePicker(Of String)("p_browse", "Browse..", Function(s, cur) Task.FromResult(Of String)(Nothing)),
+                                                    New ValuePicker(Of String)("p_res", "Resource..", Function(s, cur) Task.FromResult(Of String)(Nothing)),
+                                                    New ValuePicker(Of String)("p_drive", "Drive", Function(s, cur) Task.FromResult(Of String)(Nothing))
+                                                }
+                                            }
+                                        }
+                                    }
+                                End Function
+
+                ' Wide row: path TextBox stretches well past EditorMaxWidth with no unused right-side whitespace
+                Dim wideBench As RowBench = RowBench.Show(New SettingGroup() {makeGroup()}, 744.0, rtl:=False, cultureName:="en")
+                Dim wideBox As TextBox = Assert.IsType(Of TextBox)(wideBench.Editor("pk_wide"))
+                Dim wideCap As CappedWidth = FindAncestorOfType(Of CappedWidth)(wideBox)
+                Assert.NotNull(wideCap)
+                Dim wideDirect As Button = RowBench.Descendants(Of Button)(wideCap).
+                    Single(Function(b) String.Equals(System.Windows.Automation.AutomationProperties.GetAutomationId(b), "p_browse", StringComparison.Ordinal))
+                Dim wideMore As Button = RowBench.Descendants(Of Button)(wideCap).
+                    Single(Function(b) String.Equals(b.Name, "PART_MorePickers", StringComparison.Ordinal))
+
+                Dim expectedCap As Double = wideBench.Host.Metrics().EditorMaxWidth
+                Assert.True(wideBox.ActualWidth > expectedCap + 1.0,
+                    $"Expected wide PickRowModel TextBox ({wideBox.ActualWidth}) to exceed EditorMaxWidth ({expectedCap}).")
+                Dim wideCapRect As Rect = wideCap.TransformToAncestor(wideBench.Root).TransformBounds(New Rect(0.0, 0.0, wideCap.ActualWidth, wideCap.ActualHeight))
+                Dim wideBoxRect As Rect = wideBox.TransformToAncestor(wideBench.Root).TransformBounds(New Rect(0.0, 0.0, wideBox.ActualWidth, wideBox.ActualHeight))
+                Dim wideDirectRect As Rect = wideDirect.TransformToAncestor(wideBench.Root).TransformBounds(New Rect(0.0, 0.0, wideDirect.ActualWidth, wideDirect.ActualHeight))
+                Dim wideMoreRect As Rect = wideMore.TransformToAncestor(wideBench.Root).TransformBounds(New Rect(0.0, 0.0, wideMore.ActualWidth, wideMore.ActualHeight))
+                Assert.True(wideBoxRect.Right <= wideDirectRect.Left + 1.0,
+                    $"Wide TextBox ({wideBoxRect}) overlapped direct picker ({wideDirectRect}).")
+                Assert.True(wideDirectRect.Right <= wideMoreRect.Left + 1.0,
+                    $"Wide direct picker ({wideDirectRect}) overlapped overflow button ({wideMoreRect}).")
+                Assert.True(Math.Abs(wideCapRect.Right - wideMoreRect.Right) <= 1.5,
+                    $"Expected overflow button right edge ({wideMoreRect.Right}) to flush with row edge ({wideCapRect.Right}).")
+
+                ' Compact row: TextBox and picker buttons remain visible and unclipped on one row
+                Dim compactBench As RowBench = RowBench.Show(New SettingGroup() {makeGroup()}, 420.0, rtl:=False, cultureName:="en")
+                Dim compactBox As TextBox = Assert.IsType(Of TextBox)(compactBench.Editor("pk_wide"))
+                Dim compactCap As CappedWidth = FindAncestorOfType(Of CappedWidth)(compactBox)
+                Assert.NotNull(compactCap)
+                Dim compactDirect As Button = RowBench.Descendants(Of Button)(compactCap).
+                    Single(Function(b) String.Equals(System.Windows.Automation.AutomationProperties.GetAutomationId(b), "p_browse", StringComparison.Ordinal))
+                Dim compactMore As Button = RowBench.Descendants(Of Button)(compactCap).
+                    Single(Function(b) String.Equals(b.Name, "PART_MorePickers", StringComparison.Ordinal))
+                Assert.True(compactBox.ActualWidth > 0.0, "Compact TextBox collapsed to zero width.")
+                Assert.True(compactDirect.ActualWidth > 0.0, "Compact direct picker collapsed.")
+                Assert.True(compactMore.ActualWidth > 0.0, "Compact overflow picker collapsed.")
+                Dim compactCapRect As Rect = compactCap.TransformToAncestor(compactBench.Root).TransformBounds(New Rect(0.0, 0.0, compactCap.ActualWidth, compactCap.ActualHeight))
+                Dim compactMoreRect As Rect = compactMore.TransformToAncestor(compactBench.Root).TransformBounds(New Rect(0.0, 0.0, compactMore.ActualWidth, compactMore.ActualHeight))
+                Assert.True(compactMoreRect.Right <= compactCapRect.Right + 1.5,
+                    $"Compact overflow button ({compactMoreRect.Right}) clipped past row edge ({compactCapRect.Right}).")
+            End Sub)
+    End Sub
+
+    Private Shared Function FindAncestorOfType(Of T As DependencyObject)(element As DependencyObject) As T
+        Dim cur As DependencyObject = element
+        While cur IsNot Nothing
+            Dim typed = TryCast(cur, T)
+            If typed IsNot Nothing Then Return typed
+            cur = VisualTreeHelper.GetParent(cur)
+        End While
+        Return Nothing
+    End Function
+
 End Class

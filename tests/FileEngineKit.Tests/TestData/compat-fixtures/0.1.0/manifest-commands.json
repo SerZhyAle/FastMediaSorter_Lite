@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "product": "FileDO",
+  "cliVersion": "1.2",
+  "families": [
+    {
+      "name": "target-first",
+      "operations": [
+        {
+          "name": "copy",
+          "aliases": ["cp"],
+          "options": ["--replace", "--json", "nohist"],
+          "supportsJson": true
+        },
+        {
+          "name": "list",
+          "aliases": [],
+          "options": ["--json"],
+          "supportsJson": true
+        }
+      ]
+    },
+    {
+      "name": "query",
+      "operations": [
+        {
+          "name": "query system",
+          "aliases": [],
+          "options": ["--json"],
+          "supportsJson": true
+        }
+      ]
+    }
+  ],
+  "commands": [
+    { "name": "commands" },
+    { "name": "open-window" }
+  ]
+}

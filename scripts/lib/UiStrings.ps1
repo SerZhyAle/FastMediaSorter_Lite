@@ -115,12 +115,23 @@ function Normalize-UiName([string]$s) {
     [FmsUiStringsHelper]::Normalize($s)
 }
 
+if (-not (Get-Command Get-FileDoFiles -ErrorAction SilentlyContinue) -or -not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue) -or -not (Get-Command Read-FileDoText -ErrorAction SilentlyContinue)) {
+    $fileDoHelper = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper } # native: bootstrap guard before loading FileDoCli.ps1
+}
+
 # Returns @{ en = HashSet; ru = HashSet; uk = HashSet } of normalized product strings.
 function Get-UiStrings([string]$Root) {
     $sets = @{ en = [System.Collections.Generic.HashSet[string]]::new(); ru = [System.Collections.Generic.HashSet[string]]::new(); uk = [System.Collections.Generic.HashSet[string]]::new() }
-    $dirs = @('src\Localization', 'src\FastMediaSorterCompanion\Localization') | ForEach-Object { Join-Path $Root $_ } | Where-Object { Test-Path $_ }
-    foreach ($f in (Get-ChildItem -LiteralPath $dirs -Filter '*.vb' -File)) {
-        [FmsUiStringsHelper]::CollectFile($f.FullName, $sets.ru, $sets.en, $sets.uk)
+    $dirCandidates = @('src\Localization', 'src\FastMediaSorterCompanion\Localization') | ForEach-Object { Join-Path $Root $_ }
+    $dirCheck = Test-FileDoPaths -Path $dirCandidates
+    $dirs = @(for ($di = 0; $di -lt $dirCandidates.Count; $di++) {
+        if ($dirCheck.paths[$di].exists -and $dirCheck.paths[$di].kind -eq 'folder') { $dirCandidates[$di] }
+    })
+    foreach ($d in @($dirs)) {
+        foreach ($f in @(Get-FileDoFiles -Path $d -Name '*.vb' -Depth 1 -ExcludeHidden)) {
+            [FmsUiStringsHelper]::CollectFile($f.fullPath, $sets.ru, $sets.en, $sets.uk)
+        }
     }
     $sets
 }
@@ -152,7 +163,7 @@ function Get-GuideUiMisses([string]$Root, [string[]]$Pages, $Sets, $Exempt) {
     $seen = [System.Collections.Generic.HashSet[string]]::new()
     $out = [System.Collections.Generic.List[string]]::new()
     foreach ($p in $Pages) {
-        $html = [IO.File]::ReadAllText((Join-Path $Root $p), [Text.Encoding]::UTF8)
+        $html = Read-FileDoText -Path (Join-Path $Root $p) -Encoding 'utf-8' -MaxBytes '8MB'
         foreach ($span in (Get-LangSpans $html)) {
             $lang = $span[0]
             foreach ($b in [regex]::Matches($span[1], '(?s)<b\b[^>]*>(.*?)</b>')) {

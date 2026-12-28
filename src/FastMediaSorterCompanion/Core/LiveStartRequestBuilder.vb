@@ -45,7 +45,7 @@ Friend NotInheritable Class LiveStartRequestBuilder
             .AudioKind = audioKind,
             .Mode = mode,
             .Title = If(state.Title, "").Trim(),
-            .Password = If(state.LinkPassword, "").Trim()
+            .Password = state.EffectiveLinkPassword
         }
     End Function
 

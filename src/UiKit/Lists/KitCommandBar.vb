@@ -2,6 +2,7 @@ Imports System.Windows
 Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
+Imports Sza.UiKit.Glyphs
 Imports Sza.UiKit.Host
 Imports Sza.UiKit.Lists
 Imports Sza.UiKit.Model
@@ -22,6 +23,7 @@ Namespace Controls
         Private _declaredMore As List(Of KitCommand) = New List(Of KitCommand)()
         Private _actualMore As KitCommand() = Array.Empty(Of KitCommand)()
         Private _more As Button
+        Private _moreGlyph As KitGlyph
         Private _wraps As Boolean
         Private _look As CommandLook
         Private _listening As Boolean
@@ -124,11 +126,17 @@ Namespace Controls
 
         Private Sub Rebuild(metrics As KitMetrics)
             _buttons = _bar.Select(Function(command) New KitCommandButton(command, _context, _runner, _look)).ToArray()
+            If _more IsNot Nothing Then
+                RemoveHandler _more.Click, AddressOf OnMoreClick
+                RemoveHandler _more.IsEnabledChanged, AddressOf OnMoreIsEnabledChanged
+            End If
+            _moreGlyph = Nothing
             _more = New Button With {.MinWidth = metrics.TargetMin, .MinHeight = metrics.ControlHeight}
             _more.Padding = New Thickness(metrics.ToolbarPadX, 0, metrics.ToolbarPadX, 0)
             _more.SetResourceReference(StyleProperty, "Kit.FlatCommand")
             AutomationProperties.SetAutomationId(_more, "@more")
             AddHandler _more.Click, AddressOf OnMoreClick
+            AddHandler _more.IsEnabledChanged, AddressOf OnMoreIsEnabledChanged
             _actualMore = Array.Empty(Of KitCommand)()
             Dim slots As CommandSlot() = _bar.Select(Function(command, index) New CommandSlot With {
                  .Gap = GapBefore(index, metrics)
@@ -161,13 +169,27 @@ Namespace Controls
 
         Private Sub UpdateMoreCaption()
             Dim caption As String = If(_runner.Host?.Strings?.More, "More")
-            If String.Equals(AutomationProperties.GetName(_more), caption, StringComparison.Ordinal) Then Return
+            If String.Equals(AutomationProperties.GetName(_more), caption, StringComparison.Ordinal) Then
+                ApplyMoreGlyphInk()
+                Return
+            End If
             Dim glyph = KitCommandButton.CommandIcon(New KitCommand("@more", caption, Nothing) With {.Glyph = "nav.more"}, _runner.Host)
+            _moreGlyph = TryCast(glyph, KitGlyph)
             Dim content As New StackPanel With {.Orientation = Orientation.Horizontal}
             If glyph IsNot Nothing Then content.Children.Add(glyph)
             content.Children.Add(New AccessText With {.Text = KitText.ToAccessText(caption)})
             _more.Content = content
             AutomationProperties.SetName(_more, ShellRules.PlainCaption(caption))
+            ApplyMoreGlyphInk()
+        End Sub
+
+        Private Sub OnMoreIsEnabledChanged(sender As Object, e As DependencyPropertyChangedEventArgs)
+            ApplyMoreGlyphInk()
+        End Sub
+
+        Private Sub ApplyMoreGlyphInk()
+            If _more Is Nothing OrElse _moreGlyph Is Nothing Then Return
+            _moreGlyph.SetResourceReference(KitGlyph.InkProperty, If(_more.IsEnabled, "Theme.TextPrimary", "Theme.TextDisabled"))
         End Sub
 
         Private Sub UpdateMore(visibleCount As Integer)

@@ -80,7 +80,12 @@ Friend NotInheritable Class SignInDialog
         Dim current As ExchangeConnectInput = flow.ReadString(seedText)
         flow.SeedLoginHint(presetLogin)
         Dim initialLogin As String = If(seed.IsUsable, flow.LoginFor(presetLogin, seed), If(presetLogin, "").Trim())
-        Dim initialName As String = If(deviceName, Environment.MachineName)
+        Dim held As ExchangeDeviceStatus = flow.HeldStatus()
+        Dim isSameHeld As Boolean = held IsNot Nothing AndAlso held.Configured AndAlso Not flow.ReplacesHeld(initialServer, initialLogin)
+        Dim fallbackName As String = If(isSameHeld AndAlso Not String.IsNullOrWhiteSpace(held.DeviceName),
+                                        held.DeviceName,
+                                        ExchangeDeviceAgent.DefaultDeviceName(Environment.MachineName))
+        Dim initialName As String = If(deviceName, fallbackName)
         Dim lastText As String = seedText
         Dim lastTrust As Boolean = False
 

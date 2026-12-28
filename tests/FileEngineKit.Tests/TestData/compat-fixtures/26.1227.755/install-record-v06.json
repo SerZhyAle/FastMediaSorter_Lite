@@ -1,0 +1,29 @@
+{
+  "release": "26.1227.755",
+  "contract": "SIBLING-INVOCATION",
+  "contractVersion": "0.6",
+  "registryRoot": "Software\\SZA\\Programs",
+  "records": [
+    {
+      "ProductId": "Example.Winget",
+      "Exe": "C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WinGet\\Packages\\SZA.Example\\example.exe",
+      "Channel": "winget",
+      "Version": "26.1227.0755",
+      "ManifestVersion": "1.2.2"
+    },
+    {
+      "ProductId": "Example.Copy",
+      "Exe": "C:\\Apps\\Example\\example.exe",
+      "Channel": "copy",
+      "Version": "26.1227.0755",
+      "ManifestVersion": "1.2.2"
+    },
+    {
+      "ProductId": "Example.Store",
+      "Exe": "C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WindowsApps\\example.exe",
+      "Channel": "msix",
+      "Version": "26.1227.0755",
+      "ManifestVersion": "1.2.2"
+    }
+  ]
+}

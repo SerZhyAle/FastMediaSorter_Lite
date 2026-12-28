@@ -28,9 +28,11 @@ Public Class CacheUsageMeasureTests
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
+        If Not Directory.Exists(root) Then Return
         Try
             Directory.Delete(root, recursive:=True)
-        Catch
+        Catch ex As Exception
+            Throw New IOException($"Failed to remove test temp folder '{root}': {ex.Message}", ex)
         End Try
     End Sub
 
@@ -78,17 +80,18 @@ Public Class CacheUsageMeasureTests
         Touch("readable.cache", 100)
         Touch("session/hidden.cache", 500)
         Dim session As New DirectoryInfo(Path.Combine(root, "session"))
-        Dim original As DirectorySecurity = session.GetAccessControl()
         Dim denied As DirectorySecurity = session.GetAccessControl()
-        denied.AddAccessRule(New FileSystemAccessRule(WindowsIdentity.GetCurrent().User,
-                            FileSystemRights.ListDirectory, AccessControlType.Deny))
+        Dim denyRule As New FileSystemAccessRule(WindowsIdentity.GetCurrent().User,
+                            FileSystemRights.ListDirectory, AccessControlType.Deny)
+        denied.AddAccessRule(denyRule)
         Try
             session.SetAccessControl(denied)
             Assert.Throws(Of UnauthorizedAccessException)(Function() CacheUsageMeasure.TreeBytes(root))
             Assert.Throws(Of UnauthorizedAccessException)(Function() CacheUsageMeasure.FlatBytes(session.FullName, "*.cache"))
             Assert.Throws(Of UnauthorizedAccessException)(Sub() CacheMaintenance.ClearFiles(session.FullName, "*.cache"))
         Finally
-            session.SetAccessControl(original)
+            denied.RemoveAccessRuleSpecific(denyRule)
+            session.SetAccessControl(denied)
         End Try
     End Sub
 

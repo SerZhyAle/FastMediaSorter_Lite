@@ -72,11 +72,11 @@ trap {
 if ($FastRevision -notmatch '^[0-9a-f]{40}$' -or $BestRevision -notmatch '^[0-9a-f]{40}$') {
     throw "A revision must be an exact commit (40 hex chars), never a branch or tag name."
 }
-if (-not (Test-Path -LiteralPath $offlineManifest)) { throw "Offline digest manifest not found: $offlineManifest" }
+if (-not (Test-FileDoPath -Path $offlineManifest)) { throw "Offline digest manifest not found: $offlineManifest" }
 
 # "<sha256>  <set>/<code>.traineddata" per line, '#' comments allowed.
 $offlineHashes = @{}
-foreach ($line in Get-Content -LiteralPath $offlineManifest) {
+foreach ($line in @(Read-FileDoLines -Path $offlineManifest)) {
     $trimmed = $line.Trim()
     if ($trimmed.Length -eq 0 -or $trimmed.StartsWith('#')) { continue }
     $parts = $trimmed -split '\s+', 2
@@ -87,7 +87,7 @@ foreach ($line in Get-Content -LiteralPath $offlineManifest) {
 $cachedTierHashes = @{}
 foreach ($tier in @('fast', 'best')) {
     $tierDir = Join-Path $cacheRoot $tier
-    $cachedTierHashes[$tier] = if (Test-Path -LiteralPath $tierDir -PathType Container) { Get-FileDoDirSha256Map -Path $tierDir } else { @{} }
+    $cachedTierHashes[$tier] = if (Test-FileDoPath -Path $tierDir -PathType Container) { Get-FileDoDirSha256Map -Path $tierDir } else { @{} }
 }
 
 function Get-RecordedBytes {
@@ -96,18 +96,18 @@ function Get-RecordedBytes {
     $dir = Join-Path $cacheRoot $Tier
     $dest = Join-Path $dir "$Code.traineddata"
     $url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_$Tier/$Revision/$Code.traineddata"
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    [void](New-FileDoDirectory -Path $dir)
 
     $manifestKey = "$Tier/$Code.traineddata"
     $expected = $null
     if ($offlineHashes.ContainsKey($manifestKey)) { $expected = $offlineHashes[$manifestKey] }
 
-    if (Test-Path -LiteralPath $dest) {
+    if (Test-FileDoPath -Path $dest) {
         $tierMap = $cachedTierHashes[$Tier]
         $digest = if ($tierMap -and $tierMap.ContainsKey("$Code.traineddata")) { $tierMap["$Code.traineddata"] } else { Get-FileDoSha256 -Path $dest }
         if ($null -eq $expected -or $digest -eq $expected) {
             Write-Host "  cached  $Tier/$Code"
-            return @{ Digest = $digest; Size = (Get-Item -LiteralPath $dest).Length }
+            return @{ Digest = $digest; Size = (Get-FileDoInfo -Path $dest).sizeBytes }
         }
         Write-Host "  stale cache for $manifestKey - refetching"
         Remove-FileDoItem -Path $dest -Permanent
@@ -115,17 +115,21 @@ function Get-RecordedBytes {
 
     $tmp = "$dest.part"
     try {
-        Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing
+        if ($null -ne $expected) {
+            [void](Invoke-FileDoFetch -Url $url -Destination $tmp -Sha256 $expected -Replace -Timeout '120s')
+        } else {
+            [void](Invoke-FileDoFetch -Url $url -Destination $tmp -Replace -Timeout '120s')
+        }
         $digest = Get-FileDoSha256 -Path $tmp
         if ($null -ne $expected -and $digest -ne $expected) {
             throw "Downloaded $manifestKey does not match scripts\tessdata.sha256 (got $digest, expected $expected)."
         }
         Move-FileDoItem -Source $tmp -Destination $dest -Replace -Permanent
         Write-Host "  fetched $Tier/$Code"
-        return @{ Digest = $digest; Size = (Get-Item -LiteralPath $dest).Length }
+        return @{ Digest = $digest; Size = (Get-FileDoInfo -Path $dest).sizeBytes }
     }
     finally {
-        if (Test-Path -LiteralPath $tmp) { Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors }
+        if (Test-FileDoPath -Path $tmp) { Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors }
     }
 }
 
@@ -216,7 +220,7 @@ End Module
 "@
 
 # One line-ending convention in the output (AppendLine and the template differ otherwise).
-$template = $template -replace "`r?`n", "`r`n"
-Set-Content -LiteralPath $outputPath -Value $template -Encoding UTF8
+$template = ($template -replace "`r?`n", "`r`n") + "`r`n"
+[void](Write-FileDoText -Path $outputPath -Text $template -Encoding 'utf-8' -Replace)
 Write-Host "OCR pack pin manifest written: $outputPath ($($pins.Count) rows, revisions $FastRevision / $BestRevision)."
 exit 0

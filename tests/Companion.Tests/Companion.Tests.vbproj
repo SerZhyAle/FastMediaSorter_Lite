@@ -22,6 +22,14 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- FMSWIN-1404: committed local feed packages\atomicfile. -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+    <!-- FMSWIN-1353: committed local feed packages\activationkit. -->
+    <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
+    <!-- FMSWIN-1419: committed local feed packages\diagnosticskit. -->
+    <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
+    <!-- FMSWIN-1425: committed local feed packages\clipboardguard. -->
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
   </ItemGroup>
 
   <ItemGroup>
@@ -87,6 +95,12 @@
        byte from vectors/ticket-packet-v1/) is what the ticket receiver tests seal and deposit. -->
   <ItemGroup>
     <None Include="TestData\ticket-packet-v1\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="TestData\file-resume-v1\**">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="TestData\scheduledkit-compat-fixtures\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

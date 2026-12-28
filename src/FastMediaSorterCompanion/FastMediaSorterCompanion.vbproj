@@ -80,9 +80,9 @@
     <PackageReference Include="ZXing.Net" Version="0.16.11" />
     <PackageReference Include="ZXing.Net.Bindings.Windows.Compatibility" Version="0.16.16" />
     <!-- Spec 227: the linked QrCodeDecoder falls back to Magick.NET for what GDI+ cannot read
-         (a WEBP phone screenshot), through the viewer's own read gate and version
-         (specification 270). The Manager carries its own native copy, so a Manager-only
-         Server installation does not depend on the viewer's payload. -->
+         (a WEBP phone screenshot), through the viewer's own read gate (specification 270). The version
+         is the viewer's: both programs load the one Magick.Native-Q8-x64.dll of their folder, and the
+         Server package carries that file for a Manager-only installation. -->
     <PackageReference Include="Magick.NET-Q8-x64" Version="15.0.0" />
   </ItemGroup>
 
@@ -102,7 +102,15 @@
          would - the versioned package Sza.UiKit from the local feed (repository-root
          nuget.config; dist\nuget is packed by scripts/Pack-UiKit.ps1). The Compile include
          below is the program-side host adapter (src/UiKitHost), not kit source. -->
-    <PackageReference Include="Sza.UiKit" Version="0.16.0" />
+    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <!-- FMSWIN-1404: committed local feed packages\atomicfile (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+    <!-- FMSWIN-1353: committed local feed packages\activationkit (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
+    <!-- FMSWIN-1419: committed local feed packages\diagnosticskit (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
+    <!-- FMSWIN-1425: committed local feed packages\clipboardguard (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
@@ -142,6 +150,10 @@
     </EmbeddedResource>
     <EmbeddedResource Include="..\..\help-map.json">
       <LogicalName>help-map.json</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\assets\identity\identity-manifest.json">
+      <WithCulture>false</WithCulture>
+      <LogicalName>identity-manifest.json</LogicalName>
     </EmbeddedResource>
     <!-- Keep the share badge on windows and both notification area renditions. -->
     <EmbeddedResource Include="..\..\assets\identity\out\share.ico">
@@ -198,7 +210,6 @@
     <Compile Include="..\AppCommands\AppCommandsSetting.vb" Link="AppCommands\AppCommandsSetting.vb" />
     <Compile Include="..\AppCommands\AppCommandsText.vb" Link="AppCommands\AppCommandsText.vb" />
     <Compile Include="..\AppCommands\ShareManagerCommandTable.vb" Link="AppCommands\ShareManagerCommandTable.vb" />
-    <Compile Include="..\AppCommands\SiblingInstallRecord.vb" Link="AppCommands\SiblingInstallRecord.vb" />
     <!-- FMSWIN-0373 P6/P7: the remote catalogue builder (whole-file modern-only, reads src\RemoteControl\) and the test-build verbs (whole-file
          guarded by the conformance-build constant: this project defines no such constant, so the file compiles to nothing in every shipping build). -->
     <Compile Include="..\AppCommands\RemoteVerbCatalogue.vb" Link="AppCommands\RemoteVerbCatalogue.vb" />
@@ -236,6 +247,7 @@
     -->
     <Compile Include="..\Support\SitePages.vb" Link="Core\SitePages.vb" />
     <Compile Include="..\Support\AboutResources.vb" Link="Core\AboutResources.vb" />
+    <Compile Include="..\Support\TempFolderSetting.vb" Link="Core\TempFolderSetting.vb" />
     <Compile Include="..\SettingsNavIconPalette.vb" Link="Theming\SettingsNavIconPalette.vb" />
     <Compile Include="..\Icons\IconMap.vb" Link="Core\IconMap.vb" />
     <Compile Include="..\Icons\SvgPathData.vb" Link="Core\SvgPathData.vb" />
@@ -299,6 +311,8 @@
     -->
     <!-- FMSWIN-0900: the exchange client is the kit project; only the product side of its host seam is linked -->
     <ProjectReference Include="..\ExchangeKit\Sza.ExchangeKit.vbproj" />
+    <!-- FMSWIN-1310: shared Windows FileDO engine client (WINDOWS-FILE-ENGINE v0.1) -->
+    <ProjectReference Include="..\FileEngineKit\Sza.FileEngineKit.vbproj" />
     <Compile Include="..\Exchange_ProductHost.vb" Link="Exchange\Exchange_ProductHost.vb" />
     <!--
       Ticket FMSWIN-0373 P3: the decision core of the REMOTE-CONTROL target role (request check, grants, consent, judge,
@@ -340,5 +354,33 @@
     <ProjectReference Include="..\ScheduledKit\Sza.ScheduledKit.vbproj" />
     <Import Include="Sza.ScheduledKit" />
   </ItemGroup>
+
+  <!--
+    Spec 227 / FMSWIN-1268: the phone code intake - the paste, the QR reader and the read gate of the image formats
+    GDI+ cannot open - linked from the viewer's source tree. This program is its only user beside the viewer, so it is
+    compiled here and not by Sza.ScheduledKit, which would carry Magick.NET into every host that schedules files.
+  -->
+  <ItemGroup>
+    <Compile Include="..\Resources\ClipboardPaste.vb" Link="Core\ClipboardPaste.vb" />
+    <Compile Include="..\Resources\QrCodeDecoder.vb" Link="Core\QrCodeDecoder.vb" />
+    <Compile Include="..\Resources\PhoneConnectionIntake.vb" Link="Core\PhoneConnectionIntake.vb" />
+    <Compile Include="..\Imaging\ImageSignature.vb" Link="Imaging\ImageSignature.vb" />
+    <Compile Include="..\Imaging\AnimationHeader.vb" Link="Imaging\AnimationHeader.vb" />
+    <Compile Include="..\Imaging\MagickReadGate.vb" Link="Imaging\MagickReadGate.vb" />
+    <Compile Include="..\Imaging\MagickResourceLimits.vb" Link="Imaging\MagickResourceLimits.vb" />
+  </ItemGroup>
+
+  <!--
+    FMSWIN-1268: Magick.Native contains LGPL libraries, so it stays a separate file the user can replace, beside the exe
+    and outside the single-file bundle. The other native libraries still travel inside it
+    (IncludeNativeLibrariesForSelfExtract). scripts/Test-ImageBackendArtifacts.ps1 judges the result.
+  -->
+  <Target Name="KeepMagickNativeLooseInSingleFile" BeforeTargets="_ComputeFilesToBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'Magick.Native-Q8-x64.dll'">
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 
 </Project>

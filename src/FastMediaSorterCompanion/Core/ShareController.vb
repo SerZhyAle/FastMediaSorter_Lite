@@ -45,6 +45,149 @@ Public Module ShareController
         Public Property ErrorText As String = ""
     End Class
 
+    ''' <summary>Outcome of activating the personal-mode listening path (REMOTE-CONTROL 0.29 rule 34,
+    ''' canon invariant 11). Never raises a UAC prompt.</summary>
+    Public NotInheritable Class PersonalPathActivation
+        Public Property Path As ServerFeatures.PersonalListeningPath = ServerFeatures.PersonalListeningPath.Dormant
+        Public Property DirectLanReady As Boolean
+        Public Property UsesRelayFallback As Boolean
+        Public Property FirewallVerdict As PortVerdict = PortVerdict.NotChecked
+        Public Property Status As WorkerStatus
+        Public Property ErrorText As String = ""
+    End Class
+
+    ''' <summary>Pure: worker may start/serve only when strict server features are enabled or the
+    ''' device is linked in personal mode (canon invariant 11).</summary>
+    Friend Function MayActivateWorker(strictFeaturesEnabled As Boolean, personalCircleActive As Boolean) As Boolean
+        Return strictFeaturesEnabled OrElse personalCircleActive
+    End Function
+
+    ''' <summary>Pure: in personal mode only verified current-epoch circle members on a non-guest
+    ''' account may be admitted on the direct LAN path.</summary>
+    Friend Function ShouldAdmitPersonalPeer(personalCircleActive As Boolean, peerStatus As ExchangeCircleMemberStatus,
+                                            isGuestAccount As Boolean) As Boolean
+        Return personalCircleActive AndAlso Not isGuestAccount AndAlso peerStatus = ExchangeCircleMemberStatus.Verified
+    End Function
+
+    ''' <summary>Pure: picks Dormant, DirectLan (no UAC), or transparent RelayFallback (no UAC).</summary>
+    Friend Function DecidePersonalPath(workerAvailable As Boolean, personalCircleActive As Boolean,
+                                       firewallPrepared As Boolean, firewallVerdict As PortVerdict) As PersonalPathActivation
+        If Not workerAvailable OrElse Not personalCircleActive Then
+            Return New PersonalPathActivation With {
+                .Path = ServerFeatures.PersonalListeningPath.Dormant,
+                .DirectLanReady = False,
+                .UsesRelayFallback = False,
+                .FirewallVerdict = PortVerdict.NotChecked}
+        End If
+        If firewallPrepared Then
+            Return New PersonalPathActivation With {
+                .Path = ServerFeatures.PersonalListeningPath.DirectLan,
+                .DirectLanReady = True,
+                .UsesRelayFallback = False,
+                .FirewallVerdict = firewallVerdict}
+        End If
+        Return New PersonalPathActivation With {
+            .Path = ServerFeatures.PersonalListeningPath.RelayFallback,
+            .DirectLanReady = False,
+            .UsesRelayFallback = True,
+            .FirewallVerdict = firewallVerdict}
+    End Function
+
+    ''' <summary>Pure: downgrades DirectLan to RelayFallback if the live firewall check after bind
+    ''' reports Blocked, preserving status and error text.</summary>
+    Friend Function ReconcilePersonalPathAfterBind(activation As PersonalPathActivation,
+                                                  livePortVerdict As PortVerdict) As PersonalPathActivation
+        If activation Is Nothing Then Return New PersonalPathActivation()
+        If activation.Path = ServerFeatures.PersonalListeningPath.DirectLan AndAlso livePortVerdict = PortVerdict.Blocked Then
+            activation.Path = ServerFeatures.PersonalListeningPath.RelayFallback
+            activation.DirectLanReady = False
+            activation.UsesRelayFallback = True
+            activation.FirewallVerdict = PortVerdict.Blocked
+            Return activation
+        End If
+        If livePortVerdict <> PortVerdict.NotChecked Then activation.FirewallVerdict = livePortVerdict
+        Return activation
+    End Function
+
+    ''' <summary>
+    ''' Activates the personal-mode sharing path without UAC (REMOTE-CONTROL 0.29 rule 34, Q3).
+    ''' Stays dormant before linking; selects direct LAN when the program-scoped firewall rule is
+    ''' prepared, and transparently falls back to exchange relay when it is absent or blocked.
+    ''' </summary>
+    Public Async Function ActivatePersonalPathAsync(folders As List(Of ShareFolder),
+                                                    Optional pollSeconds As Integer = 15) As Task(Of PersonalPathActivation)
+        If Not WorkerProcess.IsAvailable() OrElse Not ServerFeatures.IsPersonalCircleActive() Then
+            Return DecidePersonalPath(False, False, False, PortVerdict.NotChecked)
+        End If
+        Dim fwVerdict As PortVerdict = Await Task.Run(Function() SharePortCheck.CheckFirewallPrepared())
+        Dim fwPrepared As Boolean = ServerFeatures.IsFirewallPreparedForPersonalMode(fwVerdict)
+        Dim activation As PersonalPathActivation = DecidePersonalPath(True, True, fwPrepared, fwVerdict)
+        If folders Is Nothing OrElse folders.Count = 0 Then Return activation
+
+        Dim filtered As List(Of ShareFolder) = FilterPersonalOfferedFolders(folders)
+        If filtered.Count = 0 Then Return activation
+
+        Dim res As ShareResult = Await ShareFoldersAsync(filtered, pollSeconds:=pollSeconds, startServing:=True,
+                                                         blockedPaths:=PersonalOfferedPathGuard.ProtectedSecretStoreRoots())
+        activation.Status = res.Status
+        activation.ErrorText = res.ErrorText
+        If activation.Path = ServerFeatures.PersonalListeningPath.DirectLan AndAlso
+           activation.Status IsNot Nothing AndAlso activation.Status.Running AndAlso activation.Status.ListenPort > 0 Then
+            Dim port As Integer = activation.Status.ListenPort
+            Dim lan As String = If(activation.Status.Reachability IsNot Nothing, If(activation.Status.Reachability.LanAddress, ""), "")
+            Dim liveResult As PortCheckResult = Await Task.Run(Function() SharePortCheck.Run(port, lan))
+            activation = ReconcilePersonalPathAfterBind(activation, liveResult.Verdict)
+        End If
+        Return activation
+    End Function
+
+    ''' <summary>Shares personal-mode offered folders with strict root validation and additive
+    ''' secret-store blockedPaths exclusion. An empty list after filtering calls UnshareAllAsync
+    ''' so nothing remains exposed.</summary>
+    Friend Async Function SharePersonalOfferedAsync(folders As List(Of ShareFolder),
+                                                    Optional pollSeconds As Integer = 15,
+                                                    Optional startServing As Boolean = True,
+                                                    Optional blockedPaths As IEnumerable(Of String) = Nothing) As Task(Of ShareResult)
+        Dim effectiveBlocked As IEnumerable(Of String) = If(blockedPaths, PersonalOfferedPathGuard.ProtectedSecretStoreRoots())
+        Dim filtered As List(Of ShareFolder) = FilterPersonalOfferedFolders(folders, effectiveBlocked)
+        If filtered.Count = 0 Then Return Await UnshareAllAsync()
+        Return Await ShareFoldersAsync(filtered, pollSeconds:=pollSeconds, startServing:=startServing, blockedPaths:=effectiveBlocked)
+    End Function
+
+    Private Function FilterPersonalOfferedFolders(folders As List(Of ShareFolder),
+                                                  Optional secretRoots As IEnumerable(Of String) = Nothing) As List(Of ShareFolder)
+        Dim filtered As New List(Of ShareFolder)()
+        If folders Is Nothing Then Return filtered
+        For Each f As ShareFolder In folders
+            If f Is Nothing Then Continue For
+            Dim canonical As String = ""
+            Dim refusal As PersonalOfferedPathRefusal = PersonalOfferedPathRefusal.None
+            If Not PersonalOfferedPathGuard.ValidateOfferedRoot(f.hostPath, canonical, refusal, secretRoots) Then Continue For
+            filtered.Add(New ShareFolder With {
+                .name = f.name,
+                .hostPath = canonical,
+                .readOnly = f.readOnly,
+                .owner = f.owner,
+                .accessPin = f.accessPin,
+                .pinProtected = f.pinProtected})
+        Next
+        Return filtered
+    End Function
+
+    ''' <summary>
+    ''' Ensures an already-running worker is stopped when neither strict-mode server features nor
+    ''' a linked personal circle are active (canon invariant 11). Never spawns a worker and never
+    ''' stops an already-enabled strict-mode or linked personal-mode install.
+    ''' </summary>
+    Public Async Function EnsureDormantIfUnlinkedAsync() As Task(Of Boolean)
+        If ServerFeatures.IsEnabled() Then Return False
+        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(500))
+        If resp IsNot Nothing AndAlso resp.Ok AndAlso resp.Status IsNot Nothing AndAlso resp.Status.Running Then
+            Await SendAsync(New WorkerRequest With {.type = "StopServer"}, 4000)
+        End If
+        Return True
+    End Function
+
     ''' <summary>
     ''' Ensures the worker runs, replaces its shared-folder list, starts the SFTP
     ''' server, then polls until the worker's reachability probe finishes (LAN +
@@ -53,10 +196,12 @@ Public Module ShareController
     ''' <see cref="ShareResult.ErrorText"/>.
     ''' </summary>
     Public Async Function ShareFoldersAsync(folders As List(Of ShareFolder),
-                                            Optional pollSeconds As Integer = 15, Optional startServing As Boolean = True) As Task(Of ShareResult)
+                                            Optional pollSeconds As Integer = 15, Optional startServing As Boolean = True,
+                                            Optional blockedPaths As IEnumerable(Of String) = Nothing) As Task(Of ShareResult)
         Dim r As New ShareResult()
         If Not WorkerProcess.IsAvailable() Then Return r
         r.Available = True
+        If Not ServerFeatures.IsEnabled() Then Return r
 
         Dim ensured As WorkerResponse = Await Task.Run(Function() WorkerProcess.EnsureRunning(6000))
         If ensured Is Nothing Then Return r
@@ -70,7 +215,7 @@ Public Module ShareController
         r.Status = ensured.Status
         If startServing Then MarkShareEverStarted()
 
-        Await ServeAsync(r, folders, pollSeconds, WorkerIpc.PipeName, startServing)
+        Await ServeAsync(r, folders, pollSeconds, WorkerIpc.PipeName, startServing, blockedPaths)
         Return r
     End Function
 
@@ -81,12 +226,22 @@ Public Module ShareController
     ''' one, and a refused start is reported with the worker's own words.
     ''' </summary>
     Friend Async Function ServeAsync(r As ShareResult, folders As List(Of ShareFolder),
-                                     pollSeconds As Integer, pipeName As String, Optional startServing As Boolean = True) As Task
+                                     pollSeconds As Integer, pipeName As String, Optional startServing As Boolean = True,
+                                     Optional blockedPaths As IEnumerable(Of String) = Nothing) As Task
         ' Push the network policy BEFORE the server starts so the first reachability
         ' pass already honors LAN-only (no UPnP) and the connection cap.
         Await PushNetworkPolicyAsync(pipeName)
 
+        Dim blockedList As List(Of String) = Nothing
+        If blockedPaths IsNot Nothing Then
+            Dim normalized As List(Of String) = blockedPaths.
+                Where(Function(p) Not String.IsNullOrWhiteSpace(p)).
+                Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            If normalized.Count > 0 Then blockedList = normalized
+        End If
+
         Dim setResp As WorkerResponse = Await SendAsync(New WorkerRequest With {.type = "SetSharedFolders", .folders = FmsFoldersOnly(folders),
+            .blockedPaths = blockedList,
             .PinConfiguration = r.Status IsNot Nothing AndAlso r.Status.ResourcePinSupported}, 5000, pipeName)
         Dim refused As String = RefusedText(setResp)
         If refused <> "" Then
@@ -208,7 +363,7 @@ Public Module ShareController
     ''' Returns the (possibly refreshed) status, or Nothing if unreachable.
     ''' </summary>
     Public Async Function EnsureRunningReconciledAsync() As Task(Of WorkerStatus)
-        If Not WorkerProcess.IsAvailable() Then Return Nothing
+        If Not WorkerProcess.IsAvailable() OrElse Not ServerFeatures.IsEnabled() Then Return Nothing
         Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.EnsureRunning(6000))
         ' A refusal leaves nothing to reconcile with - nothing it said was read, and nothing
         ' more is sent to it. The caller reads RefusalMessage() for the sentence.
@@ -286,6 +441,7 @@ Public Module ShareController
     ''' <summary>Starts the server on the worker's persisted folder list (FMSWIN-0932, the start-up restore). Returns
     ''' the worker's answer (Nothing when nobody answered).</summary>
     Friend Async Function StartServerAsync(origin As String) As Task(Of WorkerResponse)
+        If Not ServerFeatures.IsEnabled() Then Return Nothing
         WorkerProcess.NoteServerChange("start", origin)
         Return Await SendAsync(New WorkerRequest With {.type = "StartServer"}, 6000)
     End Function

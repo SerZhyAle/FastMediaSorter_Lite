@@ -7,7 +7,9 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.IO.Compression
 Imports System.Text
+Imports System.Threading
 Imports FastMediaSorterCompanion
+Imports Sza.FileEngineKit
 Imports Xunit
 
 ''' <summary>
@@ -341,6 +343,176 @@ Public Class ScheduledBackupRestoreTests
             Dim text As String = ScheduledBackupRestoreText.FailureMessage(code, "D:\Target", "Photos_001.zip")
             Assert.False(String.IsNullOrWhiteSpace(text), code.ToString())
         Next
+    End Sub
+
+    <Fact, Trait("Kind", "Unit")>
+    Public Sub Scan_lists_suffixed_and_legacy_dated_copies_newest_sequence_first_and_validates_restore()
+        Dim root As String = TempFolder()
+        Try
+            Dim op As ScheduledOperation = LocalBackupOp(
+                retention:=BackupRetentionMode.Dated,
+                source:=Path.Combine(root, "Source"),
+                destination:=Path.Combine(root, "Dest"))
+            Directory.CreateDirectory(op.Destination.Path)
+            Dim restoreTarget As String = Path.Combine(root, "Restored")
+            Dim stem As String = op.BackupStem
+            Dim sameMinute As New DateTime(2026, 11, 25, 9, 0, 0)
+
+            Dim older As String = Path.Combine(op.Destination.Path, BackupCommandLine.DatedArchiveName(stem, New DateTime(2026, 11, 10, 9, 0, 0), False))
+            Dim seq1 As String = Path.Combine(op.Destination.Path, BackupCommandLine.DatedArchiveName(stem, sameMinute, False, 1))
+            Dim seq2 As String = Path.Combine(op.Destination.Path, BackupCommandLine.DatedArchiveName(stem, sameMinute, False, 2))
+            Dim seq10 As String = Path.Combine(op.Destination.Path, BackupCommandLine.DatedArchiveName(stem, sameMinute, False, 10))
+            Dim bad0 As String = Path.Combine(op.Destination.Path, stem & "-2611250900-0.zip")
+            Dim bad1 As String = Path.Combine(op.Destination.Path, stem & "-2611250900-1.zip")
+            Dim badZeroPad As String = Path.Combine(op.Destination.Path, stem & "-2611250900-02.zip")
+            Dim bad1000 As String = Path.Combine(op.Destination.Path, stem & "-2611250900-1000.zip")
+
+            WriteValidZip(older, "old.txt")
+            WriteValidZip(seq1, "one.txt")
+            WriteValidZip(seq2, "two.txt")
+            WriteValidZip(seq10, "ten.txt")
+            WriteValidZip(bad0, "bad.txt")
+            WriteValidZip(bad1, "bad.txt")
+            WriteValidZip(badZeroPad, "bad.txt")
+            WriteValidZip(bad1000, "bad.txt")
+
+            Dim scan As ScheduledBackupScanResult = ScheduledBackupCopies.Scan(op)
+            Assert.Equal(4, scan.Copies.Count)
+            Assert.Equal(New String() {Path.GetFileName(seq10), Path.GetFileName(seq2), Path.GetFileName(seq1), Path.GetFileName(older)},
+                         scan.Copies.Select(Function(c As ScheduledBackupCopy) c.FileName).ToArray())
+            Assert.Equal(10, scan.Copies(0).SequenceNumber)
+            Assert.Equal(2, scan.Copies(1).SequenceNumber)
+            Assert.Equal(1, scan.Copies(2).SequenceNumber)
+            Assert.Equal(Path.GetFileName(seq2), ScheduledBackupCopies.MatchPreferredFileName(scan.Copies, seq2))
+
+            Dim check As BackupRestoreValidationResult = ScheduledBackupRestoreValidator.ValidateAll(
+                op, scan.Copies(1), restoreTarget, fileDoAvailable:=True, protectedFolders:=Nothing)
+            Assert.True(check.Ok, check.Code.ToString())
+        Finally
+            Directory.Delete(root, True)
+        End Try
+    End Sub
+
+    Private NotInheritable Class RestoreFakeDiscoveryEnv
+        Implements IFileEngineDiscoveryEnvironment
+
+        Public ReadOnly ExePath As String
+        Public Sub New(exePath As String)
+            Me.ExePath = exePath
+        End Sub
+
+        Public Function GetEnvironmentVariable(name As String) As String Implements IFileEngineDiscoveryEnvironment.GetEnvironmentVariable
+            Return ""
+        End Function
+
+        Public Function FileExists(path As String) As Boolean Implements IFileEngineDiscoveryEnvironment.FileExists
+            Return String.Equals(path, ExePath, StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Public Function GetLastWriteTimeUtc(path As String) As DateTime Implements IFileEngineDiscoveryEnvironment.GetLastWriteTimeUtc
+            Return New DateTime(2026, 12, 26, 12, 0, 0, DateTimeKind.Utc)
+        End Function
+
+        Public Function ResolveFinalPath(path As String) As String Implements IFileEngineDiscoveryEnvironment.ResolveFinalPath
+            Return path
+        End Function
+
+        Public Function ReadInstallRecords() As IReadOnlyList(Of FileEngineInstallRecord) Implements IFileEngineDiscoveryEnvironment.ReadInstallRecords
+            Return Array.Empty(Of FileEngineInstallRecord)()
+        End Function
+
+        Public Function ReadRegisteredApplicationCommand(exeName As String) As String Implements IFileEngineDiscoveryEnvironment.ReadRegisteredApplicationCommand
+            Return ""
+        End Function
+
+        Public Function GetPathDirectories() As IReadOnlyList(Of String) Implements IFileEngineDiscoveryEnvironment.GetPathDirectories
+            Return Array.Empty(Of String)()
+        End Function
+
+        Public Function GetRealApplicationDirectory() As String Implements IFileEngineDiscoveryEnvironment.GetRealApplicationDirectory
+            Return ""
+        End Function
+
+        Public Function ProbeManifest(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput Implements IFileEngineDiscoveryEnvironment.ProbeManifest
+            Return New FileEngineProbeOutput With {
+                .Started = True,
+                .ExitCode = 0,
+                .StandardOutput = "{""cliVersion"":""1.2"",""schemaVersion"":1,""product"":""filedo"",""families"":[{""name"":""target-first"",""operations"":[{""name"":""restore"",""options"":[""to"",""--no-ui"",""--events"",""--stop-file"",""--json"",""nohist""]}]}]}"
+            }
+        End Function
+    End Class
+
+    Private NotInheritable Class RestoreFakeTransport
+        Implements IFileEngineProcessTransport
+
+        Public LastRequest As FileEngineProcessRequest
+
+        Public Function Execute(request As FileEngineProcessRequest, cancellationToken As CancellationToken) As FileEngineProcessOutput Implements IFileEngineProcessTransport.Execute
+            LastRequest = request
+            request.OnEvent?.Invoke(New FileEngineEvent With {
+                .Kind = FileEngineEventKind.Progress,
+                .DoneItems = 2,
+                .TotalItems = 4,
+                .DoneBytes = 512,
+                .TotalBytes = 1024
+            })
+            If Not String.IsNullOrEmpty(request.EventsFilePath) Then
+                File.WriteAllText(
+                    request.EventsFilePath,
+                    "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""files"":4,""bytes"":1024}}}" & vbLf)
+            End If
+            Return New FileEngineProcessOutput With {.Started = True, .ExitCode = 0}
+        End Function
+    End Class
+
+    <Fact, Trait("Kind", "Unit")>
+    Public Sub Runner_routes_restore_through_FileEngineKit_with_isolated_state_and_live_progress()
+        Dim root As String = TempFolder()
+        Const stubExe As String = "C:\Stub\filedo.exe"
+        Dim transport As New RestoreFakeTransport()
+        Dim isolation As New FileEngineIsolationOptions With {
+            .ProductName = "FastMediaSorter",
+            .StateDirectory = Path.Combine(root, "filedo-state"),
+            .SuppressHistory = True
+        }
+        Try
+            Dim srcFolder As String = Path.Combine(root, "LiveSource")
+            Dim dstFolder As String = Path.Combine(root, "Backups")
+            Dim restoreTarget As String = Path.Combine(root, "Restored")
+            Directory.CreateDirectory(srcFolder)
+            Directory.CreateDirectory(dstFolder)
+            Dim op As ScheduledOperation = LocalBackupOp(source:=srcFolder, destination:=dstFolder)
+            Dim zipPath As String = Path.Combine(dstFolder, "Photos_001.zip")
+            WriteValidZip(zipPath, "photo.jpg")
+            Dim copy As New ScheduledBackupCopy With {.FileName = "Photos_001.zip", .FullPath = zipPath}
+
+            FileDoLocator.ConfigureForTests(New RestoreFakeDiscoveryEnv(stubExe), transport, isolation)
+            Dim progressSawHalf As Boolean = False
+            Dim res As BackupRestoreRunResult = ScheduledBackupRestoreRunner.RunAsync(
+                op,
+                copy,
+                restoreTarget,
+                Sub(stage As Integer, frac As Double?, detail As String)
+                    If frac.HasValue AndAlso Math.Abs(frac.Value - 0.5) < 0.01 Then progressSawHalf = True
+                End Sub,
+                CancellationToken.None,
+                findFileDo:=Function() stubExe,
+                protectedFolders:=New ProtectedFolders(Array.Empty(Of String)(), Array.Empty(Of String)())).GetAwaiter().GetResult()
+
+            Assert.True(res.IsSuccess, res.Code.ToString())
+            Assert.Equal(4L, res.FilesRestored)
+            Assert.Equal(1024L, res.BytesRestored)
+            Assert.True(progressSawHalf)
+            Assert.NotNull(transport.LastRequest)
+            Assert.Equal(isolation.StateDirectory, transport.LastRequest.EnvironmentVariables("FILEDO_STATE_DIR"))
+            Assert.Contains("nohist", transport.LastRequest.Arguments)
+            Assert.DoesNotContain("y", transport.LastRequest.Arguments)
+            Assert.DoesNotContain("suffix", transport.LastRequest.Arguments)
+            Assert.DoesNotContain("del", transport.LastRequest.Arguments)
+        Finally
+            FileDoLocator.ResetForTests()
+            Directory.Delete(root, True)
+        End Try
     End Sub
 
 End Class

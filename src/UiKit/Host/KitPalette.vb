@@ -60,7 +60,9 @@ Namespace Host
             "DangerInk",
             "StatusInk",
             "StatusUnknownFill",
-            "WarningGlyph"
+            "WarningGlyph",
+            "DisabledFrame",
+            "DisabledHairline"
         })
 
         Private Shared ReadOnly _appStyleRoleMap As IReadOnlyDictionary(Of String, String) =
@@ -287,6 +289,9 @@ Namespace Host
                 _colors("StatusInk") = textPrimary
                 _colors("StatusUnknownFill") = surfaceWindow
                 _colors("WarningGlyph") = textPrimary
+                ' A disabled frame is GrayText: Border and TextPrimary would read as enabled here (FMSWIN-1166).
+                _colors("DisabledFrame") = _colors("TextDisabled")
+                _colors("DisabledHairline") = _colors("TextDisabled")
                 Return
             End If
 
@@ -298,6 +303,8 @@ Namespace Host
             _colors("BandMuted") = Blend(textMuted, textPrimary, 0.7)
             _colors("BorderDim") = Blend(border, surfaceWindow, 0.55)
             _colors("Hairline") = border
+            _colors("DisabledFrame") = _colors("BorderDim")
+            _colors("DisabledHairline") = _colors("Hairline")
             _colors("Band") = surfaceSunken
             _colors("InfoTint") = Blend(info, surfaceWindow, 0.14)
             _colors("SuccessTint") = Blend(success, surfaceWindow, 0.14)

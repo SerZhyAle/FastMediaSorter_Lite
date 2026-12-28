@@ -167,8 +167,15 @@ Namespace Probe
                 If lst.ProbeMaxRows > 0 Then
                     rows = Math.Min(rows, lst.ProbeMaxRows)
                 End If
-                Dim roundedRow As Double = Math.Round(lst.ProbeRowHeight * dpi, MidpointRounding.AwayFromZero) / dpi
-                Dim expectedMax As Double = lst.ProbeHeaderHeight + (rows * roundedRow) + (2.0 * roundedBorder)
+                Dim kitList = TryCast(el.Element, KitList)
+                Dim rowsHeight As Double
+                If kitList IsNot Nothing AndAlso lst.ProbeRowCount > 0 Then
+                    rowsHeight = kitList.TotalVisibleRowsHeight(rows, dpi)
+                Else
+                    Dim roundedRow As Double = Math.Round(lst.ProbeRowHeight * dpi, MidpointRounding.AwayFromZero) / dpi
+                    rowsHeight = rows * roundedRow
+                End If
+                Dim expectedMax As Double = lst.ProbeHeaderHeight + rowsHeight + (2.0 * roundedBorder)
                 expectedMax = Math.Ceiling(expectedMax * dpi) / dpi
                 ' A list with no rows may be as tall as the message it shows instead, never taller.
                 If lst.ProbeRowCount = 0 Then expectedMax = Math.Max(expectedMax, lst.ProbeStateHeight)

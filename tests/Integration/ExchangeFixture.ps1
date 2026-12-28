@@ -97,6 +97,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 $check = 'ExchangeFixture'
 
 # The scratch root of the CLIENT half must not contain the word "exchange": the client's own log names
@@ -114,7 +115,7 @@ function Stop-Server {
     if ($script:serverProc -and -not $script:serverProc.HasExited) {
         try { & $script:serverExe stop --config "$($script:configPath)" 2>$null | Out-Null } catch { }
         if (-not $script:serverProc.WaitForExit(10000)) {
-            try { $script:serverProc.Kill() } catch { }
+            try { $null = Stop-FileDoProcess -ProcessId $script:serverProc.Id -Force } catch { }
             try { $script:serverProc.WaitForExit(5000) } catch { }
         }
     }
@@ -124,7 +125,7 @@ trap {
     Stop-Server
     Write-Host "  $($_.Exception.Message)"
     Write-Host "  at $($_.InvocationInfo.ScriptName):$($_.InvocationInfo.ScriptLineNumber): $($_.InvocationInfo.Line.Trim())" -ForegroundColor DarkGray
-    if (Test-Path -LiteralPath $dataDir) { Write-Host "  the deployment's data directory is kept for reading: $dataDir" -ForegroundColor DarkGray }
+    if (Test-FileDoPath -Path $dataDir) { Write-Host "  the deployment's data directory is kept for reading: $dataDir" -ForegroundColor DarkGray }
     Exit-Verdict $check 2 'the harness itself failed'
 }
 
@@ -139,7 +140,7 @@ function Resolve-Go64 {
     foreach ($root in @($env:ProgramW6432, $env:ProgramFiles)) {
         if ($root) {
             $p = Join-Path $root 'Go\bin\go.exe'
-            if (Test-Path -LiteralPath $p) { $candidates += $p }
+            if (Test-FileDoPath -Path $p) { $candidates += $p }
         }
     }
     foreach ($c in @(Get-Command go -All -ErrorAction SilentlyContinue)) { $candidates += $c.Source }
@@ -151,19 +152,19 @@ function Resolve-Go64 {
     return $null
 }
 
-New-Item -ItemType Directory -Force -Path $scratchRoot | Out-Null
+New-FileDoDirectory -Path $scratchRoot | Out-Null
 $builtHere = @()
 
 if (-not $ServerExe) {
     $serverDir = Join-Path $scratchRoot 'server'
-    New-Item -ItemType Directory -Force -Path $serverDir | Out-Null
+    New-FileDoDirectory -Path $serverDir | Out-Null
     Write-Host "  building a scratch copy of fms-exchange-server.exe .." -ForegroundColor Cyan
     & (Join-Path $repoRoot 'exchange-server\build.ps1') -OutDir $serverDir -Version (Get-Date -Format 'yy.M.d.HHmm') | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Exit-Verdict $check 2 "exchange-server\build.ps1 could not build the server (exit $LASTEXITCODE; exit 2 of it means: no 64-bit Go on this machine - install Go or pass -ServerExe)"
     }
     $ServerExe = Join-Path $serverDir 'fms-exchange-server.exe'
-    if (-not (Test-Path -LiteralPath $ServerExe)) { Exit-Verdict $check 2 'the server build reported success but produced no fms-exchange-server.exe' }
+    if (-not (Test-FileDoPath -Path $ServerExe)) { Exit-Verdict $check 2 'the server build reported success but produced no fms-exchange-server.exe' }
     $script:serverExe = $ServerExe
     $builtHere += (Split-Path -Parent $ServerExe)
 }
@@ -179,10 +180,10 @@ if (-not $ProbeExe) {
         & $go build -o $ProbeExe ./cmd/exchange-probe 2>&1 | Out-Null
         $code = $LASTEXITCODE
     } finally {
-        if ($null -ne $script:goArchBefore) { $env:GOARCH = $script:goArchBefore } else { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue }
+        if ($null -ne $script:goArchBefore) { $env:GOARCH = $script:goArchBefore } else { Remove-Item Env:GOARCH -ErrorAction SilentlyContinue } # Native: Env: provider
         Pop-Location
     }
-    if ($code -ne 0 -or -not (Test-Path -LiteralPath $ProbeExe)) { Exit-Verdict $check 2 'go build of ./cmd/exchange-probe failed (the probe is the configured scenario - pass -ProbeExe to take one)' }
+    if ($code -ne 0 -or -not (Test-FileDoPath -Path $ProbeExe)) { Exit-Verdict $check 2 'go build of ./cmd/exchange-probe failed (the probe is the configured scenario - pass -ProbeExe to take one)' }
     $builtHere += $scratchRoot
 }
 $serverVersion = (& $ServerExe version).Trim()
@@ -198,7 +199,7 @@ if ($ListenPort -le 0) {
 }
 $listen    = "127.0.0.1:$ListenPort"
 $portRange = "{0}-{1}" -f ($ListenPort + 10), ($ListenPort + 19)   # a small third-party range, clear of the listen port
-New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+New-FileDoDirectory -Path $dataDir | Out-Null
 
 # The public endpoint: the server refuses a loopback one, and it is only the switch that turns the
 # tunnel, relay and cast features on in `welcome` - every stream the probe opens dials the loopback
@@ -236,16 +237,18 @@ $serveOut = Join-Path $scratchRoot 'serve-out.txt'
 $serveErr = Join-Path $scratchRoot 'serve-err.txt'
 Write-Host "  starting serve on $listen (port range $portRange) .." -ForegroundColor Cyan
 $script:serverProc = Start-Process -FilePath $ServerExe -ArgumentList ('serve --config "{0}"' -f $configPath) `
-    -RedirectStandardOutput $serveOut -RedirectStandardError $serveErr -PassThru -WindowStyle Hidden
+    -RedirectStandardOutput $serveOut -RedirectStandardError $serveErr -PassThru -WindowStyle Hidden # Native: requires Process handle for WaitForExit/HasExited/CloseMainWindow
 $ready = $false
 for ($i = 0; $i -lt 40 -and -not $script:serverProc.HasExited; $i++) {
-    $listening = @(Get-NetTCPConnection -LocalPort $ListenPort -State Listen -ErrorAction SilentlyContinue |
-        Where-Object { $_.OwningProcess -eq $script:serverProc.Id })
+    $listening = @(Get-FileDoPorts -Listen -Protocol tcp -Port $ListenPort |
+        Where-Object { $_.pid -eq $script:serverProc.Id })
     if ($listening.Count -gt 0) { $ready = $true; break }
-    Start-Sleep -Milliseconds 250
+    Start-Sleep -Milliseconds 250 # Native: sub-second sample/flush interval
 }
 if (-not $ready) {
-    $tail = @((Get-Content -LiteralPath $serveOut -ErrorAction SilentlyContinue) + (Get-Content -LiteralPath $serveErr -ErrorAction SilentlyContinue)) |
+    $outLines = if (Test-FileDoPath -Path $serveOut -PathType Leaf) { try { @(Read-FileDoLines -Path $serveOut) } catch { @() } } else { @() }
+    $errLines = if (Test-FileDoPath -Path $serveErr -PathType Leaf) { try { @(Read-FileDoLines -Path $serveErr) } catch { @() } } else { @() }
+    $tail = @($outLines + $errLines) |
         Where-Object { $_ } | Select-Object -Last 5
     $tail | ForEach-Object { Write-Host "    $_" -ForegroundColor DarkGray }
     Stop-Server
@@ -302,12 +305,12 @@ $blockedNames = @('FastMediaSorter_LITE', 'FastMediaSorter_x86', 'FastMediaSorte
 
 function Get-ValueNames([string]$PsPath) {
     $names = New-Object System.Collections.Generic.List[string]
-    if (-not (Test-Path -LiteralPath $PsPath)) { return , @() }
+    if (-not (Test-Path -LiteralPath $PsPath)) { return , @() } # Native: registry provider (HKCU:)
     $stack = New-Object System.Collections.Generic.Stack[string]
     $stack.Push($PsPath)
     while ($stack.Count -gt 0) {
         $p = $stack.Pop()
-        $key = Get-Item -LiteralPath $p
+        $key = Get-Item -LiteralPath $p # Native: registry provider (HKCU:)
         $rel = $p.Substring($PsPath.Length).TrimStart('\')
         foreach ($n in $key.GetValueNames()) {
             $label = if ($n -eq '') { '(default)' } else { $n }
@@ -319,17 +322,16 @@ function Get-ValueNames([string]$PsPath) {
 }
 
 function Export-Hive([string]$File) {
-    if (Test-Path -LiteralPath $File) { Remove-FileDoItem -Path $File -Permanent }
+    if (Test-FileDoPath -Path $File) { Remove-FileDoItem -Path $File -Permanent }
     & reg.exe export $hiveReg $File /y 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
-    return (Test-Path -LiteralPath $File) -and ((Get-Item -LiteralPath $File).Length -gt 0)
+    return (Test-FileDoPath -Path $File) -and ((Get-FileDoInfo -Path $File).sizeBytes -gt 0)
 }
 
 function Get-FileNames([string]$Root) {
-    if (-not (Test-Path -LiteralPath $Root)) { return , @() }
-    $base = (Resolve-Path -LiteralPath $Root).Path
-    return , @(Get-ChildItem -LiteralPath $Root -Recurse -Force -File -ErrorAction SilentlyContinue |
-        ForEach-Object { $_.FullName.Substring($base.Length).TrimStart('\') } | Sort-Object)
+    if (-not (Test-FileDoPath -Path $Root)) { return , @() }
+    return , @(Get-FileDoFiles -Path $Root -FullWalk |
+        ForEach-Object { $_.path -replace '/', '\' } | Sort-Object)
 }
 
 function Get-Descendants([int]$RootPid) {
@@ -339,13 +341,46 @@ function Get-Descendants([int]$RootPid) {
     return ,$found
 }
 
-function Get-Endpoints([int]$ProcId) {
-    $list = New-Object System.Collections.Generic.List[string]
-    foreach ($c in @(Get-NetTCPConnection -OwningProcess $ProcId -ErrorAction SilentlyContinue)) {
-        $list.Add("tcp $($c.State) local=$($c.LocalAddress):$($c.LocalPort) remote=$($c.RemoteAddress):$($c.RemotePort)")
+function ConvertTo-CanonicalTcpState([string]$State) {
+    switch ($State.ToUpperInvariant()) {
+        'LISTEN'      { return 'Listen' }
+        'BOUND'       { return 'Bound' }
+        'ESTABLISHED' { return 'Established' }
+        'CLOSE_WAIT'  { return 'CloseWait' }
+        'CLOSEWAIT'   { return 'CloseWait' }
+        'TIME_WAIT'   { return 'TimeWait' }
+        'TIMEWAIT'    { return 'TimeWait' }
+        'SYN_SENT'    { return 'SynSent' }
+        'SYNSENT'     { return 'SynSent' }
+        'SYN_RECV'    { return 'SynReceived' }
+        'SYNRECEIVED' { return 'SynReceived' }
+        'FIN_WAIT_1'  { return 'FinWait1' }
+        'FINWAIT1'    { return 'FinWait1' }
+        'FIN_WAIT_2'  { return 'FinWait2' }
+        'FINWAIT2'    { return 'FinWait2' }
+        'LAST_ACK'    { return 'LastAck' }
+        'LASTACK'     { return 'LastAck' }
+        'CLOSING'     { return 'Closing' }
+        'CLOSED'      { return 'Closed' }
+        'DELETE_TCB'  { return 'DeleteTcb' }
+        'DELETETCB'   { return 'DeleteTcb' }
+        default       { return $State }
     }
-    foreach ($u in @(Get-NetUDPEndpoint -OwningProcess $ProcId -ErrorAction SilentlyContinue)) {
-        $list.Add("udp local=$($u.LocalAddress):$($u.LocalPort)")
+}
+
+function Get-Endpoints([int]$ProcId) {
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    $list = New-Object System.Collections.Generic.List[string]
+    foreach ($p in @(Get-FileDoPorts -ProcessId $ProcId)) {
+        $line = if ($p.protocol -eq 'tcp') {
+            $st = ConvertTo-CanonicalTcpState ([string]$p.state)
+            "tcp $st local=$($p.localAddress):$($p.localPort) remote=$($p.remoteAddress):$($p.remotePort)"
+        } elseif ($p.protocol -eq 'udp') {
+            "udp local=$($p.localAddress):$($p.localPort)"
+        } else {
+            continue
+        }
+        if ($seen.Add($line)) { [void]$list.Add($line) }
     }
     return , @($list)
 }
@@ -357,27 +392,27 @@ function Invoke-UnconfiguredRun([string]$Name, [string]$Exe, [string[]]$ProgramA
         $who = ($running | ForEach-Object { "$([IO.Path]::GetFileNameWithoutExtension([string]$_.name)) (pid $($_.pid))" }) -join ', '
         return [ordered]@{ program = $Name; ran = $false; reason = "$who is already running - the clean profile would empty the settings key it uses" }
     }
-    if (-not (Test-Path -LiteralPath $Exe)) {
+    if (-not (Test-FileDoPath -Path $Exe)) {
         return [ordered]@{ program = $Name; ran = $false; reason = "no executable at $Exe" }
     }
 
     $work = Join-Path $scratchRoot "run-$Name"
-    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    New-FileDoDirectory -Path $work | Out-Null
     $backup = Join-Path $work 'hive-backup.reg'
-    $hiveExisted = Test-Path -LiteralPath $hivePs
+    $hiveExisted = Test-Path -LiteralPath $hivePs # Native: registry provider (HKCU:)
     if ($hiveExisted -and -not (Export-Hive $backup)) { throw "could not export $hiveReg before the run - nothing was changed" }
     $runBefore = Get-ValueNames $runPs
     $filesBefore = Get-FileNames $szaLocal
     $proc = $null
     $restoreFailed = $false
     try {
-        if ($hiveExisted) { Remove-Item -LiteralPath $hivePs -Recurse -Force }   # the clean profile
+        if ($hiveExisted) { Remove-Item -LiteralPath $hivePs -Recurse -Force } # Native: registry provider (HKCU:)   # the clean profile
         $namesBefore = Get-ValueNames $hivePs
 
         $startInfo = @{ FilePath = $Exe; PassThru = $true; WorkingDirectory = (Split-Path -Parent $Exe) }
         if ($ProgramArgs -and $ProgramArgs.Count -gt 0) { $startInfo.ArgumentList = $ProgramArgs }
-        $proc = Start-Process @startInfo
-        $exeVersion = (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion
+        $proc = Start-Process @startInfo # Native: requires Process handle for WaitForExit/HasExited/CloseMainWindow
+        $exeVersion = (Get-Item -LiteralPath $Exe).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
 
         $connections = 0; $listeners = 0
         $children = New-Object System.Collections.Generic.HashSet[string]
@@ -389,7 +424,7 @@ function Invoke-UnconfiguredRun([string]$Name, [string]$Exe, [string[]]$ProgramA
             if ($l -gt $listeners) { $listeners = $l }
             if ($c -gt $connections) { $connections = $c }
             foreach ($ch in (Get-Descendants $proc.Id)) { [void]$children.Add($ch.Name) }
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 500 # Native: sub-second sample/flush interval
         }
         if ($proc.HasExited) { throw "$Name exited by itself (code $($proc.ExitCode))" }
 
@@ -398,14 +433,15 @@ function Invoke-UnconfiguredRun([string]$Name, [string]$Exe, [string[]]$ProgramA
             [void]$proc.CloseMainWindow()
             $closedGracefully = $proc.WaitForExit(15000)
         }
-        if (-not $proc.HasExited) { $proc.Kill(); [void]$proc.WaitForExit(10000) }
-        Start-Sleep -Milliseconds 400   # settings are flushed on the way out
+        if (-not $proc.HasExited) { $null = Stop-FileDoProcess -ProcessId $proc.Id -Force; [void]$proc.WaitForExit(10000) }
+        Start-Sleep -Milliseconds 400 # Native: sub-second sample/flush interval   # settings are flushed on the way out
 
         $added = @(Get-ValueNames $hivePs | Where-Object { $namesBefore -notcontains $_ })
         $filesAfter = Get-FileNames $szaLocal
         $logText = ''
-        $logPath = Join-Path (Split-Path -Parent $Exe) $(if ($Name -like 'viewer*') { 'current.log' } else { 'companion.log' })
-        if (Test-Path -LiteralPath $logPath) { $logText = Get-Content -LiteralPath $logPath -Raw -ErrorAction SilentlyContinue }
+        $exeDir = Split-Path -Parent $Exe
+        $logPath = if ($Name -like 'viewer*') { Resolve-ViewerLogPath -Directory $exeDir } else { Join-Path $exeDir 'companion.log' }
+        if (Test-FileDoPath -Path $logPath) { try { $logText = Read-FileDoText -Path $logPath } catch { $logText = '' } }
         if ($null -eq $logText) { $logText = '' }
 
         return [ordered]@{
@@ -429,17 +465,17 @@ function Invoke-UnconfiguredRun([string]$Name, [string]$Exe, [string[]]$ProgramA
         }
     }
     finally {
-        if ($proc -and -not $proc.HasExited) { try { $proc.Kill() } catch { } }
+        if ($proc -and -not $proc.HasExited) { try { $null = Stop-FileDoProcess -ProcessId $proc.Id -Force } catch { } }
         try {
             foreach ($n in @(Get-ValueNames $runPs | Where-Object { $runBefore -notcontains $_ })) {
-                Remove-ItemProperty -LiteralPath $runPs -Name $n -ErrorAction SilentlyContinue
+                Remove-ItemProperty -LiteralPath $runPs -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
             }
         } catch { }
-        if (Test-Path -LiteralPath $hivePs) { Remove-Item -LiteralPath $hivePs -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $hivePs) { Remove-Item -LiteralPath $hivePs -Recurse -Force -ErrorAction SilentlyContinue } # Native: registry provider (HKCU:)
         if ($hiveExisted) {
             & reg.exe import $backup 2>&1 | Out-Null
             $verify = Join-Path $work 'hive-verify.reg'
-            if ((Export-Hive $verify) -and ((Get-Content -LiteralPath $backup -Raw) -eq (Get-Content -LiteralPath $verify -Raw))) {
+            if ((Export-Hive $verify) -and ((Read-FileDoText -Path $backup) -eq (Read-FileDoText -Path $verify))) {
                 Write-Host "  $hiveReg restored and verified identical." -ForegroundColor DarkGray
             } else {
                 Write-Host "  !! $hiveReg could NOT be verified identical after the restore. The backup is $backup - run: reg import `"$backup`"" -ForegroundColor Red
@@ -459,7 +495,7 @@ if (-not $ShareManagerExe) {
         $programs['sharemanager'] = [ordered]@{ program = 'sharemanager'; ran = $false; reason = 'dotnet is not on PATH and no -ShareManagerExe was given' }
     } else {
         $out = Join-Path $scratchRoot 'sharemanager'
-        New-Item -ItemType Directory -Force -Path $out | Out-Null
+        New-FileDoDirectory -Path $out | Out-Null
         Write-Host "  building a scratch Debug copy of the Share Manager .." -ForegroundColor Cyan
         $log = & dotnet build (Join-Path $repoRoot 'src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj') -c Debug -o $out --nologo -v:q 2>&1
         if ($LASTEXITCODE -ne 0) {
@@ -526,13 +562,13 @@ $facts = [ordered]@{
 $factsJson = ($facts | ConvertTo-Json -Depth 8)
 Write-Host ""
 Write-Host $factsJson
-if ($OutJson) { [IO.File]::WriteAllText($OutJson, $factsJson + "`n", (New-Object Text.UTF8Encoding($false))) }
+if ($OutJson) { [void](Write-FileDoText -Path $OutJson -Text ($factsJson + "`n") -Replace) }
 
 # --- stop cleanly, then the verdict ----------------------------------------------------------------
 
 if ($StopAfter -gt 0) {
     Write-Host "  -StopAfter: serving for $StopAfter more second(s) for the hand rows .." -ForegroundColor Cyan
-    Start-Sleep -Seconds $StopAfter
+    if ($StopAfter -gt 0) { $null = Wait-FileDoDuration "$($StopAfter)s" }
 }
 Stop-Server
 Write-Host "  serve stopped cleanly." -ForegroundColor DarkGray

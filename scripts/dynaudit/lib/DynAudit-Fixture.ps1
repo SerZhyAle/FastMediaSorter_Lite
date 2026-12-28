@@ -129,8 +129,8 @@ $form.Add_Shown({
     # the child shows; the fixture must be visible for the pix probe and focusable for
     # the key probe, so it restores itself before it announces readiness.
     try { $form.WindowState = [System.Windows.Forms.FormWindowState]::Normal } catch { }
-    try { Set-Content -LiteralPath $ReadyFile -Value ("{0}`t{1}" -f $PID, $form.Handle) -Encoding ASCII } catch { }
+    try { [void](Write-FileDoText -Path $ReadyFile -Text ("{0}`t{1}`r`n" -f $PID, $form.Handle) -Encoding 'ascii' -Replace) } catch { }
 })
 try { [void][System.Windows.Forms.Application]::Run($form) } finally {
-    if (Test-Path -LiteralPath $ReadyFile) { Remove-FileDoItem -Path $ReadyFile -Permanent -IgnoreErrors }
+    if (Test-FileDoPath -Path $ReadyFile -PathType Leaf) { Remove-FileDoItem -Path $ReadyFile -Permanent -IgnoreErrors }
 }

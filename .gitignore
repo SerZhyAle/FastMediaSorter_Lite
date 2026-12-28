@@ -35,8 +35,13 @@ payload/filedo/*
 !tests/Lite.Tests/TestData/archives/encrypted-data.7z
 
 # NuGet packages.config restore target (src/packages.config). `nuget restore` in build.ps1 and
-# release.yml recreates it, so the restored files stay out of git.
-/packages/
+# release.yml recreates it, so restored packages stay out of git while committed local feeds stay tracked.
+/packages/*
+!/packages/atomicfile/
+!/packages/activationkit/
+!/packages/diagnosticskit/
+!/packages/clipboardguard/
+!/packages/exchangekitcore/
 # Visual Studio per-user project settings
 *.vbproj.user
 

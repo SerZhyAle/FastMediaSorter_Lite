@@ -32,6 +32,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 $Root = [IO.Path]::GetFullPath($Root)
 $check = 'Test-ScheduledKitNeutral'
@@ -43,20 +44,29 @@ $managerProject = Join-Path $Root 'src\FastMediaSorterCompanion\FastMediaSorterC
 $program = Join-Path $Root 'src\FastMediaSorterCompanion\Program.vb'
 $hostFile = Join-Path $kitDir 'ScheduledKitHost.vb'
 $shimFile = Join-Path $kitDir 'ScheduledKitShims.vb'
-foreach ($required in $kitProject, $managerProject, $program, $hostFile, $shimFile) {
-    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
-        Exit-Verdict $check 2 "missing $($required.Substring($Root.Length + 1))"
+$requiredFiles = @($kitProject, $managerProject, $program, $hostFile, $shimFile)
+$requiredCheck = (Test-FileDoPaths -Path $requiredFiles).paths
+for ($i = 0; $i -lt $requiredFiles.Count; $i++) {
+    if (-not ($requiredCheck[$i].exists -and $requiredCheck[$i].kind -eq 'file')) {
+        Exit-Verdict $check 2 "missing $($requiredFiles[$i].Substring($Root.Length + 1))"
     }
 }
 
+$vbTextCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Read-CachedText([string]$Path) {
+    $fp = [IO.Path]::GetFullPath($Path)
+    if (-not $vbTextCache.ContainsKey($fp)) { $vbTextCache[$fp] = Read-FileDoText -Path $fp -MaxBytes '8MB' }
+    return $vbTextCache[$fp]
+}
+
 $problems = [System.Collections.Generic.List[string]]::new()
-$kitText = [IO.File]::ReadAllText($kitProject)
+$kitText = Read-CachedText $kitProject
 $sources = @(foreach ($m in [regex]::Matches($kitText, '<Compile Include="([^"]+)"')) { [IO.Path]::GetFullPath((Join-Path $kitDir $m.Groups[1].Value)) })
 if ($sources.Count -eq 0) { Exit-Verdict $check 2 'the library project compiles no source' }
 
 function Get-CodeLines([string]$Path) {
     # The code of a VB file without comments and string literals: a name in prose or in a message is not a reference.
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+    foreach ($line in ((Read-CachedText $Path) -split "`r?`n")) {
         $code = [regex]::Replace($line, '"([^"]|"")*"', '""')
         $quote = $code.IndexOf("'")
         if ($quote -ge 0) { $code = $code.Substring(0, $quote) }
@@ -64,12 +74,17 @@ function Get-CodeLines([string]$Path) {
     }
 }
 
+$sourceExists = [Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($row in (Test-FileDoPaths -Path $sources).paths) {
+    $sourceExists[[IO.Path]::GetFullPath($row.path)] = ($row.exists -and $row.kind -eq 'file')
+}
+
 $forbidden = '\b(ShareSettings|CompanionGlobals|CompanionCommand|InstallComponentSelection|FileDoDiskManager|TrayContext|ManagerPageContext|ProductNames|Main_Form|KitHost|FmsWin\w*Host|FastMediaSorterCompanion|fmsl)\b'
 $bareSetting = '(?<![\.\w])(GetSetting|SaveSetting|DeleteSetting|GetAllSettings)\s*\('
 $seamFiles = @($hostFile, $shimFile | ForEach-Object { [IO.Path]::GetFullPath($_) })
 foreach ($source in $sources) {
     $rel = $source.Substring($Root.Length + 1)
-    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { $problems.Add("$rel is compiled but missing"); continue }
+    if (-not $sourceExists[$source]) { $problems.Add("$rel is compiled but missing"); continue }
     if ($rel -match '^src\\(FastMediaSorterCompanion|UiKitHost)\\') { $problems.Add("$rel is a program file compiled by the library") }
     $n = 0
     foreach ($code in Get-CodeLines $source) {
@@ -84,7 +99,7 @@ foreach ($source in $sources) {
 }
 
 # Every program name the shared files keep resolves to a library shim.
-$shimText = [IO.File]::ReadAllText($shimFile)
+$shimText = Read-CachedText $shimFile
 if ($kitText -notmatch '<Import Include="Sza\.ScheduledKit\.Shims"\s*/>') { $problems.Add('the library project does not import Sza.ScheduledKit.Shims') }
 if ($shimText -notmatch '(?m)^Namespace Shims\b') { $problems.Add('ScheduledKitShims.vb declares no Shims namespace') }
 foreach ($shim in @(
@@ -98,7 +113,7 @@ foreach ($shim in @(
 if ($shimText -match 'Public (Module|Class)') { $problems.Add('a shim is Public: consumers would see a second Localization or logger') }
 
 # D3: the seam members, the default host and the one install call.
-$hostText = [IO.File]::ReadAllText($hostFile)
+$hostText = Read-CachedText $hostFile
 if ($hostText -notmatch 'Public Interface IScheduledKitHost\b') { $problems.Add('IScheduledKitHost is not a Public interface') }
 # FMSWIN-0961: the settings pair (the engine's own switches) and the resource registry pair are separate members.
 $seamMembers = @('Sub Log\(', 'ReadOnly Property UiLanguage\b', 'Function ReadSetting\(', 'Sub WriteSetting\(',
@@ -115,7 +130,7 @@ foreach ($member in $seamMembers) {
 }
 if ($hostText -notmatch 'Public Class DefaultScheduledKitHost\b') { $problems.Add('no DefaultScheduledKitHost') }
 
-$managerText = [IO.File]::ReadAllText($managerProject)
+$managerText = Read-CachedText $managerProject
 if ($managerText -notmatch '<ProjectReference Include="\.\.\\ScheduledKit\\Sza\.ScheduledKit\.vbproj"\s*/>') { $problems.Add('the Share Manager does not reference the library') }
 $managerDir = Split-Path $managerProject -Parent
 $managerLinks = @(foreach ($m in [regex]::Matches($managerText, '<Compile Include="([^"*]+)"')) { [IO.Path]::GetFullPath((Join-Path $managerDir $m.Groups[1].Value)) })
@@ -123,7 +138,7 @@ foreach ($source in $sources) {
     if ($managerLinks -contains $source) { $problems.Add("the Share Manager still links $($source.Substring($Root.Length + 1))") }
 }
 if ($managerText -match 'PackageReference Include="SSH\.NET"') { $problems.Add('the Share Manager still names SSH.NET itself') }
-$installs = @([regex]::Matches(([IO.File]::ReadAllText($program)), '(?m)^\s*ShareManagerScheduledHost\.Install\(\)'))
+$installs = @([regex]::Matches((Read-CachedText $program), '(?m)^\s*ShareManagerScheduledHost\.Install\(\)'))
 if ($installs.Count -ne 1) { $problems.Add("Program.vb calls ShareManagerScheduledHost.Install() $($installs.Count) times (expected 1)") }
 
 if ($problems.Count -gt 0) {

@@ -3,6 +3,8 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
+Imports System.Diagnostics.Eventing.Reader
+Imports System.Globalization
 Imports System.IO
 Imports System.Security.Principal
 Imports System.Text
@@ -50,6 +52,36 @@ Public NotInheritable Class ScheduledServiceInfo
     Public ReadOnly Property ServiceState As ScheduledServicePageState
     Public ReadOnly Property Product As String
     Public ReadOnly Property ErrorCode As Integer
+End Class
+
+''' <summary>The service manager's "unable to log on" event (7038, System log), readable without elevation.</summary>
+Friend NotInheritable Class ScheduledServiceLogonEvents
+    Private Sub New()
+    End Sub
+
+    ''' <summary>Nothing for a name that cannot be quoted in the query. The codes are the refusals a new password
+    ''' answers: wrong name or password (1326), expired (1330), must be changed (1907).</summary>
+    Friend Shared Function Query(serviceName As String, sinceUtc As DateTime) As String
+        If String.IsNullOrWhiteSpace(serviceName) OrElse serviceName.Contains("'"c) Then Return Nothing
+        Return "*[System[Provider[@Name='Service Control Manager'] and EventID=7038 and TimeCreated[@SystemTime>='" &
+            sinceUtc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture) & "']] and " &
+            "EventData[Data[@Name='param1']='" & serviceName & "' and (Data[@Name='param3']='%%1326' or " &
+            "Data[@Name='param3']='%%1330' or Data[@Name='param3']='%%1907')]]"
+    End Function
+
+    Friend Shared Function PasswordRefused(serviceName As String, sinceUtc As DateTime) As Boolean
+        Dim text As String = Query(serviceName, sinceUtc)
+        If text Is Nothing Then Return False
+        Try
+            Using reader As New EventLogReader(New EventLogQuery("System", PathType.LogName, text) With {.ReverseDirection = True}),
+                  found As EventRecord = reader.ReadEvent()
+                Return found IsNot Nothing
+            End Using
+        Catch ex As Exception When TypeOf ex Is EventLogException OrElse TypeOf ex Is UnauthorizedAccessException
+            AppFileLogger.WriteLine("Scheduled service: the system log could not be read (" & ex.GetType().Name & ")")
+            Return False
+        End Try
+    End Function
 End Class
 
 Friend NotInheritable Class ScheduledServiceArguments
@@ -192,7 +224,7 @@ Friend NotInheritable Class ScheduledServiceArguments
     End Function
 
     Friend Shared Function PageStatus(record As ScheduledServiceRecord, status As ScheduledServiceStatus,
-                                      product As String) As ScheduledServiceInfo
+                                      product As String, Optional passwordRefused As Boolean = False) As ScheduledServiceInfo
         If record Is Nothing OrElse Not record.NamesService Then
             Return New ScheduledServiceInfo(ScheduledServicePageState.Gone, ScheduledServicePageState.Gone, "", 0)
         End If
@@ -207,7 +239,8 @@ Friend NotInheritable Class ScheduledServiceArguments
                 Case ScheduledServiceRunState.StartPending : state = ScheduledServicePageState.Starting
                 Case ScheduledServiceRunState.StopPending : state = ScheduledServicePageState.Stopping
                 Case ScheduledServiceRunState.Stopped
-                    state = If(status.Win32ExitCode = LogonFailure, ScheduledServicePageState.CannotLogOn, ScheduledServicePageState.Stopped)
+                    state = If(passwordRefused OrElse status.Win32ExitCode = LogonFailure,
+                               ScheduledServicePageState.CannotLogOn, ScheduledServicePageState.Stopped)
                 Case Else : state = ScheduledServicePageState.Unknown
             End Select
         End If

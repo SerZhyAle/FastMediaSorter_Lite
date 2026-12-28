@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -168,7 +168,10 @@ Friend NotInheritable Class ExchangeSessionCommandChannel
     End Property
 
     Public Function TrustedKeyOf(deviceId As String) As String Implements IExchangeCommandChannel.TrustedKeyOf
-        Return _session.Sealed.TrustedKeyOf(deviceId)
+        ' DEVICE-EXCHANGE 1.47 item JH: accept verified circle members and active retained peers only;
+        ' post-link unpinned or terminated non-members return "" and are dropped as sealed-failed.
+        ' Retained peers are still judged by strict rules in ExchangeCommandTarget (never personal trust).
+        Return _session.Sealed.ManualTrustedKeyOf(deviceId)
     End Function
 
     Public Function LoadOwnKey() As ExchangeDeviceKey Implements IExchangeCommandChannel.LoadOwnKey
@@ -230,6 +233,16 @@ Friend NotInheritable Class ExchangeCommandPorts
 
     ''' <summary>Optional shared lock synchronizing Store reads/writes across per-carrier targets sharing one grants file.</summary>
     Public Property SettingsGate As Object
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: notified when newly joining devices automatically inherit the local <c>new-devices</c> template.</summary>
+    Public Property OnInheritedDevices As Action(Of IReadOnlyList(Of RemoteControlGrant))
+
+    ''' <summary>Optional predicate returning True for verified members of an active personal access circle (DEVICE-EXCHANGE 1.43).
+    ''' Grants are synthesized in memory (never persisted to disk) and strict grants remain untouched.</summary>
+    Public Property IsPersonalCircleMember As Func(Of String, Boolean)
+
+    ''' <summary>Optional local-only target access mode store (REMOTE-CONTROL 0.29 rule 32). Nothing reads as Strict.</summary>
+    Public Property AccessMode As IExchangeAccessModeStore
 
     Public Overrides Function ToString() As String
         Return NameOf(ExchangeCommandPorts)
@@ -303,7 +316,7 @@ Friend NotInheritable Class ExchangeCommandTarget
 
     ' --- the settings of this entry ---
 
-    ''' <summary>The grants of this entry as stored, with the switch of the program as it stands now. Reading creates nothing.</summary>
+    ''' <summary>The grants of this entry as stored, with the switch and local access mode as they stand now. Reading creates nothing.</summary>
     Public Function Snapshot() As RemoteControlSettings
         Dim stored As RemoteControlSettings = Nothing
         SyncLock _settingsGate
@@ -312,7 +325,11 @@ Friend NotInheritable Class ExchangeCommandTarget
         If stored Is Nothing Then stored = RemoteControlSettings.Off
         Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
         If cat IsNot Nothing Then stored = stored.MigrateForCatalogue(cat.Verbs())
-        Return stored.WithListening(_ports.Switch.IsOn)
+        Return stored.WithListening(_ports.Switch.IsOn).WithAccessMode(CurrentAccessMode())
+    End Function
+
+    Private Function CurrentAccessMode() As RemoteControlAccessMode
+        Return If(_ports.AccessMode Is Nothing, RemoteControlAccessMode.Strict, _ports.AccessMode.Mode)
     End Function
 
     ''' <summary>Changes the stored grants of this entry in one step (load, change, save under the target's lock), so a tick in the
@@ -350,7 +367,46 @@ Friend NotInheritable Class ExchangeCommandTarget
         If channel Is Nothing Then Throw New ArgumentNullException(NameOf(channel))
         Dim devices As IReadOnlyList(Of RemoteControlDirectoryDevice) = channel.DirectoryDevices()
         If devices Is Nothing Then Return False
-        Return UpdateSettings(Function(settings) settings.Reconcile(_entryId, devices))
+        Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
+        Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = If(cat Is Nothing, Array.Empty(Of RemoteControlVerbInfo)(), cat.Verbs())
+        Dim inherited As IReadOnlyList(Of RemoteControlGrant) = Nothing
+        Dim saved As Boolean = UpdateSettings(
+            Function(settings)
+                Dim currentInherited As IReadOnlyList(Of RemoteControlGrant) = Nothing
+                Dim nextSettings As RemoteControlSettings = settings.Reconcile(
+                    _entryId, devices, catVerbs, channel.OwnDeviceId, currentInherited,
+                    allowInheritance:=_ports.Switch.IsOn AndAlso CurrentAccessMode() = RemoteControlAccessMode.Strict)
+                inherited = currentInherited
+                Return nextSettings
+            End Function)
+        If saved AndAlso inherited IsNot Nothing AndAlso inherited.Count > 0 Then
+            For Each grant As RemoteControlGrant In inherited
+                Dim summaryToken As String = SummarizeInheritedGrant(grant, catVerbs)
+                WritePersonLog(RemoteControlLogWriter.InheritedFromNewDevices(_ports.Clock.Invoke(), grant.DeviceName, grant.DeviceId, summaryToken))
+                _ports.Log.Invoke("Remote command grants inherited from new-devices template for " & ExchangeIds.ForLog(grant.DeviceId))
+            Next
+            _ports.OnInheritedDevices?.Invoke(inherited)
+        End If
+        Return saved
+    End Function
+
+    Friend Shared Function SummarizeInheritedGrant(grant As RemoteControlGrant, verbs As IReadOnlyList(Of RemoteControlVerbInfo)) As String
+        If grant Is Nothing OrElse verbs Is Nothing OrElse verbs.Count = 0 Then Return "custom"
+        Dim safeOnly As Boolean = True
+        Dim allMax As Boolean = True
+        For Each v As RemoteControlVerbInfo In verbs
+            Dim lvl As RemoteControlGrantLevel = grant.LevelFor(v, verbs)
+            Dim maxLvl As RemoteControlGrantLevel = RemoteControlGrantLevels.ClampFor(v.Confirm, RemoteControlGrantLevel.Always)
+            If lvl <> maxLvl Then allMax = False
+            If v.Risk = RemoteControlRisk.Safe Then
+                If lvl <> maxLvl Then safeOnly = False
+            Else
+                If lvl <> RemoteControlGrantLevel.NoAccess Then safeOnly = False
+            End If
+        Next
+        If safeOnly Then Return "safe"
+        If allMax Then Return "all"
+        Return "custom"
     End Function
 
     ' --- the queue ---
@@ -607,25 +663,48 @@ Friend NotInheritable Class ExchangeCommandTarget
         End Select
     End Function
 
+    Private Function IsVerifiedPersonalMember(settings As RemoteControlSettings, controller As RemoteControlControllerRef) As Boolean
+        If settings Is Nothing OrElse settings.AccessMode <> RemoteControlAccessMode.Personal Then Return False
+        If controller Is Nothing OrElse String.IsNullOrEmpty(controller.KeyId) Then Return False
+        If _ports.IsPersonalCircleMember Is Nothing Then Return False
+        Return _ports.IsPersonalCircleMember.Invoke(controller.DeviceId)
+    End Function
+
+    Private Function WithPersonalVerification(settings As RemoteControlSettings, inbound As RemoteControlInbound) As RemoteControlInbound
+        Dim verified As Boolean = IsVerifiedPersonalMember(settings, inbound.Controller)
+        If verified = inbound.Controller.IsVerifiedCircleMember Then Return inbound
+        Dim controller As New RemoteControlControllerRef(inbound.Controller.DeviceId, inbound.Controller.KeyId, inbound.Controller.DeviceName, verified)
+        Return New RemoteControlInbound(inbound.EntryId, controller, inbound.RequestId, inbound.Parsed)
+    End Function
+
     Private Function JudgeCurrent(channel As IExchangeCommandChannel, settings As RemoteControlSettings,
                                   inbound As RemoteControlInbound, consentGiven As Boolean) As RemoteControlDecision
         Dim stillTrusted As String = channel.TrustedKeyOf(inbound.Controller.DeviceId)
         If Not String.Equals(stillTrusted, inbound.Controller.KeyId, StringComparison.Ordinal) Then
             Return RemoteControlDecision.Refused(RemoteControlRefusal.NotPermitted, False, inbound.Parsed.Request)
         End If
-        Return RemoteControlJudge.Judge(settings, inbound, _ports.Clock.Invoke(), _ports.Catalogue, _ports.Ring, consentGiven)
+        Dim evaluated As RemoteControlInbound = WithPersonalVerification(settings, inbound)
+        Return RemoteControlJudge.Judge(settings, evaluated, _ports.Clock.Invoke(), _ports.Catalogue, _ports.Ring, consentGiven)
     End Function
 
     ''' <summary>Rule 12: rules 8 and 9 again for a request that waited, right before its action.</summary>
     Private Function StillPermitted(channel As IExchangeCommandChannel, inbound As RemoteControlInbound, verb As RemoteControlVerbInfo) As Boolean
+        Dim snap As RemoteControlSettings = Snapshot()
+        Dim evaluated As RemoteControlInbound = WithPersonalVerification(snap, inbound)
         Return String.Equals(channel.TrustedKeyOf(inbound.Controller.DeviceId), inbound.Controller.KeyId, StringComparison.Ordinal) AndAlso
-               RemoteControlJudge.StillPermitted(Snapshot(), inbound, verb, _ports.Catalogue)
+               RemoteControlJudge.StillPermitted(snap, evaluated, verb, _ports.Catalogue)
     End Function
 
-    ''' <summary>Builds a live per-command <c>remote.access</c> lookup for the asking controller (REMOTE-CONTROL 0.20 rule 7).</summary>
+    ''' <summary>Builds a live per-command <c>remote.access</c> lookup for the asking controller (REMOTE-CONTROL 0.20 rule 7, 0.29 rule 32).</summary>
     Private Function BuildAccessLookup(controller As RemoteControlControllerRef) As Func(Of String, String)
         Dim snap As RemoteControlSettings = Snapshot()
         Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
+        If IsVerifiedPersonalMember(snap, controller) Then
+            Return Function(verbName As String)
+                       If cat Is Nothing OrElse cat.TryGet(verbName) Is Nothing Then Return RemoteControlGrantLevels.Token(RemoteControlGrantLevel.NoAccess)
+                       Return RemoteControlGrantLevels.Token(RemoteControlGrantLevel.Always)
+                   End Function
+        End If
         Dim allVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = If(cat Is Nothing, Array.Empty(Of RemoteControlVerbInfo)(), cat.Verbs())
         Dim grant As RemoteControlGrant = If(controller Is Nothing, Nothing, snap.Controller(_entryId, controller.DeviceId))
         Dim valid As Boolean = snap.ListeningOn AndAlso controller IsNot Nothing AndAlso grant IsNot Nothing AndAlso

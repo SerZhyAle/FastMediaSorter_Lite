@@ -32,8 +32,10 @@ End Interface
 ''' window is not created at all - so it is the same shape as the recipients overlay's window, with
 ''' the one painted <see cref="ChromeSurface"/> inside it.
 '''
-''' Corners use a window region; Windows supplies the optional drop shadow. Keeping
-''' compositor alpha on Form.Opacity preserves native edit, slider and accessibility behavior.
+''' Corners use a window region; the surface paints its own crisp hairline border (the OS drop
+''' shadow class style is intentionally omitted because on Windows 11 its SysShadow detaches at
+''' (0, 0) for layered floating panels with rounded regions, FMSWIN-1065). Keeping compositor
+''' alpha on Form.Opacity preserves native edit, slider and accessibility behavior.
 '''
 ''' Form.Opacity fades EVERYTHING in the window, glyphs and captions with the panel's fill, so a
 ''' translucent panel over a bright picture lost its ink. While the panel is translucent
@@ -50,7 +52,6 @@ Friend Class ChromeHost
     Private Const WS_EX_TOOLWINDOW As Integer = &H80
     Private Const WM_MOUSEACTIVATE As Integer = &H21
     Private Const MA_NOACTIVATE As Integer = 3
-    Private Const CS_DROPSHADOW As Integer = &H20000
 
     Private ReadOnly panelSurface As New ChromeSurface()
     Private cornerRadius As Integer
@@ -244,7 +245,6 @@ Friend Class ChromeHost
     Protected Overrides ReadOnly Property CreateParams As CreateParams
         Get
             Dim parameters As CreateParams = MyBase.CreateParams
-            If SystemInformation.IsDropShadowEnabled AndAlso Not SystemInformation.HighContrast Then parameters.ClassStyle = parameters.ClassStyle Or CS_DROPSHADOW
             parameters.ExStyle = parameters.ExStyle Or WS_EX_TOOLWINDOW
             If Not AllowActivation Then parameters.ExStyle = parameters.ExStyle Or WS_EX_NOACTIVATE
             Return parameters

@@ -31,6 +31,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -42,11 +43,11 @@ Write-Subject 'Test-KitThemeKeys' "Theme.* resource keys against KitPalette role
 
 # --- Load KitPalette roles --------------------------------------------------------------------
 $palettePath = Join-Path $Root 'src\UiKit\Host\KitPalette.vb'
-if (-not (Test-Path -LiteralPath $palettePath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $palettePath -PathType Leaf)) {
     Exit-Verdict 'Test-KitThemeKeys' 2 "KitPalette.vb not found: $palettePath"
 }
 
-$paletteText = [IO.File]::ReadAllText($palettePath)
+$paletteText = Read-FileDoText -Path $palettePath -MaxBytes '8MB'
 $roles = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($blockName in '_baseRoles', '_derivedRoles') {
     $blockMatch = [regex]::Match($paletteText, "$blockName[\s\S]*?New\s+String\(\)\s*\{([\s\S]*?)\}")
@@ -70,10 +71,11 @@ foreach ($role in $roles) {
 
 # --- Enumerate target files -------------------------------------------------------------------
 $scanRoots = @('src/UiKit', 'src/UiKitHost', 'src/Ui', 'src/FastMediaSorterCompanion/Ui')
+$scanAbs = @($scanRoots | ForEach-Object { Join-Path $Root $_ })
+$scanCheck = (Test-FileDoPaths -Path $scanAbs).paths
 $existingRoots = @()
-foreach ($sr in $scanRoots) {
-    $abs = Join-Path $Root $sr
-    if (Test-Path -LiteralPath $abs -PathType Container) { $existingRoots += $abs }
+for ($i = 0; $i -lt $scanAbs.Count; $i++) {
+    if ($scanCheck[$i].exists -and $scanCheck[$i].kind -eq 'folder') { $existingRoots += $scanAbs[$i] }
 }
 if ($existingRoots.Count -eq 0) {
     Exit-Verdict 'Test-KitThemeKeys' 2 'none of src/UiKit, src/UiKitHost, src/Ui, or src/FastMediaSorterCompanion/Ui exists'
@@ -84,7 +86,8 @@ $vbFiles = [Collections.Generic.List[object]]::new()
 $xamlFiles = [Collections.Generic.List[object]]::new()
 
 foreach ($absRoot in $existingRoots) {
-    foreach ($f in [IO.Directory]::EnumerateFiles($absRoot, '*', [IO.SearchOption]::AllDirectories)) {
+    foreach ($entry in (Get-FileDoFiles -Path $absRoot)) {
+        $f = $entry.fullPath
         $rel = $f.Substring($rootPrefixLen).Replace('\', '/')
         if ($rel -match '(?i)(^|/)(bin|obj)/') { continue }
         $ext = [IO.Path]::GetExtension($f)
@@ -114,9 +117,12 @@ $problems = [Collections.Generic.List[string]]::new()
 $checkedRefs = 0
 $dynamicRefs = 0
 
+$scanPaths = @($vbFiles | ForEach-Object { $_.Full }) + @($xamlFiles | ForEach-Object { $_.Full })
+$scanTexts = Read-FileDoTexts -Path $scanPaths -MaxBytes '8MB'
+
 # --- Scan VB files ----------------------------------------------------------------------------
 foreach ($item in $vbFiles) {
-    $text = [IO.File]::ReadAllText($item.Full)
+    $text = $scanTexts[[IO.Path]::GetFullPath($item.Full)]
     if ($text.IndexOf('Theme.', [StringComparison]::Ordinal) -lt 0) { continue }
 
     $rel = $item.Rel
@@ -156,7 +162,7 @@ foreach ($item in $vbFiles) {
 
 # --- Scan XAML files --------------------------------------------------------------------------
 foreach ($item in $xamlFiles) {
-    $text = [IO.File]::ReadAllText($item.Full)
+    $text = $scanTexts[[IO.Path]::GetFullPath($item.Full)]
     if ($text.IndexOf('Theme.', [StringComparison]::Ordinal) -lt 0) { continue }
 
     $rel = $item.Rel

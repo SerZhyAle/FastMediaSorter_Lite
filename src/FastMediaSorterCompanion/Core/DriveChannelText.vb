@@ -240,9 +240,10 @@ Friend NotInheritable Class DriveChannelText
     End Function
 
     ''' <summary>The device a row is about, named from the manifest. A manifest may name a device by its id alone.</summary>
-    Public Shared Function QueuePeer(role As DriveQueueRole, manifest As ExchangeDrivePacketManifest) As String
-        Dim sender As String = DeviceWord(manifest.SenderDeviceName, manifest.SenderDeviceId)
-        Dim target As String = DeviceWord(manifest.TargetDeviceName, manifest.TargetDeviceId)
+    Public Shared Function QueuePeer(role As DriveQueueRole, manifest As ExchangeDrivePacketManifest,
+                                     Optional programOf As Func(Of String, String) = Nothing) As String
+        Dim sender As String = DeviceWord(manifest.SenderDeviceName, manifest.SenderDeviceId, programOf)
+        Dim target As String = DeviceWord(manifest.TargetDeviceName, manifest.TargetDeviceId, programOf)
         Select Case role
             Case DriveQueueRole.Sent
                 Return If(target.Length = 0, Localization.T("для всех ваших устройств"), Localization.TF("для «{0}»", target))
@@ -253,10 +254,19 @@ Friend NotInheritable Class DriveChannelText
         End Select
     End Function
 
-    Private Shared Function DeviceWord(name As String, id As String) As String
-        If Not String.IsNullOrEmpty(name) Then Return name
-        If String.IsNullOrEmpty(id) Then Return ""
-        Return If(id.Length > 8, id.Substring(0, 8) & "..", id)
+    Private Shared Function DeviceWord(name As String, id As String, programOf As Func(Of String, String)) As String
+        Dim baseName As String
+        If Not String.IsNullOrEmpty(name) Then
+            baseName = name
+        ElseIf String.IsNullOrEmpty(id) Then
+            Return ""
+        Else
+            baseName = If(id.Length > 8, id.Substring(0, 8) & "..", id)
+        End If
+        If programOf Is Nothing OrElse String.IsNullOrEmpty(id) Then Return baseName
+        Dim program As String = If(programOf.Invoke(id), String.Empty).Trim()
+        If program.Length = 0 Then Return baseName
+        Return baseName & " - " & program
     End Function
 
     Public Shared Function QueueDeleteButton() As String

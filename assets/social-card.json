@@ -1,7 +1,7 @@
 {
   "_comment": "Written by scripts/New-SocialCard.ps1. Never edit by hand.",
   "generator": "scripts/New-SocialCard.ps1",
-  "inputsSha256": "eda5848932cc187046eb44917497fa26f825664d60a904663cb3fb3e81918454",
+  "inputsSha256": "fb907147e456d7ffe2d4b6acf4b989e83d77327baa8e5dabc608d9968ef682fc",
   "renderings": [
     {
       "file": "assets/social-card-1200x630.png",

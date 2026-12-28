@@ -11,13 +11,14 @@ param([string]$Root = '')
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-DocRegistry' 2 'the check could not complete' }
 $Root = [IO.Path]::GetFullPath($Root)
 Write-Subject 'Test-DocRegistry' "maintained documentation, registry and source facts; $(Get-TreeLabel $Root)"
 $registry = Join-Path $Root 'dev/DOCUMENT_REGISTRY.jsonl'
 $policyFile = Join-Path $Root 'docs/document-registry-policy.json'
-if (!(Test-Path $registry) -or !(Test-Path $policyFile)) { Exit-Verdict 'Test-DocRegistry' 2 'registry or policy missing' }
-$policy = Get-Content $policyFile -Raw | ConvertFrom-Json
+if (!(Test-FileDoPath -Path $registry -PathType Leaf) -or !(Test-FileDoPath -Path $policyFile -PathType Leaf)) { Exit-Verdict 'Test-DocRegistry' 2 'registry or policy missing' }
+$policy = Read-FileDoText -Path $policyFile -MaxBytes '8MB' | ConvertFrom-Json
 $problems = [Collections.Generic.List[string]]::new()
 function Problem([string]$message) { $problems.Add($message) }
 foreach ($ignore in $policy.ignore) {
@@ -35,8 +36,55 @@ function Ignored([string]$path) {
 $files = @(Get-WorkspaceFiles $Root)
 $disk = @($files | Where-Object { ([IO.Path]::GetExtension($_) -in $policy.extensions -or $_ -in $policy.extraFiles) -and !(Ignored $_) } | Sort-Object -Unique)
 $seen = @{}
-$records = @(Get-Content $registry | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+$records = @(Read-FileDoLines -Path $registry | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
 if (!$records.Count) { Exit-Verdict 'Test-DocRegistry' 2 'empty registry' }
+$pathKindCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($relFile in $files) {
+    $pathKindCache[[IO.Path]::GetFullPath((Join-Path $Root $relFile))] = 'file'
+}
+$batchPaths = [Collections.Generic.List[string]]::new()
+foreach ($r in $records) {
+    if ($r.role -eq 'render' -and $r.generator) {
+        $genPath = [IO.Path]::GetFullPath((Join-Path $Root (($r.generator -split '\s+')[0])))
+        if (-not $pathKindCache.ContainsKey($genPath)) { $batchPaths.Add($genPath) }
+    }
+    if ($r.path -and $r.path -notmatch '(^/|\\|(^|/)\.\.(/|$)|:)') {
+        $recPath = [IO.Path]::GetFullPath((Join-Path $Root $r.path))
+        if (-not $pathKindCache.ContainsKey($recPath)) { $batchPaths.Add($recPath) }
+    }
+}
+$uniqueBatch = @($batchPaths | Sort-Object -Unique)
+if ($uniqueBatch.Count -gt 0) {
+    foreach ($row in (Test-FileDoPaths -Path $uniqueBatch).paths) {
+        $pathKindCache[[IO.Path]::GetFullPath($row.path)] = if ($row.exists) { [string]$row.kind } else { 'none' }
+    }
+}
+function Get-PathKind([string]$p) {
+    $fp = [IO.Path]::GetFullPath($p)
+    if ($pathKindCache.ContainsKey($fp)) { return $pathKindCache[$fp] }
+    $row = (Test-FileDoPaths -Path @($fp)).paths[0]
+    $kind = if ($row.exists) { [string]$row.kind } else { 'none' }
+    $pathKindCache[$fp] = $kind
+    return $kind
+}
+$docTextCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Warm-DocTextCache([string[]]$paths) {
+    $missing = [Collections.Generic.List[string]]::new()
+    $seenWarm = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $fp = [IO.Path]::GetFullPath($p)
+        if (-not $docTextCache.ContainsKey($fp) -and $seenWarm.Add($fp)) { $missing.Add($fp) }
+    }
+    if ($missing.Count -eq 0) { return }
+    $loaded = Read-FileDoTexts -Path $missing.ToArray() -MaxBytes '8MB' -AllowMissing
+    foreach ($kv in $loaded.GetEnumerator()) { $docTextCache[$kv.Key] = $kv.Value }
+}
+function Read-DocText([string]$p) {
+    $fp = [IO.Path]::GetFullPath($p)
+    if (-not $docTextCache.ContainsKey($fp)) { $docTextCache[$fp] = Read-FileDoText -Path $fp -MaxBytes '8MB' }
+    return $docTextCache[$fp]
+}
 foreach ($r in $records) {
     foreach ($field in 'path','topic','area','triggers','role') {
         if (!$r.$field) { Problem "record '$($r.path)' lacks $field" }
@@ -48,10 +96,10 @@ foreach ($r in $records) {
     if ($r.role -notin 'source','render') { Problem "invalid role: $($r.path)" }
     if ($r.role -eq 'render') {
         if (!$r.generator) { Problem "render lacks generator: $($r.path)" }
-        elseif (!(Test-Path -LiteralPath (Join-Path $Root (($r.generator -split '\s+')[0])) -PathType Leaf)) { Problem "render generator missing: $($r.path)" }
+        elseif ((Get-PathKind (Join-Path $Root (($r.generator -split '\s+')[0]))) -ne 'file') { Problem "render generator missing: $($r.path)" }
     }
     if ($r.triggers -isnot [array]) { Problem "triggers must be an array: $($r.path)" }
-    if (!(Test-Path -LiteralPath (Join-Path $Root $r.path) -PathType Leaf)) { Problem "declared file missing: $($r.path)" }
+    if ((Get-PathKind (Join-Path $Root $r.path)) -ne 'file') { Problem "declared file missing: $($r.path)" }
     if ($r.path -notin $disk) { Problem "declared file outside maintained inventory: $($r.path)" }
 }
 foreach ($path in $disk) { if (!$seen.ContainsKey($path)) { Problem "undeclared document: $path" } }
@@ -74,7 +122,7 @@ function Without-Code([string]$text, [switch]$Inline) {
 $anchorCache = @{}
 function Anchors([string]$path) {
     if ($anchorCache.ContainsKey($path)) { return $anchorCache[$path] }
-    $text = Get-Content -LiteralPath $path -Raw
+    $text = Read-DocText $path
     $anchors = [Collections.Generic.List[string]]::new()
     $duplicates = @{}
     if ([IO.Path]::GetExtension($path) -eq '.md') {
@@ -110,23 +158,27 @@ function Check-Link([string]$source, [string]$url, [bool]$image) {
     if (!$full.StartsWith($Root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { Problem "${source}: link outside repository: $url"; return }
     $rel = [IO.Path]::GetRelativePath($Root, $full).Replace('\','/')
     if ($rel -match '^(PLAN|docs/specifications)(/|$)') { Problem "${source}: owner-local specification link: $url"; return }
-    if (!(Test-Path -LiteralPath $full)) { Problem "${source}: missing target: $url"; return }
+    $fullKind = Get-PathKind $full
+    if ($fullKind -eq 'none') { Problem "${source}: missing target: $url"; return }
     if ($image -and $rel -notin $files) { Problem "${source}: asset outside maintained inventory: $url" }
-    if ((Test-Path -LiteralPath $full -PathType Leaf) -and $rel -notin $files) { Problem "${source}: target outside maintained inventory: $url" }
+    if ($fullKind -eq 'file' -and $rel -notin $files) { Problem "${source}: target outside maintained inventory: $url" }
     if ($split.Count -gt 1 -and $split[1]) {
         if ($split[1] -match '^L(\d+)(?:-L(\d+))?$' -and [IO.Path]::GetExtension($full) -notin '.md','.html') {
-            $lineTotal = @(Get-Content -LiteralPath $full).Count
+            $lineTotal = @(Read-FileDoLines -Path $full -MaxBytes '8MB').Count
             $start = [int]$Matches[1]; $end = if ($Matches[2]) { [int]$Matches[2] } else { $start }
             if ($start -lt 1 -or $end -lt $start -or $end -gt $lineTotal) { Problem "${source}: invalid source line bookmark: $url" }
             return
         }
-        if (!(Test-Path -LiteralPath $full -PathType Leaf)) { $full = Join-Path $full 'README.md' }
-        if (!(Test-Path -LiteralPath $full -PathType Leaf) -or [Uri]::UnescapeDataString($split[1]) -cnotin @(Anchors $full)) { Problem "${source}: missing anchor: $url" }
+        if ($fullKind -ne 'file') { $full = Join-Path $full 'README.md'; $fullKind = Get-PathKind $full }
+        if ($fullKind -ne 'file' -or [Uri]::UnescapeDataString($split[1]) -cnotin @(Anchors $full)) { Problem "${source}: missing anchor: $url" }
     }
 }
+$warmDocPaths = @(foreach ($r in $records) { if ($r.role -eq 'source' -and $r.path -like '*.md') { Join-Path $Root $r.path } }) +
+    @((Join-Path $Root '.claude/rules/settings-window.md'), (Join-Path $Root 'src/Table_Form.Designer.vb'), (Join-Path $Root 'src/FastMediaSorter.vbproj'), (Join-Path $Root 'src/Modern/FastMediaSorter.Modern.vbproj'))
+Warm-DocTextCache $warmDocPaths
 foreach ($r in $records) {
-    if ($r.role -ne 'source' -or !($r.path -like '*.md') -or !(Test-Path (Join-Path $Root $r.path))) { continue }
-    $text = Get-Content -LiteralPath (Join-Path $Root $r.path) -Raw
+    if ($r.role -ne 'source' -or !($r.path -like '*.md') -or (Get-PathKind (Join-Path $Root $r.path)) -eq 'none') { continue }
+    $text = Read-DocText (Join-Path $Root $r.path)
     $prose = Without-Code $text -Inline
     if ($prose -match '[\u2013\u2014\u2018\u2019\u201C\u201D\u2026]|\.{3}') { Problem "$($r.path): house style residue outside code" }
     if ($prose -match '(?i)<(?:script|iframe)\b|http://|@import|<link\b[^>]*fonts') { Problem "$($r.path): unsafe offline content" }
@@ -148,17 +200,17 @@ foreach ($r in $records) {
 }
 # Numeric claims in CLAUDE are source facts, not a hand-maintained second list.
 $claudeFile = Join-Path $Root '.claude/rules/settings-window.md'
-if (!(Test-Path -LiteralPath $claudeFile)) { $claudeFile = Join-Path $Root 'CLAUDE.md' }
-if (Test-Path -LiteralPath $claudeFile -PathType Leaf) {
-    $claude = Get-Content $claudeFile -Raw
-    $designer = Get-Content (Join-Path $Root 'src/Table_Form.Designer.vb') -Raw
+if ((Get-PathKind $claudeFile) -eq 'none') { $claudeFile = Join-Path $Root 'CLAUDE.md' }
+if ((Get-PathKind $claudeFile) -eq 'file') {
+    $claude = Read-DocText $claudeFile
+    $designer = Read-DocText (Join-Path $Root 'src/Table_Form.Designer.vb')
     $sharedCount = [regex]::Matches($designer, 'Me\.Tab_Control\.Controls\.Add\(Me\.Tab_Page_\d+\)').Count
     $numbers = @('zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen','twenty')
     if (!$sharedCount -or $sharedCount -ge $numbers.Count) { Problem 'settings page source model changed; update fact extraction' }
     elseif ($claude -notmatch "same $($numbers[$sharedCount]) Designer pages") { Problem 'settings-window rule: settings page counts drifted from source' }
 }
 $warningLists = foreach ($project in 'src/FastMediaSorter.vbproj','src/Modern/FastMediaSorter.Modern.vbproj') {
-    [regex]::Matches((Get-Content (Join-Path $Root $project) -Raw), '<WarningsAsErrors>([^<]+)</WarningsAsErrors>') | ForEach-Object { $_.Groups[1].Value }
+    [regex]::Matches((Read-DocText (Join-Path $Root $project)), '<WarningsAsErrors>([^<]+)</WarningsAsErrors>') | ForEach-Object { $_.Groups[1].Value }
 }
 if (@($warningLists | Sort-Object -Unique).Count -ne 1 -or @($warningLists).Count -lt 3) { Problem 'CLAUDE.md: viewer WarningsAsErrors parity claim drifted' }
 if ($problems.Count) {

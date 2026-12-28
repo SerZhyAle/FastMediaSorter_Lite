@@ -152,7 +152,7 @@ Friend Interface ISettingsViewerHost
     Function SharingComponentInstalled() As Boolean
     ''' <summary>21-G1: whether the scheduled-operations component is installed (<c>InstallComponentSelection.Current.Scheduling</c>).</summary>
     Function SchedulingComponentInstalled() As Boolean
-    ''' <summary>21-G1: count of local shares published by this PC (<c>WorkerShares.Catalog().Count</c>).</summary>
+    ''' <summary>21-G1: count of local shares published by this PC (<c>WorkerShares.Load().Count</c>).</summary>
     Function LocalShareCount() As Integer
     ''' <summary>21-G1: whether a local camera is available for QR scanning (<c>CameraPresence.IsCameraPresent</c>).</summary>
     Function CameraPresent() As Boolean
@@ -165,7 +165,8 @@ Friend Interface ISettingsViewerHost
     ''' <summary>FMSWIN-0521: opens the Media Exchange Server window (<c>Main_Form.ActivateExchangeServerEntryPoint</c>).</summary>
     Sub OpenExchangeServerWindow()
     ''' <summary>21-G1: opens a saved resource in the viewer (<c>Main_Form.ConnectAndEnterResource</c>).</summary>
-    Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing)
+    Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, Optional notifyFailure As Action(Of String) = Nothing,
+                                Optional onOpened As Action = Nothing)
     ''' <summary>21-G1 / 21-H: tells the viewer that resources changed or were removed (<c>Main_Form.ApplyResourceChanges</c>).</summary>
     Sub ApplyResourceChanges(removedIds As IReadOnlyList(Of String))
     ''' <summary>21-G1: launches Share Manager camera QR scan (<c>Main_Form.ActivateShareEntryPoint</c>).</summary>
@@ -190,6 +191,9 @@ Friend Interface ISettingsViewerHost
 
     ''' <summary>FMSWIN-0778: opens the standalone External control kit window (single instance, 720x600).</summary>
     Sub OpenExternalControlWindow(openedFromSwitchOn As Boolean)
+
+    ''' <summary>FMSWIN-1318: opens External control focused on C2 for the specified linked device.</summary>
+    Sub OpenExternalControlForDevice(deviceId As String)
 
     ''' <summary>FMSWIN-0778: opens the Viewer Settings window on the Devices (exchange accounts) page.</summary>
     Sub OpenDevicesSettings()
@@ -222,5 +226,13 @@ Friend Interface IDevicesPageBackend
     Function ReadStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
     Function SignOutAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
     Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Sza.UiKit.Model.IPageSession) As Task
+    Function GetMyDevicesSnapshot() As ViewerMyDevicesSnapshot
+    Function GetAccessMode() As RemoteControlAccessMode
+    Function SetAccessMode(mode As RemoteControlAccessMode) As Boolean
+    Function OpenLinkScreenAsync(session As Sza.UiKit.Model.IPageSession) As Task
+    Function OpenPeerFilesAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Sub OpenPeerControl(deviceId As String)
+    Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function SubscribeCircle(onChanged As Action) As IDisposable
 End Interface
 #End If

@@ -38,19 +38,23 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repo 'scripts\lib\Verdict.ps1')
 . (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
+$repo = Resolve-FileDoPath -Path $repo
 $check = 'MagickMalformedProbes'
 
 $assembly = Join-Path $repo "tests\Lite.Tests\bin\$Configuration\net10.0-windows\Lite.Tests.dll"
-if (-not (Test-Path $assembly)) {
+if (-not (Test-FileDoPath -Path $assembly -PathType Leaf)) {
     Exit-Verdict $check 2 "no build at $assembly - run scripts/Invoke-Tests.ps1 -Suite lite first"
 }
-$pwshExe = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwshExe = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 if (-not $WorkDir) { $WorkDir = Join-Path ([IO.Path]::GetTempPath()) ("fms-270-malformed-" + [Guid]::NewGuid().ToString('N').Substring(0, 8)) }
-New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
-Write-Subject $check "Lite.Tests.dll $Configuration ($((Get-Item $assembly).LastWriteTime.ToString('yyyy-MM-dd HH:mm'))), fixtures in $WorkDir"
+[void](New-FileDoDirectory -Path $WorkDir)
+$asmInfo = Get-FileDoInfo -Path $assembly
+$asmStamp = [DateTime]::Parse($asmInfo.modTime, [Globalization.CultureInfo]::InvariantCulture).ToString('yyyy-MM-dd HH:mm')
+Write-Subject $check "Lite.Tests.dll $Configuration ($asmStamp), fixtures in $WorkDir"
 
 # ------------------------------------------------------------------ byte helpers ----
 
@@ -184,6 +188,7 @@ $cases['bigtiff-65535-squared.tif'] = @{ Kind = 'budget'; Bytes = (New-Tiff -Big
 # ------------------------------------------------------------------------- runs ----
 
 foreach ($name in $cases.Keys) {
+    # Crafted raw binary image fixtures (TIFF/JPEG/PNG/GIF bytes).
     [IO.File]::WriteAllBytes((Join-Path $WorkDir $name), $cases[$name].Bytes)
 }
 $caseHashes = Get-FileDoDirSha256Map -Path $WorkDir -Upper
@@ -193,6 +198,7 @@ foreach ($name in $cases.Keys) {
     $case = $cases[$name]
     $path = Join-Path $WorkDir $name
 
+    # Crash/hang isolation harness requires direct async stdout/stderr, exact crash exit code, and timeout kill.
     $info = [Diagnostics.ProcessStartInfo]::new($pwshExe)
     foreach ($a in '-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot 'MagickMalformedProbeChild.ps1'), '-Assembly', $assembly, '-File', $path) { $info.ArgumentList.Add($a) }
     $info.RedirectStandardOutput = $true
@@ -203,7 +209,10 @@ foreach ($name in $cases.Keys) {
     $stdout = $child.StandardOutput.ReadToEndAsync()
     $stderr = $child.StandardError.ReadToEndAsync()
     $finished = $child.WaitForExit($TimeoutSeconds * 1000)
-    if (-not $finished) { $child.Kill($true); $child.WaitForExit() }
+    if (-not $finished) {
+        try { [void](Stop-FileDoProcess -ProcessId $child.Id -Tree -Force -Wait '3s') } catch { $child.Kill($true) }
+        $child.WaitForExit()
+    }
     $elapsed = $watch.ElapsedMilliseconds
     $lines = @($stdout.Result -split "`r?`n" | Where-Object { $_ })
     $entries = [ordered]@{}

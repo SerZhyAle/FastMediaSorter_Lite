@@ -11,6 +11,7 @@ Imports System.Text.Json
 Imports System.Text.RegularExpressions
 Imports System.Threading
 Imports System.Windows.Forms
+Imports Sza.FileEngineKit
 
 ' Scheduled fill of free space (ticket L0299): FileDO's `fill <MB> del` driven unattended.
 '
@@ -23,9 +24,10 @@ Imports System.Windows.Forms
 ' THE VERDICT is CLI-EVENT-STREAM 0.13's: the `result` event, cross-checked with the exit code (rules 10 and 11), the stop
 ' file this run created being authoritative unless the result says Failed (rule 15).
 
-''' <summary>Finds FileDO's command-line program. The bundle next to this program first, then the developer override and
-''' payload, then the folder FileDO's own installer registered, then PATH. Only folders come from outside; the file name is
-''' ours, so no registry value or variable can make a run start some other program.</summary>
+''' <summary>Finds FileDO's command-line program via <see cref="FileEngineDiscovery"/> (WINDOWS-FILE-ENGINE v0.1 rule 4,
+''' SIBLING-INVOCATION 0.6 rules 1-2 and 7): disable switch, override, shared installed copies skipping
+''' <c>filedo.carried</c>, private carried copy with <c>filedo.carried</c>, respecting <see cref="IScheduledKitFileDoOrder"/>
+''' and service mode (<see cref="FindForService"/>). Only folders come from outside; the file name is ours.</summary>
 Friend Module FileDoLocator
 
     Friend Const CliExe As String = "filedo.exe"
@@ -33,8 +35,266 @@ Friend Module FileDoLocator
     ''' <summary>The folder beside the host's exe a bundled FileDO ships in (the Share Manager's "filedo").</summary>
     Friend Const BundleFolder As String = "filedo"
 
-    ''' <summary>The full path, or "" when no candidate exists. <paramref name="exists"/> is injected so the order is testable.</summary>
-    Friend Function Locate(candidateDirs As IEnumerable(Of String), exists As Func(Of String, Boolean)) As String
+    Private ReadOnly _syncLock As New Object()
+    Private _manifestCache As New FileEngineManifestCache()
+    Private _discoveryEnvOverride As IFileEngineDiscoveryEnvironment
+    Private _tierATransportOverride As IFileEngineProcessTransport
+    Private _isolationOverride As FileEngineIsolationOptions
+    Private _serviceExeLookupOverride As Func(Of String)
+
+    ''' <summary>Replaces discovery, transport, isolation, and service lookup seams for unit tests.</summary>
+    Friend Sub ConfigureForTests(
+        Optional discoveryEnvironment As IFileEngineDiscoveryEnvironment = Nothing,
+        Optional tierATransport As IFileEngineProcessTransport = Nothing,
+        Optional isolation As FileEngineIsolationOptions = Nothing,
+        Optional serviceExeLookup As Func(Of String) = Nothing)
+
+        SyncLock _syncLock
+            _discoveryEnvOverride = discoveryEnvironment
+            _tierATransportOverride = tierATransport
+            _isolationOverride = isolation
+            _serviceExeLookupOverride = serviceExeLookup
+            _manifestCache = New FileEngineManifestCache()
+        End SyncLock
+        FileDoBackupProbe.ResetForTests()
+    End Sub
+
+    ''' <summary>Restores default runtime discovery, transport, isolation, and manifest cache.</summary>
+    Friend Sub ResetForTests()
+        ConfigureForTests()
+    End Sub
+
+    Private Function CurrentBaseDiscoveryEnv() As IFileEngineDiscoveryEnvironment
+        SyncLock _syncLock
+            Return If(_discoveryEnvOverride, New DefaultFileEngineDiscoveryEnvironment())
+        End SyncLock
+    End Function
+
+    Private Function CurrentDiscoveryEnv() As IFileEngineDiscoveryEnvironment
+        SyncLock _syncLock
+            If _discoveryEnvOverride IsNot Nothing Then
+                Return New ScheduledDiscoveryEnvironment(_discoveryEnvOverride, isOverride:=True)
+            End If
+        End SyncLock
+        Return New ScheduledDiscoveryEnvironment(New DefaultFileEngineDiscoveryEnvironment(), isOverride:=False)
+    End Function
+
+    Private Function CurrentManifestCache() As FileEngineManifestCache
+        SyncLock _syncLock
+            Return _manifestCache
+        End SyncLock
+    End Function
+
+    Private Function CurrentServiceExe() As String
+        Dim lookup As Func(Of String)
+        SyncLock _syncLock
+            lookup = _serviceExeLookupOverride
+        End SyncLock
+        If lookup IsNot Nothing Then Return If(lookup.Invoke(), "")
+        Return ScheduledRegistry.InstalledExe("SerZhyAle.FileDO")
+    End Function
+
+    Private Function IsDisabledByEnv(env As IFileEngineDiscoveryEnvironment) As Boolean
+        Dim raw As String = If(env.GetEnvironmentVariable(FileEngineBridge.DisableEnvVar), "").Trim()
+        Return String.Equals(raw, "1", StringComparison.Ordinal) OrElse
+               String.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Function HasCarriedMarker(env As IFileEngineDiscoveryEnvironment, exePath As String) As Boolean
+        Dim dir As String = ""
+        Try
+            dir = Path.GetDirectoryName(exePath)
+        Catch ex As ArgumentException
+            Return False
+        End Try
+        If String.IsNullOrEmpty(dir) Then Return False
+        Dim marker As String = Path.Combine(dir, "filedo.carried")
+        Return env.FileExists(marker)
+    End Function
+
+    Private Function NormalizePathSafe(rawPath As String) As String
+        Return FileEngineBridge.NormalizeAbsolutePath(rawPath)
+    End Function
+
+    Private Function ResolveFinalSafe(env As IFileEngineDiscoveryEnvironment, rawPath As String) As String
+        Dim normalized As String = NormalizePathSafe(rawPath)
+        If normalized.Length = 0 Then Return ""
+        Dim resolved As String = NormalizePathSafe(env.ResolveFinalPath(normalized))
+        Return If(resolved.Length > 0, resolved, normalized)
+    End Function
+
+    ''' <summary>Discovery environment wrapper that merges Session 0 install records and host search places
+    ''' during real runtime, while passing through injected test environments hermetically.</summary>
+    Private NotInheritable Class ScheduledDiscoveryEnvironment
+        Implements IFileEngineDiscoveryEnvironment
+
+        Private ReadOnly _inner As IFileEngineDiscoveryEnvironment
+        Private ReadOnly _isOverride As Boolean
+
+        Friend Sub New(inner As IFileEngineDiscoveryEnvironment, isOverride As Boolean)
+            _inner = inner
+            _isOverride = isOverride
+        End Sub
+
+        Public Function GetEnvironmentVariable(name As String) As String Implements IFileEngineDiscoveryEnvironment.GetEnvironmentVariable
+            Return _inner.GetEnvironmentVariable(name)
+        End Function
+
+        Public Function FileExists(path As String) As Boolean Implements IFileEngineDiscoveryEnvironment.FileExists
+            Return _inner.FileExists(path)
+        End Function
+
+        Public Function GetLastWriteTimeUtc(path As String) As DateTime Implements IFileEngineDiscoveryEnvironment.GetLastWriteTimeUtc
+            Return _inner.GetLastWriteTimeUtc(path)
+        End Function
+
+        Public Function ResolveFinalPath(path As String) As String Implements IFileEngineDiscoveryEnvironment.ResolveFinalPath
+            Return _inner.ResolveFinalPath(path)
+        End Function
+
+        Public Function ReadInstallRecords() As IReadOnlyList(Of FileEngineInstallRecord) Implements IFileEngineDiscoveryEnvironment.ReadInstallRecords
+            Dim baseRecords As IReadOnlyList(Of FileEngineInstallRecord) = _inner.ReadInstallRecords()
+            If _isOverride Then Return baseRecords
+
+            Dim merged As New List(Of FileEngineInstallRecord)()
+            Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            If baseRecords IsNot Nothing Then
+                For Each rec As FileEngineInstallRecord In baseRecords
+                    If rec Is Nothing Then Continue For
+                    Dim norm As String = NormalizePathSafe(rec.Exe)
+                    If norm.Length > 0 AndAlso seen.Add(norm) Then merged.Add(rec)
+                Next
+            End If
+
+            Dim registeredExe As String = NormalizePathSafe(ScheduledRegistry.InstalledExe("SerZhyAle.FileDO"))
+            If registeredExe.Length > 0 AndAlso
+               String.Equals(Path.GetFileName(registeredExe), CliExe, StringComparison.OrdinalIgnoreCase) AndAlso
+               seen.Add(registeredExe) Then
+                merged.Add(New FileEngineInstallRecord With {
+                    .ProductId = "SerZhyAle.FileDO",
+                    .Exe = registeredExe
+                })
+            End If
+            Return merged.AsReadOnly()
+        End Function
+
+        Public Function ReadRegisteredApplicationCommand(exeName As String) As String Implements IFileEngineDiscoveryEnvironment.ReadRegisteredApplicationCommand
+            Return _inner.ReadRegisteredApplicationCommand(exeName)
+        End Function
+
+        Public Function GetPathDirectories() As IReadOnlyList(Of String) Implements IFileEngineDiscoveryEnvironment.GetPathDirectories
+            Dim baseDirs As IReadOnlyList(Of String) = _inner.GetPathDirectories()
+            If _isOverride Then Return baseDirs
+
+            Dim merged As New List(Of String)()
+            Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            For Each dir As String In ScheduledKitHost.Current.FileDoSearchPlaces()
+                Dim norm As String = NormalizePathSafe(dir)
+                If norm.Length > 0 AndAlso seen.Add(norm) Then merged.Add(norm)
+            Next
+            If baseDirs IsNot Nothing Then
+                For Each dir As String In baseDirs
+                    Dim norm As String = NormalizePathSafe(dir)
+                    If norm.Length > 0 AndAlso seen.Add(norm) Then merged.Add(norm)
+                Next
+            End If
+            Return merged.AsReadOnly()
+        End Function
+
+        Public Function GetRealApplicationDirectory() As String Implements IFileEngineDiscoveryEnvironment.GetRealApplicationDirectory
+            Dim baseDir As String = _inner.GetRealApplicationDirectory()
+            If _isOverride Then Return baseDir
+#If DEBUG Then
+            Dim normBase As String = NormalizePathSafe(baseDir)
+            Dim bundled As String = If(normBase.Length > 0, Path.Combine(normBase, BundleFolder, CliExe), "")
+            If bundled.Length = 0 OrElse Not _inner.FileExists(bundled) Then
+                ' Development tree: <repo>\payload\filedo\filedo.exe near an ancestor of the build output.
+                Dim cursor As String = normBase
+                For level As Integer = 0 To 6
+                    If String.IsNullOrEmpty(cursor) Then Exit For
+                    Dim payloadDir As String = Path.Combine(cursor, "payload")
+                    If _inner.FileExists(Path.Combine(payloadDir, BundleFolder, CliExe)) Then
+                        Return payloadDir
+                    End If
+                    cursor = Path.GetDirectoryName(cursor)
+                Next
+            End If
+#End If
+            Return baseDir
+        End Function
+
+        Public Function ProbeManifest(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput Implements IFileEngineDiscoveryEnvironment.ProbeManifest
+            Return _inner.ProbeManifest(exePath, timeoutMs)
+        End Function
+    End Class
+
+    ''' <summary>Restricts <see cref="FileEngineDiscovery"/> to the single registered service FileDO copy
+    ''' while still skipping <c>filedo.carried</c> copies and validating the manifest.</summary>
+    Private NotInheritable Class ServiceOnlyDiscoveryEnvironment
+        Implements IFileEngineDiscoveryEnvironment
+
+        Private ReadOnly _inner As IFileEngineDiscoveryEnvironment
+        Private ReadOnly _serviceExe As String
+
+        Friend Sub New(inner As IFileEngineDiscoveryEnvironment, serviceExe As String)
+            _inner = inner
+            _serviceExe = NormalizePathSafe(serviceExe)
+        End Sub
+
+        Public Function GetEnvironmentVariable(name As String) As String Implements IFileEngineDiscoveryEnvironment.GetEnvironmentVariable
+            If String.Equals(name, FileEngineBridge.DisableEnvVar, StringComparison.OrdinalIgnoreCase) Then
+                Return _inner.GetEnvironmentVariable(name)
+            End If
+            Return ""
+        End Function
+
+        Public Function FileExists(path As String) As Boolean Implements IFileEngineDiscoveryEnvironment.FileExists
+            Return _inner.FileExists(path)
+        End Function
+
+        Public Function GetLastWriteTimeUtc(path As String) As DateTime Implements IFileEngineDiscoveryEnvironment.GetLastWriteTimeUtc
+            Return _inner.GetLastWriteTimeUtc(path)
+        End Function
+
+        Public Function ResolveFinalPath(path As String) As String Implements IFileEngineDiscoveryEnvironment.ResolveFinalPath
+            Return _inner.ResolveFinalPath(path)
+        End Function
+
+        Public Function ReadInstallRecords() As IReadOnlyList(Of FileEngineInstallRecord) Implements IFileEngineDiscoveryEnvironment.ReadInstallRecords
+            If _serviceExe.Length = 0 OrElse
+               Not String.Equals(Path.GetFileName(_serviceExe), CliExe, StringComparison.OrdinalIgnoreCase) Then
+                Return Array.Empty(Of FileEngineInstallRecord)()
+            End If
+            Return New FileEngineInstallRecord() {
+                New FileEngineInstallRecord With {
+                    .ProductId = "SerZhyAle.FileDO",
+                    .Exe = _serviceExe
+                }
+            }
+        End Function
+
+        Public Function ReadRegisteredApplicationCommand(exeName As String) As String Implements IFileEngineDiscoveryEnvironment.ReadRegisteredApplicationCommand
+            Return ""
+        End Function
+
+        Public Function GetPathDirectories() As IReadOnlyList(Of String) Implements IFileEngineDiscoveryEnvironment.GetPathDirectories
+            Return Array.Empty(Of String)()
+        End Function
+
+        Public Function GetRealApplicationDirectory() As String Implements IFileEngineDiscoveryEnvironment.GetRealApplicationDirectory
+            Return ""
+        End Function
+
+        Public Function ProbeManifest(exePath As String, timeoutMs As Integer) As FileEngineProbeOutput Implements IFileEngineDiscoveryEnvironment.ProbeManifest
+            Return _inner.ProbeManifest(exePath, timeoutMs)
+        End Function
+    End Class
+
+    ''' <summary>Yields every distinct existing absolute <c>filedo.exe</c> path in candidate order, skipping blank,
+    ''' relative, or malformed entries. Lazy so <see cref="Locate"/> stops at the first existing candidate.</summary>
+    Friend Iterator Function Enumerate(candidateDirs As IEnumerable(Of String), exists As Func(Of String, Boolean)) As IEnumerable(Of String)
+        If candidateDirs Is Nothing OrElse exists Is Nothing Then Return
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
         For Each dir As String In candidateDirs
             If String.IsNullOrWhiteSpace(dir) Then Continue For
             Dim folder As String = dir.Trim().Trim(""""c)
@@ -46,59 +306,226 @@ Friend Module FileDoLocator
             Catch ex As ArgumentException
                 Continue For ' a malformed candidate is skipped; the next one still counts
             End Try
-            If exists(path) Then Return path
+            Dim key As String = path
+            Try
+                key = System.IO.Path.GetFullPath(path)
+            Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is NotSupportedException OrElse TypeOf ex Is PathTooLongException
+            End Try
+            If Not seen.Add(key) Then Continue For
+            If exists(path) Then Yield path
         Next
-        Return ""
+    End Function
+
+    ''' <summary>The full path, or "" when no candidate exists. <paramref name="exists"/> is injected so the order is testable.</summary>
+    Friend Function Locate(candidateDirs As IEnumerable(Of String), exists As Func(Of String, Boolean)) As String
+        Return If(Enumerate(candidateDirs, exists).FirstOrDefault(), "")
+    End Function
+
+    ''' <summary>Resolves <c>filedo.exe</c> via <see cref="FileEngineDiscovery"/> with optional operation/option requirements.</summary>
+    Friend Function Resolve(Optional requiredOperation As String = "",
+                            Optional requiredOptions As IReadOnlyList(Of String) = Nothing) As FileEngineDiscoveryResult
+        Dim env As IFileEngineDiscoveryEnvironment = CurrentDiscoveryEnv()
+        Dim discovery As New FileEngineDiscovery(env, CurrentManifestCache())
+        Dim opts As New FileEngineDiscoveryOptions With {
+            .AppEnvPrefix = FileEngineBridge.AppEnvPrefix,
+            .MinCliVersion = "1.0",
+            .RequiredOperation = If(requiredOperation, ""),
+            .RequiredOptions = requiredOptions
+        }
+        Return discovery.Resolve(opts)
     End Function
 
     Friend Function Find() As String
         If ScheduledServiceRuntime.IsServiceProcess Then Return FindForService()
-        Return Locate(CandidateDirectories(), AddressOf File.Exists)
-    End Function
-
-    Friend Function FindForService() As String
-        Dim exe As String = ScheduledRegistry.InstalledExe("SerZhyAle.FileDO")
-        If exe.Length = 0 Then Return ""
-        Return Locate({Path.GetDirectoryName(exe)}, AddressOf File.Exists)
-    End Function
-
-    Private Iterator Function CandidateDirectories() As IEnumerable(Of String)
+        Dim env As IFileEngineDiscoveryEnvironment = CurrentDiscoveryEnv()
+        If IsDisabledByEnv(env) Then Return ""
         ' FMSWIN-0960: a host that owns the order gets exactly its order.
         Dim ordered As IScheduledKitFileDoOrder = TryCast(ScheduledKitHost.Current, IScheduledKitFileDoOrder)
         If ordered IsNot Nothing Then
-            For Each dir As String In If(ordered.FileDoSearchOrder(), Array.Empty(Of String)())
-                Yield dir
+            Return Locate(ordered.FileDoSearchOrder(), AddressOf File.Exists)
+        End If
+        Dim res As FileEngineDiscoveryResult = Resolve()
+        Return If(res.Resolved, res.ExePath, "")
+    End Function
+
+    ''' <summary>Every existing <c>filedo.exe</c> candidate in hybrid resolution order (FMSWIN-1134, FMSWIN-1311),
+    ''' so a capability-aware caller can fall past a stale copy to a newer installed FileDO while still honouring
+    ''' <see cref="IScheduledKitFileDoOrder"/> when the host supplies one.</summary>
+    Friend Iterator Function FindAll() As IEnumerable(Of String)
+        If ScheduledServiceRuntime.IsServiceProcess Then
+            Dim serviceExe As String = FindForService()
+            If serviceExe.Length > 0 Then Yield serviceExe
+            Return
+        End If
+        Dim env As IFileEngineDiscoveryEnvironment = CurrentDiscoveryEnv()
+        If IsDisabledByEnv(env) Then Return
+        Dim ordered As IScheduledKitFileDoOrder = TryCast(ScheduledKitHost.Current, IScheduledKitFileDoOrder)
+        If ordered IsNot Nothing Then
+            For Each item As String In Enumerate(ordered.FileDoSearchOrder(), AddressOf File.Exists)
+                Yield item
             Next
             Return
         End If
-        Dim appDir As String = ""
-        Try
-            appDir = If(System.IO.Path.GetDirectoryName(Application.ExecutablePath), "")
-        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is IOException
-            appDir = "" ' no app folder: the other candidates still apply
-        End Try
-        If appDir.Length > 0 Then Yield System.IO.Path.Combine(appDir, BundleFolder)
-        Dim overridePath As String = If(Environment.GetEnvironmentVariable(OverrideVariable), "").Trim().Trim(""""c)
-        If overridePath.Length > 0 AndAlso String.Equals(System.IO.Path.GetFileName(overridePath), CliExe, StringComparison.OrdinalIgnoreCase) Then
-            Yield System.IO.Path.GetDirectoryName(overridePath)
+
+        Dim discovery As New FileEngineDiscovery(env, CurrentManifestCache())
+        Dim primary As FileEngineDiscoveryResult = discovery.Resolve(New FileEngineDiscoveryOptions With {
+            .AppEnvPrefix = FileEngineBridge.AppEnvPrefix,
+            .MinCliVersion = "1.0"
+        })
+        If primary.Source = FileEngineSourceKind.Disabled Then Return
+
+        Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        If primary.Resolved AndAlso primary.ExePath.Length > 0 Then
+            Dim primaryNorm As String = ResolveFinalSafe(env, primary.ExePath)
+            If primaryNorm.Length > 0 AndAlso seen.Add(primaryNorm) Then
+                Yield primaryNorm
+            End If
         End If
-#If DEBUG Then
-        ' A development tree: <repo>\payload\filedo next to some ancestor of the build output. Development builds only
-        ' (FMSWIN-0960): a shipped exe in Downloads must never reach a <drive>:\payload another account could create.
-        Dim cursor As String = appDir
-        For level As Integer = 0 To 6
-            If String.IsNullOrEmpty(cursor) Then Exit For
-            Yield System.IO.Path.Combine(cursor, "payload", "filedo")
-            cursor = System.IO.Path.GetDirectoryName(cursor)
+
+        If primary.Source = FileEngineSourceKind.EnvironmentOverride Then Return
+
+        ' Enumerate remaining distinct shared copies (skipping filedo.carried markers).
+        Dim sharedExes As New List(Of String)()
+        Dim records As IReadOnlyList(Of FileEngineInstallRecord) = env.ReadInstallRecords()
+        If records IsNot Nothing Then
+            For Each rec As FileEngineInstallRecord In records
+                If rec IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(rec.Exe) Then
+                    sharedExes.Add(rec.Exe)
+                End If
+            Next
+        End If
+        Dim appCmd As String = env.ReadRegisteredApplicationCommand(CliExe)
+        If Not String.IsNullOrWhiteSpace(appCmd) Then
+            Dim extracted As String = ExtractExeFromCommand(appCmd)
+            If extracted.Length > 0 Then sharedExes.Add(extracted)
+        End If
+        Dim pathDirs As IReadOnlyList(Of String) = env.GetPathDirectories()
+        If pathDirs IsNot Nothing Then
+            For Each dir As String In pathDirs
+                Dim normDir As String = NormalizePathSafe(dir)
+                If normDir.Length > 0 Then sharedExes.Add(Path.Combine(normDir, CliExe))
+            Next
+        End If
+
+        For Each rawExe As String In sharedExes
+            Dim normRaw As String = NormalizePathSafe(rawExe)
+            If normRaw.Length = 0 OrElse Not String.Equals(Path.GetFileName(normRaw), CliExe, StringComparison.OrdinalIgnoreCase) Then Continue For
+            If Not env.FileExists(normRaw) Then Continue For
+            Dim resolved As String = ResolveFinalSafe(env, normRaw)
+            If resolved.Length = 0 Then Continue For
+            If HasCarriedMarker(env, normRaw) OrElse HasCarriedMarker(env, resolved) Then Continue For
+            If seen.Add(resolved) Then Yield resolved
         Next
-#End If
-        ' FMSWIN-0942: the host's own places (the Share Manager: FileDO's registered install folders).
-        For Each dir As String In ScheduledKitHost.Current.FileDoSearchPlaces()
-            Yield dir
-        Next
-        For Each dir As String In If(Environment.GetEnvironmentVariable("PATH"), "").Split(";"c)
-            If dir.Trim().Length > 0 Then Yield dir
-        Next
+
+        ' Private carried copy (<realAppDir>\filedo\filedo.exe + sibling filedo.carried).
+        Dim realAppDir As String = NormalizePathSafe(env.GetRealApplicationDirectory())
+        If realAppDir.Length > 0 Then
+            Dim carriedLink As String = Path.Combine(realAppDir, BundleFolder, CliExe)
+            If env.FileExists(carriedLink) Then
+                Dim resolvedCarried As String = ResolveFinalSafe(env, carriedLink)
+                If (HasCarriedMarker(env, carriedLink) OrElse HasCarriedMarker(env, resolvedCarried)) AndAlso
+                   resolvedCarried.Length > 0 AndAlso seen.Add(resolvedCarried) Then
+                    Yield resolvedCarried
+                End If
+            End If
+        End If
+    End Function
+
+    Friend Function FindForService() As String
+        Dim exe As String = CurrentServiceExe()
+        If String.IsNullOrWhiteSpace(exe) Then Return ""
+        Dim env As New ServiceOnlyDiscoveryEnvironment(CurrentBaseDiscoveryEnv(), exe)
+        Dim discovery As New FileEngineDiscovery(env, CurrentManifestCache())
+        Dim res As FileEngineDiscoveryResult = discovery.Resolve(New FileEngineDiscoveryOptions With {
+            .AppEnvPrefix = FileEngineBridge.AppEnvPrefix,
+            .MinCliVersion = "1.0"
+        })
+        Return If(res.Resolved, res.ExePath, "")
+    End Function
+
+    ''' <summary>Loads or retrieves the cached capability manifest for <paramref name="exePath"/> via <see cref="FileEngineManifestCache"/>.</summary>
+    Friend Function TryGetManifest(exePath As String,
+                                   ByRef manifest As FileEngineManifest,
+                                   Optional ByRef failureKind As FileEngineFallbackKind = FileEngineFallbackKind.None,
+                                   Optional ByRef diagnosticToken As String = "") As Boolean
+        manifest = Nothing
+        failureKind = FileEngineFallbackKind.MissingExecutable
+        diagnosticToken = "missing-exe"
+
+        Dim normalized As String = NormalizePathSafe(exePath)
+        If normalized.Length = 0 Then Return False
+        Dim env As IFileEngineDiscoveryEnvironment = CurrentBaseDiscoveryEnv()
+        If Not env.FileExists(normalized) Then Return False
+        Dim writeTimeUtc As DateTime = env.GetLastWriteTimeUtc(normalized)
+        Return CurrentManifestCache().TryGetOrProbe(
+            normalized,
+            writeTimeUtc,
+            expectedCliVersion:="",
+            probe:=Function(path As String) env.ProbeManifest(path, 5000),
+            manifest:=manifest,
+            failureKind:=failureKind,
+            diagnosticToken:=diagnosticToken)
+    End Function
+
+    ''' <summary>Cache key `(path, writeTimeUtc)` backed by the active discovery environment.</summary>
+    Friend Function GetCacheKey(exePath As String) As String
+        Dim normalized As String = NormalizePathSafe(exePath)
+        If normalized.Length = 0 Then Return ""
+        Dim env As IFileEngineDiscoveryEnvironment = CurrentBaseDiscoveryEnv()
+        If Not env.FileExists(normalized) Then Return ""
+        Dim writeTimeUtc As DateTime = env.GetLastWriteTimeUtc(normalized)
+        Return normalized & "|" & writeTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)
+    End Function
+
+    ''' <summary>Creates a fresh <see cref="FileEngineIsolationOptions"/> clone without mutating shared defaults.</summary>
+    Friend Function CreateIsolationOptions(useSharedState As Boolean, Optional suppressHistory As Boolean = True) As FileEngineIsolationOptions
+        Dim baseOpts As FileEngineIsolationOptions
+        SyncLock _syncLock
+            baseOpts = If(_isolationOverride, FileEngineBridge.ActiveIsolation)
+        End SyncLock
+        Return New FileEngineIsolationOptions With {
+            .ProductName = baseOpts.ProductName,
+            .StateDirectory = baseOpts.StateDirectory,
+            .UseIsolatedStateForVd = baseOpts.UseIsolatedStateForVd,
+            .UseSharedState = useSharedState,
+            .SuppressHistory = suppressHistory
+        }
+    End Function
+
+    ''' <summary>Builds a <see cref="FileEngineTierARunner"/> bound to the active discovery environment, cache, and transport.</summary>
+    Friend Function CreateTierARunner() As FileEngineTierARunner
+        Dim transport As IFileEngineProcessTransport
+        SyncLock _syncLock
+            transport = _tierATransportOverride
+        End SyncLock
+        Dim discovery As New FileEngineDiscovery(CurrentDiscoveryEnv(), CurrentManifestCache())
+        Return New FileEngineTierARunner(discovery, If(transport, New DefaultFileEngineProcessTransport()))
+    End Function
+
+    ''' <summary>Runs a raw bounded transport request (used for read-only <c>filedo help</c> fallback probing).</summary>
+    Friend Function RunTransportRequest(request As FileEngineProcessRequest, ct As CancellationToken) As FileEngineProcessOutput
+        Dim transport As IFileEngineProcessTransport
+        SyncLock _syncLock
+            transport = _tierATransportOverride
+        End SyncLock
+        Dim effective As IFileEngineProcessTransport = If(transport, New DefaultFileEngineProcessTransport())
+        Return effective.Execute(request, ct)
+    End Function
+
+    Private Function ExtractExeFromCommand(commandText As String) As String
+        If String.IsNullOrWhiteSpace(commandText) Then Return ""
+        Dim trimmed As String = commandText.Trim()
+        If trimmed.StartsWith("""", StringComparison.Ordinal) Then
+            Dim closeIdx As Integer = trimmed.IndexOf(""""c, 1)
+            If closeIdx > 1 Then Return NormalizePathSafe(trimmed.Substring(1, closeIdx - 1))
+            Return ""
+        End If
+        Dim exePos As Integer = trimmed.IndexOf(".exe", StringComparison.OrdinalIgnoreCase)
+        If exePos > 0 Then
+            Return NormalizePathSafe(trimmed.Substring(0, exePos + 4))
+        End If
+        Dim spaceIdx As Integer = trimmed.IndexOf(" "c)
+        Return NormalizePathSafe(If(spaceIdx > 0, trimmed.Substring(0, spaceIdx), trimmed))
     End Function
 
 End Module
@@ -141,8 +568,11 @@ End Class
 ''' <summary>One launch of FileDO, as the executor asks for it.</summary>
 Friend NotInheritable Class FillLaunch
     Friend Property Exe As String = ""
+    Friend Property OperationName As String = ""
     Friend Property Arguments As New List(Of String)()
+    Friend Property EventsFile As String = ""
     Friend Property StopFile As String = ""
+    Friend Property UseSharedState As Boolean = False
     ''' <summary>How long a stop request may take before the process is ended (FileDO's own writer join budget).</summary>
     Friend Property StopGrace As TimeSpan = TimeSpan.FromSeconds(30)
     ''' <summary>Variables set in the child's environment only, never in this process's own (L0298: a sealed backup's
@@ -184,11 +614,40 @@ Friend NotInheritable Class FillEvents
     Friend ReadOnly Property Reasons As New HashSet(Of String)(StringComparer.Ordinal)
     ''' <summary>Links skipped when `backup .. skip-links` runs (`finding` `type="info"` `details.skippedLink`).</summary>
     Friend ReadOnly Property SkippedLinks As New List(Of String)()
+    ''' <summary>CLI-EVENT-STREAM 0.24 item X.2 (FMSWIN-1156): validated paths of stale set `.filedo-partial` leftovers
+    ''' removed after publish (`finding` `type="info"` `details.reason="partial-cleared"` `details.file`).</summary>
+    Friend ReadOnly Property ClearedPartialFiles As New List(Of String)()
+    ''' <summary>CLI-EVENT-STREAM 0.24 item X.2 (FMSWIN-1156): validated paths of stale set `.filedo-partial` leftovers
+    ''' that could not be removed after publish (`finding` `type="warning"` `details.reason="partial-not-cleared"` `details.file`).</summary>
+    Friend ReadOnly Property UnclearedPartialFiles As New List(Of String)()
     ''' <summary>CLI-EVENT-STREAM 0.22 item T (FMSWIN-0932): the token of the first `error` finding of a `backup` that named
     ''' its file - "file-in-use" or "file-changed" - and that path; "" when no such finding carried a usable `details.file`.
     ''' Only the code and the path are kept, never the finding's `message`.</summary>
     Friend Property OffendingReason As String = ""
     Friend Property OffendingFile As String = ""
+
+    ''' <summary>CLI-EVENT-STREAM items P, T and AB (FMSWIN-1216): what a `backup` left out, one "code|path" per `warning`
+    ''' finding with a usable `details.file` - "locked", "changed" or "name-unsupported". The path is kept exactly as sent.</summary>
+    Friend ReadOnly Property LeftOut As New List(Of String)()
+
+    ''' <summary>`details.leftOutFiles` of the `backup-incomplete` error finding, 0 when it had none.</summary>
+    Private _leftOutInFinding As Long
+
+    ''' <summary>True when the run published an archive without some of the source (`backup-incomplete`).</summary>
+    Friend ReadOnly Property IsIncomplete As Boolean
+        Get
+            Return Reasons.Contains("backup-incomplete")
+        End Get
+    End Property
+
+    ''' <summary>How many entries an incomplete run left out. `leftOutFiles` counts files; an empty folder is named but
+    ''' may not be counted, so the larger of the number and the names wins.</summary>
+    Friend ReadOnly Property LeftOutCount As Long
+        Get
+            Dim numbered As Long? = Number("leftOutFiles")
+            Return Math.Max(If(numbered.HasValue, numbered.Value, _leftOutInFinding), LeftOut.Count)
+        End Get
+    End Property
 
     ''' <summary>A path longer than this is not a path a reader shows; it is treated as not reported.</summary>
     Friend Const OffendingFileMaxLength As Integer = 2048
@@ -219,6 +678,14 @@ Friend NotInheritable Class FillEvents
     Friend ReadOnly Property FilesNotDeleted As Long?
         Get
             Return Number("filesNotDeleted")
+        End Get
+    End Property
+
+    ''' <summary>CLI-EVENT-STREAM 0.24 item X.1 (FMSWIN-1156): stale set `.filedo-partial` leftovers removed after publish;
+    ''' Nothing when the run did not report the key (older FileDO, incomplete, non-set, or pre-publish failure/stop).</summary>
+    Friend ReadOnly Property ClearedPartials As Long?
+        Get
+            Return Number("clearedPartials")
         End Get
     End Property
 
@@ -300,6 +767,7 @@ Friend NotInheritable Class FillEvents
                                     If details.TryGetProperty("reason", reason) AndAlso reason.ValueKind = JsonValueKind.String Then
                                         Dim token As String = reason.GetString()
                                         events.Reasons.Add(token)
+                                        If token = "backup-incomplete" Then events._leftOutInFinding = ReadLong(details, "leftOutFiles")
                                         If events.OffendingFile.Length = 0 AndAlso (token = "file-in-use" OrElse token = "file-changed") Then
                                             Dim named As String = ReadOffendingFile(details)
                                             If named.Length > 0 Then
@@ -313,6 +781,25 @@ Friend NotInheritable Class FillEvents
                                     If details.TryGetProperty("skippedLink", skippedLink) AndAlso skippedLink.ValueKind = JsonValueKind.String Then
                                         Dim linkText As String = skippedLink.GetString()
                                         If Not String.IsNullOrEmpty(linkText) Then events.SkippedLinks.Add(linkText)
+                                    End If
+                                    Dim infoReason As JsonElement
+                                    If details.TryGetProperty("reason", infoReason) AndAlso infoReason.ValueKind = JsonValueKind.String AndAlso
+                                       String.Equals(infoReason.GetString(), "partial-cleared", StringComparison.Ordinal) Then
+                                        Dim named As String = ReadOffendingFile(details)
+                                        If named.Length > 0 Then events.ClearedPartialFiles.Add(named)
+                                    End If
+                                ElseIf kindName = "warning" Then
+                                    Dim warnReason As JsonElement
+                                    If details.TryGetProperty("reason", warnReason) AndAlso warnReason.ValueKind = JsonValueKind.String Then
+                                        Dim named As String = ReadOffendingFile(details)
+                                        If named.Length > 0 Then
+                                            Select Case warnReason.GetString()
+                                                Case "partial-not-cleared" : events.UnclearedPartialFiles.Add(named)
+                                                Case "file-in-use" : events.LeftOut.Add(ScheduledFailure.Coded("locked", named))
+                                                Case "file-changed" : events.LeftOut.Add(ScheduledFailure.Coded("changed", named))
+                                                Case "name-unsupported" : events.LeftOut.Add(ScheduledFailure.Coded("name-unsupported", named))
+                                            End Select
+                                        End If
                                     End If
                                 End If
                             End If
@@ -343,8 +830,8 @@ Friend NotInheritable Class FillEvents
     Private Shared Function ReadOffendingFile(details As JsonElement) As String
         Dim member As JsonElement
         If Not details.TryGetProperty("file", member) OrElse member.ValueKind <> JsonValueKind.String Then Return ""
-        Dim text As String = If(member.GetString(), "").Trim()
-        If text.Length = 0 OrElse text.Length > OffendingFileMaxLength Then Return ""
+        Dim text As String = If(member.GetString(), "")
+        If String.IsNullOrWhiteSpace(text) OrElse text.Length > OffendingFileMaxLength Then Return ""
         For Each c As Char In text
             If Char.IsControl(c) Then Return ""
         Next
@@ -409,61 +896,96 @@ Friend NotInheritable Class FillEvents
     End Function
 End Class
 
-''' <summary>Starts FileDO hidden, waits, and on cancellation asks it to stop through the stop file (rule 14) before it ends it.</summary>
+''' <summary>Runs FileDO hidden through <see cref="Sza.FileEngineKit"/> Tier A (Job Object kill-on-close,
+''' CreateNoWindow, stop-file cancel grace, manifest capability check, and safe token-only logging).</summary>
 Friend Module FillProcess
 
     Friend Function Run(launch As FillLaunch, ct As CancellationToken) As FillLaunchOutcome
         Dim outcome As New FillLaunchOutcome()
-        Dim info As New ProcessStartInfo(launch.Exe) With {
-            .UseShellExecute = False, .CreateNoWindow = True, .RedirectStandardInput = True,
-            .WorkingDirectory = If(System.IO.Path.GetDirectoryName(launch.Exe), "")}
-        For Each argument As String In launch.Arguments
-            info.ArgumentList.Add(argument)
-        Next
-        ' No prompt may halt an unattended run; the closed stdin answers any that is left with its default.
-        info.Environment("FILEDO_AUTO_CONFIRM") = "1"
-        info.Environment("FILEDO_NO_UI") = "1"
-        For Each pair As KeyValuePair(Of String, String) In launch.ChildEnvironment
-            info.Environment(pair.Key) = pair.Value
-        Next
-        Dim child As Process
-        Try
-            child = Process.Start(info)
-        Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IOException
-            AppFileLogger.LogException("Scheduled operations: starting FileDO", ex)
+        If launch Is Nothing OrElse String.IsNullOrWhiteSpace(launch.Exe) Then Return outcome
+
+        Dim opName As String = If(launch.OperationName, "").Trim()
+        If opName.Length = 0 Then opName = InferOperationName(launch.Arguments)
+
+        Dim eventsFile As String = If(launch.EventsFile, "").Trim()
+        If eventsFile.Length = 0 Then eventsFile = ReadOptionValue(launch.Arguments, "--events")
+
+        Dim manifest As FileEngineManifest = Nothing
+        Dim failKind As FileEngineFallbackKind = FileEngineFallbackKind.None
+        Dim diagToken As String = ""
+        If Not FileDoLocator.TryGetManifest(launch.Exe, manifest, failKind, diagToken) Then
+            AppFileLogger.WriteLine("Scheduled operations: FileDO verb=" &
+                                    FileEngineFallbackPolicy.SanitizeDiagnosticToken(opName, "unknown") &
+                                    " fallback=" & failKind.ToString() &
+                                    " reason=" & FileEngineFallbackPolicy.SanitizeDiagnosticToken(diagToken, "manifest-failed"))
             Return outcome
-        End Try
-        If child Is Nothing Then Return outcome
+        End If
+        If opName.Length > 0 AndAlso Not manifest.HasOperation(opName) Then
+            AppFileLogger.WriteLine("Scheduled operations: FileDO verb=" &
+                                    FileEngineFallbackPolicy.SanitizeDiagnosticToken(opName, "unknown") &
+                                    " fallback=" & FileEngineFallbackKind.UnsupportedVerbOrOption.ToString() &
+                                    " reason=unsupported-op")
+            Return outcome
+        End If
+
+        Dim stopGrace As TimeSpan = If(ScheduledServiceRuntime.IsServiceProcess AndAlso ScheduledServiceRuntime.HelperStopGrace < launch.StopGrace,
+                                       ScheduledServiceRuntime.HelperStopGrace, launch.StopGrace)
+        Dim runOpts As New FileEngineRunOptions With {
+            .OperationName = opName,
+            .Arguments = launch.Arguments,
+            .Isolation = FileDoLocator.CreateIsolationOptions(useSharedState:=launch.UseSharedState, suppressHistory:=True),
+            .EventsFilePath = eventsFile,
+            .StopFilePath = launch.StopFile,
+            .StopGraceMs = CInt(Math.Max(100.0, stopGrace.TotalMilliseconds)),
+            .PollIntervalMs = 100,
+            .ExtraEnvironment = launch.ChildEnvironment,
+            .EnsureJsonFlag = False
+        }
+
+        Dim execResult As FileEngineExecutionResult = FileDoLocator.CreateTierARunner().RunWithResolvedEngine(
+            launch.Exe, manifest, runOpts, ct)
+        If execResult Is Nothing OrElse Not execResult.Started Then
+            AppFileLogger.WriteLine("Scheduled operations: FileDO " &
+                                    If(execResult IsNot Nothing, execResult.FormatSafeDiagnosticLog(), "no-result"))
+            Return outcome
+        End If
+
+        If Not execResult.Succeeded Then
+            AppFileLogger.WriteLine("Scheduled operations: FileDO " & execResult.FormatSafeDiagnosticLog())
+        End If
+
         outcome.Started = True
-        Using child
-            Try
-                child.StandardInput.Close()
-            Catch ex As IOException
-            End Try
-            Do Until child.WaitForExit(500)
-                If ct.IsCancellationRequested Then
-                    outcome.StopRequested = True
-                    Try
-                        File.WriteAllText(launch.StopFile, "stop")
-                    Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-                        AppFileLogger.LogException("Scheduled operations: FileDO stop file", ex)
-                    End Try
-                    Dim stopGrace As TimeSpan = If(ScheduledServiceRuntime.IsServiceProcess AndAlso ScheduledServiceRuntime.HelperStopGrace < launch.StopGrace,
-                                                   ScheduledServiceRuntime.HelperStopGrace, launch.StopGrace)
-                    If Not child.WaitForExit(CInt(stopGrace.TotalMilliseconds)) Then
-                        Try
-                            child.Kill(entireProcessTree:=True)
-                            outcome.Killed = True
-                        Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is System.ComponentModel.Win32Exception
-                        End Try
-                        child.WaitForExit(If(ScheduledServiceRuntime.IsServiceProcess, CInt(Math.Min(5000, ScheduledServiceRuntime.HelperStopGrace.TotalMilliseconds)), 5000))
-                    End If
-                    Exit Do
-                End If
-            Loop
-            If child.HasExited AndAlso Not outcome.Killed Then outcome.ExitCode = child.ExitCode
-        End Using
+        outcome.StopRequested = execResult.StopRequested
+        outcome.Killed = execResult.TerminatedByJobObject
+        outcome.ExitCode = If(Not execResult.TerminatedByJobObject, CType(execResult.ProcessExitCode, Integer?), Nothing)
         Return outcome
+    End Function
+
+    Private Function InferOperationName(args As IList(Of String)) As String
+        If args Is Nothing OrElse args.Count = 0 Then Return ""
+        Dim first As String = If(args(0), "").Trim()
+        If String.Equals(first, "backup", StringComparison.OrdinalIgnoreCase) Then
+            If args.Count >= 2 AndAlso String.Equals(If(args(1), "").Trim(), "set", StringComparison.OrdinalIgnoreCase) Then
+                Return "backup set"
+            End If
+            Return "backup"
+        End If
+        If String.Equals(first, "restore", StringComparison.OrdinalIgnoreCase) Then Return "restore"
+        If String.Equals(first, "folder", StringComparison.OrdinalIgnoreCase) AndAlso args.Count >= 3 AndAlso
+           String.Equals(If(args(2), "").Trim(), "fill", StringComparison.OrdinalIgnoreCase) Then
+            Return "fill"
+        End If
+        Return ""
+    End Function
+
+    Private Function ReadOptionValue(args As IList(Of String), optionName As String) As String
+        If args Is Nothing Then Return ""
+        For i As Integer = 0 To args.Count - 2
+            If String.Equals(If(args(i), "").Trim(), optionName, StringComparison.OrdinalIgnoreCase) Then
+                Return If(args(i + 1), "").Trim()
+            End If
+        Next
+        Return ""
     End Function
 
 End Module

@@ -16,6 +16,7 @@ Namespace Probe
         Implements IKitHost
         Implements IKitPaletteBridge
         Implements IKitGlyphProvider
+        Implements IKitErrorHandler
 
         Private ReadOnly SceneMetrics As KitMetrics
 
@@ -168,6 +169,11 @@ Namespace Probe
         Public Function TryGetGlyphGeometry(glyphId As String) As Geometry Implements IKitGlyphProvider.TryGetGlyphGeometry
             Dim provider As IKitGlyphProvider = TryCast(Inner, IKitGlyphProvider)
             Return If(provider IsNot Nothing, provider.TryGetGlyphGeometry(glyphId), Nothing)
+        End Function
+
+        Public Function FormatCommandError(commandId As String, ex As Exception) As String Implements IKitErrorHandler.FormatCommandError
+            Dim handler As IKitErrorHandler = TryCast(Inner, IKitErrorHandler)
+            Return If(handler IsNot Nothing, handler.FormatCommandError(commandId, ex), Nothing)
         End Function
     End Class
 

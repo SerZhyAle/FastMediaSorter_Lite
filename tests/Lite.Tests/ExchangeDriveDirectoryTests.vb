@@ -33,7 +33,7 @@ Public Class ExchangeDriveDirectoryTests
     End Function
 
     Private Shared Function BroadcastJson(broadcastId As String, deviceId As String) As String
-        Return "{""broadcastId"":""" & broadcastId & """,""deviceId"":""" & deviceId & """,""mode"":""video"",""title"":""Evening""}"
+        Return "{""broadcastId"":""" & broadcastId & """,""deviceId"":""" & deviceId & """,""mode"":""VIDEO_AUDIO"",""title"":""Evening"",""descriptor"":{""schemaVersion"":1,""mode"":""VIDEO_AUDIO"",""url"":""http://192.168.1.10:8768/live""}}"
     End Function
 
     Private Shared Function DirectoryOf(rig As DriveRig, deviceId As String, Optional clock As Clock = Nothing, Optional utcNow As Func(Of DateTime) = Nothing) As ExchangeDriveDirectory
@@ -277,6 +277,58 @@ Public Class ExchangeDriveDirectoryTests
         Assert.Same(listing, result.Listing)
         ' one download for the one record, no second listing
         Assert.Equal(before + 1, rig.Drive.RequestCount)
+    End Function
+
+    <Fact>
+    Public Async Function ReadOwnDeviceNameAsync_preserves_live_and_expired_names_and_ignores_other_devices() As Task
+        Dim rig As New DriveRig()
+        Dim empty As ExchangeDriveDirectory = DirectoryOf(rig, IdA)
+        Assert.Equal("", Await empty.ReadOwnDeviceNameAsync(CancellationToken.None))
+        Assert.True(empty.HasCheckedOwnDeviceName)
+
+        ' Another device's record and a spoofed own file whose body has IdB must never be adopted.
+        Dim other As ExchangeDriveDirectory = DirectoryOf(rig, IdB)
+        Await other.PublishAsync(ExchangeDriveRecordKind.Device, IdB, DeviceJson(IdB, "Other PC"), 0, CancellationToken.None)
+        Dim spoofBody As Byte() = ExchangeDriveRecords.Encode(ExchangeDriveRecordKind.Device, DeviceJson(IdB, "Spoofed PC"), 0, rig.Drive.ServerNow.UtcDateTime)
+        rig.Drive.AddFile(ExchangeDriveRecords.FileName(ExchangeDriveRecordKind.Device, IdA), spoofBody, FakeDriveHandler.RootId, "application/json")
+        Dim checker As ExchangeDriveDirectory = DirectoryOf(rig, IdA)
+        Assert.Equal("", Await checker.ReadOwnDeviceNameAsync(CancellationToken.None))
+
+        ' Replace with a real own record, check live then expired.
+        Dim rig2 As New DriveRig()
+        Dim writer As ExchangeDriveDirectory = DirectoryOf(rig2, IdA)
+        Await writer.PublishAsync(ExchangeDriveRecordKind.Device, IdA, DeviceJson(IdA, "MARK"), 0, CancellationToken.None)
+        Dim liveReader As ExchangeDriveDirectory = DirectoryOf(rig2, IdA)
+        Assert.Equal("MARK", Await liveReader.ReadOwnDeviceNameAsync(CancellationToken.None))
+        Dim beforeCached As Integer = rig2.Drive.RequestCount
+        Assert.Equal("MARK", Await liveReader.ReadOwnDeviceNameAsync(CancellationToken.None))
+        Assert.Equal(beforeCached, rig2.Drive.RequestCount)
+
+        rig2.Drive.Advance(TimeSpan.FromSeconds(ExchangeDriveRecords.DeviceTtlSeconds + 60))
+        Dim expiredReader As ExchangeDriveDirectory = DirectoryOf(rig2, IdA)
+        Assert.Equal(1, Await expiredReader.DeleteOwnExpiredAsync(CancellationToken.None))
+        Assert.True(expiredReader.HasCheckedOwnDeviceName)
+        Assert.Equal("MARK", Await expiredReader.ReadOwnDeviceNameAsync(CancellationToken.None))
+    End Function
+
+    <Fact>
+    Public Async Function ReadOwnDeviceNameAsync_and_DeleteOwnExpiredAsync_do_not_hide_transient_failures() As Task
+        Dim rig As New DriveRig()
+        Dim writer As ExchangeDriveDirectory = DirectoryOf(rig, IdA)
+        Await writer.PublishAsync(ExchangeDriveRecordKind.Device, IdA, DeviceJson(IdA, "Studio Box"), 0, CancellationToken.None)
+        rig.Drive.Advance(TimeSpan.FromSeconds(ExchangeDriveRecords.DeviceTtlSeconds + 60))
+
+        rig.Drive.FailWhen(Function(r) r.Method = "GET" AndAlso r.Path.StartsWith("/drive/v3/files/", StringComparison.Ordinal), 1000, 503)
+        Dim reader As ExchangeDriveDirectory = DirectoryOf(rig, IdA)
+        Assert.Equal(0, Await reader.DeleteOwnExpiredAsync(CancellationToken.None))
+        Assert.False(reader.HasCheckedOwnDeviceName)
+        Assert.Equal(1, rig.Drive.CountNamed(ExchangeDriveRecords.FileName(ExchangeDriveRecordKind.Device, IdA)))
+        Await Assert.ThrowsAsync(Of ExchangeDriveException)(Function() reader.ReadOwnDeviceNameAsync(CancellationToken.None))
+        Assert.False(reader.HasCheckedOwnDeviceName)
+
+        rig.Drive.ClearFailures()
+        Assert.Equal("Studio Box", Await reader.ReadOwnDeviceNameAsync(CancellationToken.None))
+        Assert.True(reader.HasCheckedOwnDeviceName)
     End Function
 
 End Class

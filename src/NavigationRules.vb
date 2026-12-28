@@ -56,6 +56,18 @@ Public Module NavigationRules
     End Function
 
     ''' <summary>
+    ''' Whether the 40 ms key-repeat throttle applies to this call (FMSWIN-1061).
+    ''' Explicit one-shot CLI navigation (<c>file next</c>/<c>file previous</c>) passes
+    ''' <paramref name="bypass_Throttle"/> = True so it is not dropped when arriving within 40 ms of
+    ''' an audio/video end-of-track auto-advance or another display action, while interactive keyboard,
+    ''' wheel, slideshow, and delete paths keep <see cref="IsThrottledReadMode"/> unchanged.
+    ''' </summary>
+    Public Function ShouldApplyThrottle(read_Mode As String, bypass_Throttle As Boolean) As Boolean
+        If bypass_Throttle Then Return False
+        Return IsThrottledReadMode(read_Mode)
+    End Function
+
+    ''' <summary>
     ''' Does this read mode REPLACE the list the window holds - an explicit folder (re)load or an
     ''' external open (014 U-03c)? Only such a call may arrive while a background folder scan is
     ''' running: it supersedes the scan, because it either names another folder or asks for the

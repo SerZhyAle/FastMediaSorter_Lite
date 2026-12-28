@@ -110,11 +110,43 @@ Public Class ExchangeDriveRecordsTests
         Assert.Null(file)
     End Sub
 
+    <Theory>
+    <InlineData("broadcast", "{""broadcastId"":""b"",""deviceId"":""d"",""mode"":""AUDIO_ONLY""}")>
+    <InlineData("broadcast", "{""broadcastId"":""b"",""deviceId"":""d"",""descriptor"":{""mode"":""AUDIO_ONLY""}}")>
+    <InlineData("broadcast", "{""broadcastId"":""b"",""mode"":"" "",""descriptor"":{}}")>
+    <InlineData("broadcast", "{""broadcastId"":""b"",""mode"":""AUDIO_ONLY"",""descriptor"":""{}""}")>
+    <InlineData("request", "{""toDeviceId"":""d"",""action"":""reboot""}")>
+    <InlineData("request", "{""toDeviceId"":""d"",""action"":""ANNOUNCE""}")>
+    <InlineData("request", "{""toDeviceId"":""d""}")>
+    Public Sub Incomplete_broadcasts_and_unknown_actions_are_skipped(kindName As String, raw As String)
+        Dim kind As ExchangeDriveRecordKind
+        Dim id As String = ""
+        Assert.True(ExchangeDriveRecords.TryParseFileName("fmsx-" & kindName & "-" & DeviceId & ".json", kind, id))
+        Dim file As ExchangeDriveRecordFile = Nothing
+        Dim refusal As ExchangeDriveRecordRefusal
+        Dim body As Byte() = Bytes("{""schemaVersion"":1,""type"":""" & kindName & """,""record"":" & raw & "}")
+        Assert.False(ExchangeDriveRecords.TryDecode(body, kind, file, refusal))
+        Assert.Null(file)
+        Assert.Equal(ExchangeDriveRecordRefusal.Malformed, refusal)
+    End Sub
+
+    <Theory>
+    <InlineData("announce")>
+    <InlineData("register")>
+    Public Sub Directory_requests_keep_their_raw_members(action As String)
+        Dim raw As String = "{""toDeviceId"":""d"",""action"":""" & action & """,""extra"":true}"
+        Dim body As Byte() = Bytes("{""schemaVersion"":1,""type"":""request"",""record"":" & raw & "}")
+        Dim file As ExchangeDriveRecordFile = Nothing
+        Dim refusal As ExchangeDriveRecordRefusal
+        Assert.True(ExchangeDriveRecords.TryDecode(body, ExchangeDriveRecordKind.Request, file, refusal))
+        Assert.Equal(raw, file.RecordJson)
+    End Sub
+
     <Fact>
     Public Sub An_absent_or_absurd_ttl_reads_as_the_default_of_the_kind()
         Dim file As ExchangeDriveRecordFile = Nothing
         Dim refusal As ExchangeDriveRecordRefusal
-        Assert.True(ExchangeDriveRecords.TryDecode(Bytes("{""schemaVersion"":1,""type"":""broadcast"",""record"":{}}"), ExchangeDriveRecordKind.Broadcast, file, refusal))
+        Assert.True(ExchangeDriveRecords.TryDecode(Bytes("{""schemaVersion"":1,""type"":""broadcast"",""record"":{""broadcastId"":""b"",""deviceId"":""d"",""mode"":""AUDIO_ONLY"",""descriptor"":{""mode"":""AUDIO_ONLY"",""schemaVersion"":1}}}"), ExchangeDriveRecordKind.Broadcast, file, refusal))
         Assert.Equal(ExchangeDriveRecords.BroadcastTtlSeconds, file.TtlSeconds)
         ' a year is more than any record may claim: one wrong file cannot keep a dead device "online"
         Assert.True(ExchangeDriveRecords.TryDecode(Bytes("{""schemaVersion"":1,""type"":""device"",""ttlSeconds"":31536000,""record"":{}}"), ExchangeDriveRecordKind.Device, file, refusal))

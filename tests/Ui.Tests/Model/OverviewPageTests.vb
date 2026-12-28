@@ -152,6 +152,23 @@ Public Class OverviewPageTests
     End Function
 
     <Fact>
+    Public Sub FirstSteps_hides_server_features_enable_action_when_done()
+        Using SceneLanguage.Apply("ru")
+            Dim offCtx As ManagerPageContext = ManagerFixture.Context("fresh", "sharing")
+            Dim offGroup As SettingGroup = FirstStepsGroup.Build(offCtx)
+            Dim offStep As StepSetting = DirectCast(offGroup.Rows.Single(Function(r) r.Id = "step.server-features"), StepSetting)
+            Assert.NotNull(offStep.Command.Visible)
+            Assert.True(offStep.Command.Visible.Invoke())
+
+            Dim onCtx As ManagerPageContext = ManagerFixture.Context("complete", "sharing")
+            Dim onGroup As SettingGroup = FirstStepsGroup.Build(onCtx)
+            Dim onStep As StepSetting = DirectCast(onGroup.Rows.Single(Function(r) r.Id = "step.server-features"), StepSetting)
+            Assert.NotNull(onStep.Command.Visible)
+            Assert.False(onStep.Command.Visible.Invoke())
+        End Using
+    End Sub
+
+    <Fact>
     Public Sub FirstSteps_unknown_worker_fact_is_never_complete()
         Using SceneLanguage.Apply("ru")
             Dim ctx As ManagerPageContext = ManagerFixture.Context("not-checked", "sharing")

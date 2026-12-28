@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -77,6 +78,7 @@ type Limits struct {
 	WebSocketMessageBytes int   `json:"webSocketMessageBytes"`
 	NotesPerAccount       int   `json:"notesPerAccount"`
 	NotesMaxBytes         int64 `json:"notesMaxBytes"`
+	MarksBytesPerAccount  int64 `json:"marksBytesPerAccount"`
 	// The sealed ticket channel (DEVICE-EXCHANGE 1.21 item GI, ticket FMSWIN-0389). A packet waits on this
 	// server's disk for a receiving PC: TicketBytes is the sealed size of one packet, TicketsPerAccount and
 	// TicketBytesPerAccount cap what one account may have waiting, TicketBytesTotal caps the disk the channel may
@@ -93,6 +95,10 @@ type Limits struct {
 	FileBytesPerAccount  int64 `json:"fileBytesPerAccount"`
 	FileBytesTotal       int64 `json:"fileBytesTotal"`
 	FileRetentionSeconds int   `json:"fileRetentionSeconds"`
+	// Personal access circle opaque box queue (DEVICE-EXCHANGE 1.43 item IV, FMSWIN-1285).
+	// 0 disables new puts with limit-reached without trimming existing boxes.
+	CircleBoxesPerAccount int   `json:"circleBoxesPerAccount"`
+	CircleBytesPerAccount int64 `json:"circleBytesPerAccount"`
 }
 
 // The defaults of the ticket limits (item GI). This package imports nothing of the server, so the numbers are spelt
@@ -109,6 +115,9 @@ const (
 	DefaultFileBytesPerAccount  int64 = 2147483648
 	DefaultFileBytesTotal       int64 = 8 << 30
 	DefaultFileRetentionSeconds       = 604800
+
+	DefaultCircleBoxesPerAccount       = 32
+	DefaultCircleBytesPerAccount int64 = 4 << 20
 )
 
 // Keepalive is the presence lifetime (DEVICE-EXCHANGE 7.3).
@@ -241,6 +250,8 @@ func Default() Config {
 			NotesPerAccount: DefaultNotesPerAccount,
 			NotesMaxBytes:   256 << 20,
 
+			MarksBytesPerAccount: 64 << 20,
+
 			TicketBytes:            DefaultTicketBytes,
 			TicketsPerAccount:      DefaultTicketsPerAccount,
 			TicketBytesPerAccount:  DefaultTicketBytesPerAccount,
@@ -252,6 +263,9 @@ func Default() Config {
 			FileBytesPerAccount:  DefaultFileBytesPerAccount,
 			FileBytesTotal:       DefaultFileBytesTotal,
 			FileRetentionSeconds: DefaultFileRetentionSeconds,
+
+			CircleBoxesPerAccount: DefaultCircleBoxesPerAccount,
+			CircleBytesPerAccount: DefaultCircleBytesPerAccount,
 		},
 		Keepalive: Keepalive{
 			Comment:          "A device proposes an interval; the server clamps it to min..max and takes it offline after windowMultiplier missed intervals.",
@@ -353,6 +367,9 @@ func (c Config) Validate() error {
 	if l.NotesPerAccount < 0 {
 		return errors.New("limits.notesPerAccount: must be 0 or more")
 	}
+	if l.MarksBytesPerAccount < 0 {
+		return errors.New("limits.marksBytesPerAccount: must be 0 or more")
+	}
 	if l.NotesMaxBytes < 0 {
 		return errors.New("limits.notesMaxBytes: must be 0 or more")
 	}
@@ -367,6 +384,9 @@ func (c Config) Validate() error {
 	}
 	if l.FileRetentionSeconds < 1 {
 		return errors.New("limits.fileRetentionSeconds: must be at least 1")
+	}
+	if l.CircleBoxesPerAccount < 0 || l.CircleBytesPerAccount < 0 {
+		return errors.New("limits.circleBoxesPerAccount and circleBytesPerAccount: each must be 0 or more")
 	}
 	if n := l.WebSocketMessageBytes; n != 0 && (n < MinWebSocketMessage || n > MaxWebSocketMessage) {
 		return fmt.Errorf("limits.webSocketMessageBytes: must be 0 (the default, %d) or %d..%d bytes", DefaultWebSocketMessage, MinWebSocketMessage, MaxWebSocketMessage)
@@ -518,11 +538,66 @@ var writeTemp = os.WriteFile
 // not add files to its directory (the Server edition's service directory gives the enrolled user
 // Modify on exchange.json only, ticket 144), the existing file is rewritten in place: not atomic,
 // but it keeps the file's access list, which a rename over it would replace.
+// knownTopLevelKeys caches the JSON member names declared on Config so Save never
+// resurrects an omitted known field (like webDir) from the previous file.
+var knownTopLevelKeys = func() map[string]bool {
+	t := reflect.TypeOf(Config{})
+	keys := make(map[string]bool, t.NumField())
+	for i := 0; i < t.NumField(); i++ {
+		tag := strings.Split(t.Field(i).Tag.Get("json"), ",")[0]
+		if tag != "" && tag != "-" {
+			keys[tag] = true
+		}
+	}
+	// Explicitly obsolete member removed on the next Save.
+	keys["passwordHash"] = true
+	return keys
+}()
+
+func marshalWithUnknown(path string, c Config) ([]byte, error) {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	existing, err := os.ReadFile(path)
+	if err != nil {
+		return data, nil
+	}
+	var oldMap map[string]json.RawMessage
+	if json.Unmarshal(existing, &oldMap) != nil || len(oldMap) == 0 {
+		return data, nil
+	}
+	var extras map[string]json.RawMessage
+	for k, v := range oldMap {
+		if !knownTopLevelKeys[k] {
+			if extras == nil {
+				extras = make(map[string]json.RawMessage)
+			}
+			extras[k] = v
+		}
+	}
+	if len(extras) == 0 {
+		return data, nil
+	}
+	var outMap map[string]json.RawMessage
+	if err := json.Unmarshal(data, &outMap); err != nil {
+		return data, nil
+	}
+	for k, v := range extras {
+		outMap[k] = v
+	}
+	merged, err := json.MarshalIndent(outMap, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return merged, nil
+}
+
 func Save(path string, c Config) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(c, "", "  ")
+	data, err := marshalWithUnknown(path, c)
 	if err != nil {
 		return err
 	}

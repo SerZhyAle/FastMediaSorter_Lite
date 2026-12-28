@@ -76,6 +76,12 @@ Friend Module ShareActivationPolicy
     ''' </summary>
     Friend ReadOnly MinScheduleBackupVersion As New Version(26, 12, 2, 0)
 
+    ''' <summary>
+    ''' The first build that understands the viewer-originated folder share prefix (FMSWIN-1140:
+    ''' <c>::fms-viewer-share::</c> plus a folder). An older consent-capable receiver gets the bare folder path.
+    ''' </summary>
+    Friend ReadOnly MinViewerShareVersion As New Version(26, 12, 23, 0)
+
     ''' <summary>Spec 227 T-3: phone connection code command prefix.</summary>
     Friend Const PhoneCodeCommandPrefix As String = "::fms-phone-code::"
     ''' <summary>Spec 227 T-3: phone connection code file command prefix.</summary>
@@ -113,6 +119,12 @@ Friend Module ShareActivationPolicy
     ''' unknown version falls back to the general schedule intent or plain wake.</summary>
     Friend Function IsScheduleBackupCapable(companionVersion As Version) As Boolean
         Return companionVersion IsNot Nothing AndAlso companionVersion >= MinScheduleBackupVersion
+    End Function
+
+    ''' <summary>The viewer-originated folder share prefix travels only to a Share Manager proven to know it (FMSWIN-1140);
+    ''' an older consent-capable receiver gets the bare folder path.</summary>
+    Friend Function IsViewerShareCapable(companionVersion As Version) As Boolean
+        Return companionVersion IsNot Nothing AndAlso companionVersion >= MinViewerShareVersion
     End Function
 
     ''' <summary>The phone code travels only to a viewer proven to know it (spec 227); an unknown version is not

@@ -4,6 +4,7 @@ Option Infer On
 Option Compare Binary
 
 Imports System.IO
+Imports Sza.FileEngineKit
 
 ' How a failure is RECORDED by a scheduled operation (ticket 222, APP-BEHAVIOUR rule 6).
 '
@@ -18,6 +19,21 @@ Friend Module ScheduledFailure
     ''' <summary>The code of one file's failure. Every code has a sentence in ScheduledText.</summary>
     Friend Function CodeOf(ex As Exception) As String
         If TypeOf ex Is SourceChangedException Then Return "changed"
+        Dim engineEx As FileEngineOperationException = TryCast(ex, FileEngineOperationException)
+        If engineEx IsNot Nothing Then
+            Select Case engineEx.OutcomeKind
+                Case FileEngineOutcomeKind.FileInUse : Return "locked"
+                Case FileEngineOutcomeKind.ContainerBusy : Return "container-busy"
+                Case FileEngineOutcomeKind.PartialFailure : Return "partial-failure"
+                Case FileEngineOutcomeKind.VolumeFull : Return "disk-full"
+                Case FileEngineOutcomeKind.AccessDenied : Return "denied"
+                Case FileEngineOutcomeKind.TargetMissing : Return "missing"
+                Case FileEngineOutcomeKind.AlreadyExists : Return "exists"
+                Case FileEngineOutcomeKind.BadArgument : Return "invalid"
+                Case FileEngineOutcomeKind.IoOrNetworkError : Return "transport"
+                Case FileEngineOutcomeKind.ContainerError : Return "mismatch"
+            End Select
+        End If
         Dim transfer As ScheduledTransferException = TryCast(ex, ScheduledTransferException)
         If transfer IsNot Nothing Then Return transfer.FailureCode
         If TypeOf ex Is InvalidDataException Then Return "mismatch"

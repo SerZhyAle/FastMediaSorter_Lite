@@ -68,7 +68,7 @@ Public NotInheritable Class ExternalControlPageTests
         Dim logList = Assert.IsType(Of ListSpec(Of ExternalControlLogRow))(logRow.List)
         Assert.Equal("externalControlLog", logList.Id)
         Assert.Equal("t5-empty", logList.Empty.Invoke().AutomationId)
-        Assert.Equal({"time", "device", "request", "result"}, logList.Columns.Select(Function(c) c.Id).ToArray())
+        Assert.Equal({"time", "device", "program", "request", "result"}, logList.Columns.Select(Function(c) c.Id).ToArray())
         Dim logRows = Await logList.Load.Invoke(CancellationToken.None)
         Assert.Equal(2, logRows.Count)
         Assert.Equal("show", logRows(0).Line.Verb)
@@ -123,12 +123,12 @@ Public NotInheritable Class ExternalControlPageTests
         Assert.Equal(ChoiceStyle.Radio, picker.Style)
         Assert.Equal(ExternalControlAccessModel.AllDevicesPickerId, picker.Read.Invoke())
         Dim pickerItems = picker.Choices.Invoke()
-        Assert.Equal(3, pickerItems.Length)
-        Assert.Equal({"all-devices", "device.1", "device.2"}, pickerItems.Select(Function(i) i.AutomationId).ToArray())
-        Assert.Contains("Fast Media Sorter & Organizer for Android", pickerItems(1).Text)
-        Assert.DoesNotContain("fms-android", pickerItems(1).Text)
-        Assert.Contains(ProductNames.Full, pickerItems(2).Text)
-        Assert.DoesNotContain("fms-windows", pickerItems(2).Text)
+        Assert.Equal(4, pickerItems.Length)
+        Assert.Equal({"all-devices", "new-devices", "device.1", "device.2"}, pickerItems.Select(Function(i) i.AutomationId).ToArray())
+        Assert.Contains("Fast Media Sorter & Organizer for Android", pickerItems(2).Text)
+        Assert.DoesNotContain("fms-android", pickerItems(2).Text)
+        Assert.Contains(ProductNames.Full, pickerItems(3).Text)
+        Assert.DoesNotContain("fms-windows", pickerItems(3).Text)
 
         Dim bulkRow = DirectCast(rows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
         Dim allowCmd = bulkRow.Commands.Single(Function(c) c.Id = "bulk-always")
@@ -161,6 +161,85 @@ Public NotInheritable Class ExternalControlPageTests
         Await undoRow.Commands.Single(Function(c) c.Id = "undo").Run.Invoke(ctx)
         Assert.Null(settings.Controller("entry-1", "dev-1"))
         Assert.Empty(controllersGroup.DynamicRows.Invoke().Where(Function(r) r.Id = "bulk-done"))
+    End Function
+
+    <Fact>
+    Public Async Function W22_Bulk_all_to_all_is_always_visible_warns_applies_undoes_and_rolls_back_on_save_failure() As Task
+        Dim fx As New ViewerFixture()
+        Dim port As New InMemoryExchangeSettingsPort("1")
+        Dim settingsA As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True)
+        Dim settingsB As RemoteControlSettings = RemoteControlSettings.Off.WithListening(True)
+        Dim failSecondSave As Boolean = False
+        Dim controllersA As ExternalControlController() = {New ExternalControlController("dev-1", "key-1", "Phone", True, String.Empty, "fms-android")}
+        Dim controllersB As ExternalControlController() = {New ExternalControlController("dev-2", "key-2", "Tablet", True, String.Empty, "fms-windows")}
+        Dim entryA As New ExternalControlEntry("entry-a", "srv-a", Function() controllersA, Function() settingsA,
+            Function(edit)
+                settingsA = edit(settingsA)
+                Return True
+            End Function)
+        Dim entryB As New ExternalControlEntry("entry-b", "srv-b", Function() controllersB, Function() settingsB,
+            Function(edit)
+                If failSecondSave Then Return False
+                settingsB = edit(settingsB)
+                Return True
+            End Function)
+        Dim ports As New ExternalControlPorts With {
+            .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, port),
+            .Entries = Function() New ExternalControlEntry() {entryA, entryB},
+            .Verbs = Function() New RemoteControlVerbInfo() {
+                New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)()),
+                New RemoteControlVerbInfo("share add", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device, Array.Empty(Of String)()),
+                New RemoteControlVerbInfo("device lock", RemoteControlRisk.DevicePower, RemoteControlConfirm.Grant, Array.Empty(Of String)()),
+                New RemoteControlVerbInfo("device exec", RemoteControlRisk.RunsCode, RemoteControlConfirm.Grant, Array.Empty(Of String)())},
+            .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+            .ReadLog = Function(n) Array.Empty(Of String)()}
+
+        Dim page = ExternalControlPage.Build(fx.Context(), ports)
+        Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
+        Dim rows = controllersGroup.DynamicRows.Invoke()
+        Dim picker = DirectCast(rows.Single(Function(r) r.Id = "t3-for"), ChoiceSetting)
+        Dim bulkRow = DirectCast(rows.Single(Function(r) r.Id = "t3-bulk"), ActionSetting)
+        Dim allToAllCmd = bulkRow.Commands.Single(Function(c) c.Id = ExternalControlKeys.BulkAllToAll)
+        Dim ctx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession())
+
+        ' Always visible regardless of picker selection (all-devices, new-devices, single device).
+        For Each pick In {ExternalControlAccessModel.AllDevicesPickerId, ExternalControlAccessModel.NewDevicesPickerId, picker.Choices.Invoke()(2).Id}
+            picker.Write.Invoke(pick)
+            Assert.NotNull(DirectCast(controllersGroup.DynamicRows.Invoke().Single(Function(r) r.Id = "t3-bulk"), ActionSetting).Commands.SingleOrDefault(Function(c) c.Id = ExternalControlKeys.BulkAllToAll))
+        Next
+
+        ' Confirm dialog names device-power and runs-code classes with cancel holding focus.
+        Dim dlg = allToAllCmd.Confirm.Invoke(ctx)
+        Assert.Equal("dlg-ec-bulk-all-to-all", dlg.Id)
+        Assert.True(dlg.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
+        Assert.Contains(ExternalControlWords.ClassName(RemoteControlRisk.DevicePower), dlg.Message)
+        Assert.Contains(ExternalControlWords.ClassName(RemoteControlRisk.RunsCode), dlg.Message)
+
+        ' Save failure on second entry rolls back first entry cleanly.
+        failSecondSave = True
+        Await allToAllCmd.Run.Invoke(ctx)
+        Assert.Null(settingsA.Controller("entry-a", "dev-1"))
+        Assert.Null(settingsA.NewDeviceTemplate("entry-a"))
+        Assert.Null(settingsB.Controller("entry-b", "dev-2"))
+        Assert.Null(settingsB.NewDeviceTemplate("entry-b"))
+
+        ' Succeed -> both entries' listed devices and templates set (confirm: device clamped to ask).
+        failSecondSave = False
+        Await allToAllCmd.Run.Invoke(ctx)
+        Dim verbs = ports.Verbs.Invoke()
+        Assert.Equal(RemoteControlGrantLevel.Ask, settingsA.Controller("entry-a", "dev-1").LevelFor(verbs(1), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, settingsA.Controller("entry-a", "dev-1").LevelFor(verbs(2), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Ask, settingsA.NewDeviceTemplate("entry-a").LevelFor(verbs(1), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, settingsB.NewDeviceTemplate("entry-b").LevelFor(verbs(3), verbs))
+        Assert.False(allToAllCmd.CanRun.Invoke(ctx))
+
+        ' Undo restores both listed devices and new-devices templates.
+        Dim undoRow = DirectCast(controllersGroup.DynamicRows.Invoke().Single(Function(r) r.Id = "bulk-done"), ActionSetting)
+        Await undoRow.Commands.Single(Function(c) c.Id = "undo").Run.Invoke(ctx)
+        Assert.Null(settingsA.Controller("entry-a", "dev-1"))
+        Assert.Null(settingsA.NewDeviceTemplate("entry-a"))
+        Assert.Null(settingsB.Controller("entry-b", "dev-2"))
+        Assert.Null(settingsB.NewDeviceTemplate("entry-b"))
     End Function
 
     <Fact>
@@ -324,6 +403,72 @@ Public NotInheritable Class ExternalControlPageTests
         Assert.Equal(CType(True, Boolean?), controllersGroup.OpenWhen.Invoke())
     End Function
 
+    <Fact>
+    Public Sub W23_W24_view_state_and_no_account_line()
+        Dim fx As New ViewerFixture()
+        Dim entries As ExternalControlEntry() = Array.Empty(Of ExternalControlEntry)()
+        Dim guest As Boolean = True
+        Dim needsSignIn As Boolean = False
+        Dim ports As New ExternalControlPorts With {
+            .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, New InMemoryExchangeSettingsPort("0")),
+            .Entries = Function() entries,
+            .Controller = New ExternalControlControllerHost With {
+                .Devices = Function() Array.Empty(Of RemoteControlTargetDevice)(),
+                .LoadLastTargetId = Function() Nothing,
+                .CurrentLanguage = Function() "en"}}
+
+        Dim page = ExternalControlPage.Build(fx.Context(), ports)
+        Dim viewGroup = page.Groups.Single(Function(g) g.Id = "ec-view")
+        Dim state = DirectCast(viewGroup.Rows.Single(Function(r) r.Id = "view-state"), InfoSetting)
+        Assert.Null(state.Command)
+        Assert.True(state.VisibleWhen.Invoke())
+        Assert.Equal(ExternalControlWords.Text(ExternalControlKeys.StateOff), state.Value.Invoke())
+        Assert.Equal(Tone.Neutral, state.Tone.Invoke())
+
+        Dim c1 = page.Groups.Single(Function(g) g.Id = "c1")
+        Dim noAccount = DirectCast(Assert.Single(c1.DynamicRows.Invoke()), InfoSetting)
+        Assert.Equal("c1-no-account", noAccount.Id)
+        Assert.Equal("c1-open-exchange", noAccount.Command.Id)
+
+        Dim refresh As Action = Sub() page.Refresh.Invoke(CancellationToken.None).GetAwaiter().GetResult()
+        entries = New ExternalControlEntry() {
+            New ExternalControlEntry("entry-1", "server-1",
+                Function() Array.Empty(Of ExternalControlController)(), Function() RemoteControlSettings.Off,
+                Function(edit) True, needsSignIn:=Function() needsSignIn, isGuest:=Function() guest)}
+        refresh()
+        Assert.Equal("c1-no-account", Assert.Single(c1.DynamicRows.Invoke()).Id)
+
+        guest = False
+        needsSignIn = True
+        refresh()
+        Assert.Equal("c1-no-account", Assert.Single(c1.DynamicRows.Invoke()).Id)
+
+        needsSignIn = False
+        refresh()
+        Assert.Equal("c1-empty", Assert.Single(c1.DynamicRows.Invoke()).Id)
+
+        Dim viewChoice = DirectCast(viewGroup.Rows.Single(Function(r) r.Id = "ec-view-choice"), ChoiceSetting)
+        viewChoice.Write.Invoke(ExternalControlKeys.ViewThis)
+        Assert.False(state.VisibleWhen.Invoke())
+    End Sub
+
+    <Fact>
+    Public Sub W25_t4_groups_verbs_under_class_headings()
+        Dim fx As New ViewerFixture()
+        Dim ports As New ExternalControlPorts With {
+            .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, New InMemoryExchangeSettingsPort("0")),
+            .Verbs = Function() New RemoteControlVerbInfo() {
+                New RemoteControlVerbInfo("share add", RemoteControlRisk.WritesUserData, RemoteControlConfirm.Device, Array.Empty(Of String)()),
+                New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)())}}
+
+        Dim rows = ExternalControlPage.Build(fx.Context(), ports).Groups.Single(Function(g) g.Id = "t4").DynamicRows.Invoke()
+        Assert.Equal({"accepted-class.safe", "t4-verb.status", "accepted-class.writes-user-data", "t4-verb.share-add"},
+                     rows.Select(Function(r) r.Id).ToArray())
+        Assert.Equal(String.Empty, DirectCast(rows(1), InfoSetting).Value.Invoke())
+        Assert.Equal(ExternalControlWords.Text(ExternalControlKeys.AsksHere), DirectCast(rows(3), InfoSetting).Value.Invoke())
+        Assert.NotEqual(rows(2).Caption, rows(3).Caption)
+    End Sub
+
     Private NotInheritable Class StubRemoteCarrier
         Implements IRemoteCommandCarrier
 
@@ -343,6 +488,39 @@ Public NotInheritable Class ExternalControlPageTests
         End Function
 
     End Class
+
+    <Fact>
+    Public Sub Personal_mode_hides_t2_and_t3_while_keeping_t5_visible_and_strict_restores_them()
+        Dim fx As New ViewerFixture()
+        Dim modeStore As New ExchangeMemoryAccessModeStore(RemoteControlAccessMode.Personal)
+        Dim pending As New ExternalControlPendingList()
+        pending.Add("Phone asks Viewer", "show", "Safe", Sub(ok) Return)
+        Dim ports As New ExternalControlPorts With {
+            .Switch = New ExchangeRegistryCommandSwitch(ExchangeCommandProgram.Viewer, New InMemoryExchangeSettingsPort("1")),
+            .AccessMode = modeStore,
+            .Entries = Function() Array.Empty(Of ExternalControlEntry)(),
+            .Verbs = Function() New RemoteControlVerbInfo() {
+                New RemoteControlVerbInfo("status", RemoteControlRisk.Safe, RemoteControlConfirm.Grant, Array.Empty(Of String)())},
+            .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
+            .ReadLog = Function(n) Array.Empty(Of String)(),
+            .Pending = pending}
+
+        Dim page = ExternalControlPage.Build(fx.Context(), ports)
+        Dim t2 = page.Groups.Single(Function(g) g.Id = "t2")
+        Dim t3 = page.Groups.Single(Function(g) g.Id = "t3")
+        Dim t5 = page.Groups.Single(Function(g) g.Id = "t5")
+
+        Assert.False(t2.VisibleWhen.Invoke())
+        Assert.Empty(t2.DynamicRows.Invoke())
+        Assert.False(t3.VisibleWhen.Invoke())
+        Assert.Null(t5.VisibleWhen)
+
+        modeStore.SetForTest(RemoteControlAccessMode.Strict)
+        Assert.True(t2.VisibleWhen.Invoke())
+        Assert.Single(t2.DynamicRows.Invoke())
+        Assert.True(t3.VisibleWhen.Invoke())
+        Assert.Null(t5.VisibleWhen)
+    End Sub
 
     Private NotInheritable Class DummySession
         Implements IPageSession

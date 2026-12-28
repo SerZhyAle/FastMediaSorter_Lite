@@ -316,4 +316,84 @@ Public Class ScheduledPageModelTests
         Assert.Equal(0, port)
     End Sub
 
+    <Fact, Trait("Kind", "Unit")>
+    Public Sub Last_result_includes_delete_verdict_from_history_and_ignores_non_delete_verdicts()
+        Dim delOp As ScheduledOperation = Op("del", ScheduledAction.Delete)
+        delOp.Record.LastOutcome = ScheduledRunOutcome.Ok
+        delOp.Record.LastFileCount = 4
+
+        Dim archOp As ScheduledOperation = Op("arch", ScheduledAction.Archive)
+        archOp.DeleteOriginalsAfterVerify = True
+        archOp.Record.LastOutcome = ScheduledRunOutcome.Ok
+        archOp.Record.LastFileCount = 3
+
+        Dim backupOp As ScheduledOperation = Op("bak", ScheduledAction.Backup)
+        backupOp.Record.LastOutcome = ScheduledRunOutcome.Ok
+        backupOp.Record.LastFileCount = 1
+
+        Dim entries As New List(Of JournalEntry) From {
+            New JournalEntry With {.OperationId = "del", .Kind = "run", .Code = "ok", .Verdict = "recycle"},
+            New JournalEntry With {.OperationId = "del", .Kind = "run", .Code = "ok", .Verdict = "permanent:NoBinOnNetwork"},
+            New JournalEntry With {.OperationId = "arch", .Kind = "run", .Code = "ok", .Verdict = "recycle"},
+            New JournalEntry With {.OperationId = "bak", .Kind = "run", .Code = "ok", .Verdict = "backup:gen=1"}
+        }
+        Dim verdicts As Dictionary(Of String, String) = ScheduledHistoryRows.LastOkVerdicts(entries)
+        Dim built As IReadOnlyList(Of ScheduledListRow) = ScheduledListRows.Build(
+            New ScheduledOperationState() {Plain(delOp), Plain(archOp), Plain(backupOp)},
+            paused:=False, featureOn:=True, now:=Morning, lastVerdicts:=verdicts)
+
+        Assert.Equal(Localization.TF("Выполнено: {0}", ScheduledText.FileCountText(4)) & " (" & Localization.T("в Корзину") & ")", built(0).LastText)
+        Assert.Equal(Localization.TF("Выполнено: {0}", ScheduledText.FileCountText(3)) & " (" & Localization.T("в Корзину") & ")", built(1).LastText)
+        Assert.Equal(Localization.TF("Выполнено: {0}", ScheduledText.FileCountText(1)), built(2).LastText)
+    End Sub
+
+    <Fact, Trait("Kind", "Unit")>
+    Public Sub Clock_and_date_time_helpers_always_zero_pad_hours()
+        Dim fiveAm As New DateTime(2026, 12, 22, 5, 0, 0)
+        Dim fourThirty As New DateTime(2026, 12, 22, 4, 30, 5)
+        Dim nextDayFiveAm As New DateTime(2026, 12, 23, 5, 0, 0)
+
+        Assert.Equal("05:00", ScheduledText.ClockTimeText(fiveAm))
+        Assert.Equal("04:30", ScheduledText.ClockTimeText(fourThirty))
+        Assert.EndsWith(" 05:00", ScheduledText.ShortDateTimeText(fiveAm), StringComparison.Ordinal)
+        Assert.EndsWith(" 04:30", ScheduledText.ShortDateTimeText(fourThirty), StringComparison.Ordinal)
+        Assert.EndsWith(" 04:30:05", ScheduledText.FullDateTimeText(fourThirty), StringComparison.Ordinal)
+        Assert.Equal(Localization.LtrValue("05:00"), ScheduledText.WhenText(fiveAm, fiveAm))
+        Assert.EndsWith(" 05:00", Localization.PlainValue(ScheduledText.WhenText(nextDayFiveAm, fiveAm)), StringComparison.Ordinal)
+    End Sub
+
+    <Fact, Trait("Kind", "Unit")>
+    Public Sub Unreadable_files_are_reported_in_status_line_head_summary_alarm_and_warning_text()
+        Dim built As IReadOnlyList(Of ScheduledListRow) = Rows(False, True, Plain(Op("a", nextRun:=Morning.AddHours(2))))
+        Dim baseStatus As String = ScheduledListRows.StatusLine(built, 0)
+        Dim warnedStatus As String = ScheduledListRows.StatusLine(built, 2)
+        Assert.Equal(ScheduledListRows.StatusLine(built), baseStatus)
+        Assert.Equal(Localization.TF("{0} - пропущено повреждённых: {1}", baseStatus, 2), warnedStatus)
+
+        Dim baseHead As String = ScheduledListRows.HeadSummary(True, True, False, built, 0)
+        Dim warnedHead As String = ScheduledListRows.HeadSummary(True, True, False, built, 1)
+        Assert.Equal(Localization.TF("{0} - пропущено повреждённых: {1}", baseHead, 1), warnedHead)
+
+        Assert.False(ScheduledListRows.HeadIsAlarm(True, True, False, False, True, built, 0))
+        Assert.True(ScheduledListRows.HeadIsAlarm(True, True, False, False, True, built, 1))
+
+        Assert.Equal("", ScheduledText.UnreadableFilesText(Array.Empty(Of String)()))
+        Assert.Equal(
+            Localization.TF("Не удалось прочитать файл операции {0} - он пропущен, остальные операции работают. Исправьте или удалите повреждённый файл в папке списка.",
+                            Localization.LtrValue("bad1.json")),
+            ScheduledText.UnreadableFilesText(New String() {"bad1.json"}))
+        Assert.Equal(
+            Localization.TF("Не удалось прочитать файлы операций ({0}): {1} - они пропущены, остальные операции работают. Исправьте или удалите повреждённые файлы в папке списка.",
+                            2, Localization.LtrValue("bad1.json") & ", " & Localization.LtrValue("bad2.json")),
+            ScheduledText.UnreadableFilesText(New String() {"bad1.json", "bad2.json"}))
+        Dim fourFiles As String() = {"a.json", "b.json", "c.json", "d.json"}
+        Dim expectedShown As String = Localization.TF("{0} и ещё {1}",
+                                                      String.Join(", ", New String() {Localization.LtrValue("a.json"), Localization.LtrValue("b.json"), Localization.LtrValue("c.json")}),
+                                                      1)
+        Assert.Equal(
+            Localization.TF("Не удалось прочитать файлы операций ({0}): {1} - они пропущены, остальные операции работают. Исправьте или удалите повреждённые файлы в папке списка.",
+                            4, expectedShown),
+            ScheduledText.UnreadableFilesText(fourFiles))
+    End Sub
+
 End Class

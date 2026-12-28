@@ -49,13 +49,15 @@ Partial Friend NotInheritable Class ScheduledEngine
     Friend Property FixedVolume As Func(Of String, Boolean) = AddressOf ScheduledServiceConditions.IsFixed
 
     Private Function ServiceCapabilities() As String()
-        Dim helper As String = services.LocateFileDo.Invoke()
+        Dim candidates As List(Of String) = services.FileDoCandidates().ToList()
         Dim host As IScheduledKitHost = ScheduledKitHost.Current
-        Dim fill As Boolean = helper.Length > 0 AndAlso host.FeatureOffered("fill")
-        Dim backup As Boolean = helper.Length > 0 AndAlso host.FeatureOffered("backup")
-        Dim generations As Boolean = backup AndAlso services.FileDoHasBackupGenerations.Invoke(helper)
-        Dim dated As Boolean = backup AndAlso services.FileDoHasBackupDatedRetention.Invoke(helper)
-        Return ScheduledServiceConditions.Capabilities(fill, generations, dated, False)
+        Dim fill As Boolean = candidates.Count > 0 AndAlso host.FeatureOffered("fill")
+        Dim backup As Boolean = candidates.Count > 0 AndAlso host.FeatureOffered("backup")
+        Dim generations As Boolean = backup AndAlso candidates.Any(Function(exe) services.FileDoHasBackupGenerations.Invoke(exe))
+        Dim dated As Boolean = backup AndAlso candidates.Any(Function(exe) services.FileDoHasBackupDatedRetention.Invoke(exe))
+        Dim sets As Boolean = backup AndAlso candidates.Any(Function(exe) services.FileDoHasBackupSet.Invoke(exe))
+        Return ScheduledServiceConditions.Capabilities(fill, generations, dated, False,
+            sets AndAlso generations, sets AndAlso dated)
     End Function
 
     Private Function ServiceLetter(op As ScheduledOperation) As String
@@ -66,13 +68,11 @@ Partial Friend NotInheritable Class ScheduledEngine
     Private Function ServiceHolds(op As ScheduledOperation) As Boolean
         If hostModeValue <> ScheduledHostMode.Service Then Return False
         If ServiceLetter(op).Length > 0 OrElse Not ScheduledServiceConditions.Supports(op, election.OfferedCapabilities) Then Return True
-        If op.Action <> ScheduledAction.FillFreeSpace AndAlso op.Action <> ScheduledAction.Backup Then Return False
-        Dim helper As String = services.LocateFileDo.Invoke()
-        If helper.Length = 0 Then Return True
+        If op.Action = ScheduledAction.FillFreeSpace Then
+            Return Not services.FileDoCandidates().Any()
+        End If
         If op.Action = ScheduledAction.Backup Then
-            If op.BackupSkipLinks AndAlso Not services.FileDoHasBackupSkipLinks.Invoke(helper) Then Return True
-            Dim hasExcludes As Boolean = Not String.IsNullOrEmpty(op.BackupExcludeDirs) OrElse Not String.IsNullOrEmpty(op.BackupExcludeFiles)
-            If hasExcludes AndAlso Not services.FileDoHasBackupExcludes.Invoke(helper) Then Return True
+            Return FileDoBackupProbe.ResolveForBackup(services, op).FailureCode.Length > 0
         End If
         Return False
     End Function

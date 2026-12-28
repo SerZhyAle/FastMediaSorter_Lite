@@ -155,7 +155,7 @@ Friend NotInheritable Class ExchangeLocalJoin
         If code.Length = 0 Then Return ExchangeLocalJoinOutcome.CodeRefused
 
         Dim request As New ExchangeEnrollRequest With {.Server = address, .Login = login, .PairingCode = code,
-            .PlatformValid = probe.PlatformValid, .AcceptedFingerprint = probe.Fingerprint, .DeviceName = ports.MachineName()}
+            .PlatformValid = probe.PlatformValid, .AcceptedFingerprint = probe.Fingerprint, .DeviceName = ExchangeDeviceAgent.DefaultDeviceName(ports.MachineName())}
         code = Nothing
         Dim result As ExchangeEnrollResult
         Try

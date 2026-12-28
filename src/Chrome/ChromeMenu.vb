@@ -246,6 +246,7 @@ Friend NotInheritable Class ChromeMenu
     End Sub
 
     Public Sub ShowMenu(owner As Control, location As Point, Optional focusFirstRow As Boolean = True, Optional anchorTop As Integer = Integer.MinValue)
+        ChromeToolTip.DismissAll()
         viewer = owner.FindForm()
         If TypeOf owner Is Form Then viewer = DirectCast(owner, Form)
         Me.Owner = viewer

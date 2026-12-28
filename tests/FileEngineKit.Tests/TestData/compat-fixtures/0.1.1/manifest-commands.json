@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "product": "FileDO",
+  "cliVersion": "1.2.1",
+  "families": [
+    {
+      "name": "target-first",
+      "operations": [
+        {
+          "name": "exists",
+          "aliases": [],
+          "options": ["--json", "nohist"],
+          "supportsJson": true
+        },
+        {
+          "name": "copy",
+          "aliases": ["cp"],
+          "options": ["--json", "nohist", "--events", "--stop-file"],
+          "supportsJson": true
+        },
+        {
+          "name": "undo",
+          "aliases": [],
+          "options": ["--json", "nohist"],
+          "supportsJson": true
+        },
+        {
+          "name": "holders",
+          "aliases": [],
+          "options": ["--json", "nohist"],
+          "supportsJson": true
+        },
+        {
+          "name": "engine serve",
+          "aliases": [],
+          "options": ["--json", "nohist"],
+          "supportsJson": true
+        }
+      ]
+    },
+    {
+      "name": "vd",
+      "operations": [
+        {
+          "name": "vd list",
+          "aliases": [],
+          "options": ["--json"],
+          "supportsJson": true
+        }
+      ]
+    }
+  ],
+  "commands": [
+    { "name": "commands" },
+    { "name": "engine serve", "kind": "window" }
+  ]
+}

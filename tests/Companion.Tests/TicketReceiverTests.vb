@@ -1297,4 +1297,89 @@ Public Class TicketReceiverTests
         End Using
     End Sub
 
+    ' --- Sza.AtomicFile migration (FMSWIN-1407) ---
+
+    Private Shared Function ExpectedIndentedTicketState(roleDeclared As Boolean) As Byte()
+        Using ms As New MemoryStream()
+            Using w As New Utf8JsonWriter(ms, New JsonWriterOptions With {.Indented = True})
+                w.WriteStartObject()
+                w.WriteNumber("schemaVersion", 1)
+                w.WriteString("deviceId", "dev-1")
+                w.WriteBoolean("roleDeclared", roleDeclared)
+                w.WriteString("projectsSha256", "")
+                w.WriteStartArray("pending")
+                w.WriteStartObject()
+                w.WriteString("packetId", "p1")
+                w.WriteString("senderDeviceId", "dev-s1")
+                w.WriteNumber("ackAtEpochMs", 1234L)
+                w.WriteEndObject()
+                w.WriteEndArray()
+                w.WriteStartArray("attempts")
+                w.WriteEndArray()
+                w.WriteEndObject()
+            End Using
+            Return ms.ToArray()
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub State_PreChangeFixture_ReadsUnchanged_AndResavesByteIdentically()
+        Using dir As New TempDir()
+            Dim statePath As String = Path.Combine(dir.Root, TicketAgentState.FileName)
+            Dim fixture As Byte() = ExpectedIndentedTicketState(False)
+            File.WriteAllBytes(statePath, fixture)
+            Dim state As New TicketAgentState(dir.Root, "dev-1")
+            Assert.Single(state.Pending(2000L))
+            Assert.Equal(fixture, File.ReadAllBytes(statePath))
+
+            state.SetRoleDeclared(True)
+            Assert.Equal(ExpectedIndentedTicketState(True), File.ReadAllBytes(statePath))
+            Assert.Empty(Directory.GetFiles(dir.Root, "*.tmp"))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub State_StaleTmpFile_IsReplacedAndRemovedOnSave()
+        Using dir As New TempDir()
+            Dim statePath As String = Path.Combine(dir.Root, TicketAgentState.FileName)
+            File.WriteAllText(statePath & ".tmp", "stale-temp")
+            Dim state As New TicketAgentState(dir.Root, "dev-1")
+            Assert.True(state.AddPending("p1", "dev-s1", 10L))
+            Assert.Single(state.Pending(20L))
+            Assert.Empty(Directory.GetFiles(dir.Root, "*.tmp"))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub State_Save_RetriesTransientLock_AndReturnsFalseOnPersistentLockWithoutTmpLeak()
+        Using dir As New TempDir()
+            Dim statePath As String = Path.Combine(dir.Root, TicketAgentState.FileName)
+            Dim state As New TicketAgentState(dir.Root, "dev-1")
+            Assert.True(state.AddPending("p1", "dev-s1", 10L))
+
+            Using ready As New System.Threading.ManualResetEventSlim(False),
+                  release As New System.Threading.ManualResetEventSlim(False)
+                Dim holder As System.Threading.Tasks.Task = System.Threading.Tasks.Task.Run(
+                    Sub()
+                        Using lockStream As New FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                            ready.Set()
+                            release.Wait(100)
+                        End Using
+                    End Sub)
+                Assert.True(ready.Wait(5000))
+                Assert.True(state.AddPending("p2", "dev-s2", 20L))
+                holder.GetAwaiter().GetResult()
+            End Using
+            Assert.Equal(2, state.Pending(30L).Count)
+            Assert.Empty(Directory.GetFiles(dir.Root, "*.tmp"))
+
+            Dim before As Byte() = File.ReadAllBytes(statePath)
+            Using lockStream As New FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Assert.False(state.AddPending("p3", "dev-s3", 30L))
+            End Using
+            Assert.Equal(before, File.ReadAllBytes(statePath))
+            Assert.Empty(Directory.GetFiles(dir.Root, "*.tmp"))
+        End Using
+    End Sub
+
 End Class

@@ -923,6 +923,20 @@
           "anchor": "exchange"
         }
       ]
+    },
+    {
+      "id": "wallpaper-host",
+      "type": "fmsl.WallpaperHostForm",
+      "name": "Animated Wallpaper Host",
+      "form": "none",
+      "reason": "Noninteractive Win32 desktop live wallpaper surface parented behind SHELLDLL_DefView."
+    },
+    {
+      "id": "wallpaper-settings",
+      "type": "fmsl.WallpaperSettingsForm",
+      "name": "Animated Wallpaper Settings",
+      "form": "none",
+      "reason": "Compact self-explanatory dialog for animated wallpaper palette, tuning, theme, profile, and autostart."
     }
   ]
 }

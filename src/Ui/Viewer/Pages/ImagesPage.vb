@@ -241,7 +241,7 @@ Friend NotInheritable Class ImagesPage
             .Description = Localization.T("Базовая пауза между изображениями, в секундах."),
             .Keywords = New String() {Localization.T("Интервал слайдшоу")},     ' the old spelling stays searchable
             .Key = "SlideshowIntervalMs",
-            .Minimum = 1D, .Maximum = 120D, .Increment = 0.1D, .Decimals = 1, .Unit = "s",
+            .Minimum = 1D, .Maximum = 120D, .Increment = 0.1D, .Decimals = 1, .Unit = Localization.T("с"),
             .DefaultValue = Function() 10D,
             .Read = Function() Slideshow_Base_Interval_Ms / 1000D,
             .Write = Sub(v)

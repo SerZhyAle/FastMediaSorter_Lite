@@ -48,12 +48,14 @@ Friend NotInheritable Class ConnectionDiagnosisDialogs
                                        ConnectionDiagnosisLocalization.GetMessageText(effective.InitialMessage.Code),
                                        ConnectionDiagnosisLocalization.GetUiText("dialog_title"))
 
+        Dim confirmedFail As Nullable(Of ConnectionDiagnosisStep) = effective.ConfirmedFailedStep()
+        Dim adviceSteps As List(Of ConnectionDiagnosisStep) = effective.RelevantSteps()
         Dim sections As New List(Of ReportSection)()
-        If effective.WalkedSteps IsNot Nothing AndAlso effective.WalkedSteps.Count > 0 Then
-            Dim stepLines As New List(Of ReportLine)(effective.WalkedSteps.Count)
-            For i As Integer = 0 To effective.WalkedSteps.Count - 1
-                Dim st As ConnectionDiagnosisStep = effective.WalkedSteps(i)
-                Dim isFirstFailed As Boolean = effective.FirstFailedStep.HasValue AndAlso effective.FirstFailedStep.Value = st
+        If adviceSteps.Count > 0 Then
+            Dim stepLines As New List(Of ReportLine)(adviceSteps.Count)
+            For i As Integer = 0 To adviceSteps.Count - 1
+                Dim st As ConnectionDiagnosisStep = adviceSteps(i)
+                Dim isFirstFailed As Boolean = confirmedFail.HasValue AndAlso confirmedFail.Value = st
                 stepLines.Add(New ReportLine((i + 1).ToString(CultureInfo.InvariantCulture) & ".",
                                              ConnectionDiagnosisLocalization.GetStepText(st)) With {
                     .Tone = If(isFirstFailed, Tone.Warning, Tone.Neutral)})
@@ -94,7 +96,7 @@ Friend NotInheritable Class ConnectionDiagnosisDialogs
                                 ConnectionDiagnosisLocalization.GetUiText("dialog_title"),
                                 summaryText) With {
             .Width = DialogWidth.Medium,
-            .Severity = If(effective.FirstFailedStep.HasValue, Tone.Warning, Tone.Neutral),
+            .Severity = If(confirmedFail.HasValue, Tone.Warning, Tone.Neutral),
             .HeaderMark = ExchangeMarkGlyph,
             .Sections = sections.ToArray(),
             .Commands = New KitCommand() {openSettingsCmd, copyCmd},

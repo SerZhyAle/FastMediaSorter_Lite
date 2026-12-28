@@ -14,10 +14,12 @@ import (
 	"time"
 
 	"fms/exchange-server/internal/accounts"
+	"fms/exchange-server/internal/circle"
 	"fms/exchange-server/internal/clipboard"
 	"fms/exchange-server/internal/directory"
 	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/logx"
+	"fms/exchange-server/internal/marks"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/settings"
 	"fms/exchange-server/internal/tickets"
@@ -59,6 +61,12 @@ type Ops struct {
 	// server keeps none. The notes are erased with the account (item AU) and when its kind becomes guest (item
 	// AO), the same code path for the holder's own deletion, the operator's removal and the offline command line.
 	Notes *notes.Store
+	// Marks is the stream-marks store (STREAM-MARKS-SYNC rule 37): a device's records are erased with the
+	// device, all of them with the account or when its kind becomes guest. Nil: nothing to erase.
+	Marks *marks.Store
+	// MarksListed puts the marks limit into the effective limits and the defaults. It follows the feature
+	// `stream-marks`: until the server lists it, no admin answer changes shape.
+	MarksListed bool
 	// Tickets is the store of the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389); nil when the
 	// server keeps none. Its packets, stage records and project box are erased with the account (item AU) and when
 	// its kind becomes guest (item AO), on the same two code paths as the notes - the holder's own deletion, the
@@ -69,6 +77,9 @@ type Ops struct {
 	// not opened. Erased with the account (item AU) and when it becomes a guest (item AO); exposes only
 	// metadata (item HW).
 	Files *files.Store
+	// Circle is the store of opaque personal-access-circle boxes (DEVICE-EXCHANGE 1.43 item IV). Nil when
+	// not opened. Erased with the account (item AU) and when it becomes a guest (item AO).
+	Circle *circle.Store
 	// Audit is the in-memory audit tracker for admin sessions and change history (spec 246 Group D).
 	Audit    *AuditTracker
 	AuditLog *logx.Audit
@@ -188,6 +199,9 @@ func (o *Ops) SetKind(login, kind string) (changed bool, err error) {
 		if nerr := o.eraseNotes(l, true); nerr != nil {
 			err = nerr
 		}
+		if merr := o.eraseMarks(l, true); merr != nil && err == nil {
+			err = merr
+		}
 		// nor does it keep ticket packets: erased when the kind becomes guest (item GL)
 		if terr := o.eraseTickets(l); terr != nil && err == nil {
 			err = terr
@@ -195,6 +209,10 @@ func (o *Ops) SetKind(login, kind string) (changed bool, err error) {
 		// nor does it keep sealed file transfers: erased when the kind becomes guest (item HW)
 		if ferr := o.eraseFiles(l); ferr != nil && err == nil {
 			err = ferr
+		}
+		// nor does it keep personal access circle boxes: erased when the kind becomes guest (item AO)
+		if cerr := o.eraseCircle(l); cerr != nil && err == nil {
+			err = cerr
 		}
 		// nor does it keep settings standards: erased when the kind becomes guest (item AO, item HA)
 		if serr := o.eraseSettings(l); serr != nil && err == nil {
@@ -229,6 +247,26 @@ func (o *Ops) eraseNotes(l string, keepCounter bool) error {
 	}
 	if n > 0 {
 		o.Log.State("notes-erased", logx.Login(l), logx.Int("records", n))
+	}
+	return nil
+}
+
+// eraseMarks removes the stream-marks records of an account (rule 37). With keepCounter the account goes on.
+func (o *Ops) eraseMarks(l string, keepCounter bool) error {
+	if o.Marks == nil {
+		return nil
+	}
+	erase := o.Marks.Erase
+	if keepCounter {
+		erase = o.Marks.EraseRecords
+	}
+	n, err := erase(l)
+	if err != nil {
+		o.Log.Error("marks-erase-failed", logx.Login(l))
+		return err
+	}
+	if n > 0 {
+		o.Log.State("marks-erased", logx.Login(l), logx.Int("records", n))
 	}
 	return nil
 }
@@ -281,6 +319,21 @@ func (o *Ops) eraseFiles(l string) error {
 	}
 	if n > 0 {
 		o.Log.State("files-erased", logx.Login(l), logx.Int("transfers", n))
+	}
+	return nil
+}
+
+func (o *Ops) eraseCircle(l string) error {
+	if o.Circle == nil {
+		return nil
+	}
+	n, err := o.Circle.Erase(l)
+	if err != nil {
+		o.Log.Error("circle-erase-failed", logx.Login(l))
+		return err
+	}
+	if n > 0 {
+		o.Log.State("circle-erased", logx.Login(l), logx.Int("boxes", n))
 	}
 	return nil
 }
@@ -345,11 +398,17 @@ func (o *Ops) removeAccount(login string, reply directory.Sink) error {
 	if err := o.eraseNotes(l, false); err != nil {
 		errs = append(errs, fmt.Errorf("erase account notes: %w", err))
 	}
+	if err := o.eraseMarks(l, false); err != nil {
+		errs = append(errs, fmt.Errorf("erase account marks: %w", err))
+	}
 	if err := o.eraseTickets(l); err != nil {
 		errs = append(errs, fmt.Errorf("erase account tickets: %w", err))
 	}
 	if err := o.eraseFiles(l); err != nil {
 		errs = append(errs, fmt.Errorf("erase account files: %w", err))
+	}
+	if err := o.eraseCircle(l); err != nil {
+		errs = append(errs, fmt.Errorf("erase account circle boxes: %w", err))
 	}
 	if err := errors.Join(errs...); err != nil {
 		return err
@@ -381,6 +440,13 @@ func (o *Ops) RevokeDevice(login, deviceID string) (bool, error) {
 		return false, nil
 	}
 	o.Dir.RevokeDevice(l, deviceID)
+	if o.Marks != nil {
+		// the token is dead already, so a failed write is reported with the device still revoked
+		if _, err := o.Marks.EraseDevice(l, deviceID); err != nil {
+			o.Log.Error("marks-erase-failed", logx.Login(l), logx.Device(deviceID))
+			return true, err
+		}
+	}
 	o.Log.State("device-revoked", logx.Login(l), logx.Device(deviceID))
 	return true, nil
 }
@@ -388,16 +454,25 @@ func (o *Ops) RevokeDevice(login, deviceID string) (bool, error) {
 // LimitsView is a set of limits as the operator sees them. For the four counts 0 is "no cap"; for
 // clipboardBytes 0 turns the clipboard off (22 item BZ).
 type LimitsView struct {
-	Devices             int   `json:"devices"`
-	Resources           int   `json:"resources"`
-	Broadcasts          int   `json:"broadcasts"`
-	BroadcastsPerDevice int   `json:"broadcastsPerDevice"`
-	ClipboardBytes      int64 `json:"clipboardBytes"`
-	Notes               int   `json:"notes"`
-	NotesBytes          int64 `json:"notesBytes"`
+	Devices             int    `json:"devices"`
+	Resources           int    `json:"resources"`
+	Broadcasts          int    `json:"broadcasts"`
+	BroadcastsPerDevice int    `json:"broadcastsPerDevice"`
+	ClipboardBytes      int64  `json:"clipboardBytes"`
+	Notes               int    `json:"notes"`
+	NotesBytes          int64  `json:"notesBytes"`
+	MarksBytes          *int64 `json:"marksBytesPerAccount,omitempty"`
 }
 
-func limitsView(l accounts.Limits) LimitsView {
+func (o *Ops) limitsView(l accounts.Limits) LimitsView {
+	v := baseLimitsView(l)
+	if o.MarksListed {
+		v.MarksBytes = &l.MarksBytes
+	}
+	return v
+}
+
+func baseLimitsView(l accounts.Limits) LimitsView {
 	return LimitsView{Devices: l.Devices, Resources: l.Resources, Broadcasts: l.Broadcasts,
 		BroadcastsPerDevice: l.BroadcastsPerDevice, ClipboardBytes: l.ClipboardBytes, Notes: l.Notes, NotesBytes: l.NotesBytes}
 }
@@ -434,7 +509,7 @@ func (o *Ops) ListAccounts() []AccountView {
 	for _, a := range o.Accounts.Accounts() {
 		out = append(out, AccountView{
 			Login: a.Login, CreatedAt: a.CreatedAt, Devices: a.Devices,
-			Kind: a.Kind, Limits: a.Limits, Effective: limitsView(o.Accounts.LimitsFor(a.Login)),
+			Kind: a.Kind, Limits: a.Limits, Effective: o.limitsView(o.Accounts.LimitsFor(a.Login)),
 		})
 	}
 	return out
@@ -722,7 +797,7 @@ type PolicyView struct {
 // PolicyStatus is the policy in force.
 func (o *Ops) PolicyStatus() PolicyView {
 	p := o.Accounts.Policy()
-	return PolicyView{MaxAccounts: p.MaxAccounts, Accounts: o.Accounts.AccountCount(), Defaults: limitsView(p.Defaults), Persisted: true}
+	return PolicyView{MaxAccounts: p.MaxAccounts, Accounts: o.Accounts.AccountCount(), Defaults: o.limitsView(p.Defaults), Persisted: true}
 }
 
 // SetPolicy changes the cap on accounts and the defaults a new account starts with. Members left nil
@@ -760,6 +835,9 @@ func (o *Ops) SetPolicy(maxAccounts *int, defaults *accounts.AccountLimits) (Pol
 		}
 		if defaults.NotesMaxBytes != nil {
 			next.Defaults.NotesBytes = *defaults.NotesMaxBytes
+		}
+		if defaults.MarksMaxBytes != nil {
+			next.Defaults.MarksBytes = *defaults.MarksMaxBytes
 		}
 	}
 	persisted := true

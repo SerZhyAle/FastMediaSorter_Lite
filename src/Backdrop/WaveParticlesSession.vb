@@ -4,6 +4,20 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Drawing
 
+''' <summary>Palettes defined by WAVE-PARTICLES 0.16 rule 6 and section 3.3.</summary>
+Friend Enum WaveParticlesPalette
+    Dynamic = 0
+    Green = 1
+    Pink = 2
+    Blue = 3
+End Enum
+
+''' <summary>Density/line-count profiles defined by WAVE-PARTICLES 0.16 rule 13 and section 3.2.</summary>
+Friend Enum WaveParticlesProfile
+    Full = 0
+    Reduced = 1
+End Enum
+
 ''' <summary>
 ''' One playback session of the "particles and lines" backdrop: the rolls of WAVE-PARTICLES section
 ''' 3.2 and the state and arithmetic of section 4 - and nothing else. No Graphics, no control, no
@@ -12,7 +26,8 @@ Imports System.Drawing
 '''
 ''' Order of one frame, as the contract writes it: <see cref="Advance"/> (clock, ramp, particles, wash
 ''' alpha), then the host washes the buffer, strokes <see cref="LinePoints"/> lane by lane in
-''' <see cref="LineColour"/>, and fills <see cref="Particles"/> in <see cref="ParticleColour"/>.
+''' <see cref="LineColour"/>, and fills the first <see cref="VisibleParticleCount"/> items of
+''' <see cref="Particles"/> in <see cref="ParticleColour"/>, presenting at <see cref="Intensity"/>.
 ''' </summary>
 Friend NotInheritable Class WaveParticlesSession
 
@@ -27,8 +42,14 @@ Friend NotInheritable Class WaveParticlesSession
     End Structure
 
     Private ReadOnly random As Random
+    Private ReadOnly particleSpread As Double
+    Private _intensity As Double
+    Private _speed As Double
+    Private _density As Double
 
     ' --- rolled once per session (rule 3) ------------------------------------------------------
+    Friend ReadOnly Palette As WaveParticlesPalette
+    Friend ReadOnly Profile As WaveParticlesProfile
     Friend ReadOnly DirectionX As Double
     Friend ReadOnly DirectionY As Double
     Friend ReadOnly NormalX As Double
@@ -54,25 +75,99 @@ Friend NotInheritable Class WaveParticlesSession
     ''' never a hue.</summary>
     Friend Property Light As Boolean
 
-    Friend Sub New(random As Random, width As Integer, height As Integer, light As Boolean)
+    ''' <summary>Final present opacity, clamped to WAVE-PARTICLES section 3.5 [0, 1].</summary>
+    Friend Property Intensity As Double
+        Get
+            Return _intensity
+        End Get
+        Set(value As Double)
+            _intensity = ClampIntensity(value)
+        End Set
+    End Property
+
+    ''' <summary>Phase clock multiplier, clamped to WAVE-PARTICLES section 3.5 [0.25, 2].</summary>
+    Friend Property Speed As Double
+        Get
+            Return _speed
+        End Get
+        Set(value As Double)
+            _speed = ClampSpeed(value)
+        End Set
+    End Property
+
+    ''' <summary>Fraction of rolled particles drawn, clamped to WAVE-PARTICLES section 3.5 [0, 1].</summary>
+    Friend Property Density As Double
+        Get
+            Return _density
+        End Get
+        Set(value As Double)
+            _density = ClampDensity(value)
+        End Set
+    End Property
+
+    ''' <summary>Number of particles visible under <see cref="Density"/> (rule 15): rounded and never
+    ''' above the rolled count; 0 draws lines alone.</summary>
+    Friend ReadOnly Property VisibleParticleCount As Integer
+        Get
+            Dim count As Integer = CInt(Math.Round(Particles.Length * _density, MidpointRounding.AwayFromZero))
+            Return Math.Max(0, Math.Min(Particles.Length, count))
+        End Get
+    End Property
+
+    Friend Sub New(random As Random, width As Integer, height As Integer, light As Boolean,
+                   Optional palette As WaveParticlesPalette = WaveParticlesPalette.Dynamic,
+                   Optional profile As WaveParticlesProfile = WaveParticlesProfile.Full,
+                   Optional intensity As Double = WaveParticlesConstants.IntensityDefault,
+                   Optional speed As Double = WaveParticlesConstants.SpeedDefault,
+                   Optional density As Double = WaveParticlesConstants.DensityDefault)
         Me.random = If(random, New Random())
         Me.Width = Math.Max(0, width)
         Me.Height = Math.Max(0, height)
         Me.Light = light
+        Me.Palette = If([Enum].IsDefined(GetType(WaveParticlesPalette), palette), palette, WaveParticlesPalette.Dynamic)
+        Me.Profile = If([Enum].IsDefined(GetType(WaveParticlesProfile), profile), profile, WaveParticlesProfile.Full)
+        _intensity = ClampIntensity(intensity)
+        _speed = ClampSpeed(speed)
+        _density = ClampDensity(density)
+
+        Dim lineMin As Integer = If(Me.Profile = WaveParticlesProfile.Reduced, WaveParticlesConstants.ReducedLineCountMin, WaveParticlesConstants.LineCountMin)
+        Dim lineMax As Integer = If(Me.Profile = WaveParticlesProfile.Reduced, WaveParticlesConstants.ReducedLineCountMax, WaveParticlesConstants.LineCountMax)
+        Dim particleMin As Integer = If(Me.Profile = WaveParticlesProfile.Reduced, WaveParticlesConstants.ReducedParticleCountMin, WaveParticlesConstants.ParticleCountMin)
+        Dim particleMax As Integer = If(Me.Profile = WaveParticlesProfile.Reduced, WaveParticlesConstants.ReducedParticleCountMax, WaveParticlesConstants.ParticleCountMax)
 
         Dim theta As Double = Uniform(0.0R, 360.0R) * Math.PI / 180.0R
         DirectionX = Math.Cos(theta) : DirectionY = Math.Sin(theta)
         NormalX = -Math.Sin(theta) : NormalY = Math.Cos(theta)
-        LineCount = IntegerBetween(WaveParticlesConstants.LineCountMin, WaveParticlesConstants.LineCountMax)
+        LineCount = IntegerBetween(lineMin, lineMax)
         StepPx = WaveParticlesConstants.SampleStep * Uniform(WaveParticlesConstants.SampleStepJitterMin, WaveParticlesConstants.SampleStepJitterMax)
         StrokeWidth = Uniform(WaveParticlesConstants.StrokeWidthMin, WaveParticlesConstants.StrokeWidthMax)
         AmplitudeFraction = Uniform(WaveParticlesConstants.AmplitudeFractionMin, WaveParticlesConstants.AmplitudeFractionMax)
-        Dim particleCount As Integer = IntegerBetween(WaveParticlesConstants.ParticleCountMin, WaveParticlesConstants.ParticleCountMax)
+        Dim particleCount As Integer = IntegerBetween(particleMin, particleMax)
         SpeedMultiplier = Uniform(WaveParticlesConstants.SpeedMultiplierMin, WaveParticlesConstants.SpeedMultiplierMax)
-        ' Palette DYNAMIC (section 3.3).
-        LineBaseHue = Uniform(0.0R, 360.0R)
-        LineHueStep = Uniform(WaveParticlesConstants.LineHueStepMin, WaveParticlesConstants.LineHueStepMax)
-        ParticleHueBase = Uniform(0.0R, 360.0R)
+
+        ' Palettes (WAVE-PARTICLES section 3.3).
+        Select Case Me.Palette
+            Case WaveParticlesPalette.Green
+                LineBaseHue = Uniform(WaveParticlesConstants.GreenLineHueMin, WaveParticlesConstants.GreenLineHueMax)
+                LineHueStep = Uniform(WaveParticlesConstants.BandedLineHueStepMin, WaveParticlesConstants.BandedLineHueStepMax)
+                ParticleHueBase = WaveParticlesConstants.GreenParticleHueCentre + (Uniform(0.0R, 1.0R) - 0.5R) * WaveParticlesConstants.BandedParticleSpread
+                particleSpread = WaveParticlesConstants.BandedParticleSpread
+            Case WaveParticlesPalette.Pink
+                LineBaseHue = Uniform(WaveParticlesConstants.PinkLineHueMin, WaveParticlesConstants.PinkLineHueMax)
+                LineHueStep = Uniform(WaveParticlesConstants.BandedLineHueStepMin, WaveParticlesConstants.BandedLineHueStepMax)
+                ParticleHueBase = WaveParticlesConstants.PinkParticleHueCentre + (Uniform(0.0R, 1.0R) - 0.5R) * WaveParticlesConstants.BandedParticleSpread
+                particleSpread = WaveParticlesConstants.BandedParticleSpread
+            Case WaveParticlesPalette.Blue
+                LineBaseHue = Uniform(WaveParticlesConstants.BlueLineHueMin, WaveParticlesConstants.BlueLineHueMax)
+                LineHueStep = Uniform(WaveParticlesConstants.BandedLineHueStepMin, WaveParticlesConstants.BandedLineHueStepMax)
+                ParticleHueBase = WaveParticlesConstants.BlueParticleHueCentre + (Uniform(0.0R, 1.0R) - 0.5R) * WaveParticlesConstants.BandedParticleSpread
+                particleSpread = WaveParticlesConstants.BandedParticleSpread
+            Case Else
+                LineBaseHue = Uniform(0.0R, 360.0R)
+                LineHueStep = Uniform(WaveParticlesConstants.LineHueStepMin, WaveParticlesConstants.LineHueStepMax)
+                ParticleHueBase = Uniform(0.0R, 360.0R)
+                particleSpread = WaveParticlesConstants.DynamicParticleSpread
+        End Select
 
         Particles = New Particle(particleCount - 1) {}
         For i As Integer = 0 To particleCount - 1
@@ -90,7 +185,7 @@ Friend NotInheritable Class WaveParticlesSession
             .Radius = Uniform(WaveParticlesConstants.ParticleRadiusMin, WaveParticlesConstants.ParticleRadiusMax),
             .Vx = DirectionX * along + jitterX,
             .Vy = DirectionY * along + jitterY,
-            .Hue = HueOf(ParticleHueBase + (Uniform(0.0R, 1.0R) - 0.5R) * WaveParticlesConstants.DynamicParticleSpread)}
+            .Hue = HueOf(ParticleHueBase + (Uniform(0.0R, 1.0R) - 0.5R) * particleSpread)}
     End Function
 
     Private Sub SeedPositions()
@@ -110,6 +205,53 @@ Friend NotInheritable Class WaveParticlesSession
 
     Friend Shared Function HueOf(value As Double) As Double
         Return ((value Mod 360.0R) + 360.0R) Mod 360.0R
+    End Function
+
+    Friend Shared Function ClampIntensity(value As Double) As Double
+        Return ClampTuning(value, WaveParticlesConstants.IntensityMin, WaveParticlesConstants.IntensityMax, WaveParticlesConstants.IntensityDefault)
+    End Function
+
+    Friend Shared Function ClampSpeed(value As Double) As Double
+        Return ClampTuning(value, WaveParticlesConstants.SpeedMin, WaveParticlesConstants.SpeedMax, WaveParticlesConstants.SpeedDefault)
+    End Function
+
+    Friend Shared Function ClampDensity(value As Double) As Double
+        Return ClampTuning(value, WaveParticlesConstants.DensityMin, WaveParticlesConstants.DensityMax, WaveParticlesConstants.DensityDefault)
+    End Function
+
+    Private Shared Function ClampTuning(value As Double, low As Double, high As Double, fallback As Double) As Double
+        If Double.IsNaN(value) OrElse Double.IsInfinity(value) Then Return fallback
+        Return Math.Max(low, Math.Min(high, value))
+    End Function
+
+    Friend Shared Function PaletteKey(palette As WaveParticlesPalette) As String
+        Select Case palette
+            Case WaveParticlesPalette.Green : Return WaveParticlesConstants.PaletteGreen
+            Case WaveParticlesPalette.Pink : Return WaveParticlesConstants.PalettePink
+            Case WaveParticlesPalette.Blue : Return WaveParticlesConstants.PaletteBlue
+            Case Else : Return WaveParticlesConstants.PaletteDynamic
+        End Select
+    End Function
+
+    Friend Shared Function ParsePalette(key As String) As WaveParticlesPalette
+        If String.IsNullOrWhiteSpace(key) Then Return WaveParticlesPalette.Dynamic
+        Select Case key.Trim().ToUpperInvariant()
+            Case WaveParticlesConstants.PaletteGreen : Return WaveParticlesPalette.Green
+            Case WaveParticlesConstants.PalettePink : Return WaveParticlesPalette.Pink
+            Case WaveParticlesConstants.PaletteBlue : Return WaveParticlesPalette.Blue
+            Case Else : Return WaveParticlesPalette.Dynamic
+        End Select
+    End Function
+
+    Friend Shared Function ProfileKey(profile As WaveParticlesProfile) As String
+        Return If(profile = WaveParticlesProfile.Reduced, "REDUCED", "FULL")
+    End Function
+
+    Friend Shared Function ParseProfile(key As String) As WaveParticlesProfile
+        If String.Equals(If(key, String.Empty).Trim(), "REDUCED", StringComparison.OrdinalIgnoreCase) Then
+            Return WaveParticlesProfile.Reduced
+        End If
+        Return WaveParticlesProfile.Full
     End Function
 
     ' --- section 4 -----------------------------------------------------------------------------
@@ -151,7 +293,8 @@ Friend NotInheritable Class WaveParticlesSession
     ''' </summary>
     Friend Function Advance(referenceFrames As Double) As Double
         Dim k As Double = ClampFrames(referenceFrames)
-        Phase += WaveParticlesConstants.TimeStep * k
+        ' Section 4 and 5 (0.15): speed scales the phase clock only; particles advance by k alone.
+        Phase += WaveParticlesConstants.TimeStep * _speed * k
         FramesDrawn = Math.Min(FramesDrawn + k, CDbl(WaveParticlesConstants.RampFrames))
         Dim w As Double = Width
         Dim h As Double = Height

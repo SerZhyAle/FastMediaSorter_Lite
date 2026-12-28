@@ -38,7 +38,7 @@ Friend Class LiveWindowChoice
     Public Property ProcessName As String = ""
     Public Property IsMinimized As Boolean
 
-    ''' <summary>"Title - process name", what the picker shows.</summary>
+    ''' <summary>"Title - process name": what tells two windows of one title apart in a picker.</summary>
     Public ReadOnly Property Label As String
         Get
             Return LiveWindowCatalog.LabelOf(Title, ProcessName)

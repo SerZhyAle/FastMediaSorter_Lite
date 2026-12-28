@@ -53,6 +53,7 @@ Partial Public NotInheritable Class Localization
         AddUiKitStrings()              ' shared WPF UI kit strings (modern only)
         AddSettingsKitStrings()        ' FMSWIN-0393 20: the kit Settings window - tree, purposes, groups (modern only)
         AddExplorerMenuStrings()       ' FMSWIN-0518: Windows Explorer context menu settings and verbs (modern only)
+        AddWallpaperStrings()          ' FMSWIN-1086: Windows animated desktop wallpaper host and settings dialog (modern only)
 #End If
         AddFileManagerSettingsStrings()
         AddProfileResetStrings()        ' 169: Reset all viewer settings on the About page

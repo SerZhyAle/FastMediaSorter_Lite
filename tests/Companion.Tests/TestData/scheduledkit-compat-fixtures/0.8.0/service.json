@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "product": "FastMediaSorterCompanion",
+  "serviceName": "FastMediaSorterCompanionScheduled_1a2b3c4d",
+  "account": "DOMAIN\\sample-user",
+  "image": "C:\\Program Files\\FastMediaSorter\\FastMediaSorterCompanion.exe",
+  "origin": "C:\\Program Files\\FastMediaSorter\\FastMediaSorterCompanion.exe",
+  "registeredAt": "2026-12-22T09:15:30",
+  "futureServiceKey": "preserve"
+}

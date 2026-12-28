@@ -103,13 +103,13 @@ function Add-Scene([string]$Id, [string]$Result, [string]$Reason) {
 
 # --- subject and refusals ---------------------------------------------------------------------
 Write-Subject $check "$ViewerExe and $ManagerExe, evidence in $WorkDir"
-if (-not (Test-Path -LiteralPath $ViewerExe)) { Exit-Verdict $check 2 "no viewer at $ViewerExe - build one first (see -ViewerExe)" }
-if (-not (Test-Path -LiteralPath $ManagerExe)) { Exit-Verdict $check 2 "no Share Manager at $ManagerExe - build one first (see -ManagerExe)" }
+if (-not (Test-FileDoPath -Path $ViewerExe)) { Exit-Verdict $check 2 "no viewer at $ViewerExe - build one first (see -ViewerExe)" }
+if (-not (Test-FileDoPath -Path $ManagerExe)) { Exit-Verdict $check 2 "no Share Manager at $ManagerExe - build one first (see -ManagerExe)" }
 if (-not [Environment]::UserInteractive) { Exit-Verdict $check 2 'no interactive desktop (a service session)' }
 if ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86') -or (Test-FileDoProcessRunning -Name 'FastMediaSorterCompanion')) {
     Exit-Verdict $check 2 'a viewer or a Share Manager is already running - stop it first, or its answer is not the cold-start answer'
 }
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+New-FileDoDirectory -Path $WorkDir | Out-Null
 
 # --- helpers ----------------------------------------------------------------------------------
 $started = New-Object System.Collections.Generic.List[System.Diagnostics.Process]
@@ -120,12 +120,12 @@ function Invoke-Cli([string]$Exe, [string[]]$CliArgs, [int]$LimitSeconds = 30) {
     $outFile = Join-Path $WorkDir ('out-' + [guid]::NewGuid().ToString('N') + '.txt')
     $errFile = Join-Path $WorkDir ('err-' + [guid]::NewGuid().ToString('N') + '.txt')
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $p = Start-Process -FilePath $Exe -ArgumentList $CliArgs -PassThru -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    $p = Start-Process -FilePath $Exe -ArgumentList $CliArgs -PassThru -NoNewWindow -RedirectStandardOutput $outFile -RedirectStandardError $errFile # Native: requires Process handle/Id/ExitCode lifecycle
     $null = $p.Handle   # keeps the exit code readable after the process ends
     $code = $null
-    if ($p.WaitForExit($LimitSeconds * 1000)) { $p.WaitForExit(); $code = $p.ExitCode } else { try { $p.Kill() } catch { } }
-    $text = if (Test-Path -LiteralPath $outFile) { Get-Content -LiteralPath $outFile -Raw } else { '' }
-    $err = if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile -Raw } else { '' }
+    if ($p.WaitForExit($LimitSeconds * 1000)) { $p.WaitForExit(); $code = $p.ExitCode } else { try { $null = Stop-FileDoProcess -ProcessId $p.Id -Force } catch { } }
+    $text = if (Test-FileDoPath -Path $outFile) { Read-FileDoText -Path $outFile } else { '' }
+    $err = if (Test-FileDoPath -Path $errFile) { Read-FileDoText -Path $errFile } else { '' }
     return [pscustomobject]@{ Code = $code; Out = [string]$text; Err = [string]$err; Ms = [int]$watch.ElapsedMilliseconds; Id = $p.Id }
 }
 
@@ -136,7 +136,7 @@ function Count-Processes([string]$Name) { return @(Get-FileDoProcesses -Name $Na
 function Get-Left([int]$LauncherId, [string]$Exe) {
     $leaf = Split-Path -Leaf $Exe
     $left = @(Get-FileDoProcesses -Name $leaf | Where-Object { [int]$_.parentPid -eq $LauncherId } |
-        ForEach-Object { Get-Process -Id ([int]$_.pid) -ErrorAction SilentlyContinue })
+        ForEach-Object { Get-Process -Id ([int]$_.pid) -ErrorAction SilentlyContinue }) # Native: requires Process handle for lifetime tracking
     foreach ($p in $left) { $null = $p.Handle; $started.Add($p) }
     return $left
 }
@@ -160,14 +160,14 @@ function Wait-Window([System.Diagnostics.Process]$Process, [int]$LimitSeconds = 
         $Process.Refresh()
         if ($Process.HasExited) { return $false }
         if ($Process.MainWindowHandle -ne [IntPtr]::Zero) { return $true }
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 200 # Native: sub-second UI poll loop
     }
     return $false
 }
 
 function Stop-Started {
     foreach ($p in $started) {
-        try { if (-not $p.HasExited) { $p.Kill() } } catch { }
+        try { if (-not $p.HasExited) { $null = Stop-FileDoProcess -ProcessId $p.Id -Force } } catch { }
     }
     foreach ($p in $started) { try { $null = $p.WaitForExit(5000) } catch { } }
     $started.Clear()
@@ -195,26 +195,26 @@ function Run-Scene([string]$Id, [scriptblock]$Body) {
 $regKey    = 'HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 $regPath   = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 $regName   = 'AllowAppCommands'
-$regExisted = Test-Path -LiteralPath $regPath
+$regExisted = Test-Path -LiteralPath $regPath # Native: registry provider (HKCU:)
 $regBackup = Join-Path $WorkDir 'settings-before.reg'
-if (Test-Path -LiteralPath $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
+if (Test-FileDoPath -Path $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
 if ($regExisted) {
     & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regBackup) -or (Get-Item -LiteralPath $regBackup).Length -lt 10) {
+    if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $regBackup) -or (Get-FileDoInfo -Path $regBackup).sizeBytes -lt 10) {
         Exit-Verdict $check 2 'the settings key could not be exported, so it cannot be restored - nothing was started'
     }
 }
 function Set-Setting([string]$Name, [string]$Value) {
-    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null } # Native: registry provider (HKCU:)
     Set-ItemProperty -LiteralPath $regPath -Name $Name -Value $Value -Type String
 }
 function Set-Allow([string]$Value) { Set-Setting $regName $Value }
 function Restore-Registry {
     if ($regExisted) {
-        if (Test-Path -LiteralPath $regPath) { & reg.exe delete $regKey /f 2>&1 | Out-Null }
+        if (Test-Path -LiteralPath $regPath) { & reg.exe delete $regKey /f 2>&1 | Out-Null } # Native: registry provider (HKCU:)
         & reg.exe import $regBackup 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host "  The settings import FAILED - the export is at $regBackup" }
-    } elseif (Test-Path -LiteralPath $regPath) {
+    } elseif (Test-Path -LiteralPath $regPath) { # Native: registry provider (HKCU:)
         & reg.exe delete $regKey /f 2>&1 | Out-Null
     }
 }
@@ -297,14 +297,14 @@ try {
         Run-Scene 'S6' {
             $why = @()
             $target = Join-Path $WorkDir 'status-result.json'
-            if (Test-Path -LiteralPath $target) { Remove-FileDoItem -Path $target -Permanent }
+            if (Test-FileDoPath -Path $target) { Remove-FileDoItem -Path $target -Permanent }
             $first = Invoke-Cli $ViewerExe @('status', '--result', "`"$target`"")
-            if ($first.Code -ne 0 -or -not (Test-Path -LiteralPath $target)) { $why += "status --result exit $($first.Code), file present: $(Test-Path -LiteralPath $target)"; return $why }
-            if (-not (Test-WholeJson (Get-Content -LiteralPath $target -Raw))) { $why += 'the result file is not whole JSON' }
+            if ($first.Code -ne 0 -or -not (Test-FileDoPath -Path $target)) { $why += "status --result exit $($first.Code), file present: $(Test-FileDoPath -Path $target)"; return $why }
+            if (-not (Test-WholeJson (Read-FileDoText -Path $target))) { $why += 'the result file is not whole JSON' }
             $second = Invoke-Cli $ViewerExe @('status', '--result', "`"$target`"")
-            if ($second.Code -ne 0 -or -not (Test-WholeJson (Get-Content -LiteralPath $target -Raw))) { $why += 'a second run did not replace the result whole' }
-            $siblings = @(Get-ChildItem -LiteralPath $WorkDir -File | Where-Object { $_.Name -like 'status-result*' -and $_.Name -ne 'status-result.json' })
-            if ($siblings.Count -gt 0) { $why += "half-written sibling left: $($siblings[0].Name)" }
+            if ($second.Code -ne 0 -or -not (Test-WholeJson (Read-FileDoText -Path $target))) { $why += 'a second run did not replace the result whole' }
+            $siblings = @(Get-FileDoFiles -Path $WorkDir -Name 'status-result*' -Depth 1 -FullWalk -ExcludeHidden | Where-Object { $_.name -ne 'status-result.json' })
+            if ($siblings.Count -gt 0) { $why += "half-written sibling left: $($siblings[0].name)" }
             $why
         }
         Run-Scene 'S7' {
@@ -321,18 +321,18 @@ try {
         }
         Run-Scene 'S8' {
             $why = @()
-            if (-not (Test-Path -LiteralPath $FallbackExe)) { throw "CNV: no net48 x86 viewer at $FallbackExe (see -FallbackExe)" }
+            if (-not (Test-FileDoPath -Path $FallbackExe)) { throw "CNV: no net48 x86 viewer at $FallbackExe (see -FallbackExe)" }
             # (1) the mainline running, an x86 launch with a file forwards and leaves: the old transport, unchanged.
             $png = Join-Path $WorkDir 'fixture.png'
-            [IO.File]::WriteAllBytes($png, [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))
-            $x = Start-Process -FilePath $FallbackExe -ArgumentList @("`"$png`"") -PassThru
+            [IO.File]::WriteAllBytes($png, [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==')) # Native: binary PNG byte write
+            $x = Start-Process -FilePath $FallbackExe -ArgumentList @("`"$png`"") -PassThru # Native: requires Process handle/Id/ExitCode lifecycle
             $started.Add($x)
             if (-not $x.WaitForExit(20000)) { $why += 'the x86 launch with a file did not forward and leave inside 20 s' }
             # (2) the x86 running, the mainline asks it: exit 2 (older copy), never a hang and never a second window.
             $stop = Invoke-Cli $ViewerExe @('quit')
             if (-not $viewer.WaitForExit(15000)) { $why += "quit did not end the mainline viewer (exit $($stop.Code))"; return $why }
             # the x86 exe does not answer commands, so its readiness is its own window, not a status answer
-            $y = Start-Process -FilePath $FallbackExe -PassThru
+            $y = Start-Process -FilePath $FallbackExe -PassThru # Native: requires Process handle/Id/ExitCode lifecycle
             $started.Add($y)
             $deadline = [DateTime]::UtcNow.AddSeconds($StartTimeoutSeconds)
             $shown = $false
@@ -398,12 +398,12 @@ try {
             Stop-Started
             $calls = @(foreach ($i in 1, 2) {
                 $c = Start-Process -FilePath $exe -ArgumentList 'show' -PassThru -NoNewWindow `
-                    -RedirectStandardOutput (Join-Path $WorkDir "two-$i.txt") -RedirectStandardError (Join-Path $WorkDir "two-$i-err.txt")
+                    -RedirectStandardOutput (Join-Path $WorkDir "two-$i.txt") -RedirectStandardError (Join-Path $WorkDir "two-$i-err.txt") # Native: requires Process handle/Id/ExitCode lifecycle
                 $null = $c.Handle
                 $started.Add($c)
                 $c
             })
-            foreach ($c in $calls) { if (-not $c.WaitForExit($StartTimeoutSeconds * 1000)) { try { $c.Kill() } catch { } } }
+            foreach ($c in $calls) { if (-not $c.WaitForExit($StartTimeoutSeconds * 1000)) { try { $null = Stop-FileDoProcess -ProcessId $c.Id -Force } catch { } } }
             foreach ($c in $calls) { $c.WaitForExit(); $null = Get-Left $c.Id $exe }
             $codes = @($calls | ForEach-Object { $_.ExitCode })
             if (@($codes | Where-Object { $_ -ne 0 }).Count) { $why += "$name two cold shows at once exit $($codes -join ' and '), expected 0 and 0" }
@@ -426,7 +426,7 @@ try {
             Stop-Started
             $first = Start-First $exe $pair[1]
             if ($null -eq $first) { throw "CNV: $name did not come up: $script:startNote" }
-            $again = Start-Process -FilePath $exe -PassThru
+            $again = Start-Process -FilePath $exe -PassThru # Native: requires Process handle/Id/ExitCode lifecycle
             $null = $again.Handle
             $started.Add($again)
             if (-not $again.WaitForExit(20000)) { $why += "$name plain start with one running did not end within 20 s"; continue }

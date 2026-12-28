@@ -423,6 +423,18 @@ Public NotInheritable Class NavRailFacts
 
         Dim empty = New NavRailRow(RailRowKind.Hit, "hit.e", "Caption")
         Assert.Equal("", empty.DetailText)
+
+        Dim sameExact = New NavRailRow(RailRowKind.Hit, "hit.same", "Caption") With {
+            .DetailPage = "Сервер обмена",
+            .DetailGroup = "Сервер обмена"
+        }
+        Assert.Equal("Сервер обмена", sameExact.DetailText)
+
+        Dim sameCaseAndSpace = New NavRailRow(RailRowKind.Hit, "hit.same.ci", "Caption") With {
+            .DetailPage = "Воспроизведение ",
+            .DetailGroup = " воспроизведение"
+        }
+        Assert.Equal("Воспроизведение", sameCaseAndSpace.DetailText)
     End Sub
 
     <Theory>

@@ -86,24 +86,31 @@ Public NotInheritable Class ContextHelp
             End If
 
             ' 2. Fall back to local file on disk
-            Dim candidates As String() = {
-                Path.Combine(AppContext.BaseDirectory, "help-map.json"),
-                Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "help-map.json"),
-                Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "help-map.json"),
-                Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "help-map.json"),
-                Path.Combine(Environment.CurrentDirectory, "help-map.json")
-            }
-            For Each candidate In candidates
-                If File.Exists(candidate) Then
-                    Return ReadMap(File.ReadAllText(candidate, Encoding.UTF8))
-                End If
-            Next
+            Dim diskPath As String = FindHelpMapFile()
+            If Not String.IsNullOrEmpty(diskPath) Then
+                Return ReadMap(File.ReadAllText(diskPath, Encoding.UTF8))
+            End If
         Catch ex As Exception
             AppFileLogger.LogException("ContextHelp.LoadMap", ex)
         Finally
             If stream IsNot Nothing Then stream.Dispose()
         End Try
         Return New HelpMap() With {.schemaVersion = 1}
+    End Function
+
+    ''' <summary>Finds a local help-map.json fallback on disk beside the executable or repo root.</summary>
+    Friend Shared Function FindHelpMapFile() As String
+        Dim candidates As String() = {
+            Path.Combine(AppContext.BaseDirectory, "help-map.json"),
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "help-map.json"),
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "help-map.json"),
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "help-map.json"),
+            Path.Combine(Environment.CurrentDirectory, "help-map.json")
+        }
+        For Each candidate In candidates
+            If File.Exists(candidate) Then Return candidate
+        Next
+        Return Nothing
     End Function
 
     Public Shared ReadOnly Property Inventory As HelpMap
@@ -125,6 +132,24 @@ Public NotInheritable Class ContextHelp
     Public Shared Property Launch As Action(Of String) = Sub(path)
         Process.Start(New ProcessStartInfo(path) With {.UseShellExecute = True})
     End Sub
+
+    Friend Shared Property BaseDirectoryOverride As String = Nothing
+
+    Private Shared Function CandidatePaths(relativeFile As String) As String()
+        Dim baseDir As String = If(String.IsNullOrEmpty(BaseDirectoryOverride), AppContext.BaseDirectory, BaseDirectoryOverride)
+        Dim paths As New List(Of String) From {
+            Path.Combine(baseDir, "help", relativeFile),
+            Path.Combine(baseDir, "docs", "help", relativeFile),
+            Path.Combine(baseDir, "..", "..", "docs", "help", relativeFile),
+            Path.Combine(baseDir, "..", "..", "..", "docs", "help", relativeFile),
+            Path.Combine(baseDir, "..", "..", "..", "..", "docs", "help", relativeFile),
+            Path.Combine(baseDir, "..", "..", "..", "..", "..", "docs", "help", relativeFile)
+        }
+        If String.IsNullOrEmpty(BaseDirectoryOverride) Then
+            paths.Add(Path.Combine(Environment.CurrentDirectory, "docs", "help", relativeFile))
+        End If
+        Return paths.ToArray()
+    End Function
 
     Public Shared Function SurfaceId(form As Form) As String
         If form Is Nothing Then Return "index"
@@ -206,6 +231,11 @@ Public NotInheritable Class ContextHelp
     End Function
 
     Public Shared Function Resolve(id As String, languageCode As String, Optional element As String = Nothing) As String
+        Return ResolveRelative(id, languageCode, element)
+    End Function
+
+    Friend Shared Function ResolveRelative(id As String, languageCode As String, Optional element As String = Nothing, Optional ByRef hasLocalAsset As Boolean = False) As String
+        hasLocalAsset = False
         Dim pageRow As SubordinatePage = Nothing
         Dim surface = OwningSurface(Inventory, id, pageRow)
         If surface Is Nothing Then Return Nothing
@@ -214,17 +244,42 @@ Public NotInheritable Class ContextHelp
         If String.IsNullOrEmpty(element) AndAlso pageRow IsNot Nothing Then element = pageRow.anchor
 
         Dim helpName As String = If(Not String.IsNullOrEmpty(surface.help), surface.help, "index")
+        Return ResolveTopicRelative(helpName, languageCode, element, hasLocalAsset)
+    End Function
+
+    ''' <summary>Resolves a permanent topic id and optional section anchor to a localized relative HTML path,
+    ''' checking local disk/embedded resources before falling back to English.</summary>
+    Friend Shared Function ResolveTopicRelative(helpName As String, languageCode As String, anchor As String,
+                                                ByRef hasLocalAsset As Boolean) As String
+        hasLocalAsset = False
+        Dim topic As String = If(Not String.IsNullOrEmpty(helpName), helpName, "index")
         Dim locale As String = If(String.IsNullOrEmpty(languageCode), "en", languageCode.ToLowerInvariant())
         If Not IsSupportedLocale(locale) Then locale = "en"
 
-        Dim target As String = locale & "/" & helpName & ".html"
-        If Not HasAsset(target) Then target = "en/" & helpName & ".html"
-        If Not HasAsset(target) Then target = "en/index.html"
+        Dim preferred As String = locale & "/" & topic & ".html"
+        Dim target As String = preferred
+        If HasAsset(preferred) Then
+            hasLocalAsset = True
+        ElseIf HasAsset("en/" & topic & ".html") Then
+            target = "en/" & topic & ".html"
+            hasLocalAsset = True
+        ElseIf HasAsset("en/index.html") Then
+            target = "en/index.html"
+            hasLocalAsset = True
+        End If
 
-        If Not String.IsNullOrEmpty(element) AndAlso Regex.IsMatch(element, "\A[a-zA-Z0-9_\-]+\z") Then
-            target &= "#" & element
+        If Not String.IsNullOrEmpty(anchor) AndAlso Regex.IsMatch(anchor, "\A[a-zA-Z0-9_\-]+\z") Then
+            target &= "#" & anchor
         End If
         Return target
+    End Function
+
+    Public Shared Function OnlineUrl(relative As String) As String
+        If String.IsNullOrWhiteSpace(relative) Then Return ""
+        If relative.Contains("..") Then Return ""
+        Dim normalized As String = relative.Replace("\"c, "/"c).TrimStart("/"c)
+        If normalized.Length = 0 Then Return ""
+        Return SitePages.SiteRoot & "docs/help/" & normalized
     End Function
 
     Private Shared Function IsSupportedLocale(code As String) As Boolean
@@ -232,22 +287,13 @@ Public NotInheritable Class ContextHelp
     End Function
 
     Private Shared Function HasAsset(relative As String) As Boolean
-        Dim normalized = relative.Replace("\"c, "/"c)
-        ' Check local disk first (docs/help/<relative> or bin/Release/help/<relative>)
-        Dim candidates As String() = {
-            Path.Combine(AppContext.BaseDirectory, "help", normalized),
-            Path.Combine(AppContext.BaseDirectory, "docs", "help", normalized),
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "docs", "help", normalized),
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "help", normalized),
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "help", normalized),
-            Path.Combine(Environment.CurrentDirectory, "docs", "help", normalized)
-        }
-        For Each c In candidates
+        Dim relativeFile As String = relative.Replace("/"c, Path.DirectorySeparatorChar)
+        For Each c In CandidatePaths(relativeFile)
             If File.Exists(c) Then Return True
         Next
         ' Check manifest resource
         Dim asm = Assembly.GetExecutingAssembly()
-        Return asm.GetManifestResourceNames().Any(Function(n) n.EndsWith(normalized.Replace("/"c, "."), StringComparison.OrdinalIgnoreCase))
+        Return asm.GetManifestResourceNames().Any(Function(n) n.EndsWith(relative.Replace("\"c, "/"c).Replace("/"c, "."), StringComparison.OrdinalIgnoreCase))
     End Function
 
     ''' <summary>The Control.Name of the help button. It is never an element with an entry of its own: pressing it, or F1 while
@@ -286,11 +332,26 @@ Public NotInheritable Class ContextHelp
     End Sub
 
     Public Shared Sub Open(id As String, language As String, Optional element As String = Nothing)
-        Dim relative = Resolve(id, language, element)
+        Dim hasLocal As Boolean = False
+        Dim relative = ResolveRelative(id, language, element, hasLocal)
+        OpenResolved(relative, hasLocal)
+    End Sub
+
+    ''' <summary>Opens a permanent help topic id resolved outside ContextHelp (for example through KitHelpMap).</summary>
+    Friend Shared Sub OpenTopic(helpName As String, language As String, Optional anchor As String = Nothing)
+        Dim hasLocal As Boolean = False
+        Dim relative As String = ResolveTopicRelative(helpName, language, anchor, hasLocal)
+        OpenResolved(relative, hasLocal)
+    End Sub
+
+    ''' <summary>Extracts and launches a resolved local help asset, falling back to its published online URL.</summary>
+    Friend Shared Sub OpenResolved(relative As String, hasLocal As Boolean)
         If String.IsNullOrEmpty(relative) Then Return
         Try
-            Dim path = Extract(relative)
-            Launch.Invoke(path)
+            Dim target As String = If(hasLocal, Extract(relative), OnlineUrl(relative))
+            If hasLocal AndAlso String.IsNullOrEmpty(target) Then target = OnlineUrl(relative)
+            If String.IsNullOrEmpty(target) Then Return
+            Launch.Invoke(target)
         Catch ex As Exception
             AppFileLogger.LogException("ContextHelp Open failed", ex)
         End Try
@@ -316,16 +377,8 @@ Public NotInheritable Class ContextHelp
         End If
 
         ' Find source candidate
-        Dim localSourceCandidates As String() = {
-            Path.Combine(AppContext.BaseDirectory, "help", relativeFile),
-            Path.Combine(AppContext.BaseDirectory, "docs", "help", relativeFile),
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "docs", "help", relativeFile),
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "docs", "help", relativeFile),
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "docs", "help", relativeFile),
-            Path.Combine(Environment.CurrentDirectory, "docs", "help", relativeFile)
-        }
         Dim existingSource As String = Nothing
-        For Each cand In localSourceCandidates
+        For Each cand In CandidatePaths(relativeFile)
             If File.Exists(cand) Then
                 existingSource = Path.GetFullPath(cand)
                 Exit For
@@ -358,21 +411,21 @@ Public NotInheritable Class ContextHelp
             Return (New Uri(existingSource)).AbsoluteUri & fragment
         End If
 
-        ' Extract from resources to local appdata cache
+        ' Extract from resources to local appdata cache only when the asset exists.
+        Dim asmDef = Assembly.GetExecutingAssembly()
+        Dim resDef = asmDef.GetManifestResourceNames().FirstOrDefault(Function(n) n.EndsWith(parts(0).Replace("/"c, "."), StringComparison.OrdinalIgnoreCase))
+        If resDef Is Nothing Then Return ""
+
         Dim root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SZA", "FastMediaSorter", "Help")
         Directory.CreateDirectory(root)
         Dim defaultDest = Path.Combine(root, relativeFile)
         Directory.CreateDirectory(Path.GetDirectoryName(defaultDest))
 
-        Dim asmDef = Assembly.GetExecutingAssembly()
-        Dim resDef = asmDef.GetManifestResourceNames().FirstOrDefault(Function(n) n.EndsWith(parts(0).Replace("/"c, "."), StringComparison.OrdinalIgnoreCase))
-        If resDef IsNot Nothing Then
-            Using stream = asmDef.GetManifestResourceStream(resDef)
-                Using fs As New FileStream(defaultDest, FileMode.Create, FileAccess.Write, FileShare.Read)
-                    stream.CopyTo(fs)
-                End Using
+        Using stream = asmDef.GetManifestResourceStream(resDef)
+            Using fs As New FileStream(defaultDest, FileMode.Create, FileAccess.Write, FileShare.Read)
+                stream.CopyTo(fs)
             End Using
-        End If
+        End Using
 
         Return (New Uri(defaultDest)).AbsoluteUri & fragment
     End Function

@@ -171,23 +171,16 @@ Public Class TranslationCache
             Directory.CreateDirectory(dir)
             Dim json As String = TranslateHttp.JsonSerialize(ToDto(doc))
             Dim cacheFile As String = DiskPath(key)
-            Dim tempFile As String = Path.Combine(dir, Path.GetRandomFileName() & ".tmp")
-            Try
-                File.WriteAllText(tempFile, json, Encoding.UTF8)
-                ' The cache is shared between viewer processes. Write beside the
-                ' destination and replace it only after the complete JSON exists, so a
-                ' reader never observes a partially written document.
-                If File.Exists(cacheFile) Then
-                    File.Replace(tempFile, cacheFile, Nothing)
-                Else
-                    File.Move(tempFile, cacheFile)
-                End If
-            Finally
-                Try
-                    If File.Exists(tempFile) Then File.Delete(tempFile)
-                Catch
-                End Try
-            End Try
+            ' The cache is shared between viewer processes (net48 and net10.0-windows).
+            ' File.WriteAllText(..., Encoding.UTF8) emits a UTF-8 BOM; keep the exact bytes
+            ' while AtomicFile flushes, retries transient locks, and cleans up on failure.
+            Sza.AtomicFile.AtomicFile.Replace(
+                cacheFile,
+                Sub(stream As FileStream)
+                    Using sw As New StreamWriter(stream, Encoding.UTF8, 1024, leaveOpen:=True)
+                        sw.Write(json)
+                    End Using
+                End Sub)
 
             ' Enforce the budget right where the directory grows. Nothing used to: the only
             ' deletion path was the full Clear() on opening the OCR settings tab, so the cache
@@ -199,6 +192,7 @@ Public Class TranslationCache
             End If
         Catch ex As Exception
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " ocr-cache: save failed: " & ex.Message)
+            AppFileLogger.LogException("ocr-cache: save failed", ex)
         End Try
     End Sub
 

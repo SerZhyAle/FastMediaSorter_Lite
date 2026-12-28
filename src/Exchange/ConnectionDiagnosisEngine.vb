@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -67,6 +67,60 @@ Public Class ConnectionDiagnosisResult
     End Sub
 
     ''' <summary>
+    ''' Returns FirstFailedStep only when its recorded outcome (if present) is Failed.
+    ''' Prevents reporting a passed or unchecked step as failed.
+    ''' </summary>
+    Friend Function ConfirmedFailedStep() As Nullable(Of ConnectionDiagnosisStep)
+        If Not FirstFailedStep.HasValue Then Return Nothing
+        Dim outcome As ProbeOutcome = Nothing
+        If StepOutcomes IsNot Nothing AndAlso StepOutcomes.TryGetValue(FirstFailedStep.Value, outcome) Then
+            If outcome <> ProbeOutcome.Failed Then Return Nothing
+        End If
+        Return FirstFailedStep
+    End Function
+
+    ''' <summary>
+    ''' Returns the step(s) relevant to show under "what to try" (DEVICE-EXCHANGE items CY and DA):
+    ''' the first failed step, else the first step that could not be checked, else the fixed step of
+    ''' a non-walked message, else (for an unprobed manual result) the first walked step.
+    ''' </summary>
+    Friend Function RelevantSteps() As List(Of ConnectionDiagnosisStep)
+        Dim list As New List(Of ConnectionDiagnosisStep)()
+        Dim failed As Nullable(Of ConnectionDiagnosisStep) = ConfirmedFailedStep()
+        If failed.HasValue Then
+            list.Add(failed.Value)
+            Return list
+        End If
+
+        If WalkedSteps IsNot Nothing AndAlso WalkedSteps.Count > 0 AndAlso StepOutcomes IsNot Nothing AndAlso StepOutcomes.Count > 0 Then
+            For Each st As ConnectionDiagnosisStep In WalkedSteps
+                Dim outcome As ProbeOutcome = Nothing
+                If StepOutcomes.TryGetValue(st, outcome) AndAlso outcome = ProbeOutcome.Failed Then
+                    list.Add(st)
+                    Return list
+                End If
+            Next
+            For Each st As ConnectionDiagnosisStep In WalkedSteps
+                Dim outcome As ProbeOutcome = Nothing
+                If StepOutcomes.TryGetValue(st, outcome) AndAlso outcome = ProbeOutcome.CouldNotCheck Then
+                    list.Add(st)
+                    Return list
+                End If
+            Next
+        End If
+
+        If InitialMessage IsNot Nothing AndAlso Not InitialMessage.IsWalked AndAlso InitialMessage.StepValue.HasValue Then
+            list.Add(InitialMessage.StepValue.Value)
+            Return list
+        End If
+
+        If WalkedSteps IsNot Nothing AndAlso WalkedSteps.Count > 0 AndAlso (StepOutcomes Is Nothing OrElse StepOutcomes.Count = 0) Then
+            list.Add(WalkedSteps(0))
+        End If
+        Return list
+    End Function
+
+    ''' <summary>
     ''' Spec 232 rule 6: Support bundle diagnostic code serialization.
     ''' Contains step and message codes only; NEVER contains an address, login, password or fingerprint.
     ''' </summary>
@@ -75,21 +129,25 @@ Public Class ConnectionDiagnosisResult
         sb.Append("msg=").Append(If(InitialMessage?.Code, "unknown"))
         sb.Append(";target=").Append(If(Target = ConnectionDiagnosisTarget.Server, "server", "device"))
         sb.Append(";route=").Append(If(Route = ConnectionDiagnosisApplies.Network, "network", "internet"))
-        If FirstFailedStep.HasValue Then
-            sb.Append(";fail=").Append(ConnectionDiagnosisStepInfo.IdOf(FirstFailedStep.Value))
+        Dim confirmedFail As Nullable(Of ConnectionDiagnosisStep) = ConfirmedFailedStep()
+        If confirmedFail.HasValue Then
+            sb.Append(";fail=").Append(ConnectionDiagnosisStepInfo.IdOf(confirmedFail.Value))
         Else
             sb.Append(";fail=none")
         End If
         sb.Append(";walk=")
         Dim first As Boolean = True
-        For Each st As ConnectionDiagnosisStep In WalkedSteps
-            If Not first Then sb.Append(",")
-            first = False
-            sb.Append(ConnectionDiagnosisStepInfo.IdOf(st))
-            If StepOutcomes.ContainsKey(st) Then
-                sb.Append(":").Append(StepOutcomes(st).ToString().ToLowerInvariant())
-            End If
-        Next
+        If WalkedSteps IsNot Nothing Then
+            For Each st As ConnectionDiagnosisStep In WalkedSteps
+                If Not first Then sb.Append(",")
+                first = False
+                sb.Append(ConnectionDiagnosisStepInfo.IdOf(st))
+                Dim outcome As ProbeOutcome = Nothing
+                If StepOutcomes IsNot Nothing AndAlso StepOutcomes.TryGetValue(st, outcome) Then
+                    sb.Append(":").Append(outcome.ToString().ToLowerInvariant())
+                End If
+            Next
+        End If
         Return sb.ToString()
     End Function
 
@@ -249,27 +307,29 @@ Public Class ConnectionDiagnosisEngine
         Dim result As New ConnectionDiagnosisResult(msg, context.Target, route)
 
         Dim steps As List(Of ConnectionDiagnosisStep) = ApplicableSteps(msg, context.Target, route)
-        result.WalkedSteps = steps
+        Dim firstCouldNotCheckIndex As Integer = -1
 
         For Each s As ConnectionDiagnosisStep In steps
             ct.ThrowIfCancellationRequested()
             Dim outcome As ProbeOutcome = Await _probeProvider.ProbeAsync(s, context, ct).ConfigureAwait(False)
             result.StepOutcomes(s) = outcome
+            result.WalkedSteps.Add(s)
 
             If outcome = ProbeOutcome.Failed Then
                 result.FirstFailedStep = s
                 ' Stop at the first failure (Spec 232 rule 1)
                 Exit For
             End If
-            ' CouldNotCheck or Passed: engine proceeds
+            If outcome = ProbeOutcome.CouldNotCheck AndAlso firstCouldNotCheckIndex < 0 Then
+                firstCouldNotCheckIndex = result.WalkedSteps.Count - 1
+            End If
+            ' CouldNotCheck or Passed: engine proceeds to find a concrete failure
         Next
 
-        ' If none failed but the message has a fixed step, ensure it is designated as first failed step
-        If Not result.FirstFailedStep.HasValue AndAlso Not msg.IsWalked AndAlso msg.StepValue.HasValue Then
-            result.FirstFailedStep = msg.StepValue.Value
-        ElseIf Not result.FirstFailedStep.HasValue AndAlso steps.Count > 0 Then
-            ' If all passed or could not check, point to the first applicable step as advice
-            result.FirstFailedStep = steps(0)
+        ' Never mark a passed or unchecked step as failed when no probe failed.
+        ' Trim trailing steps after the first inconclusive step so WalkedSteps is not a wall.
+        If Not result.FirstFailedStep.HasValue AndAlso firstCouldNotCheckIndex >= 0 Then
+            result.WalkedSteps.RemoveRange(firstCouldNotCheckIndex + 1, result.WalkedSteps.Count - firstCouldNotCheckIndex - 1)
         End If
 
         LastRedactedSummary = result.ToRedactedDiagnosticString()

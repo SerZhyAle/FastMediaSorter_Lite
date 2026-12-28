@@ -821,6 +821,26 @@ Friend Module ResourceRegistry
         writeValue(Value_Name, replacement)
     End Sub
 
+    ''' <summary>Updates and persists <see cref="ResourceDescriptor.LastUsedUtc"/> for a stored resource matching
+    ''' <paramref name="id"/> (case-insensitive). Returns False without writing when the id is missing or not stored
+    ''' (for example, an unmanaged mirror row).</summary>
+    Friend Function RecordLastUsed(id As String, Optional utcNow As DateTime? = Nothing) As Boolean
+        If String.IsNullOrWhiteSpace(id) Then Return False
+        Return RecordLastUsed(id, If(utcNow, DateTime.UtcNow), AddressOf HiveRead, AddressOf HiveWrite)
+    End Function
+
+    ''' <summary>Injectable overload of <see cref="RecordLastUsed(String, Nullable(Of DateTime))"/> for tests.</summary>
+    Friend Function RecordLastUsed(id As String, utcNow As DateTime, readValue As Func(Of String, String),
+                                   writeValue As Action(Of String, String)) As Boolean
+        If String.IsNullOrWhiteSpace(id) Then Return False
+        Dim current As List(Of ResourceDescriptor) = Load(readValue, writeValue)
+        Dim saved As ResourceDescriptor = current.FirstOrDefault(Function(r) String.Equals(r.Id, id, StringComparison.OrdinalIgnoreCase))
+        If saved Is Nothing Then Return False
+        saved.LastUsedUtc = If(utcNow.Kind = DateTimeKind.Utc, utcNow, utcNow.ToUniversalTime())
+        Save(current, readValue, writeValue)
+        Return True
+    End Function
+
     ''' <summary>Return usable entries without throwing. Save backs up any raw value
     ''' containing unrecognised or rejected entries; extension fields round-trip intact.</summary>
     Friend Function Parse(json As String) As List(Of ResourceDescriptor)

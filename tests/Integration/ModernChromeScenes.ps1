@@ -11,12 +11,13 @@ $callerPwd = (Get-Location).ProviderPath
 $WorkDir = [IO.Path]::GetFullPath($WorkDir, $callerPwd)
 if ($HarnessExe) { $HarnessExe = [IO.Path]::GetFullPath($HarnessExe, $callerPwd) }
 . (Join-Path $repo 'scripts/lib/Verdict.ps1')
+. (Join-Path $repo 'scripts/lib/FileDoCli.ps1')
 trap { Exit-Verdict 'ModernChromeScenes' 2 $_.Exception.Message }
 Write-Subject 'ModernChromeScenes' 'the floating chrome of the actual Main_Form of the modern viewer, user settings neither read nor saved'
-New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null
+New-FileDoDirectory -Path $WorkDir | Out-Null
 
 if ($HarnessExe) {
-    if (-not (Test-Path -LiteralPath $HarnessExe -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $HarnessExe -PathType Leaf)) {
         Exit-Verdict 'ModernChromeScenes' 2 "harness exe not found: $HarnessExe"
     }
     & $HarnessExe $WorkDir
@@ -29,7 +30,7 @@ $project = [System.Security.SecurityElement]::Escape((Join-Path $repo 'src/Moder
  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><PlatformTarget>x64</PlatformTarget><EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup>
  <ItemGroup><Compile Include="ChromeScenes.cs"/><ProjectReference Include="$project" /></ItemGroup>
 </Project>
-"@ | Set-Content -LiteralPath (Join-Path $WorkDir 'ChromeScenes.csproj') -Encoding utf8
+"@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $WorkDir 'ChromeScenes.csproj') -Text $_ -Replace) }
 @'
 using System;
 using System.Drawing;
@@ -342,7 +343,7 @@ static class Scenes {
   }
  }
 }
-'@ | Set-Content -LiteralPath (Join-Path $WorkDir 'ChromeScenes.cs') -Encoding utf8
+'@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $WorkDir 'ChromeScenes.cs') -Text $_ -Replace) }
 & dotnet build (Join-Path $WorkDir 'ChromeScenes.csproj') -v:q
 if ($LASTEXITCODE -ne 0) { Exit-Verdict 'ModernChromeScenes' 2 'scene harness could not build' }
 $builtExe = Join-Path $WorkDir 'bin/Debug/net10.0-windows/ChromeScenes.exe'

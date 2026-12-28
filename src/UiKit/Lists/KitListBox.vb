@@ -28,6 +28,7 @@ Namespace Lists
         Friend CheckColumnWidth As Double
         Friend CheckCaption As String = ""
         Friend RowHeight As Double = 20.0
+        Friend BaseRowHeight As Double = 20.0
         Friend CellPadX As Double = 6.0
         Friend GlyphSide As Double = 16.0
         Friend RowRule As Boolean
@@ -43,6 +44,35 @@ Namespace Lists
         Friend Presentation As ListPresentation = ListPresentation.Details
         Friend Factor As Double = 1.0
         Friend Source As IListSource
+
+        ''' <summary>Number of text lines a row occupies across the visible columns (1 for group rows, 2 when a visible
+        ''' Secondary column holds both text and secondary text, otherwise at least each column's MaxLines).</summary>
+        Friend Shared Function RowLinesFor(row As KitRow, visibleColumns As IReadOnlyList(Of ColumnInfo)) As Integer
+            If row Is Nothing OrElse row.IsGroup OrElse row.Cells Is Nothing OrElse visibleColumns Is Nothing Then Return 1
+            Dim lines As Integer = 1
+            For i As Integer = 0 To visibleColumns.Count - 1
+                Dim c As ColumnInfo = visibleColumns(i)
+                If c Is Nothing Then Continue For
+                Dim colLines As Integer = Math.Max(1, c.MaxLines)
+                If c.HasSecondary Then
+                    Dim cell As KitCell = row.Cell(c.Id)
+                    If cell IsNot Nothing AndAlso Not String.IsNullOrEmpty(cell.Secondary) Then
+                        Dim needed As Integer = If(String.IsNullOrEmpty(cell.Text), 1, 2)
+                        If needed > colLines Then colLines = needed
+                    End If
+                End If
+                If colLines > lines Then lines = colLines
+            Next
+            Return lines
+        End Function
+
+        ''' <summary>Rendered height of one row: per-row in Details mode, uniform RowHeight otherwise.</summary>
+        Friend Function RowHeightFor(row As KitRow) As Double
+            If Presentation <> ListPresentation.Details OrElse row Is Nothing Then
+                Return Math.Max(1.0, RowHeight)
+            End If
+            Return Math.Max(1.0, Math.Max(1.0, BaseRowHeight) * RowLinesFor(row, VisibleColumns))
+        End Function
     End Class
 
     Friend NotInheritable Class KitListBoxItem
@@ -132,10 +162,15 @@ Namespace Lists
         Friend Property GroupToggleAction As Action(Of KitRow)
 
         ''' <summary>The layout check holds a one-line row to Metric.RowHeight; a taller row or a tile has no token.</summary>
-        Friend Sub ApplySizeToken(snap As ListLayoutSnapshot)
+        Friend Sub ApplySizeToken(snap As ListLayoutSnapshot, Optional row As KitRow = Nothing)
             Dim metrics = snap?.Host?.Metrics()
+            Dim rowH As Double = If(snap IsNot Nothing,
+                                    If(snap.Presentation = ListPresentation.Details AndAlso row IsNot Nothing,
+                                       snap.RowHeightFor(row),
+                                       snap.RowHeight),
+                                    0.0)
             Dim oneLine As Boolean = snap IsNot Nothing AndAlso snap.Presentation <> ListPresentation.Tiles AndAlso
-                (metrics Is Nothing OrElse Math.Abs(snap.RowHeight - metrics.RowHeight) < 0.5)
+                (metrics Is Nothing OrElse Math.Abs(rowH - metrics.RowHeight) < 0.5)
             ProbeHint.SetSizeToken(Me, If(oneLine, "RowHeight", ""))
         End Sub
 
@@ -309,6 +344,7 @@ Namespace Lists
                 Dim r = _subscribedRow
                 UnsubscribeRow()
                 SubscribeRow(r)
+                SyncContainerHeight(r, Layout)
             End If
             RebuildChildren()
         End Sub
@@ -411,13 +447,29 @@ Namespace Lists
             Return WholeRowText(row, snap.VisibleColumns)
         End Function
 
-        ' The row's tooltip sits on the list item, the element that holds the keyboard focus.
-        Private Sub RefreshRowToolTip(r As KitRow, snap As ListLayoutSnapshot)
+        Private Function FindOwningItem() As KitListBoxItem
             Dim node As DependencyObject = VisualTreeHelper.GetParent(Me)
             While node IsNot Nothing AndAlso Not TypeOf node Is KitListBoxItem
                 node = VisualTreeHelper.GetParent(node)
             End While
-            If node IsNot Nothing Then DirectCast(node, KitListBoxItem).ToolTip = RowToolTipOf(r, snap)
+            Return TryCast(node, KitListBoxItem)
+        End Function
+
+        Private Sub SyncContainerHeight(r As KitRow, snap As ListLayoutSnapshot)
+            If snap Is Nothing OrElse r Is Nothing OrElse snap.Presentation <> ListPresentation.Details Then Return
+            Dim item = FindOwningItem()
+            If item Is Nothing Then Return
+            Dim targetH As Double = snap.RowHeightFor(r)
+            If Double.IsNaN(item.Height) OrElse Math.Abs(item.Height - targetH) > 0.001 Then
+                item.Height = targetH
+            End If
+            item.ApplySizeToken(snap, r)
+        End Sub
+
+        ' The row's tooltip sits on the list item, the element that holds the keyboard focus.
+        Private Sub RefreshRowToolTip(r As KitRow, snap As ListLayoutSnapshot)
+            Dim item = FindOwningItem()
+            If item IsNot Nothing Then item.ToolTip = RowToolTipOf(r, snap)
         End Sub
 
         Private Function BuildTileElement(r As KitRow, snap As ListLayoutSnapshot) As FrameworkElement
@@ -435,7 +487,7 @@ Namespace Lists
                 .Height = edge,
                 .HorizontalAlignment = HorizontalAlignment.Center
             }
-            Dim fallbackGlyph As String = If(r.Cells.FirstOrDefault(Function(c) Not String.IsNullOrEmpty(c.Glyph))?.Glyph, "nav.file")
+            Dim fallbackGlyph As String = If(r.Cells.FirstOrDefault(Function(c) Not String.IsNullOrEmpty(c.Glyph))?.Glyph, "content.document")
             Dim gl As New KitGlyph With {
                 .GlyphId = fallbackGlyph,
                 .Side = Math.Min(edge * 0.5, 32.0 * Math.Max(0.5, snap.Factor)),
@@ -530,11 +582,15 @@ Namespace Lists
                     .Margin = New Thickness(0, 0, snap.CellPadX, 0)
                 }
                 cb.SetResourceReference(FrameworkElement.StyleProperty, "Kit.CheckBox")
-                AddHandler cb.Click, Sub(s, e)
-                                         e.Handled = True
-                                         Dim nextVal As Boolean = Not r.IsChecked.GetValueOrDefault(False)
-                                         snap.OnToggleGroupCheck?.Invoke(r, nextVal)
-                                     End Sub
+                Dim onGroupToggle As RoutedEventHandler = Sub(s, e)
+                                                              e.Handled = True
+                                                              Dim nextVal As Boolean = Not r.IsChecked.GetValueOrDefault(False)
+                                                              snap.OnToggleGroupCheck?.Invoke(r, nextVal)
+                                                          End Sub
+                AddHandler cb.Checked, onGroupToggle
+                AddHandler cb.Unchecked, onGroupToggle
+                AddHandler cb.Indeterminate, onGroupToggle
+                AddHandler cb.Click, Sub(s, e) e.Handled = True
                 DockPanel.SetDock(cb, Dock.Left)
                 groupPanel.Children.Add(cb)
             End If
@@ -575,10 +631,13 @@ Namespace Lists
             If Not String.IsNullOrEmpty(snap.CheckCaption) Then
                 AutomationProperties.SetName(cb, snap.CheckCaption)
             End If
-            AddHandler cb.Click, Sub(s, e)
-                                     e.Handled = True
-                                     snap.OnToggleCheck?.Invoke(r, cb.IsChecked.GetValueOrDefault(False))
-                                 End Sub
+            Dim onRowToggle As RoutedEventHandler = Sub(s, e)
+                                                        e.Handled = True
+                                                        snap.OnToggleCheck?.Invoke(r, cb.IsChecked.GetValueOrDefault(False))
+                                                    End Sub
+            AddHandler cb.Checked, onRowToggle
+            AddHandler cb.Unchecked, onRowToggle
+            AddHandler cb.Click, Sub(s, e) e.Handled = True
             host.Children.Add(cb)
             Return host
         End Function
@@ -631,8 +690,21 @@ Namespace Lists
 
             Dim displayPrimary As String = textVal
             If col.Trim = ColumnTrim.Middle AndAlso Not String.IsNullOrEmpty(textVal) Then
-                Dim approxChars As Integer = Math.Max(8, CInt(Math.Floor(Math.Max(20.0, colWidth - snap.CellPadX * 2.0) / 7.0)))
-                If textVal.Length > approxChars Then displayPrimary = TrimMiddleText(textVal, approxChars)
+                Dim availableWidth As Double = colWidth - snap.CellPadX * 2.0
+                If hasGlyph Then availableWidth -= (snap.GlyphSide + snap.CellPadX / 2.0)
+                If availableWidth > 0.0 Then
+                    Dim typeface As New Typeface(TextElement.GetFontFamily(Me),
+                                                 TextElement.GetFontStyle(Me),
+                                                 TextElement.GetFontWeight(Me),
+                                                 TextElement.GetFontStretch(Me))
+                    Dim fontSize As Double = TextElement.GetFontSize(Me)
+                    Dim pixelsPerDip As Double = VisualTreeHelper.GetDpi(Me).PixelsPerDip
+                    Dim formattingMode As TextFormattingMode = TextOptions.GetTextFormattingMode(Me)
+                    Dim effectiveFlow As FlowDirection = If(isLtr, FlowDirection.LeftToRight, FlowDirection)
+                    displayPrimary = TrimMiddleToWidth(textVal, availableWidth, typeface, fontSize, pixelsPerDip,
+                                                       effectiveFlow, formattingMode,
+                                                       Globalization.CultureInfo.CurrentUICulture)
+                End If
             End If
 
             ' A cell value with no right-to-left letter, or a marked value in a sentence, keeps its own order in a
@@ -726,6 +798,40 @@ Namespace Lists
             End Select
         End Sub
 
+        Friend Shared Function TrimMiddleToWidth(text As String, maxWidth As Double, typeface As Typeface,
+                                                 fontSize As Double, pixelsPerDip As Double,
+                                                 Optional flowDirection As FlowDirection = FlowDirection.LeftToRight,
+                                                 Optional formattingMode As TextFormattingMode = TextFormattingMode.Display,
+                                                 Optional culture As Globalization.CultureInfo = Nothing) As String
+            If String.IsNullOrEmpty(text) OrElse maxWidth <= 0.0 OrElse fontSize <= 0.0 OrElse typeface Is Nothing Then Return If(text, "")
+            Dim ci As Globalization.CultureInfo = If(culture, Globalization.CultureInfo.CurrentUICulture)
+            Dim ppd As Double = If(pixelsPerDip > 0.0, pixelsPerDip, 1.0)
+            Dim measure As Func(Of String, Double) =
+                Function(s As String) As Double
+                    Dim ft As New FormattedText(s, ci, flowDirection, typeface, fontSize, Brushes.Transparent,
+                                                DirectCast(Nothing, NumberSubstitution), formattingMode, ppd)
+                    Return ft.WidthIncludingTrailingWhitespace
+                End Function
+
+            If measure(text) <= maxWidth Then Return text
+            If text.Length <= 5 Then Return text
+
+            Dim lo As Integer = 5
+            Dim hi As Integer = text.Length - 1
+            Dim best As String = TrimMiddleText(text, lo)
+            While lo <= hi
+                Dim mid As Integer = lo + (hi - lo) \ 2
+                Dim candidate As String = TrimMiddleText(text, mid)
+                If measure(candidate) <= maxWidth Then
+                    best = candidate
+                    lo = mid + 1
+                Else
+                    hi = mid - 1
+                End If
+            End While
+            Return best
+        End Function
+
         Friend Shared Function TrimMiddleText(text As String, maxChars As Integer) As String
             If String.IsNullOrEmpty(text) OrElse maxChars < 5 OrElse text.Length <= maxChars Then Return text
             Dim arrowIdx As Integer = text.IndexOf(" -> ", StringComparison.Ordinal)
@@ -757,12 +863,52 @@ Namespace Lists
 
         Private Shared Function TrimMiddleSingle(text As String, maxChars As Integer) As String
             If String.IsNullOrEmpty(text) OrElse maxChars < 5 OrElse text.Length <= maxChars Then Return text
+            Dim urlRootLen As Integer = UrlRootLength(text)
+            If urlRootLen > 0 Then Return TrimMiddleUrl(text, urlRootLen, maxChars)
             Dim pathTrimmed As String = TryTrimMiddlePath(text, maxChars)
             If pathTrimmed IsNot Nothing Then Return pathTrimmed
             Dim keep As Integer = maxChars - 2
             Dim head As Integer = keep \ 2
             Dim tail As Integer = keep - head
             Return text.Substring(0, head) & ".." & text.Substring(text.Length - tail, tail)
+        End Function
+
+        ''' <summary>Length of "scheme://host[:port]/" (without the slash when the URL has none); 0 when the text is not a URL.</summary>
+        Private Shared Function UrlRootLength(text As String) As Integer
+            Dim schemeEnd As Integer = text.IndexOf("://", StringComparison.Ordinal)
+            ' One letter before "://" is a drive, not a scheme.
+            If schemeEnd < 2 OrElse Not Char.IsLetter(text(0)) Then Return 0
+            For i As Integer = 1 To schemeEnd - 1
+                If Not (Char.IsLetterOrDigit(text(i)) OrElse "+-.".IndexOf(text(i)) >= 0) Then Return 0
+            Next
+            Dim authorityEnd As Integer = text.IndexOfAny(New Char() {"/"c, "?"c, "#"c}, schemeEnd + 3)
+            If authorityEnd < 0 Then Return text.Length
+            Return If(text(authorityEnd) = "/"c, authorityEnd + 1, authorityEnd)
+        End Function
+
+        ''' <summary>
+        ''' Keeps "scheme://host[:port]" and drops text after it. When the budget cannot hold the root,
+        ''' the URL is cut at the end, so the host is never spliced.
+        ''' </summary>
+        Private Shared Function TrimMiddleUrl(text As String, rootLen As Integer, maxChars As Integer) As String
+            Dim prefix As String = text.Substring(0, rootLen)
+            Dim rest As String = text.Substring(rootLen)
+            ' A slash inside the query or fragment is not a path separator.
+            Dim pathEnd As Integer = rest.IndexOfAny(New Char() {"?"c, "#"c})
+            If pathEnd < 0 Then pathEnd = rest.Length
+            Dim lastSlash As Integer = If(pathEnd >= 2, rest.LastIndexOf("/"c, pathEnd - 2), -1)
+            Dim lead As String = If(lastSlash >= 0, "../", "")
+            Dim leaf As String = rest.Substring(lastSlash + 1)
+
+            Dim room As Integer = maxChars - prefix.Length - lead.Length
+            If lead.Length > 0 AndAlso leaf.Length <= room Then Return prefix & lead & leaf
+            If room >= 5 AndAlso leaf.Length > room Then
+                Dim keepLeaf As Integer = room - 2
+                Dim head As Integer = keepLeaf \ 2
+                Dim tail As Integer = keepLeaf - head
+                Return prefix & lead & leaf.Substring(0, head) & ".." & leaf.Substring(leaf.Length - tail, tail)
+            End If
+            Return text.Substring(0, maxChars - 2) & ".."
         End Function
 
         Private Shared Function TryTrimMiddlePath(text As String, maxChars As Integer) As String
@@ -818,7 +964,7 @@ Namespace Lists
                 Return New Size(0, 0)
             End If
 
-            Dim rowH As Double = Math.Max(1.0, snap.RowHeight)
+            Dim rowH As Double = Math.Max(1.0, snap.RowHeightFor(r))
             If r.IsGroup Then
                 If InternalChildren.Count > 0 Then
                     InternalChildren(0).Measure(New Size(availableSize.Width, rowH))
@@ -943,7 +1089,56 @@ Namespace Lists
             ScrollViewer.SetCanContentScroll(Me, True)
             ScrollViewer.SetHorizontalScrollBarVisibility(Me, ScrollBarVisibility.Disabled)
             ScrollViewer.SetVerticalScrollBarVisibility(Me, ScrollBarVisibility.Auto)
+            AddHandler IsKeyboardFocusWithinChanged, AddressOf OnListKeyboardFocusWithinChanged
         End Sub
+
+        Protected Overrides Sub OnSelectionChanged(e As SelectionChangedEventArgs)
+            MyBase.OnSelectionChanged(e)
+            DismissOpenToolTips()
+        End Sub
+
+        Protected Overrides Sub OnPreviewKeyDown(e As KeyEventArgs)
+            DismissOpenToolTips()
+            MyBase.OnPreviewKeyDown(e)
+        End Sub
+
+        Private Sub OnListKeyboardFocusWithinChanged(sender As Object, e As DependencyPropertyChangedEventArgs)
+            DismissOpenToolTips()
+        End Sub
+
+        Friend Sub DismissOpenToolTips()
+            DismissOpenToolTipsFor(Me)
+        End Sub
+
+        ''' <summary>Closes any open WPF ToolTip whose PlacementTarget belongs to <paramref name="scope"/> so hover
+        ''' tooltips do not stay floating over rows after selection or focus changes (FMSWIN-1067).</summary>
+        Friend Shared Sub DismissOpenToolTipsFor(scope As DependencyObject)
+            If scope Is Nothing Then Return
+            For Each obj As Object In PresentationSource.CurrentSources
+                Dim source As PresentationSource = TryCast(obj, PresentationSource)
+                Dim root As Visual = source?.RootVisual
+                If root Is Nothing OrElse Not Object.ReferenceEquals(root.Dispatcher, scope.Dispatcher) Then Continue For
+                Dim tip As ToolTip = If(TryCast(root, ToolTip), FindVisualChild(Of ToolTip)(root))
+                If tip Is Nothing OrElse Not tip.IsOpen Then Continue For
+                Dim target As DependencyObject = TryCast(tip.PlacementTarget, DependencyObject)
+                If target IsNot Nothing AndAlso IsSameOrDescendant(target, scope) Then
+                    tip.IsOpen = False
+                End If
+            Next
+        End Sub
+
+        Private Shared Function IsSameOrDescendant(node As DependencyObject, ancestor As DependencyObject) As Boolean
+            Dim cur As DependencyObject = node
+            While cur IsNot Nothing
+                If Object.ReferenceEquals(cur, ancestor) Then Return True
+                Dim visualParent As DependencyObject = Nothing
+                If TypeOf cur Is Visual OrElse TypeOf cur Is Media3D.Visual3D Then
+                    visualParent = VisualTreeHelper.GetParent(cur)
+                End If
+                cur = If(visualParent, LogicalTreeHelper.GetParent(cur))
+            End While
+            Return False
+        End Function
 
         Protected Overrides Function GetContainerForItemOverride() As DependencyObject
             Return New KitListBoxItem()
@@ -967,11 +1162,13 @@ Namespace Lists
             If snap IsNot Nothing Then
                 If snap.Presentation = ListPresentation.Tiles Then
                     container.Height = Double.NaN
+                ElseIf snap.Presentation = ListPresentation.Details Then
+                    container.Height = snap.RowHeightFor(row)
                 Else
                     container.Height = snap.RowHeight
                 End If
             End If
-            container.ApplySizeToken(snap)
+            container.ApplySizeToken(snap, row)
             Dim name As String
             If row.IsGroup Then
                 name = If(row.GroupCaption, "") & " (" & row.GroupCount.ToString(Globalization.CultureInfo.CurrentCulture) & ")"
@@ -1001,9 +1198,15 @@ Namespace Lists
                 Dim row = TryCast(Items(i), KitRow)
                 container.IsListFocused = IsListFocusedVisual
                 If snap IsNot Nothing Then
-                    container.Height = If(snap.Presentation = ListPresentation.Tiles, Double.NaN, snap.RowHeight)
+                    If snap.Presentation = ListPresentation.Tiles Then
+                        container.Height = Double.NaN
+                    ElseIf snap.Presentation = ListPresentation.Details AndAlso row IsNot Nothing Then
+                        container.Height = snap.RowHeightFor(row)
+                    Else
+                        container.Height = snap.RowHeight
+                    End If
                     container.ShowRowRule = snap.RowRule AndAlso snap.Presentation = ListPresentation.Details
-                    container.ApplySizeToken(snap)
+                    container.ApplySizeToken(snap, row)
                 End If
                 If row IsNot Nothing Then
                     container.IsMarkedRow = row.IsMarked

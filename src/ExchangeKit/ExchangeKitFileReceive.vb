@@ -172,7 +172,7 @@ Partial Public NotInheritable Class ExchangeKitClient
         Try
             Dim opened As ExchangeFileBoxOpenOutcome = ExchangeFileTransfer.OpenBox(
                 rec.TransferId, rec.SourceDeviceId, rec.BoxJson, ownDeviceId, ownKey,
-                Function(devId) session.Sealed.TrustedKeyOf(devId), manifest, contentKey)
+                Function(devId) session.Sealed.ManualTrustedKeyOf(devId), manifest, contentKey)
             If opened <> ExchangeFileBoxOpenOutcome.Opened Then
                 If opened = ExchangeFileBoxOpenOutcome.Malformed OrElse opened = ExchangeFileBoxOpenOutcome.TagFailed Then
                     NoteReceiveFailure(rec.TransferId, "box-" & opened.ToString())

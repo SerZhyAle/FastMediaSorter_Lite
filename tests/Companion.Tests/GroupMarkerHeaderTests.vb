@@ -49,6 +49,7 @@ Public Class GroupMarkerHeaderTests
         Dim failure As Exception = Nothing
         Dim thread As New Thread(Sub()
                                      Try
+                                         TestThreadDpi.PinUnaware()
                                          test()
                                      Catch ex As Exception
                                          failure = ex

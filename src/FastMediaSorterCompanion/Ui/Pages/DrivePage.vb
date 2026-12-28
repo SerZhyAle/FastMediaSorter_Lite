@@ -139,7 +139,7 @@ Friend NotInheritable Class DrivePage
                     Function(r) DriveChannelText.QueueKindWord(If(r.Packet.Manifest Is Nothing, ExchangeDrivePayloadKind.Unknown, r.Packet.Manifest.PayloadKind))) With {
                     .Weight = 1, .MinWidth = 80, .Sortable = False},
                 New ListColumn(Of DriveQueueRow)("device", DriveChannelText.QueueColumnDevice(),
-                    Function(r) If(r.Packet.Manifest Is Nothing, "", DriveChannelText.QueuePeer(r.Role, r.Packet.Manifest))) With {
+                    Function(r) If(r.Packet.Manifest Is Nothing, "", DriveChannelText.QueuePeer(r.Role, r.Packet.Manifest, AddressOf m.ProgramForDevice))) With {
                     .Weight = 3, .MinWidth = 180, .Trim = ColumnTrim.End, .Required = True, .Sortable = False},
                 New ListColumn(Of DriveQueueRow)("size", DriveChannelText.QueueColumnSize(),
                     Function(r) ByteSizeText.Format(r.Packet.DriveBytes)) With {
@@ -170,7 +170,7 @@ Friend NotInheritable Class DrivePage
             .Rows = New SettingBase() {
                 New InfoSetting("drv-device-name", Localization.T("Имя этого ПК в Google Drive")) With {
                     .Description = Localization.T("Под этим именем другие ваши устройства видят этот ПК."),
-                    .Value = Function() If(String.IsNullOrEmpty(m.DeviceName), "-", m.DeviceName),
+                    .Value = Function() If(String.IsNullOrEmpty(m.DeviceName), "-", ExternalControlModel.DeviceWithProgram(m.DeviceName, ExternalControlWords.ProgramDisplayName("fms-windows"))),
                     .VisibleWhen = resolved},
                 New InfoSetting("drv-device-id", Localization.T("Идентификатор")) With {
                     .Value = Function() Cut8(m.DeviceId), .IsData = True,

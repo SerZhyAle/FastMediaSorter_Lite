@@ -29,22 +29,23 @@ param(
 )
 
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 $requiredPath = Join-Path $PSScriptRoot 'filedo-required-verbs.json'
-if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $requiredPath -PathType Leaf)) {
     Exit-Verdict 'Test-FileDoPayloadVerbs' 2 "missing input: $requiredPath"
 }
-$required = @(((Get-Content -LiteralPath $requiredPath -Raw | ConvertFrom-Json).verbs | ForEach-Object { [string]$_.verb }))
+$required = @((((Read-FileDoText -Path $requiredPath -MaxBytes '4MB') | ConvertFrom-Json).verbs | ForEach-Object { [string]$_.verb }))
 
 $raw = $null
 if ($CommandsJsonFile -ne '') {
-    if (-not (Test-Path -LiteralPath $CommandsJsonFile -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $CommandsJsonFile -PathType Leaf)) {
         Exit-Verdict 'Test-FileDoPayloadVerbs' 2 "missing input: $CommandsJsonFile"
     }
-    $raw = Get-Content -LiteralPath $CommandsJsonFile -Raw
+    $raw = Read-FileDoText -Path $CommandsJsonFile -MaxBytes '4MB'
 } else {
     $exe = Join-Path $FileDoDir 'filedo.exe'
-    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $exe -PathType Leaf)) {
         Exit-Verdict 'Test-FileDoPayloadVerbs' 1 "no staged filedo.exe in '$FileDoDir'"
     }
     try {

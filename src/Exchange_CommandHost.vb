@@ -28,6 +28,13 @@ Imports System.Threading.Tasks
 ' id, a login or an argument, a user-facing string, a window. The question window and the runner are the main window's (Main_Form.RemoteControl).
 
 ''' <summary>A hold on one entry's session as the host sees it. The production one is <see cref="ExchangeEntrySessionHold"/>.</summary>
+''' <summary>Optional facet of a hold: what the live welcome says about the account. A second interface, so existing holds keep
+''' compiling and answer from the stored entry.</summary>
+Friend Interface IExchangeCommandAccountHold
+    ''' <summary>False while there is no welcomed stream.</summary>
+    Function TryGetLiveGuest(ByRef isGuest As Boolean) As Boolean
+End Interface
+
 Friend Interface IExchangeCommandHold
     Inherits IDisposable
 
@@ -81,8 +88,11 @@ Friend NotInheritable Class ExchangeCommandEntryInfo
     ''' <summary>The server's own name, else its address (<see cref="ExchangeEntry.DisplayName"/>): a label, never an identity.</summary>
     Public ReadOnly DisplayName As String
     Public ReadOnly DeviceId As String
+    ''' <summary>The stored entry names a guest account.</summary>
+    Public ReadOnly IsGuest As Boolean
 
-    Public Sub New(entryId As String, displayName As String, deviceId As String)
+    Public Sub New(entryId As String, displayName As String, deviceId As String, Optional isGuest As Boolean = False)
+        Me.IsGuest = isGuest
         Me.EntryId = If(entryId, String.Empty)
         Me.DisplayName = If(displayName, String.Empty)
         Me.DeviceId = If(deviceId, String.Empty)
@@ -122,6 +132,12 @@ End Class
 ''' <summary>Everything the host takes from its program. Required: Switch, Entries, StorageFor, Hold, Catalogue.</summary>
 Friend NotInheritable Class ExchangeCommandHostPorts
     Public Property Switch As IExchangeCommandSwitch
+    ''' <summary>The program's local-only target access mode store (REMOTE-CONTROL 0.29 rule 32).</summary>
+    Public Property AccessMode As IExchangeAccessModeStore = ExchangeAccessModes.StrictOnly
+    ''' <summary>True when an entry holds an active non-guest circle state (dormant read, creates nothing).</summary>
+    Public Property HasActiveCircle As Func(Of ExchangeEntry, Boolean) = Nothing
+    ''' <summary>True when (entryId, deviceId) is a verified member of an active personal circle.</summary>
+    Public Property IsPersonalCircleMember As Func(Of String, String, Boolean) = Nothing
     ''' <summary>The entries of the viewer now (a pure read of the entry store).</summary>
     Public Property Entries As Func(Of IReadOnlyList(Of ExchangeEntry))
     Public Property StorageFor As Func(Of ExchangeEntry, ExchangeCommandEntryStorage)
@@ -149,6 +165,9 @@ Friend NotInheritable Class ExchangeCommandHostPorts
     ''' <c>e2e-v1</c> devices on an entry while listening is on.</summary>
     Public Property OnNewDevices As Action(Of String, IReadOnlyList(Of ExternalControlController)) = Nothing
 
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: notified when newly joining devices automatically inherit the local <c>new-devices</c> template.</summary>
+    Public Property OnInheritedDevices As Action(Of String, IReadOnlyList(Of RemoteControlGrant)) = Nothing
+
     Public Overrides Function ToString() As String
         Return NameOf(ExchangeCommandHostPorts)
     End Function
@@ -156,7 +175,7 @@ End Class
 
 ''' <summary>The production hold: a lease on the entry's <see cref="ExchangeEntrySession"/> and what the host reads from its live stream.</summary>
 Friend NotInheritable Class ExchangeEntrySessionHold
-    Implements IExchangeCommandHold
+    Implements IExchangeCommandHold, IExchangeCommandAccountHold
 
     Private ReadOnly _session As ExchangeEntrySession
     Private _lease As IDisposable
@@ -171,6 +190,14 @@ Friend NotInheritable Class ExchangeEntrySessionHold
         Dim live As ExchangeControlSession = _session.LiveControlSession()
         If live Is Nothing Then Return Nothing
         Return New ExchangeSessionCommandChannel(live)
+    End Function
+
+    Public Function TryGetLiveGuest(ByRef isGuest As Boolean) As Boolean Implements IExchangeCommandAccountHold.TryGetLiveGuest
+        Dim live As ExchangeControlSession = _session.LiveControlSession()
+        Dim kind As String = ""
+        If live Is Nothing OrElse Not live.TryGetAccountKind(kind) Then Return False
+        isGuest = String.Equals(kind, "guest", StringComparison.Ordinal)
+        Return True
     End Function
 
     Public Function Controllers() As IReadOnlyList(Of ExchangeCommandController) Implements IExchangeCommandHold.Controllers
@@ -334,12 +361,30 @@ Friend NotInheritable Class ExchangeCommandHost
         End Get
     End Property
 
-    ''' <summary>The listening state of the answer to <c>status</c> (REMOTE-CONTROL rule 8): the host runs and the person's switch is on.</summary>
+    ''' <summary>The listening state of the answer to <c>status</c> (REMOTE-CONTROL rule 8, 0.29 rule 32): the host runs and either
+    ''' the strict switch is on or personal mode is active with at least one linked circle.</summary>
     Public ReadOnly Property IsListening As Boolean
         Get
-            Return IsStarted AndAlso _ports.Switch.IsOn
+            Return IsStarted AndAlso EffectiveListeningOn()
         End Get
     End Property
+
+    Private Function CurrentAccessMode() As RemoteControlAccessMode
+        Return If(_ports.AccessMode Is Nothing, RemoteControlAccessMode.Strict, _ports.AccessMode.Mode)
+    End Function
+
+    Private Function AnyEntryHasCircle() As Boolean
+        If _ports.HasActiveCircle Is Nothing Then Return False
+        For Each e As ExchangeEntry In ReadEntries()
+            If e IsNot Nothing AndAlso _ports.HasActiveCircle.Invoke(e) Then Return True
+        Next
+        Return False
+    End Function
+
+    Friend Function EffectiveListeningOn() As Boolean
+        If _ports.Switch.IsOn Then Return True
+        Return CurrentAccessMode() = RemoteControlAccessMode.Personal AndAlso AnyEntryHasCircle()
+    End Function
 
     ''' <summary>Starts the host: it follows the switch from now on. Does nothing else while the switch is off. Safe to call twice.</summary>
     Public Sub Start()
@@ -348,6 +393,7 @@ Friend NotInheritable Class ExchangeCommandHost
             _started = True
             _cts = New CancellationTokenSource()
             AddHandler _ports.Switch.Changed, AddressOf OnSwitchChanged
+            If _ports.AccessMode IsNot Nothing Then AddHandler _ports.AccessMode.Changed, AddressOf OnSwitchChanged
         End SyncLock
         _ports.Post.Invoke(AddressOf ReconcileQuietly)
     End Sub
@@ -362,6 +408,7 @@ Friend NotInheritable Class ExchangeCommandHost
             If Not _started Then Return
             _started = False
             RemoveHandler _ports.Switch.Changed, AddressOf OnSwitchChanged
+            If _ports.AccessMode IsNot Nothing Then RemoveHandler _ports.AccessMode.Changed, AddressOf OnSwitchChanged
             drop = New List(Of Handle)(_handles.Values)
             _handles.Clear()
             ticker = _ticker
@@ -394,7 +441,7 @@ Friend NotInheritable Class ExchangeCommandHost
     Public Sub Reconcile()
         SyncLock _reconcileGate
             If Not IsStarted Then Return
-            If _ports.Switch.IsOn Then
+            If EffectiveListeningOn() Then
                 ApplyOn(ReadEntries())
             Else
                 ApplyOff()
@@ -550,12 +597,32 @@ Friend NotInheritable Class ExchangeCommandHost
     End Function
 
     Private Function NewTarget(entry As ExchangeEntry, storage As ExchangeCommandEntryStorage) As ExchangeCommandTarget
+        Dim entryId As String = entry.Id
+        Dim memberCheck As Func(Of String, Boolean) = Nothing
+        If _ports.IsPersonalCircleMember IsNot Nothing Then
+            memberCheck = Function(devId As String) _ports.IsPersonalCircleMember.Invoke(entryId, devId)
+        End If
         Dim targetPorts As New ExchangeCommandPorts With {
             .Store = storage.Store, .Ring = New RemoteControlRing(storage.RingStorage), .PersonLog = storage.PersonLog,
             .Catalogue = _ports.Catalogue, .Switch = _ports.Switch, .Runner = _ports.Runner, .Prompt = _ports.Prompt,
-            .Clock = _ports.Clock, .Log = _ports.Log, .ConsentWindow = _ports.ConsentWindow}
-        Return New ExchangeCommandTarget(entry.Id, targetPorts)
+            .Clock = _ports.Clock, .Log = _ports.Log, .ConsentWindow = _ports.ConsentWindow,
+            .AccessMode = _ports.AccessMode,
+            .IsPersonalCircleMember = memberCheck,
+            .OnInheritedDevices = Sub(grants) HandleInheritedDevices(entryId, storage, grants)}
+        Return New ExchangeCommandTarget(entryId, targetPorts)
     End Function
+
+    Private Sub HandleInheritedDevices(entryId As String, storage As ExchangeCommandEntryStorage, grants As IReadOnlyList(Of RemoteControlGrant))
+        If grants Is Nothing OrElse grants.Count = 0 Then Return
+        If storage IsNot Nothing AndAlso storage.Onboarding IsNot Nothing Then
+            Dim ids As New List(Of String)(grants.Count)
+            For Each g As RemoteControlGrant In grants
+                If g IsNot Nothing AndAlso Not String.IsNullOrEmpty(g.DeviceId) Then ids.Add(g.DeviceId)
+            Next
+            ExternalControlFirstSignIn.MarkSeen(storage.Onboarding, ids)
+        End If
+        _ports.OnInheritedDevices?.Invoke(entryId, grants)
+    End Sub
 
     Private Sub ReleaseHandle(h As Handle)
         Dim hold As IExchangeCommandHold = h.Hold
@@ -604,7 +671,7 @@ Friend NotInheritable Class ExchangeCommandHost
     ''' <summary>A session of this entry started its stream: a declaration that is owed is asked for (the session asks too; the two are
     ''' paced by the same gate).</summary>
     Friend Sub NoteSessionStarted(entryId As String)
-        If Not _ports.Switch.IsOn Then Return
+        If Not EffectiveListeningOn() Then Return
         Dim hold As IExchangeCommandHold = Nothing
         SyncLock _gate
             If Not _started Then Return
@@ -625,7 +692,7 @@ Friend NotInheritable Class ExchangeCommandHost
     ''' <summary>The directory of this entry's account changed: the grants of a controller that left, lost `e2e-v1` or changed its key are
     ''' dropped (rule 9). While the switch is off nothing is touched; the next time it is turned on the live directory is applied.</summary>
     Friend Function RouteDirectoryChanged(entryId As String, channel As IExchangeCommandChannel) As Boolean
-        If Not _ports.Switch.IsOn Then Return False
+        If Not EffectiveListeningOn() Then Return False
         Dim target As ExchangeCommandTarget = TargetForRequest(entryId)
         If target Is Nothing Then Return False
         Dim changed As Boolean = target.OnDirectoryChanged(channel)
@@ -678,7 +745,7 @@ Friend NotInheritable Class ExchangeCommandHost
     Public Function Entries() As IReadOnlyList(Of ExchangeCommandEntryInfo)
         Dim list As New List(Of ExchangeCommandEntryInfo)()
         For Each e As ExchangeEntry In ReadEntries()
-            If e IsNot Nothing Then list.Add(New ExchangeCommandEntryInfo(e.Id, e.DisplayName, e.DeviceId))
+            If e IsNot Nothing Then list.Add(New ExchangeCommandEntryInfo(e.Id, e.DisplayName, e.DeviceId, e.IsGuest))
         Next
         Return list.AsReadOnly()
     End Function
@@ -688,7 +755,7 @@ Friend NotInheritable Class ExchangeCommandHost
     Public Function Snapshot(entryId As String) As RemoteControlSettings
         Dim target As ExchangeCommandTarget = Nothing
         Dim temporary As Boolean
-        If Not TargetForSettings(entryId, target, temporary) Then Return RemoteControlSettings.Off.WithListening(_ports.Switch.IsOn)
+        If Not TargetForSettings(entryId, target, temporary) Then Return RemoteControlSettings.Off.WithListening(_ports.Switch.IsOn).WithAccessMode(CurrentAccessMode())
         Try
             Return target.Snapshot()
         Finally
@@ -741,6 +808,15 @@ Friend NotInheritable Class ExchangeCommandHost
     Public Function HasLiveStream(entryId As String) As Boolean
         Dim hold As IExchangeCommandHold = HoldOf(entryId)
         Return hold IsNot Nothing AndAlso hold.LiveChannel() IsNot Nothing
+    End Function
+
+    ''' <summary>True when the entry's account is a guest one: the live welcome when there is one, else the stored entry.</summary>
+    Public Function IsGuestAccount(entryId As String) As Boolean
+        Dim facet As IExchangeCommandAccountHold = TryCast(HoldOf(entryId), IExchangeCommandAccountHold)
+        Dim live As Boolean
+        If facet IsNot Nothing AndAlso facet.TryGetLiveGuest(live) Then Return live
+        Dim entry As ExchangeEntry = FindEntry(entryId)
+        Return entry IsNot Nothing AndAlso entry.IsGuest
     End Function
 
     ''' <summary>The hold the host or a settings window keeps on the entry's session, or Nothing.</summary>

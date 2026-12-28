@@ -4,6 +4,8 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
+Imports System.Collections.Generic
+
 ''' <summary>
 ''' Typed selection result from the File Manager to the Viewer (Specification 258).
 ''' Modern build only.
@@ -24,6 +26,14 @@ Friend NotInheritable Class ManagerActivationResult
         End Get
     End Property
 
+    ''' <summary>The folder path containing the activated entry in the provider's spelling.</summary>
+    Friend ReadOnly Property DirectoryPath As String
+        Get
+            If Location Is Nothing OrElse Location.Place Is Nothing Then Return ""
+            Return If(Location.DirectoryPath, "")
+        End Get
+    End Property
+
     ''' <summary>The absolute path if local, else empty.</summary>
     Friend ReadOnly Property LocalPath As String
         Get
@@ -39,6 +49,20 @@ Friend NotInheritable Class ManagerActivationResult
             Return ManagerPathRules.Combine(Location.Place.Kind, Location.DirectoryPath, Entry.Name)
         End Get
     End Property
+
+    ''' <summary>Finds the non-directory listed entry matching <paramref name="targetRemotePath"/>
+    ''' using the provider's path-equality rules (case-sensitive POSIX for SFTP, case-insensitive
+    ''' for SMB and local paths).</summary>
+    Friend Shared Function FindMatchingEntry(kind As ResourceKind,
+                                             entries As IReadOnlyList(Of ResourceEntry),
+                                             targetRemotePath As String) As ResourceEntry
+        If entries Is Nothing OrElse String.IsNullOrWhiteSpace(targetRemotePath) Then Return Nothing
+        For Each item As ResourceEntry In entries
+            If item Is Nothing OrElse item.IsDirectory Then Continue For
+            If ManagerPathRules.AreEqual(kind, item.FullPath, targetRemotePath) Then Return item
+        Next
+        Return Nothing
+    End Function
 
 End Class
 #End If

@@ -74,7 +74,7 @@ Friend NotInheritable Class LiveCastDialogs
         Dim effectiveTimeout As Integer = ExchangeCastOffer.ResolveTimeoutMs(If(timeoutMs > 0, CType(timeoutMs, Integer?), Nothing))
         Dim timedOut As Boolean = False
         Dim outcome As DialogOutcome = KitDialogHost.ShowWithTimeout(
-            owner, IncomingQuestion(senderName, broadcastTitle), effectiveTimeout, timedOut, ct)
+            owner, IncomingQuestion(senderName, broadcastTitle), effectiveTimeout, timedOut, ct, bringToForeground:=True)
         Return EvaluateOutcome(outcome, timedOut)
     End Function
 

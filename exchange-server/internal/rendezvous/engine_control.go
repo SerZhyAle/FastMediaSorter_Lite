@@ -289,6 +289,16 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			return true
 		}
 		return e.handleSettingsGet(cs, sess, m)
+	case *wire.MarksList:
+		if !e.marksListed() {
+			return true // `stream-marks` is not in features: ignored like an unknown type (7.1)
+		}
+		return e.handleMarksList(cs, sess, m)
+	case *wire.MarksPut:
+		if !e.marksListed() {
+			return true
+		}
+		return e.handleMarksPut(cs, sess, m)
 	case *wire.NotesList:
 		if !e.notesListed() {
 			return true // `notes` is not in features: ignored like an unknown type (item FI, 7.1)
@@ -374,6 +384,51 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			return true
 		}
 		return e.handleCommandResult(sess, m)
+	case *wire.CircleRecordPut:
+		if !e.circleListed() {
+			return true // `circle` is not in features: ignored like an unknown type (7.1)
+		}
+		return e.handleCircleRecordPut(cs, sess, m)
+	case *wire.CircleJoinRequest:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleJoinRequest(cs, sess, m)
+	case *wire.CircleSASStart:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleSASStart(cs, sess, m)
+	case *wire.CircleSASAccept:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleSASAccept(cs, sess, m)
+	case *wire.CircleSASReveal:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleSASReveal(cs, sess, m)
+	case *wire.CircleSASAbort:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleSASAbort(cs, sess, m)
+	case *wire.CircleBoxPut:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleBoxPut(cs, sess, m)
+	case *wire.CircleBoxList:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleBoxList(cs, sess, m)
+	case *wire.CircleBoxAck:
+		if !e.circleListed() {
+			return true
+		}
+		return e.handleCircleBoxAck(cs, sess, m)
 	}
 	return false // a known envelope that is invalid on a control stream closes it
 }
@@ -416,7 +471,7 @@ func (e *Engine) handlePasswordChange(cs *ControlStream, sess *Session, m *wire.
 	case err != nil:
 		return refuse(wire.ReasonPasswordPolicy, "policy")
 	}
-	token, signedOut, err := e.cfg.Accounts.ChangePassword(acct, rec, dev)
+	token, signedOut, err := e.cfg.Accounts.ChangePasswordWithOptions(acct, rec, dev, m.KeepDevices)
 	if err != nil {
 		e.cfg.Log.Error("password-change-failed", logx.Device(dev), logx.Login(acct), logx.Text("error", err.Error()))
 		return refuse(wire.ReasonUnavailable, "store")
@@ -425,7 +480,7 @@ func (e *Engine) handlePasswordChange(cs *ControlStream, sess *Session, m *wire.
 		e.cfg.Dir.SignOutDevice(acct, id)
 	}
 	status = logx.AuditStatusOK
-	e.cfg.Log.State("password-changed", logx.Device(dev), logx.Login(acct), logx.Int("signedOut", len(signedOut)))
+	e.cfg.Log.State("password-changed", logx.Device(dev), logx.Login(acct), logx.Int("signedOut", len(signedOut)), logx.Int("keepDevices", boolInt(m.KeepDevices)))
 	return cs.Send(&wire.PasswordChanged{DeviceToken: token}) == nil
 }
 

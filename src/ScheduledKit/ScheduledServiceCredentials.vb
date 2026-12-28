@@ -103,8 +103,8 @@ Friend NotInheritable Class ScheduledServiceCredentials
                     Throw New Win32Exception(Marshal.GetLastWin32Error(), "Could not prepare the Windows credential prompt.")
                 End If
                 Dim info As New CredUiInfo With {.Size = Marshal.SizeOf(Of CredUiInfo)(),
-                    .Caption = "Scheduled operations service",
-                    .Message = "Enter the Windows password for " & account & "."}
+                    .Caption = Localization.T("Служба операций по расписанию"),
+                    .Message = Localization.TF("Введите пароль Windows для {0}.", Localization.LtrValue(account))}
                 Dim package As UInteger
                 Dim result As UInteger = CredUIPromptForWindowsCredentials(info, 0UI, package, input, inputSize,
                     output, outputSize, IntPtr.Zero, GenericCredentials)

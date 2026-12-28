@@ -38,10 +38,12 @@
                         <Grid>
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Rectangle x:Name="FocusRect"
+                                       Margin="2"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.TextPrimary}"
                                        StrokeThickness="{DynamicResource Metric.Border}"
                                        StrokeDashArray="1 2"
+                                       SnapsToDevicePixels="True"
                                        Visibility="Collapsed"
                                        IsHitTestVisible="False" />
                         </Grid>
@@ -55,6 +57,9 @@
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="FocusRect" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -501,6 +506,9 @@
             <Border Grid.Column="4" Grid.RowSpan="2" Width="{DynamicResource Metric.RailInset}" IsHitTestVisible="False" />
         </Grid>
         <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding DetailText, Converter={StaticResource Shell.StringEmptyToVisibility}}" Value="Visible">
+                <Setter TargetName="DetailPanel" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
             <DataTrigger Binding="{Binding Reason, Converter={StaticResource Shell.StringNotEmptyToVisibility}}" Value="Visible">
                 <Setter TargetName="DetailPanel" Property="Visibility" Value="Collapsed" />
                 <Setter TargetName="ReasonText" Property="Visibility" Value="Visible" />
@@ -634,10 +642,12 @@
                             <Border Grid.Column="2" Width="{DynamicResource Metric.ButtonPadX}" IsHitTestVisible="False" />
                             <Rectangle x:Name="FocusRect"
                                        Grid.ColumnSpan="3"
+                                       Margin="2,1,2,1"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.TextPrimary}"
                                        StrokeThickness="{DynamicResource Metric.Border}"
                                        StrokeDashArray="1 2"
+                                       SnapsToDevicePixels="True"
                                        Visibility="Collapsed"
                                        IsHitTestVisible="False" />
                         </Grid>
@@ -1040,17 +1050,19 @@
                         <Border x:Name="InnerRing"
                                 BorderThickness="0"
                                 BorderBrush="{DynamicResource Theme.AccentRing}"
-                                CornerRadius="{DynamicResource Metric.CornerRadius}"
-                                Padding="{TemplateBinding Padding}">
+                                CornerRadius="{DynamicResource Metric.CornerRadius}">
                             <Grid>
-                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                <ContentPresenter Margin="{TemplateBinding Padding}"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                                   RecognizesAccessKey="True" />
                                 <Rectangle x:Name="FocusRect"
+                                           Margin="2,1,2,1"
                                            Fill="Transparent"
                                            Stroke="{DynamicResource Theme.TextPrimary}"
                                            StrokeThickness="{DynamicResource Metric.Border}"
                                            StrokeDashArray="1 2"
+                                           SnapsToDevicePixels="True"
                                            Visibility="Collapsed"
                                            IsHitTestVisible="False" />
                             </Grid>
@@ -1076,7 +1088,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterBorder" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterBorder" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterBorder" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter TargetName="InnerRing" Property="BorderThickness" Value="0" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
@@ -1117,7 +1129,8 @@
                             <ColumnDefinition x:Name="PART_CaptionCol"
                                               Width="Auto"
                                               SharedSizeGroup="RowCaption"
-                                              MaxWidth="{Binding Path=(rows:SettingRow.CaptionLimit), RelativeSource={RelativeSource TemplatedParent}}" />
+                                              MinWidth="{Binding EffectiveCaptionMinWidth, RelativeSource={RelativeSource TemplatedParent}}"
+                                              MaxWidth="{Binding EffectiveCaptionLimit, RelativeSource={RelativeSource TemplatedParent}}" />
                             <ColumnDefinition x:Name="PART_GapCol" Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
@@ -1130,7 +1143,7 @@
                         <TextBlock x:Name="PART_Caption"
                                    Grid.Row="1"
                                    Grid.Column="0"
-                                   MaxWidth="{Binding Path=(rows:SettingRow.CaptionLimit), RelativeSource={RelativeSource TemplatedParent}}"
+                                   MaxWidth="{Binding EffectiveCaptionLimit, RelativeSource={RelativeSource TemplatedParent}}"
                                    Foreground="{DynamicResource Theme.TextPrimary}"
                                    FontSize="{DynamicResource Metric.Text}"
                                    TextWrapping="Wrap"
@@ -1451,6 +1464,10 @@
                             </MultiDataTrigger.Conditions>
                             <Setter TargetName="PART_Rows" Property="ItemsSource" Value="{Binding Rows}" />
                         </MultiDataTrigger>
+                        <!-- An explicitly hidden group header band stays collapsed while keeping Caption for search and UIA. -->
+                        <DataTrigger Binding="{Binding ShowHeader}" Value="False">
+                            <Setter TargetName="PART_Header" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
                         <!-- An unnamed group that cannot be collapsed has no header band. -->
                         <MultiDataTrigger>
                             <MultiDataTrigger.Conditions>
@@ -1684,7 +1701,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_Toggle" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="PART_Toggle" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="PART_Toggle" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2116,7 +2133,7 @@
                         </DataTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2314,7 +2331,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2393,7 +2410,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2423,7 +2440,6 @@
                             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
                         <Border x:Name="InnerFrame" BorderBrush="{DynamicResource Theme.AccentRing}" BorderThickness="0">
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                          Margin="{TemplateBinding Padding}"
                                           VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                         </Border>
                     </Border>
@@ -2434,7 +2450,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2458,7 +2474,7 @@
         <Style.Triggers>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
             </Trigger>
         </Style.Triggers>
     </Style>
@@ -2545,7 +2561,7 @@
                         </MultiTrigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2586,7 +2602,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2625,7 +2641,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="OuterFrame" Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="OuterFrame" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -2783,13 +2799,14 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type controls:KitRows}">
-                    <ItemsControl x:Name="PART_Groups"
-                                  Focusable="False"
-                                  Grid.IsSharedSizeScope="True"
-                                  ItemsSource="{Binding Groups, RelativeSource={RelativeSource TemplatedParent}}">
+                    <rows:GroupsItemsControl x:Name="PART_Groups"
+                                             Focusable="False"
+                                             Grid.IsSharedSizeScope="True"
+                                             ItemsSource="{Binding Groups, RelativeSource={RelativeSource TemplatedParent}}">
                         <ItemsControl.ItemContainerStyle>
                             <Style TargetType="{x:Type ContentPresenter}">
                                 <Setter Property="AutomationProperties.Name" Value="{Binding Caption}" />
+                                <Setter Property="Visibility" Value="{Binding IsShown, Converter={StaticResource Rows.BoolToVis}}" />
                             </Style>
                         </ItemsControl.ItemContainerStyle>
                         <ItemsControl.ItemTemplate>
@@ -2797,7 +2814,7 @@
                                 <rows:GroupBlock Model="{Binding}" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    </rows:GroupsItemsControl>
                     <ControlTemplate.Triggers>
                         <Trigger Property="controls:KitRows.GroupColumns" Value="True">
                             <Setter TargetName="PART_Groups" Property="ItemsPanel">
@@ -2985,7 +3002,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_Face" Property="Background" Value="{DynamicResource Theme.SurfaceSunken}" />
-                            <Setter TargetName="PART_Face" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="PART_Face" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                             <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -3037,7 +3054,7 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_ThumbFace" Property="Background" Value="{DynamicResource Theme.SurfaceSunken}" />
-                            <Setter TargetName="PART_ThumbFace" Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                            <Setter TargetName="PART_ThumbFace" Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -3191,7 +3208,7 @@
             </Trigger>
             <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Background" Value="{DynamicResource Theme.SurfaceWindow}" />
-                <Setter Property="BorderBrush" Value="{DynamicResource Theme.BorderDim}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Theme.DisabledFrame}" />
                 <Setter Property="Foreground" Value="{DynamicResource Theme.TextDisabled}" />
             </Trigger>
         </Style.Triggers>

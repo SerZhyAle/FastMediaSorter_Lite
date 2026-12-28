@@ -338,11 +338,49 @@ Friend Module OptionalRuntimeManager
         Return Localization.T("VLC не установлен, открываю внешний плеер")
     End Function
 
+#If Not NETFRAMEWORK Then
+    Private Structure RuntimeProbeOutcome
+        Public Ready As Boolean
+        Public Installed As Boolean
+        Public Reason As String
+    End Structure
+
+    Private Function ProbeRuntimeState(kind As OptionalRuntimeKind) As RuntimeProbeOutcome
+        Dim reason As String = ""
+        If IsRuntimeReady(kind, reason) Then
+            Return New RuntimeProbeOutcome With {.Ready = True, .Installed = True, .Reason = ""}
+        End If
+        Return New RuntimeProbeOutcome With {.Ready = False, .Installed = IsRuntimeInstalled(kind), .Reason = reason}
+    End Function
+
+    Private Function ProbeRuntimeReadyOnly(kind As OptionalRuntimeKind) As RuntimeProbeOutcome
+        Dim reason As String = ""
+        Dim ready As Boolean = IsRuntimeReady(kind, reason)
+        Return New RuntimeProbeOutcome With {.Ready = ready, .Installed = ready, .Reason = reason}
+    End Function
+
+    Private Function IsOwnerDisposed(owner As IWin32Window) As Boolean
+        Dim control As Control = TryCast(owner, Control)
+        Return control IsNot Nothing AndAlso (control.IsDisposed OrElse control.Disposing)
+    End Function
+#End If
+
     Private Async Function EnsureRuntimeInteractiveAsync(kind As OptionalRuntimeKind, owner As IWin32Window) As Task(Of Boolean)
         Dim reason As String = ""
+#If Not NETFRAMEWORK Then
+        ' Offload disk/tree verification and native LoadLibraryEx off the UI thread so cold
+        ' runtime loading never freezes the message loop or CLI command responses.
+        Dim initialProbe As RuntimeProbeOutcome = Await Task.Run(Function() ProbeRuntimeState(kind)).ConfigureAwait(True)
+        If initialProbe.Ready Then Return True
+        If IsOwnerDisposed(owner) Then Return False
+        Dim installed As Boolean = initialProbe.Installed
+        reason = initialProbe.Reason
+#Else
         If IsRuntimeReady(kind, reason) Then Return True
+        Dim installed As Boolean = IsRuntimeInstalled(kind)
+#End If
 
-        If Not IsRuntimeInstalled(kind) Then
+        If Not installed Then
             Dim confirmText As String = GetInstallPrompt(kind)
 #If Not NETFRAMEWORK Then
             If AskDialogs.Choose(owner, AskSpecs.RuntimeInstall(confirmText)) <> AskSpecs.RuntimeInstallDownload Then
@@ -370,8 +408,18 @@ Friend Module OptionalRuntimeManager
 #End If
         End If
 
+#If Not NETFRAMEWORK Then
+        If IsOwnerDisposed(owner) Then Return False
+        If Not installed Then
+            Dim postProbe As RuntimeProbeOutcome = Await Task.Run(Function() ProbeRuntimeReadyOnly(kind)).ConfigureAwait(True)
+            If postProbe.Ready Then Return True
+            If IsOwnerDisposed(owner) Then Return False
+            reason = postProbe.Reason
+        End If
+#Else
         reason = ""
         If IsRuntimeReady(kind, reason) Then Return True
+#End If
 
         If LooksLikeVcRuntimeMissing(reason) Then
             ' Named, and handed to the user - never run from here (ticket 037 Ф-3.3). This
@@ -644,6 +692,11 @@ Friend Module OptionalRuntimeManager
     End Function
 
     Private Function Sha256OfFile(filePath As String) As String
+#If Not NETFRAMEWORK Then
+        If Environment.Is64BitProcess Then
+            Return Convert.ToHexString(FileEngineBridge.ComputeFileSha256(filePath)).ToLowerInvariant()
+        End If
+#End If
         Using hasher As Security.Cryptography.SHA256 = Security.Cryptography.SHA256.Create()
             Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                 Dim digest As Byte() = hasher.ComputeHash(stream)

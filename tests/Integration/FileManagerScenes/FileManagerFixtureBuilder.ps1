@@ -20,8 +20,8 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 
-if (-not (Test-Path -LiteralPath $FixtureRoot)) {
-    [void](New-Item -ItemType Directory -Path $FixtureRoot -Force)
+if (-not (Test-FileDoPath -Path $FixtureRoot)) {
+    [void](New-FileDoDirectory -Path $FixtureRoot)
 }
 
 $manifest = [System.Collections.Generic.List[object]]::new()
@@ -30,10 +30,10 @@ $sha256 = [System.Security.Cryptography.SHA256]::Create()
 function Write-FixtureFile([string]$relativePath, [byte[]]$bytes) {
     $full = Join-Path $FixtureRoot $relativePath
     $parent = Split-Path $full -Parent
-    if (-not (Test-Path -LiteralPath $parent)) {
-        [void](New-Item -ItemType Directory -Path $parent -Force)
+    if (-not (Test-FileDoPath -Path $parent)) {
+        [void](New-FileDoDirectory -Path $parent)
     }
-    [System.IO.File]::WriteAllBytes($full, $bytes)
+    [System.IO.File]::WriteAllBytes($full, $bytes) # Native: binary byte write / 5000-file bulk loop
     $hash = [BitConverter]::ToString($sha256.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
     $manifest.Add([pscustomobject]@{
         Path = $relativePath.Replace('\', '/')
@@ -50,21 +50,21 @@ function Write-TextFile([string]$relativePath, [string]$content) {
 
 # 1. Gate 1 Fixtures: Navigation & Bulk
 $g1Dir = Join-Path $FixtureRoot 'g1_nav'
-[void](New-Item -ItemType Directory -Path (Join-Path $g1Dir 'empty_folder') -Force)
-[void](New-Item -ItemType Directory -Path (Join-Path $g1Dir 'sub_alpha') -Force)
-[void](New-Item -ItemType Directory -Path (Join-Path $g1Dir 'sub_beta') -Force)
+[void](New-FileDoDirectory -Path (Join-Path $g1Dir 'empty_folder'))
+[void](New-FileDoDirectory -Path (Join-Path $g1Dir 'sub_alpha'))
+[void](New-FileDoDirectory -Path (Join-Path $g1Dir 'sub_beta'))
 
 [void](Write-TextFile 'g1_nav/sub_alpha/item1.txt' 'alpha item 1')
 [void](Write-TextFile 'g1_nav/sub_beta/item2.txt' 'beta item 2')
 
 if (-not $SkipBulk) {
     $bulkDir = Join-Path $g1Dir 'bulk_5000'
-    [void](New-Item -ItemType Directory -Path $bulkDir -Force)
+    [void](New-FileDoDirectory -Path $bulkDir)
     $dummyBytes = [System.Text.Encoding]::ASCII.GetBytes("FMS-BULK-DATA`r`n")
     for ($i = 1; $i -le 5000; $i++) {
         $name = "file_{0:D4}.txt" -f $i
         $target = Join-Path $bulkDir $name
-        [System.IO.File]::WriteAllBytes($target, $dummyBytes)
+        [System.IO.File]::WriteAllBytes($target, $dummyBytes) # Native: binary byte write / 5000-file bulk loop
     }
     $manifest.Add([pscustomobject]@{
         Path = 'g1_nav/bulk_5000/'
@@ -106,10 +106,10 @@ $fdSecBytes = [System.Text.Encoding]::ASCII.GetBytes("FDSEC-CONTAINER-ENCRYPTED-
 [void](Write-TextFile 'g3_local/folder_a/to_delete.txt' 'Disposable item for recycle bin and permanent delete')
 [void](Write-TextFile 'g3_local/folder_a/hidden_child.txt' 'Hidden file content')
 $hiddenFile = Join-Path $FixtureRoot 'g3_local/folder_a/hidden_child.txt'
-[System.IO.File]::SetAttributes($hiddenFile, [System.IO.FileAttributes]::Hidden)
+[System.IO.File]::SetAttributes($hiddenFile, [System.IO.FileAttributes]::Hidden) # Native: Hidden file attribute not set via FileDoCli
 
-[void](New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'g3_local/empty_child') -Force)
-[void](New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'g3_local/folder_b') -Force)
+[void](New-FileDoDirectory -Path (Join-Path $FixtureRoot 'g3_local/empty_child'))
+[void](New-FileDoDirectory -Path (Join-Path $FixtureRoot 'g3_local/folder_b'))
 
 # Collision targets
 [void](Write-TextFile 'g3_local/collision/source/clash.txt' 'Newer version of file (source)')
@@ -118,12 +118,12 @@ $hiddenFile = Join-Path $FixtureRoot 'g3_local/folder_a/hidden_child.txt'
 # 4. Gate 5 Fixtures: Archives
 [void](Write-TextFile 'g5_archive/source_files/file_one.txt' 'Archive candidate file 1')
 [void](Write-TextFile 'g5_archive/source_files/file_two.txt' 'Archive candidate file 2')
-[void](New-Item -ItemType Directory -Path (Join-Path $FixtureRoot 'g5_archive/source_files/empty_sub') -Force)
+[void](New-FileDoDirectory -Path (Join-Path $FixtureRoot 'g5_archive/source_files/empty_sub'))
 
 # Write a valid small zip file using .NET ZipArchive
 $safeZipPath = Join-Path $FixtureRoot 'g5_archive/safe_sample.zip'
-if (Test-Path -LiteralPath $safeZipPath) { Remove-FileDoItem -Path $safeZipPath -Permanent }
-$zipStream = [System.IO.File]::Create($safeZipPath)
+if (Test-FileDoPath -Path $safeZipPath) { Remove-FileDoItem -Path $safeZipPath -Permanent }
+$zipStream = [System.IO.File]::Create($safeZipPath) # Native: ZipArchive write stream
 try {
     $archive = [System.IO.Compression.ZipArchive]::new($zipStream, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
@@ -148,11 +148,11 @@ try {
     $zipStream.Dispose()
 }
 
-$safeZipBytes = [System.IO.File]::ReadAllBytes($safeZipPath)
+$safeZipInfo = Get-FileDoInfo -Path $safeZipPath -Hash sha256
 $manifest.Add([pscustomobject]@{
     Path = 'g5_archive/safe_sample.zip'
-    Length = $safeZipBytes.Length
-    Sha256 = [BitConverter]::ToString($sha256.ComputeHash($safeZipBytes)).Replace('-', '').ToLowerInvariant()
+    Length = $safeZipInfo.sizeBytes
+    Sha256 = $safeZipInfo.checksum.value
 })
 
 # Corrupt zip (header with corrupted trailer)
@@ -163,7 +163,7 @@ $sha256.Dispose()
 
 $manifestJson = $manifest | ConvertTo-Json -Depth 4
 $manifestPath = Join-Path $FixtureRoot 'fixture-manifest.json'
-[System.IO.File]::WriteAllText($manifestPath, $manifestJson, [System.Text.Encoding]::UTF8)
+[void](Write-FileDoText -Path $manifestPath -Text $manifestJson -Replace -Bom)
 
 Write-Host "Fixture generation complete: $($manifest.Count) entries at $FixtureRoot"
 return $manifestPath

@@ -792,4 +792,176 @@ Public Class ScheduledBackupRemoteTests
         End Using
     End Sub
 
+    ' --- earlier runs' partials ----------------------------------------------------------------------------
+
+    Private Shared Function FileEntry(name As String, Optional isDirectory As Boolean = False,
+                                      Optional isLink As Boolean = False) As ResourceEntry
+        Return New ResourceEntry With {.Name = name, .FullPath = "/sets/" & name,
+            .IsDirectory = isDirectory, .IsLink = isLink}
+    End Function
+
+    <Fact>
+    Public Sub Stale_dated_partials_are_only_older_regular_partials_of_this_set()
+        Dim entries As New List(Of ResourceEntry) From {
+            FileEntry("s-2610010000.zip.fms-part"),
+            FileEntry("S-2610020000.ZIP.FMS-PART"),
+            FileEntry("s-2611180300.zip.fms-part"),
+            FileEntry("s-2612010000.zip.fms-part"),
+            FileEntry("s-2602290000.zip.fms-part"),
+            FileEntry("s-2610030000.zip"),
+            FileEntry("s-2610040000.fd-sec.fms-part"),
+            FileEntry("other-2610050000.zip.fms-part"),
+            FileEntry("s-2610060000.zip.fms-part", isDirectory:=True),
+            FileEntry("s-2610070000.zip.fms-part", isLink:=True),
+            FileEntry("s.fms-lock")}
+        Dim stale As List(Of ResourceEntry) =
+            BackupRemoteSet.StaleDatedPartials(entries, "s", ".zip", New DateTime(2026, 11, 18, 3, 0, 0))
+        Assert.Equal(New String() {"s-2610010000.zip.fms-part", "S-2610020000.ZIP.FMS-PART"},
+                     stale.Select(Function(e As ResourceEntry) e.Name).ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub Stale_numbered_partials_are_every_other_slot_of_this_set()
+        Dim entries As New List(Of ResourceEntry) From {
+            FileEntry("s_001.zip.fms-part"),
+            FileEntry("s_002.zip.fms-part"),
+            FileEntry("s_999.zip.fms-part"),
+            FileEntry("s_000.zip.fms-part"),
+            FileEntry("s_003.zip"),
+            FileEntry("s_004.fd-sec.fms-part"),
+            FileEntry("other_005.zip.fms-part"),
+            FileEntry("s_006.zip.fms-part", isDirectory:=True),
+            FileEntry("s_007.zip.fms-part", isLink:=True),
+            FileEntry("s.fms-lock")}
+        Dim stale As List(Of ResourceEntry) =
+            BackupRemoteSet.StaleGenerationPartials(entries, "s", ".zip", "s_002.zip.fms-part")
+        Assert.Equal(New String() {"s_001.zip.fms-part", "s_999.zip.fms-part"},
+                     stale.Select(Function(e As ResourceEntry) e.Name).ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub A_published_generation_clears_earlier_partials_and_a_refused_removal_does_not_fail_it()
+        Using kit As New Kit()
+            kit.ServerB.PutFolder("/sets")
+            Dim op As ScheduledOperation = PublishOp()
+            Dim stem As String = op.BackupStem
+            Dim cleared As String = "/sets/" & stem & "_002.zip.fms-part"
+            Dim kept As String = "/sets/" & stem & "_007.zip.fms-part"
+            kit.ServerB.Put(cleared, "half")
+            kit.ServerB.Put(kept, "half")
+            kit.ServerB.DeleteRefusesPath = kept
+
+            Dim result As ScheduledRunResult = kit.Run(op)
+
+            Assert.Equal(ScheduledRunOutcome.Ok, result.Outcome)
+            Assert.DoesNotContain(cleared, kit.ServerB.Files.Keys)
+            Assert.Contains(kept, kit.ServerB.Files.Keys)
+            Assert.Contains(kit.Items, Function(e) e.Verb = "backup-partial-clear" AndAlso e.Source = cleared AndAlso e.Verdict = "cleared")
+            Assert.Contains(kit.Items, Function(e) e.Verb = "backup-partial-clear" AndAlso e.Source = kept AndAlso e.Verdict = "leftover")
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub A_published_dated_backup_clears_the_older_partial_and_journals_it()
+        Using kit As New Kit()
+            kit.ServerB.PutFolder("/sets")
+            Dim op As ScheduledOperation = PublishOp()
+            op.BackupRetention = BackupRetentionMode.Dated
+            op.BackupKeepDays = 7
+            Dim older As String = "/sets/" & op.BackupStem & "-2610011300.zip.fms-part"
+            kit.ServerB.Put(older, "half")
+
+            Dim result As ScheduledRunResult = kit.Run(op)
+
+            Assert.Equal(ScheduledRunOutcome.Ok, result.Outcome)
+            Assert.DoesNotContain(older, kit.ServerB.Files.Keys)
+            Assert.Contains(kit.Items, Function(e) e.Verb = "backup-partial-clear" AndAlso e.Source = older AndAlso e.Verdict = "cleared")
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Dated_remote_selection_orders_same_minute_numerically_and_keeps_unsuffixed_for_monthly()
+        ' Exact select vector from CLI-EVENT-STREAM 0.25 vectors/backup-retention-suffix-v1.jsonl
+        Dim entries As New List(Of ResourceEntry) From {
+            FileEntry("X-2610011200-2.zip"),
+            FileEntry("X-2610011200.zip"),
+            FileEntry("X-2610011200-10.zip"),
+            FileEntry("X-2611171300.zip"),
+            FileEntry("X-2611171300-2.zip")}
+        Dim sel As BackupRemoteSet.DatedSelection = BackupRemoteSet.SelectDated(
+            entries, "X", ".zip", keepDays:=7, keepMonthly:=True,
+            nowLocal:=New DateTime(2026, 11, 17, 13, 0, 0),
+            protectName:="X-2611171300-2.zip")
+
+        Assert.Equal(1, sel.MonthlyKept)
+        Assert.Equal(3, sel.KeptCount)
+        Assert.Equal(New String() {"X-2610011200-2.zip", "X-2610011200-10.zip"},
+                     sel.Retire.Select(Function(e As ResourceEntry) e.Name).ToArray())
+    End Sub
+
+    <Fact>
+    Public Sub NextFreeDatedName_picks_first_free_slot_and_returns_empty_on_exhaustion()
+        Dim stamp As New DateTime(2026, 11, 17, 13, 0, 0)
+        Assert.Equal("X-2611171300.zip",
+                     BackupRemoteSet.NextFreeDatedName(New List(Of ResourceEntry)(), "X", stamp, False))
+
+        Dim occupiedFirst As New List(Of ResourceEntry) From {FileEntry("X-2611171300.zip")}
+        Assert.Equal("X-2611171300-2.zip",
+                     BackupRemoteSet.NextFreeDatedName(occupiedFirst, "X", stamp, False))
+
+        Dim occupiedGap As New List(Of ResourceEntry) From {
+            FileEntry("X-2611171300.zip"),
+            FileEntry("X-2611171300-2.zip"),
+            FileEntry("X-2611171300-4.zip")}
+        Assert.Equal("X-2611171300-3.zip",
+                     BackupRemoteSet.NextFreeDatedName(occupiedGap, "X", stamp, False))
+
+        Dim occupiedDir As New List(Of ResourceEntry) From {FileEntry("X-2611171300.zip", isDirectory:=True)}
+        Assert.Equal("X-2611171300-2.zip",
+                     BackupRemoteSet.NextFreeDatedName(occupiedDir, "X", stamp, False))
+
+        Dim full As New List(Of ResourceEntry)()
+        For seq As Integer = 1 To BackupCommandLine.MaxDatedCollisionSequence
+            full.Add(FileEntry(BackupCommandLine.DatedArchiveName("X", stamp, False, seq)))
+        Next
+        Assert.Equal("", BackupRemoteSet.NextFreeDatedName(full, "X", stamp, False))
+    End Sub
+
+    <Fact>
+    Public Sub Dated_remote_publish_same_minute_picks_next_suffix_and_clears_older_suffixed_partials()
+        Using kit As New Kit()
+            kit.ServerB.PutFolder("/sets")
+            Dim op As ScheduledOperation = PublishOp()
+            op.BackupRetention = BackupRetentionMode.Dated
+            op.BackupKeepDays = 7
+            op.BackupKeepMonthly = True
+            Dim stem As String = op.BackupStem
+
+            Dim olderSuffixedPartial As String = "/sets/" & stem & "-2610011300-2.zip.fms-part"
+            Dim sameMinutePartial As String = "/sets/" & stem & "-2611180300-3.zip.fms-part"
+            Dim invalidSuffixPartial As String = "/sets/" & stem & "-2610011300-02.zip.fms-part"
+            Dim outOfRangePartial As String = "/sets/" & stem & "-2610011300-1000.zip.fms-part"
+            kit.ServerB.Put(olderSuffixedPartial, "old-part")
+            kit.ServerB.Put(sameMinutePartial, "same-min-part")
+            kit.ServerB.Put(invalidSuffixPartial, "bad-part")
+            kit.ServerB.Put(outOfRangePartial, "oor-part")
+
+            Dim firstResult As ScheduledRunResult = kit.Run(op)
+            Assert.Equal(ScheduledRunOutcome.Ok, firstResult.Outcome)
+            Assert.EndsWith(stem & "-2611180300.zip", firstResult.ArchivePath)
+            Assert.DoesNotContain(olderSuffixedPartial, kit.ServerB.Files.Keys)
+            Assert.Contains(sameMinutePartial, kit.ServerB.Files.Keys)
+            Assert.Contains(invalidSuffixPartial, kit.ServerB.Files.Keys)
+            Assert.Contains(outOfRangePartial, kit.ServerB.Files.Keys)
+
+            Dim firstBytes As Byte() = kit.ServerB.Files("/sets/" & stem & "-2611180300.zip")
+            Dim secondResult As ScheduledRunResult = kit.Run(op)
+            Assert.Equal(ScheduledRunOutcome.Ok, secondResult.Outcome)
+            Assert.EndsWith(stem & "-2611180300-2.zip", secondResult.ArchivePath)
+            Assert.Contains("/sets/" & stem & "-2611180300.zip", kit.ServerB.Files.Keys)
+            Assert.Contains("/sets/" & stem & "-2611180300-2.zip", kit.ServerB.Files.Keys)
+            Assert.Equal(firstBytes, kit.ServerB.Files("/sets/" & stem & "-2611180300.zip"))
+        End Using
+    End Sub
+
 End Class

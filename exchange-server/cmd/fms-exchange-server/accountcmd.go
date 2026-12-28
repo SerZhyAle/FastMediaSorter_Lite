@@ -14,6 +14,7 @@ import (
 	"fms/exchange-server/internal/deploy"
 	"fms/exchange-server/internal/directory"
 	"fms/exchange-server/internal/logx"
+	"fms/exchange-server/internal/marks"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/password"
 	"fms/exchange-server/internal/settings"
@@ -55,7 +56,7 @@ func withRunner(paths config.Paths, stderr io.Writer, f func(opRunner) int) int 
 		var infos []directory.DeviceInfo
 		for _, d := range store.AllDevices() {
 			infos = append(infos, directory.DeviceInfo{ID: d.ID, Account: d.Account, Name: d.Name, Product: d.Product,
-				ProductVersion: d.ProductVersion, Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey})
+				ProductVersion: d.ProductVersion, Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey, Circle: d.Circle})
 		}
 		if err := dir.Load(infos); err != nil {
 			printf(stderr, "cannot open the directory: %v\n", err)
@@ -78,6 +79,12 @@ func withRunner(paths config.Paths, stderr io.Writer, f func(opRunner) int) int 
 			printf(stderr, "cannot open the notes: %v\n", err)
 			return exitConfig
 		}
+		// so are the stream marks (STREAM-MARKS-SYNC rule 37)
+		markStore, err := marks.Open(paths.Dir, nil)
+		if err != nil {
+			printf(stderr, "cannot open the stream marks: %v\n", err)
+			return exitConfig
+		}
 		// the ticket packets are erased with an account the operator removes offline too, and when its kind becomes
 		// a guest (DEVICE-EXCHANGE 1.21 item GL); opening the store writes nothing
 		ticketStore, err := openTickets(paths.Dir, cfg.Limits)
@@ -90,7 +97,12 @@ func withRunner(paths config.Paths, stderr io.Writer, f func(opRunner) int) int 
 			printf(stderr, "cannot open the file transfers: %v\n", err)
 			return exitConfig
 		}
-		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore, Tickets: ticketStore, Files: fileStore, Version: version}
+		circleStore, err := openCircle(paths.Dir)
+		if err != nil {
+			printf(stderr, "cannot open the circle box store: %v\n", err)
+			return exitConfig
+		}
+		ops := &admin.Ops{Accounts: store, Dir: dir, SaveLimits: saveLimitsTo(paths.Config), Settings: standards, Notes: noteStore, Marks: markStore, Tickets: ticketStore, Files: fileStore, Circle: circleStore, Version: version}
 		if err := ops.ResumeAccountRemovals(); err != nil {
 			printf(stderr, "cannot finish account removal: %v\n", err)
 			return exitConfig
@@ -369,6 +381,9 @@ func describeOverrides(l *accounts.AccountLimits) string {
 	}
 	if l.NotesMaxBytes != nil {
 		parts = append(parts, "notes bytes "+itoa(*l.NotesMaxBytes))
+	}
+	if l.MarksMaxBytes != nil {
+		parts = append(parts, "marks bytes "+itoa(*l.MarksMaxBytes))
 	}
 	return strings.Join(parts, ", ")
 }

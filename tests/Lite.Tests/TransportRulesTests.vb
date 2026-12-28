@@ -166,8 +166,11 @@ Public Class TransportRulesTests
         ' A stream has no remaining time: elapsed stays.
         Assert.Equal("01:00 / --:--", TransportRules.FormatClock(60000, -1, True))
         Assert.Equal("--:-- / --:--", TransportRules.FormatClock(-1, -1, False))
-        ' Past the end (a player a hair ahead of the length) never shows a negative remaining.
+        ' Past the end (a player a hair ahead of the length) never shows a negative remaining or a position beyond the length.
         Assert.Equal("-00:00 / 10:00", TransportRules.FormatClock(601000, 600000, True))
+        Assert.Equal("10:00 / 10:00", TransportRules.FormatClock(601000, 600000, False))
+        Assert.Equal("00:00 / 00:00", TransportRules.FormatClock(1000, 400, False))
+        Assert.Equal("00:00 / 00:00", TransportRules.FormatClock(1000, 0, False))
     End Sub
 
     <Fact>

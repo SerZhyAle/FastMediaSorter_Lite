@@ -12,6 +12,7 @@ Imports Xunit
 ''' the way WndProc hands it one; the acknowledgement is asserted, and so is the absence of any
 ''' sharing side effect.
 ''' </summary>
+<Collection(UiLanguageCollection.Name)>
 Public Class ActivationDeliveryTests
 
     <Theory>
@@ -336,6 +337,64 @@ Public Class ActivationDeliveryTests
         queue.Complete("D:\Photos")
         clock.NowMs = FolderProposalQueue.DedupWindowMs + 1
         Assert.Equal(ProposalVerdict.Queued, queue.Offer("D:\Photos", Nothing))
+    End Sub
+
+    <Fact>
+    Public Sub Viewer_share_prefix_marks_origin_while_bare_folder_stays_outside()
+        Dim fromViewer As CompanionCommand = CompanionCommand.Parse(CompanionCommand.ViewerShareCommandPrefix & "D:\Photos\")
+        Assert.Equal(CompanionCommandKind.ShareFolder, fromViewer.Kind)
+        Assert.Equal("D:\Photos", fromViewer.Folder)
+        Assert.True(fromViewer.FromViewer)
+
+        Dim outside As CompanionCommand = CompanionCommand.Parse("D:\Photos\")
+        Assert.Equal(CompanionCommandKind.ShareFolder, outside.Kind)
+        Assert.Equal("D:\Photos", outside.Folder)
+        Assert.False(outside.FromViewer)
+
+        Dim plan As LaunchPlan = LaunchArguments.Classify(New String() {CompanionCommand.ViewerShareCommandPrefix & "D:\Photos"})
+        Assert.Equal("D:\Photos", plan.Folder)
+        Assert.True(plan.FromViewer)
+        Assert.Equal(CompanionCommand.ViewerShareCommandPrefix & "D:\Photos", plan.ForwardPayload())
+
+        Dim downgraded As String = Program.CompatiblePayload(CompanionCommand.ViewerShareCommandPrefix & "D:\Photos", New Version(26, 12, 20, 0))
+        Assert.Equal("D:\Photos", downgraded)
+
+        Dim kept As String = Program.CompatiblePayload(CompanionCommand.ViewerShareCommandPrefix & "D:\Photos", ShareActivationPolicy.MinViewerShareVersion)
+        Assert.Equal(CompanionCommand.ViewerShareCommandPrefix & "D:\Photos", kept)
+
+        Dim clock As New FakeClock()
+        Dim queue As New FolderProposalQueue(AddressOf clock.Read)
+        Assert.Equal(ProposalVerdict.Queued, queue.Offer("D:\Photos", Nothing, fromViewer:=True))
+        Assert.Equal(ProposalVerdict.Queued, queue.Offer("D:\Docs", Nothing, fromViewer:=False))
+        Dim first As FolderProposal = queue.TakeNextProposal()
+        Assert.Equal("D:\Photos", first.Folder)
+        Assert.True(first.FromViewer)
+        Dim second As FolderProposal = queue.TakeNextProposal()
+        Assert.Equal("D:\Docs", second.Folder)
+        Assert.False(second.FromViewer)
+    End Sub
+
+    <Fact>
+    Public Sub Scan_sentence_does_not_contradict_all_files_profile()
+        Dim saved As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "ru"
+            Dim allFilesProfile As New ShareRootParams With {.Profile = "all_files", .AllFiles = False}
+            Dim sentence As String = FolderText.ScanSentence(allFilesProfile)
+            Assert.Contains("любые (не только медиа)", sentence, StringComparison.Ordinal)
+            Assert.DoesNotContain("Все файлы: нет", sentence, StringComparison.Ordinal)
+
+            Dim plainFolder As New ShareRootParams With {.Profile = "none", .AllFiles = False}
+            Assert.Contains("только медиа", FolderText.ScanSentence(plainFolder), StringComparison.Ordinal)
+
+            Dim typedFolder As New ShareRootParams With {.Profile = "photo_storage", .AllFiles = False}
+            Assert.Contains("по типу ресурса", FolderText.ScanSentence(typedFolder), StringComparison.Ordinal)
+
+            Dim explicitMedia As New ShareRootParams With {.Profile = "none", .AllFiles = False, .MediaTypes = New List(Of String) From {"image"}}
+            Assert.Contains("выбранные типы", FolderText.ScanSentence(explicitMedia), StringComparison.Ordinal)
+        Finally
+            Localization.CurrentCode = saved
+        End Try
     End Sub
 
 End Class

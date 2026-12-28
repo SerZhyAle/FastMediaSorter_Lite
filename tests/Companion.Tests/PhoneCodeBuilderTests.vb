@@ -43,9 +43,24 @@ Public Class PhoneCodeBuilderTests
         Return Row("C:\__fms_phone_code__\Music", "Music", served)
     End Function
 
+    ' No test reads this PC's own "LAN only" setting.
+    Private Shared Function NewBuilder() As PhoneCodeBuilder
+        Return New PhoneCodeBuilder() With {.ServerLanOnly = Function() False}
+    End Function
+
+    <Fact>
+    Public Sub A_server_limited_to_the_local_network_keeps_the_internet_address_out_of_every_code()
+        Dim reach As New WorkerReachability With {.LanAddress = "192.168.1.50", .ExternalHost = "203.0.113.5"}
+        Dim builder As PhoneCodeBuilder = NewBuilder()
+        builder.ServerLanOnly = Function() True
+        Dim json As String = builder.Build(Status(reach), New List(Of FolderRow) From {Photos()}).Code.Json
+        Assert.DoesNotContain("203.0.113.5", json)
+        Assert.Contains("192.168.1.50", json)
+    End Sub
+
     <Fact>
     Public Sub No_served_folder_gives_the_sentence_and_no_code()
-        Dim builder As New PhoneCodeBuilder()
+        Dim builder As PhoneCodeBuilder = NewBuilder()
         For Each rows As List(Of FolderRow) In New List(Of List(Of FolderRow)) From {
             New List(Of FolderRow)(),
             New List(Of FolderRow) From {Photos(served:=False)},
@@ -60,7 +75,7 @@ Public Class PhoneCodeBuilderTests
 
     <Fact>
     Public Sub A_row_the_worker_has_no_root_for_is_asked_for_but_not_covered()
-        Dim result As PhoneCodeResult = New PhoneCodeBuilder().Build(Status(),
+        Dim result As PhoneCodeResult = NewBuilder().Build(Status(),
             New List(Of FolderRow) From {Photos(), Row("D:\not-a-root", "Elsewhere")})
         Assert.NotNull(result.Code)
         Assert.Equal(New String() {"C:\__fms_phone_code__\Photos"}, result.Selection.Selected.Select(Function(r) r.hostPath).ToArray())
@@ -69,7 +84,7 @@ Public Class PhoneCodeBuilderTests
 
     <Fact>
     Public Sub NoPassword_leaves_the_password_out_of_the_json_and_the_text()
-        Dim builder As New PhoneCodeBuilder() With {.NoPassword = True}
+        Dim builder As New PhoneCodeBuilder() With {.ServerLanOnly = Function() False, .NoPassword = True}
         Dim result As PhoneCodeResult = builder.Build(Status(), New List(Of FolderRow) From {Photos()})
         Assert.NotNull(result.Code)
         Assert.False(result.Code.PasswordIncluded)
@@ -82,7 +97,7 @@ Public Class PhoneCodeBuilderTests
 
     <Fact>
     Public Sub The_default_code_carries_the_password_and_says_nothing()
-        Dim builder As New PhoneCodeBuilder()
+        Dim builder As PhoneCodeBuilder = NewBuilder()
         Dim result As PhoneCodeResult = builder.Build(Status(), New List(Of FolderRow) From {Photos(), Music()})
         Assert.True(result.Code.PasswordIncluded)
         Assert.Contains("""password"":""" & Password & """", result.Code.Json)
@@ -97,8 +112,8 @@ Public Class PhoneCodeBuilderTests
     Public Sub LanOnly_keeps_the_internet_address_out_of_the_code()
         Dim reach As New WorkerReachability With {.LanAddress = "192.168.1.50", .ExternalHost = "203.0.113.5"}
         Dim rows As New List(Of FolderRow) From {Photos()}
-        Dim lanOnly As New PhoneCodeBuilder() With {.LanOnly = True}
-        Assert.Contains("203.0.113.5", New PhoneCodeBuilder().Build(Status(reach), rows).Code.Json)
+        Dim lanOnly As New PhoneCodeBuilder() With {.ServerLanOnly = Function() False, .LanOnly = True}
+        Assert.Contains("203.0.113.5", NewBuilder().Build(Status(reach), rows).Code.Json)
         Assert.DoesNotContain("203.0.113.5", lanOnly.Build(Status(reach), rows).Code.Json)
     End Sub
 
@@ -106,7 +121,7 @@ Public Class PhoneCodeBuilderTests
     Public Sub A_malformed_key_fingerprint_is_refused_with_its_own_sentence()
         Dim bad As WorkerStatus = Status()
         bad.Fingerprint = "SHA256:abc123"
-        Dim result As PhoneCodeResult = New PhoneCodeBuilder().Build(bad, New List(Of FolderRow) From {Photos()})
+        Dim result As PhoneCodeResult = NewBuilder().Build(bad, New List(Of FolderRow) From {Photos()})
         Assert.Null(result.Code)
         Assert.Equal(PhoneCodeRefusal.BadFingerprint, result.Refusal)
         Assert.Equal(Localization.T("Отпечаток ключа сервера неверен. Перезапустите общий доступ и повторите попытку."), result.Text)
@@ -129,14 +144,14 @@ Public Class PhoneCodeBuilderTests
         Dim rows As New List(Of FolderRow) From {Photos()}
         Dim selection As PhoneCodeSelection = PhoneCodeBuilder.SelectFolders(Status(), rows)
         Dim key As String = PhoneCodeAccessCheck.AccessKeyOf(selection.Selected, "User")
-        Dim plain As String = New PhoneCodeBuilder().RevisionKey(selection, key)
-        Dim lanOnly As New PhoneCodeBuilder() With {.LanOnly = True}
-        Dim noPassword As New PhoneCodeBuilder() With {.NoPassword = True}
+        Dim plain As String = NewBuilder().RevisionKey(selection, key)
+        Dim lanOnly As New PhoneCodeBuilder() With {.ServerLanOnly = Function() False, .LanOnly = True}
+        Dim noPassword As New PhoneCodeBuilder() With {.ServerLanOnly = Function() False, .NoPassword = True}
         Assert.NotEqual(plain, lanOnly.RevisionKey(selection, key))
         Assert.NotEqual(plain, noPassword.RevisionKey(selection, key))
         rows(0).Params.Label = "Renamed"
-        Assert.NotEqual(plain, New PhoneCodeBuilder().RevisionKey(PhoneCodeBuilder.SelectFolders(Status(), rows), key))
-        Assert.NotEqual(plain, New PhoneCodeBuilder().RevisionKey(selection, PhoneCodeAccessCheck.AccessKeyOf(selection.Selected, "SystemService")))
+        Assert.NotEqual(plain, NewBuilder().RevisionKey(PhoneCodeBuilder.SelectFolders(Status(), rows), key))
+        Assert.NotEqual(plain, NewBuilder().RevisionKey(selection, PhoneCodeAccessCheck.AccessKeyOf(selection.Selected, "SystemService")))
     End Sub
 
     <Fact>
@@ -167,12 +182,12 @@ Public Class PhoneCodeBuilderTests
 
     <Fact>
     Public Async Function BuildAsync_answers_what_Build_answers() As System.Threading.Tasks.Task
-        Dim result As PhoneCodeResult = Await New PhoneCodeBuilder().BuildAsync(Status(), New List(Of FolderRow) From {Photos()}, CancellationToken.None)
+        Dim result As PhoneCodeResult = Await NewBuilder().BuildAsync(Status(), New List(Of FolderRow) From {Photos()}, CancellationToken.None)
         Assert.NotNull(result.Code)
         Using cts As New CancellationTokenSource()
             cts.Cancel()
             Await Assert.ThrowsAnyAsync(Of OperationCanceledException)(
-                Function() New PhoneCodeBuilder().BuildAsync(Status(), New List(Of FolderRow) From {Photos()}, cts.Token))
+                Function() NewBuilder().BuildAsync(Status(), New List(Of FolderRow) From {Photos()}, cts.Token))
         End Using
     End Function
 

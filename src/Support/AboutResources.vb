@@ -72,6 +72,7 @@ Public NotInheritable Class AboutResources
             Dim relative As String = ContextHelp.Resolve(surfaceId, languageCode)
             If String.IsNullOrEmpty(relative) Then Return ""
             Dim address As String = ContextHelp.Extract(relative)
+            If String.IsNullOrEmpty(address) Then Return ""
             Return If(File.Exists(New Uri(address).LocalPath), address, "")
         Catch ex As Exception
             AppFileLogger.LogException("About: locating the shipped help", ex)

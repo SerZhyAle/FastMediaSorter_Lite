@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -261,7 +261,7 @@ Friend NotInheritable Class ExchangeSealedBroadcastSession
     Public Function Refresh() As Boolean
         Dim dir As IExchangeSealedDirectory = CurrentDirectory()
         If dir Is Nothing OrElse Not dir.CanSealThroughServer Then Return NeedsPublish()
-        Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = dir.Recipients()
+        Dim recipients As IReadOnlyList(Of ExchangeSealedRecipient) = ExchangeSealedRecipients.ManualRecipientsOf(dir, includeSelf:=True)
         If recipients Is Nothing OrElse recipients.Count = 0 Then Return NeedsPublish()
         ' A box addresses at most 40 recipients (item DH): the directory lists them most recently seen first, so the first 40 stay.
         If recipients.Count > ExchangeSealedBox.MaxRecipients Then recipients = recipients.Take(ExchangeSealedBox.MaxRecipients).ToList()

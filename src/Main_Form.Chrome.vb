@@ -108,6 +108,8 @@ Partial Public Class Main_Form
         ChromeSyncRecipientsOverlayLifecycle()
         ' A reader's side pane starts below the lowest pinned top panel, which this click may have changed (L0280).
         DocumentPaneFollowsChrome()
+        ' A fitted picture stays inside the vertical area left free by pinned anchored panels (FMSWIN-1130).
+        SyncMediaFitViewport()
         Try
             modern_Preferences.Save()
         Catch ex As Exception
@@ -170,6 +172,7 @@ Partial Public Class Main_Form
         ' The carrier must exist before the rows are built: a Nothing carrier is skipped by
         ' BuildChromeRow, which would drop the button for the whole session (ticket 118 13.3).
         EnsureResourceButton()
+        EnsureOpenUrlButton()
         EnsureImageMenuButton()
         If chrome_Panels.Count = 0 Then BuildChromePanels()
         ChromeConfigure()
@@ -189,7 +192,7 @@ Partial Public Class Main_Form
         ' btn_Full_Screen moved to the window-controls panel as win_Full_Screen (FMSWIN-0763); the
         ' Designer control stays for the x86 fallback.
         BuildChromeRow("chrome_Row1", New Control() {
-            chkbox_Top_Most, cmbox_Sort, cmbox_Media_Folder, btn_choose_file, btn_Select_Folder, btn_Resource,
+            chkbox_Top_Most, cmbox_Sort, cmbox_Media_Folder, btn_choose_file, btn_Open_Url, btn_Select_Folder, btn_Resource,
             btn_Review, btn_Panel, lbl_Slideshow_Time, lbl_Info, btn_Move_Table})
         ' The settings button lives on row 1, after "i": the row reads folder first, file
         ' second, window-level commands last. toolbar_Row2_Items itself stays as the shared
@@ -351,8 +354,8 @@ Partial Public Class Main_Form
             If carrier Is Nothing Then Continue For
             Dim kind As ChromeItemKind = ChromeItemKind.Button
             If TypeOf carrier Is Label AndAlso carrier IsNot lbl_Info AndAlso carrier IsNot lbl_Zoom Then kind = ChromeItemKind.Text
-            If carrier Is chkbox_Top_Most OrElse carrier Is btn_Slideshow Then kind = ChromeItemKind.Toggle
-            If carrier Is cmbox_Sort OrElse carrier Is btn_RecentFiles OrElse carrier Is btn_Resource OrElse carrier Is lbl_Zoom Then kind = ChromeItemKind.MenuButton
+            If carrier Is chkbox_Top_Most OrElse carrier Is btn_Slideshow OrElse carrier Is btn_Random_Slideshow Then kind = ChromeItemKind.Toggle
+            If carrier Is cmbox_Sort OrElse carrier Is btn_RecentFiles OrElse carrier Is btn_Resource OrElse carrier Is btn_Open_Url OrElse carrier Is lbl_Zoom Then kind = ChromeItemKind.MenuButton
             Dim item As New ChromeItem(carrier.Name, kind) With {
                 .Destructive = carrier Is bt_Delete OrElse carrier Is btn_ToVideo,
                 .ShowCaptionWithGlyph = carrier Is btn_Prev_File OrElse carrier Is btn_Next_File OrElse carrier Is bt_Delete OrElse carrier Is btn_Tracks}
@@ -391,6 +394,7 @@ Partial Public Class Main_Form
             If carrier Is btn_RecentFiles Then item.Action = Sub() ChromeShowRecentFiles(item)
             If carrier Is btn_Resource Then item.Action = Sub() ChromeShowResourceMenu(item)
             If carrier Is btn_choose_file Then item.SecondaryAction = Sub() ChromeShowOpenUrlMenu(item)
+            If carrier Is btn_Open_Url Then item.Action = Sub() ChromeShowOpenUrlMenu(item)
             If carrier Is btn_Translate Then item.SecondaryAction = Sub() btn_Translate_MouseUp(btn_Translate, New MouseEventArgs(MouseButtons.Right, 1, 0, 0, 0))
             If carrier Is cmbox_Media_Folder Then
                 item.PreferredWidth = ChromeMetrics.PathWidth
@@ -1117,6 +1121,8 @@ Partial Public Class Main_Form
             caption = Localization.T("Преобразовать в видео")
         ElseIf carrier Is btn_choose_file Then
             caption = Localization.T("Выбрать файл..")
+        ElseIf carrier Is btn_Open_Url Then
+            caption = carrier.Text
         ElseIf carrier Is btn_Select_Folder Then
             caption = Localization.T("Выбрать папку..")
         ElseIf carrier Is btn_Image_Menu Then
@@ -1134,10 +1140,13 @@ Partial Public Class Main_Form
             caption = "⤮▶"
             item.CaptionIsSymbol = True
         End If
-        If carrier Is btn_Translate OrElse carrier Is btn_TranslateBrowser OrElse carrier Is btn_Edit OrElse
-           carrier Is btn_Tracks OrElse carrier Is btn_ToVideo OrElse carrier Is btn_Resource Then visible = Not toolbar_Hidden_Items.Contains(carrier)
+        ' Honour SetToolbarItemHidden for every synced carrier (including archive-hidden btn_Rename and bt_Delete)
+        ' without overriding a False computed above for Label or btn_Image_Menu.
+        If toolbar_Hidden_Items.Contains(carrier) Then visible = False
         Dim checked As Boolean = If(carrier Is chkbox_Top_Most, chkbox_Top_Most.Checked,
-                                    carrier Is btn_Slideshow AndAlso Is_slide_show_mode)
+                                    If(carrier Is btn_Slideshow,
+                                       SlideshowToolbarRules.IsOrderedToggleChecked(Is_slide_show_mode, is_Slide_Show_Random_Mode),
+                                       carrier Is btn_Random_Slideshow AndAlso SlideshowToolbarRules.IsRandomToggleChecked(Is_slide_show_mode, is_Slide_Show_Random_Mode)))
         Dim tip As String = If(toolTip Is Nothing, "", toolTip.GetToolTip(carrier))
         Dim name As String = If(TypeOf carrier Is Button, OverflowText(DirectCast(carrier, Button)), tip)
         If name.Length = 0 Then name = carrier.Text
@@ -1166,12 +1175,13 @@ Partial Public Class Main_Form
         If carrier Is cmbox_Media_Folder Then tip &= vbLf & Localization.T("Правая кнопка - меню: папка, файл, архив, ресурсы, раздача")
         If carrier Is cmbox_Sort Then tip = Localization.TF("Порядок сортировки файлов: {0}", SortDisplayText(cmbox_Sort.SelectedIndex))
         If carrier Is btn_ToVideo Then name = Localization.T("Преобразовать в видео")
+        If carrier Is btn_Slideshow Then tip = Localization.T(SlideshowToolbarRules.TooltipKey(False, checked))
+        If carrier Is btn_Random_Slideshow Then tip = Localization.T(SlideshowToolbarRules.TooltipKey(True, checked))
         ' A counter or a zoom value keeps its slot while its text changes length (125 UX-313b).
         If carrier Is lbl_File_Number Then item.ReservedText = Localization.TF("{0} из {1}", 9999, 9999)
         If carrier Is lbl_Zoom Then item.ReservedText = "1600 %"
         If carrier Is lbl_Slideshow_Time Then item.ReservedText = "99.9s"
-        ' A button that comes and goes with the kind of the file keeps its place while it is away, so the ones after
-        ' it do not jump when paging reaches a video (125 UX-313b).
+        ' Conditional viewer toolbar controls collapse when hidden instead of leaving blank gaps (FMSWIN-1063).
         item.KeepsSlotWhenHidden = ChromeMenuRules.KeepsSlotWhenHidden(carrier.Name, DocHtmlTranslate.IsAvailableCached())
         Dim changed As Boolean = previousGlyph <> item.GlyphId OrElse item.Caption <> caption OrElse item.Visible <> visible OrElse
             item.Checked <> checked OrElse item.Enabled <> carrier.Enabled OrElse item.Tooltip <> tip OrElse item.AccessibleName <> name OrElse
@@ -1210,6 +1220,28 @@ Partial Public Class Main_Form
         Return changed
     End Function
 
+    ''' <summary>Pushes the state of specific legacy carriers into their floating chrome items immediately and
+    ''' re-lays out any affected panel (instead of waiting for the next timer tick).</summary>
+    Private Sub SyncChromeCarriers(ParamArray carriers As Control())
+        If chrome_Panels.Count = 0 OrElse carriers Is Nothing OrElse carriers.Length = 0 Then Return
+        For Each p As ChromePanel In chrome_Panels
+            If p.Host Is Nothing OrElse p.Host.IsDisposed OrElse p.Host.Surface Is Nothing OrElse p.Host.Surface.IsDisposed Then Continue For
+            Dim changed As Boolean = False
+            For Each pair In p.Legacy
+                If System.Array.IndexOf(Of Control)(carriers, pair.Value) >= 0 Then
+                    If SyncChromeItem(pair.Key, pair.Value) Then changed = True
+                End If
+            Next
+            If changed Then
+                p.Host.Surface.LayoutItems()
+                If p.Host.Visible Then
+                    Dim r As Rectangle = ChromePanelRect(p)
+                    If p.Host.Bounds <> r Then p.Host.Bounds = r
+                End If
+            End If
+        Next
+    End Sub
+
     Private Sub Chrome_ItemInvoked(sender As Object, item As ChromeItem)
         If item.Id <> "cmbox_Media_Folder" AndAlso chrome_Path IsNot Nothing AndAlso chrome_Path.ContainsFocus Then chrome_Path.EndEditing(True)
         ' Another command ran while a page or chapter number was being typed: Enter would go back to the old place, so the box
@@ -1219,6 +1251,10 @@ Partial Public Class Main_Form
             For Each pair In panel.Legacy
                 SyncChromeItem(pair.Key, pair.Value)
             Next
+            If panel.Host.Visible Then
+                Dim r As Rectangle = ChromePanelRect(panel)
+                If panel.Host.Bounds <> r Then panel.Host.Bounds = r
+            End If
             panel.Host.Surface.LayoutItems()
             panel.LastActivity = chrome_Clock.ElapsedMilliseconds
         Next
@@ -1757,6 +1793,34 @@ Partial Public Class Main_Form
             If p.Host.Bounds <> r Then p.Host.Bounds = r
         Next
         DocumentPaneFollowsChrome()
+        SyncMediaFitViewport()
+    End Sub
+
+    ''' <summary>Vertical room occupied by pinned, anchored floating panels in panel_Media client
+    ''' coordinates (FMSWIN-1130): top toolbar rows and document panel at the top, status strip at
+    ''' the bottom. Window controls (corner-only), free user-dragged panels, unpinned panels, and
+    ''' panels hidden by super-full-screen or slideshow reserve 0 px.</summary>
+    Private Sub ChromePinnedVerticalInsets(ByRef topInset As Integer, ByRef bottomInset As Integer)
+        topInset = 0
+        bottomInset = 0
+        If panel_Media Is Nothing OrElse Not ChromeUsable() Then Return
+        Dim hideToolbar As Boolean = SlideshowHidesToolbar()
+        Dim hideStatus As Boolean = SlideshowHidesStatus()
+        Dim mediaHeight As Integer = panel_Media.ClientSize.Height
+        For Each other As ChromePanel In chrome_Panels
+            If Not ChromePanelPinned(other) OrElse ChromePanelIsFree(other) Then Continue For
+            If other.Name = "chrome_Row1" OrElse other.Name = "chrome_Row2" OrElse other.Name = Document_Panel_Name Then
+                If hideToolbar Then Continue For
+                Dim clientRect As Rectangle = panel_Media.RectangleToClient(ChromeAnchoredRect(other))
+                topInset = Math.Max(topInset, clientRect.Bottom)
+            ElseIf other.Name = "chrome_Status" Then
+                If hideStatus Then Continue For
+                Dim clientRect As Rectangle = panel_Media.RectangleToClient(ChromeAnchoredRect(other))
+                bottomInset = Math.Max(bottomInset, mediaHeight - clientRect.Top)
+            End If
+        Next
+        topInset = Math.Max(0, topInset)
+        bottomInset = Math.Max(0, bottomInset)
     End Sub
 
     ''' <summary>The pointer reveals a panel from a band across the appropriate edge.</summary>

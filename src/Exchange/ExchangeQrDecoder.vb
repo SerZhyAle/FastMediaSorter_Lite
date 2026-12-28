@@ -49,6 +49,15 @@ Friend NotInheritable Class ExchangeQrDecoder
         Return False
     End Function
 
+    ''' <summary>Decodes a QR code from a Bitmap and parses it as an FMSLINK1: link.</summary>
+    Public Shared Function TryDecodeLinkBitmap(bitmap As Bitmap) As ExchangeLinkStringResult
+        Dim text As String = ""
+        If Not TryDecode(bitmap, text) Then
+            Return ExchangeLinkStringResult.Refused(ExchangeLinkStringReason.NotALink, "no QR code decoded")
+        End If
+        Return ExchangeLinkString.Parse(text)
+    End Function
+
     ''' <summary>Decodes a QR code from an image file path.</summary>
     Public Shared Function TryDecodeFile(path As String, ByRef text As String) As Boolean
         text = ""

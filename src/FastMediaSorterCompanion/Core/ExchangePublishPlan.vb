@@ -57,10 +57,12 @@ Friend NotInheritable Class ExchangePlannedShare
     Public ReadOnly LinkGrantId As String
     Public ReadOnly LinkLogin As String
     Public ReadOnly ExternalRoot As Boolean
+    ''' <summary>True when this share may be sealed to pre-link retained peers without `circle-v1` (DEVICE-EXCHANGE 1.46 item JG).</summary>
+    Public ReadOnly IncludeRetainedPeers As Boolean
 
     Public Sub New(name As String, resourceId As String, shareId As String, accessJson As String, publicPortRequest As Integer?,
                    Optional pinProtected As Boolean = False, Optional linkGrantId As String = "", Optional linkLogin As String = "",
-                   Optional externalRoot As Boolean = False, Optional displayName As String = "")
+                   Optional externalRoot As Boolean = False, Optional displayName As String = "", Optional includeRetainedPeers As Boolean = True)
         Me.Name = name
         Dim trimmedDisplay As String = If(displayName, "").Trim()
         Me.DisplayName = If(trimmedDisplay.Length > 0, trimmedDisplay, name)
@@ -72,6 +74,7 @@ Friend NotInheritable Class ExchangePlannedShare
         Me.LinkGrantId = If(linkGrantId, "")
         Me.LinkLogin = If(linkLogin, "")
         Me.ExternalRoot = externalRoot
+        Me.IncludeRetainedPeers = includeRetainedPeers
     End Sub
 
     Public Overrides Function ToString() As String
@@ -109,6 +112,12 @@ Friend NotInheritable Class ExchangePublishInputs
     Public Property HasOtherDevices As Boolean = True
     ''' <summary>Explicitly published folders when global <see cref="Publish"/> is False.</summary>
     Public Property PublishedFolders As IReadOnlyCollection(Of String) = Nothing
+    ''' <summary>True when personal access circle mode is active (item JG distinguishes manual shares from base offering).</summary>
+    Public Property PersonalActive As Boolean = False
+    ''' <summary>True when the user explicitly turned on strict-mode <c>PublishShares</c>.</summary>
+    Public Property StrictPublish As Boolean = False
+    ''' <summary>Folders manually added by the user (e.g. <c>ShareKnownFolders.All()</c>), never auto-offered drives.</summary>
+    Public Property ManualSharedFolders As IReadOnlyCollection(Of String) = Nothing
 
 End Class
 
@@ -167,6 +176,13 @@ Friend NotInheritable Class ExchangePublishPlan
             For Each folder As String In inputs.PublishedFolders
                 Dim cleaned As String = FolderPaths.Clean(folder)
                 If cleaned.Length > 0 Then explicitFolders.Add(cleaned)
+            Next
+        End If
+        Dim manualFolders As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        If inputs.ManualSharedFolders IsNot Nothing Then
+            For Each folder As String In inputs.ManualSharedFolders
+                Dim cleaned As String = FolderPaths.Clean(folder)
+                If cleaned.Length > 0 Then manualFolders.Add(cleaned)
             Next
         End If
         If Not inputs.Publish AndAlso explicitFolders.Count = 0 Then Return New ExchangePublishPlan(ExchangePublishBlock.Off, none, state, "")
@@ -244,10 +260,17 @@ Friend NotInheritable Class ExchangePublishPlan
             If String.Equals(r.name, carrier, StringComparison.Ordinal) Then request = If(state.CarrierPort > 0, state.CarrierPort, 0)
             Dim rawLabel As String = If(inputs.LabelFor Is Nothing, "", If(inputs.LabelFor.Invoke(If(r.hostPath, "")), "")).Trim()
             Dim displayName As String = If(rawLabel.Length > 0, rawLabel, r.name)
+            Dim includeRetained As Boolean = True
+            If inputs.PersonalActive Then
+                Dim cleanedHost As String = FolderPaths.Clean(If(r.hostPath, ""))
+                Dim isExplicit As Boolean = cleanedHost.Length > 0 AndAlso explicitFolders.Contains(cleanedHost)
+                Dim isManualKnown As Boolean = cleanedHost.Length > 0 AndAlso manualFolders.Contains(cleanedHost)
+                includeRetained = isExplicit OrElse (inputs.StrictPublish AndAlso isManualKnown)
+            End If
             planned.Add(New ExchangePlannedShare(r.name, entry.ResourceId, shareId, access, request, r.pinProtected,
                                                  If(shareId.Length > 0, entry.LinkGrantId, ""),
                                                  If(shareId.Length > 0, entry.LinkLogin, ""),
-                                                 externalRoot, displayName))
+                                                 externalRoot, displayName, includeRetained))
         Next
         Return New ExchangePublishPlan(ExchangePublishBlock.None, planned, current, carrier)
     End Function

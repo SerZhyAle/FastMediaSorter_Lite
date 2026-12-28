@@ -7,6 +7,7 @@ Imports System.Drawing
 Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ''' <summary>
@@ -148,6 +149,77 @@ Public Class ThumbnailCacheKeyTests
         End Using
         Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
         Assert.Single(Directory.GetFiles(dir, ThumbnailCacheKey.File_Pattern))
+    End Sub
+
+    <Fact>
+    Public Sub Put_ReplacesExistingThumbnailAndRetriesTransientLock()
+        Dim store As New ThumbnailCacheStore(dir, 64)
+        Using first As Bitmap = Swatch(8, 8, Color.FromArgb(255, 10, 20, 30))
+            store.Put("k-lock", first)
+        End Using
+        Dim entry As String = Path.Combine(dir, ThumbnailCacheKey.FileNameFor("k-lock"))
+
+        Dim locked As New ManualResetEventSlim(False)
+        Dim release As New ManualResetEventSlim(False)
+        Dim holder As Task = Task.Run(
+            Sub()
+                Using fs As New FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.Read)
+                    locked.Set()
+                    release.Wait(2000)
+                End Using
+            End Sub)
+        Assert.True(locked.Wait(2000))
+        Dim releaser As Task = Task.Run(
+            Sub()
+                Thread.Sleep(120)
+                release.Set()
+            End Sub)
+
+        Using updated As Bitmap = Swatch(8, 8, Color.FromArgb(255, 200, 100, 50))
+            store.Put("k-lock", updated)
+        End Using
+        Task.WaitAll(holder, releaser)
+
+        Using hit As Bitmap = store.TryGet("k-lock")
+            Assert.NotNull(hit)
+            Dim px As Color = hit.GetPixel(4, 4)
+            Assert.Equal(200, px.R)
+            Assert.Equal(100, px.G)
+            Assert.Equal(50, px.B)
+        End Using
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Put_OnPersistentLockKeepsOldBytesAndLeaksNoTemp()
+        Dim store As New ThumbnailCacheStore(dir, 64)
+        Using first As Bitmap = Swatch(8, 8, Color.FromArgb(255, 10, 20, 30))
+            store.Put("k-persist", first)
+        End Using
+        Dim entry As String = Path.Combine(dir, ThumbnailCacheKey.FileNameFor("k-persist"))
+        Dim original As Byte() = File.ReadAllBytes(entry)
+
+        Using holder As New FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.Read)
+            Using replacement As Bitmap = Swatch(8, 8, Color.FromArgb(255, 220, 10, 10))
+                store.Put("k-persist", replacement)
+            End Using
+        End Using
+
+        Assert.Equal(original, File.ReadAllBytes(entry))
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub Clear_AlsoRemovesStrandedTmpFiles()
+        Dim store As New ThumbnailCacheStore(dir, 64)
+        Directory.CreateDirectory(dir)
+        Dim staleTmp As String = Path.Combine(dir, "stranded.tmp")
+        File.WriteAllBytes(staleTmp, New Byte() {1, 2, 3})
+
+        store.Clear()
+
+        Assert.False(File.Exists(staleTmp))
+        Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
     End Sub
 
     ''' <summary>The budget is a ceiling: when the directory is over it, the OLDEST entries go.</summary>

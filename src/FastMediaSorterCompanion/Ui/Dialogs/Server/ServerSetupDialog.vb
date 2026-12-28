@@ -141,6 +141,9 @@ Friend NotInheritable Class ServerSetupDialog
     Private Shared Function KeepIfChosen(login As String, password As String) As Boolean
         Dim settings As New ExchangeSettings()
         settings.Load()
-        Return settings.KeepAccountPasswords AndAlso ExchangeAccountPasswordStore.CreateDefault().Save(login, password)
+        If Not settings.KeepAccountPasswords Then Return False
+        Dim kept As Boolean = ExchangeAccountPasswordStore.CreateDefault().Save(login, password)
+        If Not kept Then AppFileLogger.WriteLine("Exchange admin: the account password could not be kept")
+        Return kept
     End Function
 End Class

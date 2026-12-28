@@ -126,6 +126,57 @@ Namespace FilePanel
             End Using
         End Sub
 
+        <Fact>
+        Public Sub View_menu_captions_do_not_repeat_and_subtitles_have_no_trailing_sentence_mark()
+            Dim trailingMarks As Char() = {"."c, ChrW(&H964), ChrW(&H6D4), ChrW(&H3002)}
+            InLivePanel(
+                Sub(ctx, panel)
+                    For Each code As String In SceneLanguage.Codes
+                        Using SceneLanguage.Apply(code)
+                            Dim parentCaption As String = Localization.T("Вид")
+                            Dim rows = FilePanelView.Rows(ctx, panel.PaneA)
+                            Dim menu = FilePanelView.Menu(ctx, panel.PaneA)
+                            Dim modeRow = rows.Single(Function(item) item.Id = "view.mode")
+                            Dim modeMenu = menu.Single(Function(item) item.Id = "view.mode")
+                            Dim cycleMenu = menu.Single(Function(item) item.Id = "view.cycle")
+
+                            Assert.False(String.Equals(modeRow.Caption, parentCaption, StringComparison.OrdinalIgnoreCase),
+                                         code & ": view.mode row caption repeats cmd.view")
+                            Assert.False(String.Equals(modeMenu.Caption, parentCaption, StringComparison.OrdinalIgnoreCase),
+                                         code & ": view.mode menu caption repeats cmd.view")
+                            Assert.False(String.Equals(modeMenu.Caption, cycleMenu.Caption, StringComparison.OrdinalIgnoreCase),
+                                         code & ": view.mode caption repeats view.cycle")
+
+                            For Each row As SettingBase In rows
+                                Assert.False(String.IsNullOrWhiteSpace(row.Description), code & ": " & row.Id)
+                                Assert.False(trailingMarks.Contains(row.Description.TrimEnd()(row.Description.TrimEnd().Length - 1)),
+                                             code & ": trailing mark in row description for " & row.Id & ": " & row.Description)
+                            Next
+
+                            For Each item As KitCommand In menu
+                                If Not String.IsNullOrEmpty(item.Description) Then
+                                    Dim trimmed As String = item.Description.TrimEnd()
+                                    Assert.False(trailingMarks.Contains(trimmed(trimmed.Length - 1)),
+                                                 code & ": trailing mark in menu description for " & item.Id & ": " & item.Description)
+                                End If
+                            Next
+                        End Using
+                    Next
+
+                    Using SceneLanguage.Apply("ru")
+                        Assert.Equal("Режим отображения", Row(Of ChoiceSetting)(ctx, panel.PaneA, "view.mode").Caption)
+                        Assert.Equal("Размер карточек в панели предварительного просмотра",
+                                     Row(Of ChoiceSetting)(ctx, panel.PaneA, "view.thumb_size").Description)
+                    End Using
+
+                    Using SceneLanguage.Apply("en")
+                        Assert.Equal("Display mode", Row(Of ChoiceSetting)(ctx, panel.PaneA, "view.mode").Caption)
+                        Assert.Equal("Size of cards in the preview panel",
+                                     Row(Of ChoiceSetting)(ctx, panel.PaneA, "view.thumb_size").Description)
+                    End Using
+                End Sub)
+        End Sub
+
         Private Shared Function Row(Of T As SettingBase)(ctx As ViewerPageContext, pane As PaneModel, id As String) As T
             Return DirectCast(FilePanelView.Rows(ctx, pane).Single(Function(item) item.Id = id), T)
         End Function

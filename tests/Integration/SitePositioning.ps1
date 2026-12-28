@@ -23,15 +23,15 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'SitePositioning' 2 
 Write-Subject 'SitePositioning' 'scripts/Test-SitePositioning.ps1 against a throw-away tree and the broken variants of it'
 
 $Gate = Join-Path $RepoRoot 'scripts\Test-SitePositioning.ps1'
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-site-positioning-" + [guid]::NewGuid().ToString('N'))
 
 function Write-Text([string]$rel, [string]$text) {
     $p = Join-Path $work $rel
-    New-Item -ItemType Directory -Force -Path (Split-Path $p -Parent) | Out-Null
-    [IO.File]::WriteAllText($p, $text, [Text.UTF8Encoding]::new($false))
+    [void](Write-FileDoText -Path $p -Text $text -Replace)
 }
-function Read-Work([string]$rel) { [IO.File]::ReadAllText((Join-Path $work $rel), [Text.UTF8Encoding]::new($false)) }
+function Read-Work([string]$rel) { Read-FileDoText -Path (Join-Path $work $rel) -MaxBytes '8MB' }
 function Edit-Work([string]$rel, [string]$old, [string]$new) {
     $t = Read-Work $rel
     if (-not $t.Contains($old)) { throw "the fixture file $rel has no '$old' to replace" }
@@ -65,7 +65,7 @@ function New-MatrixLabels([string]$lang) {
 }
 
 function New-Fixture {
-    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
+    if (Test-FileDoPath -Path $work) { Remove-FileDoItem -Path $work -Permanent }
     $facts = [ordered]@{
         positioning = [ordered]@{
             source = 'docs/guides/POSITIONING.md'; lead = $Lead
@@ -414,7 +414,7 @@ try {
     Expect 'a research guide without its gate-terms block fails' 1 'no fenced gate-terms block'
 }
 finally {
-    if (Test-Path $work) { Remove-FileDoItem -Path $work -Permanent }
+    if (Test-FileDoPath -Path $work) { Remove-FileDoItem -Path $work -Permanent }
 }
 
 if ($failures.Count) { Exit-Verdict 'SitePositioning' 1 "$($failures.Count) of $cases cases wrong: $($failures -join '; ')" }

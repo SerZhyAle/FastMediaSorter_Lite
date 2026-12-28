@@ -230,11 +230,17 @@ Friend NotInheritable Class WelcomeDialogs
             .HelpSurface = "welcome"}
     End Function
 
-    Friend Shared Sub Show(owner As IWin32Window, host As IWelcomeHost, isPackaged As Boolean)
+    Friend Shared Sub Show(owner As IWin32Window, host As IWelcomeHost, isPackaged As Boolean,
+                           Optional cancelToken As CancellationToken = Nothing)
         Try
-            Dim unused As DialogOutcome = KitDialogHost.Show(owner, Wizard(host, isPackaged))
+            If cancelToken.CanBeCanceled Then
+                Dim timedOut As Boolean = False
+                Dim unused As DialogOutcome = KitDialogHost.ShowWithTimeout(owner, Wizard(host, isPackaged), 0, timedOut, cancelToken)
+            Else
+                Dim unused As DialogOutcome = KitDialogHost.Show(owner, Wizard(host, isPackaged))
+            End If
         Finally
-            host.RecordExit()
+            If WelcomeRules.ShouldRecordExit(cancelToken.IsCancellationRequested) Then host.RecordExit()
         End Try
     End Sub
 

@@ -24,6 +24,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-UiLayout' 2 'the script itself failed' }
 
@@ -43,20 +44,21 @@ $scope = if ($All) { 'all windows' } else { $wanted -join ', ' }
 Write-Subject 'Test-UiLayout' "$scope; $(Get-TreeLabel $root)"
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Exit-Verdict 'Test-UiLayout' 2 'dotnet is not on PATH' }
 $proj = Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj'
-if (-not (Test-Path $proj)) { Exit-Verdict 'Test-UiLayout' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent' }
+if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) { Exit-Verdict 'Test-UiLayout' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent' }
 
 $work = Join-Path $env:TEMP 'fms-tests'
-New-Item -ItemType Directory -Force $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $faultFile = Join-Path $work "ui-layout-$stamp.faults.txt"
 $summaryFile = Join-Path $work "ui-layout-$stamp.summary.jsonl"
 $request = Join-Path $work "ui-layout-$stamp.request.json"
-[ordered]@{
+$requestJson = [ordered]@{
     pages = @(Split-UiList $Page); dialogs = @(Split-UiList $Dialog); languages = @(Split-UiList $Languages)
     scales = @($scaleList); sets = @(Split-UiList $Sets); states = @(Split-UiList $States)
     themes = @(Split-UiList $Themes); profile = $UiProfile
     extended = [bool]$Extended; faultFile = $faultFile; summaryFile = $summaryFile
-} | ConvertTo-Json | Set-Content -LiteralPath $request -Encoding utf8NoBOM
+} | ConvertTo-Json
+[void](Write-FileDoText -Path $request -Text $requestJson -Replace -Encoding 'utf-8')
 
 $broken = @()
 $failed = $false
@@ -84,8 +86,8 @@ foreach ($program in $programs.Keys) {
     }
 }
 
-$rows = @(if (Test-Path $summaryFile) { Get-Content -LiteralPath $summaryFile | ForEach-Object { $_ | ConvertFrom-Json } })
-$faults = @(if (Test-Path $faultFile) { Get-Content -LiteralPath $faultFile })
+$rows = @(if (Test-FileDoPath -Path $summaryFile -PathType Leaf) { Read-FileDoLines -Path $summaryFile | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } })
+$faults = @(if (Test-FileDoPath -Path $faultFile -PathType Leaf) { Read-FileDoLines -Path $faultFile })
 $scenes = ($rows | Measure-Object scenes -Sum).Sum
 $faultScenes = ($rows | Measure-Object faultScenes -Sum).Sum
 $windows = @($rows | ForEach-Object window | Sort-Object -Unique).Count

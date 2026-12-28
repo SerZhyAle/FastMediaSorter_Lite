@@ -23,17 +23,18 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'IconCatalogCarrier'
 Write-Subject 'IconCatalogCarrier' 'scripts/Sync-IconGlyphs.ps1 -Check against throw-away catalogs that differ only in vocabulary.version'
 
 $Tool = Join-Path $RepoRoot 'scripts\Sync-IconGlyphs.ps1'
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-icon-carrier-" + [guid]::NewGuid().ToString('N'))
 
 # A catalog with the files the tool checks for before it looks at a glyph. $carrier = $null leaves the carrier out.
 function New-Catalog([string]$name, $carrier) {
     $root = Join-Path $work $name
     $dir = Join-Path $root 'iconography'
-    New-Item -ItemType Directory -Force -Path (Join-Path $dir 'glyphs') | Out-Null
-    [IO.File]::WriteAllText((Join-Path $dir 'vocabulary.jsonl'), "{}`n")
-    [IO.File]::WriteAllText((Join-Path $dir 'README.md'), "x`n")
-    if ($null -ne $carrier) { [IO.File]::WriteAllText((Join-Path $dir 'vocabulary.version'), "$carrier`n") }
+    [void](New-FileDoDirectory -Path (Join-Path $dir 'glyphs'))
+    [void](Write-FileDoText -Path (Join-Path $dir 'vocabulary.jsonl') -Text "{}`n" -Replace)
+    [void](Write-FileDoText -Path (Join-Path $dir 'README.md') -Text "x`n" -Replace)
+    if ($null -ne $carrier) { [void](Write-FileDoText -Path (Join-Path $dir 'vocabulary.version') -Text "$carrier`n" -Replace) }
     $root
 }
 
@@ -50,7 +51,7 @@ function Expect([string]$name, [int]$code, [string]$message, [string]$notMessage
 }
 
 try {
-    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    [void](New-FileDoDirectory -Path $work)
     $major = New-Catalog 'major' 'ICON-SET 1.0'
     $minor = New-Catalog 'minor' 'ICON-SET 0.99'
     $same  = New-Catalog 'same'  'ICON-SET 0.28'

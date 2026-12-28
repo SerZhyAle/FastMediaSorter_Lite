@@ -123,7 +123,7 @@ Public Class ExchangeLocalJoinTests
         Assert.Equal("alice", s.LastEnroll.Login)
         Assert.Equal("127.0.0.1:22022", s.LastEnroll.Server)
         Assert.Equal("SHA256:real", s.LastEnroll.AcceptedFingerprint)
-        Assert.Equal("HOST", s.LastEnroll.DeviceName)
+        Assert.Equal("HOST (FMS Share)", s.LastEnroll.DeviceName)
         Assert.Equal("", s.LastEnroll.PairingCode)   ' wiped once the agent has it
     End Function
 

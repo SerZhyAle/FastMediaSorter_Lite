@@ -3,6 +3,15 @@ Option Strict On
 ' FMSWIN-0931: the service-mode row of the scheduled page (spec 222 7.7).
 Partial Friend NotInheritable Class ScheduledKitStrings
     Private Shared Sub AddServiceStrings()
+        ' FMSWIN-1174: the program's own words in the Windows password prompt of the elevated helper.
+        Add("Служба операций по расписанию",
+            "Scheduled operations service", "Служба операцій за розкладом", "Dienst für geplante Vorgänge", "Servizio delle operazioni pianificate",
+            "Servicio de operaciones programadas", "Service des opérations planifiées", "Serviço de operações agendadas", "خدمة العمليات المجدولة",
+            "निर्धारित कार्रवाई सेवा", "নির্ধারিত কাজের পরিষেবা", "طے شدہ کارروائیوں کی سروس", "计划操作服务")
+        Add("Введите пароль Windows для {0}.",
+            "Enter the Windows password for {0}.", "Введіть пароль Windows для {0}.", "Geben Sie das Windows-Kennwort für {0} ein.", "Immettere la password di Windows per {0}.",
+            "Escriba la contraseña de Windows de {0}.", "Saisissez le mot de passe Windows de {0}.", "Digite a senha do Windows de {0}.", "أدخل كلمة مرور Windows للحساب {0}.",
+            "{0} का Windows पासवर्ड दर्ज करें।", "{0}-এর Windows পাসওয়ার্ড লিখুন।", "{0} کا Windows پاس ورڈ درج کریں۔", "请输入 {0} 的 Windows 密码。")
         Add("Запускать мой список, когда я не вошёл в систему",
             "Run my list when I am not signed in", "Виконувати мій список, коли я не увійшов у систему",
             "Meine Liste ausführen, wenn ich nicht angemeldet bin", "Esegui il mio elenco quando non ho effettuato l'accesso",

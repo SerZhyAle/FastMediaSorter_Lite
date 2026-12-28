@@ -55,6 +55,14 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <!-- FMSWIN-1404: committed local feed packages\atomicfile (both net48 and net10.0-windows). -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+    <!-- FMSWIN-1353: committed local feed packages\activationkit (both net48 and net10.0-windows). -->
+    <PackageReference Include="Sza.ActivationKit" Version="26.1227.1030" />
+    <!-- FMSWIN-1419: committed local feed packages\diagnosticskit (both net48 and net10.0-windows). -->
+    <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
+    <!-- FMSWIN-1425: committed local feed packages\clipboardguard (both net48 and net10.0-windows). -->
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
@@ -370,6 +378,15 @@
     <Compile Include="..\..\src\Backdrop\WaveParticlesSession.vb">
       <Link>Linked\Backdrop\WaveParticlesSession.vb</Link>
     </Compile>
+    <Compile Include="..\..\src\Backdrop\WallpaperSettings.vb">
+      <Link>Linked\Backdrop\WallpaperSettings.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\Backdrop\WallpaperCli.vb">
+      <Link>Linked\Backdrop\WallpaperCli.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\Backdrop\WallpaperAutostart.vb">
+      <Link>Linked\Backdrop\WallpaperAutostart.vb</Link>
+    </Compile>
     <!-- The audio plate's colours: a content overlay declared outside the theme (APP-STYLE rule 5), held at
          4.5 : 1 for text and 3 : 1 for strokes by AudioOverlayContrastTests. Whole-file modern-only. -->
     <Compile Include="..\..\src\AudioOverlayColours.vb">
@@ -459,6 +476,10 @@
     <Compile Include="..\..\src\VlcNativeLease.vb">
       <Link>Linked\VlcNativeLease.vb</Link>
     </Compile>
+    <!-- Cold LibVLC off-UI-thread initialization coordinator (whole-file modern-only). -->
+    <Compile Include="..\..\src\VlcInitCoordinator.vb">
+      <Link>Linked\VlcInitCoordinator.vb</Link>
+    </Compile>
     <!-- The custom-shortcut model (SPECIFICATION_SETTINGS_EXPANSION.md §3.5). Here rather
          than in the dialog because everything that can go wrong with a remapping is a
          rule about strings: which combinations may be assigned, who already owns one, and
@@ -529,8 +550,8 @@
     <Compile Include="..\..\src\FileManager.vb">
       <Link>Linked\FileManager.vb</Link>
     </Compile>
-    <Compile Include="..\..\src\FileDoCli.vb">
-      <Link>Linked\FileDoCli.vb</Link>
+    <Compile Include="..\..\src\FileEngineBridge.vb">
+      <Link>Linked\FileEngineBridge.vb</Link>
     </Compile>
     <!-- The x86 video page's one value from outside - the file name - encoded for its
          attribute (audit 046 D-06). Whole-file "#If NETFRAMEWORK": it and its test run
@@ -628,6 +649,9 @@
          "#If Not NETFRAMEWORK", like the file above. -->
     <Compile Include="..\..\src\Chrome\FloatingPanelPlacement.vb">
       <Link>Linked\Chrome\FloatingPanelPlacement.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\Chrome\SurfaceWindowDragRules.vb">
+      <Link>Linked\Chrome\SurfaceWindowDragRules.vb</Link>
     </Compile>
     <Compile Include="..\..\src\AudioMetadata.vb">
       <Link>Linked\AudioMetadata.vb</Link>
@@ -777,6 +801,7 @@
     <Compile Include="..\..\src\Resources\ResourceCredentialRules.vb"><Link>Linked\Resources\ResourceCredentialRules.vb</Link></Compile>
     <!-- FMSWIN-0393 specs/20 slice 20-A5: the device list rows as data (whole-file "#If Not NETFRAMEWORK"; nothing new is pulled in). -->
     <Compile Include="..\..\src\Resources\ExchangeDevicesList.vb"><Link>Linked\Resources\ExchangeDevicesList.vb</Link></Compile>
+    <Compile Include="..\..\src\Resources\ViewerCircleModel.vb"><Link>Linked\Resources\ViewerCircleModel.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeEntryApi.vb"><Link>Linked\Resources\ExchangeEntryApi.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeViewerEntries.vb"><Link>Linked\Resources\ExchangeViewerEntries.vb</Link></Compile>
     <Compile Include="..\..\src\Resources\ExchangeConsumerPortsFactory.vb"><Link>Linked\Resources\ExchangeConsumerPortsFactory.vb</Link></Compile>
@@ -803,6 +828,7 @@
       <Link>Linked\Support\LogPackage.vb</Link>
     </Compile>
     <Compile Include="..\..\src\Support\ServerLogSources.vb" Link="Linked\Support\ServerLogSources.vb" />
+    <Compile Include="..\..\src\Support\TempFolderSetting.vb" Link="Linked\Support\TempFolderSetting.vb" />
     <!-- The [hosting] block of that report and its live probes (ticket 182 L-4), whole-file the same way. -->
     <Compile Include="..\..\src\Support\HostingReport.vb">
       <Link>Linked\Support\HostingReport.vb</Link>
@@ -831,6 +857,9 @@
     </Compile>
     <Compile Include="..\..\src\Support\AboutLinks.vb">
       <Link>Linked\Support\AboutLinks.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\Support\DefenderExclusion.vb">
+      <Link>Linked\Support\DefenderExclusion.vb</Link>
     </Compile>
     <!-- The 13-language localization layer. Linked whole, tables included: the parity
          test's whole job is to look at the real shipped table, and running it on BOTH
@@ -890,10 +919,6 @@
     <Compile Include="..\..\src\AppCommands\ShareManagerCommandTable.vb">
       <Link>Linked\AppCommands\ShareManagerCommandTable.vb</Link>
     </Compile>
-    <!-- FMSWIN-0907: SIBLING-INVOCATION install record, first-start writer. -->
-    <Compile Include="..\..\src\AppCommands\SiblingInstallRecord.vb">
-      <Link>Linked\AppCommands\SiblingInstallRecord.vb</Link>
-    </Compile>
     <Compile Include="..\..\src\AppCommands\CliDocument.vb">
       <Link>Linked\AppCommands\CliDocument.vb</Link>
     </Compile>
@@ -917,6 +942,9 @@
     </Compile>
     <Compile Include="..\..\src\AppCommands\ViewerPageCommands.vb">
       <Link>Linked\AppCommands\ViewerPageCommands.vb</Link>
+    </Compile>
+    <Compile Include="..\..\src\AppCommands\ViewerSortCommands.vb">
+      <Link>Linked\AppCommands\ViewerSortCommands.vb</Link>
     </Compile>
     <Compile Include="..\..\src\ViewerExchangeAccountCli.vb">
       <Link>Linked\ViewerExchangeAccountCli.vb</Link>
@@ -1529,6 +1557,8 @@
          viewer started on a clean profile before any exchange client code existed, and its PROVENANCE.txt,
          which DualModeFixtures checks first). Captured by tests\Integration\ExchangeBaseline.ps1. -->
     <None Include="TestData\exchange-vectors\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="TestData\exchangekit-compat-fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="TestData\circle-v1\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="TestData\live-adts\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="TestData\settings-backup-vectors\**">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -1553,6 +1583,11 @@
   <ItemGroup>
     <!-- FMSWIN-0900: the folder is the exchange kit project now (net10 leg only); the product host is linked -->
     <ProjectReference Include="..\..\src\ExchangeKit\Sza.ExchangeKit.vbproj" Condition="'$(TargetFramework)' != 'net48'" />
+    <!-- FMSWIN-1358: reference Sza.ExchangeKit.Core on net48 (same version as net10 transitive ProjectReference via Sza.ExchangeKit avoids NuGet project-node substitution) with patched System.Text.Json 10.0.16 -->
+    <ProjectReference Include="..\..\src\ExchangeKitCore\Sza.ExchangeKit.Core.vbproj" Condition="'$(TargetFramework)' == 'net48'" />
+    <PackageReference Include="System.Text.Json" Version="10.0.16" Condition="'$(TargetFramework)' == 'net48'" />
+    <!-- FMSWIN-1310: shared Windows FileDO engine client (net10 leg only; net48 fallback stays in-process) -->
+    <ProjectReference Include="..\..\src\FileEngineKit\Sza.FileEngineKit.vbproj" Condition="'$(TargetFramework)' != 'net48'" />
     <Compile Include="..\..\src\Exchange_ProductHost.vb" Link="Linked\Exchange_ProductHost.vb" />
   </ItemGroup>
 

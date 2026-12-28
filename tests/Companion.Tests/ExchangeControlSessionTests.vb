@@ -80,6 +80,25 @@ Public Class ExchangeControlSessionTests
     ' ---------------------------------------------------------------- the opening
 
     <Fact>
+    Public Async Function Welcome_reports_a_guest_account_and_disconnect_clears_it() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim token As String = acc.PreEnroll(DeviceId)
+            acc.AccountKind = "guest"
+            Dim session As New ExchangeControlSession(MakeOptions(acc, token, New Waits()), New Hooks())
+            Assert.False(session.IsGuestAccount)
+            Using cts As New CancellationTokenSource()
+                Dim task As Task = Run(session, cts)
+                Assert.True(Await WaitStateAsync(session, ExchangeAgentState.Online))
+                Assert.Equal("guest", session.AccountKind)
+                Assert.True(session.IsGuestAccount)
+                cts.Cancel()
+                Await task
+            End Using
+            Assert.Equal("", session.AccountKind)
+            Assert.False(session.IsGuestAccount)
+        End Using
+    End Function
+    <Fact>
     Public Async Function Hello_then_the_republish_hook_then_list_then_subscribe_and_the_state_is_Online() As Task
         Using acc As New ExchangeStubAccount()
             Dim token As String = acc.PreEnroll(DeviceId)

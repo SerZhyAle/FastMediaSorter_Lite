@@ -352,6 +352,8 @@ Namespace Rows
 
         Private _step As StepSetting
         Private _isDone As Boolean
+        Private _strip As RowCommandStrip
+        Private _commandVisible As Boolean
 
         Public Sub New(setting As StepSetting, scope As RowScope)
             MyBase.New(setting, scope)
@@ -363,7 +365,9 @@ Namespace Rows
             Dim fresh As StepSetting = TryCast(setting, StepSetting)
             If fresh Is Nothing OrElse Object.ReferenceEquals(fresh, _step) Then Return
             _step = fresh
+            _strip = Nothing
             Adopt(fresh)
+            _commandVisible = CommandIsVisible()
             RaiseChanged(NameOf(IsOptional))
             RaiseChanged(NameOf(StepCommandHost))
         End Sub
@@ -398,12 +402,36 @@ Namespace Rows
             End Get
         End Property
 
+        Private Function CommandIsVisible() As Boolean
+            Return Command IsNot Nothing AndAlso
+                   ModelWalk.CommandIsVisible(Command) AndAlso
+                   ModelWalk.StateOf(Command, Scope.Host.Parts).State <> PartState.Absent
+        End Function
+
         Public ReadOnly Property StepCommandHost As Object
             Get
-                If Command Is Nothing Then Return Nothing
-                Return New RowCommandStrip(New KitCommand() {Command}, Scope.CommandContext, Scope.Host.Parts)
+                If Not CommandIsVisible() Then Return Nothing
+                If _strip Is Nothing OrElse System.Windows.Media.VisualTreeHelper.GetParent(_strip) IsNot Nothing Then
+                    _strip = New RowCommandStrip(New KitCommand() {Command}, Scope.CommandContext, Scope.Host.Parts)
+                End If
+                Return _strip
             End Get
         End Property
+
+        Public Overrides Sub Reevaluate()
+            MyBase.Reevaluate()
+            Dim visibleNow As Boolean = CommandIsVisible()
+            _strip?.RefreshEnabled()
+            If visibleNow <> _commandVisible Then
+                _commandVisible = visibleNow
+                RaiseChanged(NameOf(StepCommandHost))
+            End If
+        End Sub
+
+        Friend Overrides Sub Close()
+            _strip = Nothing
+            MyBase.Close()
+        End Sub
 
         Protected Overrides Sub ReadValue()
             Dim doneVal As Boolean = _step.Done IsNot Nothing AndAlso _step.Done.Invoke()
@@ -442,6 +470,7 @@ Namespace Rows
             RaiseChanged(NameOf(Commands))
             RaiseChanged(NameOf(MenuCaption))
             RaiseChanged(NameOf(HasCaption))
+            RaiseChanged(NameOf(AccessibleName))
             If _strip IsNot Nothing Then
                 If Not _strip.Retarget(_commands) Then
                     _strip = Nothing
@@ -472,6 +501,16 @@ Namespace Rows
         Public Overrides ReadOnly Property HasCaption As Boolean
             Get
                 Return Not _action.SearchOnlyCaption AndAlso MyBase.HasCaption
+            End Get
+        End Property
+
+        ''' <summary>The caption; a row without one is named by the single command it draws.</summary>
+        Public Overrides ReadOnly Property AccessibleName As String
+            Get
+                If Not String.IsNullOrWhiteSpace(PlainCaption) Then Return PlainCaption
+                Dim drawn As KitCommand() = _commands.Concat(New KitCommand() {FrameCommand}).Where(AddressOf DrawsCommand).Distinct().ToArray()
+                If drawn.Length <> 1 Then Return ""
+                Return KitText.PlainText(If(drawn(0).LiveCaption?.Invoke(), drawn(0).Caption))
             End Get
         End Property
 
@@ -546,6 +585,7 @@ Namespace Rows
     Friend NotInheritable Class ListRowModel
         Inherits RowModel
 
+        Private ReadOnly _listSetting As ListSetting
         Private _created As Boolean
         Private _element As FrameworkElement
         Private _control As Sza.UiKit.Controls.KitList
@@ -553,6 +593,7 @@ Namespace Rows
 
         Public Sub New(setting As ListSetting, scope As RowScope)
             MyBase.New(setting, scope)
+            _listSetting = setting
             Me.List = setting.List
             Me.MaxRows = If(setting.MaxRows > 0, setting.MaxRows, 8)
             InitializeModel()
@@ -561,6 +602,12 @@ Namespace Rows
         Public Overrides ReadOnly Property Arrangement As RowArrangement
             Get
                 Return RowArrangement.Wide
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property HasCaption As Boolean
+            Get
+                Return Not _listSetting.SearchOnlyCaption AndAlso MyBase.HasCaption
             End Get
         End Property
 

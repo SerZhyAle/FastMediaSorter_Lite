@@ -1,5 +1,7 @@
+Imports System.Runtime.CompilerServices
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Automation
 Imports System.Windows.Controls
 Imports System.Windows.Interop
 Imports Sza.UiKit.Host
@@ -11,7 +13,10 @@ Namespace Dialogs
 
     ''' <summary>Entry point for modal kit dialogs D1-D8.</summary>
     Public NotInheritable Class KitDialogs
+        Friend Const ModalOwnerDimOpacity As Double = 0.6
+
         Private Shared ReadOnly _modelessById As New Dictionary(Of String, KitDialog)(StringComparer.Ordinal)
+        Private Shared ReadOnly _modalOwners As New ConditionalWeakTable(Of Window, ModalOwnerState)()
 
         Private Sub New()
         End Sub
@@ -71,7 +76,9 @@ Namespace Dialogs
                 Return New DialogOutcome("opened", AnswerRole.Other, False, Nothing, Nothing)
             End If
 
-            dialog.ShowDialog()
+            Using scope = BeginModalOwnerScope(ResolveWpfOwner(ownerHandle), host)
+                dialog.ShowDialog()
+            End Using
             Return ResolveFallbackOutcome(dialog, spec, host)
         End Function
 
@@ -106,7 +113,9 @@ Namespace Dialogs
                 Return Task.FromResult(New DialogOutcome("opened", AnswerRole.Other, False, Nothing, Nothing))
             End If
 
-            dialog.ShowDialog()
+            Using scope = BeginModalOwnerScope(owner, host)
+                dialog.ShowDialog()
+            End Using
             Return Task.FromResult(ResolveFallbackOutcome(dialog, spec, host))
         End Function
 
@@ -134,13 +143,22 @@ Namespace Dialogs
             Return parts.Root
         End Function
 
+        ''' <summary>True when the dialog declares a help surface that the host knows.</summary>
+        Friend Shared Function HasHelp(spec As DialogSpec, host As IKitHost) As Boolean
+            Return spec IsNot Nothing AndAlso host IsNot Nothing AndAlso
+                   Not String.IsNullOrEmpty(spec.HelpSurface) AndAlso
+                   host.HelpExists(spec.HelpSurface, Nothing)
+        End Function
+
         ''' <summary>One construction of the client area, shared by the shown dialog and <see cref="BuildBody"/>.</summary>
         Friend Shared Function BuildClient(spec As DialogSpec, view As IDialogView, host As IKitHost) As DialogClientParts
             Dim m = If(host?.Metrics(), KitMetrics.ForProfile(KitProfile.Compact, 1.0))
             Dim parts As New DialogClientParts()
 
             Dim rootGrid As New Grid()
-            Dim hasHeader As Boolean = Not String.IsNullOrEmpty(spec.HeaderMark)
+            Dim hasMark As Boolean = Not String.IsNullOrEmpty(spec.HeaderMark)
+            Dim hasHelp As Boolean = KitDialogs.HasHelp(spec, host)
+            Dim hasHeader As Boolean = hasMark
             Dim rowOffset As Integer = If(hasHeader, 1, 0)
             If hasHeader Then
                 rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
@@ -149,10 +167,16 @@ Namespace Dialogs
             rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
             rootGrid.RowDefinitions.Add(New RowDefinition With {.Height = GridLength.Auto})
 
+            Dim helpBtn As Button = Nothing
             If hasHeader Then
-                Dim headerBand As FrameworkElement = BuildHeaderBand(spec, m)
+                Dim headerBand As FrameworkElement = BuildHeaderBand(spec, m, host, hasMark, hasHelp, helpBtn)
                 Grid.SetRow(headerBand, 0)
                 rootGrid.Children.Add(headerBand)
+                parts.HeaderBand = headerBand
+                parts.HelpButton = helpBtn
+            ElseIf hasHelp Then
+                helpBtn = BuildHelpButton(host, m, inAnswerBar:=True)
+                parts.HelpButton = helpBtn
             End If
 
             parts.BodyHost = New ContentControl With {
@@ -184,40 +208,170 @@ Namespace Dialogs
 
             parts.Root = rootGrid
             parts.BodyHost.Content = view.Content
+            If Not hasHeader AndAlso helpBtn IsNot Nothing Then
+                parts.Bar.SetHelpButton(helpBtn)
+            End If
             parts.Bar.SetAnswers(ResolveAnswers(spec, view, host), view.LeadingCommands)
             Return parts
         End Function
 
-        Private Shared Function BuildHeaderBand(spec As DialogSpec, m As KitMetrics) As FrameworkElement
+        Friend Shared Function BuildHeaderBand(spec As DialogSpec, m As KitMetrics, host As IKitHost,
+                                               hasMark As Boolean, hasHelp As Boolean,
+                                               ByRef helpButton As Button) As FrameworkElement
+            helpButton = Nothing
             Dim band As New Grid With {
-                .Margin = New Thickness(m.DialogPad, m.DialogPad, m.DialogPad, 0)
+                .Margin = If(hasMark,
+                             New Thickness(m.DialogPad, m.DialogPad, m.DialogPad, 0),
+                             New Thickness(m.DialogPad, m.GroupGap, m.DialogPad, 0))
             }
-            band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
-            band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
 
-            Dim mark As New Glyphs.KitGlyph With {
-                .GlyphId = spec.HeaderMark,
-                .Side = 32.0 * Math.Max(0.5, m.Factor),
-                .VerticalAlignment = VerticalAlignment.Center,
-                .Margin = New Thickness(0, 0, m.Gutter, 0)
-            }
-            mark.SetResourceReference(Glyphs.KitGlyph.InkProperty, "Theme.TextPrimary")
-            Probe.ProbeHint.SetAllow(mark, Probe.ProbeAllow.Decorative)
-            Grid.SetColumn(mark, 0)
-            band.Children.Add(mark)
+            If hasMark Then
+                band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
 
-            Dim titleTb As New TextBlock With {
-                .TextWrapping = TextWrapping.Wrap,
-                .VerticalAlignment = VerticalAlignment.Center,
-                .FontWeight = FontWeights.SemiBold,
-                .FontSize = m.TitleText
-            }
-            KitBidi.SetText(titleTb, spec.Title)
-            titleTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
-            Grid.SetColumn(titleTb, 1)
-            band.Children.Add(titleTb)
+                Dim mark As New Glyphs.KitGlyph With {
+                    .GlyphId = spec.HeaderMark,
+                    .Side = 32.0 * Math.Max(0.5, m.Factor),
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .Margin = New Thickness(0, 0, m.Gutter, 0)
+                }
+                mark.SetResourceReference(Glyphs.KitGlyph.InkProperty, "Theme.TextPrimary")
+                Probe.ProbeHint.SetAllow(mark, Probe.ProbeAllow.Decorative)
+                Grid.SetColumn(mark, 0)
+                band.Children.Add(mark)
+
+                Dim titleTb As New TextBlock With {
+                    .TextWrapping = TextWrapping.Wrap,
+                    .VerticalAlignment = VerticalAlignment.Center,
+                    .FontWeight = FontWeights.SemiBold,
+                    .FontSize = m.TitleText
+                }
+                KitBidi.SetText(titleTb, spec.Title)
+                titleTb.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextPrimary")
+                Grid.SetColumn(titleTb, 1)
+                band.Children.Add(titleTb)
+
+                If hasHelp Then
+                    band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                    helpButton = BuildHelpButton(host, m)
+                    helpButton.Margin = New Thickness(m.Gap, 0, 0, 0)
+                    Grid.SetColumn(helpButton, 2)
+                    band.Children.Add(helpButton)
+                End If
+            ElseIf hasHelp Then
+                band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+                band.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                helpButton = BuildHelpButton(host, m)
+                Grid.SetColumn(helpButton, 1)
+                band.Children.Add(helpButton)
+            End If
+
             Return band
         End Function
+
+        Friend Shared Function BuildHelpButton(host As IKitHost, m As KitMetrics, Optional inAnswerBar As Boolean = False) As Button
+            Dim helpName As String = If(host IsNot Nothing AndAlso host.Strings IsNot Nothing AndAlso Not String.IsNullOrEmpty(host.Strings.Help),
+                                        host.Strings.Help,
+                                        "Help")
+            Dim helpTip As String = If(host IsNot Nothing AndAlso host.Strings IsNot Nothing AndAlso Not String.IsNullOrEmpty(host.Strings.PageHelpTip),
+                                       host.Strings.PageHelpTip,
+                                       Nothing)
+            Dim glyph As New Glyphs.KitGlyph With {
+                .GlyphId = "app.help",
+                .Side = m.Glyph
+            }
+            Dim btn As New Button With {
+                .Name = "PART_Help",
+                .Content = glyph,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .ToolTip = helpTip
+            }
+            btn.SetResourceReference(FrameworkElement.StyleProperty, If(inAnswerBar, "Dialog.HelpButton", "Shell.HelpMark"))
+            AutomationProperties.SetAutomationId(btn, "help")
+            AutomationProperties.SetName(btn, helpName)
+            If Not String.IsNullOrEmpty(helpTip) Then
+                AutomationProperties.SetHelpText(btn, helpTip)
+            End If
+            Return btn
+        End Function
+
+        ''' <summary>Disables and dims a WPF owner's content while a modal dialog is open, restoring exact
+        ''' prior local values when the outermost modal scope for that owner exits.</summary>
+        Friend Shared Function BeginModalOwnerScope(owner As Window, host As IKitHost) As ModalOwnerScope
+            If owner Is Nothing OrElse Not owner.Dispatcher.CheckAccess() Then Return Nothing
+            Dim state As ModalOwnerState = Nothing
+            If _modalOwners.TryGetValue(owner, state) Then
+                state.Depth += 1
+                Return New ModalOwnerScope(owner)
+            End If
+            Dim target As UIElement = TryCast(owner.Content, UIElement)
+            If target Is Nothing Then Return Nothing
+            Dim highContrast As Boolean = If(host IsNot Nothing, host.IsHighContrast, False)
+            Dim newState As New ModalOwnerState With {
+                .Target = target,
+                .Depth = 1,
+                .SavedEnabled = target.ReadLocalValue(UIElement.IsEnabledProperty),
+                .SavedOpacity = target.ReadLocalValue(UIElement.OpacityProperty)
+            }
+            _modalOwners.Add(owner, newState)
+            target.IsEnabled = False
+            If Not highContrast Then
+                target.Opacity = Math.Max(0.0, Math.Min(1.0, target.Opacity * ModalOwnerDimOpacity))
+            End If
+            Return New ModalOwnerScope(owner)
+        End Function
+
+        Private Shared Sub ExitModalOwner(owner As Window)
+            Dim state As ModalOwnerState = Nothing
+            If Not _modalOwners.TryGetValue(owner, state) Then Return
+            state.Depth -= 1
+            If state.Depth > 0 Then Return
+            _modalOwners.Remove(owner)
+            Dim target As UIElement = state.Target
+            If target Is Nothing OrElse Not target.Dispatcher.CheckAccess() Then Return
+            RestoreLocalValue(target, UIElement.IsEnabledProperty, state.SavedEnabled)
+            RestoreLocalValue(target, UIElement.OpacityProperty, state.SavedOpacity)
+        End Sub
+
+        Private Shared Sub RestoreLocalValue(target As UIElement, prop As DependencyProperty, saved As Object)
+            If saved Is DependencyProperty.UnsetValue Then
+                target.ClearValue(prop)
+            ElseIf Not (TypeOf saved Is System.Windows.Expression) Then
+                target.SetValue(prop, saved)
+            End If
+        End Sub
+
+        Private Shared Function ResolveWpfOwner(ownerHandle As IntPtr) As Window
+            If ownerHandle = IntPtr.Zero Then Return Nothing
+            Dim source As HwndSource = HwndSource.FromHwnd(ownerHandle)
+            Dim w As Window = TryCast(source?.RootVisual, Window)
+            If w Is Nothing OrElse Not w.Dispatcher.CheckAccess() Then Return Nothing
+            Return w
+        End Function
+
+        Private NotInheritable Class ModalOwnerState
+            Public Target As UIElement
+            Public Depth As Integer
+            Public SavedEnabled As Object
+            Public SavedOpacity As Object
+        End Class
+
+        Friend NotInheritable Class ModalOwnerScope
+            Implements IDisposable
+
+            Private _owner As Window
+
+            Friend Sub New(owner As Window)
+                _owner = owner
+            End Sub
+
+            Public Sub Dispose() Implements IDisposable.Dispose
+                Dim w As Window = _owner
+                If w Is Nothing Then Return
+                _owner = Nothing
+                ExitModalOwner(w)
+            End Sub
+        End Class
 
         ''' <summary>The answers a frame shows: the view's own, else the spec's, else the defaults.</summary>
         Friend Shared Function ResolveAnswers(spec As DialogSpec, view As IDialogView, host As IKitHost) As IReadOnlyList(Of DialogAnswer)
@@ -279,6 +433,8 @@ Namespace Dialogs
     ''' <summary>The parts of a dialog client area, kept so the window can reach them after construction.</summary>
     Friend NotInheritable Class DialogClientParts
         Friend Property Root As FrameworkElement
+        Friend Property HeaderBand As FrameworkElement
+        Friend Property HelpButton As Button
         Friend Property BodyScroll As ScrollViewer
         Friend Property BodyHost As ContentControl
         Friend Property NoteLine As NoteLine

@@ -20,6 +20,14 @@ Namespace Model
     Public NotInheritable Class SettingsPage
         Inherits PageContent
 
+        ''' <summary>Standard minimum width (logical 96-DPI units at 100%) of the shared caption column.</summary>
+        Public Const StandardCaptionMinWidth As Double = 220.0
+        ''' <summary>Standard minimum width (logical 96-DPI units at 100%) of dropdown choice editors.</summary>
+        Public Const StandardChoiceMinWidth As Double = 200.0
+
+        Private _captionMinWidth As Double
+        Private _choiceMinWidth As Double
+
         Public Property Groups As SettingGroup()
         Public Property DraftSets As DraftSet()
         ''' <summary>Runs after every at-once commit with the id of the committed row.</summary>
@@ -30,6 +38,31 @@ Namespace Model
         ''' confirmation listing what will change, then every at-once row with a stated DefaultValue returns to it.
         ''' See <see cref="PageReset"/> for which rows take part.</summary>
         Public Property ResetThisPage As Boolean
+        ''' <summary>False hides the visible-row count in every group header on this page. Default True keeps each
+        ''' group's own <see cref="SettingGroup.ShowRowCount"/>.</summary>
+        Public Property ShowRowCounts As Boolean = True
+        ''' <summary>Minimum width of the shared caption column in logical 96-DPI units (0 = automatic). Scaled by
+        ''' <see cref="Host.KitMetrics.Factor"/> and dropped automatically when space is narrow.</summary>
+        Public Property CaptionMinWidth As Double
+            Get
+                Return _captionMinWidth
+            End Get
+            Set(value As Double)
+                If Not Double.IsFinite(value) OrElse value < 0.0 Then Throw New ArgumentOutOfRangeException(NameOf(value))
+                _captionMinWidth = value
+            End Set
+        End Property
+        ''' <summary>Minimum width of dropdown choice editors in logical 96-DPI units (0 = automatic). Scaled by
+        ''' <see cref="Host.KitMetrics.Factor"/> and clamped to the available row width.</summary>
+        Public Property ChoiceMinWidth As Double
+            Get
+                Return _choiceMinWidth
+            End Get
+            Set(value As Double)
+                If Not Double.IsFinite(value) OrElse value < 0.0 Then Throw New ArgumentOutOfRangeException(NameOf(value))
+                _choiceMinWidth = value
+            End Set
+        End Property
 
         ''' <summary>The header commands of the reset, created once per page so the undo outlives a page switch.</summary>
         Friend Property ResetCommands As KitCommand()

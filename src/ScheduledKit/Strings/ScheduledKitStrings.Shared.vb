@@ -45,9 +45,9 @@ Partial Friend NotInheritable Class ScheduledKitStrings
             "Duración", "Durée", "Duração", "المدة",
             "अवधि", "সময়কাল", "دورانیہ", "时长")
         Add("Запуск",
-            "Startup", "Запуск", "Start", "Avvio",
-            "Inicio", "Démarrage", "Inicialização", "بدء التشغيل",
-            "स्टार्टअप", "স্টার্টআপ", "اسٹارٹ اپ", "启动")
+            "Trigger", "Запуск", "Auslöser", "Attivazione",
+            "Activación", "Déclencheur", "Gatilho", "سبب التشغيل",
+            "ट्रिगर", "ট্রিগার", "ٹریگر", "触发方式")
         Add("Открыть в Проводнике",
             "Open in Explorer", "Відкрити в Провіднику", "Im Explorer öffnen",
             "Apri in Esplora file", "Abrir en el Explorador", "Ouvrir dans l'Explorateur",
@@ -115,5 +115,9 @@ Partial Friend NotInheritable Class ScheduledKitStrings
             "On", "Увімкнено", "Ein", "Attivo",
             "Activado", "Activé", "Ativado", "مفعَّل",
             "चालू", "চালু", "چالو", "已开启")
+        Add("Подробности",
+            "Details", "Подробиці", "Details", "Dettagli",
+            "Detalles", "Détails", "Detalhes", "التفاصيل",
+            "विवरण", "বিস্তারিত", "تفصیلات", "详情")
     End Sub
 End Class

@@ -1,25 +1,27 @@
 Option Strict On
 
 Imports System.IO
+Imports System.Linq
 Imports System.Text.RegularExpressions
 Imports System.Windows.Forms
 Imports FastMediaSorterCompanion
+Imports Sza.ClipboardGuard
 Imports Xunit
 
 ''' <summary>
-''' CLIPBOARD-GUARD rule 6 (ticket 041): a credential reaches the clipboard only with the three privacy
-''' formats, and only through <see cref="SecureClipboard"/>. The clipboard itself is process-global and
-''' STA-bound, so what is testable is the DataObject that gets written and the source that writes it;
-''' "the password is not in Win+V" stays a manual check on Windows 11.
+''' CLIPBOARD-GUARD rule 6 (ticket 041): a credential reaches the clipboard only with the four
+''' <see cref="TransientMarks.Secret"/> privacy formats, and only through <see cref="SecureClipboard"/>.
+''' The clipboard itself is process-global and STA-bound, so what is testable is the DataObject that
+''' gets written and the source that writes it; "the password is not in Win+V" stays a manual check on Windows 11.
 ''' </summary>
 Public Class SecureClipboardTests
 
     <Fact>
-    Public Sub SecretText_CarriesUnicodeTextAndAllThreePrivacyFormats()
+    Public Sub SecretText_CarriesUnicodeTextAndAllFourPrivacyFormats()
         Dim data As DataObject = SecureClipboard.BuildSecretText("p@ss word")
 
         Assert.Equal("p@ss word", data.GetText(TextDataFormat.UnicodeText))
-        Assert.Equal(3, SecureClipboard.PrivacyFormats.Length)
+        Assert.Equal(4, SecureClipboard.PrivacyFormats.Length)
         For Each format As String In SecureClipboard.PrivacyFormats
             Assert.True(data.GetDataPresent(format, False), "missing privacy format " & format)
         Next
@@ -29,18 +31,33 @@ Public Class SecureClipboardTests
     Public Sub PrivacyFormats_AreTheNamesWindowsDefines()
         ' Spelled out so a typo in the constants cannot pass by agreeing with itself.
         Assert.Equal("ExcludeClipboardContentFromMonitorProcessing", SecureClipboard.ExcludeFromMonitorFormat)
+        Assert.Equal("Clipboard Viewer Ignore", SecureClipboard.ViewerIgnoreFormat)
         Assert.Equal("CanIncludeInClipboardHistory", SecureClipboard.HistoryFormat)
         Assert.Equal("CanUploadToCloudClipboard", SecureClipboard.CloudFormat)
+        Assert.Equal(New String() {
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "Clipboard Viewer Ignore",
+            "CanIncludeInClipboardHistory",
+            "CanUploadToCloudClipboard"
+        }, SecureClipboard.PrivacyFormats)
+        Dim ids As ClipboardFormatIds = ClipboardFormatIds.Win32
+        Dim markers As IReadOnlyList(Of KeyValuePair(Of UInteger, Byte())) =
+            ClipboardPrivacy.BuildMarkers(TransientMarks.Secret, ids)
+        Assert.Equal(New UInteger() {ids.ExcludeFromMonitor, ids.ViewerIgnore, ids.CanIncludeInHistory, ids.CanUploadToCloud},
+                     markers.Select(Function(m) m.Key).ToArray())
+        For Each marker As KeyValuePair(Of UInteger, Byte()) In markers
+            Assert.Equal(Win32Clipboard.DwordBytes(0UI), marker.Value)
+        Next
     End Sub
 
     <Fact>
-    Public Sub HistoryAndCloudFlags_AreDwordZero()
+    Public Sub PrivacyFlags_AreDwordZero()
         Dim data As DataObject = SecureClipboard.BuildSecretText("x")
-        For Each format As String In {SecureClipboard.HistoryFormat, SecureClipboard.CloudFormat}
+        For Each format As String In SecureClipboard.PrivacyFormats
 #Disable Warning WFDEV005 ' the raw stream is exactly what is under test; the typed reader would hide it
             Dim stream As MemoryStream = Assert.IsType(Of MemoryStream)(data.GetData(format, False))
 #Enable Warning WFDEV005
-            Assert.Equal(New Byte() {0, 0, 0, 0}, stream.ToArray())
+            Assert.Equal(Win32Clipboard.DwordBytes(0UI), stream.ToArray())
         Next
     End Sub
 
@@ -79,18 +96,21 @@ Public Class SecureClipboardTests
     End Sub
 
     ''' <summary>The Share Manager has a second, deliberate writer: <c>ClipboardWin32.PlaceNow</c> puts a value the person asked to
-    ''' receive (CLIPBOARD-GUARD item Q: no privacy marker, the value is supposed to stay). The scan above cannot see it, because it
-    ''' calls the Win32 function and not the Clipboard class; this one holds that the only call site of <c>SetClipboardData</c> in
-    ''' the Share Manager is inside that one function, so a new raw writer cannot appear unnoticed.</summary>
+    ''' receive (CLIPBOARD-GUARD 0.12 item Q: no privacy marker, the value is supposed to stay). The scan above cannot see it, because
+    ''' it goes through <c>Sza.ClipboardGuard.ClipboardExchangeWriter</c> rather than the managed Clipboard class; this one holds that
+    ''' zero raw <c>SetClipboardData</c> declarations or calls remain in the Share Manager and that the only
+    ''' <c>ClipboardExchangeWriter.Write*</c> calls are the three <c>WriteReceived*</c> entries inside <c>ClipboardWin32.PlaceNow</c>.</summary>
     <Fact>
     Public Sub ShareManager_HasOneWin32ClipboardWriter_AndItIsPlaceNow()
         Dim root As String = FindRepoRoot()
         Assert.False(root Is Nothing, "repository root not found above " & AppContext.BaseDirectory)
         Dim dir As String = Path.Combine(root, "src", "FastMediaSorterCompanion")
-        Dim pattern As New Regex("\bSetClipboardData\s*\(", RegexOptions.CultureInvariant)
+        Dim rawPattern As New Regex("\bSetClipboardData\s*\(", RegexOptions.CultureInvariant)
+        Dim writerPattern As New Regex("\bClipboardExchangeWriter\s*\.\s*Write\w*\s*\(", RegexOptions.CultureInvariant)
 
-        Dim offenders As New List(Of String)()
-        Dim sitesInPlaceNow As Integer = 0
+        Dim rawOffenders As New List(Of String)()
+        Dim writerOffenders As New List(Of String)()
+        Dim receivedInPlaceNow As New List(Of String)()
         For Each file As String In Directory.GetFiles(dir, "*.vb", SearchOption.AllDirectories)
             If file.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) Then Continue For
             Dim inPlaceNow As Boolean = False
@@ -101,19 +121,24 @@ Public Class SecureClipboardTests
                 If code.StartsWith("'", StringComparison.Ordinal) Then Continue For
                 If code.Contains("Function PlaceNow(") Then inPlaceNow = True
                 If code.StartsWith("End Function", StringComparison.Ordinal) Then inPlaceNow = False
-                ' The P/Invoke declaration is not a call.
-                If code.Contains("Function SetClipboardData(") Then Continue For
-                If Not pattern.IsMatch(line) Then Continue For
-                If Path.GetFileName(file) = "ClipboardWin32.vb" AndAlso inPlaceNow Then
-                    sitesInPlaceNow += 1
-                Else
-                    offenders.Add(Path.GetFileName(file) & ":" & lineNo)
-                End If
+                If rawPattern.IsMatch(line) Then rawOffenders.Add(Path.GetFileName(file) & ":" & lineNo)
+                For Each match As Match In writerPattern.Matches(line)
+                    If Path.GetFileName(file) = "ClipboardWin32.vb" AndAlso inPlaceNow Then
+                        receivedInPlaceNow.Add(Regex.Replace(match.Value.TrimEnd("("c), "\s+", ""))
+                    Else
+                        writerOffenders.Add(Path.GetFileName(file) & ":" & lineNo)
+                    End If
+                Next
             Next
         Next
 
-        Assert.True(offenders.Count = 0, "SetClipboardData outside ClipboardWin32.PlaceNow: " & String.Join(", ", offenders))
-        Assert.Equal(1, sitesInPlaceNow)
+        Assert.True(rawOffenders.Count = 0, "Raw SetClipboardData in Share Manager: " & String.Join(", ", rawOffenders))
+        Assert.True(writerOffenders.Count = 0, "ClipboardExchangeWriter.Write* outside ClipboardWin32.PlaceNow: " & String.Join(", ", writerOffenders))
+        Assert.Equal(New String() {
+            "ClipboardExchangeWriter.WriteReceivedText",
+            "ClipboardExchangeWriter.WriteReceivedImage",
+            "ClipboardExchangeWriter.WriteReceivedFile"
+        }, receivedInPlaceNow.ToArray())
     End Sub
 
     ''' <summary>CLIPBOARD-GUARD item M: a send the person started sends what the clipboard holds, whatever markers it carries - no

@@ -464,7 +464,7 @@ Public Class ExchangeBinaryIntegrationTests
                 Assert.Equal(1, view.Accounts.Single(Function(a) a.Login = "me.owner").Devices)
                 Assert.Single(view.Devices)
                 Assert.Equal("fms-windows", view.Devices(0).Product)
-                Assert.Equal("TESTPC", view.Devices(0).Name)
+                Assert.Equal("TESTPC (FMS Share)", view.Devices(0).Name)
 
                 ' the password exists nowhere: not in the data directory, not in the log, not in the agent's token folder
                 Dim password As String = ports.GeneratedPassword

@@ -49,7 +49,7 @@ Friend NotInheritable Class LivePageSource
                         New ChoiceItem("screen", Localization.T("Экран")),
                         New ChoiceItem("camera", Localization.T("Камера"))},
                     .Read = Function() KindId(s.Kind),
-                    .Write = Sub(v) WriteKind(ctx, s, cat, v),
+                    .Write = Sub(v) WriteKind(ctx, m, s, cat, v),
                     .EnabledWhen = idle},
                 New TextSetting("source_title", Localization.T("Название")) With {
                     .Description = Localization.T("Название, под которым трансляцию видят зрители."),
@@ -110,7 +110,7 @@ Friend NotInheritable Class LivePageSource
                                  s.WindowProcess = If(w Is Nothing, "", w.ProcessName)
                                  If Not ctx.IsFixture Then s.SaveStored()
                              End Sub,
-                    .Command = RefreshCommand("source_window_refresh", Function() If(ctx.IsFixture, Task.CompletedTask, cat.FillScreenAsync())),
+                    .Command = RefreshCommand("source_window_refresh", Function() If(ctx.IsFixture, Task.CompletedTask, FillScreenAndClearAsync(ctx, m))),
                     .EnabledWhen = idle, .VisibleWhen = isScreen},
                 New ChoiceSetting("source_camera", Localization.T("Камера")) With {
                     .Description = Localization.T("Список камер читается только когда вы выбираете этот источник."),
@@ -172,12 +172,12 @@ Friend NotInheritable Class LivePageSource
     End Function
 
     ''' <summary>The act that fills a device list (structure 2.4, last paragraph): choosing screen or camera.</summary>
-    Private Shared Sub WriteKind(ctx As ManagerPageContext, s As LiveSessionState, cat As LiveSourceCatalog, id As String)
+    Private Shared Sub WriteKind(ctx As ManagerPageContext, m As LiveBroadcastPageModel, s As LiveSessionState, cat As LiveSourceCatalog, id As String)
         Select Case id
             Case "system" : s.Kind = LiveSessionKind.SystemAudio
             Case "screen"
                 s.Kind = LiveSessionKind.Screen
-                If Not ctx.IsFixture Then Fire(cat.FillScreenAsync())
+                If Not ctx.IsFixture Then Fire(FillScreenAndClearAsync(ctx, m))
             Case "camera"
                 s.Kind = LiveSessionKind.Camera
                 If Not ctx.IsFixture Then
@@ -186,6 +186,11 @@ Friend NotInheritable Class LivePageSource
             Case Else : s.Kind = LiveSessionKind.Microphone
         End Select
     End Sub
+
+    Private Shared Async Function FillScreenAndClearAsync(ctx As ManagerPageContext, m As LiveBroadcastPageModel) As Task
+        Await m.Sources.FillScreenAsync()
+        m.ClearStaleWindow(persist:=Not ctx.IsFixture)
+    End Function
 
     Private Shared Function VideoAudioId(sound As LiveVideoAudioSource) As String
         Select Case sound
@@ -245,13 +250,7 @@ Friend NotInheritable Class LivePageSource
     End Function
 
     Private Shared Function WindowId(cat As LiveSourceCatalog, s As LiveSessionState) As String
-        If s.WindowTitle.Length = 0 Then Return ""
-        Dim list As IReadOnlyList(Of ChoiceRecord) = cat.Windows(s.WindowTitle, s.WindowProcess)
-        For i As Integer = 0 To list.Count - 1
-            Dim w As LiveWindowChoice = cat.WindowAt(list(i).Id)
-            If w IsNot Nothing AndAlso w.Title = s.WindowTitle AndAlso w.ProcessName = s.WindowProcess Then Return list(i).Id
-        Next
-        Return ""
+        Return cat.FindWindowId(s.WindowTitle, s.WindowProcess)
     End Function
 
     ' ---- group «Передать зрителям» ----------------------------------------------------------------------------------
@@ -262,6 +261,8 @@ Friend NotInheritable Class LivePageSource
         Dim ready As Func(Of CommandContext, Boolean) = Function(c) m.OnAir AndAlso m.HandOffReady
         Dim reason As Func(Of CommandContext, String) =
             Function(c) If(Not m.OnAir, Localization.T("Доступно, когда идёт трансляция."), m.HandOffRefusalText())
+        ' Off air the link actions are hidden, so the setup rows below are not pushed down by disabled buttons.
+        Dim onAir As Func(Of Boolean) = Function() m.OnAir
 
         Return New SettingGroup("handover", Localization.T("Передать зрителям")) With {
             .InitiallyOpen = False,
@@ -278,32 +279,32 @@ Friend NotInheritable Class LivePageSource
                 Row("handover_link", Localization.T("Кладёт в буфер обмена ссылку на эту трансляцию."),
                     New KitCommand("live_link_copy", Localization.T("Скопировать ссылку на трансляцию"),
                         Function(c) Feedback(c, session.CopyLink(), Localization.T("Ссылка скопирована."))) With {
-                        .Glyph = "action.copy", .CanRun = ready, .DisabledReason = reason}),
+                        .Glyph = "action.copy", .CanRun = ready, .DisabledReason = reason}, onAir),
                 Row("handover_code", Localization.T("Кладёт в буфер обмена код трансляции для импорта в приложении-приёмнике."),
                     New KitCommand("live_code_copy", Localization.T("Скопировать код для импорта"),
                         Function(c) Feedback(c, session.CopyCode(), Localization.T("Код скопирован."))) With {
-                        .Glyph = "action.copy", .CanRun = ready, .DisabledReason = reason}),
+                        .Glyph = "action.copy", .CanRun = ready, .DisabledReason = reason}, onAir),
                 Row("handover_file", Localization.T("Сохраняет файл .fmsbcast с описанием трансляции для импорта."),
                     New KitCommand("live_file_save", Localization.T("Сохранить файл для импорта"),
                         Function(c) SaveFileAsync(c, session)) With {
-                        .Glyph = "action.save", .CanRun = ready, .DisabledReason = reason}),
+                        .Glyph = "action.save", .CanRun = ready, .DisabledReason = reason}, onAir),
                 Row("handover_qr", Localization.T("Показывает QR-код трансляции для считывания другим устройством."),
                     New KitCommand("live_qr_show", Localization.T("Показать QR-код"),
                         Function(c) ShowQrAsync(c)) With {
-                        .Glyph = "action.show-code", .CanRun = ready, .DisabledReason = reason}),
+                        .Glyph = "action.show-code", .CanRun = ready, .DisabledReason = reason}, onAir),
                 Row("handover_password_copy", Localization.T("Пароль не показывается. Передайте его вместе со ссылкой."),
                     New KitCommand("live_password_copy", Localization.T("Скопировать пароль ссылки"),
                         Function(c) Feedback(c, session.CopyPassword(), Localization.T("Пароль скопирован."))) With {
                         .Glyph = "action.copy",
-                        .CanRun = Function(c) m.OnAir AndAlso s.LinkPassword.Length > 0,
-                        .DisabledReason = reason}),
+                        .CanRun = Function(c) m.OnAir AndAlso s.EffectiveLinkPassword.Length > 0,
+                        .DisabledReason = reason}, onAir),
                 Row("handover_password_new", Localization.T("Старый пароль перестаёт открывать трансляцию, идущие просмотры продолжаются."),
                     New KitCommand("live_password_new", Localization.T("Новый пароль ссылки"),
                         Function(c) Feedback(c,
                             If(session.RotateLinkPassword(), "", Localization.T("Не удалось сменить пароль ссылки.")),
                             Localization.T("Пароль ссылки сменён: со старым паролем трансляцию больше не открыть, уже идущие просмотры продолжаются. Передайте новый пароль вместе со ссылкой."))) With {
                         .CanRun = Function(c) m.OnAir AndAlso m.CanRotate,
-                        .DisabledReason = reason}),
+                        .DisabledReason = reason}, onAir),
                 Row("handover_cast", Localization.T("Показывает вашу трансляцию или трансляцию другого устройства учётной записи на выбранном устройстве."),
                     New KitCommand("live_cast", Localization.T("Воспроизвести на другом устройстве.."),
                         Function(c) CastAsync(c, m)) With {
@@ -312,13 +313,17 @@ Friend NotInheritable Class LivePageSource
                                                      Localization.T("Воспроизвести на другом устройстве..")),
                         .CanRun = Function(c) m.Casting OrElse (m.ExchangeAgent AndAlso (m.OnAir OrElse m.HasAccountBroadcasts)),
                         .DisabledReason = Function(c) If(Not m.ExchangeAgent, Localization.T("Нужна учётная запись сервера обмена."),
-                                                        Localization.T("Нет активных трансляций в учётной записи."))})}}
+                                                        Localization.T("Нет активных трансляций в учётной записи."))},
+                    Function() m.OnAir OrElse m.Casting OrElse m.HasAccountBroadcasts)}}
     End Function
 
-    ''' <summary>One ActionSetting per hand-out command; the row caption is the command caption (structure 2.4).</summary>
-    Private Shared Function Row(id As String, description As String, command As KitCommand) As ActionSetting
+    ''' <summary>One ActionSetting per hand-out command. The button carries the only drawn caption; the row keeps the
+    ''' same words for search and accessibility.</summary>
+    Private Shared Function Row(id As String, description As String, command As KitCommand,
+                                visibleWhen As Func(Of Boolean)) As ActionSetting
         command.HelpAnchor = "handover"
         Return New ActionSetting(id, command.Caption) With {
+            .SearchOnlyCaption = True, .VisibleWhen = visibleWhen,
             .Description = description, .HelpAnchor = "handover", .Commands = New KitCommand() {command}}
     End Function
 
@@ -333,20 +338,22 @@ Friend NotInheritable Class LivePageSource
         Return Task.CompletedTask
     End Function
 
-    Friend Shared Function SaveFilePicker(initialFileName As String) As PickerDialog
-        Return New PickerDialog("live_pick_save", Localization.T("Сохранить файл для импорта"), PickerKind.Path) With {
-            .PathKind = PathKind.SaveFile,
-            .Initial = initialFileName}
-    End Function
-
+    ''' <summary>The system Save dialog: it shows the folder and asks before it overwrites a file.</summary>
     Private Shared Async Function SaveFileAsync(c As CommandContext, session As LiveBroadcastSession) As Task
         If c.Session Is Nothing Then Return
-        Dim picked As DialogOutcome = Await c.Session.ShowAsync(SaveFilePicker(session.NextFileName()))
-        If Not picked.IsAffirmative OrElse String.IsNullOrEmpty(picked.Picked) Then Return
-        Await Feedback(c, session.WriteFile(picked.Picked), Localization.TF("Файл сохранён: {0}", picked.Picked))
+        Dim dlg As New Microsoft.Win32.SaveFileDialog With {
+            .Title = Localization.T("Сохранить файл для импорта"),
+            .Filter = "FMS broadcast (*.fmsbcast)|*.fmsbcast",
+            .DefaultExt = ".fmsbcast",
+            .AddExtension = True,
+            .InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            .FileName = session.NextFileName()}
+        If Not dlg.ShowDialog().GetValueOrDefault() Then Return
+        Await Feedback(c, session.WriteFile(dlg.FileName), Localization.TF("Файл сохранён: {0}", dlg.FileName))
     End Function
 
-    ''' <summary>D8 of structure 2.4: the barcode text carries the password when one is set, so the dialog is secret.</summary>
+    ''' <summary>D8 of structure 2.4. The barcode never carries the link password; the dialog stays secret because a
+    ''' sealed broadcast puts its key in the code.</summary>
     Friend Shared Function QrDialog(barcodeText As Func(Of String), qrPng As Func(Of Byte())) As HandOverDialog
         Return New HandOverDialog("live_qr", Localization.T("QR-код трансляции"), Localization.T("Живая трансляция"),
                                   barcodeText) With {
@@ -370,6 +377,8 @@ Friend NotInheritable Class LivePageSource
                     Function(b) b.Title) With {.Required = True, .Weight = 2},
                 New ListColumn(Of LiveCastTarget)("device", Localization.T("Устройство"),
                     Function(b) b.DeviceName) With {.Weight = 1},
+                New ListColumn(Of LiveCastTarget)("program", Localization.T("Программа"),
+                    Function(b) ExternalControlWords.ProgramDisplayName(b.Product)) With {.Weight = 1},
                 New ListColumn(Of LiveCastTarget)("kind", Localization.T("Тип"),
                     Function(b) LiveCastFlow.ModeDisplayText(b.Mode)) With {.Weight = 1}}}
         Return New PickerDialog("live_cast_broadcast_pick", Localization.T("Выбрать трансляцию.."), PickerKind.Candidates) With {
@@ -381,7 +390,9 @@ Friend NotInheritable Class LivePageSource
                 Function(ct As CancellationToken) Task.FromResult(candidates)) With {
             .Columns = New ListColumn(Of ExchangeDeviceRecord)() {
                 New ListColumn(Of ExchangeDeviceRecord)("device", Localization.T("Устройство"),
-                    Function(d) If(String.IsNullOrEmpty(d.DeviceName), d.DeviceId, d.DeviceName)) With {.Required = True}}}
+                    Function(d) If(String.IsNullOrEmpty(d.DeviceName), d.DeviceId, d.DeviceName)) With {.Required = True, .Weight = 2},
+                New ListColumn(Of ExchangeDeviceRecord)("program", Localization.T("Программа"),
+                    Function(d) ExternalControlWords.ProgramDisplayName(d.Product)) With {.Weight = 1}}}
         Return New PickerDialog("live_cast_pick", Localization.T("Воспроизвести на другом устройстве.."), PickerKind.Candidates) With {
             .Candidates = list}
     End Function
@@ -422,7 +433,8 @@ Friend NotInheritable Class LivePageSource
         If Not picked.IsAffirmative OrElse String.IsNullOrEmpty(picked.Picked) Then Return
         Dim chosen As ExchangeDeviceRecord = candidates.FirstOrDefault(Function(d) d.DeviceId = picked.Picked)
         If chosen Is Nothing Then Return
-        Dim receiverName As String = If(String.IsNullOrEmpty(chosen.DeviceName), chosen.DeviceId, chosen.DeviceName)
+        Dim baseReceiverName As String = If(String.IsNullOrEmpty(chosen.DeviceName), chosen.DeviceId, chosen.DeviceName)
+        Dim receiverName As String = ExternalControlModel.DeviceWithProgram(baseReceiverName, ExternalControlWords.ProgramDisplayName(chosen.Product))
         Dim result As LiveCastResult = Nothing
         Await c.Session.RunInStatusAsync(Localization.T("Отправка запроса.."),
             Async Function(sink, ct)

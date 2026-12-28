@@ -62,14 +62,16 @@ Namespace Fixtures
                 Return NameOf(Reset)
             End Get
         End Property
+        Public Property ExpandAllOverride As String
+        Public Property CollapseAllOverride As String
         Public ReadOnly Property ExpandAll As String Implements IKitStrings.ExpandAll
             Get
-                Return NameOf(ExpandAll)
+                Return If(ExpandAllOverride, NameOf(ExpandAll))
             End Get
         End Property
         Public ReadOnly Property CollapseAll As String Implements IKitStrings.CollapseAll
             Get
-                Return NameOf(CollapseAll)
+                Return If(CollapseAllOverride, NameOf(CollapseAll))
             End Get
         End Property
         Public ReadOnly Property Browse As String Implements IKitStrings.Browse

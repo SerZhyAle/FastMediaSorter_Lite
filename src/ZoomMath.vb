@@ -121,10 +121,10 @@ Friend Module ZoomMath
     End Function
 
     ''' <summary>
-    ''' The rectangle the WHOLE image occupies on the panel at Fit: letterboxed exactly
-    ''' the way PictureBox.SizeMode = Zoom letterboxes it, centered with bars on the two
-    ''' longer sides. At Fit this is also the displayed-image rectangle the OCR overlay
-    ''' and the perspective background take, so all three agree on one definition.
+    ''' The rectangle the WHOLE image occupies on the panel at Fit without enlarging past
+    ''' 100 % (used for PDF thumbnails). For the rectangle PictureBox.SizeMode = Zoom
+    ''' actually paints (including enlarging small images), use
+    ''' <see cref="PictureBoxZoomBounds"/>.
     ''' </summary>
     Friend Function FitBounds(imageWidth As Integer, imageHeight As Integer, panelSize As Size) As Rectangle
         If imageWidth <= 0 OrElse imageHeight <= 0 OrElse panelSize.Width <= 0 OrElse panelSize.Height <= 0 Then
@@ -139,9 +139,10 @@ Friend Module ZoomMath
     End Function
 
     ''' <summary>
-    ''' The rectangle PictureBoxSizeMode.Zoom actually paints. Unlike the viewport's
-    ''' FitBounds, PictureBox also enlarges images smaller than its client area. The
-    ''' perspective background samples the displayed edge, so it needs these bounds.
+    ''' The rectangle PictureBoxSizeMode.Zoom actually paints. Unlike
+    ''' <see cref="FitBounds"/>, PictureBox also enlarges images smaller than its client
+    ''' area. The displayed image rectangle (OCR overlay, zoom anchor, PDF viewport) and
+    ''' the perspective background all use these bounds.
     ''' </summary>
     Friend Function PictureBoxZoomBounds(imageWidth As Integer, imageHeight As Integer, boxSize As Size) As Rectangle
         If imageWidth <= 0 OrElse imageHeight <= 0 OrElse boxSize.Width <= 0 OrElse boxSize.Height <= 0 Then
@@ -152,6 +153,22 @@ Friend Module ZoomMath
         Dim width As Integer = Math.Max(1, Math.Min(boxSize.Width, CInt(Math.Round(imageWidth * scale))))
         Dim height As Integer = Math.Max(1, Math.Min(boxSize.Height, CInt(Math.Round(imageHeight * scale))))
         Return New Rectangle((boxSize.Width - width) \ 2, (boxSize.Height - height) \ 2, width, height)
+    End Function
+
+    ''' <summary>
+    ''' Shrinks <paramref name="area"/> vertically by the room taken by pinned, anchored top and
+    ''' bottom floating panels (FMSWIN-1130). Negative insets are ignored; when the combined insets
+    ''' leave less than 1 px of height, the unshrunk <paramref name="area"/> is returned so the
+    ''' picture never collapses to nothing.
+    ''' </summary>
+    Friend Function FitViewportWithPinnedInsets(area As Rectangle, topInset As Integer, bottomInset As Integer) As Rectangle
+        If area.Width <= 0 OrElse area.Height <= 0 Then Return area
+        Dim safeTop As Integer = Math.Max(0, topInset)
+        Dim safeBottom As Integer = Math.Max(0, bottomInset)
+        If safeTop = 0 AndAlso safeBottom = 0 Then Return area
+        Dim remainingHeight As Integer = area.Height - safeTop - safeBottom
+        If remainingHeight <= 0 Then Return area
+        Return New Rectangle(area.X, area.Y + safeTop, area.Width, remainingHeight)
     End Function
 
     ''' <summary>

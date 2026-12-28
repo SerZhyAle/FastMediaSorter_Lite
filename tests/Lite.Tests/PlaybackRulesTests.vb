@@ -454,5 +454,23 @@ Public Class PlaybackRulesTests
         Assert.Equal(moved, PlaybackRules.PointerMoved(oldX, oldY, newX, newY))
     End Sub
 
+    ' --- FMSWIN-1071: plain Left/Right arrows on ended/stopped media -----------------
+
+    <Theory>
+    <InlineData(False, False, False, False)>
+    <InlineData(False, True, False, False)>
+    <InlineData(False, False, True, False)>
+    <InlineData(True, False, False, True)>
+    <InlineData(True, False, True, False)>
+    <InlineData(True, True, False, True)>
+    <InlineData(True, True, True, True)>
+    Public Sub Plain_arrows_seek_only_while_media_is_active_or_in_frame_playback(
+        canUseVideoBasics As Boolean,
+        framePlaybackActive As Boolean,
+        isEndedOrStopped As Boolean,
+        expected As Boolean)
+        Assert.Equal(expected, PlaybackRules.PlainArrowsSeekMedia(canUseVideoBasics, framePlaybackActive, isEndedOrStopped))
+    End Sub
+
 End Class
 #End If

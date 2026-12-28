@@ -19,6 +19,7 @@ param(
     [string]$OutFile
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 try {
     $root = Split-Path -Parent $PSScriptRoot
     if (-not $OutFile) {
@@ -58,8 +59,8 @@ try {
         '  "px": [' + $nl + '    ' + ($pxRows -join (',' + $nl + '    ')) + $nl + '  ]' + $nl +
         '}' + $nl
     $dir = Split-Path -Parent $OutFile
-    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir | Out-Null }
-    [IO.File]::WriteAllText($OutFile, $text, [Text.UTF8Encoding]::new($false))
+    if ($dir -and -not (Test-FileDoPath -Path $dir -PathType Container)) { New-FileDoDirectory -Path $dir | Out-Null }
+    [void](Write-FileDoText -Path $OutFile -Text $text -Replace -Encoding 'utf-8')
     Write-Output ("Build-FormScaleVectors: wrote {0} font rows and {1} px rows to {2}" -f $fontRows.Count, $pxRows.Count, $OutFile)
     exit 0
 }

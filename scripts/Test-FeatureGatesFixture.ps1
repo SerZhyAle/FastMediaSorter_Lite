@@ -51,7 +51,8 @@ $root = Split-Path $PSScriptRoot -Parent
 $target = Join-Path $PSScriptRoot 'Test-FeatureGates.ps1'
 Write-Subject $check "the gate rule of Test-FeatureGates.ps1 against its fixtures; $(Get-TreeLabel $root)"
 
-if (-not (Test-Path -LiteralPath $target)) { Exit-Verdict $check 2 'scripts\Test-FeatureGates.ps1 not found' }
+if (-not (Test-FileDoPath -Path $target -PathType Leaf)) { Exit-Verdict $check 2 'scripts\Test-FeatureGates.ps1 not found' }
+# Native self-process executable lookup for re-invoking the current PowerShell host.
 $pwsh = (Get-Process -Id $PID).Path
 
 # --- the synthetic tree ---------------------------------------------------------------------------
@@ -59,12 +60,14 @@ $pwsh = (Get-Process -Id $PID).Path
 # every "Const Offered", so a third file is how case 6 plants a stray switch.
 function New-FixtureTree {
     $tree = Join-Path ([IO.Path]::GetTempPath()) ("fms-gates-" + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path (Join-Path $tree '.github\workflows') | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $tree 'src\Exchange') | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $tree 'src\LiveBroadcast') | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $tree 'PLAN') | Out-Null
     # the remote administration gate (L0278) is shut in every tree unless a case says otherwise
-    New-Item -ItemType Directory -Path (Join-Path $tree 'src\FastMediaSorterCompanion\Core\RemoteAdmin') | Out-Null
+    [void](New-FileDoDirectory -Path @(
+        (Join-Path $tree '.github\workflows'),
+        (Join-Path $tree 'src\Exchange'),
+        (Join-Path $tree 'src\LiveBroadcast'),
+        (Join-Path $tree 'PLAN'),
+        (Join-Path $tree 'src\FastMediaSorterCompanion\Core\RemoteAdmin')
+    ))
     Set-Offered $tree $remoteAdminSource $false
     return $tree
 }
@@ -78,28 +81,29 @@ function Set-Workflow([string]$tree, $line) {
         return
     }
     if ($line -is [array]) { $text = $line -join "`n" } else { $text = $line }
-    Set-Content -LiteralPath (Join-Path $tree '.github\workflows\release.yml') -Value $text -Encoding UTF8
+    [void](Write-FileDoText -Path (Join-Path $tree '.github\workflows\release.yml') -Text $text -Replace -Encoding 'utf-8')
 }
 
 function Set-Offered([string]$tree, [string]$file, [bool]$on) {
     $value = if ($on) { 'True' } else { 'False' }
-    Set-Content -LiteralPath (Join-Path $tree $file) -Encoding UTF8 -Value @"
+    $body = @"
 #If Not NETFRAMEWORK Then
 Friend NotInheritable Class Features
     Public Const Offered As Boolean = $value
 End Class
 #End If
 "@
+    [void](Write-FileDoText -Path (Join-Path $tree $file) -Text $body -Replace -Encoding 'utf-8')
 }
 
 function Set-Evidence([string]$tree, [string]$name, [string]$text) {
     $dir = Join-Path $tree 'PLAN'
     if ($null -eq $text) {
         Remove-FileDoItem -Path $dir -Permanent -IgnoreErrors
-        New-Item -ItemType Directory -Path $dir | Out-Null
+        [void](New-FileDoDirectory -Path $dir)
         return
     }
-    Set-Content -LiteralPath (Join-Path $dir $name) -Value $text -Encoding UTF8
+    [void](Write-FileDoText -Path (Join-Path $dir $name) -Text $text -Replace -Encoding 'utf-8')
 }
 
 $shutWorkflow = "jobs:`n  build:`n    env:`n      INCLUDE_EXCHANGE: 'false'"
@@ -169,7 +173,7 @@ $cases.Add([pscustomobject]@{
         Set-Workflow $tree $shutWorkflow
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
-        New-Item -ItemType Directory -Path (Join-Path $tree 'src\Extra') | Out-Null
+        [void](New-FileDoDirectory -Path (Join-Path $tree 'src\Extra'))
         Set-Offered $tree 'src\Extra\ExtraFeature.vb' $true
     }
 })
@@ -201,7 +205,7 @@ $cases.Add([pscustomobject]@{
         Set-Workflow $tree $shutWorkflow
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
-        New-Item -ItemType Directory -Force -Path (Join-Path $tree 'src\FastMediaSorterCompanion\Core') | Out-Null
+        [void](New-FileDoDirectory -Path (Join-Path $tree 'src\FastMediaSorterCompanion\Core'))
         Set-Offered $tree 'src\FastMediaSorterCompanion\Core\BroadcastPage.vb' $true
     }
 })
@@ -213,8 +217,8 @@ $cases.Add([pscustomobject]@{
         Set-Workflow $tree $shutWorkflow
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
-        New-Item -ItemType Directory -Path (Join-Path $tree 'docs') -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $tree 'docs\run.log') -Value 'binary-used' -Encoding UTF8
+        [void](New-FileDoDirectory -Path (Join-Path $tree 'docs'))
+        [void](Write-FileDoText -Path (Join-Path $tree 'docs\run.log') -Text 'binary-used' -Replace -Encoding 'utf-8')
         Set-Evidence $tree $remoteAdminEvidence "Free text.`nEVIDENCE E1 PASS 2026-10-01 SZ docs/run.log`n"
     }
 })
@@ -227,8 +231,8 @@ $cases.Add([pscustomobject]@{
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
         Set-Offered $tree $remoteAdminSource $true
-        New-Item -ItemType Directory -Path (Join-Path $tree 'docs') -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $tree 'docs\run.log') -Value 'binary-used' -Encoding UTF8
+        [void](New-FileDoDirectory -Path (Join-Path $tree 'docs'))
+        [void](Write-FileDoText -Path (Join-Path $tree 'docs\run.log') -Text 'binary-used' -Replace -Encoding 'utf-8')
         Set-Evidence $tree $remoteAdminEvidence "EVIDENCE E1 PASS 2026-10-01 SZ docs/run.log`nEVIDENCE E2 PASS 2026-10-02 SZ docs/run.log`n"
     }
 })
@@ -241,8 +245,8 @@ $cases.Add([pscustomobject]@{
         Set-Offered $tree 'src\Exchange\ExchangeFeatures.vb' $false
         Set-Offered $tree 'src\LiveBroadcast\LiveBroadcastFeatures.vb' $false
         Set-Offered $tree $remoteAdminSource $true
-        New-Item -ItemType Directory -Path (Join-Path $tree 'docs') -Force | Out-Null
-        Set-Content -LiteralPath (Join-Path $tree 'docs\run.log') -Value 'binary-used' -Encoding UTF8
+        [void](New-FileDoDirectory -Path (Join-Path $tree 'docs'))
+        [void](Write-FileDoText -Path (Join-Path $tree 'docs\run.log') -Text 'binary-used' -Replace -Encoding 'utf-8')
         Set-Evidence $tree $remoteAdminEvidence "EVIDENCE E1 PASS 2026-10-01 SZ docs/run.log`nEVIDENCE E2 PASS 2026-MM-DD <owner-initials> <path>`nrung 2 on 2026-10-01`n"
     }
 })

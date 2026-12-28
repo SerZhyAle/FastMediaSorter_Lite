@@ -43,10 +43,11 @@ Friend NotInheritable Class AudioPage
         endAction.DefaultValue = Function() "next"
 
         ' The description carries the sentence of the removed row shared_audio_settings for this row and the next (D-aud-1).
+        ' Live commits track clicks and UIA RangeValuePattern updates as well as thumb drags; SetVideoAudioState only marks settings dirty.
         Dim volume As New SliderSetting("video_volume", Localization.T("Громкость по умолчанию")) With {
             .Description = Localization.T("Общий звук: аудио и видео. Начальная громкость воспроизведения, от 0 до 100 %."),
             .Key = "VideoVolume",
-            .Minimum = 0, .Maximum = 100, .TickEvery = 10,
+            .Minimum = 0, .Maximum = 100, .TickEvery = 10, .Live = True,
             .ValueText = Function(v) String.Format(CultureInfo.CurrentCulture, "{0} %", v),
             .DefaultValue = Function() 100,
             .Read = Function() ctx.Host.VideoVolumePercent(),
@@ -76,7 +77,7 @@ Friend NotInheritable Class AudioPage
 
         Dim sleepTimer As NumberSetting = PageRows.Number(ctx, "audio_sleep_timer", Localization.T("Таймер сна"),
             Localization.T("Через сколько минут остановить воспроизведение. 0 отключает таймер."),
-            0, 180, 0, "min", Function(p) p.SleepTimerMinutes, Sub(p, v) p.SleepTimerMinutes = v)
+            0, 180, 0, Localization.T("мин"), Function(p) p.SleepTimerMinutes, Sub(p, v) p.SleepTimerMinutes = v)
         sleepTimer.Key = "SleepTimerMinutes"
 
         Return New SettingGroup("display", Localization.T("Информация и управление")) With {

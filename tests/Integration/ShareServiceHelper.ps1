@@ -49,12 +49,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$repo   = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repo   = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repo 'scripts\lib\Verdict.ps1')
 . (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
+$repo   = Resolve-FileDoPath -Path $repo
 $helper = Join-Path $repo 'publishing\installer\install-share-service.ps1'
 $worker = Join-Path $repo 'payload\companion\fms-share-worker.exe'
-$shell  = if ($HelperShell) { $HelperShell } else { (Get-Process -Id $PID).Path }
+$shell  = if ($HelperShell) { $HelperShell } else { (Get-Process -Id $PID).Path } # Native: self-PID executable path
 $SidLocalService = 'S-1-5-19'
 $SidAdmins = 'S-1-5-32-544'
 Write-Subject 'ShareServiceHelper' "the elevated Share-service helper $helper against the vendored worker $worker (a throw-away service - a VM only)"
@@ -63,7 +64,7 @@ $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Exit-Verdict 'ShareServiceHelper' 2 'not elevated - the helper refuses to run otherwise'
 }
-if (-not (Test-Path -LiteralPath $helper)) {
+if (-not (Test-FileDoPath -Path $helper)) {
     Exit-Verdict 'ShareServiceHelper' 2 "helper not found ($helper)"
 }
 
@@ -93,21 +94,21 @@ function Test-CanWrite([int]$rights) {
 # returns its exit code and the log it wrote into the data directory.
 function Invoke-Helper([string]$dataDir, [string[]]$helperArgs) {
     $log = Join-Path $dataDir 'install-share-service.log'
-    if (Test-Path -LiteralPath $log) { Remove-FileDoItem -Path $log -Permanent }
+    if (Test-FileDoPath -Path $log) { Remove-FileDoItem -Path $log -Permanent }
     $out = & $shell -NoProfile -ExecutionPolicy Bypass -File $helper @helperArgs -DataDir $dataDir -ManageSid $me 2>&1
     $code = $LASTEXITCODE
-    $text = if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Raw } else { ($out | Out-String) }
+    $text = if (Test-FileDoPath -Path $log) { Read-FileDoText -Path $log } else { ($out | Out-String) }
     return [pscustomobject]@{ Code = $code; Log = [string]$text }
 }
 
 $root = Join-Path $env:ProgramData ('FmsHelperIntegration-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 $touched = New-Object System.Collections.Generic.List[string]
-New-Item -ItemType Directory -Path $root | Out-Null
+New-FileDoDirectory -Path $root | Out-Null
 
 try {
     # ------------------------------------------------------------ H-13 / H-09: grant-roots
     $data = Join-Path $root 'data'
-    New-Item -ItemType Directory -Path $data | Out-Null
+    New-FileDoDirectory -Path $data | Out-Null
 
     $missing = Join-Path $root 'does-not-exist'
     $r = Invoke-Helper $data @('-Action', 'grant-roots', '-Roots', $missing, '-ReadOnlyRoots', '|')
@@ -121,19 +122,19 @@ try {
     Check 'H-09 ...and gains no LOCAL SERVICE entry' ((Get-LocalServiceRights $system) -eq $before) ''
 
     $share = Join-Path $root 'share'
-    New-Item -ItemType Directory -Path $share | Out-Null
+    New-FileDoDirectory -Path $share | Out-Null
     $touched.Add($share)
     $r = Invoke-Helper $data @('-Action', 'grant-roots', '-Roots', $share, '-ReadOnlyRoots', '|')
     Check 'grant-roots grants a plain folder (exit 0)' ($r.Code -eq 0) "exit $($r.Code)"
     Check '...read/write, as a writable root' (Test-CanWrite (Get-LocalServiceRights $share)) ''
     $ledger = Join-Path $data 'granted-roots.json'
-    $ledgerAcl = if (Test-Path -LiteralPath $ledger) { Get-Acl -LiteralPath $ledger } else { $null }
+    $ledgerAcl = if (Test-FileDoPath -Path $ledger) { Get-Acl -LiteralPath $ledger } else { $null }
     Check 'H-09 the ledger is written locked (Administrators, no inheritance)' (
         $null -ne $ledgerAcl -and $ledgerAcl.AreAccessRulesProtected -and
         $ledgerAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $SidAdmins) ''
 
     $share2 = Join-Path $root 'share2'
-    New-Item -ItemType Directory -Path $share2 | Out-Null
+    New-FileDoDirectory -Path $share2 | Out-Null
     $touched.Add($share2)
     $r = Invoke-Helper $data @('-Action', 'grant-roots', '-Roots', "$share2|$missing", '-ReadOnlyRoots', $share2)
     Check 'H-13 a partial grant is still exit 12' ($r.Code -eq 12) "exit $($r.Code)"
@@ -154,10 +155,10 @@ try {
     $definitions = $definitions -join "`n"
 
     $stateData = Join-Path $root 'state'
-    New-Item -ItemType Directory -Path $stateData | Out-Null
+    New-FileDoDirectory -Path $stateData | Out-Null
     $approved = Join-Path $root 'approved'
     $listedOnly = Join-Path $root 'listed-only'
-    foreach ($d in @($approved, $listedOnly)) { New-Item -ItemType Directory -Path $d | Out-Null; $touched.Add($d) }
+    foreach ($d in @($approved, $listedOnly)) { New-FileDoDirectory -Path $d | Out-Null; $touched.Add($d) }
 
     $outcome = & {
         param($text, $DataDir, $ManageSid, $ExePath, $approved, $listedOnly)
@@ -166,7 +167,7 @@ try {
         $shares = @(
             [pscustomobject]@{ hostPath = $approved; readOnly = $false },
             [pscustomobject]@{ hostPath = $listedOnly; readOnly = $false })
-        Set-Content -LiteralPath (Join-Path $DataDir 'shares.json') -Value (ConvertTo-Json -InputObject $shares) -Encoding UTF8
+        [void](Write-FileDoText -Path (Join-Path $DataDir 'shares.json') -Text (ConvertTo-Json -InputObject $shares) -Replace)
         Save-Ledger @([pscustomobject]@{ path = $approved; sid = 'S-1-5-19'; rights = 'M'; preExisting = $false })
         Grant-StateRoots 'integration test'
         $first = ($script:PendingLog -join "`n")
@@ -177,9 +178,9 @@ try {
         & icacls.exe $approved /remove:g '*S-1-5-19' | Out-Null
         $ledgerPath = Join-Path $DataDir 'granted-roots.json'
         Remove-FileDoItem -Path $ledgerPath -Permanent
-        Set-Content -LiteralPath $ledgerPath -Encoding UTF8 -Value (ConvertTo-Json -InputObject @(
+        [void](Write-FileDoText -Path $ledgerPath -Text (ConvertTo-Json -InputObject @(
             [pscustomobject]@{ path = $approved; sid = 'S-1-5-19'; rights = 'M'; preExisting = $false },
-            [pscustomobject]@{ path = $listedOnly; sid = 'S-1-5-19'; rights = 'M'; preExisting = $false }))
+            [pscustomobject]@{ path = $listedOnly; sid = 'S-1-5-19'; rights = 'M'; preExisting = $false })) -Replace)
         Grant-StateRoots 'integration test, tampered ledger'
         $second = ($script:PendingLog -join "`n")
         [pscustomobject]@{ First = $first; Second = $second }
@@ -194,21 +195,21 @@ try {
     # ------------------------------------------- ticket 102 / S24-2: the ledger, read and published
     # Only grant-roots on throw-away data directories and folders: no service, no firewall rule.
     function Read-LedgerPaths([string]$dataDir) {
-        $text = Get-Content -LiteralPath (Join-Path $dataDir 'granted-roots.json') -Raw
+        $text = Read-FileDoText -Path (Join-Path $dataDir 'granted-roots.json')
         return @($text | ConvertFrom-Json | ForEach-Object { $_ } | ForEach-Object { $_.path })
     }
     function Get-ByteHash([string]$file) { return (Get-FileDoSha256 -Path $file -Upper) }
     function New-Share([string]$name) {
         $d = Join-Path $root $name
-        New-Item -ItemType Directory -Path $d | Out-Null
+        New-FileDoDirectory -Path $d | Out-Null
         $touched.Add($d)
         return $d
     }
 
     # Missing and a valid empty array both permit a first grant.
-    $dEmpty = Join-Path $root 'ledger-empty'; New-Item -ItemType Directory -Path $dEmpty | Out-Null
+    $dEmpty = Join-Path $root 'ledger-empty'; New-FileDoDirectory -Path $dEmpty | Out-Null
     $a = New-Share 'ledger-a'
-    Set-Content -LiteralPath (Join-Path $dEmpty 'granted-roots.json') -Value '[]' -Encoding UTF8
+    [void](Write-FileDoText -Path (Join-Path $dEmpty 'granted-roots.json') -Text '[]' -Replace)
     $r = Invoke-Helper $dEmpty @('-Action', 'grant-roots', '-Roots', $a, '-ReadOnlyRoots', '|')
     Check 'S24-2 a valid empty array "[]" permits a first grant (exit 0)' ($r.Code -eq 0 -and (Read-LedgerPaths $dEmpty) -contains $a) "exit $($r.Code)"
 
@@ -218,20 +219,20 @@ try {
             @{ Name = 'an empty file'; Text = '' },
             @{ Name = 'malformed JSON'; Text = '{ broken' },
             @{ Name = 'an entry without a path'; Text = '[{"sid":"S-1-5-19","rights":"RX"}]' })) {
-        $dBad = Join-Path $root ('ledger-bad-' + [Guid]::NewGuid().ToString('N').Substring(0, 6)); New-Item -ItemType Directory -Path $dBad | Out-Null
+        $dBad = Join-Path $root ('ledger-bad-' + [Guid]::NewGuid().ToString('N').Substring(0, 6)); New-FileDoDirectory -Path $dBad | Out-Null
         $bad = Join-Path $dBad 'granted-roots.json'
-        [IO.File]::WriteAllText($bad, [string]$case.Text, (New-Object Text.UTF8Encoding($false)))
+        [void](Write-FileDoText -Path $bad -Text ([string]$case.Text) -Replace)
         $hash = Get-ByteHash $bad
         $rightsBefore = Get-LocalServiceRights $b
         $r = Invoke-Helper $dBad @('-Action', 'grant-roots', '-Roots', $b, '-ReadOnlyRoots', '|')
         Check "S24-2 $($case.Name): grant exits 15, grants nothing, keeps the file byte for byte" (
             $r.Code -eq 15 -and (Get-LocalServiceRights $b) -eq $rightsBefore -and (Get-ByteHash $bad) -eq $hash) "exit $($r.Code)"
-        $leaks = @(Get-ChildItem -LiteralPath $dBad -Force | Where-Object { $_.Name -match '\.(tmp|bak)-' })
+        $leaks = @(@(@(Get-FileDoFiles -Path $dBad -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $dBad)) | Where-Object { $_.name -match '\.(tmp|bak)-' })
         Check "S24-2 $($case.Name): no temp or backup is left behind" ($leaks.Count -eq 0) ''
     }
 
     # Valid multi-root ledger, repeated grants: history preserved, final ACL locked, nothing leaked.
-    $dMulti = Join-Path $root 'ledger-multi'; New-Item -ItemType Directory -Path $dMulti | Out-Null
+    $dMulti = Join-Path $root 'ledger-multi'; New-FileDoDirectory -Path $dMulti | Out-Null
     $m1 = New-Share 'multi-1'; $m2 = New-Share 'multi-2'; $m3 = New-Share 'multi-3'
     [void](Invoke-Helper $dMulti @('-Action', 'grant-roots', '-Roots', $m1, '-ReadOnlyRoots', '|'))
     [void](Invoke-Helper $dMulti @('-Action', 'grant-roots', '-Roots', $m2, '-ReadOnlyRoots', $m2))
@@ -243,15 +244,15 @@ try {
     Check 'S24-2 the published ledger is Administrators-owned, protected, SYSTEM/Administrators only' (
         $mAcl.AreAccessRulesProtected -and $mAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -eq $SidAdmins -and $foreign.Count -eq 0) ''
     Check 'S24-2 no .tmp/.bak/.rejected generation leaks after successful publications' (
-        @(Get-ChildItem -LiteralPath $dMulti -Force | Where-Object { $_.Name -match '\.(tmp|bak|rejected)-' }).Count -eq 0) ''
+        @(@(@(Get-FileDoFiles -Path $dMulti -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $dMulti)) | Where-Object { $_.name -match '\.(tmp|bak|rejected)-' }).Count -eq 0) ''
 
     # Two helpers at once on one data directory: no lost history, no exit 16 inside the 10 s wait.
-    $dRace = Join-Path $root 'ledger-race'; New-Item -ItemType Directory -Path $dRace | Out-Null
+    $dRace = Join-Path $root 'ledger-race'; New-FileDoDirectory -Path $dRace | Out-Null
     $race = 1..4 | ForEach-Object { New-Share "race-$_" }
     $procs = foreach ($folder in $race) {
         Start-Process -FilePath $shell -PassThru -WindowStyle Hidden -ArgumentList @(
             '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Action', 'grant-roots',
-            '-Roots', "`"$folder`"", '-ReadOnlyRoots', '"|"', '-DataDir', "`"$dRace`"", '-ManageSid', $me)
+            '-Roots', "`"$folder`"", '-ReadOnlyRoots', '"|"', '-DataDir', "`"$dRace`"", '-ManageSid', $me) # Native: requires Process objects for concurrent ExitCode collection
     }
     foreach ($p in $procs) {
         if (-not (Wait-FileDoPid -ProcessId $p.Id -Timeout '120s')) {
@@ -266,10 +267,10 @@ try {
 
     # ------------------------------------------------------------ H-14: the service account
     if ($ServiceInstall) {
-        if (Get-Service -Name 'FastMediaSorterCompanionSFTP' -ErrorAction SilentlyContinue) {
+        if (@(Get-FileDoServices -Match 'FastMediaSorterCompanionSFTP' | Where-Object { $_.name -eq 'FastMediaSorterCompanionSFTP' }).Count -gt 0) {
             Write-Host 'NOT RUN: H-14 - FastMediaSorterCompanionSFTP is already registered on this machine; run -ServiceInstall on a VM without it.' -ForegroundColor Yellow
             $results.Add([pscustomobject]@{ Check = 'H-14 service account'; Passed = $null; Detail = 'not run' })
-        } elseif (-not (Test-Path -LiteralPath $worker)) {
+        } elseif (-not (Test-FileDoPath -Path $worker)) {
             Write-Host "NOT RUN: H-14 - worker not found ($worker)." -ForegroundColor Yellow
             $results.Add([pscustomobject]@{ Check = 'H-14 service account'; Passed = $null; Detail = 'not run' })
         } else {
@@ -277,30 +278,30 @@ try {
             try {
                 $r = Invoke-Helper $svcData @('-Action', 'install', '-ExePath', $worker)
                 Check 'H-14 install succeeds' ($r.Code -eq 0) "exit $($r.Code)"
-                $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='FastMediaSorterCompanionSFTP'"
-                Check 'H-14 the service runs as LOCAL SERVICE' ($null -ne $svc -and $svc.StartName -ieq 'NT AUTHORITY\LocalService') "StartName '$($svc.StartName)'"
+                $svc = Get-FileDoServices -Match 'FastMediaSorterCompanionSFTP' | Where-Object { $_.name -eq 'FastMediaSorterCompanionSFTP' } | Select-Object -First 1
+                Check 'H-14 the service runs as LOCAL SERVICE' ($null -ne $svc -and $svc.account -ieq 'NT AUTHORITY\LocalService') "StartName '$($svc.account)'"
             } finally {
                 $r = Invoke-Helper $svcData @('-Action', 'remove', '-ExePath', $worker)
-                Check 'H-14 remove takes the service away' ($r.Code -eq 0 -and -not (Get-Service -Name 'FastMediaSorterCompanionSFTP' -ErrorAction SilentlyContinue)) "exit $($r.Code)"
+                Check 'H-14 remove takes the service away' ($r.Code -eq 0 -and -not (@(Get-FileDoServices -Match 'FastMediaSorterCompanionSFTP' | Where-Object { $_.name -eq 'FastMediaSorterCompanionSFTP' }).Count -gt 0)) "exit $($r.Code)"
             }
 
             # ticket 102 S24-1: the state directory is gone, the action still succeeds, and its lines
             # are on record in the ELEVATED account's own %TEMP% - the directory is not recreated for it.
             $gone = Join-Path $root 'svc-gone'
             $fallbackLog = Join-Path ([IO.Path]::GetTempPath()) 'install-share-service.log'
-            $sizeBefore = if (Test-Path -LiteralPath $fallbackLog) { (Get-Item -LiteralPath $fallbackLog).Length } else { 0 }
+            $sizeBefore = if (Test-FileDoPath -Path $fallbackLog) { (Get-FileDoInfo -Path $fallbackLog).sizeBytes } else { 0 }
             $r = Invoke-Helper $gone @('-Action', 'remove', '-ExePath', $worker)
-            $fallbackTail = if (Test-Path -LiteralPath $fallbackLog) { (Get-Content -LiteralPath $fallbackLog -Raw) } else { '' }
-            $sizeAfter = if (Test-Path -LiteralPath $fallbackLog) { (Get-Item -LiteralPath $fallbackLog).Length } else { 0 }
+            $fallbackTail = if (Test-FileDoPath -Path $fallbackLog) { (Read-FileDoText -Path $fallbackLog) } else { '' }
+            $sizeAfter = if (Test-FileDoPath -Path $fallbackLog) { (Get-FileDoInfo -Path $fallbackLog).sizeBytes } else { 0 }
             Check 'S24-1 remove with no state directory exits 0' ($r.Code -eq 0) "exit $($r.Code)"
-            Check 'S24-1 ...the state directory is not recreated just for logging' (-not (Test-Path -LiteralPath $gone)) ''
+            Check 'S24-1 ...the state directory is not recreated just for logging' (-not (Test-FileDoPath -Path $gone)) ''
             Check 'S24-1 ...and the fallback log in this account''s TEMP holds the run' (
                 $sizeAfter -gt $sizeBefore -and $fallbackTail -match 'action=remove completed') "$fallbackLog ($sizeBefore -> $sizeAfter bytes)"
 
             # ticket 102 S24-2 / I02.3: remove with an unreadable ledger keeps it byte for byte and says so.
-            $dBadRemove = Join-Path $root 'svc-bad-ledger'; New-Item -ItemType Directory -Path $dBadRemove | Out-Null
+            $dBadRemove = Join-Path $root 'svc-bad-ledger'; New-FileDoDirectory -Path $dBadRemove | Out-Null
             $badLedger = Join-Path $dBadRemove 'granted-roots.json'
-            [IO.File]::WriteAllText($badLedger, '{ broken', (New-Object Text.UTF8Encoding($false)))
+            [void](Write-FileDoText -Path $badLedger -Text '{ broken' -Replace)
             $badHash = Get-ByteHash $badLedger
             $r = Invoke-Helper $dBadRemove @('-Action', 'remove', '-ExePath', $worker)
             Check 'S24-2 remove keeps an unreadable ledger byte for byte' ((Get-ByteHash $badLedger) -eq $badHash) ''
@@ -309,7 +310,7 @@ try {
         }
     }
 } finally {
-    foreach ($d in $touched) { if (Test-Path -LiteralPath $d) { & icacls.exe $d /remove:g "*$SidLocalService" | Out-Null } }
+    foreach ($d in $touched) { if (Test-FileDoPath -Path $d) { & icacls.exe $d /remove:g "*$SidLocalService" | Out-Null } }
     Remove-FileDoItem -Path $root -Permanent -IgnoreErrors
 }
 

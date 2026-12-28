@@ -93,6 +93,7 @@ Public Class ExchangeWireTests
                 Case ExchangeMemberKind.Flag : env.SetFlag(s.Name, True)
                 Case ExchangeMemberKind.TextList : env.SetTextList(s.Name, {"a", "b"})
                 Case ExchangeMemberKind.Record : env.SetRecord(s.Name, "{""k"":{""deep"":{""x"":[1,2,{""y"":null}]}}}")
+                Case ExchangeMemberKind.NullableRecord : env.SetRecord(s.Name, "{""k"":{""deep"":{""x"":[1,2,{""y"":null}]}}}")
                 Case ExchangeMemberKind.RecordList : env.SetRecords(s.Name, {"{""id"":""1"",""f"":{""g"":{""h"":true}}}"})
                 Case ExchangeMemberKind.Upserts
                     Dim u As New ExchangeRecordSets()
@@ -109,7 +110,7 @@ Public Class ExchangeWireTests
 
     <Fact>
     Public Sub Every_type_of_the_table_survives_encode_then_decode_and_then_encodes_to_the_same_bytes()
-        Assert.Equal(99, ExchangeEnvelopeTable.Types().Count)   ' 83 + the sixteen file-* types of FMSWIN-0801 (DEVICE-EXCHANGE 1.36 items HT-HZ)
+        Assert.Equal(111, ExchangeEnvelopeTable.Types().Count)   ' 99 + the twelve circle-* types of FMSWIN-1288 (DEVICE-EXCHANGE 1.43 items IS-IY)
         For Each typeName As String In ExchangeEnvelopeTable.Types()
             Dim first As Byte() = ExchangeEnvelopeCodec.Encode(Sample(typeName))
             Dim back As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(first)

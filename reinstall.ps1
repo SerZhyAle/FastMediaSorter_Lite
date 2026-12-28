@@ -62,23 +62,25 @@ $root = $PSScriptRoot
 # build.ps1 Stop-ShareWorker): lets it release the SFTP server + UPnP port map before
 # we kill it. Ignored if no worker is up or the pipe refuses.
 try {
-    if (Test-FileDoProcessRunning -Name 'fms-share-worker') {
+    $workers = @(Get-FileDoProcesses -Name 'fms-share-worker')
+    if ($workers.Count -gt 0) {
         Write-Host "Asking the Android-share worker to stop cleanly.." -ForegroundColor DarkCyan
         $pipe = New-Object System.IO.Pipes.NamedPipeClientStream('.', 'fms-companion', [System.IO.Pipes.PipeDirection]::InOut)
         $pipe.Connect(1000)
         $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"schemaVersion":1,"type":"StopServer"}')
         $pipe.Write($bytes, 0, $bytes.Length); $pipe.Flush()
         $pipe.Dispose()
-        Start-Sleep -Milliseconds 300
+        foreach ($w in $workers) { [void](Wait-FileDoPid -ProcessId ([int]$w.pid) -Timeout '300ms') }
     }
 } catch { }
 
-# Force-kill (no prompts). $_.Kill() avoids the Stop-Process confirmation dialog.
+# Force-kill (no prompts). Stop-FileDoProcess avoids the Stop-Process confirmation dialog.
 function Stop-Quiet([string]$procName) {
-    if (-not (Test-FileDoProcessRunning -Name $procName)) { return }
-    Get-Process -Name $procName -ErrorAction SilentlyContinue | ForEach-Object {
-        Write-Host "  killing $($_.ProcessName) (pid $($_.Id)).." -ForegroundColor DarkGray
-        try { $_.Kill(); [void](Wait-FileDoPid -ProcessId $_.Id -Timeout '3s') } catch { }
+    $procs = @(Get-FileDoProcesses -Name $procName)
+    if ($procs.Count -eq 0) { return }
+    foreach ($p in $procs) {
+        Write-Host "  killing $procName (pid $($p.pid)).." -ForegroundColor DarkGray
+        try { [void](Stop-FileDoProcess -ProcessId ([int]$p.pid) -Name "$procName.exe" -Force -Wait '3s') } catch { }
     }
 }
 
@@ -87,7 +89,7 @@ Stop-Quiet 'FastMediaSorter_LITE'
 Stop-Quiet 'FastMediaSorter_x86'
 Stop-Quiet 'FastMediaSorterCompanion'
 Stop-Quiet 'fms-share-worker'
-Start-Sleep -Milliseconds 300
+[void](Wait-FileDoDuration -Duration '300ms')
 
 # --- 2. rebuild + redeploy everything (reuse build.ps1) --------------------------
 
@@ -116,24 +118,28 @@ $runDir       = Join-Path $root 'bin\Release'
 $liteExe      = Join-Path $runDir 'FastMediaSorter_LITE.exe'
 $companionExe = Join-Path $runDir 'FastMediaSorterCompanion.exe'
 
-if (Test-Path $liteExe) {
+if (Test-FileDoPath -Path $liteExe) {
     Write-Host "Launching the viewer: $liteExe" -ForegroundColor Green
+    # Interactive GUI window launch (filedo run --detach hides window); keep native.
     Start-Process -FilePath $liteExe -WorkingDirectory $runDir
 } else {
     Write-Warning "Viewer exe not found at $liteExe"
 }
 
-if (Test-Path $companionExe) {
+if (Test-FileDoPath -Path $companionExe) {
     # Plain launch by default: the Share Manager then honours its own startup option,
     # which is exactly what a local test loop should reproduce. -Tray mimics logon,
     # -Show forces the window.
     $mode = if ($Tray) { 'tray' } elseif ($Show) { 'window (forced)' } else { 'plain (its startup option decides)' }
     Write-Host "Launching Share Manager - $mode`: $companionExe" -ForegroundColor Green
     if ($Tray) {
+        # Interactive GUI/tray window launch (filedo run --detach hides window); keep native.
         Start-Process -FilePath $companionExe -WorkingDirectory $runDir -ArgumentList '--tray'
     } elseif ($Show) {
+        # Interactive GUI/tray window launch (filedo run --detach hides window); keep native.
         Start-Process -FilePath $companionExe -WorkingDirectory $runDir -ArgumentList '--show'
     } else {
+        # Interactive GUI/tray window launch (filedo run --detach hides window); keep native.
         Start-Process -FilePath $companionExe -WorkingDirectory $runDir
     }
 } else {

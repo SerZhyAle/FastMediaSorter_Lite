@@ -177,7 +177,7 @@ Public Class ExchangeDeviceAgentTests
                     Dim status As ExchangeDeviceStatus = agent.GetStatus()
                     Assert.True(status.Configured)
                     Assert.Equal("alice", status.Login)
-                    Assert.Equal("TESTPC", status.DeviceName)
+                    Assert.Equal("TESTPC (FMS Share)", status.DeviceName)
                     Assert.Equal(ExchangeCertificateKind.Pinned, status.Certificate)
                     Assert.Equal(acc.Fingerprint, status.Fingerprint)
                     Assert.True(status.HasFeature("pairing"))
@@ -200,6 +200,65 @@ Public Class ExchangeDeviceAgentTests
             End Using
         End Using
     End Function
+
+    <Fact>
+    Public Async Function Enrolling_with_a_typed_device_name_keeps_it_verbatim_and_clips_control_chars() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New Rig()
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim request As ExchangeEnrollRequest = rig.Request(acc)
+                    request.DeviceName = "  Custom Share Desk" & ChrW(7) & "  "
+                    Dim result As ExchangeEnrollResult = Await agent.EnrollAsync(request, CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, result.Outcome)
+                    Assert.Equal("Custom Share Desk", agent.GetStatus().DeviceName)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Re_enrolling_the_same_account_without_a_name_preserves_the_stored_device_name() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New Rig()
+                Dim deviceId As String = ExchangeWireTestKit.IdOf("D"c)
+                Dim token As String = acc.PreEnroll(deviceId)
+                rig.Ports.Accounts.Save(New ExchangeAccount(acc.Address, ExchangeStubAccount.Login, acc.Fingerprint, ExchangeCertificateKind.Pinned, deviceId, "OLD-PC (viewer)"))
+                Assert.True(rig.Ports.Credentials.Save(deviceId, token))
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim result As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, result.Outcome)
+                    Assert.Equal("OLD-PC (viewer)", agent.GetStatus().DeviceName)
+
+                    Dim typed As ExchangeEnrollRequest = rig.Request(acc)
+                    typed.DeviceName = "Renamed Desk"
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(typed, CancellationToken.None)).Outcome)
+                    Assert.Equal("Renamed Desk", agent.GetStatus().DeviceName)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Enrolling_a_different_login_without_a_name_uses_the_fms_share_default() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New Rig()
+                Dim deviceId As String = ExchangeWireTestKit.IdOf("D"c)
+                rig.Ports.Accounts.Save(New ExchangeAccount(acc.Address, "other-user", acc.Fingerprint, ExchangeCertificateKind.Pinned, deviceId, "OLD-OTHER"))
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim result As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, result.Outcome)
+                    Assert.Equal("TESTPC (FMS Share)", agent.GetStatus().DeviceName)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Default_device_name_uses_fms_share_suffix_and_applies_dn2_rules()
+        Assert.Equal("TESTPC (FMS Share)", ExchangeDeviceAgent.DefaultDeviceName("TESTPC"))
+        Assert.Equal("Windows PC (FMS Share)", ExchangeDeviceAgent.DefaultDeviceName("   "))
+        Assert.Equal("TESTPC (fms share)", ExchangeDeviceAgent.DefaultDeviceName("TESTPC (fms share)"))
+    End Sub
 
     Private Shared Function LoadToken(rig As Rig, deviceId As String) As String
         Dim t As String = ""

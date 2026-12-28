@@ -73,6 +73,7 @@ Namespace Controls
         ' Active visible columns and computed widths
         Private _visibleColumnIds As List(Of String)
         Private _columnWidths As ColumnResult() = Array.Empty(Of ColumnResult)()
+        Private _appliedLayout As String
         Private _userWidths As Dictionary(Of String, Double)
         Private _presentation As ListPresentation = ListPresentation.Details
 
@@ -333,8 +334,7 @@ Namespace Controls
             End If
             EnsureScrollViewer()
             If _scrollViewer IsNot Nothing Then
-                Dim rh As Double = EffectiveRowHeight()
-                _scrollViewer.ScrollToVerticalOffset(idx * rh)
+                _scrollViewer.ScrollToVerticalOffset(RowTopOffset(idx))
                 _listBox.UpdateLayout()
                 _pendingScrollKey = Nothing
             Else
@@ -542,9 +542,8 @@ Namespace Controls
                 Dim pt = container.TransformToAncestor(_scrollViewer).Transform(New Point(0, 0))
                 Return pt.Y
             End If
-            Dim rh As Double = EffectiveRowHeight()
             Dim vOff As Double = If(_scrollViewer IsNot Nothing, _scrollViewer.VerticalOffset, 0.0)
-            Return (idx * rh) - vOff
+            Return RowTopOffset(idx) - vOff
         End Function
 
         Friend Function HasVisibleHorizontalScrollBar() As Boolean
@@ -572,6 +571,49 @@ Namespace Controls
                 If colLines > lines Then lines = colLines
             Next
             Return Math.Max(1.0, m.RowHeight * lines)
+        End Function
+
+        Friend Function RowHeightFor(row As KitRow) As Double
+            If _presentation <> ListPresentation.Details OrElse row Is Nothing Then
+                Return EffectiveRowHeight()
+            End If
+            Dim m = CurrentMetrics()
+            Return Math.Max(1.0, Math.Max(1.0, m.RowHeight) * ListLayoutSnapshot.RowLinesFor(row, CurrentVisibleColumns()))
+        End Function
+
+        Friend Function RowTopOffset(idx As Integer) As Double
+            If idx <= 0 Then Return 0.0
+            Dim limit As Integer = Math.Min(idx, _core.Rows.Count)
+            If _presentation <> ListPresentation.Details Then
+                Return limit * EffectiveRowHeight()
+            End If
+            Dim m = CurrentMetrics()
+            Dim baseH As Double = Math.Max(1.0, m.RowHeight)
+            Dim cols = CurrentVisibleColumns()
+            Dim total As Double = 0.0
+            For i As Integer = 0 To limit - 1
+                total += Math.Max(1.0, baseH * ListLayoutSnapshot.RowLinesFor(_core.Rows(i), cols))
+            Next
+            Return total
+        End Function
+
+        Friend Function TotalVisibleRowsHeight(maxRows As Integer, dpiY As Double) As Double
+            If dpiY <= 0.0 Then dpiY = 1.0
+            Dim visibleCount As Integer = Math.Min(_core.Rows.Count, Math.Max(0, maxRows))
+            If visibleCount <= 0 Then Return 0.0
+            If _presentation <> ListPresentation.Details Then
+                Dim uniformH As Double = Math.Round(EffectiveRowHeight() * dpiY, MidpointRounding.AwayFromZero) / dpiY
+                Return visibleCount * uniformH
+            End If
+            Dim m = CurrentMetrics()
+            Dim baseH As Double = Math.Max(1.0, m.RowHeight)
+            Dim cols = CurrentVisibleColumns()
+            Dim total As Double = 0.0
+            For i As Integer = 0 To visibleCount - 1
+                Dim h As Double = Math.Max(1.0, baseH * ListLayoutSnapshot.RowLinesFor(_core.Rows(i), cols))
+                total += Math.Round(h * dpiY, MidpointRounding.AwayFromZero) / dpiY
+            Next
+            Return total
         End Function
 
         Friend Function GetInnerControlForInternalUse() As KitListBox
@@ -825,9 +867,8 @@ Namespace Controls
                     _failedHost.Measure(New Size(constraint.Width, Double.PositiveInfinity))
                     failedH = _failedHost.DesiredSize.Height
                 End If
-                Dim visibleCount As Integer = Math.Min(_core.Rows.Count, _maxRows)
-                Dim rowH As Double = Math.Round(EffectiveRowHeight() * dpiY, MidpointRounding.AwayFromZero) / dpiY
-                Dim targetH As Double = Math.Ceiling((failedH + toolH + headerH + (visibleCount * rowH) + borderV) * dpiY) / dpiY
+                Dim rowsH As Double = TotalVisibleRowsHeight(_maxRows, dpiY)
+                Dim targetH As Double = Math.Ceiling((failedH + toolH + headerH + rowsH + borderV) * dpiY) / dpiY
                 Dim boundedH As Double = If(Double.IsInfinity(constraint.Height), targetH, Math.Min(constraint.Height, targetH))
                 Dim measured = MyBase.MeasureOverride(New Size(constraint.Width, boundedH))
                 Return New Size(measured.Width, Math.Min(measured.Height, boundedH))
@@ -837,7 +878,7 @@ Namespace Controls
 
         Protected Overrides Function ArrangeOverride(arrangeBounds As Size) As Size
             Dim result = MyBase.ArrangeOverride(arrangeBounds)
-            RedistributeColumns(result.Width)
+            RedistributeColumns(result.Width, onlyIfChanged:=True)
             Return result
         End Function
 
@@ -847,7 +888,7 @@ Namespace Controls
 
         Private Sub OnKitListLoaded(sender As Object, e As RoutedEventArgs)
             EnsureScrollViewer()
-            RedistributeColumns()
+            RedistributeColumns(onlyIfChanged:=True)
             If _maxRows > 0 Then InvalidateMeasure()
             If Not String.IsNullOrEmpty(_pendingScrollKey) Then
                 Dim k = _pendingScrollKey
@@ -858,7 +899,7 @@ Namespace Controls
 
         Private Sub OnListBoxSizeChanged(sender As Object, e As SizeChangedEventArgs)
             EnsureScrollViewer()
-            RedistributeColumns()
+            RedistributeColumns(onlyIfChanged:=True)
         End Sub
 
         Private Sub EnsureScrollViewer()
@@ -872,7 +913,7 @@ Namespace Controls
 
         Private Sub OnScrollViewerScrollChanged(sender As Object, e As ScrollChangedEventArgs)
             If Math.Abs(e.ViewportWidthChange) > 0.5 Then
-                RedistributeColumns()
+                RedistributeColumns(onlyIfChanged:=True)
             End If
         End Sub
 
@@ -888,6 +929,8 @@ Namespace Controls
 
         Private Sub UpdateMetricsIntoLayout()
             Dim m = CurrentMetrics()
+            _layout.BaseRowHeight = Math.Max(1.0, m.RowHeight)
+            _layout.VisibleColumns = CurrentVisibleColumns()
             _layout.RowHeight = EffectiveRowHeight()
             _layout.CheckColumnWidth = m.StateColumnWidth
             _layout.CellPadX = m.ToolbarPadX
@@ -895,7 +938,10 @@ Namespace Controls
             _layout.IsActiveList = _isActive
         End Sub
 
-        Friend Sub RedistributeColumns(Optional explicitWidth As Double = Double.NaN)
+        ''' <summary>Shares the viewport between the visible columns and redraws header and rows. A call that comes
+        ''' from the layout pass passes onlyIfChanged: redrawing an unchanged list invalidates its measure and the
+        ''' next arrange would redraw it again, for ever (FMSWIN-1162).</summary>
+        Friend Sub RedistributeColumns(Optional explicitWidth As Double = Double.NaN, Optional onlyIfChanged As Boolean = False)
             UpdateMetricsIntoLayout()
             Dim cols = CurrentVisibleColumns()
             Dim vpWidth As Double
@@ -960,10 +1006,13 @@ Namespace Controls
                 distributed(i).Width = (nextPixel - edgePixel) / pixelsPerUnit
                 edgePixel = nextPixel
             Next
+            Dim applied = LayoutSignature(cols, distributed, pixelsPerUnit)
+            Dim redraw As Boolean = Not onlyIfChanged OrElse Not String.Equals(applied, _appliedLayout, StringComparison.Ordinal)
+            _appliedLayout = applied
             _columnWidths = distributed
             _layout.VisibleColumns = cols
             _layout.Widths = distributed
-            _listBox.LayoutRevision += 1
+            If redraw Then _listBox.LayoutRevision += 1
             _listBox.RefreshContainerStates()
 
             If userSizing Then
@@ -975,9 +1024,33 @@ Namespace Controls
                 ScrollViewer.SetHorizontalScrollBarVisibility(_listBox, ScrollBarVisibility.Disabled)
             End If
 
-            _header.UpdateColumns(cols, distributed)
-            OnHeaderWidthChanged?.Invoke(cols, distributed)
+            If redraw Then
+                _header.UpdateColumns(cols, distributed)
+                OnHeaderWidthChanged?.Invoke(cols, distributed)
+            End If
         End Sub
+
+        ''' <summary>Everything the header cells and the row presenters are built from, apart from the rows.</summary>
+        Private Function LayoutSignature(cols As IReadOnlyList(Of ColumnInfo), widths As ColumnResult(),
+                                         pixelsPerUnit As Double) As String
+            Dim m = CurrentMetrics()
+            Dim s As New System.Text.StringBuilder()
+            For Each part As Object In New Object() {
+                    pixelsPerUnit, m.Factor, m.Border, m.ListHeaderHeight, m.ToolbarGap,
+                    _layout.RowHeight, _layout.BaseRowHeight, _layout.CheckColumnWidth, _layout.CellPadX,
+                    _layout.GlyphSide, _layout.IsActiveList, _layout.Presentation, FlowDirection,
+                    _store.State.SortColumn, _store.State.SortDescending}
+                s.Append(part).Append(ChrW(31))
+            Next
+            For i As Integer = 0 To Math.Min(cols.Count, widths.Length) - 1
+                Dim c = cols(i)
+                For Each part As Object In New Object() {c.Id, c.Header, c.Align, c.Trim, c.MaxLines, c.HasSecondary,
+                                                         widths(i).Left, widths(i).Width}
+                    s.Append(part).Append(ChrW(31))
+                Next
+            Next
+            Return s.ToString()
+        End Function
 
         ''' <summary>Smallest width of a column that shows its whole heading: the declared minimum, or the measured
         ''' heading text plus the cell padding, the sort glyph and the divider, whichever is wider.</summary>
@@ -1032,12 +1105,34 @@ Namespace Controls
             _previousCursorIndex = _selection.CursorIndex()
             EnsureScrollViewer()
             If _scrollViewer IsNot Nothing AndAlso _core.Rows.Count > 0 Then
-                Dim rh As Double = EffectiveRowHeight()
                 Dim vOff As Double = _scrollViewer.VerticalOffset
-                Dim idx As Integer = Math.Max(0, Math.Min(_core.Rows.Count - 1, CInt(Math.Floor(vOff / rh))))
-                _anchorKey = _core.Rows(idx).Key
-                _anchorDelta = vOff - (idx * rh)
-                _anchorIndex = idx
+                If _presentation <> ListPresentation.Details Then
+                    Dim rh As Double = EffectiveRowHeight()
+                    Dim idx As Integer = Math.Max(0, Math.Min(_core.Rows.Count - 1, CInt(Math.Floor(vOff / rh))))
+                    _anchorKey = _core.Rows(idx).Key
+                    _anchorDelta = vOff - (idx * rh)
+                    _anchorIndex = idx
+                Else
+                    Dim m = CurrentMetrics()
+                    Dim baseH As Double = Math.Max(1.0, m.RowHeight)
+                    Dim cols = CurrentVisibleColumns()
+                    Dim y As Double = 0.0
+                    Dim idx As Integer = _core.Rows.Count - 1
+                    Dim rowTop As Double = 0.0
+                    For i As Integer = 0 To _core.Rows.Count - 1
+                        Dim h As Double = Math.Max(1.0, baseH * ListLayoutSnapshot.RowLinesFor(_core.Rows(i), cols))
+                        If y + h > vOff Then
+                            idx = i
+                            rowTop = y
+                            Exit For
+                        End If
+                        rowTop = y
+                        y += h
+                    Next
+                    _anchorKey = _core.Rows(idx).Key
+                    _anchorDelta = vOff - rowTop
+                    _anchorIndex = idx
+                End If
             Else
                 _anchorKey = Nothing
                 _anchorDelta = 0.0
@@ -1052,8 +1147,7 @@ Namespace Controls
             If _anchorKey IsNot Nothing AndAlso _scrollViewer IsNot Nothing AndAlso _core.Rows.Count > 0 Then
                 Dim newIdx As Integer = IndexOfRowKey(_anchorKey)
                 If newIdx < 0 Then newIdx = Math.Max(0, Math.Min(_anchorIndex, _core.Rows.Count - 1))
-                Dim rh As Double = EffectiveRowHeight()
-                Dim nextOffset As Double = Math.Max(0.0, (newIdx * rh) + _anchorDelta)
+                Dim nextOffset As Double = Math.Max(0.0, RowTopOffset(newIdx) + _anchorDelta)
                 _scrollViewer.ScrollToVerticalOffset(nextOffset)
             End If
 
@@ -1263,6 +1357,7 @@ Namespace Controls
             End If
             _toolRow?.SyncFromStore()
             RedistributeColumns()
+            If _maxRows > 0 Then InvalidateMeasure()
             OnPresentationChangedHook?.Invoke(_presentation)
         End Sub
 
@@ -1487,19 +1582,43 @@ Namespace Controls
 
         Friend Property OnKeyDownHook As Func(Of KeyEventArgs, Boolean)
 
+        Private Function PageTargetIndex(curIdx As Integer, direction As Integer, vpH As Double) As Integer
+            If _core.Rows.Count = 0 Then Return 0
+            If _presentation <> ListPresentation.Details Then
+                Dim rh As Double = EffectiveRowHeight()
+                Dim pageStep As Integer = Math.Max(1, CInt(Math.Floor(Math.Max(rh, vpH) / rh)))
+                Return Math.Max(0, Math.Min(_core.Rows.Count - 1, curIdx + (direction * pageStep)))
+            End If
+            Dim m = CurrentMetrics()
+            Dim baseH As Double = Math.Max(1.0, m.RowHeight)
+            Dim cols = CurrentVisibleColumns()
+            Dim target As Integer = curIdx
+            Dim used As Double = 0.0
+            Dim i As Integer = curIdx
+            While True
+                Dim nextIdx As Integer = i + direction
+                If nextIdx < 0 OrElse nextIdx >= _core.Rows.Count Then Exit While
+                Dim nextH As Double = Math.Max(1.0, baseH * ListLayoutSnapshot.RowLinesFor(_core.Rows(nextIdx), cols))
+                If target <> curIdx AndAlso used + nextH > vpH Then Exit While
+                used += nextH
+                target = nextIdx
+                i = nextIdx
+            End While
+            Return target
+        End Function
+
         Private Sub HandleNavigationKey(k As Key, mods As ModifierKeys)
             If _core.Rows.Count = 0 Then Return
             Dim curIdx As Integer = _selection.CursorIndex()
             If curIdx < 0 Then curIdx = 0
-            Dim pageStep As Integer = Math.Max(1, CInt(Math.Floor(Math.Max(EffectiveRowHeight(), EffectiveViewportHeight()) / EffectiveRowHeight())))
             Dim targetIdx As Integer = curIdx
             Select Case k
                 Case Key.Up : targetIdx = Math.Max(0, curIdx - 1)
                 Case Key.Down : targetIdx = Math.Min(_core.Rows.Count - 1, curIdx + 1)
                 Case Key.Home : targetIdx = 0
                 Case Key.End : targetIdx = _core.Rows.Count - 1
-                Case Key.PageUp : targetIdx = Math.Max(0, curIdx - pageStep)
-                Case Key.PageDown : targetIdx = Math.Min(_core.Rows.Count - 1, curIdx + pageStep)
+                Case Key.PageUp : targetIdx = PageTargetIndex(curIdx, -1, EffectiveViewportHeight())
+                Case Key.PageDown : targetIdx = PageTargetIndex(curIdx, 1, EffectiveViewportHeight())
             End Select
 
             Dim targetKey As String = _core.Rows(targetIdx).Key
@@ -1533,9 +1652,8 @@ Namespace Controls
                     Return
                 End If
             End If
-            Dim rh As Double = EffectiveRowHeight()
-            Dim top As Double = idx * rh
-            Dim bottom As Double = top + rh
+            Dim top As Double = RowTopOffset(idx)
+            Dim bottom As Double = top + RowHeightFor(_core.Rows(idx))
             Dim vTop As Double = _scrollViewer.VerticalOffset
             Dim vBottom As Double = vTop + _scrollViewer.ViewportHeight
             If top < vTop Then

@@ -64,6 +64,7 @@ Namespace Dialogs
         Private _pictureFailed As Boolean
         Private _hasValue As Boolean = True
         Private _closed As Boolean
+        Private _copyVersion As Integer
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
@@ -290,7 +291,7 @@ Namespace Dialogs
 
             If String.Equals(answer.Id, "copy", StringComparison.Ordinal) Then
                 If _expired Then Return Nothing
-                CopyText(If(_spec.Value?.Invoke(), ""))
+                Await CopyTextAsync(If(_spec.Value?.Invoke(), ""))
                 Return Nothing
             End If
 
@@ -326,22 +327,33 @@ Namespace Dialogs
             Return Math.Min(entry, largest)
         End Function
 
-        Private Sub CopyText(text As String)
+        Private Async Function CopyTextAsync(text As String) As Task
+            _copyVersion += 1
+            Dim version As Integer = _copyVersion
             ' A secret leaves as it is; any other value leaves without a display mark.
-            If KitClipboard.TrySetText(If(_spec.IsSecret, text, KitBidi.Plain(text)), _spec.IsSecret) Then
+            Dim payload As String = If(_spec.IsSecret, text, KitBidi.Plain(text))
+            Dim res = Await KitClipboard.TrySetTextAsync(payload, _spec.IsSecret)
+            If _closed OrElse version <> _copyVersion Then Return
+            If res.Succeeded Then
                 _dialog?.ShowLine(If(_spec.CopiedLine, If(_host?.Strings?.Copied, "Copied")), Tone.Ok)
             Else
                 _dialog?.ShowLine(If(_spec.CopyFailedLine, If(_host?.Strings?.CommandFailed, "Command failed.")), Tone.Danger)
             End If
-        End Sub
+        End Function
 
         ' The box's own copy of a secret is replaced by the guarded one. A drag does not touch the clipboard.
-        Private Sub OnSecretCopying(sender As Object, e As DataObjectCopyingEventArgs)
+        Private Async Sub OnSecretCopying(sender As Object, e As DataObjectCopyingEventArgs)
             If e.IsDragDrop Then Return
             e.CancelCommand()
             If _expired Then Return
             Dim selected As String = _valueBox.SelectedText
-            If selected.Length > 0 Then CopyText(selected)
+            If selected.Length = 0 Then Return
+            Try
+                Await CopyTextAsync(selected)
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: copy: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                If Not _closed Then ShowFailure()
+            End Try
         End Sub
 
         Private Sub RunHandOff(parts As HandOffParts)

@@ -72,6 +72,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 $check = 'Test-DriveClientArtifact'
 
 trap {
@@ -90,7 +91,10 @@ $utf8 = [Text.Encoding]::UTF8
 
 $targets = @($Path | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($targets.Count -eq 0) { Exit-Verdict $check 2 'no path named' }
-foreach ($t in $targets) { if (-not (Test-Path -LiteralPath $t)) { Exit-Verdict $check 2 "path not found: $t" } }
+$targetCheck = (Test-FileDoPaths -Path $targets).paths
+for ($i = 0; $i -lt $targets.Count; $i++) {
+    if (-not $targetCheck[$i].exists) { Exit-Verdict $check 2 "path not found: $($targets[$i])" }
+}
 Write-Subject $check (($targets -join ', ') + "; expect $Expect" + $(if ($CompareEnvironment) { '; compared with this shell' } else { '' }))
 
 function Get-PairHash([string]$Id, [string]$Secret) {
@@ -150,17 +154,19 @@ function Measure-Artifact([string]$Name, [byte[]]$Bytes) {
 
 $results = [Collections.Generic.List[object]]::new()
 foreach ($t in $targets) {
-    $full = (Resolve-Path -LiteralPath $t).Path
-    if (Test-Path -LiteralPath $full -PathType Container) {
-        $found = @(Get-ChildItem -LiteralPath $full -Recurse -File -Filter $exeName)
-        $found += @(Get-ChildItem -LiteralPath $full -Recurse -File -Filter 'FastMediaSorterCompanion.previous-*.exe' | Where-Object { -not $AllowRollbackCopies })
+    $full = Resolve-FileDoPath -Path $t
+    if (Test-FileDoPath -Path $full -PathType Container) {
+        $found = @(Get-FileDoFiles -Path $full -Name $exeName)
+        $found += @(Get-FileDoFiles -Path $full -Name 'FastMediaSorterCompanion.previous-*.exe' | Where-Object { -not $AllowRollbackCopies })
         if ($found.Count -eq 0) { $results.Add([pscustomobject]@{ Name = $full; Code = 2; Note = "no $exeName in the folder"; Hash = $null }); continue }
-        foreach ($f in $found) { $results.Add((Measure-Artifact $f.FullName ([IO.File]::ReadAllBytes($f.FullName)))) }
+        # Native binary read: scans raw PE/managed bytes for serialized AssemblyMetadata blobs.
+        foreach ($f in $found) { $results.Add((Measure-Artifact $f.fullPath ([IO.File]::ReadAllBytes($f.fullPath)))) }
         continue
     }
     $ext = [IO.Path]::GetExtension($full).ToLowerInvariant()
     if ($ext -in '.zip', '.msix', '.appx') {
         Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+        # Native zip on purpose: the binary carries the client pair, so it is read in memory and never extracted to disk.
         $zip = [IO.Compression.ZipFile]::OpenRead($full)
         try {
             $entries = @($zip.Entries | Where-Object { $_.Name -eq $exeName -or ($_.Name -like 'FastMediaSorterCompanion.previous-*.exe' -and -not $AllowRollbackCopies) })
@@ -177,6 +183,7 @@ foreach ($t in $targets) {
         $results.Add([pscustomobject]@{ Name = $full; Code = 2; Note = 'an Inno setup is compressed: install it and name the installed folder'; Hash = $null })
         continue
     }
+    # Native binary read: scans raw PE/managed bytes for serialized AssemblyMetadata blobs.
     $results.Add((Measure-Artifact $full ([IO.File]::ReadAllBytes($full))))
 }
 

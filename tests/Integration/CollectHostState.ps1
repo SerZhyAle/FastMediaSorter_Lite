@@ -14,7 +14,7 @@ $repo      = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 trap { Write-Host $_.Exception.Message; Exit-Verdict 'CollectHostState' 2 'the check itself failed' }
 Write-Subject 'CollectHostState' 'the offline support collector against synthetic logs and credentials'
 $collector = Join-Path $repo 'publishing\installer\collect-host-state.ps1'
-if (-not (Test-Path $collector)) { Exit-Verdict 'CollectHostState' 2 'collector not found' }
+if (-not (Test-FileDoPath -Path $collector -PathType Leaf)) { Exit-Verdict 'CollectHostState' 2 'collector not found' }
 
 $root = Join-Path ([IO.Path]::GetTempPath()) ('fms-chs-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $pd   = Join-Path $root 'ProgramData'
@@ -22,13 +22,10 @@ $la   = Join-Path $root 'LocalAppData'
 $tmp  = Join-Path $root 'Temp'
 $app  = Join-Path $root 'App'
 $out  = Join-Path $root 'Out'
-foreach ($d in @($pd, $la, $tmp, $app, $out,
+[void](New-FileDoDirectory -Path @($pd, $la, $tmp, $app, $out,
                  (Join-Path $pd 'FastMediaSorterExchange\logs'), (Join-Path $pd 'FastMediaSorterExchange\tls'),
-                 (Join-Path $pd 'FastMediaSorterCompanion'), (Join-Path $la 'FastMediaSorterCompanion'))) {
-    New-Item -ItemType Directory -Force -Path $d | Out-Null
-}
-$utf8 = New-Object Text.UTF8Encoding($false)
-function Plant([string]$path, [string]$text) { [IO.File]::WriteAllText($path, $text, $utf8) }
+                 (Join-Path $pd 'FastMediaSorterCompanion'), (Join-Path $la 'FastMediaSorterCompanion')))
+function Plant([string]$path, [string]$text) { [void](Write-FileDoText -Path $path -Text $text -Replace) }
 
 $profileLine = 'opened ' + $env:USERPROFILE + '\Pictures\secret-holiday.jpg'
 Plant (Join-Path $pd 'FastMediaSorterExchange\logs\exchange.log')   ("2026-10-07T10:00:00Z`tINFO`tstart`tversion=26.10.7.1`n" + $profileLine + "`n")
@@ -50,6 +47,7 @@ Plant (Join-Path $pd 'FastMediaSorterCompanion\large.log') (("safe line`n" * 300
 # a log that cannot be read: another handle holds it with no sharing at all
 $lockedPath = Join-Path $pd 'FastMediaSorterCompanion\locked.log'
 Plant $lockedPath "locked`n"
+# Deliberate exclusive FileShare::None lock probe so the collector must report locked.log as unreadable.
 $lock = New-Object IO.FileStream($lockedPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
 
 $failures = New-Object System.Collections.Generic.List[string]
@@ -60,19 +58,21 @@ try {
     $runArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $collector,
               '-NoEventLog', '-NoOpen', '-OutDir', $out, '-AppDir', $app,
               '-ProgramDataRoot', $pd, '-LocalAppDataRoot', $la, '-TempRoot', $tmp)
-    $exe = (Get-Process -Id $PID).Path
+    $selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+    $exe = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
     $outText = & $exe @runArgs 2>&1 | Out-String
     $code = $LASTEXITCODE
     Write-Host ($outText.Trim())
     Check ($code -eq 0) 'the collector exits 0'
     Check ($outText -match 'collect-host-state: DONE') 'it prints the DONE line'
 
-    $zip = Get-ChildItem -LiteralPath $out -Filter 'fms-host-logs-*.zip' | Select-Object -First 1
+    $zip = Get-FileDoFiles -Path $out -Name 'fms-host-logs-*.zip' -Depth 1 | Select-Object -First 1
     Check ($null -ne $zip) 'a ZIP is written to OutDir'
     if ($zip) {
-        $names = @(Get-FileDoArchiveEntries -Path $zip.FullName | ForEach-Object { $_.path })
+        $names = @(Get-FileDoArchiveEntries -Path $zip.fullPath | ForEach-Object { $_.path })
+        # Entry TEXT is read in memory: extracting each entry with FileDO would write collected logs back to disk.
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        $za = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+        $za = [IO.Compression.ZipFile]::OpenRead($zip.fullPath)
         try {
             function ReadEntry([string]$n) {
                 $e = $za.GetEntry($n); if (-not $e) { return $null }

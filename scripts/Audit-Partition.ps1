@@ -45,7 +45,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\AuditCampaign.ps1')
 
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
-$Root = (Resolve-Path -LiteralPath $Root).Path
+$Root = Resolve-FileDoPath -Path $Root
 if (-not $ConcernMap) { $ConcernMap = Join-Path $Root 'scripts\audit-concerns.json' }
 if (-not $OutDir) { $OutDir = Join-Path $Root 'PLAN\057_full_code_audit' }
 if ($MaxFiles -lt 1 -or $MaxLines -lt 1) { throw 'MaxFiles and MaxLines must be positive' }
@@ -70,13 +70,13 @@ if (-not $PSBoundParameters.ContainsKey('FindingTickets')) {
     $FindingTickets = @(
         foreach ($d in 'PLAN', 'PLAN\DONE') {
             $p = Join-Path $Root $d
-            if (Test-Path -LiteralPath $p) {
-                Get-ChildItem -LiteralPath $p -Filter '*.md' -File | Where-Object { $_.Name -match '^0(4[6-9]|5[0-5])_' } | ForEach-Object { $_.FullName }
+            if (Test-FileDoPath -Path $p -PathType Container) {
+                Get-FileDoFiles -Path $p -Name '*.md' -Depth 1 -ExcludeHidden | Where-Object { $_.name -match '^0(4[6-9]|5[0-5])_' } | ForEach-Object { $_.fullPath }
             }
         }
     )
 }
-$FindingTickets = @($FindingTickets | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Sort-Object { [System.IO.Path]::GetFileName($_) })
+$FindingTickets = @($FindingTickets | Where-Object { $_ -and (Test-FileDoPath -Path $_) } | Sort-Object { [System.IO.Path]::GetFileName($_) })
 $prior = @(Get-PriorFindings $FindingTickets)
 $findingsByPath = @{}
 foreach ($f in $prior) {

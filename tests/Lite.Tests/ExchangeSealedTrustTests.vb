@@ -4,7 +4,10 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
+Imports System.Text
 Imports System.Text.Json.Nodes
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ' Spec 234 slice C3, DEVICE-EXCHANGE section 27 items DF, DG, DP and DR: the client's side of "who may I seal to". The device key is
@@ -887,6 +890,86 @@ Public Class ExchangeSealedTrustTests
         r.Show(2, r.SelfRec(), Rec(Phone, "Phone", ""))
         Assert.True(ExchangeSealedRecipients.HasOtherDevice(r.Recipients))
         Assert.Same(ConnectionDiagnosisMessages.E2eMissing, ExchangeSealedRecipients.NoRecipientMessage(True, r.Recipients))
+    End Sub
+
+    <Fact>
+    Public Sub FileStore_pre_change_fixture_reads_and_serializes_byte_identically()
+        Dim dir As String = TempFolder()
+        Try
+            Directory.CreateDirectory(dir)
+            Dim fixturePath As String = Path.Combine(AppContext.BaseDirectory, "TestData", "exchangekit-compat-fixtures", "0.10.0", "sealed-trust.json")
+            Dim store As New ExchangeSealedTrustStore(dir)
+            File.WriteAllBytes(store.FilePath, File.ReadAllBytes(fixturePath))
+
+            Const pcId As String = "cvICdUgbsDuahhItEKwSOg"
+            Const phoneId As String = "AKk0ezqEzqIl49NMi8S2bg"
+            Const phoneKem As String = "BBy6lkYepXrgvojy5gcuiibfLVbnhNaphGTXRI0hhtI9xSYNraaFPrnG1U5EK38tMeVoLP0jq3JxoabJnPFndJo"
+            Dim grantSlot As String = ExchangeSealedTrustSlots.ForGrant("C20Vfo8GTwPCaJScr6UgGQ")
+            Const grantKem As String = "BCDGKmv3xM75_tGAMGto-qow3O6mtinTSaWdj4nQf5ejOACT4av0jTN3gdgMcQlcPhOYy6OBwFs1LqI_1q9rHfk"
+
+            Assert.Equal(phoneKem, store.TryGet(pcId, phoneId))
+            Assert.Equal(grantKem, store.TryGet(pcId, grantSlot))
+
+            Dim freshDir As String = TempFolder()
+            Try
+                Dim fresh As New ExchangeSealedTrustStore(freshDir)
+                Assert.True(fresh.Keep(pcId, phoneId, phoneKem))
+                Assert.True(fresh.Keep(pcId, grantSlot, grantKem))
+                Dim expected As Byte() = Encoding.UTF8.GetBytes("{""v"":1,""scope"":""" & pcId & """,""keys"":{""" & phoneId & """:""" & phoneKem & """,""" & grantSlot & """:""" & grantKem & """}}")
+                Assert.Equal(expected, File.ReadAllBytes(fresh.FilePath))
+                Assert.Empty(Directory.GetFiles(freshDir, "*.tmp"))
+            Finally
+                DeleteFolder(freshDir)
+            End Try
+        Finally
+            DeleteFolder(dir)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub FileStore_retries_transient_lock_and_keeps_old_file_on_persistent_lock()
+        Dim dir As String = TempFolder()
+        Try
+            Dim store As New ExchangeSealedTrustStore(dir)
+            Dim scope As String = ExchangeWireTestKit.IdOf("S"c)
+            Dim devA As String = ExchangeWireTestKit.IdOf("A"c)
+            Dim devB As String = ExchangeWireTestKit.IdOf("B"c)
+            Dim devC As String = ExchangeWireTestKit.IdOf("C"c)
+            Dim kemA As String = NewKem()
+            Dim kemB As String = NewKem()
+            Dim kemC As String = NewKem()
+
+            Assert.True(store.Keep(scope, devA, kemA))
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+            Assert.True(store.Keep(scope, devB, kemB))
+            Task.WaitAll(holder, releaser)
+            Assert.Equal(kemB, store.TryGet(scope, devB))
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+
+            Dim before As Byte() = File.ReadAllBytes(store.FilePath)
+            Using persistent As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Assert.False(store.Keep(scope, devC, kemC))
+            End Using
+            Assert.Equal("", store.TryGet(scope, devC))
+            Assert.Equal(before, File.ReadAllBytes(store.FilePath))
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+        Finally
+            DeleteFolder(dir)
+        End Try
     End Sub
 
 End Class

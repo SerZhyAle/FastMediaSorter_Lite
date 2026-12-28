@@ -38,7 +38,16 @@ Friend NotInheritable Class ExternalControlPanel
         ports?.SaveLastView?.Invoke(ExternalControlPanelModel.ViewToken(ExternalControlView.ThisDevice))
     End Sub
 
-    Friend Shared Function BuildViewSwitcherGroup(ports As ExternalControlPorts, viewState As ExternalControlViewUiState) As SettingGroup
+    Friend Shared Function StateTone(state As ExternalControlState) As Tone
+        Select Case state
+            Case ExternalControlState.Ready : Return Tone.Ok
+            Case ExternalControlState.Off : Return Tone.Neutral
+            Case Else : Return Tone.Warning
+        End Select
+    End Function
+
+    Friend Shared Function BuildViewSwitcherGroup(ports As ExternalControlPorts, viewState As ExternalControlViewUiState,
+                                                  stateChoice As Func(Of ExternalControlStateChoice)) As SettingGroup
         Return New SettingGroup("ec-view", W(ExternalControlKeys.Name)) With {
             .InitiallyOpen = True,
             .Collapsible = False,
@@ -56,25 +65,40 @@ Friend NotInheritable Class ExternalControlPanel
                                      ports?.SaveLastView?.Invoke(ExternalControlPanelModel.ViewToken(nextView))
                                      viewState.RequestRefresh?.Invoke()
                                  End If
-                             End Sub}}}
+                             End Sub},
+                New InfoSetting(ExternalControlElementIds.ViewState, String.Empty) With {
+                    .Value = Function() W(stateChoice().StateKey),
+                    .Tone = Function() StateTone(stateChoice().State),
+                    .VisibleWhen = Function() viewState.ActiveView = ExternalControlView.ControlOthers}}}
     End Function
 
-    Friend Shared Function BuildC1Group(ports As ExternalControlPorts, viewState As ExternalControlViewUiState) As SettingGroup
+    Friend Shared Function BuildC1Group(ports As ExternalControlPorts, viewState As ExternalControlViewUiState,
+                                        hasUsableAccount As Func(Of Boolean), supportsDrive As Boolean,
+                                        openExchange As KitCommand) As SettingGroup
         Dim runtime As ExternalControlControllerHost = ports.Controller
         Return New SettingGroup(ExternalControlKeys.C1, W(ExternalControlKeys.C1)) With {
             .InitiallyOpen = True,
             .VisibleWhen = Function() viewState.ActiveView = ExternalControlView.ControlOthers,
             .Summary = Function() ChosenSummary(runtime),
-            .DynamicRows = Function() BuildC1Rows(runtime, viewState)}
+            .DynamicRows = Function() BuildC1Rows(runtime, viewState, hasUsableAccount, supportsDrive, openExchange)}
     End Function
 
-    Private Shared Function BuildC1Rows(runtime As ExternalControlControllerHost, viewState As ExternalControlViewUiState) As SettingBase()
+    Private Shared Function BuildC1Rows(runtime As ExternalControlControllerHost, viewState As ExternalControlViewUiState,
+                                        hasUsableAccount As Func(Of Boolean), supportsDrive As Boolean,
+                                        openExchange As KitCommand) As SettingBase()
         If Not viewState.TargetInitialized Then
             viewState.TargetInitialized = True
             runtime.EnsureInitialTargetPicked()
         End If
         Dim ordered As IReadOnlyList(Of ExternalControlTargetItem) = ExternalControlPanelModel.OrderTargets(runtime.DevicesNow())
         If ordered.Count = 0 Then
+            If Not hasUsableAccount() Then
+                Dim key As String = ExternalControlKeys.C1NoAccountKey(supportsDrive)
+                Return New SettingBase() {
+                    New InfoSetting(key, String.Empty) With {
+                        .Value = Function() W(key),
+                        .Command = openExchange}}
+            End If
             Return New SettingBase() {
                 New InfoSetting(ExternalControlKeys.C1Empty, String.Empty) With {
                     .Value = Function() W(ExternalControlKeys.C1Empty)}}
@@ -481,6 +505,37 @@ Friend NotInheritable Class ExternalControlPanel
                 .Commands = rowCmds.ToArray()})
         Next
     End Sub
+
+    ''' <summary>T4 (WINDOW.md 0.27 section 3): the accepted commands under one heading per risk class.</summary>
+    Friend Shared Function BuildAcceptedVerbsGroup(ports As ExternalControlPorts,
+                                                   readVerbs As Func(Of IReadOnlyList(Of RemoteControlVerbInfo)),
+                                                   Optional description As String = Nothing,
+                                                   Optional visibleWhen As Func(Of Boolean) = Nothing) As SettingGroup
+        Return New SettingGroup(ExternalControlKeys.T4, W(ExternalControlKeys.T4)) With {
+            .InitiallyOpen = False,
+            .Description = description,
+            .VisibleWhen = If(visibleWhen, Function() readVerbs().Count > 0),
+            .DynamicRows = Function() BuildAcceptedVerbRows(ports, readVerbs())}
+    End Function
+
+    Private Shared Function BuildAcceptedVerbRows(ports As ExternalControlPorts,
+                                                  verbs As IReadOnlyList(Of RemoteControlVerbInfo)) As SettingBase()
+        Dim rows As New List(Of SettingBase)()
+        For Each risk As RemoteControlRisk In RemoteControlRisks.All
+            Dim inClass As List(Of RemoteControlVerbInfo) = verbs.Where(Function(v) v.Risk = risk).
+                OrderBy(Function(v) v.Name, StringComparer.Ordinal).ToList()
+            If inClass.Count = 0 Then Continue For
+            rows.Add(New InfoSetting(ExternalControlElementIds.AcceptedClass(risk), ExternalControlWords.ClassName(risk)) With {
+                .Value = Function() String.Empty})
+            For Each info As RemoteControlVerbInfo In inClass
+                Dim summary As String = If(ports.VerbSummary Is Nothing, info.Name, If(ports.VerbSummary.Invoke(info.Name), info.Name))
+                Dim asks As String = If(info.Confirm = RemoteControlConfirm.Device, W(ExternalControlKeys.AsksHere), String.Empty)
+                rows.Add(New InfoSetting("t4-verb." & ExternalControlElementIds.VerbSlug(info.Name), summary) With {
+                    .Value = Function() asks})
+            Next
+        Next
+        Return rows.ToArray()
+    End Function
 
     Friend Shared Function BuildDisallowedGroup(ports As ExternalControlPorts, viewState As ExternalControlViewUiState) As SettingGroup
         Dim runtime As ExternalControlControllerHost = ports.Controller

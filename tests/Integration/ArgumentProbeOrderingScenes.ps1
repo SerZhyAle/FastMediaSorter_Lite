@@ -119,7 +119,7 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (& $Condition) { return $true }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 100 # Native: sub-second UI settle / poll loop
     }
     return (& $Condition)
 }
@@ -139,7 +139,7 @@ function Get-MainWindow([int]$ProcId) {
 
 # --- registry snapshot (the whole key; put back exactly in Restore-Registry) ------
 
-$regExisted = Test-Path $regPath
+$regExisted = Test-Path $regPath # Native: registry provider (HKCU:)
 $regSnapshot = @()
 if ($regExisted) {
     $p = Get-ItemProperty -Path $regPath
@@ -149,7 +149,7 @@ if ($regExisted) {
 
 function Restore-Registry {
     if (-not $regExisted) {
-        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force }
+        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force } # Native: registry provider (HKCU:)
         return
     }
     $now = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
@@ -157,7 +157,7 @@ function Restore-Registry {
         $currentNames = @($now.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { $_.Name })
         foreach ($n in $currentNames) {
             if (-not ($regSnapshot | Where-Object { $_.Name -eq $n })) {
-                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue
+                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
             }
         }
     }
@@ -170,8 +170,8 @@ function Restore-Registry {
 
 $modernExe = if ($ModernExe) { [IO.Path]::GetFullPath($ModernExe, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_LITE.exe' }
 $legacyExe = if ($LegacyExe) { [IO.Path]::GetFullPath($LegacyExe, $callerPwd) } else { Join-Path $repoRoot 'bin\Release\FastMediaSorter_x86.exe' }
-if (-not (Test-Path -LiteralPath $modernExe)) { Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no modern viewer at $modernExe - run build.ps1 first" }
-if (-not (Test-Path -LiteralPath $legacyExe)) { Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no legacy viewer at $legacyExe - run build.ps1 first" }
+if (-not (Test-FileDoPath -Path $modernExe)) { Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no modern viewer at $modernExe - run build.ps1 first" }
+if (-not (Test-FileDoPath -Path $legacyExe)) { Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no legacy viewer at $legacyExe - run build.ps1 first" }
 
 # The share target must be a real photograph: the scenes tell it apart from the solid
 # scene colours by pixel variance, so a flat graphic on the share would fake a pass.
@@ -196,24 +196,24 @@ function Get-ImageStddev([string]$Path) {
 }
 
 $shareFile = $null
-foreach ($candidate in @(Get-ChildItem -LiteralPath $ShareRoot -Filter '*.jpg' -File -ErrorAction Stop | Sort-Object Length)) {
-    if ((Get-ImageStddev $candidate.FullName) -ge 25) { $shareFile = $candidate; break }
+foreach ($candidate in @(Get-FileDoFiles -Path $ShareRoot -Name '*.jpg' -Depth 1 -ExcludeHidden | Sort-Object sizeBytes)) {
+    if ((Get-ImageStddev $candidate.fullPath) -ge 25) { $shareFile = $candidate; break }
 }
 if (-not $shareFile) {
     Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "no photographic jpg directly under $ShareRoot - the pixel scenes need a real photo to tell apart from the solid colour targets"
 }
-$sharePath   = $shareFile.FullName
+$sharePath   = $shareFile.fullPath
 $offlinePath = Join-Path $ShareRoot 'fms-106-scene-missing\nope.jpg'
 
 $probeSw = [Diagnostics.Stopwatch]::StartNew()
-$offlineAnswers = Test-Path -LiteralPath $offlinePath
+$offlineAnswers = Test-FileDoPath -Path $offlinePath
 $probeSw.Stop()
 if ($offlineAnswers) {
     Exit-Verdict 'ArgumentProbeOrderingScenes' 2 "the offline scene path exists on the share - choose another"
 }
 
 # Local scene images: solid red and solid blue, 3:2 so "fit" fills the media area.
-New-Item -ItemType Directory -Force -Path (Join-Path $WorkDir 'local-a'), (Join-Path $WorkDir 'local-b') | Out-Null
+New-FileDoDirectory -Path (Join-Path $WorkDir 'local-a'), (Join-Path $WorkDir 'local-b') | Out-Null
 function New-SolidPng([string]$Path, [int]$Red, [int]$Green, [int]$Blue) {
     $bmp = New-Object System.Drawing.Bitmap 900, 600
     # Not $g: PowerShell variables are case-insensitive and would collide with $Green.
@@ -234,11 +234,11 @@ $localNameA = Split-Path -Leaf $localA
 $localNameB = Split-Path -Leaf $localB
 
 $transcript = Join-Path $WorkDir 'transcript.txt'
-"argument-probe-ordering scenes - $(Get-Date -Format o)" | Set-Content -LiteralPath $transcript
-"share target: $sharePath ($([Math]::Round($shareFile.Length / 1KB)) KB, stddev $([Math]::Round((Get-ImageStddev $sharePath), 1)))" | Add-Content -LiteralPath $transcript
-"local red: $localA" | Add-Content -LiteralPath $transcript
-"local blue: $localB" | Add-Content -LiteralPath $transcript
-"share metadata latency: $($probeSw.ElapsedMilliseconds) ms; offline probe: $offlinePath" | Add-Content -LiteralPath $transcript
+[void](Write-FileDoText -Path $transcript -Text ("argument-probe-ordering scenes - $(Get-Date -Format o)`r`n") -Replace)
+[void](Add-FileDoText -Path $transcript -Text ("share target: $sharePath ($([Math]::Round($shareFile.sizeBytes / 1KB)) KB, stddev $([Math]::Round((Get-ImageStddev $sharePath), 1)))`r`n"))
+[void](Add-FileDoText -Path $transcript -Text ("local red: $localA`r`n"))
+[void](Add-FileDoText -Path $transcript -Text ("local blue: $localB`r`n"))
+[void](Add-FileDoText -Path $transcript -Text ("share metadata latency: $($probeSw.ElapsedMilliseconds) ms; offline probe: $offlinePath`r`n"))
 
 if (Get-ViewerProcesses) {
     Exit-Verdict 'ArgumentProbeOrderingScenes' 2 'a viewer is already running - stop it first, or its settings and environment win'
@@ -247,10 +247,10 @@ if (Get-ViewerProcesses) {
 # --- viewer driving ----------------------------------------------------------------
 
 function Start-Viewer([string]$Exe, [string]$File) {
-    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Milliseconds 500
-    $proc = if ($File) { Start-Process -FilePath $Exe -ArgumentList "`"$File`"" -PassThru }
-            else { Start-Process -FilePath $Exe -PassThru }
+    Get-ViewerProcesses | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
+    Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / poll loop
+    $proc = if ($File) { Start-Process -FilePath $Exe -ArgumentList "`"$File`"" -PassThru } # Native: interactive GUI viewer Process handle
+            else { Start-Process -FilePath $Exe -PassThru } # Native: interactive GUI viewer Process handle
     $mw = $null
     if (-not (Wait-True 25 { $proc.Refresh(); $mw = Get-MainWindow $proc.Id; (-not $proc.HasExited) -and ($null -ne $mw) })) {
         $proc.Refresh()
@@ -265,15 +265,15 @@ function Start-Viewer([string]$Exe, [string]$File) {
         [FmsHarness.Native106]::SetWindowPos([IntPtr]$mw.Current.NativeWindowHandle, [IntPtr]::Zero,
             120, 120, 1100, 760, 0x0040) | Out-Null   # SWP_SHOWWINDOW
         [FmsHarness.Native106]::SetForegroundWindow([IntPtr]$mw.Current.NativeWindowHandle) | Out-Null
-        Start-Sleep -Milliseconds 300
+        Start-Sleep -Milliseconds 300 # Native: sub-second UI settle / poll loop
     }
     return @{ Proc = $proc; Window = $mw }
 }
 
 function Stop-Viewer {
-    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
+    Get-ViewerProcesses | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
     Wait-True 8 { (Get-ViewerProcesses).Count -eq 0 } | Out-Null
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
 }
 
 # One extra process after a forward means the hand-off failed and a second window
@@ -301,7 +301,7 @@ function Get-MediaStats($Window) {
     if ($winW -lt 20 -or $winH -lt 20) { return @{ Red = 0.0; Blue = 0.0; StdDev = 0.0; Captured = $false } }
 
     [FmsHarness.Native106]::SetForegroundWindow($hwnd) | Out-Null
-    Start-Sleep -Milliseconds 150
+    Start-Sleep -Milliseconds 150 # Native: sub-second UI settle / poll loop
     $bmp = New-Object System.Drawing.Bitmap ([int]$winW), ([int]$winH)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.CopyFromScreen($wr.Left, $wr.Top, 0, 0, $bmp.Size)
@@ -380,7 +380,7 @@ function Wait-DisplayedMedia($Window, [string]$Expected, [string]$Scene) {
     $ok = Wait-True 20 { Test-Displayed $Window $Expected }
     $sw.Stop()
     $s = Get-MediaStats $Window
-    Add-Content -LiteralPath $transcript ("{0}: settle {1} ms -> captured={2} red {3:P0} blue {4:P0} stddev {5:N1}" -f $Scene, $sw.ElapsedMilliseconds, $s.Captured, $s.Red, $s.Blue, $s.StdDev)
+    [void](Add-FileDoText -Path $transcript -Text (("{0}: settle {1} ms -> captured={2} red {3:P0} blue {4:P0} stddev {5:N1}" -f $Scene, $sw.ElapsedMilliseconds, $s.Captured, $s.Red, $s.Blue, $s.StdDev) + "`r`n"))
     return $ok
 }
 
@@ -412,17 +412,17 @@ function Get-FolderBoxText($Window) {
 # launch, the single-instance mutex, WM_COPYDATA into the running window.
 function Forward-Open([string]$Exe, [string]$Path) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $fwd = Start-Process -FilePath $Exe -ArgumentList "`"$Path`"" -PassThru
+    $fwd = Start-Process -FilePath $Exe -ArgumentList "`"$Path`"" -PassThru # Native: interactive GUI viewer Process handle
     $null = Wait-True 15 { $fwd.Refresh(); $fwd.HasExited }
     $sw.Stop()
-    Add-Content -LiteralPath $transcript ("forward '{0}': hand-off {1} ms" -f $Path, $sw.ElapsedMilliseconds)
+    [void](Add-FileDoText -Path $transcript -Text (("forward '{0}': hand-off {1} ms" -f $Path, $sw.ElapsedMilliseconds) + "`r`n"))
 }
 
 # Seed an empty, media-visible window: no remembered folder, no counter, no resume - and
 # no first-run help panel (FirstRun missing = "show it", and it covers the whole media
 # area, so every pixel assertion would read the help text instead of the displayed file).
 function Seed-EmptyStartup {
-    New-Item -Path $regPath -Force | Out-Null
+    New-Item -Path $regPath -Force | Out-Null # Native: registry provider (HKCU:)
     Set-ItemProperty -Path $regPath -Name 'ImageFolder' -Value ''
     Set-ItemProperty -Path $regPath -Name 'LastCounter' -Value '0'
     Set-ItemProperty -Path $regPath -Name 'FirstRun' -Value '0'
@@ -475,9 +475,9 @@ function Invoke-Scenes([string]$BuildName, [string]$Exe, [bool]$Modern) {
     Write-Scene 'Scene C2: offline share path alone - own failure, displayed media kept.'
     $kept = Wait-True 5 { Test-Displayed $viewer.Window 'red' }
     Forward-Open $Exe $offlinePath
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     $kept = (Wait-True 5 { Test-Displayed $viewer.Window 'red' }) -or $kept
-    Add-Content -LiteralPath $transcript ("{0} C2: red kept={1}" -f $BuildName, $kept)
+    [void](Add-FileDoText -Path $transcript -Text (("{0} C2: red kept={1}" -f $BuildName, $kept) + "`r`n"))
     Write-Scene ("  red kept=$kept; folder box: $(Get-FolderBoxText $viewer.Window)")
     if (-not $kept) {
         $script:failures += "C2 ($BuildName): the offline path changed the display"
@@ -489,14 +489,14 @@ function Invoke-Scenes([string]$BuildName, [string]$Exe, [bool]$Modern) {
     #    harness still holds its Process handle, and that is not a reopened viewer.
     Write-Scene 'Scene D: close with a share open in flight - the process ends, nothing reopens.'
     Forward-Open $Exe $sharePath
-    Start-Sleep -Milliseconds 300
+    Start-Sleep -Milliseconds 300 # Native: sub-second UI settle / poll loop
     $closed = $viewer.Proc.CloseMainWindow()
     $exited = Wait-True 20 { $viewer.Proc.Refresh(); $viewer.Proc.HasExited }
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     $allLeft = Get-ViewerProcesses
-    $left = @($allLeft | ForEach-Object { Get-Process -Id $_.pid -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 })
-    if (-not $exited) { $viewer.Proc.Kill() }
-    Add-Content -LiteralPath $transcript ("{0} D: CloseMainWindow={1}, exited={2}, live windows left={3}" -f $BuildName, $closed, $exited, $left.Count)
+    $left = @($allLeft | ForEach-Object { Get-Process -Id $_.pid -ErrorAction SilentlyContinue } | Where-Object { $_.MainWindowHandle -ne 0 }) # Native: requires MainWindowHandle not exposed by Get-FileDoProcesses
+    if (-not $exited) { $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force }
+    [void](Add-FileDoText -Path $transcript -Text (("{0} D: CloseMainWindow={1}, exited={2}, live windows left={3}" -f $BuildName, $closed, $exited, $left.Count) + "`r`n"))
     if (-not $exited -or $left.Count -gt 0) {
         $script:failures += "D ($BuildName): the window did not end cleanly (exited=$exited, left=$($left.Count))"
     }

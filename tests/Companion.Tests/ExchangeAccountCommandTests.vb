@@ -104,7 +104,7 @@ Public Class ExchangeAccountCommandTests
                         If named.Length > 0 Then words.AddRange({"--fingerprint", named})
                         Dim answer As CommandResponse = Await Run(agent, words.ToArray())
                         Assert.Equal(CommandExit.Usage, answer.ExitCode)
-                        Assert.Equal(CommandReasons.BadArgument, answer.Reason)
+                        Assert.Equal(CommandReasons.UntrustedCert, answer.Reason)
                         Assert.Contains("--fingerprint", answer.Message)
                         Assert.Equal("untrusted", answer.Data.GetString("outcome"))
                         Assert.Equal(acc.Fingerprint, answer.Data.GetString("fingerprint"))
@@ -380,6 +380,8 @@ Public Class ExchangeAccountCommandTests
                         Assert.True(second.GetBool("online", False))
                         Assert.Equal("2026-12-12T04:00:00Z", second.GetString("lastSeen"))
                         Assert.False(second.GetBool("thisDevice", True))
+                        Assert.Contains("Phone-1 - Fast Media Sorter & Organizer for Android (PH-1)", answer.Message)
+                        Assert.Contains("Tablet-2 - Fast Media Sorter & Organizer for Android (TAB-2)", answer.Message)
                         For Each text As String In {Said(answer)}
                             Assert.DoesNotContain(acc.Address, text)
                             Assert.DoesNotContain(ExchangeStubAccount.Login, text)
@@ -434,6 +436,8 @@ Public Class ExchangeAccountCommandTests
                         Dim ambiguous As CommandResponse = Await ShareManagerAccountCli.DeviceRemoveAsync(
                             agent, Parse("exchange", "device-remove", "--device", "DupName", "--yes"), "r-dup")
                         Assert.Equal(CommandExit.Usage, ambiguous.ExitCode)
+                        Assert.Contains("DupName - Fast Media Sorter & Organizer for Android (DEV-B)", ambiguous.Message)
+                        Assert.Contains("DupName - " & ProductNames.Full & " (DEV-C)", ambiguous.Message)
                         Assert.Empty(acc.RevokedDevices())
 
                         Dim missing As CommandResponse = Await ShareManagerAccountCli.DeviceRemoveAsync(
@@ -627,12 +631,156 @@ Public Class ExchangeAccountCommandTests
         Assert.Equal(CommandRisk.ReadsUserData, devSpec.Risk)
         Assert.Equal("refuse", devSpec.ColdStart)
         For Each verb As String In {ShareManagerAccountCli.DeviceRemoveVerb, ShareManagerAccountCli.PasswordChangeVerb,
-                                    ShareManagerAccountCli.AccountDeleteVerb, ShareManagerAccountCli.PairingCodeVerb}
+                                    ShareManagerAccountCli.AccountDeleteVerb, ShareManagerAccountCli.PairingCodeVerb,
+                                    ShareManagerAccountCli.LinkVerb, ShareManagerAccountCli.ModeVerb}
             Dim spec As CommandSpec = manifest.Find(verb)
             Assert.True(spec.Remote Is Nothing, verb & " must stay local-only")
             Assert.Equal(CommandRisk.LeavesMachine, spec.Risk)
             Assert.Equal("start", spec.ColdStart)
         Next
+    End Sub
+
+    <Fact>
+    Public Async Function Sign_in_accepts_secret_stdin_and_rejects_blank_or_combined() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New ExchangeDeviceAgentTests.Rig()
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim blank As CommandResponse = Await ShareManagerAccountCli.SignInAsync(
+                        agent, Parse("exchange", "sign-in", "--server", acc.Address, "--login", ExchangeStubAccount.Login, "--secret-stdin"),
+                        "", "stdin-blank", AddressOf FirstContact, readStdin:=Function() "  " & vbLf)
+                    Assert.Equal(CommandExit.Usage, blank.ExitCode)
+                    Assert.Equal(CommandReasons.BadArgument, blank.Reason)
+
+                    Dim ok As CommandResponse = Await ShareManagerAccountCli.SignInAsync(
+                        agent, Parse("exchange", "sign-in", "--server", acc.Address, "--login", ExchangeStubAccount.Login,
+                                     "--secret-stdin", "--fingerprint", acc.Fingerprint),
+                        "", "stdin-ok", AddressOf FirstContact, readStdin:=Function() ExchangeStubAccount.Password & vbCrLf)
+                    Assert.Equal(CommandExit.Done, ok.ExitCode)
+                    Assert.Equal("signed-in", ok.Data.GetString("outcome"))
+                    Assert.DoesNotContain(ExchangeStubAccount.Password, Said(ok))
+
+                    Dim ignored As ParsedCommand = Nothing
+                    Assert.NotNull(CommandLineParser.Parse({"exchange", "sign-in", "--server", acc.Address, "--login", "alice",
+                                                            "--secret-file", "p.txt", "--secret-stdin"}, ShareManagerCommandTable.Build(), ignored))
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Exchange_link_and_mode_enforce_safety_bounds_and_never_leak_secret() As Task
+        Dim tmpDir As String = Path.Combine(Path.GetTempPath(), "fmswin-1320-sm-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(tmpDir)
+        Try
+            Dim missingParent As String = Path.Combine(tmpDir, "missing-dir", "link.fmslink")
+            Dim outMissing As CommandResponse = Await ShareManagerAccountCli.LinkAsync(
+                Nothing, Parse("exchange", "link", "--out", missingParent), tmpDir, "l1")
+            Assert.Equal(CommandExit.NotReady, outMissing.ExitCode)
+            Assert.Equal(CommandReasons.TargetMissing, outMissing.Reason)
+
+            Dim existing As String = Path.Combine(tmpDir, "existing.fmslink")
+            File.WriteAllText(existing, "keep")
+            Dim outExists As CommandResponse = Await ShareManagerAccountCli.LinkAsync(
+                Nothing, Parse("exchange", "link", "--out", existing), tmpDir, "l2")
+            Assert.Equal(CommandExit.NotReady, outExists.ExitCode)
+            Assert.Equal(CommandReasons.Exists, outExists.Reason)
+            Assert.Equal("keep", File.ReadAllText(existing))
+
+            Dim fromMissing As CommandResponse = Await ShareManagerAccountCli.LinkAsync(
+                Nothing, Parse("exchange", "link", "--from", Path.Combine(tmpDir, "missing.fmslink")), tmpDir, "l3")
+            Assert.Equal(CommandExit.NotReady, fromMissing.ExitCode)
+            Assert.Equal(CommandReasons.TargetMissing, fromMissing.Reason)
+
+            Dim expiredPath As String = Path.Combine(tmpDir, "expired.fmslink")
+            Dim lid As String = ExchangeCircleCrypto.EncodeBase64Url(New Byte(ExchangeCircleConstants.LinkIdBytes - 1) {})
+            Dim ik As String = ExchangeCircleCrypto.EncodeBase64Url(New Byte(ExchangeCircleConstants.HashBytes - 1) {})
+            Dim inviterId As String = ExchangeIds.NewId()
+            Using secret As ExchangeCircleSecretHolder = ExchangeCircleSecretHolder.FromBytes(New Byte(ExchangeCircleConstants.LinkSecretBytes - 1) {})
+                Dim linkVal As New ExchangeLinkStringValue(
+                    ExchangeLinkTransport.Server, "127.0.0.1:443", OtherPrint,
+                    "alice", "ABCD2345", lid, secret, inviterId, ik, DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 60)
+                Dim fmtErr As ExchangeLinkStringResult = Nothing
+                Dim formatted As String = ExchangeLinkString.Format(linkVal, fmtErr)
+                Assert.NotNull(formatted)
+                File.WriteAllText(expiredPath, formatted)
+            End Using
+            Dim fromExpired As CommandResponse = Await ShareManagerAccountCli.LinkAsync(
+                Nothing, Parse("exchange", "link", "--from", expiredPath), tmpDir, "l4")
+            Assert.Equal(CommandExit.Usage, fromExpired.ExitCode)
+            Assert.Equal(CommandReasons.BadArgument, fromExpired.Reason)
+
+            Dim strictTarget As String = Path.Combine(tmpDir, "strict.fmslink")
+            Dim writeRefusal As ExchangeLinkStringResult = Nothing
+            Using secret As ExchangeCircleSecretHolder = ExchangeCircleSecretHolder.FromBytes(New Byte(ExchangeCircleConstants.LinkSecretBytes - 1) {})
+                Dim freshVal As New ExchangeLinkStringValue(
+                    ExchangeLinkTransport.Server, "127.0.0.1:443", OtherPrint,
+                    "alice", "ABCD2345", lid, secret, inviterId, ik, DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 600)
+                Assert.True(ExchangeLinkString.TryWriteFileStrict(strictTarget, freshVal, False, writeRefusal))
+                Assert.False(ExchangeLinkString.TryWriteFileStrict(strictTarget, freshVal, False, writeRefusal))
+                Assert.Equal(ExchangeLinkStringReason.FileExists, writeRefusal.Reason)
+                Assert.False(ExchangeLinkString.TryWriteFileStrict(missingParent, freshVal, True, writeRefusal))
+                Assert.Equal(ExchangeLinkStringReason.ParentMissing, writeRefusal.Reason)
+            End Using
+            Assert.Equal(8, ExchangeCircleCrypto.LogTag(lid).Length)
+
+            Dim refusal As ParseRefusal = Nothing
+            Assert.False(ShareManagerAccountCli.ValidateArguments(Parse("exchange", "mode", "personal"), refusal))
+            Assert.Equal("--yes", refusal.Token)
+            Assert.True(ShareManagerAccountCli.ValidateArguments(Parse("exchange", "mode", "strict"), refusal))
+
+            Dim mem As New ExchangeDeviceAgentTests.MemoryPort()
+            Dim store As New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.ShareManager, mem)
+            Dim personal As CommandResponse = ShareManagerAccountCli.Mode(Parse("exchange", "mode", "personal", "--yes"), "m1", store)
+            Assert.Equal(CommandExit.Done, personal.ExitCode)
+            Assert.Equal("personal", personal.Data.GetString("mode"))
+            Assert.True(personal.Data.GetBool("changed", False))
+            Assert.False(String.IsNullOrEmpty(ShareManagerAccountCli.NoticeOf(personal, Nothing)))
+
+            Dim same As CommandResponse = ShareManagerAccountCli.Mode(Parse("exchange", "mode", "personal", "--yes"), "m2", store)
+            Assert.False(same.Data.GetBool("changed", True))
+            Assert.Equal("", ShareManagerAccountCli.NoticeOf(same, Nothing))
+
+            Dim backStrict As CommandResponse = ShareManagerAccountCli.Mode(Parse("exchange", "mode", "strict"), "m3", store)
+            Assert.Equal("strict", backStrict.Data.GetString("mode"))
+            Assert.True(backStrict.Data.GetBool("changed", False))
+            Assert.Equal(RemoteControlAccessMode.Strict, store.Mode)
+        Finally
+            Try
+                Directory.Delete(tmpDir, True)
+            Catch
+            End Try
+        End Try
+    End Function
+
+    <Fact>
+    Public Sub Exchange_devices_data_adds_linked_flag_without_leaking_secrets()
+        Dim status As New ExchangeDeviceStatus(True, ExchangeAgentState.Online, "SELF-1", Array.Empty(Of String)(), "", "", "", "", ExchangeCertificateKind.CaSigned, "")
+        Dim devices As ExchangeDeviceRecord() = {
+            New ExchangeDeviceRecord("{}", "SELF-1", "PC-1", "fms-windows", "1.0", "windows", Array.Empty(Of String)(), "online", ""),
+            New ExchangeDeviceRecord("{}", "PH-1", "Phone-1", "fms-android", "1.0", "android", Array.Empty(Of String)(), "online", "")
+        }
+        Dim data As JsonObject = ShareManagerAccountCli.DevicesData(status, devices)
+        Dim raw As Object = Nothing
+        Assert.True(data.TryGet("devices", raw))
+        Dim rows As List(Of Object) = DirectCast(raw, List(Of Object))
+        Assert.Equal(2, rows.Count)
+        For Each rowObj As Object In rows
+            Dim row As JsonObject = DirectCast(rowObj, JsonObject)
+            Assert.False(row.GetBool("linked", True))
+            Dim dummy As Object = Nothing
+            Assert.False(row.TryGet("circleEpoch", dummy))
+            Assert.False(row.TryGet("circleSecret", dummy))
+            Assert.False(row.TryGet("deviceToken", dummy))
+        Next
+        Dim text As String = ShareManagerAccountCli.FormatDevicesMessage(rows.Count, data)
+        Assert.Contains("PC-1 - " & ProductNames.Full & " (SELF-1)", text)
+        Assert.Contains("Phone-1 - Fast Media Sorter & Organizer for Android (PH-1)", text)
+        Assert.Equal("Phone (Work) - Fast Media Sorter & Organizer for Android",
+                     ShareManagerAccountCli.FormatDeviceWithProgram("Phone (Work)", "fms-android"))
+        Assert.Equal("Custom - custom-slug",
+                     ShareManagerAccountCli.FormatDeviceWithProgram("Custom", "custom-slug"))
+        Assert.Equal("Fast Media Sorter & Organizer for Android",
+                     ShareManagerAccountCli.FormatDeviceWithProgram("fms-android", "fms-android"))
     End Sub
 
 End Class

@@ -172,14 +172,42 @@ Namespace Controls
                 _list.SelectedItems.Cast(Of LogLine)().OrderBy(Function(line) line.Number).Select(Function(line) line.Whole))
         End Function
 
+        Private _copyFailure As String = ""
+        Private _copyVersion As Integer
+
+        ''' <summary>Why the last copy put nothing on the clipboard; "" after a copy that landed.</summary>
+        Public ReadOnly Property LastCopyFailure As String
+            Get
+                Return _copyFailure
+            End Get
+        End Property
+
         ''' <summary>Puts the selected lines on the clipboard. False when nothing reached it.</summary>
         Public Function CopySelection() As Boolean
-            Return KitClipboard.TrySetText(GetSelectedText(), isSecret:=False)
+            _copyVersion += 1
+            Return KitClipboard.TrySetText(GetSelectedText(), isSecret:=False, failure:=_copyFailure)
         End Function
 
         ''' <summary>Puts every held line on the clipboard. False when nothing reached it.</summary>
         Public Function CopyAll() As Boolean
-            Return KitClipboard.TrySetText(GetAllText(), isSecret:=False)
+            _copyVersion += 1
+            Return KitClipboard.TrySetText(GetAllText(), isSecret:=False, failure:=_copyFailure)
+        End Function
+
+        Private Async Function CopyTextAsync(text As String) As Task(Of Boolean)
+            _copyVersion += 1
+            Dim version As Integer = _copyVersion
+            Dim res = Await KitClipboard.TrySetTextAsync(text, isSecret:=False)
+            If version = _copyVersion Then _copyFailure = res.Failure
+            Return res.Succeeded
+        End Function
+
+        Private Function CopySelectionAsync() As Task(Of Boolean)
+            Return CopyTextAsync(GetSelectedText())
+        End Function
+
+        Private Function CopyAllAsync() As Task(Of Boolean)
+            Return CopyTextAsync(GetAllText())
         End Function
 
         ''' <summary>The list that draws the lines.</summary>
@@ -284,27 +312,26 @@ Namespace Controls
             e.Handled = True
         End Sub
 
-        Private Sub OnCopy(sender As Object, e As ExecutedRoutedEventArgs)
-            CopySelection()
+        Private Async Sub OnCopy(sender As Object, e As ExecutedRoutedEventArgs)
             e.Handled = True
+            Try
+                Await CopySelectionAsync()
+            Catch ex As Exception
+                _copyFailure = "clipboard write failed: " & ex.GetType().Name
+                System.Diagnostics.Trace.TraceWarning("Clipboard write failed: {0}", _copyFailure)
+            End Try
         End Sub
 
         Private Function MenuCommands() As KitCommand()
             Dim copy As New KitCommand("log.copy", "Copy",
-                Function(context)
-                    CopySelection()
-                    Return Task.CompletedTask
-                End Function) With {
+                Function(context) CopySelectionAsync()) With {
                 .Glyph = "action.copy",
                 .Shortcut = "Ctrl+C",
                 .LiveCaption = Function() CopyCaption,
                 .CanRun = Function(context) _list.SelectedItems.Count > 0
             }
             Dim copyEverything As New KitCommand("log.copy-all", "Copy all",
-                Function(context)
-                    CopyAll()
-                    Return Task.CompletedTask
-                End Function) With {
+                Function(context) CopyAllAsync()) With {
                 .LiveCaption = Function() CopyAllCaption,
                 .CanRun = Function(context) _buffer.Count > 0
             }

@@ -137,6 +137,8 @@ Public Class ExchangeVectorReplayTests
         ' outside the frozen golden vectors.json.
         ' Dated allow-list (2026-12-20, ticket FMSWIN-0801): the sixteen `file-*` types (DEVICE-EXCHANGE 1.36 items HT-HZ) are
         ' in the table ahead of the golden vectors.json file.
+        ' Dated allow-list (2026-12-27, ticket FMSWIN-1343): the twelve `circle-*` types (DEVICE-EXCHANGE 1.43 items IS-IY,
+        ' FMSWIN-1288) are held by internal/wire/circle_test.go (circleSamples()) outside the frozen golden vectors.json.
         Dim pendingVectors As String() = {
             "clipboard-put", "clipboard-ready", "clipboard-stored", "clipboard-info",
             "clipboard-state", "clipboard-get", "clipboard-value", "clipboard-empty",
@@ -147,7 +149,10 @@ Public Class ExchangeVectorReplayTests
             "session-replaced",
             "file-put", "file-ready", "file-stored", "file-arrived",
             "file-status", "file-list", "file-queue", "file-outgoing", "file-outgoing-list",
-            "file-get", "file-data", "file-ack", "file-cancel", "file-ok", "file-state", "file-states"}
+            "file-get", "file-data", "file-ack", "file-cancel", "file-ok", "file-state", "file-states",
+            "circle-record-put", "circle-join-request", "circle-sas-start", "circle-sas-accept",
+            "circle-sas-reveal", "circle-sas-abort", "circle-box-put", "circle-box-arrived",
+            "circle-box-list", "circle-box-queue", "circle-box-ack", "circle-ok"}
         For Each typeName As String In ExchangeEnvelopeTable.Types()
             If Array.IndexOf(pendingVectors, typeName) >= 0 AndAlso Not seen.Contains(typeName) Then Continue For
             Assert.True(seen.Contains(typeName), "no vector for type " & typeName)

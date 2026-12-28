@@ -20,6 +20,9 @@ Friend NotInheritable Class ExchangeViewerHub
         End SyncLock
     End Function
 
+    Friend Shared CircleBoxesPickedUpHook As Func(Of ExchangeControlSession, IReadOnlyList(Of ExchangeCircleQueuedBox), System.Threading.CancellationToken, System.Threading.Tasks.Task)
+    Friend Shared CircleSessionHooksWrapper As Func(Of ExchangeEntry, IExchangeSessionHooks, IExchangeSessionHooks)
+
     ''' <summary>The hub of this run. Creating it opens nothing: a session connects only while a lease is held.</summary>
     Friend Shared Function Instance() As ExchangeEntryHub
         SyncLock Gate
@@ -28,6 +31,11 @@ Friend NotInheritable Class ExchangeViewerHub
                 ' FMSWIN-0373 P4: every session of this hub routes `command-request` and the directory to the viewer's remote-control host
                 ' (a frame with no running host is dropped; the host is read when a frame arrives)
                 ports.SessionHooks = Function(entry) ExchangeViewerCommands.HooksFor(entry)
+                ports.OnCircleBoxesPickedUpAsync = Function(session, boxes, ct)
+                                                       Dim hook = CircleBoxesPickedUpHook
+                                                       If hook Is Nothing Then Return System.Threading.Tasks.Task.CompletedTask
+                                                       Return hook.Invoke(session, boxes, ct)
+                                                   End Function
                 _hub = New ExchangeEntryHub(ports)
             End If
             Return _hub
@@ -67,24 +75,46 @@ Friend NotInheritable Class ExchangeViewerCommands
     ''' controller half wraps them (the carrier of the live session, <see cref="ExternalControlViewerController.Wire"/>), so a
     ''' `command-result` of an ask this program sent reaches the carrier that waits for it and every other frame is routed as before.</summary>
     Friend Shared Function HooksFor(entry As ExchangeEntry) As IExchangeSessionHooks
-        Return ExternalControlViewerController.Wire(entry,
+        Dim inner As IExchangeSessionHooks = ExternalControlViewerController.Wire(entry,
             New ExchangeCommandHostHooks(AddressOf Current, If(entry Is Nothing, String.Empty, entry.Id)))
+        Dim wrapper = ExchangeViewerHub.CircleSessionHooksWrapper
+        Return If(wrapper Is Nothing, inner, wrapper.Invoke(entry, inner))
     End Function
 
     ''' <summary>Creates and starts the host once; a second call returns the running one. The catalogue is built once by the caller.</summary>
     Friend Shared Function Start(catalogue As IRemoteControlVerbCatalogue, runner As IRemoteControlVerbRunner, prompt As IRemoteControlConsentPrompt, log As Action(Of String),
-                                 Optional onNewDevices As Action(Of String, IReadOnlyList(Of ExternalControlController)) = Nothing) As ExchangeCommandHost
+                                 Optional onNewDevices As Action(Of String, IReadOnlyList(Of ExternalControlController)) = Nothing,
+                                 Optional onInheritedDevices As Action(Of String, IReadOnlyList(Of RemoteControlGrant)) = Nothing) As ExchangeCommandHost
         Dim host As ExchangeCommandHost
         SyncLock Gate
             If _host IsNot Nothing Then Return _host
             Dim entries As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
             Dim ports As New ExchangeCommandHostPorts With {
                 .Switch = ExchangeCommandSwitches.Viewer,
+                .AccessMode = ExchangeAccessModes.Viewer,
+                .HasActiveCircle = Function(entry)
+                                       If entry Is Nothing OrElse entry.IsGuest Then Return False
+                                       Dim circleStore As IExchangeCircleStore = entries.CircleStoreFor(entry.Id)
+                                       If circleStore Is Nothing OrElse Not circleStore.Exists() Then Return False
+                                       Dim state As ExchangeCircleState = Nothing
+                                       If Not circleStore.TryLoad(state) OrElse state Is Nothing Then Return False
+                                       state.Dispose()
+                                       Return True
+                                   End Function,
+                .IsPersonalCircleMember = Function(entryId, devId)
+                                              If ExchangeAccessModes.Viewer.Mode <> RemoteControlAccessMode.Personal Then Return False
+                                              Dim hub As ExchangeEntryHub = ExchangeViewerHub.Current()
+                                              If hub Is Nothing Then Return False
+                                              Dim entrySession As ExchangeEntrySession = hub.TryGetSession(entryId)
+                                              Dim live As ExchangeControlSession = If(entrySession Is Nothing, Nothing, entrySession.LiveControlSession())
+                                              Return live IsNot Nothing AndAlso live.IsPersonalCircleActive() AndAlso live.IsVerifiedCircleMember(devId)
+                                          End Function,
                 .Entries = Function() CType(entries.Load(), IReadOnlyList(Of ExchangeEntry)),
                 .StorageFor = Function(entry) ExchangeCommandEntryStorage.ForFolder(entries.TokenStoreFor(entry.Id).FolderPath),
                 .Hold = Function(entry) CType(New ExchangeEntrySessionHold(ExchangeViewerHub.Instance().SessionFor(entry)), IExchangeCommandHold),
                 .Catalogue = catalogue, .Runner = runner, .Prompt = prompt, .Log = log,
-                .OnNewDevices = onNewDevices}
+                .OnNewDevices = onNewDevices,
+                .OnInheritedDevices = onInheritedDevices}
             _host = New ExchangeCommandHost(ports)
             host = _host
         End SyncLock
@@ -127,6 +157,29 @@ Friend NotInheritable Class ExchangeViewerCommands
             entryId,
             controllers,
             store)
+    End Sub
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 8/9: resets every viewer entry's local <c>new-devices</c> template back to <c>no-access</c> on profile reset.</summary>
+    Friend Shared Sub ClearNewDeviceTemplates(Optional logException As Action(Of String, Exception) = Nothing)
+        Try
+            Dim entries As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
+            For Each entry As ExchangeEntry In entries.Load()
+                If entry Is Nothing Then Continue For
+                Try
+                    Dim folder As String = entries.TokenStoreFor(entry.Id).FolderPath
+                    Dim settingsStore As New ExchangeCommandSettingsStore(folder)
+                    If Not System.IO.File.Exists(settingsStore.FilePath) Then Continue For
+                    Dim current As RemoteControlSettings = settingsStore.Load()
+                    If current.NewDeviceTemplate(entry.Id) IsNot Nothing Then
+                        settingsStore.Save(current.WithoutNewDeviceTemplate(entry.Id))
+                    End If
+                Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is ArgumentException
+                    logException?.Invoke("Profile reset: failed to clear new-devices template", ex)
+                End Try
+            Next
+        Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            logException?.Invoke("Profile reset: failed to enumerate exchange entries for template reset", ex)
+        End Try
     End Sub
 
     ''' <summary>Stops the host (leases released, asks closed) and forgets it; the next <see cref="Start"/> makes a new one.</summary>

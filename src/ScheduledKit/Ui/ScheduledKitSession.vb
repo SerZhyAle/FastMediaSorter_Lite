@@ -206,6 +206,46 @@ Partial Public NotInheritable Class ScheduledKitSession
         End Get
     End Property
 
+    ''' <summary>The engine's machine switch (<c>Scheduled_FeatureEnabled</c>), kept in the host's settings hive.
+    ''' A host with its own scheduled-worker switch should keep this aligned on start and inside
+    ''' <see cref="WriteFeatureEnabled"/>, and bind <see cref="ReadFeatureEnabled"/> / <see cref="WriteFeatureEnabled"/>
+    ''' so the manager window reflects the host's active state even when the operation list is empty.</summary>
+    Public Property FeatureEnabled As Boolean
+        Get
+            ObjectDisposedException.ThrowIf(_disposed, Me)
+            Return _engine.FeatureEnabled
+        End Get
+        Set(value As Boolean)
+            ObjectDisposedException.ThrowIf(_disposed, Me)
+            _engine.FeatureEnabled = value
+        End Set
+    End Property
+
+    ''' <summary>Optional reader for the master switch shown by the manager window (<c>managerSchedFeature</c>,
+    ''' head summary, alarm state and service row). Set together with <see cref="WriteFeatureEnabled"/> so a host
+    ''' with its own worker switch stays aligned when the list is empty and <c>FollowList</c> writes
+    ''' <c>Scheduled_FeatureEnabled=0</c>. When Nothing, reads <see cref="FeatureEnabled"/>.</summary>
+    Public Property ReadFeatureEnabled As Func(Of Boolean)
+        Get
+            Return _context.FeatureEnabled
+        End Get
+        Set(value As Func(Of Boolean))
+            _context.FeatureEnabled = value
+        End Set
+    End Property
+
+    ''' <summary>Optional writer invoked when the user toggles <c>managerSchedFeature</c>. Set together with
+    ''' <see cref="ReadFeatureEnabled"/>; keep <see cref="FeatureEnabled"/> aligned inside it when operations may
+    ''' stay loaded. When Nothing, writes <see cref="FeatureEnabled"/>.</summary>
+    Public Property WriteFeatureEnabled As Action(Of Boolean)
+        Get
+            Return _context.SetFeatureEnabled
+        End Get
+        Set(value As Action(Of Boolean))
+            _context.SetFeatureEnabled = value
+        End Set
+    End Property
+
     ''' <summary>Changes the shared pause from a running session, even when another process hosts the store.</summary>
     Public Function TrySetPaused(value As Boolean) As Boolean
         Return IsStarted AndAlso _engine.TrySetPaused(value)

@@ -101,7 +101,10 @@ Public Class ScheduledSurfaceTests
         ' No settings page, no list, no history in the viewer: the settings sources carry no such words.
         Dim settingsFiles As String() = Directory.GetFiles(Path.Combine(root, "src"), "Table_Form*.vb")
         For Each sourceFile As String In settingsFiles
-            Assert.DoesNotContain("по расписанию", File.ReadAllText(sourceFile))
+            ' The one allowed mention: the tooltip of the Share Manager launcher button, which names what it opens.
+            Dim settingsSource As String = File.ReadAllText(sourceFile).Replace(
+                "Настройка общих папок, локального доступа и операций по расписанию.", "")
+            Assert.DoesNotContain("по расписанию", settingsSource, StringComparison.Ordinal)
         Next
     End Sub
 

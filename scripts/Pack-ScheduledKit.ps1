@@ -8,25 +8,43 @@
     version with the MIT licence into dist\nuget - the local feed folder, git-ignored, the only
     destination - writes the package's SHA-256 beside it (<package>.nupkg.sha256), verifies the
     produced package by reading its nuspec and entries back (id, version, licence expression, the
-    licence text, lib/net10.0-windows*/Sza.ScheduledKit.dll inside and the dependencies on Sza.ExchangeKit
-    and SSH.NET), then clears the
-    Sza.ScheduledKit entry from the NuGet global packages cache: the version is fixed, so a consumer
-    that restored it earlier would keep the stale cached copy.
+    licence text, sza-library.json, lib/net10.0-windows*/Sza.ScheduledKit.dll inside and the
+    dependencies on Sza.ExchangeKit, Sza.FileEngineKit, SSH.NET and Sza.UiKit, and none on
+    Magick.NET), runs the canon
+    library gate (tools/harness/libraries/pack-gate.ps1 when canon env vars, -VectorResults, or
+    -RequireGate are active; CI-safe local manifest/nuspec validation fallback otherwise so
+    Run-ScheduledKitSample.ps1 stays runnable without canon tooling), then enforces the shared
+    immutability guard (FMSWIN-1314) before placing the package into dist\nuget and clears the exact
+    Sza.ScheduledKit/<version> entry from the NuGet global packages cache on install or dev-only
+    overwrite.
+
+    Packs into a temporary stage folder first and refuses (exit 1) to overwrite an existing
+    Sza.ScheduledKit.<version>.nupkg in dist\nuget or in NuGet's global-packages cache when its
+    content differs, unless -AllowOverwriteSameVersion is passed (dev-only override).
 
 .NOTES
     Exit codes:
-      0 - packed, hashed, verified and cache-busted;
-      1 - the pack, the hash, the cache-bust or a verification step failed;
-      2 - could not verify (the project, LICENSE or dotnet is missing).
+      0 - packed (or existing identical package kept), hashed, verified and cache-synced;
+      1 - the pack, the hash, the cache-bust, the immutability guard, the library gate or a verification step failed;
+      2 - could not verify (the project, LICENSE, dotnet, or required gate input is missing).
 #>
 [CmdletBinding()]
 param(
     [string]$Root = '',
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    [switch]$AllowOverwriteSameVersion,
+    [string]$VectorResults = '',
+    [string]$HarnessRoot = '',
+    [string]$CatalogRoot = '',
+    [string]$SourceCommit = '',
+    [switch]$RequireGate,
+    [switch]$RequireBaseline
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+. (Join-Path $PSScriptRoot 'lib\KitPackImmutability.ps1')
+. (Join-Path $PSScriptRoot 'lib\KitLibraryGate.ps1')
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 
 trap {
@@ -40,11 +58,11 @@ Write-Host "Pack-ScheduledKit: packing Sza.ScheduledKit into the local feed at $
 
 $kitProject = Join-Path $Root 'src\ScheduledKit\Sza.ScheduledKit.vbproj'
 $licenceSource = Join-Path $Root 'LICENSE'
-if (-not (Test-Path -LiteralPath $kitProject -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $kitProject -PathType Leaf)) {
     Write-Host 'Pack-ScheduledKit: COULD NOT VERIFY (src/ScheduledKit/Sza.ScheduledKit.vbproj is missing)'
     exit 2
 }
-if (-not (Test-Path -LiteralPath $licenceSource -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $licenceSource -PathType Leaf)) {
     Write-Host 'Pack-ScheduledKit: COULD NOT VERIFY (LICENSE is missing at the repository root)'
     exit 2
 }
@@ -53,108 +71,140 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     exit 2
 }
 $feed = Join-Path $Root 'dist\nuget'
-if (-not (Test-Path -LiteralPath $feed -PathType Container)) { New-Item -Path $feed -ItemType Directory | Out-Null }
+if (-not (Test-FileDoPath -Path $feed -PathType Container)) { [void](New-FileDoDirectory -Path $feed) }
 $logDir = Join-Path $Root 'temp'
-if (-not (Test-Path -LiteralPath $logDir -PathType Container)) { New-Item -Path $logDir -ItemType Directory | Out-Null }
+if (-not (Test-FileDoPath -Path $logDir -PathType Container)) { [void](New-FileDoDirectory -Path $logDir) }
 
 # 1. the licence text, as the generated copy the project packs from the feed folder
 Copy-FileDoItem -Source $licenceSource -Destination (Join-Path $feed 'LICENSE.txt') -Replace -Permanent
 
-# 2. the package
-$stepOutput = & dotnet pack $kitProject -c $Configuration -o $feed --nologo -v q
-if ($LASTEXITCODE -ne 0) {
-    $log = Join-Path $logDir 'pack-scheduledkit-pack.log'
-    Set-Content -LiteralPath $log -Value @($stepOutput | ForEach-Object { "$_" }) -Encoding utf8
-    @($stepOutput | Where-Object { "$_" -match '\berror\b' } | Select-Object -Unique -First 20) | ForEach-Object { Write-Host "  $_" }
-    Write-Host "  full output: $log"
-    Write-Host "Pack-ScheduledKit: FAIL (dotnet pack exited with $LASTEXITCODE)"
-    exit 1
-}
-
-# 3. the version the project declares, and its package
-$version = ([xml][IO.File]::ReadAllText($kitProject)).Project.PropertyGroup |
+# 2. the version the project declares, sza-library.json manifest, and the package (staged before touching the feed)
+$version = ([xml](Read-FileDoText -Path $kitProject)).Project.PropertyGroup |
     ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1
 if (-not $version) {
     Write-Host 'Pack-ScheduledKit: FAIL (the project declares no Version)'
     exit 1
 }
-$nupkgPath = Join-Path $feed "Sza.ScheduledKit.$version.nupkg"
-if (-not (Test-Path -LiteralPath $nupkgPath -PathType Leaf)) {
-    Write-Host "Pack-ScheduledKit: FAIL (no Sza.ScheduledKit.$version.nupkg in the feed)"
+$scheduledKitContracts = @(
+    [ordered]@{ id = 'SCHEDULED-OPERATIONS'; version = '0.5' }
+    [ordered]@{ id = 'CLI-EVENT-STREAM'; version = '0.28' }
+)
+$manifestRes = Write-KitLibraryManifest -FeedDir $feed -KitSlug 'scheduledkit' -LibraryId 'Sza.ScheduledKit' `
+    -Version $version -Root $Root -SourceCommit $SourceCommit -Contracts $scheduledKitContracts `
+    -ScriptLabel 'Pack-ScheduledKit'
+if (-not $manifestRes.Ok) {
+    Write-Host "Pack-ScheduledKit: COULD NOT VERIFY ($($manifestRes.Error))"
+    exit 2
+}
+$baselineRes = Resolve-KitBaselinePackage -FeedDir $feed -PackageId 'Sza.ScheduledKit' `
+    -CurrentVersion $version -RequireBaseline:$RequireBaseline -ScriptLabel 'Pack-ScheduledKit'
+if (-not $baselineRes.Ok) {
+    Write-Host "Pack-ScheduledKit: FAIL ($($baselineRes.Error))"
     exit 1
 }
-
-# 4. the SHA-256 beside the package (sha256sum shape: "<hash>  <file name>")
-$hash = (Get-FileHash -LiteralPath $nupkgPath -Algorithm SHA256).Hash.ToLowerInvariant()
-$shaPath = "$nupkgPath.sha256"
-[IO.File]::WriteAllText($shaPath, "$hash  $([IO.Path]::GetFileName($nupkgPath))`n", [Text.UTF8Encoding]::new($false))
-
-# 5. read the package back: the hash, the nuspec fields and the packed entries
-$problems = [System.Collections.Generic.List[string]]::new()
-$readHash = ([IO.File]::ReadAllText($shaPath) -split '\s+')[0]
-if ($readHash -cne (Get-FileHash -LiteralPath $nupkgPath -Algorithm SHA256).Hash.ToLowerInvariant()) {
-    $problems.Add('the .sha256 file does not match the package')
-}
-$entries = @(Get-FileDoArchiveEntries -Path $nupkgPath)
-$entryPaths = @($entries | Where-Object { -not $_.isDir } | ForEach-Object { $_.path })
-$nuspecEntry = @($entries | Where-Object { -not $_.isDir -and $_.name -like '*.nuspec' }) | Select-Object -First 1
-$inspectScratch = Join-Path $Root ("temp\pack-scheduledkit-inspect-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$baselineMsBuildArgs = @($baselineRes.MsBuildArgs)
+$stageDir = Join-Path $logDir ("pack-scheduledkit-stage-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$inspectScratch = Join-Path $logDir ("pack-scheduledkit-inspect-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$packageVersion = Get-NuGetVersion $version
+$nupkgName = "Sza.ScheduledKit.$packageVersion.nupkg"
+$commit = $null
+$gateMode = ''
 try {
+    [void](New-FileDoDirectory -Path $stageDir)
+    $stepOutput = & dotnet pack $kitProject -c $Configuration -o $stageDir @baselineMsBuildArgs --nologo -v q
+    if ($LASTEXITCODE -ne 0) {
+        $log = Join-Path $logDir 'pack-scheduledkit-pack.log'
+        [void](Write-FileDoText -Path $log -Text ((@($stepOutput | ForEach-Object { "$_" }) -join [Environment]::NewLine) + [Environment]::NewLine) -Encoding 'utf-8' -Replace)
+        @($stepOutput | Where-Object { "$_" -match '\berror\b' } | Select-Object -Unique -First 20) | ForEach-Object { Write-Host "  $_" }
+        Write-Host "  full output: $log"
+        Write-Host "Pack-ScheduledKit: FAIL (dotnet pack exited with $LASTEXITCODE)"
+        exit 1
+    }
+
+    $stagedNupkg = Join-Path $stageDir $nupkgName
+    if (-not (Test-FileDoPath -Path $stagedNupkg -PathType Leaf)) {
+        Write-Host "Pack-ScheduledKit: FAIL (no $nupkgName in the staging folder)"
+        exit 1
+    }
+    $stagedFull = Resolve-FileDoPath -Path $stagedNupkg
+
+    # 3. read the staged package back: the nuspec fields, required dependencies and packed entries
+    $problems = [System.Collections.Generic.List[string]]::new()
+    $entries = @(Get-FileDoArchiveEntries -Path $stagedFull)
+    $entryPaths = @($entries | Where-Object { -not $_.isDir } | ForEach-Object { $_.path })
+    $nuspecEntry = @($entries | Where-Object { -not $_.isDir -and $_.name -like '*.nuspec' }) | Select-Object -First 1
     if (-not $nuspecEntry) {
         $problems.Add('no nuspec inside the package')
     } else {
         $nuspecOut = Join-Path $inspectScratch 'package.nuspec'
-        Expand-FileDoArchiveEntry -ArchivePath $nupkgPath -EntryPath $nuspecEntry.path -Destination $nuspecOut -Replace
-        $nuspec = [xml][IO.File]::ReadAllText($nuspecOut)
+        Expand-FileDoArchiveEntry -ArchivePath $stagedFull -EntryPath $nuspecEntry.path -Destination $nuspecOut -Replace
+        $nuspec = [xml](Read-FileDoText -Path $nuspecOut)
         $id = $nuspec.package.metadata.id
         $packedVersion = $nuspec.package.metadata.version
         $license = $nuspec.package.metadata.license
         if ($id -cne 'Sza.ScheduledKit') { $problems.Add("nuspec id is '$id'") }
-        if ($packedVersion -cne $version) { $problems.Add("nuspec version is '$packedVersion', the project says '$version'") }
+        if ($packedVersion -cne $packageVersion) { $problems.Add("nuspec version is '$packedVersion', the package is '$packageVersion'") }
         if (-not $license -or $license.InnerText -cne 'MIT') { $problems.Add("licence expression is '$($license.InnerText)'") }
         $dependencyIds = @($nuspec.GetElementsByTagName('dependency') | ForEach-Object { $_.GetAttribute('id') })
-        foreach ($required in 'Sza.ExchangeKit', 'SSH.NET', 'Sza.UiKit') {
+        foreach ($required in 'Sza.ExchangeKit', 'Sza.FileEngineKit', 'SSH.NET', 'Sza.UiKit') {
             if ($dependencyIds -notcontains $required) { $problems.Add("the package does not depend on $required") }
         }
+        # FMSWIN-1268: an image library with LGPL parts never reaches a host that only schedules files.
+        foreach ($forbidden in 'Magick.NET-Q8-x64', 'Magick.NET.Core') {
+            if ($dependencyIds -contains $forbidden) { $problems.Add("the package depends on $forbidden; a host that needs image work brings it itself") }
+        }
     }
-    if (-not ($entryPaths | Where-Object { $_ -ceq 'LICENSE.txt' })) { $problems.Add("'LICENSE.txt' is not inside the package") }
+    foreach ($expected in @('LICENSE.txt', 'sza-library.json')) {
+        if (-not ($entryPaths | Where-Object { $_ -ceq $expected })) {
+            $problems.Add("'$expected' is not inside the package")
+        }
+    }
     if (-not ($entryPaths | Where-Object { $_ -match '^lib/net10\.0-windows[^/]*/Sza\.ScheduledKit\.dll$' })) {
         $problems.Add("'lib/net10.0-windows*/Sza.ScheduledKit.dll' is not inside the package")
     }
-} finally {
-    Remove-FileDoItem -Path $inspectScratch -Permanent -IgnoreErrors
-}
-if ($problems.Count -gt 0) {
-    foreach ($problem in $problems) { Write-Host "  $problem" }
-    Write-Host "Pack-ScheduledKit: FAIL ($([IO.Path]::GetFileName($nupkgPath)))"
-    exit 1
-}
-
-# 6. bust the stale same-version cache entry: the exact folder dotnet reports, never a glob
-$locals = & dotnet nuget locals global-packages -l
-if ($LASTEXITCODE -ne 0) {
-    Write-Host 'Pack-ScheduledKit: FAIL (dotnet nuget locals global-packages -l failed)'
-    exit 1
-}
-$globalPackages = $null
-foreach ($line in $locals) {
-    if ($line -is [string] -and $line.StartsWith('global-packages:', [StringComparison]::Ordinal)) {
-        $globalPackages = $line.Substring('global-packages:'.Length).Trim()
-    }
-}
-if (-not $globalPackages) {
-    Write-Host 'Pack-ScheduledKit: FAIL (no global-packages folder in the dotnet nuget locals output)'
-    exit 1
-}
-$cacheEntry = Join-Path $globalPackages 'sza.scheduledkit'
-if (Test-Path -LiteralPath $cacheEntry -PathType Container) {
-    Remove-FileDoItem -Path $cacheEntry -Permanent
-    if (Test-Path -LiteralPath $cacheEntry -PathType Container) {
-        Write-Host "Pack-ScheduledKit: FAIL (the cached package copy is still present at $cacheEntry)"
+    if ($problems.Count -gt 0) {
+        foreach ($problem in $problems) { Write-Host "  $problem" }
+        Write-Host "Pack-ScheduledKit: FAIL ($nupkgName)"
         exit 1
     }
-    Write-Host "Pack-ScheduledKit: cleared the cached package copy at $cacheEntry (same-version repack)"
+
+    # 3b. canon library gate (strict when -RequireGate, canon env vars, or -VectorResults are supplied;
+    #     CI-safe local manifest/nuspec validation fallback otherwise for callers without canon tooling)
+    $requireStrict = [bool]($RequireGate -or $HarnessRoot -or $env:SZA_HARNESS_ROOT -or $CatalogRoot -or $env:SZA_CONTRACTS_ROOT -or $VectorResults)
+    $gateRes = Invoke-KitLibraryPackGate -PackagePath $stagedFull -PublishedDir $feed `
+        -ExpectedLibraryId 'Sza.ScheduledKit' -ExpectedVersion $version `
+        -ExpectedSourceCommit $manifestRes.SourceCommit `
+        -VectorResults $VectorResults -HarnessRoot $HarnessRoot -CatalogRoot $CatalogRoot `
+        -ScratchRoot $inspectScratch `
+        -RequireGate:$requireStrict -AllowMissingExternalGate:(-not $requireStrict) `
+        -ScriptLabel 'Pack-ScheduledKit'
+    if (-not $gateRes.Ok) {
+        if ($gateRes.ExitCode -eq 2) {
+            Write-Host "Pack-ScheduledKit: COULD NOT VERIFY ($($gateRes.Error))"
+            exit 2
+        }
+        Write-Host "Pack-ScheduledKit: FAIL ($($gateRes.Error))"
+        exit 1
+    }
+    $gateMode = $gateRes.Mode
+
+    # 4. check immutability against feed and global-packages cache, commit, and sync cache version
+    $globalPackages = Get-NuGetGlobalPackagesDir -ScriptLabel 'Pack-ScheduledKit'
+    if (-not $globalPackages) { exit 1 }
+
+    $guard = Invoke-KitPackImmutabilityGuard -PackageId 'Sza.ScheduledKit' -Version $packageVersion `
+        -ProjectRelPath 'src/ScheduledKit/Sza.ScheduledKit.vbproj' -StagedNupkgPath $stagedFull `
+        -FeedDir $feed -GlobalPackagesDir $globalPackages -ScriptLabel 'Pack-ScheduledKit' `
+        -AllowOverwriteSameVersion:$AllowOverwriteSameVersion
+    $commit = Complete-KitPackCommit -GuardResult $guard -StagedNupkgPath $stagedFull `
+        -GlobalPackagesDir $globalPackages -PackageId 'Sza.ScheduledKit' -Version $packageVersion `
+        -ScriptLabel 'Pack-ScheduledKit'
+    if (-not $commit.Ok) { exit 1 }
+} finally {
+    Remove-FileDoItem -Path $inspectScratch -Permanent -IgnoreErrors
+    Remove-FileDoItem -Path $stageDir -Permanent -IgnoreErrors
 }
 
-Write-Host "Pack-ScheduledKit: packed Sza.ScheduledKit.$version.nupkg (id Sza.ScheduledKit, licence MIT, sha256 $hash)"
+$baselineLabel = if ($baselineRes.Found) { $baselineRes.Version } else { 'none' }
+Write-Host "Pack-ScheduledKit: packed $nupkgName (id Sza.ScheduledKit, licence MIT, sza-library.json inside, baseline $baselineLabel, gate $gateMode, sha256 $($commit.Sha256))"
 exit 0

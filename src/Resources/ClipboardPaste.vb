@@ -1,10 +1,10 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
-Imports System.Runtime.InteropServices
 Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports Sza.ClipboardGuard
 
 ''' <summary>What a read of the clipboard for the paste of a code or a QR image found.</summary>
 Friend Enum ClipboardPasteOutcome
@@ -49,9 +49,6 @@ Friend NotInheritable Class ClipboardPaste
     Private Sub New()
     End Sub
 
-    Friend Const OpenAttempts As Integer = 12
-    Friend Const OpenPauseMs As Integer = 15
-
     ''' <summary>The contract's ceiling of a CF_DIB. It lies above 16 MP at 32 bits per pixel, so nothing the QR search would take is
     ''' refused here first.</summary>
     Friend Const MaxImageBytes As Long = 64L * 1024L * 1024L
@@ -61,9 +58,6 @@ Friend NotInheritable Class ClipboardPaste
 
     ''' <summary>What a size reader answers for a format the clipboard does not hold.</summary>
     Friend Const NoData As Long = -1L
-
-    Friend Const FormatDib As UInteger = 8UI
-    Friend Const FormatUnicodeText As UInteger = 13UI
 
     Private Const BmpFileHeaderSize As Integer = 14
 
@@ -107,37 +101,63 @@ Friend NotInheritable Class ClipboardPaste
     End Function
 
     Friend Shared Function Read() As ClipboardPasteResult
-        If Not OpenWithRetry(Function() OpenClipboard(IntPtr.Zero), Sub(ms) Thread.Sleep(ms)) Then
+        Dim clipboard As IClipboardAccess = Win32Clipboard.Default
+        If Not clipboard.Open() Then
             Return New ClipboardPasteResult(ClipboardPasteOutcome.Busy)
         End If
         Try
-            Return ReadOpened(AddressOf SizeOfFormat, AddressOf CopyFormat)
+            Return ReadFromReader(clipboard)
         Finally
-            CloseClipboard()
+            clipboard.Close()
         End Try
     End Function
 
-    ''' <summary>Item B: the attempts and the pause are the contract's, and the pause never follows the last attempt.</summary>
+    ''' <summary>Item B: the attempts and the pause are the contract's (<see cref="Win32Clipboard.OpenRetryCount"/> x
+    ''' <see cref="Win32Clipboard.OpenRetryDelayMs"/>), and the pause never follows the last attempt.</summary>
     Friend Shared Function OpenWithRetry(tryOpen As Func(Of Boolean), pause As Action(Of Integer)) As Boolean
-        For attempt As Integer = 1 To OpenAttempts
+        For attempt As Integer = 1 To Win32Clipboard.OpenRetryCount
             If tryOpen() Then Return True
-            If attempt < OpenAttempts Then pause(OpenPauseMs)
+            If attempt < Win32Clipboard.OpenRetryCount Then pause(Win32Clipboard.OpenRetryDelayMs)
         Next
         Return False
     End Function
 
+    ''' <summary>The read of an open <see cref="IClipboardReader"/>. Item C: <see cref="IClipboardReader.Read"/> checks
+    ''' <c>GlobalSize</c> against the cap before copying a byte and returns <see cref="ClipboardReadStatus.TooLarge"/> when over.</summary>
+    Friend Shared Function ReadFromReader(reader As IClipboardReader) As ClipboardPasteResult
+        If reader.IsAvailable(ClipboardFormats.CfDib) Then
+            Dim dib As Byte() = Nothing
+            Dim status As ClipboardReadStatus = reader.Read(ClipboardFormats.CfDib, CInt(MaxImageBytes), dib)
+            If status = ClipboardReadStatus.TooLarge Then Return New ClipboardPasteResult(ClipboardPasteOutcome.ImageTooLarge)
+            If status = ClipboardReadStatus.Ok Then
+                Dim bmp As Byte() = BmpOfDib(dib)
+                If bmp IsNot Nothing Then Return New ClipboardPasteResult(ClipboardPasteOutcome.Image, bmp:=bmp)
+            End If
+        End If
+        If reader.IsAvailable(ClipboardFormats.CfUnicodeText) Then
+            Dim rawText As Byte() = Nothing
+            Dim status As ClipboardReadStatus = reader.Read(ClipboardFormats.CfUnicodeText, CInt(MaxTextBytes), rawText)
+            If status = ClipboardReadStatus.TooLarge Then Return New ClipboardPasteResult(ClipboardPasteOutcome.TextTooLarge)
+            If status = ClipboardReadStatus.Ok Then
+                Dim text As String = TextOf(rawText)
+                If text.Length > 0 Then Return New ClipboardPasteResult(ClipboardPasteOutcome.Text, text:=text)
+            End If
+        End If
+        Return New ClipboardPasteResult(ClipboardPasteOutcome.Empty)
+    End Function
+
     ''' <summary>The read of an open clipboard. Item C: <paramref name="copy"/> runs only for a size at or under its cap.</summary>
     Friend Shared Function ReadOpened(sizeOf As Func(Of UInteger, Long), copy As Func(Of UInteger, Integer, Byte())) As ClipboardPasteResult
-        Dim imageSize As Long = sizeOf(FormatDib)
+        Dim imageSize As Long = sizeOf(ClipboardFormats.CfDib)
         If imageSize > MaxImageBytes Then Return New ClipboardPasteResult(ClipboardPasteOutcome.ImageTooLarge)
         If imageSize > 0 Then
-            Dim bmp As Byte() = BmpOfDib(copy(FormatDib, CInt(imageSize)))
+            Dim bmp As Byte() = BmpOfDib(copy(ClipboardFormats.CfDib, CInt(imageSize)))
             If bmp IsNot Nothing Then Return New ClipboardPasteResult(ClipboardPasteOutcome.Image, bmp:=bmp)
         End If
-        Dim textSize As Long = sizeOf(FormatUnicodeText)
+        Dim textSize As Long = sizeOf(ClipboardFormats.CfUnicodeText)
         If textSize > MaxTextBytes Then Return New ClipboardPasteResult(ClipboardPasteOutcome.TextTooLarge)
         If textSize > 0 Then
-            Dim text As String = TextOf(copy(FormatUnicodeText, CInt(textSize)))
+            Dim text As String = TextOf(copy(ClipboardFormats.CfUnicodeText, CInt(textSize)))
             If text.Length > 0 Then Return New ClipboardPasteResult(ClipboardPasteOutcome.Text, text:=text)
         End If
         Return New ClipboardPasteResult(ClipboardPasteOutcome.Empty)
@@ -189,55 +209,6 @@ Friend NotInheritable Class ClipboardPaste
         BitConverter.GetBytes(CInt(BmpFileHeaderSize + pixelsAt)).CopyTo(bmp, 10)
         Buffer.BlockCopy(dib, 0, bmp, BmpFileHeaderSize, dib.Length)
         Return bmp
-    End Function
-
-    Private Shared Function SizeOfFormat(format As UInteger) As Long
-        If Not IsClipboardFormatAvailable(format) Then Return NoData
-        Dim handle As IntPtr = GetClipboardData(format)
-        If handle = IntPtr.Zero Then Return NoData
-        Return CLng(GlobalSize(handle).ToUInt64())
-    End Function
-
-    Private Shared Function CopyFormat(format As UInteger, size As Integer) As Byte()
-        Dim handle As IntPtr = GetClipboardData(format)
-        If handle = IntPtr.Zero Then Return Nothing
-        Dim source As IntPtr = GlobalLock(handle)
-        If source = IntPtr.Zero Then Return Nothing
-        Try
-            Dim bytes(size - 1) As Byte
-            Marshal.Copy(source, bytes, 0, size)
-            Return bytes
-        Finally
-            GlobalUnlock(handle)
-        End Try
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function OpenClipboard(hWndNewOwner As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function CloseClipboard() As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll")>
-    Private Shared Function IsClipboardFormatAvailable(format As UInteger) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("user32.dll", SetLastError:=True)>
-    Private Shared Function GetClipboardData(uFormat As UInteger) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll", SetLastError:=True)>
-    Private Shared Function GlobalLock(hMem As IntPtr) As IntPtr
-    End Function
-
-    <DllImport("kernel32.dll")>
-    Private Shared Function GlobalUnlock(hMem As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
-    End Function
-
-    <DllImport("kernel32.dll")>
-    Private Shared Function GlobalSize(hMem As IntPtr) As UIntPtr
     End Function
 
 End Class

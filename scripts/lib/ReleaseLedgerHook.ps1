@@ -6,6 +6,11 @@
 # Non-fatal by contract (RELEASE_AND_DISTRIBUTION section 10): a ledger failure or missing harness is
 # reported as a warning and never fails or aborts the caller's build or release step.
 
+if (-not (Get-Command Test-FileDoPath -ErrorAction SilentlyContinue)) {
+    $fileDoHelper = Join-Path $PSScriptRoot 'FileDoCli.ps1'
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { . $fileDoHelper } # native: bootstrap guard before loading FileDoCli.ps1
+}
+
 function Invoke-ReleaseLedgerCall {
     param(
         [Parameter(Mandatory)][string]$RepoRoot,
@@ -13,12 +18,12 @@ function Invoke-ReleaseLedgerCall {
         [Parameter(Mandatory)][string]$ActionLabel
     )
     $harness = Join-Path $RepoRoot 'scripts\harness.ps1'
-    if (-not (Test-Path -LiteralPath $harness -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $harness -PathType Leaf)) {
         Write-Warning "release-ledger: $ActionLabel skipped (scripts/harness.ps1 not found)."
         return
     }
-    $pwsh = (Get-Process -Id $PID).Path
-    if (-not $pwsh -or -not (Test-Path -LiteralPath $pwsh -PathType Leaf)) { $pwsh = 'pwsh' }
+    $pwsh = (Get-Process -Id $PID).Path # native: in-memory self-process path for current PID
+    if (-not $pwsh -or -not (Test-FileDoPath -Path $pwsh -PathType Leaf)) { $pwsh = 'pwsh' }
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {

@@ -7,6 +7,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Security.Cryptography
 Imports System.Threading
+Imports Sza.FileEngineKit
 
 ' The two ends of an operation (ticket 222, 4.3), behind one seam.
 '
@@ -278,8 +279,8 @@ Friend NotInheritable Class LocalTransfer
         ct.ThrowIfCancellationRequested()
         Dim exe As String = ResolveFileDo()
         Try
-            Dim copyVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryCopyFile(sourcePath, temp, overwrite:=True, permanentReplace:=True, ct, copyVerdict, exe) Then
+            Dim copyVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryCopyFile(sourcePath, temp, overwrite:=True, permanentReplace:=True, ct, copyVerdict, exe) Then
                 System.IO.File.Copy(sourcePath, temp, True)
             End If
             Dim written As Long = New FileInfo(temp).Length
@@ -289,8 +290,8 @@ Friend NotInheritable Class LocalTransfer
             If Not overwrite AndAlso System.IO.File.Exists(finalPath) Then
                 Throw New IOException("The destination file already exists.", HResultFileExists)
             End If
-            Dim moveVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryMoveFile(temp, finalPath, overwrite:=overwrite, permanentReplace:=True, ct, moveVerdict, exe) Then
+            Dim moveVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryMoveFile(temp, finalPath, overwrite:=overwrite, permanentReplace:=True, ct, moveVerdict, exe) Then
                 If overwrite Then
                     System.IO.File.Move(temp, finalPath, True)
                 Else
@@ -321,8 +322,8 @@ Friend NotInheritable Class LocalTransfer
             If Not overwrite AndAlso System.IO.File.Exists(finalPath) Then
                 Throw New IOException("The destination file already exists.", HResultFileExists)
             End If
-            Dim moveVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryMoveFile(sourcePath, finalPath, overwrite:=overwrite, permanentReplace:=True, ct, moveVerdict, exe) Then
+            Dim moveVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryMoveFile(sourcePath, finalPath, overwrite:=overwrite, permanentReplace:=True, ct, moveVerdict, exe) Then
                 If overwrite Then
                     System.IO.File.Move(sourcePath, finalPath, True)
                 Else
@@ -346,8 +347,8 @@ Friend NotInheritable Class LocalTransfer
             Throw New ScheduledTransferException("mismatch")
         End If
         Try
-            Dim deleteVerdict As FileDoCliVerdict = Nothing
-            If Not FileDoCli.TryDeleteFile(sourcePath, permanent:=True, ct, deleteVerdict, exe) Then
+            Dim deleteVerdict As FileEngineExecutionResult = Nothing
+            If Not FileEngineBridge.TryDeleteFile(sourcePath, permanent:=True, ct, deleteVerdict, exe) Then
                 System.IO.File.Delete(sourcePath)
             End If
         Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
@@ -368,7 +369,7 @@ Friend NotInheritable Class LocalTransfer
     End Function
 
     Private Shared Function HashOfFile(filePath As String, ct As CancellationToken, exe As String) As Byte()
-        Return FileDoCli.ComputeFileSha256(filePath, ct, exe)
+        Return FileEngineBridge.ComputeFileSha256(filePath, ct, exe)
     End Function
 
     Public Function DeleteFile(side As IScheduledSide, entry As SideEntry, ct As CancellationToken) As String Implements IScheduledTransfer.DeleteFile

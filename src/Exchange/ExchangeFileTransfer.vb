@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 Option Explicit On
 Option Infer On
@@ -95,6 +95,30 @@ Friend NotInheritable Class ExchangeFileTransfer
         If clearTotal = 0L Then Return CLng(ExchangeClipboardSeal.TagLength)
         Dim segs As Long = (clearTotal + CLng(ExchangeClipboardSeal.SegmentSize) - 1L) \ CLng(ExchangeClipboardSeal.SegmentSize)
         Return clearTotal + CLng(ExchangeClipboardSeal.TagLength) * segs
+    End Function
+
+    ''' <summary>True when <paramref name="offset"/> is a non-zero multiple of <see cref="ExchangeClipboardSeal.SealedSegmentSize"/>
+    ''' strictly below <paramref name="totalSealedSize"/> (DEVICE-EXCHANGE 1.45 item JC).</summary>
+    Public Shared Function IsValidResumeOffset(offset As Long, totalSealedSize As Long) As Boolean
+        If offset <= 0L OrElse offset >= totalSealedSize Then Return False
+        Return (offset Mod CLng(ExchangeClipboardSeal.SealedSegmentSize)) = 0L
+    End Function
+
+    ''' <summary>Largest sealed segment border strictly below <paramref name="totalSealedSize"/> for <paramref name="receivedBytes"/>,
+    ''' or 0 when no complete border is held yet (DEVICE-EXCHANGE 1.45 item JC).</summary>
+    Public Shared Function AlignResumeOffset(receivedBytes As Long, totalSealedSize As Long) As Long
+        If receivedBytes <= 0L OrElse totalSealedSize <= CLng(ExchangeClipboardSeal.SealedSegmentSize) Then Return 0L
+        Dim capped As Long = Math.Min(receivedBytes, totalSealedSize - 1L)
+        Dim aligned As Long = (capped \ CLng(ExchangeClipboardSeal.SealedSegmentSize)) * CLng(ExchangeClipboardSeal.SealedSegmentSize)
+        Return If(IsValidResumeOffset(aligned, totalSealedSize), aligned, 0L)
+    End Function
+
+    ''' <summary>Lower-case SHA-256 hex digest using <see cref="IncrementalHash"/> for net48/net8/net10 compatibility.</summary>
+    Public Shared Function Sha256Hex(data As Byte()) As String
+        Using h As IncrementalHash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256)
+            If data IsNot Nothing AndAlso data.Length > 0 Then h.AppendData(data, 0, data.Length)
+            Return ExchangeClipboardSeal.Hex(h.GetHashAndReset())
+        End Using
     End Function
 
     Public Shared Function IsSafeBaseName(name As String) As Boolean
@@ -478,6 +502,10 @@ Friend NotInheritable Class ExchangeFileTransfer
                     outcome = ExchangeFileOpenOutcome.SizeMismatch
                     Return outcome
                 End If
+                If lenA < ExchangeClipboardSeal.SealedSegmentSize AndAlso sealedSource.ReadByte() <> -1 Then
+                    outcome = ExchangeFileOpenOutcome.SizeMismatch
+                    Return outcome
+                End If
                 For i As Integer = 0 To manifest.Files.Count - 1
                     If fileRemaining(i) <> 0L Then
                         outcome = ExchangeFileOpenOutcome.SizeMismatch
@@ -510,6 +538,84 @@ Friend NotInheritable Class ExchangeFileTransfer
                 DeleteTempFiles(tempPaths)
                 tempPaths.Clear()
             End If
+        End Try
+    End Function
+
+    ''' <summary>Opens sealed segments from <paramref name="sealedSource"/> starting at sealed byte offset
+    ''' <paramref name="startSealedOffset"/> (0 or a valid 65552-byte border strictly below
+    ''' <paramref name="expectedTotalSealedSize"/>), deriving segment index <c>i0 = startSealedOffset \ 65552</c>
+    ''' with AES-256-GCM nonces <c>u88be(i) || lastFlag</c> (DEVICE-EXCHANGE 1.45 item JD).</summary>
+    Public Shared Function OpenSegmentsFromOffset(sealedSource As Stream, expectedTotalSealedSize As Long,
+                                                  startSealedOffset As Long, contentKey As Byte(),
+                                                  destination As Stream, ByRef clearBytesWritten As Long,
+                                                  Optional ByRef segmentsOpened As Long = 0L) As ExchangeFileOpenOutcome
+        clearBytesWritten = 0L
+        segmentsOpened = 0L
+        If sealedSource Is Nothing OrElse contentKey Is Nothing OrElse destination Is Nothing Then
+            Return ExchangeFileOpenOutcome.Malformed
+        End If
+        If expectedTotalSealedSize < CLng(ExchangeClipboardSeal.TagLength) Then
+            Return ExchangeFileOpenOutcome.SizeMismatch
+        End If
+        If startSealedOffset <> 0L AndAlso Not IsValidResumeOffset(startSealedOffset, expectedTotalSealedSize) Then
+            Return ExchangeFileOpenOutcome.SizeMismatch
+        End If
+
+        Dim startSegIndex As Long = startSealedOffset \ CLng(ExchangeClipboardSeal.SealedSegmentSize)
+        Dim expectedRemainingSealed As Long = expectedTotalSealedSize - startSealedOffset
+        Dim valueKey As Byte() = ExchangeClipboardSeal.ValueKey(contentKey, ExchangeClipboardSeal.FileValueKeyInfo)
+        Dim segA(ExchangeClipboardSeal.SealedSegmentSize - 1) As Byte
+        Dim segB(ExchangeClipboardSeal.SealedSegmentSize - 1) As Byte
+        Dim plain(ExchangeClipboardSeal.SegmentSize - 1) As Byte
+        Try
+            Using aes As New AesGcm(valueKey, ExchangeClipboardSeal.TagLength)
+                Dim lenA As Integer = ExchangeClipboardSeal.Fill(sealedSource, segA, ExchangeClipboardSeal.SealedSegmentSize)
+                If lenA = 0 Then Return ExchangeFileOpenOutcome.MissingLastSegment
+
+                Dim totalSealedRead As Long = 0L
+                Dim segIndex As Long = startSegIndex
+                Do
+                    Dim lenB As Integer = If(lenA = ExchangeClipboardSeal.SealedSegmentSize, ExchangeClipboardSeal.Fill(sealedSource, segB, ExchangeClipboardSeal.SealedSegmentSize), 0)
+                    Dim isLast As Boolean = (lenB = 0)
+                    If lenA < ExchangeClipboardSeal.TagLength Then Return ExchangeFileOpenOutcome.Malformed
+                    If lenA = ExchangeClipboardSeal.TagLength AndAlso Not (segIndex = 0L AndAlso isLast) Then Return ExchangeFileOpenOutcome.Malformed
+                    totalSealedRead += CLng(lenA)
+                    If totalSealedRead > expectedRemainingSealed Then Return ExchangeFileOpenOutcome.SizeMismatch
+
+                    If Not ExchangeClipboardSeal.TryOpenSegment(aes, ExchangeClipboardSeal.SegmentNonce(segIndex, isLast), segA, lenA, plain) Then
+                        Dim cutShort As Boolean = isLast AndAlso lenA = ExchangeClipboardSeal.SealedSegmentSize AndAlso
+                                                  ExchangeClipboardSeal.TryOpenSegment(aes, ExchangeClipboardSeal.SegmentNonce(segIndex, False), segA, lenA, plain)
+                        Return If(cutShort, ExchangeFileOpenOutcome.MissingLastSegment, ExchangeFileOpenOutcome.TagFailed)
+                    End If
+
+                    Dim clearLen As Integer = lenA - ExchangeClipboardSeal.TagLength
+                    If clearLen > 0 Then
+                        destination.Write(plain, 0, clearLen)
+                        clearBytesWritten += CLng(clearLen)
+                    End If
+                    segmentsOpened += 1L
+
+                    If isLast Then
+                        If lenA < ExchangeClipboardSeal.SealedSegmentSize AndAlso sealedSource.ReadByte() <> -1 Then
+                            Return ExchangeFileOpenOutcome.SizeMismatch
+                        End If
+                        Exit Do
+                    End If
+                    Dim tmp As Byte() = segA
+                    segA = segB
+                    segB = tmp
+                    lenA = lenB
+                    segIndex += 1L
+                Loop
+
+                If totalSealedRead <> expectedRemainingSealed Then Return ExchangeFileOpenOutcome.SizeMismatch
+                Return ExchangeFileOpenOutcome.Opened
+            End Using
+        Finally
+            Array.Clear(valueKey, 0, valueKey.Length)
+            Array.Clear(segA, 0, segA.Length)
+            Array.Clear(segB, 0, segB.Length)
+            Array.Clear(plain, 0, plain.Length)
         End Try
     End Function
 

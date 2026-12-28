@@ -26,15 +26,15 @@ $onPath = Get-Command nuget.exe -ErrorAction SilentlyContinue
 if ($onPath) { return $onPath.Source }
 
 $nuget = Join-Path $PSScriptRoot "nuget.exe"
-if (-not (Test-Path -LiteralPath $nuget)) {
+if (-not (Test-FileDoPath -Path $nuget)) {
     $tmp = $nuget + ".part"
     Write-Host "Downloading nuget.exe $NuGetVersion (pinned).."
     $ProgressPreference = "SilentlyContinue"
-    Invoke-WebRequest -Uri "https://dist.nuget.org/win-x86-commandline/v$NuGetVersion/nuget.exe" -OutFile $tmp -UseBasicParsing
-    $got = Get-FileDoSha256 -Path $tmp -Upper
-    if ($got -ne $NuGetSha256) {
+    try {
+        [void](Invoke-FileDoFetch -Url "https://dist.nuget.org/win-x86-commandline/v$NuGetVersion/nuget.exe" -Destination $tmp -Sha256 $NuGetSha256 -Replace -Timeout '120s')
+    } catch {
         Remove-FileDoItem -Path $tmp -Permanent -IgnoreErrors
-        throw "Downloaded nuget.exe $NuGetVersion has SHA-256 $got, expected $NuGetSha256 - refused, not run."
+        throw "Downloaded nuget.exe $NuGetVersion failed verification against expected SHA-256 $NuGetSha256 - refused, not run: $($_.Exception.Message)"
     }
     Move-FileDoItem -Source $tmp -Destination $nuget -Replace -Permanent
 }

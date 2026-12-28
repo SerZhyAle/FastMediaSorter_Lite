@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Security.Cryptography
@@ -360,8 +360,8 @@ Friend NotInheritable Class ExchangeSealedBoxes
             points.Add(point)
         Next
 
-        Dim ck As Byte() = If(fixedKey, RandomNumberGenerator.GetBytes(ContentKeyLength))
-        Dim nonce As Byte() = If(fixedNonce, RandomNumberGenerator.GetBytes(ExchangeAead.NonceLength))
+        Dim ck As Byte() = If(fixedKey, ExchangeCompat.RandomBytes(ContentKeyLength))
+        Dim nonce As Byte() = If(fixedNonce, ExchangeCompat.RandomBytes(ExchangeAead.NonceLength))
         Dim contextBytes As Byte() = Encoding.UTF8.GetBytes(context)
         Try
             Dim ct As Byte() = ExchangeAead.Seal(ck, nonce, contextBytes, payloadJson)

@@ -5,6 +5,7 @@ Imports System.Collections.Generic
 Imports System.Drawing
 Imports System.IO
 Imports System.Text.RegularExpressions
+Imports Microsoft.Win32
 Imports Xunit
 
 ''' <summary>
@@ -60,10 +61,47 @@ Public Class WaveParticlesSessionTests
     End Sub
 
     <Fact>
+    Public Sub Section_3_2_reduced_profile_values()
+        Assert.Equal(3, WaveParticlesConstants.ReducedLineCountMin)
+        Assert.Equal(6, WaveParticlesConstants.ReducedLineCountMax)
+        Assert.Equal(6, WaveParticlesConstants.ReducedParticleCountMin)
+        Assert.Equal(20, WaveParticlesConstants.ReducedParticleCountMax)
+    End Sub
+
+    <Fact>
     Public Sub Section_3_3_dynamic_palette_values()
+        Assert.Equal("DYNAMIC", WaveParticlesConstants.PaletteDynamic)
+        Assert.Equal("GREEN", WaveParticlesConstants.PaletteGreen)
+        Assert.Equal("PINK", WaveParticlesConstants.PalettePink)
+        Assert.Equal("BLUE", WaveParticlesConstants.PaletteBlue)
         Assert.Equal(8.0R, WaveParticlesConstants.LineHueStepMin)
         Assert.Equal(20.0R, WaveParticlesConstants.LineHueStepMax)
         Assert.Equal(108.0R, WaveParticlesConstants.DynamicParticleSpread)
+        Assert.Equal(2.0R, WaveParticlesConstants.BandedLineHueStepMin)
+        Assert.Equal(6.0R, WaveParticlesConstants.BandedLineHueStepMax)
+        Assert.Equal(30.0R, WaveParticlesConstants.BandedParticleSpread)
+        Assert.Equal(95.0R, WaveParticlesConstants.GreenLineHueMin)
+        Assert.Equal(130.0R, WaveParticlesConstants.GreenLineHueMax)
+        Assert.Equal(115.0R, WaveParticlesConstants.GreenParticleHueCentre)
+        Assert.Equal(305.0R, WaveParticlesConstants.PinkLineHueMin)
+        Assert.Equal(335.0R, WaveParticlesConstants.PinkLineHueMax)
+        Assert.Equal(320.0R, WaveParticlesConstants.PinkParticleHueCentre)
+        Assert.Equal(200.0R, WaveParticlesConstants.BlueLineHueMin)
+        Assert.Equal(230.0R, WaveParticlesConstants.BlueLineHueMax)
+        Assert.Equal(215.0R, WaveParticlesConstants.BlueParticleHueCentre)
+    End Sub
+
+    <Fact>
+    Public Sub Section_3_5_tuning_bounds()
+        Assert.Equal(0.0R, WaveParticlesConstants.IntensityMin)
+        Assert.Equal(1.0R, WaveParticlesConstants.IntensityMax)
+        Assert.Equal(1.0R, WaveParticlesConstants.IntensityDefault)
+        Assert.Equal(0.25R, WaveParticlesConstants.SpeedMin)
+        Assert.Equal(2.0R, WaveParticlesConstants.SpeedMax)
+        Assert.Equal(1.0R, WaveParticlesConstants.SpeedDefault)
+        Assert.Equal(0.0R, WaveParticlesConstants.DensityMin)
+        Assert.Equal(1.0R, WaveParticlesConstants.DensityMax)
+        Assert.Equal(1.0R, WaveParticlesConstants.DensityDefault)
     End Sub
 
     <Fact>
@@ -325,9 +363,219 @@ Public Class WaveParticlesSessionTests
         Assert.DoesNotContain("parameter-for-parameter", text)
 
         Dim constants As String = IO.File.ReadAllText(Path.Combine(sourceDir, "Backdrop", "WaveParticlesConstants.vb"))
-        For Each section As String In {"section 3.1", "section 3.2", "section 3.3", "section 3.4"}
+        For Each section As String In {"section 3.1", "section 3.2", "section 3.3", "section 3.4", "section 3.5"}
             Assert.True(Regex.IsMatch(constants, "WAVE-PARTICLES " & Regex.Escape(section)), "the constants file does not cite " & section)
         Next
+    End Sub
+
+    ' --- WAVE-PARTICLES 0.16 wallpaper surface: reduced profile, palettes, tuning, settings --------
+
+    <Fact>
+    Public Sub Default_constructor_preserves_dynamic_full_1_1_1()
+        Dim s As WaveParticlesSession = NewSession(13)
+        Assert.Equal(WaveParticlesPalette.Dynamic, s.Palette)
+        Assert.Equal(WaveParticlesProfile.Full, s.Profile)
+        Assert.Equal(1.0R, s.Intensity)
+        Assert.Equal(1.0R, s.Speed)
+        Assert.Equal(1.0R, s.Density)
+        Assert.Equal(s.Particles.Length, s.VisibleParticleCount)
+    End Sub
+
+    <Fact>
+    Public Sub Reduced_profile_rolls_stay_inside_reduced_ranges_and_keep_clock()
+        Dim minLines As Integer = Integer.MaxValue, maxLines As Integer = 0
+        Dim minParticles As Integer = Integer.MaxValue, maxParticles As Integer = 0
+        For seed As Integer = 1 To 600
+            Dim s As New WaveParticlesSession(New Random(seed), 800, 600, False, WaveParticlesPalette.Dynamic, WaveParticlesProfile.Reduced)
+            Assert.Equal(WaveParticlesProfile.Reduced, s.Profile)
+            Assert.InRange(s.LineCount, WaveParticlesConstants.ReducedLineCountMin, WaveParticlesConstants.ReducedLineCountMax)
+            Assert.InRange(s.Particles.Length, WaveParticlesConstants.ReducedParticleCountMin, WaveParticlesConstants.ReducedParticleCountMax)
+            Assert.InRange(s.StrokeWidth, WaveParticlesConstants.StrokeWidthMin, WaveParticlesConstants.StrokeWidthMax)
+            minLines = Math.Min(minLines, s.LineCount) : maxLines = Math.Max(maxLines, s.LineCount)
+            minParticles = Math.Min(minParticles, s.Particles.Length) : maxParticles = Math.Max(maxParticles, s.Particles.Length)
+        Next
+        Assert.Equal(WaveParticlesConstants.ReducedLineCountMin, minLines)
+        Assert.Equal(WaveParticlesConstants.ReducedLineCountMax, maxLines)
+        Assert.Equal(WaveParticlesConstants.ReducedParticleCountMin, minParticles)
+        Assert.Equal(WaveParticlesConstants.ReducedParticleCountMax, maxParticles)
+
+        Dim reduced As New WaveParticlesSession(New Random(7), 800, 600, False, WaveParticlesPalette.Dynamic, WaveParticlesProfile.Reduced)
+        Assert.Equal(38.0R / 255.0R, reduced.Advance(1.0R), 12)
+        Assert.Equal(WaveParticlesConstants.TimeStep, reduced.Phase, 12)
+    End Sub
+
+    <Theory>
+    <InlineData("GREEN", 95.0R, 130.0R, 115.0R)>
+    <InlineData("PINK", 305.0R, 335.0R, 320.0R)>
+    <InlineData("BLUE", 200.0R, 230.0R, 215.0R)>
+    Public Sub Banded_palettes_stay_inside_contract_hue_bands(paletteKey As String, lineLow As Double, lineHigh As Double, particleCentre As Double)
+        Dim palette As WaveParticlesPalette = WaveParticlesSession.ParsePalette(paletteKey)
+        For seed As Integer = 1 To 200
+            Dim s As New WaveParticlesSession(New Random(seed), 800, 600, False, palette)
+            Assert.Equal(palette, s.Palette)
+            Assert.InRange(s.LineBaseHue, lineLow, lineHigh)
+            Assert.InRange(s.LineHueStep, WaveParticlesConstants.BandedLineHueStepMin, WaveParticlesConstants.BandedLineHueStepMax)
+            Assert.InRange(s.ParticleHueBase, particleCentre - 15.0R, particleCentre + 15.0R)
+            For Each p In s.Particles
+                Assert.InRange(p.Hue, 0.0R, 360.0R)
+                Dim delta As Double = Math.Abs(p.Hue - particleCentre)
+                Assert.True(Math.Min(delta, 360.0R - delta) <= 30.0R + Tolerance, "particle hue drifted outside banded spread")
+            Next
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Palette_key_and_profile_key_round_trip_and_fallback()
+        Assert.Equal("DYNAMIC", WaveParticlesSession.PaletteKey(WaveParticlesPalette.Dynamic))
+        Assert.Equal("GREEN", WaveParticlesSession.PaletteKey(WaveParticlesPalette.Green))
+        Assert.Equal("PINK", WaveParticlesSession.PaletteKey(WaveParticlesPalette.Pink))
+        Assert.Equal("BLUE", WaveParticlesSession.PaletteKey(WaveParticlesPalette.Blue))
+        Assert.Equal(WaveParticlesPalette.Green, WaveParticlesSession.ParsePalette(" green "))
+        Assert.Equal(WaveParticlesPalette.Pink, WaveParticlesSession.ParsePalette("Pink"))
+        Assert.Equal(WaveParticlesPalette.Blue, WaveParticlesSession.ParsePalette("BLUE"))
+        Assert.Equal(WaveParticlesPalette.Dynamic, WaveParticlesSession.ParsePalette("unknown"))
+        Assert.Equal(WaveParticlesPalette.Dynamic, WaveParticlesSession.ParsePalette(Nothing))
+
+        Assert.Equal("FULL", WaveParticlesSession.ProfileKey(WaveParticlesProfile.Full))
+        Assert.Equal("REDUCED", WaveParticlesSession.ProfileKey(WaveParticlesProfile.Reduced))
+        Assert.Equal(WaveParticlesProfile.Reduced, WaveParticlesSession.ParseProfile("reduced"))
+        Assert.Equal(WaveParticlesProfile.Full, WaveParticlesSession.ParseProfile("other"))
+    End Sub
+
+    <Fact>
+    Public Sub Tuning_controls_clamp_to_section_3_5_bounds_and_default_to_one()
+        Dim s As New WaveParticlesSession(New Random(19), 800, 600, False, WaveParticlesPalette.Blue, WaveParticlesProfile.Full, -0.5R, 9.0R, 2.5R)
+        Assert.Equal(0.0R, s.Intensity)
+        Assert.Equal(2.0R, s.Speed)
+        Assert.Equal(1.0R, s.Density)
+
+        s.Intensity = 1.7R
+        s.Speed = 0.05R
+        s.Density = -1.0R
+        Assert.Equal(1.0R, s.Intensity)
+        Assert.Equal(0.25R, s.Speed)
+        Assert.Equal(0.0R, s.Density)
+        Assert.Equal(0, s.VisibleParticleCount)
+
+        s.Intensity = Double.NaN
+        s.Speed = Double.PositiveInfinity
+        s.Density = Double.NegativeInfinity
+        Assert.Equal(1.0R, s.Intensity)
+        Assert.Equal(1.0R, s.Speed)
+        Assert.Equal(1.0R, s.Density)
+    End Sub
+
+    <Fact>
+    Public Sub Speed_scales_phase_clock_only_not_particle_velocity()
+        Dim fast As New WaveParticlesSession(New Random(23), 800, 600, False, WaveParticlesPalette.Dynamic, WaveParticlesProfile.Full, 1.0R, 2.0R, 1.0R)
+        Dim normal As New WaveParticlesSession(New Random(23), 800, 600, False, WaveParticlesPalette.Dynamic, WaveParticlesProfile.Full, 1.0R, 1.0R, 1.0R)
+
+        Dim p0Normal = normal.Particles(0)
+        fast.Advance(1.0R)
+        normal.Advance(1.0R)
+
+        Assert.Equal(normal.Phase * 2.0R, fast.Phase, 12)
+        Assert.Equal(normal.Particles(0).X, fast.Particles(0).X, 12)
+        Assert.Equal(normal.Particles(0).Y, fast.Particles(0).Y, 12)
+        Assert.Equal(p0Normal.X + p0Normal.Vx, fast.Particles(0).X, 12)
+    End Sub
+
+    <Fact>
+    Public Sub Density_controls_visible_particle_count_with_zero_and_rounding()
+        Dim s As New WaveParticlesSession(New Random(29), 800, 600, False)
+        Dim total As Integer = s.Particles.Length
+        s.Density = 0.0R
+        Assert.Equal(0, s.VisibleParticleCount)
+        s.Density = 0.5R
+        Assert.Equal(CInt(Math.Round(total * 0.5R, MidpointRounding.AwayFromZero)), s.VisibleParticleCount)
+        Assert.InRange(s.VisibleParticleCount, 0, total)
+        s.Density = 1.5R
+        Assert.Equal(total, s.VisibleParticleCount)
+    End Sub
+
+    <Fact>
+    Public Sub WallpaperSettings_registry_round_trip_and_defaults()
+        Dim testKey As String = "Software\SZA\FastMediaSorter_WallpaperTests_" & Guid.NewGuid().ToString("N")
+        Try
+            Dim defaults As WallpaperSettings = WallpaperSettings.Load(testKey)
+            Assert.Equal(WaveParticlesPalette.Dynamic, defaults.Palette)
+            Assert.Equal(1.0R, defaults.Intensity)
+            Assert.Equal(1.0R, defaults.Speed)
+            Assert.Equal(1.0R, defaults.Density)
+            Assert.Equal(WallpaperThemeMode.Auto, defaults.ThemeMode)
+            Assert.Equal(WallpaperProfileMode.Auto, defaults.ProfileMode)
+            Assert.False(defaults.Autostart)
+
+            Dim saved As New WallpaperSettings With {
+                .Palette = WaveParticlesPalette.Pink,
+                .Intensity = 0.45R,
+                .Speed = 1.35R,
+                .Density = 0.65R,
+                .ThemeMode = WallpaperThemeMode.Dark,
+                .ProfileMode = WallpaperProfileMode.Reduced,
+                .Autostart = True
+            }
+            saved.Save(testKey)
+
+            Dim loaded As WallpaperSettings = WallpaperSettings.Load(testKey)
+            Assert.Equal(WaveParticlesPalette.Pink, loaded.Palette)
+            Assert.Equal(0.45R, loaded.Intensity, 12)
+            Assert.Equal(1.35R, loaded.Speed, 12)
+            Assert.Equal(0.65R, loaded.Density, 12)
+            Assert.Equal(WallpaperThemeMode.Dark, loaded.ThemeMode)
+            Assert.Equal(WallpaperProfileMode.Reduced, loaded.ProfileMode)
+            Assert.True(loaded.Autostart)
+        Finally
+            Registry.CurrentUser.DeleteSubKeyTree(testKey, False)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WallpaperSettings_clamps_corrupt_and_out_of_range_values()
+        Dim testKey As String = "Software\SZA\FastMediaSorter_WallpaperTests_" & Guid.NewGuid().ToString("N")
+        Try
+            Using key As RegistryKey = Registry.CurrentUser.CreateSubKey(testKey)
+                key.SetValue(WallpaperSettings.PaletteValueName, "ORANGE", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.IntensityValueName, "-2.5", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.SpeedValueName, "9.0", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.DensityValueName, "not-a-number", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.ThemeModeValueName, "SEPIA", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.ProfileModeValueName, "ULTRA", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.AutostartValueName, "true", RegistryValueKind.String)
+            End Using
+
+            Dim loaded As WallpaperSettings = WallpaperSettings.Load(testKey)
+            Assert.Equal(WaveParticlesPalette.Dynamic, loaded.Palette)
+            Assert.Equal(0.0R, loaded.Intensity)
+            Assert.Equal(2.0R, loaded.Speed)
+            Assert.Equal(1.0R, loaded.Density)
+            Assert.Equal(WallpaperThemeMode.Auto, loaded.ThemeMode)
+            Assert.Equal(WallpaperProfileMode.Auto, loaded.ProfileMode)
+            Assert.True(loaded.Autostart)
+
+            Using key As RegistryKey = Registry.CurrentUser.CreateSubKey(testKey)
+                key.SetValue(WallpaperSettings.IntensityValueName, "NaN", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.SpeedValueName, "0.1", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.DensityValueName, "3.2", RegistryValueKind.String)
+                key.SetValue(WallpaperSettings.AutostartValueName, 0, RegistryValueKind.DWord)
+            End Using
+
+            Dim loaded2 As WallpaperSettings = WallpaperSettings.Load(testKey)
+            Assert.Equal(1.0R, loaded2.Intensity)
+            Assert.Equal(0.25R, loaded2.Speed)
+            Assert.Equal(1.0R, loaded2.Density)
+            Assert.False(loaded2.Autostart)
+        Finally
+            Registry.CurrentUser.DeleteSubKeyTree(testKey, False)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WallpaperSettings_resolve_profile_auto_full_reduced()
+        Assert.Equal(WaveParticlesProfile.Full, WallpaperSettings.ResolveProfile(WallpaperProfileMode.Auto, False))
+        Assert.Equal(WaveParticlesProfile.Reduced, WallpaperSettings.ResolveProfile(WallpaperProfileMode.Auto, True))
+        Assert.Equal(WaveParticlesProfile.Full, WallpaperSettings.ResolveProfile(WallpaperProfileMode.Full, True))
+        Assert.Equal(WaveParticlesProfile.Reduced, WallpaperSettings.ResolveProfile(WallpaperProfileMode.Reduced, False))
     End Sub
 
     Private Shared Function FindSourceDir() As String

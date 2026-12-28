@@ -16,11 +16,13 @@
          payload\libwebp\x86\libwebpdecoder.dll of this tree (the fallback's only WEBP decoder on
          Windows 7/8.1). The x64 copy is for the net48 test leg and is not required.
       4. Beside FastMediaSorter_LITE.exe: Magick.Native-Q8-x64.dll (the mainline publishes it loose).
-      5. FastMediaSorterCompanion.exe carries Magick.Native-Q8-x64.dll inside its single-file bundle
-         (IncludeNativeLibrariesForSelfExtract), so a Manager-only Server installation needs nothing
-         of the viewer's payload.
-      6. A THIRD-PARTY-NOTICES.txt in the folder names libwebp when the x86 exe is there and
-         Magick.NET when the mainline or the Manager is, and does not name SixLabors.ImageSharp.
+      5. Beside FastMediaSorterCompanion.exe: the same Magick.Native-Q8-x64.dll, a separate file the
+         user can replace because it has LGPL parts (FMSWIN-1268), and no copy of it inside the
+         exe's single-file bundle. The bundle stores its files unchanged, so the first bytes of the
+         loose file must not occur in the exe; the file's NAME does occur there (deps.json, imports).
+      6. A THIRD-PARTY-NOTICES.txt in the folder names libwebp when the x86 exe is there; when the
+         mainline or the Manager is, it names Magick.NET, reproduces the LGPL texts and makes the
+         source offer. It never names SixLabors.ImageSharp.
 
     Runs where the artifacts are produced: build.ps1 on bin\Release before anything is deployed,
     scripts\Release.ps1 on the staged packages, publishing\msix\build-msix.ps1 on its stage - see
@@ -41,14 +43,14 @@
 param([Parameter(Mandatory)][string[]]$Path, [switch]$AllowRollbackCopies)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
+$repo = Resolve-FileDoPath -Path (Join-Path $PSScriptRoot '..')
 $check = 'Test-ImageBackendArtifacts'
 
 $folders = @($Path | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 if ($folders.Count -eq 0) { Exit-Verdict $check 2 'no folder named' }
-foreach ($f in $folders) { if (-not (Test-Path -LiteralPath $f -PathType Container)) { Exit-Verdict $check 2 "folder not found: $f" } }
+foreach ($f in $folders) { if (-not (Test-FileDoPath -Path $f -PathType Container)) { Exit-Verdict $check 2 "folder not found: $f" } }
 Write-Subject $check ($folders -join ', ')
 
 $needleAscii = [Text.Encoding]::ASCII.GetBytes('SixLabors.ImageSharp')
@@ -56,56 +58,81 @@ $needleUtf16 = [Text.Encoding]::Unicode.GetBytes('SixLabors.ImageSharp')
 # Latin-1 maps every byte to one char, so an ordinal string search is a byte search.
 $latin1 = [Text.Encoding]::Latin1
 function Test-Carries([string]$File, [byte[]]$Needle) {
+    # Native binary read: Latin-1 byte scan over PE binaries for embedded markers.
     $haystack = $latin1.GetString([IO.File]::ReadAllBytes($File))
     return $haystack.IndexOf($latin1.GetString($Needle), [StringComparison]::Ordinal) -ge 0
 }
 $pinnedWebp = Join-Path $repo 'payload\libwebp\x86\libwebpdecoder.dll'
+$hasPinnedWebp = Test-FileDoPath -Path $pinnedWebp -PathType Leaf
 
 $findings = [Collections.Generic.List[string]]::new()
 $inspected = 0
 foreach ($folder in $folders) {
-    $root = (Resolve-Path -LiteralPath $folder).Path
+    $root = Resolve-FileDoPath -Path $folder
     # build.ps1 keeps the replaced exe as <name>.previous-<stamp>.exe for a rollback - in bin\Release
     # only. In a stage it is a pre-migration program riding into the package, so it is judged there.
-    $files = @(Get-ChildItem -LiteralPath $root -Recurse -File | Where-Object { -not $AllowRollbackCopies -or $_.Name -notlike '*.previous-*' })
+    $files = @(Get-FileDoFiles -Path $root | Where-Object { -not $AllowRollbackCopies -or $_.name -notlike '*.previous-*' })
     $rel = { param($p) $p.Substring($root.Length).TrimStart('\') }
 
     foreach ($file in $files) {
-        if ($file.Name -like '*ImageSharp*' -or $file.Name -like 'SixLabors*') { $findings.Add("${root}: file $(& $rel $file.FullName)") }
+        if ($file.name -like '*ImageSharp*' -or $file.name -like 'SixLabors*') { $findings.Add("${root}: file $(& $rel $file.fullPath)") }
     }
-    foreach ($file in $files | Where-Object { $_.Extension -in '.exe', '.dll' }) {
-        if ((Test-Carries $file.FullName $needleAscii) -or (Test-Carries $file.FullName $needleUtf16)) {
-            $findings.Add("${root}: $(& $rel $file.FullName) carries SixLabors.ImageSharp")
+    foreach ($file in $files | Where-Object { [IO.Path]::GetExtension($_.name) -in '.exe', '.dll' }) {
+        if ((Test-Carries $file.fullPath $needleAscii) -or (Test-Carries $file.fullPath $needleUtf16)) {
+            $findings.Add("${root}: $(& $rel $file.fullPath) carries SixLabors.ImageSharp")
         }
     }
 
     $x86 = Join-Path $root 'FastMediaSorter_x86.exe'
     $lite = Join-Path $root 'FastMediaSorter_LITE.exe'
     $manager = Join-Path $root 'FastMediaSorterCompanion.exe'
-    $programs = @($x86, $lite, $manager | Where-Object { Test-Path -LiteralPath $_ })
+    $webp = Join-Path $root 'x86\libwebpdecoder.dll'
+    $magickNative = Join-Path $root 'Magick.Native-Q8-x64.dll'
+    $notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt'
+    $folderCheck = (Test-FileDoPaths -Path @($x86, $lite, $manager, $webp, $magickNative, $notices)).paths
+    $hasX86 = $folderCheck[0].exists -and $folderCheck[0].kind -eq 'file'
+    $hasLite = $folderCheck[1].exists -and $folderCheck[1].kind -eq 'file'
+    $hasManager = $folderCheck[2].exists -and $folderCheck[2].kind -eq 'file'
+    $hasWebp = $folderCheck[3].exists -and $folderCheck[3].kind -eq 'file'
+    $hasMagickNative = $folderCheck[4].exists -and $folderCheck[4].kind -eq 'file'
+    $hasNotices = $folderCheck[5].exists -and $folderCheck[5].kind -eq 'file'
+    $programs = @(@($hasX86, $hasLite, $hasManager) | Where-Object { $_ })
     if ($programs.Count -eq 0) { Exit-Verdict $check 2 "none of the three programs is in $root" }
     $inspected += $programs.Count
 
-    if (Test-Path -LiteralPath $x86) {
-        $webp = Join-Path $root 'x86\libwebpdecoder.dll'
-        if (-not (Test-Path -LiteralPath $webp)) { $findings.Add("${root}: x86\libwebpdecoder.dll missing beside FastMediaSorter_x86.exe") }
-        elseif ((Test-Path -LiteralPath $pinnedWebp) -and (Get-FileDoSha256 -Path $webp) -ne (Get-FileDoSha256 -Path $pinnedWebp)) {
+    if ($hasX86) {
+        if (-not $hasWebp) { $findings.Add("${root}: x86\libwebpdecoder.dll missing beside FastMediaSorter_x86.exe") }
+        elseif ($hasPinnedWebp -and (Get-FileDoSha256 -Path $webp) -ne (Get-FileDoSha256 -Path $pinnedWebp)) {
             $findings.Add("${root}: x86\libwebpdecoder.dll is not the pinned payload\libwebp build")
         }
     }
-    if ((Test-Path -LiteralPath $lite) -and -not (Test-Path -LiteralPath (Join-Path $root 'Magick.Native-Q8-x64.dll'))) {
+    if ($hasLite -and -not $hasMagickNative) {
         $findings.Add("${root}: Magick.Native-Q8-x64.dll missing beside FastMediaSorter_LITE.exe")
     }
-    if ((Test-Path -LiteralPath $manager) -and -not (Test-Carries $manager ([Text.Encoding]::ASCII.GetBytes('Magick.Native-Q8-x64.dll')))) {
-        $findings.Add("${root}: FastMediaSorterCompanion.exe does not bundle Magick.Native-Q8-x64.dll")
+    if ($hasManager -and -not $hasMagickNative) {
+        $findings.Add("${root}: Magick.Native-Q8-x64.dll missing beside FastMediaSorterCompanion.exe")
+    }
+    if ($hasManager -and $hasMagickNative) {
+        # Native binary read: the PE header block (time stamp, section table) identifies this very file.
+        $head = [byte[]]::new(1024)
+        $stream = [IO.File]::OpenRead($magickNative)
+        try { $got = $stream.ReadAtLeast($head, $head.Length, $false) } finally { $stream.Dispose() }
+        if ($got -lt $head.Length) { $findings.Add("${root}: Magick.Native-Q8-x64.dll is not a library ($got bytes)") }
+        elseif (Test-Carries $manager $head) {
+            $findings.Add("${root}: FastMediaSorterCompanion.exe still bundles Magick.Native-Q8-x64.dll; it must stay a separate, replaceable file")
+        }
     }
 
-    $notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt'
-    if (Test-Path -LiteralPath $notices) {
-        $text = [IO.File]::ReadAllText($notices)
+    if ($hasNotices) {
+        $text = Read-FileDoText -Path $notices -MaxBytes '4MB'
         if ($text -match 'SixLabors\.ImageSharp') { $findings.Add("${root}: THIRD-PARTY-NOTICES.txt still names SixLabors.ImageSharp") }
-        if ((Test-Path -LiteralPath $x86) -and $text -notmatch 'libwebp') { $findings.Add("${root}: THIRD-PARTY-NOTICES.txt does not name libwebp") }
-        if (((Test-Path -LiteralPath $lite) -or (Test-Path -LiteralPath $manager)) -and $text -notmatch 'Magick\.NET') { $findings.Add("${root}: THIRD-PARTY-NOTICES.txt does not name Magick.NET") }
+        if ($hasX86 -and $text -notmatch 'libwebp') { $findings.Add("${root}: THIRD-PARTY-NOTICES.txt does not name libwebp") }
+        if (($hasLite -or $hasManager) -and $text -notmatch 'Magick\.NET') { $findings.Add("${root}: THIRD-PARTY-NOTICES.txt does not name Magick.NET") }
+        if ($hasLite -or $hasManager) {
+            foreach ($needed in 'GNU LESSER GENERAL PUBLIC LICENSE', 'GNU LIBRARY GENERAL PUBLIC LICENSE', 'Written offer for source code') {
+                if (-not $text.Contains($needed)) { $findings.Add("${root}: THIRD-PARTY-NOTICES.txt lacks '$needed' (LGPL parts of Magick.Native)") }
+            }
+        }
     }
 }
 

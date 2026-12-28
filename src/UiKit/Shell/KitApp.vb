@@ -232,7 +232,10 @@ Namespace Shell
                 If ownerHandle <> IntPtr.Zero Then
                     existing.Topmost = ShellNative.IsTopmost(ownerHandle)
                 End If
-                If wasHidden Then existing.Placer.ClampToWorkArea()   ' the monitors may have changed meanwhile
+                If wasHidden Then
+                    existing.RefreshMinSizeLimits()
+                    existing.Placer.ClampToWorkArea()   ' the monitors may have changed meanwhile
+                End If
                 existing.Activate()
                 If Not String.IsNullOrEmpty(pageId) Then
                     existing.Navigate(pageId, rowId)

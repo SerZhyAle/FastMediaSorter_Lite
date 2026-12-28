@@ -70,9 +70,16 @@ Partial Public Class Main_Form
             .Margin = New Padding(0)
         }
 
-        ' Media surface (preserve original front-to-back z-order:
-        ' Picture_Box_1 frontmost, then Picture_Box_2, Web_Browser, help label).
+        ' Media surface. In WinForms ControlCollection.Add appends to the end (backmost z-order),
+        ' so index 0 is frontmost. Keep net48 unchanged; on modern, lbl_Help_Info sits at the back
+        ' behind the picture/browser surfaces, and empty picture boxes start hidden until media loads.
+#If NETFRAMEWORK Then
         ReparentInto(panel_Media, {CType(lbl_Help_Info, Control), Web_Browser, Picture_Box_2, Picture_Box_1})
+#Else
+        Picture_Box_1.Visible = is_PictureBox1_Visible
+        Picture_Box_2.Visible = is_PictureBox2_Visible
+        ReparentInto(panel_Media, {Picture_Box_1, Picture_Box_2, Web_Browser, CType(lbl_Help_Info, Control)})
+#End If
 
         ' Toolbar, left-to-right reading order. The first four are the "priority"
         ' core that stays visible and lets the folder box shrink; everything after
@@ -114,6 +121,7 @@ Partial Public Class Main_Form
         ' The «Ресурс» button (ticket 118 Ф-2): created here so it joins the docked layout and
         ' the overflow set like every other carrier, and exists before BuildChromePanels.
         EnsureResourceButton()
+        EnsureOpenUrlButton()
         RefreshResourceButton()
 #End If
 

@@ -266,6 +266,16 @@ Public NotInheritable Class PageResetFacts
             Assert.Equal(New String() {
                 "Flag: On -> Off", "Name: custom -> factory", "Level: 7 px -> 3 px", "Mode: Fast mode -> Safe mode"},
                 question.Details.Invoke().ToArray())
+            Assert.NotNull(question.Answers)
+            Assert.Equal(2, question.Answers.Length)
+            Assert.Equal("cancel", question.Answers(0).Id)
+            Assert.Equal("Cancel", question.Answers(0).Caption)
+            Assert.Equal(AnswerRole.Cancel, question.Answers(0).Role)
+            Assert.True(question.Answers(0).IsDefault)
+            Assert.Equal("ok", question.Answers(1).Id)
+            Assert.Equal("OK", question.Answers(1).Caption)
+            Assert.Equal(AnswerRole.Affirmative, question.Answers(1).Role)
+            Assert.False(question.Answers(1).IsDefault)
 
             Await reset.Run.Invoke(context)
 

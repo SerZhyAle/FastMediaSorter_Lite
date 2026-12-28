@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"slices"
 	"sync"
@@ -348,13 +349,33 @@ func (e *Engine) FileGet(st *Stream, sess *Session, m *wire.FileGet) {
 		return
 	}
 	defer blob.Close()
-	if err := st.Send(&wire.FileData{TransferID: m.TransferID, Size: blob.Size, Box: blob.Box}); err != nil {
+	// Check 5 (DEVICE-EXCHANGE 1.45 item JC): offset > 0 must sit on a 65552-byte sealed segment border
+	// and be strictly less than blob.Size.
+	var effectiveOffset int64
+	var replyOffset *int64
+	if m.Offset != nil {
+		effectiveOffset = *m.Offset
+		if effectiveOffset > 0 && (effectiveOffset%wire.SealedSegmentSize != 0 || effectiveOffset >= blob.Size) {
+			refused(wire.ReasonInvalidPayload, "offset")
+			return
+		}
+		if effectiveOffset > 0 {
+			if _, err := blob.File.Seek(effectiveOffset, io.SeekStart); err != nil {
+				e.cfg.Log.Error("file-get-failed", logx.Device(dev), logx.Login(acct), tf, logx.Text("error", notesStoreWhy(err)))
+				refused(wire.ReasonUnavailable, "store")
+				return
+			}
+		}
+		served := effectiveOffset
+		replyOffset = &served
+	}
+	if err := st.Send(&wire.FileData{TransferID: m.TransferID, Size: blob.Size, Offset: replyOffset, Box: blob.Box}); err != nil {
 		return
 	}
-	e.cfg.Log.Info("file-get", logx.Device(dev), logx.Login(acct), tf, logx.Text("size", sizeClass(blob.Size)))
+	e.cfg.Log.Info("file-get", logx.Device(dev), logx.Login(acct), tf, logx.Text("size", sizeClass(blob.Size-effectiveOffset)))
 
 	buf := make([]byte, clipChunk)
-	remaining := blob.Size
+	remaining := blob.Size - effectiveOffset
 	for remaining > 0 {
 		want := min(int64(len(buf)), remaining)
 		n, rerr := blob.File.Read(buf[:want])

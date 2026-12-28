@@ -71,6 +71,12 @@ func runTLS(cmd command, stdout, stderr io.Writer) int {
 			printf(stderr, "cannot make a new identity: %v\n", err)
 			return exitFailure
 		}
+		// If no imported pair is configured, leave exchange.json untouched (matching tls renew):
+		// avoids dropping unknown fields or failing validation on unrelated config entries.
+		if cfg.TLS.CertFile == "" && cfg.TLS.KeyFile == "" {
+			printf(stdout, "fingerprint %s\n", id.Fingerprint)
+			return exitOK
+		}
 		// an imported pair is no longer named, and its private-key copy does not stay behind
 		if cfg.TLS.KeyFile != "" && filepath.Base(cfg.TLS.KeyFile) == importedKeyName && filepath.Dir(cfg.TLS.KeyFile) == paths.TLSDir {
 			_ = os.Remove(cfg.TLS.KeyFile)

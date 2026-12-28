@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- FMSWIN-1368: standalone minimal WPF host exercising all five W5 Sza.UiKit defaults
+       (13-language KitDefaultStrings, KitPaletteBridge, embedded KitGlyphPack, KitHelpMap/KitHelpBinding,
+       and KitProductIdentity/KitAboutView) both with defaults only and with custom host overrides.
+       References only Sza.UiKit as a NuGet package (zero external NuGet dependencies, zero source
+       reference to src/UiKit), so a fresh offline restore from dist\nuget with an empty cache proves
+       the package is self-contained. Kept separate from tests/UiKit.SampleHost so baseline compilation
+       against earlier releases remains intact. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <MyType>Empty</MyType>
+    <RootNamespace>UiKitDefaultsSample</RootNamespace>
+    <AssemblyName>UiKit.DefaultsSampleHost</AssemblyName>
+    <StartupObject>UiKitDefaultsSample.Program</StartupObject>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionStrict>On</OptionStrict>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionInfer>On</OptionInfer>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+  </ItemGroup>
+</Project>

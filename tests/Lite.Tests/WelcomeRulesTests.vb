@@ -253,6 +253,23 @@ Public Class WelcomeRulesTests
         Assert.Equal("fms-exchange-server", WelcomeRules.ExchangeServerProcessName)
     End Sub
 
+    ' --- launch-storm auto-welcome dismissal (FMSWIN-1243) -----------------------------------------
+
+    <Fact>
+    Public Sub Only_an_auto_opened_welcome_wizard_steps_aside_for_an_incoming_file()
+        Assert.True(WelcomeRules.ShouldDismissAutoWelcome(welcomeOpen:=True, autoOpened:=True, hasFileArgument:=True))
+        Assert.False(WelcomeRules.ShouldDismissAutoWelcome(welcomeOpen:=True, autoOpened:=False, hasFileArgument:=True))
+        Assert.False(WelcomeRules.ShouldDismissAutoWelcome(welcomeOpen:=False, autoOpened:=True, hasFileArgument:=True))
+        Assert.False(WelcomeRules.ShouldDismissAutoWelcome(welcomeOpen:=True, autoOpened:=True, hasFileArgument:=False))
+        Assert.False(WelcomeRules.ShouldDismissAutoWelcome(welcomeOpen:=False, autoOpened:=False, hasFileArgument:=False))
+    End Sub
+
+    <Fact>
+    Public Sub Dismissing_an_auto_opened_wizard_for_a_file_does_not_record_completion()
+        Assert.False(WelcomeRules.ShouldRecordExit(dismissedForIncomingFile:=True))
+        Assert.True(WelcomeRules.ShouldRecordExit(dismissedForIncomingFile:=False))
+    End Sub
+
 End Class
 
 #End If

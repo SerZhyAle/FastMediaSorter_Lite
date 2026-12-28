@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 ' Ticket 180 T-5 and rule 2 of the ticket. The one switch every client surface of the device exchange reads.

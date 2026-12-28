@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -300,6 +300,19 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     Public Const FileOk As String = "file-ok"
     Public Const FileState As String = "file-state"
     Public Const FileStates As String = "file-states"
+    ' FMSWIN-1288 / DEVICE-EXCHANGE 1.43 section 67 items IS-IY: personal access circle
+    Public Const CircleRecordPut As String = "circle-record-put"
+    Public Const CircleJoinRequest As String = "circle-join-request"
+    Public Const CircleSasStart As String = "circle-sas-start"
+    Public Const CircleSasAccept As String = "circle-sas-accept"
+    Public Const CircleSasReveal As String = "circle-sas-reveal"
+    Public Const CircleSasAbort As String = "circle-sas-abort"
+    Public Const CircleBoxPut As String = "circle-box-put"
+    Public Const CircleBoxArrived As String = "circle-box-arrived"
+    Public Const CircleBoxList As String = "circle-box-list"
+    Public Const CircleBoxQueue As String = "circle-box-queue"
+    Public Const CircleBoxAck As String = "circle-box-ack"
+    Public Const CircleOk As String = "circle-ok"
 
 End Class
 
@@ -340,10 +353,13 @@ Friend NotInheritable Class ExchangeMessages
         If ExchangeDeviceKey.TryParseKem(description.E2eKem, point) Then
             capabilities.Add(ExchangeSealedNames.CapabilityE2e)
             capabilities.Add(ExchangeWire.CapabilitySchedule)
+            ' DEVICE-EXCHANGE 1.43 item IS: circle-v1 is declared only alongside e2e-v1 and widens no access before an explicit link.
+            capabilities.Add(ExchangeWire.CapabilityCircle)
             ' FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1: opt-in - only while the program's switch was on, and only beside the key
             If description.CarriesCommandCapability() Then capabilities.Add(ExchangeCommandDeclaration.Capability)
             env.SetRecord("e2eKey", "{""v"":" & ExchangeDeviceKey.E2eKeyVersion.ToString(Globalization.CultureInfo.InvariantCulture) &
                                     ",""kem"":""" & description.E2eKem & """}")
+            If description.CircleJson.Length > 0 Then env.SetRecord("circle", description.CircleJson)
         End If
         If capabilities.Count > 0 Then env.SetTextList("capabilities", capabilities)
     End Sub
@@ -372,10 +388,14 @@ Friend NotInheritable Class ExchangeMessages
         Return env
     End Function
 
-    ''' <summary>A `password-change` (ticket 224 rule 9): the old password and the new one, on the control stream. The answer is
-    ''' `password-changed` with this device's fresh token, or one refusal; every OTHER device of the account is signed out.</summary>
-    Public Shared Function PasswordChange(oldPassword As String, newPassword As String) As ExchangeEnvelope
-        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.PasswordChange).SetText("oldPassword", oldPassword).SetText("newPassword", newPassword)
+    ''' <summary>A `password-change` (ticket 224 rule 9; optional `keepDevices` per DEVICE-EXCHANGE 1.43 item IW):
+    ''' the old password and the new one, on the control stream. The answer is `password-changed` with this device's fresh token,
+    ''' or one refusal; when `keepDevices` is false/absent every OTHER device of the account is signed out.</summary>
+    Public Shared Function PasswordChange(oldPassword As String, newPassword As String, Optional keepDevices As Boolean = False) As ExchangeEnvelope
+        Dim env As ExchangeEnvelope = New ExchangeEnvelope(ExchangeEnvelopeTypes.PasswordChange).
+            SetText("oldPassword", oldPassword).SetText("newPassword", newPassword)
+        If keepDevices Then env.SetFlag("keepDevices", True)
+        Return env
     End Function
 
     ''' <summary>Item EO: a save of the standard of this device's account and program; `timestamp` is informational only.</summary>
@@ -532,6 +552,16 @@ Friend NotInheritable Class ExchangeMessages
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileGet).SetText("transferId", transferId)
     End Function
 
+    ''' <summary>DEVICE-EXCHANGE 1.45 item JC: `file-get` carrying an optional non-negative sealed byte `offset`. Omitted when Nothing.</summary>
+    Public Shared Function FileGet(transferId As String, offset As Long?) As ExchangeEnvelope
+        Dim env As ExchangeEnvelope = FileGet(transferId)
+        If offset.HasValue Then
+            If offset.Value < 0L Then Throw New ArgumentOutOfRangeException(NameOf(offset))
+            env.SetNumber("offset", offset.Value)
+        End If
+        Return env
+    End Function
+
     Public Shared Function FileAck(transferId As String) As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.FileAck).SetText("transferId", transferId)
     End Function
@@ -546,6 +576,66 @@ Friend NotInheritable Class ExchangeMessages
 
     Public Shared Function CastAnswer(broadcastId As String, accepted As Boolean, reason As String) As ExchangeEnvelope
         Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CastAnswer).SetText("broadcastId", broadcastId).SetFlag("accepted", accepted).SetText("reason", reason)
+    End Function
+
+    ' --- personal access circle (DEVICE-EXCHANGE 1.43 section 67 items IS-IY) ---
+
+    Public Shared Function CircleRecordPut(record As ExchangeCircleRecord) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleRecordPut).
+            SetRecord("circle", If(record Is Nothing, "null", record.ToJson()))
+    End Function
+
+    Public Shared Function CircleRecordPutRaw(rawJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleRecordPut).
+            SetRecord("circle", If(String.IsNullOrWhiteSpace(rawJson), "null", rawJson))
+    End Function
+
+    Public Shared Function CircleJoinRequest(toDeviceId As String, linkId As String, proof As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleJoinRequest).
+            SetText("toDeviceId", toDeviceId).SetText("linkId", linkId).SetText("proof", proof)
+    End Function
+
+    Public Shared Function CircleSasStart(toDeviceId As String, sessionId As String, commit As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleSasStart).
+            SetText("toDeviceId", toDeviceId).SetText("sessionId", sessionId).SetText("commit", commit)
+    End Function
+
+    Public Shared Function CircleSasAccept(toDeviceId As String, sessionId As String, nonce As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleSasAccept).
+            SetText("toDeviceId", toDeviceId).SetText("sessionId", sessionId).SetText("nonce", nonce)
+    End Function
+
+    Public Shared Function CircleSasReveal(toDeviceId As String, sessionId As String, nonce As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleSasReveal).
+            SetText("toDeviceId", toDeviceId).SetText("sessionId", sessionId).SetText("nonce", nonce)
+    End Function
+
+    Public Shared Function CircleSasAbort(toDeviceId As String, sessionId As String, reason As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleSasAbort).
+            SetText("toDeviceId", toDeviceId).SetText("sessionId", sessionId).SetText("reason", reason)
+    End Function
+
+    Public Shared Function CircleBoxPutJoin(boxId As String, contextRef As String, toDeviceId As String, boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleBoxPut).
+            SetText("boxId", boxId).SetText("kind", ExchangeWire.CircleBoxKindJoin).
+            SetText("contextRef", contextRef).SetTextList("toDeviceIds", New String() {toDeviceId}).
+            SetRecord("box", boxJson)
+    End Function
+
+    Public Shared Function CircleBoxPutSecret(boxId As String, epoch As UInteger, toDeviceIds As IEnumerable(Of String), boxJson As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleBoxPut).
+            SetText("boxId", boxId).SetText("kind", ExchangeWire.CircleBoxKindSecret).
+            SetText("contextRef", epoch.ToString(Globalization.CultureInfo.InvariantCulture)).
+            SetNumber("epoch", CLng(epoch)).SetTextList("toDeviceIds", toDeviceIds).
+            SetRecord("box", boxJson)
+    End Function
+
+    Public Shared Function CircleBoxList(since As Long) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleBoxList).SetNumber("since", Math.Max(0L, since))
+    End Function
+
+    Public Shared Function CircleBoxAck(boxId As String) As ExchangeEnvelope
+        Return New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleBoxAck).SetText("boxId", boxId)
     End Function
 
 End Class

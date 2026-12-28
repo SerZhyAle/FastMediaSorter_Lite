@@ -108,6 +108,7 @@ $regPath  = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\ViewerLog.ps1')
 
 # An unexpected terminating error must not surface as exit 1, which reads as a failed check.
 # The finally blocks below still run first.
@@ -134,19 +135,19 @@ $album      = 'Repeat Cover Probe'
 # --- tools --------------------------------------------------------------------
 
 function Find-Ffmpeg {
-    if ($Ffmpeg -and (Test-Path -LiteralPath $Ffmpeg)) { return $Ffmpeg }
+    if ($Ffmpeg -and (Test-FileDoPath -Path $Ffmpeg)) { return $Ffmpeg }
     $onPath = Get-Command ffmpeg.exe -ErrorAction SilentlyContinue
     if ($onPath) { return $onPath.Source }
     foreach ($known in @('C:\Program Files\Virtual Desktop Streamer\ffmpeg.exe')) {
-        if (Test-Path -LiteralPath $known) { return $known }
+        if (Test-FileDoPath -Path $known) { return $known }
     }
     $packages = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'
-    if (Test-Path $packages) {
-        $hit = Get-ChildItem $packages -Directory -ErrorAction SilentlyContinue |
-               Where-Object { $_.Name -match '^(Gyan|yt-dlp)\.FFmpeg' } |
-               ForEach-Object { Get-ChildItem $_.FullName -Recurse -Filter ffmpeg.exe -ErrorAction SilentlyContinue } |
+    if (Test-FileDoPath -Path $packages) {
+        $hit = Get-FileDoDirectories -Path $packages |
+               Where-Object { $_.name -match '^(Gyan|yt-dlp)\.FFmpeg' } |
+               ForEach-Object { Get-FileDoFiles -Path $_.fullPath -Name ffmpeg.exe } |
                Select-Object -First 1
-        if ($hit) { return $hit.FullName }
+        if ($hit) { return $hit.fullPath }
     }
     return ''
 }
@@ -154,7 +155,7 @@ function Find-Ffmpeg {
 function Find-Dotnet {
     $onPath = Get-Command dotnet.exe -ErrorAction SilentlyContinue
     if ($onPath) { return $onPath.Source }
-    if (Test-Path 'C:\Program Files\dotnet\dotnet.exe') { return 'C:\Program Files\dotnet\dotnet.exe' }
+    if (Test-FileDoPath -Path 'C:\Program Files\dotnet\dotnet.exe') { return 'C:\Program Files\dotnet\dotnet.exe' }
     return ''
 }
 
@@ -167,9 +168,10 @@ $portableDir = Join-Path $exeDir 'portable'
 $appdataVlc  = Join-Path $env:APPDATA 'vlc'
 
 function Get-TreeListing([string]$Root) {
-    if (-not (Test-Path -LiteralPath $Root)) { return @() }
-    Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue |
-        ForEach-Object { '{0}|{1}|{2}' -f $_.FullName.Substring($Root.Length).TrimStart('\'), $_.Length, $_.LastWriteTimeUtc.Ticks }
+    if (-not (Test-FileDoPath -Path $Root)) { return @() }
+    # FileDO reports 7-digit tick precision in ISO-8601 modTime (live and fallback).
+    Get-FileDoFiles -Path $Root -ExcludeHidden |
+        ForEach-Object { '{0}|{1}|{2}' -f $_.path.Replace('/', '\'), $_.sizeBytes, [DateTimeOffset]::Parse($_.modTime, [Globalization.CultureInfo]::InvariantCulture).UtcTicks }
 }
 
 # --- the viewer is mine alone -------------------------------------------------
@@ -179,7 +181,7 @@ if ($PrepareOnly) {
     if (-not $ffmpeg) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no ffmpeg.exe found - pass -Ffmpeg' }
     $dotnet = ''
     if ($SealToolExe) {
-        if (-not (Test-Path -LiteralPath $SealToolExe -PathType Leaf)) {
+        if (-not (Test-FileDoPath -Path $SealToolExe -PathType Leaf)) {
             Exit-Verdict 'SecureRepeatArtScenes' 2 "seal tool exe not found: $SealToolExe"
         }
     } else {
@@ -190,14 +192,14 @@ if ($PrepareOnly) {
 }
 
 if (-not $PrepareOnly) {
-    if (-not (Test-Path -LiteralPath $exe)) {
+    if (-not (Test-FileDoPath -Path $exe)) {
         Exit-Verdict 'SecureRepeatArtScenes' 2 "no modern viewer at $exe - run build.ps1 first"
     }
     if (-not $UsePreparedScenes) {
         $ffmpeg = Find-Ffmpeg
         if (-not $ffmpeg) { Exit-Verdict 'SecureRepeatArtScenes' 2 'no ffmpeg.exe found - pass -Ffmpeg' }
         if ($SealToolExe) {
-            if (-not (Test-Path -LiteralPath $SealToolExe -PathType Leaf)) {
+            if (-not (Test-FileDoPath -Path $SealToolExe -PathType Leaf)) {
                 Exit-Verdict 'SecureRepeatArtScenes' 2 "seal tool exe not found: $SealToolExe"
             }
             $dotnet = ''
@@ -214,8 +216,8 @@ if (-not $PrepareOnly) {
     # screen, the mouse cannot reach any window and a frame sample is a picture of the lock
     # screen's wallpaper - every step after this would be theatre (it was: a "moving picture"
     # on a locked machine was the desktop wallpaper, not the video). Say so up front.
-    $mySession = (Get-Process -Id $PID).SessionId
-    if (Get-Process -Name LogonUI -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $mySession }) {
+    $mySession = (Get-Process -Id $PID).SessionId # Native: SessionId not exposed by Get-FileDoProcesses
+    if (@(Get-FileDoProcessDetails -Name 'LogonUI' | Where-Object { $_.sessionId -eq $mySession }).Count -gt 0) {
         Exit-Verdict 'SecureRepeatArtScenes' 2 'the workstation is locked (LogonUI is running in this session) - unlock it and leave the desktop alone while the scenes run'
     }
 
@@ -231,7 +233,7 @@ if (-not $PrepareOnly) {
         # nothing holds it - the run owns the viewer
     }
 
-    $exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion
+    $exeVersion = (Get-Item -LiteralPath $exe).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
     Write-Subject 'SecureRepeatArtScenes' "$exe ($exeVersion), $(if ($UsePreparedScenes) { 'prepared scenes' } else { "ffmpeg $ffmpeg" }), scenes in $WorkDir"
 }
 
@@ -244,7 +246,7 @@ $sealedDir = Join-Path $WorkDir 'sealed'
 $sealedFd  = Join-Path $sealedDir 'video.fd-sec'
 
 function New-Scenes {
-    New-Item -ItemType Directory -Force -Path $scenesDir | Out-Null
+    New-FileDoDirectory -Path $scenesDir | Out-Null
 
     # The cover: unmistakable on purpose, so a leaked art.jpg is recognisable as THIS run's.
     $bmp = New-Object System.Drawing.Bitmap 480, 480
@@ -289,7 +291,7 @@ function New-Scenes {
 $sealToolDir = Join-Path $WorkDir 'seal-tool'
 
 function New-SealTool {
-    New-Item -ItemType Directory -Force -Path $sealToolDir | Out-Null
+    New-FileDoDirectory -Path $sealToolDir | Out-Null
     Copy-FileDoItem -Source (Join-Path $repoRoot 'tests\Lite.Tests\FdSecTestContainer.vb') -Destination $sealToolDir -Replace -Permanent
 
     # The same sources Lite.Tests links for src/Secure, by absolute path: the tool is
@@ -317,7 +319,7 @@ $compile
     <Compile Include="Program.vb" />
   </ItemGroup>
 </Project>
-"@ | Set-Content -LiteralPath (Join-Path $sealToolDir 'SealTool.vbproj') -Encoding UTF8
+"@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $sealToolDir 'SealTool.vbproj') -Text $_ -Replace) }
 
     @"
 Option Strict On
@@ -334,11 +336,11 @@ Module Program
         IO.File.WriteAllBytes(args(3), packed)
     End Sub
 End Module
-"@ | Set-Content -LiteralPath (Join-Path $sealToolDir 'Program.vb') -Encoding UTF8
+"@ | ForEach-Object { [void](Write-FileDoText -Path (Join-Path $sealToolDir 'Program.vb') -Text $_ -Replace) }
 }
 
 function Invoke-Seal {
-    New-Item -ItemType Directory -Force -Path $sealedDir | Out-Null
+    New-FileDoDirectory -Path $sealedDir | Out-Null
     if ($SealToolExe) {
         & $SealToolExe $plainMp4 'cover-video.mp4' $credential $sealedFd
     } else {
@@ -346,7 +348,7 @@ function Invoke-Seal {
         & $dotnet run --project $sealToolDir -c Release -- $plainMp4 'cover-video.mp4' $credential $sealedFd
     }
     if ($LASTEXITCODE -ne 0) { throw "the seal tool failed (exit $LASTEXITCODE)" }
-    if (-not (Test-Path -LiteralPath $sealedFd) -or (Get-Item -LiteralPath $sealedFd).Length -lt 1KB) {
+    if (-not (Test-FileDoPath -Path $sealedFd) -or (Get-FileDoInfo -Path $sealedFd).sizeBytes -lt 1KB) {
         throw 'the sealed container came out empty'
     }
 }
@@ -357,7 +359,7 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $deadline) {
         if (& $Condition) { return $true }
-        Start-Sleep -Milliseconds 250
+        Start-Sleep -Milliseconds 250 # Native: sub-second UI settle / playback loop
     }
     return $false
 }
@@ -446,17 +448,17 @@ function Submit-Password($Dialog, [string]$Credential) {
     # SendKeys alone can type into whoever IS foreground. ValuePattern needs no keyboard
     # and no focus; the OK button is invoked by id the same way.
     [FmsHarness.Native]::SetForegroundWindow($Dialog.Window.Current.NativeWindowHandle) | Out-Null
-    Start-Sleep -Milliseconds 250
+    Start-Sleep -Milliseconds 250 # Native: sub-second UI settle / playback loop
     $pattern = $null
     if ($Dialog.Field.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$pattern)) {
         $pattern.SetValue($Credential)
     } else {
         if (-not (Test-ViewerForeground)) { throw 'the password field has no ValuePattern and the viewer does not hold the foreground - refusing to type the credential into another window' }
         $Dialog.Field.SetFocus()
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 200 # Native: sub-second UI settle / playback loop
         [System.Windows.Forms.SendKeys]::SendWait($Credential)
     }
-    Start-Sleep -Milliseconds 250
+    Start-Sleep -Milliseconds 250 # Native: sub-second UI settle / playback loop
     try {
         $held = $Dialog.Field.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
         if ($held -ne $Credential) { Write-Host "  note: the field reads back $($held.Length) chars" }
@@ -487,10 +489,10 @@ function Get-DialogWarning($Dialog) {
 }
 
 function Show-ViewerLogTail {
-    $log = Join-Path $exeDir 'current.log'
-    if (Test-Path -LiteralPath $log) {
+    $log = Resolve-ViewerLogPath -Directory $exeDir
+    if (Test-FileDoPath -Path $log) {
         Write-Host '  viewer log tail:'
-        Get-Content -LiteralPath $log -Tail 6 | ForEach-Object { Write-Host "    $_" }
+        Read-FileDoLines -Path $log -Tail 6 | ForEach-Object { Write-Host "    $_" }
     }
 }
 
@@ -579,7 +581,7 @@ function Wait-PlaybackMoving([int]$ProcId, [int]$Seconds) {
                 }
             }
         }
-        Start-Sleep -Milliseconds 400
+        Start-Sleep -Milliseconds 400 # Native: sub-second UI settle / playback loop
     }
     return ''
 }
@@ -595,9 +597,9 @@ function Find-TextByName([System.Windows.Automation.AutomationElement]$Scope, [s
 }
 
 function Start-Viewer([string]$File) {
-    Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 500
-    $proc = Start-Process -FilePath $exe -ArgumentList "`"$File`"" -PassThru
+    foreach ($n in 'FastMediaSorter_LITE', 'FastMediaSorter_x86') { Get-FileDoProcesses -Name $n | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } } }
+    Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / playback loop
+    $proc = Start-Process -FilePath $exe -ArgumentList "`"$File`"" -PassThru # Native: interactive GUI viewer Process handle
     $mw = $null
     if (-not (Wait-True 20 {
             $proc.Refresh()
@@ -623,10 +625,10 @@ function Start-Viewer([string]$File) {
 }
 
 function Stop-Viewer([System.Diagnostics.Process]$Proc) {
-    Get-Process -Name FastMediaSorter_LITE, FastMediaSorter_x86 -ErrorAction SilentlyContinue | Stop-Process -Force
-    if ($Proc -and -not $Proc.HasExited) { try { $Proc.Kill() } catch { } }
+    foreach ($n in 'FastMediaSorter_LITE', 'FastMediaSorter_x86') { Get-FileDoProcesses -Name $n | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } } }
+    if ($Proc -and -not $Proc.HasExited) { try { $null = Stop-FileDoProcess -ProcessId $Proc.Id -Force } catch { } }
     Wait-True 8 { -not ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86')) } | Out-Null
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
 }
 
 function Get-ClickTarget([System.Windows.Automation.AutomationElement]$MainWindow) {
@@ -647,11 +649,11 @@ function Send-ClickAt([int]$X, [int]$Y, [bool]$Right) {
         throw "refusing to click at ${X}x${Y}: the element there is not the viewer's (another window is on top of it)"
     }
     [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($X, $Y)
-    Start-Sleep -Milliseconds 150
+    Start-Sleep -Milliseconds 150 # Native: sub-second UI settle / playback loop
     $down = 0x0002; $up = 0x0004                 # left
     if ($Right) { $down = 0x0008; $up = 0x0010 } # right
     [FmsHarness.Native]::mouse_event($down, 0, 0, 0, [System.UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 60
+    Start-Sleep -Milliseconds 60 # Native: sub-second UI settle / playback loop
     [FmsHarness.Native]::mouse_event($up, 0, 0, 0, [System.UIntPtr]::Zero)
 }
 
@@ -719,7 +721,7 @@ function Invoke-VideoMenuItem([int]$ProcId, [string[]]$Names) {
                 $labels = @($items | ForEach-Object { $_.Current.Name })
                 Write-Host ("  menu: " + ($labels -join ' | '))
                 if (& $deliver $items $labels $mode) {
-                    Start-Sleep -Milliseconds 500
+                    Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / playback loop
                     # delivered: the strip must be gone - a click that missed only dismissed it
                     $still = $false
                     foreach ($w2 in (Get-PidWindows $ProcId)) {
@@ -737,7 +739,7 @@ function Invoke-VideoMenuItem([int]$ProcId, [string[]]$Names) {
 
 # --- registry snapshot ---------------------------------------------------------
 
-$regExisted = Test-Path $regPath
+$regExisted = Test-Path $regPath # Native: registry provider (HKCU:)
 $regSnapshot = @()
 if ($regExisted) {
     $p = Get-ItemProperty -Path $regPath
@@ -747,7 +749,7 @@ if ($regExisted) {
 
 function Restore-Registry {
     if (-not $regExisted) {
-        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force }
+        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force } # Native: registry provider (HKCU:)
         return
     }
     $now = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
@@ -755,7 +757,7 @@ function Restore-Registry {
         $currentNames = @($now.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { $_.Name })
         foreach ($n in $currentNames) {
             if (-not ($regSnapshot | Where-Object { $_.Name -eq $n })) {
-                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue
+                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
             }
         }
     }
@@ -766,39 +768,37 @@ function Restore-Registry {
 
 # --- run -----------------------------------------------------------------------
 
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+New-FileDoDirectory -Path $WorkDir | Out-Null
 if ($PrepareOnly) {
-    if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $coverJpg)) { New-Scenes }
+    if (-not (Test-FileDoPath -Path $plainMp4) -or -not (Test-FileDoPath -Path $coverJpg)) { New-Scenes }
     if (-not $SealToolExe) { New-SealTool }
     Invoke-Seal
     Exit-NotApplicable 'SecureRepeatArtScenes' "prepared scenes in $WorkDir ($plainMp4, $sealedFd)"
 }
 
 if ($UsePreparedScenes) {
-    if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $sealedFd)) {
+    if (-not (Test-FileDoPath -Path $plainMp4) -or -not (Test-FileDoPath -Path $sealedFd)) {
         Exit-Verdict 'SecureRepeatArtScenes' 2 "prepared scenes missing in $WorkDir - run with -PrepareOnly first"
     }
 } else {
-    if (-not (Test-Path -LiteralPath $plainMp4) -or -not (Test-Path -LiteralPath $coverJpg)) { New-Scenes }
+    if (-not (Test-FileDoPath -Path $plainMp4) -or -not (Test-FileDoPath -Path $coverJpg)) { New-Scenes }
     if (-not $SealToolExe) { New-SealTool }
     Invoke-Seal
 }
 
 $appdataBefore = Get-TreeListing $appdataVlc
-$portableExistedBefore = Test-Path -LiteralPath $portableDir
-New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+$portableExistedBefore = Test-FileDoPath -Path $portableDir
+New-FileDoDirectory -Path $portableDir | Out-Null
 
 # The ticket's scene is "the video was started with Repeat on, the toggle turns it off":
 # only that direction reopens the media (":input-repeat" is baked in at Play and cannot be
 # lifted from a running media), and the reopen is the call site the ticket fixed. The run
 # therefore starts from ON whatever the user's own setting is; the registry snapshot
 # puts the user's value back in finally (and removes the hive when it did not exist).
-if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null } # Native: registry provider (HKCU:)
 Set-ItemProperty -Path $regPath -Name 'IsVideoLoop' -Value '1'
 
-$logMark = 0
-$logPath = Join-Path $exeDir 'current.log'
-if (Test-Path -LiteralPath $logPath) { $logMark = @(Get-Content -LiteralPath $logPath).Count }
+$logSnap = Get-ViewerLogSnapshot -Directory $exeDir
 
 $viewer = $null
 $code = 2
@@ -807,7 +807,7 @@ try {
     # ---- scene A: the unsealed cover-carrying video must produce art --------------
     Write-Host 'Scene A: plain cover-carrying video - extraction must be observed.'
     $viewer = Start-Viewer $plainMp4
-    Start-Sleep -Seconds 8
+    $null = Wait-FileDoDuration '8s'
     $plainArt = @(Get-TreeListing (Join-Path $portableDir 'art'))
     if ($plainArt.Count -eq 0) {
         $plainArt = @(Get-TreeListing (Join-Path $appdataVlc 'art'))
@@ -820,7 +820,7 @@ try {
     Write-Host ("  extraction observed: " + ($plainArt -join '; '))
 
     # back to a clean slate for the sealed scene
-    if (Test-Path -LiteralPath (Join-Path $portableDir 'art')) {
+    if (Test-FileDoPath -Path (Join-Path $portableDir 'art')) {
         Remove-FileDoItem -Path (Join-Path $portableDir 'art') -Permanent
     }
     $diffA = @(Compare-Object $appdataBefore (Get-TreeListing $appdataVlc))
@@ -834,7 +834,7 @@ try {
     # A concurrent build wipes bin\ModernPublish before republishing (build.ps1); a run
     # that starts inside that window finds no libvlc and the viewer offers to install
     # support instead of playing. Detect the missing tree rather than drive a dead UI.
-    if (-not (Test-Path -LiteralPath (Join-Path $exeDir 'libvlc\win-x64\libvlc.dll'))) {
+    if (-not (Test-FileDoPath -Path (Join-Path $exeDir 'libvlc\win-x64\libvlc.dll'))) {
         Exit-Verdict 'SecureRepeatArtScenes' 2 "libvlc is missing from $exeDir - a build is rewriting the tree underneath this run; retry when it settles"
     }
     Write-Host 'Scene B: sealed video - password, playback, "Повторять", art must stay empty.'
@@ -875,7 +875,7 @@ try {
     }
     Write-Host "  playback confirmed: $moving"
 
-    Start-Sleep -Seconds 3   # open, first play, first scrub
+    $null = Wait-FileDoDuration '3s'   # open, first play, first scrub
     if ($null -ne (Find-PasswordField $viewer.Id)) {
         throw 'the password dialog is back - the credential did not open the container'
     }
@@ -896,14 +896,14 @@ try {
     $off = ''
     for ($attempt = 1; $attempt -le 3 -and -not $off; $attempt++) {
         [FmsHarness.Native]::SetForegroundWindow($mainWindow.Current.NativeWindowHandle) | Out-Null
-        Start-Sleep -Milliseconds 300
+        Start-Sleep -Milliseconds 300 # Native: sub-second UI settle / playback loop
         if (Find-VlcSupportPrompt $viewer.Id) {
             throw 'the VLC support offer appeared after playback started - it owns the UI thread, the menu cannot open'
         }
         if ($attempt -gt 1) { Write-Host "  toggle attempt $attempt" }
         Save-Screenshot $mainWindow 'b1-playback.png'
         Send-Click (Get-ClickTarget $mainWindow) $true
-        Start-Sleep -Milliseconds 900
+        Start-Sleep -Milliseconds 900 # Native: sub-second UI settle / playback loop
         Show-PidWindows $viewer.Id
         Save-Screenshot $mainWindow 'b2-menu.png'
 
@@ -911,7 +911,7 @@ try {
 
         # the status line may lag the menu closing by a frame - poll rather than snapshot
         for ($i = 0; $i -lt 12 -and -not $off; $i++) {
-            Start-Sleep -Milliseconds 250
+            Start-Sleep -Milliseconds 250 # Native: sub-second UI settle / playback loop
             $off = Find-TextByName $mainWindow $repeatOffNames
         }
     }
@@ -931,7 +931,7 @@ try {
 
     # the reopen the toggle ordered must not have failed: that failure is logged and
     # nothing else (AppFileLogger, Main_Form.VideoMenu.vb)
-    $reopenFailure = @(Get-Content -LiteralPath $logPath | Select-Object -Skip $logMark |
+    $reopenFailure = @(((Read-ViewerLogNewText -Snapshot $logSnap) -split "`r?`n") |
         Where-Object { $_ -match 'reopening the video to apply Repeat failed' })
     if ($reopenFailure.Count -gt 0) {
         $code = 1
@@ -948,7 +948,7 @@ try {
     }
     Write-Host "  playback resumed after the reopen: $reMoving"
 
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     $afterToggle = @(Get-TreeListing (Join-Path $portableDir 'art'))
     if ($afterToggle.Count -ne 0) {
         $code = 1
@@ -962,7 +962,7 @@ try {
     $navHwnd = [IntPtr](Get-MainWindow $viewer.Id).Current.NativeWindowHandle
     [FmsHarness.Native]::PostMessage($navHwnd, 0x0100, [IntPtr]0x20, [IntPtr]0x00390001) | Out-Null   # WM_KEYDOWN, VK_SPACE
     [FmsHarness.Native]::PostMessage($navHwnd, 0x0101, [IntPtr]0x20, [IntPtr]0xC0390001) | Out-Null   # WM_KEYUP
-    Start-Sleep -Seconds 3
+    $null = Wait-FileDoDuration '3s'
     if ($null -ne (Find-PasswordField $viewer.Id)) {
         throw 'the password dialog came back on navigation'
     }
@@ -991,7 +991,7 @@ try {
 } finally {
     Stop-Viewer $viewer
     Restore-Registry
-    if (-not $portableExistedBefore -and (Test-Path -LiteralPath $portableDir)) {
+    if (-not $portableExistedBefore -and (Test-FileDoPath -Path $portableDir)) {
         Remove-FileDoItem -Path $portableDir -Permanent
     }
 }

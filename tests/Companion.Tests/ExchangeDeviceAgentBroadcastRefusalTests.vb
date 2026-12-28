@@ -233,7 +233,7 @@ End Class
 ''' words (capacity, not permitted and rate limited have their own; anything else one generic wording), the raw reason code is never
 ''' printed, and the second sentence ("still served on your network") is there only when a LAN endpoint is on air.
 ''' </summary>
-<Collection("Exchange device host")>
+<Collection(UiLanguageCollection.Name)>
 Public Class LiveBroadcastStartRefusalTextTests
 
     Private Shared ReadOnly Languages As String() = {"ru", "en", "uk", "de", "it", "es", "fr", "pt", "ar", "hi", "bn", "ur", "zh"}

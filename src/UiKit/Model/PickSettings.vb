@@ -30,6 +30,8 @@ Namespace Model
         Public Property Clear As Action
         Public Property Reset As Action
         Public Property IsDefault As Func(Of Boolean)         ' True = already at its factory binding; hides per-row Reset
+        ''' <summary>True when a capture starts, False when it ends; a host with a global keyboard hook suspends its hotkeys in between.</summary>
+        Public Property CaptureChanged As Action(Of Boolean)
 
         Friend Overrides Function ResetText(value As String, words As Host.IKitResetStrings) As String
             If Display IsNot Nothing AndAlso Not String.IsNullOrEmpty(value) Then

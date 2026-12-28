@@ -43,7 +43,7 @@
         "id": "scheduled",
         "title": "Scheduled file operations",
         "state": "shipped",
-        "says": "Copy, move, delete and archive on a timetable, run by the Share Manager while it runs in your signed-in session and managed in their own scheduling window and the settings page. Installed together with the Share Manager - the same component payload, no separate download and no Windows service."
+        "says": "Copy, move, delete and archive on a timetable, run by the Share Manager in your signed-in session or by its optional Windows service (not in the Store copy) and managed in their own scheduling window. Installed together with the Share Manager - the same component payload, no separate download."
       },
       {
         "id": "exchange",

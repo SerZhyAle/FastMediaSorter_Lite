@@ -127,6 +127,23 @@ Public Class LoadingFollowupTests
         Next
     End Sub
 
+    <Fact>
+    Public Sub ShouldApplyThrottle_bypasses_key_repeat_throttle_only_when_explicitly_requested()
+        For Each repeatable As String In {NavigationRules.ReadMode_Next, NavigationRules.ReadMode_Prev,
+                                          NavigationRules.ReadMode_JumpBy, NavigationRules.ReadMode_ForRandom,
+                                          NavigationRules.ReadMode_InSlideShow, NavigationRules.ReadMode_Delete}
+            Assert.True(NavigationRules.ShouldApplyThrottle(repeatable, bypass_Throttle:=False), repeatable)
+            Assert.False(NavigationRules.ShouldApplyThrottle(repeatable, bypass_Throttle:=True), repeatable)
+        Next
+        For Each stateful As String In {NavigationRules.ReadMode_FolderAndKnownFile, NavigationRules.ReadMode_FolderAndFile,
+                                        NavigationRules.ReadMode_SetFile, NavigationRules.ReadMode_AfterUndo,
+                                        NavigationRules.ReadMode_Files, NavigationRules.ReadMode_ForSlideShow,
+                                        NavigationRules.ReadMode_JumpTo}
+            Assert.False(NavigationRules.ShouldApplyThrottle(stateful, bypass_Throttle:=False), stateful)
+            Assert.False(NavigationRules.ShouldApplyThrottle(stateful, bypass_Throttle:=True), stateful)
+        Next
+    End Sub
+
     ' ------------------------------------------------------------------ 057.S02-6 ----
 
     <Fact>

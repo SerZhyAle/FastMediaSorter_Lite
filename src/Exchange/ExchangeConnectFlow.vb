@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Threading
@@ -83,22 +83,28 @@ Friend NotInheritable Class ExchangeConnectFlow
     ''' the platform validated the certificate or a pin exists.</param>
     Public Shared Async Function RunAsync(inputText As String, login As String, password As String, pinOfEntry As String,
                                           deviceName As String, ports As ExchangeConsumerPorts,
-                                          confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeConnectResult)
+                                          confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken,
+                                          Optional usePairingCode As Boolean = False) As Task(Of ExchangeConnectResult)
         Return Await RunClassifiedAsync(ExchangeConnectInput.Classify(inputText), login, password, pinOfEntry, deviceName,
-                                        ports, confirmTrust, ct).ConfigureAwait(False)
+                                        ports, confirmTrust, ct, usePairingCode).ConfigureAwait(False)
     End Function
 
     ''' <summary><see cref="RunAsync"/> over an input that is already classified (a file's or a picture's content).</summary>
     Public Shared Async Function RunClassifiedAsync(input As ExchangeConnectInput, login As String, password As String, pinOfEntry As String,
                                                     deviceName As String, ports As ExchangeConsumerPorts,
-                                                    confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeConnectResult)
+                                                    confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken,
+                                                    Optional usePairingCode As Boolean = False) As Task(Of ExchangeConnectResult)
         If Not input.IsUsable Then
             Return New ExchangeConnectResult(ExchangeConnectResultKind.InputRefused, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
         Dim endpoint As String = input.Value.Endpoint
         Dim request As New ExchangeConsumerEnrollRequest With {
-            .Server = endpoint, .Login = If(login, "").Trim(), .Password = If(password, ""), .ServerName = input.Value.Name, .DeviceName = If(deviceName, "")}
-        If request.Login.Length = 0 OrElse request.Password.Length = 0 Then
+            .Server = endpoint, .Login = If(login, "").Trim(),
+            .Password = If(usePairingCode, "", If(password, "")),
+            .PairingCode = If(usePairingCode, If(password, "").Trim(), ""),
+            .ServerName = input.Value.Name, .DeviceName = If(deviceName, "")}
+        Dim hasSecret As Boolean = If(usePairingCode, request.PairingCode.Length > 0, request.Password.Length > 0)
+        If request.Login.Length = 0 OrElse Not hasSecret Then
             request.Wipe()
             Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
@@ -135,8 +141,15 @@ Friend NotInheritable Class ExchangeConnectFlow
     Public Shared Async Function RegisterAsync(inputText As String, login As String, password As String, sharedPassword As String,
                                                 deviceName As String, ports As ExchangeConsumerPorts,
                                                 confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeConnectResult)
-        Dim input As ExchangeConnectInput = ExchangeConnectInput.Classify(inputText)
-        If Not input.IsUsable Then
+        Return Await RegisterClassifiedAsync(ExchangeConnectInput.Classify(inputText), login, password, sharedPassword,
+                                             deviceName, ports, confirmTrust, ct).ConfigureAwait(False)
+    End Function
+
+    ''' <summary><see cref="RegisterAsync"/> over an input that is already classified (a file's, a picture's or a pinned programmatic input).</summary>
+    Public Shared Async Function RegisterClassifiedAsync(input As ExchangeConnectInput, login As String, password As String, sharedPassword As String,
+                                                          deviceName As String, ports As ExchangeConsumerPorts,
+                                                          confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken) As Task(Of ExchangeConnectResult)
+        If input Is Nothing OrElse Not input.IsUsable Then
             Return New ExchangeConnectResult(ExchangeConnectResultKind.InputRefused, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
         ' the registration is offered only where the string is an invitation (rule 1) or a shared word is typed:

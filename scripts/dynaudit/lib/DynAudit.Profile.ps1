@@ -26,14 +26,14 @@ $script:DynAuditDataDir = Join-Path $env:LOCALAPPDATA 'SZA\FastMediaSorter'
 $script:DynAuditTempMarker = '(?i)fastmediasorter|fmsl?[-_.]|\.fms-part|fastmediasortercompanion'
 
 function Get-DynAuditAppTempFiles {
-    if (-not (Test-Path -LiteralPath $env:TEMP)) { return @() }
-    return @(Get-ChildItem -LiteralPath $env:TEMP -Recurse -Force -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -imatch $script:DynAuditTempMarker })
+    if (-not (Test-FileDoPath -Path $env:TEMP -PathType Container)) { return @() }
+    return @(Get-FileDoFiles -Path $env:TEMP |
+        Where-Object { $_.name -imatch $script:DynAuditTempMarker })
 }
 
 function Get-DynAuditSha256 {
     param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+    if (-not (Test-FileDoPath -Path $Path -PathType Leaf)) { return $null }
     return Get-FileDoSha256 -Path $Path
 }
 
@@ -41,7 +41,7 @@ function Get-DynAuditSha256 {
 function New-DynAuditProfileBackup {
     param([string]$RunFolder)
     $backupDir = Join-Path $RunFolder 'backup'
-    New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
+    New-FileDoDirectory -Path $backupDir | Out-Null
     $manifest = [ordered]@{
         CreatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         Machine     = 'redacted-at-write'
@@ -57,27 +57,28 @@ function New-DynAuditProfileBackup {
     }
 
     # The registry hive.
+    # native: non-FS HKCU: registry provider.
     $hiveExisted = Test-Path -LiteralPath $script:DynAuditHivePath
     $regFile = Join-Path $backupDir 'sza-fastmediasorter.reg'
     if ($hiveExisted) {
         $out = & reg.exe export $script:DynAuditHiveRegName $regFile /y 2>&1
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $regFile)) {
+        if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $regFile -PathType Leaf)) {
             throw "reg export of the settings hive failed: $out"
         }
     }
     $manifest.Hive = @{ Existed = $hiveExisted; File = 'backup\sza-fastmediasorter.reg'; Sha256 = (Get-DynAuditSha256 $regFile) }
 
     # The data folder.
-    $dataExisted = Test-Path -LiteralPath $script:DynAuditDataDir
+    $dataExisted = Test-FileDoPath -Path $script:DynAuditDataDir -PathType Container
     $dataCopy = Join-Path $backupDir 'data'
     if ($dataExisted) {
         Copy-FileDoItem -Source $script:DynAuditDataDir -Destination $dataCopy -Replace
         $dirHashes = Get-FileDoDirSha256Map -Path $dataCopy
         $fileHashes = @{}
-        foreach ($f in (Get-ChildItem -LiteralPath $dataCopy -Recurse -Force -File -ErrorAction SilentlyContinue)) {
-            $rel = $f.FullName.Substring($dataCopy.Length + 1)
-            $relSlash = $rel -replace '\\', '/'
-            $fileHashes[$rel] = if ($dirHashes.ContainsKey($relSlash)) { $dirHashes[$relSlash] } else { Get-DynAuditSha256 $f.FullName }
+        foreach ($f in (Get-FileDoFiles -Path $dataCopy)) {
+            $relSlash = $f.path
+            $rel = $relSlash -replace '/', '\'
+            $fileHashes[$rel] = if ($dirHashes.ContainsKey($relSlash)) { $dirHashes[$relSlash] } else { Get-DynAuditSha256 $f.fullPath }
         }
         $manifest.DataDir = @{ Existed = $true; Copy = 'backup\data'; Files = $fileHashes.Count; Hashes = $fileHashes }
     } else {
@@ -86,7 +87,7 @@ function New-DynAuditProfileBackup {
 
     # The temp baseline: every app-attributable temp file with its hash.
     $tempBase = @{}
-    foreach ($f in (Get-DynAuditAppTempFiles)) { $tempBase[$f.FullName] = Get-DynAuditSha256 $f.FullName }
+    foreach ($f in (Get-DynAuditAppTempFiles)) { $tempBase[$f.fullPath] = Get-DynAuditSha256 $f.fullPath }
     $manifest.Temp = @{ BaselineCount = $tempBase.Count; Baseline = $tempBase }
 
     $manifestPath = Join-Path $RunFolder 'recovery-manifest.json'
@@ -97,8 +98,8 @@ function New-DynAuditProfileBackup {
 function Test-DynAuditRestoreManifest {
     param([string]$RunFolder)
     $manifestPath = Join-Path $RunFolder 'recovery-manifest.json'
-    if (-not (Test-Path -LiteralPath $manifestPath)) { return $null }
-    return Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if (-not (Test-FileDoPath -Path $manifestPath -PathType Leaf)) { return $null }
+    return Read-FileDoText -Path $manifestPath | ConvertFrom-Json
 }
 
 # The restore, called from the runner's finally - after a crash too, never skipped.
@@ -110,41 +111,46 @@ function Restore-DynAuditProfile {
     if (-not $manifest) { return @{ Ok = $false; Details = @('recovery-manifest.json missing - restore refused (P0)') } }
 
     # Hive: reimport the export, or remove what the campaign created.
+    # native: non-FS HKCU: registry provider.
     $hiveExists = Test-Path -LiteralPath $script:DynAuditHivePath
     if ($manifest.Hive.Existed) {
         $regFile = Join-Path $RunFolder 'backup\sza-fastmediasorter.reg'
-        if (-not (Test-Path -LiteralPath $regFile)) { $ok = $false; $details.Add('hive export file missing from the run folder') }
+        if (-not (Test-FileDoPath -Path $regFile -PathType Leaf)) { $ok = $false; $details.Add('hive export file missing from the run folder') }
         else {
+            # native: non-FS HKCU: registry provider.
             if ($hiveExists) { Remove-Item -LiteralPath $script:DynAuditHivePath -Recurse -Force -ErrorAction SilentlyContinue }
             $out = & reg.exe import $regFile 2>&1
             if ($LASTEXITCODE -ne 0) { $ok = $false; $details.Add("reg import failed: $out") }
             else {
+                # native: non-FS HKCU: registry provider.
                 if (-not (Test-Path -LiteralPath $script:DynAuditHivePath)) { $ok = $false; $details.Add('hive missing after import') }
                 else { $details.Add('hive reimported') }
             }
         }
     } elseif ($hiveExists) {
+        # native: non-FS HKCU: registry provider.
         Remove-Item -LiteralPath $script:DynAuditHivePath -Recurse -Force -ErrorAction SilentlyContinue
+        # native: non-FS HKCU: registry provider.
         if (Test-Path -LiteralPath $script:DynAuditHivePath) { $ok = $false; $details.Add('created hive could not be removed') }
         else { $details.Add('created hive removed (absent at backup)') }
     } else { $details.Add('hive absent, as at backup') }
 
     # Data folder.
-    $dataExists = Test-Path -LiteralPath $script:DynAuditDataDir
+    $dataExists = Test-FileDoPath -Path $script:DynAuditDataDir -PathType Container
     if ($manifest.DataDir.Existed) {
         $dataCopy = Join-Path $RunFolder 'backup\data\FastMediaSorter'
-        if (-not (Test-Path -LiteralPath $dataCopy)) { $ok = $false; $details.Add('data-folder copy missing from the run folder') }
+        if (-not (Test-FileDoPath -Path $dataCopy -PathType Container)) { $ok = $false; $details.Add('data-folder copy missing from the run folder') }
         else {
             if ($dataExists) { Remove-FileDoItem -Path $script:DynAuditDataDir -Permanent -IgnoreErrors }
             Copy-FileDoItem -Source $dataCopy -Destination $script:DynAuditDataDir -Replace
-            $restored = @(Get-ChildItem -LiteralPath $dataCopy -Recurse -Force -File -ErrorAction SilentlyContinue)
+            $restored = @(Get-FileDoFiles -Path $dataCopy)
             $dirHashes = Get-FileDoDirSha256Map -Path $dataCopy
             $mismatch = 0
             foreach ($f in $restored) {
-                $rel = $f.FullName.Substring($dataCopy.Length + 1)
-                $relSlash = $rel -replace '\\', '/'
+                $relSlash = $f.path
+                $rel = $relSlash -replace '/', '\'
                 $expect = $manifest.DataDir.Hashes.$rel
-                $actual = if ($dirHashes.ContainsKey($relSlash)) { $dirHashes[$relSlash] } else { Get-DynAuditSha256 $f.FullName }
+                $actual = if ($dirHashes.ContainsKey($relSlash)) { $dirHashes[$relSlash] } else { Get-DynAuditSha256 $f.fullPath }
                 if ($expect -and $actual -and $expect -ne $actual) { $mismatch++ }
             }
             if ($mismatch -gt 0) { $ok = $false; $details.Add("$mismatch restored data file(s) fail the hash check") }
@@ -152,7 +158,7 @@ function Restore-DynAuditProfile {
         }
     } elseif ($dataExists) {
         Remove-FileDoItem -Path $script:DynAuditDataDir -Permanent -IgnoreErrors
-        if (Test-Path -LiteralPath $script:DynAuditDataDir) { $ok = $false; $details.Add('created data folder could not be removed') }
+        if (Test-FileDoPath -Path $script:DynAuditDataDir) { $ok = $false; $details.Add('created data folder could not be removed') }
         else { $details.Add('created data folder removed (absent at backup)') }
     } else { $details.Add('data folder absent, as at backup') }
 
@@ -163,8 +169,8 @@ function Restore-DynAuditProfile {
     }
     $removed = 0; $left = 0
     foreach ($f in (Get-DynAuditAppTempFiles)) {
-        if ($baseline.ContainsKey($f.FullName)) { continue }
-        try { Remove-FileDoItem -Path $f.FullName -Permanent; $removed++ } catch { $left++ }
+        if ($baseline.ContainsKey($f.fullPath)) { continue }
+        try { Remove-FileDoItem -Path $f.fullPath -Permanent; $removed++ } catch { $left++ }
     }
     if ($left -gt 0) { $ok = $false; $details.Add("$left app-attributable temp file(s) could not be removed") }
     else { $details.Add("temp baseline restored ($removed file(s) removed, none left)") }

@@ -270,8 +270,10 @@ channel, adds a verdict row only when the channel answers. Each child reports th
    версии самого файла, а не исходники - устаревший exe согласен с любой проверкой по исходникам.
 10. **Image backend in the artifacts** (`scripts/Test-ImageBackendArtifacts.ps1`, specification 270): no
    ImageSharp in any staged program, single-file bundle or the x86 exe's embedded payload, no rollback
-   `*.previous-*.exe` copy in a stage, `Magick.Native` beside the mainline and inside the Share Manager,
-   `x86\libwebpdecoder.dll` beside the x86 exe, and notices that name what ships. Read from the
+   `*.previous-*.exe` copy in a stage, `Magick.Native` as one separate file beside the mainline and the
+   Share Manager and in neither bundle (it has LGPL parts, ticket FMSWIN-1268),
+   `x86\libwebpdecoder.dll` beside the x86 exe, and notices that name what ships, with the
+   LGPL texts and the source offer. Read from the
    built bytes, for the User stage, the Server stage and the Server setup's optional viewer.
 11. **WebView2 host in the artifacts** (`scripts/Test-HtmlHostArtifacts.ps1`, specification 275): one x64
    WebView2 loader from the pinned SDK in `webview2\win-x64` beside each staged viewer, none in the

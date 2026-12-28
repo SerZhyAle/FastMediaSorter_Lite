@@ -105,7 +105,7 @@ Public Class ExchangeRegistrationTests
             Assert.Equal(acc.Fingerprint, entry.Pin)                                ' pinned on first contact, exactly as a sign-in
             Assert.Equal(ExchangeCertificateKind.Pinned, entry.Certificate)
             Assert.Equal("Home NAS", entry.Name)
-            Assert.Equal("OFFICE-PC (viewer)", entry.DeviceName)
+            Assert.Equal("OFFICE-PC (FMS Viewer)", entry.DeviceName)
             Assert.False(entry.AutoAttach)
 
             Dim token As String = ""

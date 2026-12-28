@@ -88,4 +88,35 @@ Public NotInheritable Class ShellPeersFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub NavRailItemPeer_HelpText_MatchesDetailText_And_PrefersReason()
+        Sta.Run(
+            Sub()
+                Dim rail As New NavRail()
+                Dim railPeer = DirectCast(UIElementAutomationPeer.CreatePeerForElement(rail), NavRailPeer)
+
+                Dim sameRow = New NavRailRow(RailRowKind.Hit, "hit.same", "Порт") With {
+                    .DetailPage = "Сервер обмена",
+                    .DetailGroup = "Сервер обмена"
+                }
+                Assert.Equal("Сервер обмена", New NavRailItemPeer(sameRow, railPeer).GetHelpText())
+
+                Dim diffRow = New NavRailRow(RailRowKind.Hit, "hit.diff", "Адрес") With {
+                    .DetailPage = "Сервер обмена",
+                    .DetailGroup = "Сеть"
+                }
+                Assert.Equal("Сервер обмена " & ChrW(&HB7) & " Сеть", New NavRailItemPeer(diffRow, railPeer).GetHelpText())
+
+                Dim pageRow = New NavRailRow(RailRowKind.Hit, "hit.page", "Основные")
+                Assert.Equal("", New NavRailItemPeer(pageRow, railPeer).GetHelpText())
+
+                Dim reasonRow = New NavRailRow(RailRowKind.Hit, "hit.reason", "Порт") With {
+                    .DetailPage = "Сервер обмена",
+                    .DetailGroup = "Сеть",
+                    .Reason = "Отключено"
+                }
+                Assert.Equal("Отключено", New NavRailItemPeer(reasonRow, railPeer).GetHelpText())
+            End Sub)
+    End Sub
+
 End Class

@@ -256,18 +256,10 @@ Friend NotInheritable Class ExchangeProducerStore
             Dim blob As Byte() = _cipher.Protect(plain)
             If blob Is Nothing OrElse blob.Length = 0 Then Return False
             Directory.CreateDirectory(_directory)
-            Dim temp As String = Path.Combine(_directory, FileName & "." & Guid.NewGuid().ToString("N") & ".tmp")
-            Try
-                File.WriteAllBytes(temp, blob)
-                File.Move(temp, FilePath, True)
-            Finally
-                Try
-                    If File.Exists(temp) Then File.Delete(temp)
-                Catch
-                End Try
-            End Try
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(FilePath, blob)
             Return True
         Catch ex As Exception When TypeOf ex Is CryptographicException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            AppFileLogger.WriteLine("Exchange producer: the publishing state could not be written: " & ex.GetType().Name)
             Return False
         Finally
             Array.Clear(plain, 0, plain.Length)

@@ -394,8 +394,9 @@ Public Class ExchangeGroupTests
         Assert.False(String.IsNullOrWhiteSpace(version))
         Dim logger As String = ExchangeTestSupport.CodeOnly(ExchangeTestSupport.ReadSource("Core\AppFileLogger.vb"))
         Assert.Contains("""; version="" & VersionText()", logger)
-        ' the header is the string that is written again after a rotation, so every file of the log carries the version
-        Assert.Contains("If RotateIfOversized(p) AndAlso _sessionStarted Then File.AppendAllText(p, _sessionHeader)", logger)
+        ' DiagnosticSessionLog keeps the head (carrying the session header) when compacting, and every new session writes the header.
+        Assert.Contains("New DiagnosticSessionLog(", logger)
+        Assert.Contains("acquiredSessionLog.WriteInfo(_sessionHeader)", logger)
     End Sub
 
     <Fact>

@@ -21,22 +21,10 @@ Partial Public Class Main_Form
     End Sub
 
 #If Not NETFRAMEWORK Then
-    ' GetCurrentPackageFullName answers this when the process has no package identity.
-    Private Const APPMODEL_ERROR_NO_PACKAGE As Integer = 15700
-
-    <DllImport("kernel32.dll", CharSet:=CharSet.Unicode, EntryPoint:="GetCurrentPackageFullName")>
-    Private Shared Function GetCurrentPackageFullName(ByRef packageFullNameLength As Integer, packageFullName As Char()) As Integer
-    End Function
-
     ''' <summary>True when this is the Store (MSIX) build. Only the mainline is ever
     ''' packaged, so this lives behind the seam.</summary>
     Friend Shared Function IsPackagedApp() As Boolean
-        Try
-            Dim length As Integer = 0
-            Return GetCurrentPackageFullName(length, Nothing) <> APPMODEL_ERROR_NO_PACKAGE
-        Catch
-            Return False
-        End Try
+        Return Sza.ActivationKit.PackageInfo.IsPackaged
     End Function
 
     ''' <summary>

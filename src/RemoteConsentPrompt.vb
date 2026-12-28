@@ -206,6 +206,7 @@ Friend NotInheritable Class RemoteConsentPrompt
             Case "setup grant" : Return Localization.T("разрешение для устройства")
             Case "setup revoke" : Return Localization.T("отзыв разрешений устройства")
             Case "setup ticket-receive" : Return Localization.T("настройка: приём тикетов с телефона")
+            Case ExternalControlKeys.NewDevices : Return ExternalControlWords.Text(ExternalControlKeys.NewDevices)
 #If REMOTE_CONFORMANCE_BUILD Then
             Case AppCommands.RemoteConformanceVerbs.ReadVerb : Return Localization.T("проверка разрешения на чтение")
             Case AppCommands.RemoteConformanceVerbs.ConfirmVerb : Return Localization.T("проверка подтверждения")

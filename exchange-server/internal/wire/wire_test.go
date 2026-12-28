@@ -172,6 +172,12 @@ func TestEverySampleCoversATypeAndEveryTypeHasASample(t *testing.T) {
 	for _, s := range sessionReplacedSamples() {
 		seen[s.e.TypeName()] = true
 	}
+	for _, s := range marksSamples() {
+		seen[s.e.TypeName()] = true
+	}
+	for _, s := range circleSamples() {
+		seen[s.e.TypeName()] = true
+	}
 	for _, typ := range Types() {
 		if !seen[typ] {
 			t.Errorf("no sample for type %q", typ)

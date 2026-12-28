@@ -53,6 +53,19 @@ Public Class ShownCapture
                     Else
                         chosenSurfaces = surfaceRoutes.Where(Function(r) requestedPages.Contains(r.DialogId, StringComparer.Ordinal)).ToList()
                     End If
+                    Dim unknownSurfaces As New List(Of String)()
+                    For Each reqId As String In requestedPages
+                        If String.IsNullOrEmpty(reqId) OrElse String.Equals(reqId, "all", StringComparison.OrdinalIgnoreCase) Then Continue For
+                        If Not surfaceRoutes.Any(Function(r) String.Equals(r.DialogId, reqId, StringComparison.Ordinal)) Then
+                            Dim label As String = $"page '{reqId}'"
+                            If Not unknownSurfaces.Contains(label) Then unknownSurfaces.Add(label)
+                        End If
+                    Next
+                    If unknownSurfaces.Count > 0 Then
+                        CaptureRequest.AppendResult(req.ResultFile, "", "error",
+                            $"unknown capture target(s) for {req.Window}: {String.Join(", ", unknownSurfaces)}")
+                        Return
+                    End If
                     If chosenSurfaces.Count = 0 Then
                         CaptureRequest.AppendResult(req.ResultFile, "", "not-applicable")
                         Return
@@ -93,6 +106,12 @@ Public Class ShownCapture
                 Dim programs As String() = Catalogs.ProgramsOf(req.Window)
 
                 Dim entries = ReviewCapture.ResolveEntries(programs, req)
+                Dim unknown As List(Of String) = ReviewCapture.FindUnknownEntries(req, entries)
+                If unknown.Count > 0 Then
+                    CaptureRequest.AppendResult(req.ResultFile, "", "error",
+                        $"unknown capture target(s) for {req.Window}: {String.Join(", ", unknown)}")
+                    Return
+                End If
                 If entries.Count = 0 Then
                     CaptureRequest.AppendResult(req.ResultFile, "", "not-applicable")
                     Return
@@ -325,6 +344,44 @@ Public Class ShownCapture
         End Using
     End Function
 
+    ''' <summary>The share workers of this session before a Share Manager capture starts, by process id and start time.
+    ''' A worker is started by the Companion and outlives it (it owns its pipe), so the capture stops only the workers
+    ''' that appear after this snapshot (FMSWIN-1127).</summary>
+    Private Shared Function ShareWorkerSnapshot(ownSession As Integer) As Dictionary(Of Integer, DateTime)
+        Dim snapshot As New Dictionary(Of Integer, DateTime)()
+        For Each worker As Process In Process.GetProcessesByName("fms-share-worker")
+            Try
+                If worker.SessionId = ownSession Then snapshot(worker.Id) = worker.StartTime
+            Catch
+                ' The worker exited while it was listed: it is not a candidate for the capture to stop.
+            Finally
+                worker.Dispose()
+            End Try
+        Next
+        Return snapshot
+    End Function
+
+    ''' <summary>Stops the share workers this capture started: a worker of this session that is not in the snapshot and
+    ''' runs from the companion folder of the product this capture launched. Other workers are not touched (FMSWIN-1127).</summary>
+    Private Shared Sub StopShareWorkersStartedSince(before As Dictionary(Of Integer, DateTime), companionDir As String, ownSession As Integer)
+        Dim folder As String = companionDir.TrimEnd(Path.DirectorySeparatorChar) & Path.DirectorySeparatorChar
+        For Each worker As Process In Process.GetProcessesByName("fms-share-worker")
+            Try
+                If worker.SessionId <> ownSession Then Continue For
+                If before.ContainsKey(worker.Id) AndAlso before(worker.Id) = worker.StartTime Then Continue For
+                Dim path As String = worker.MainModule.FileName
+                If path.StartsWith(folder, StringComparison.OrdinalIgnoreCase) Then
+                    worker.Kill()
+                    worker.WaitForExit(2000)
+                End If
+            Catch
+                ' Exited already, or its path is not readable from this session: it is left alone.
+            Finally
+                worker.Dispose()
+            End Try
+        Next
+    End Sub
+
     Private Shared Sub CaptureProduct(req As CaptureRequest, scene As ProbeScene, isDialog As Boolean, entryId As String, program As String,
                                       singlePage As Boolean)
         Dim outPath As String = Path.Combine(req.OutDir, CaptureName.FileName(req.Window, entryId, scene))
@@ -416,6 +473,7 @@ Public Class ShownCapture
 
         Dim cursorBackup As NativeCapture.NativePoint? = Nothing
         Dim captureDetail As String = Nothing
+        Dim workersBefore As Dictionary(Of Integer, DateTime) = If(manager, ShareWorkerSnapshot(ownSession), Nothing)
         Try
             Using startedProcess As Process = StartProgram(start, procNames, ownSession)
                 Dim hwnd As IntPtr = IntPtr.Zero
@@ -507,7 +565,7 @@ Public Class ShownCapture
                                 End If
                                 Dim popupHwnd As IntPtr = FindPopupWindow(startedProcess.Id, before, route.OverlayKind)
                                 If popupHwnd = IntPtr.Zero Then
-                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the popup did not open for {req.Window}/{entryId} ({scene.State}); the window {If(NativeCapture.GetForegroundWindow() = hwnd, "held", "did not hold")} the foreground")
+                                    CaptureRequest.AppendResult(req.ResultFile, outPath, "error", $"the popup did not open for {req.Window}/{entryId} ({scene.State}); the window {If(NativeCapture.GetForegroundWindow() = hwnd, "held", "did not hold")} the foreground; {DescribeForeground()}; {DescribeHover(startedProcess.Id, before)}")
                                     Return
                                 End If
                                 If route.OverlayKind = ProductRoute.OverlayPopupKind.Menu Then overlayToClose = popupHwnd
@@ -644,6 +702,8 @@ Public Class ShownCapture
         Finally
             ' After the program has exited (it may rewrite its settings while closing): the owner's values go back.
             RestoreOwnProfile(ownSnapshot)
+            ' The share worker the Companion started for this capture stays alive after the Companion exits: stop it here.
+            If manager Then StopShareWorkersStartedSince(workersBefore, Path.Combine(Path.GetDirectoryName(exe), "companion"), ownSession)
         End Try
 
         Dim restoration As String = If(ownSnapshot IsNot Nothing, "verified",
@@ -828,6 +888,7 @@ Public Class ShownCapture
                 Case ProductRoute.StepKind.Invoke, ProductRoute.StepKind.Expand : targetControlType = ControlType.Button
                 Case ProductRoute.StepKind.InvokeMenu : targetControlType = ControlType.MenuItem
                 Case ProductRoute.StepKind.SelectPage : targetControlType = ControlType.ListItem
+                Case ProductRoute.StepKind.Choose : targetControlType = ControlType.RadioButton
                 Case Else : targetControlType = ControlType.CheckBox
             End Select
             Dim conditions As New AndCondition(
@@ -930,7 +991,8 @@ Public Class ShownCapture
                 DirectCast(pattern, InvokePattern).Invoke()
                 Return True
             End If
-            If kind = ProductRoute.StepKind.SelectPage OrElse kind = ProductRoute.StepKind.SelectFirstListItem Then
+            If kind = ProductRoute.StepKind.SelectPage OrElse kind = ProductRoute.StepKind.SelectFirstListItem OrElse
+               kind = ProductRoute.StepKind.Choose Then
                 If Not control.TryGetCurrentPattern(SelectionItemPattern.Pattern, pattern) Then Return False
                 Dim item As SelectionItemPattern = DirectCast(pattern, SelectionItemPattern)
                 If Not item.Current.IsSelected Then item.Select()
@@ -1090,6 +1152,40 @@ Public Class ShownCapture
         End Try
     End Function
 
+    ''' <summary>Who holds the foreground: what names the thief when a tooltip did not open.</summary>
+    Private Shared Function DescribeForeground() As String
+        Dim holder As IntPtr = NativeCapture.GetForegroundWindow()
+        If holder = IntPtr.Zero Then Return "no window is in the foreground"
+        Dim pid As UInteger = 0UI
+        NativeCapture.GetWindowThreadProcessId(holder, pid)
+        Try
+            Using owner As Process = Process.GetProcessById(CInt(pid))
+                Dim window As AutomationElement = AutomationElement.FromHandle(holder)
+                Return $"foreground is '{window.Current.Name}' {window.Current.ClassName} of {owner.ProcessName} ({pid})"
+            End Using
+        Catch ex As Exception When TypeOf ex Is ElementNotAvailableException OrElse TypeOf ex Is ArgumentException OrElse TypeOf ex Is InvalidOperationException
+            Return $"foreground belongs to process {pid}, which is gone"
+        End Try
+    End Function
+
+    ''' <summary>What a popup that did not open left behind: the element under the pointer and the new windows.</summary>
+    Private Shared Function DescribeHover(processId As Integer, before As ICollection(Of IntPtr)) As String
+        Try
+            Dim pointer As NativeCapture.NativePoint
+            NativeCapture.GetCursorPos(pointer)
+            Dim under As AutomationElement = AutomationElement.FromPoint(New Point(pointer.X, pointer.Y))
+            Dim added As New List(Of String)()
+            For Each candidate As IntPtr In VisibleWindowsOf(processId)
+                If before.Contains(candidate) Then Continue For
+                Dim window As AutomationElement = AutomationElement.FromHandle(candidate)
+                added.Add($"{window.Current.ControlType.ProgrammaticName} {window.Current.ClassName}")
+            Next
+            Return $"pointer {pointer.X},{pointer.Y} over '{under.Current.AutomationId}' {under.Current.ControlType.ProgrammaticName} of process {under.Current.ProcessId} (program {processId}); new windows: {String.Join("; ", added)}"
+        Catch ex As ElementNotAvailableException
+            Return "the pointer's target is gone"
+        End Try
+    End Function
+
     ''' <summary>What a failed step saw: the window it searched and every element that carries the ID there.</summary>
     Private Shared Function DescribeMatches(hwnd As IntPtr, automationId As String) As String
         Try
@@ -1117,15 +1213,44 @@ Public Class ShownCapture
     ''' that lock; nothing else is typed.
     ''' </summary>
     Private Shared Sub TakeForeground(hwnd As IntPtr)
-        Dim unused As UInteger = 0UI
-        Dim other As UInteger = NativeCapture.GetWindowThreadProcessId(NativeCapture.GetForegroundWindow(), unused)
-        Dim mine As UInteger = NativeCapture.GetCurrentThreadId()
-        NativeCapture.keybd_event(NativeCapture.VkAlt, CByte(0), 0UI, UIntPtr.Zero)
-        NativeCapture.keybd_event(NativeCapture.VkAlt, CByte(0), NativeCapture.KeyEventUp, UIntPtr.Zero)
-        Dim attached As Boolean = other <> 0UI AndAlso other <> mine AndAlso NativeCapture.AttachThreadInput(mine, other, True)
-        NativeCapture.BringWindowToTop(hwnd)
-        NativeCapture.SetForegroundWindow(hwnd)
-        If attached Then NativeCapture.AttachThreadInput(mine, other, False)
+        ' A lone Alt press into a window that is already active opens its system menu mode, and no tooltip opens there.
+        If NativeCapture.GetForegroundWindow() = hwnd Then Return
+        ' The lock is not always lifted by the first try on the stage desktop, so it is asked a few times.
+        For attempt As Integer = 1 To 5
+            Dim unused As UInteger = 0UI
+            Dim other As UInteger = NativeCapture.GetWindowThreadProcessId(NativeCapture.GetForegroundWindow(), unused)
+            Dim mine As UInteger = NativeCapture.GetCurrentThreadId()
+            NativeCapture.keybd_event(NativeCapture.VkAlt, CByte(0), 0UI, UIntPtr.Zero)
+            NativeCapture.keybd_event(NativeCapture.VkAlt, CByte(0), NativeCapture.KeyEventUp, UIntPtr.Zero)
+            Dim attached As Boolean = other <> 0UI AndAlso other <> mine AndAlso NativeCapture.AttachThreadInput(mine, other, True)
+            NativeCapture.BringWindowToTop(hwnd)
+            NativeCapture.SetForegroundWindow(hwnd)
+            If attached Then NativeCapture.AttachThreadInput(mine, other, False)
+            If NativeCapture.GetForegroundWindow() = hwnd Then Return
+            Thread.Sleep(300)
+        Next
+        ClickCaption(hwnd)
+    End Sub
+
+    ''' <summary>
+    ''' The last resort of <see cref="TakeForeground"/>: a click on the middle of the title bar activates a window the
+    ''' foreground lock refuses to hand over. The window is raised first so the click cannot land on another one.
+    ''' </summary>
+    Private Shared Sub ClickCaption(hwnd As IntPtr)
+        Const NoMoveNoSize As UInteger = &H3UI
+        Dim previous As IntPtr = NativeCapture.SetThreadDpiAwarenessContext(New IntPtr(-4))
+        Try
+            Dim frame As System.Drawing.Rectangle = GetVisibleWindowRect(hwnd)
+            If frame.Width <= 0 OrElse frame.Height <= 0 Then Return
+            NativeCapture.SetWindowPos(hwnd, New IntPtr(-1), 0, 0, 0, 0, NoMoveNoSize)
+            NativeCapture.SetCursorPos(frame.Left + frame.Width \ 2, frame.Top + 10)
+            NativeCapture.mouse_event(NativeCapture.MouseEventLeftDown, 0, 0, 0UI, UIntPtr.Zero)
+            NativeCapture.mouse_event(NativeCapture.MouseEventLeftUp, 0, 0, 0UI, UIntPtr.Zero)
+            Thread.Sleep(300)
+            NativeCapture.SetWindowPos(hwnd, New IntPtr(-2), 0, 0, 0, 0, NoMoveNoSize)
+        Finally
+            If previous <> IntPtr.Zero Then NativeCapture.SetThreadDpiAwarenessContext(previous)
+        End Try
     End Sub
 
     ''' <summary>The process's visible top-level windows right now: what a popup opened afterwards is told apart from.</summary>
@@ -1286,9 +1411,10 @@ Public Class ShownCapture
     End Function
 
     ''' <summary>
-    ''' True when the window is the requested one and shows the requested page: a selected (or non-selectable) element
-    ''' carrying the page id, or - for a single-page window, which draws no navigation - the window itself, whose one page
-    ''' the manifest facts hold against the catalog.
+    ''' True when the window is the requested one and shows the requested page: a selected element carrying the page id
+    ''' (on screen or not - the rail row of a page low in a long list stands below the fold), a visible non-selectable
+    ''' one, or - for a single-page window, which draws no navigation - the window itself, whose one page the manifest
+    ''' facts hold against the catalog.
     ''' </summary>
     Private Shared Function ShowsProductPage(hwnd As IntPtr, windowId As String, pageId As String, singlePage As Boolean) As Boolean
         Try
@@ -1296,11 +1422,13 @@ Public Class ShownCapture
             If window Is Nothing OrElse window.Current.AutomationId <> windowId Then Return False
             If singlePage Then Return True
             Dim page As New PropertyCondition(AutomationElement.AutomationIdProperty, pageId)
-            Dim visible As New PropertyCondition(AutomationElement.IsOffscreenProperty, False)
-            For Each element As AutomationElement In window.FindAll(TreeScope.Descendants, New AndCondition(page, visible))
+            For Each element As AutomationElement In window.FindAll(TreeScope.Descendants, page)
                 Dim selection As Object = Nothing
-                If Not element.TryGetCurrentPattern(SelectionItemPattern.Pattern, selection) OrElse
-                    DirectCast(selection, SelectionItemPattern).Current.IsSelected Then Return True
+                If element.TryGetCurrentPattern(SelectionItemPattern.Pattern, selection) Then
+                    If DirectCast(selection, SelectionItemPattern).Current.IsSelected Then Return True
+                ElseIf Not element.Current.IsOffscreen Then
+                    Return True
+                End If
             Next
             Return False
         Catch ex As ElementNotAvailableException
@@ -2071,6 +2199,8 @@ Friend NotInheritable Class NativeCapture
     Friend Const VkAlt As Byte = &H12
     Friend Const KeyEventUp As UInteger = 2UI
     Friend Const MouseEventMove As UInteger = 1UI
+    Friend Const MouseEventLeftDown As UInteger = 2UI
+    Friend Const MouseEventLeftUp As UInteger = 4UI
 
     <DllImport("user32.dll")>
     Friend Shared Sub keybd_event(virtualKey As Byte, scanCode As Byte, flags As UInteger, extraInfo As UIntPtr)

@@ -234,5 +234,22 @@ Public Class ManagerExchangePlacesTests
                          ExchangeResourceText.AttachFailure(node.PinProtected, outcome, failure))
         End Using
     End Function
+
+    <Fact>
+    Public Sub Device_titles_always_show_program_display_name_even_with_parentheses()
+        Dim winDev As New ExchangeDeviceRecord("{}", "dev-win", "MARK (FMS Share)", "fms-windows", "1", "windows", Array.Empty(Of String)(), "online", "")
+        Dim unknownDev As New ExchangeDeviceRecord("{}", "dev-unk", "Studio", "custom-app", "1", "linux", Array.Empty(Of String)(), "online", "")
+        Dim unnamedDev As New ExchangeDeviceRecord("{}", "dev-emp", "", "fms-android", "1", "android", Array.Empty(Of String)(), "online", "")
+        Dim snapshot As New ExchangeDirectorySnapshot(1, {winDev, unknownDev, unnamedDev},
+            Array.Empty(Of ExchangeResourceRecord)(), Array.Empty(Of ExchangeBroadcastRecord)())
+        Dim nodes = ManagerExchangePlaces.Project(ExchangeTestAccount(), ExchangeTestReady(snapshot),
+            Array.Empty(Of ResourceDescriptor)(), Array.Empty(Of ManagerExchangeNode)()).
+            Where(Function(n) n.Kind = ManagerExchangeNodeKind.Device).
+            ToDictionary(Function(n) n.DeviceId, Function(n) n.Title, StringComparer.Ordinal)
+
+        Assert.Equal("MARK (FMS Share) - " & ProductNames.Full, nodes("dev-win"))
+        Assert.Equal("Studio - custom-app", nodes("dev-unk"))
+        Assert.Equal("Fast Media Sorter & Organizer for Android", nodes("dev-emp"))
+    End Sub
 End Class
 #End If

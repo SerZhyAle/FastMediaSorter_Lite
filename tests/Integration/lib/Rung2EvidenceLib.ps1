@@ -8,7 +8,7 @@ Set-StrictMode -Version Latest
 
 if (-not (Get-Command Get-FileDoSha256 -ErrorAction SilentlyContinue)) {
     $fileDoHelper = Join-Path (Split-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) -Parent) 'scripts\lib\FileDoCli.ps1'
-    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) {
+    if (Test-Path -LiteralPath $fileDoHelper -PathType Leaf) { # Native: FileDoCli bootstrap check before dot-source
         . $fileDoHelper
     }
 }
@@ -594,12 +594,12 @@ function Resolve-ThirdPartySftpClient {
         [string]$ExplicitPath = ''
     )
     if ($ExplicitPath) {
-        if (-not (Test-Path -LiteralPath $ExplicitPath -PathType Leaf)) {
+        if (-not (Test-FileDoPath -Path $ExplicitPath -PathType Leaf)) {
             throw "Explicit SFTP client path not found: $ExplicitPath"
         }
         $leaf = (Split-Path -Leaf $ExplicitPath).ToLowerInvariant()
         $resolvedKind = if ($leaf -like '*winscp*') { 'WinSCP' } else { 'OpenSSH' }
-        $ver = (Get-Item -LiteralPath $ExplicitPath).VersionInfo.FileVersion
+        $ver = (Get-Item -LiteralPath $ExplicitPath).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
         $keygen = ''
         if ($resolvedKind -eq 'OpenSSH') {
             $kgCmd = Get-Command 'ssh-keygen' -ErrorAction SilentlyContinue
@@ -612,12 +612,12 @@ function Resolve-ThirdPartySftpClient {
         $winscpCandidates = @(
             (Join-Path ${env:ProgramFiles(x86)} 'WinSCP\WinSCP.com'),
             (Join-Path $env:ProgramFiles 'WinSCP\WinSCP.com')
-        ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }
+        ) | Where-Object { $_ -and (Test-FileDoPath -Path $_ -PathType Leaf) }
         $cmdWin = Get-Command 'WinSCP.com' -ErrorAction SilentlyContinue
         if ($cmdWin) { $winscpCandidates = @($cmdWin.Source) + @($winscpCandidates) }
         $firstWin = @($winscpCandidates | Select-Object -First 1)
         if ($firstWin.Count -eq 1 -and $firstWin[0]) {
-            $ver = (Get-Item -LiteralPath $firstWin[0]).VersionInfo.FileVersion
+            $ver = (Get-Item -LiteralPath $firstWin[0]).VersionInfo.FileVersion # Native: PE FileVersion metadata not in Get-FileDoInfo
             return [pscustomobject]@{ Kind = 'WinSCP'; ExePath = $firstWin[0]; Version = $ver; SshKeygenPath = '' }
         }
         if ($Kind -eq 'WinSCP') {
@@ -655,7 +655,7 @@ function Test-SftpHostKeyPin {
         [Parameter(Mandatory)][string]$ExpectedFingerprint,
         [string]$SshKeygenPath = 'ssh-keygen'
     )
-    if (-not (Test-Path -LiteralPath $KnownHostsFile -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $KnownHostsFile -PathType Leaf)) {
         return [pscustomobject]@{ Matched = $false; Seen = ''; Error = 'known_hosts file not written' }
     }
     $lines = @(& $SshKeygenPath -lf $KnownHostsFile -E sha256 2>&1)
@@ -788,12 +788,13 @@ function Invoke-ThirdPartySftpCheck {
     }
 
     try {
-        [IO.File]::WriteAllText($plan.ScriptPath, $plan.ScriptText, [System.Text.UTF8Encoding]::new($false))
+        [void](Write-FileDoText -Path $plan.ScriptPath -Text $plan.ScriptText -Replace)
         $env:FMS_RUNG2_SFTP_PW = $Password
 
         if ($plan.Kind -eq 'OpenSSH') {
-            [IO.File]::WriteAllText($plan.AskPassPath, $plan.AskPassText, [System.Text.Encoding]::ASCII)
-            if (Test-Path -LiteralPath $plan.KnownHostsPath) { Remove-FileDoItem -Path $plan.KnownHostsPath -Permanent }
+            # UTF-8 no-BOM is byte-identical for pure ASCII and avoids FileDO write-text exit 10 on 'ascii'.
+            [void](Write-FileDoText -Path $plan.AskPassPath -Text $plan.AskPassText -Replace)
+            if (Test-FileDoPath -Path $plan.KnownHostsPath) { Remove-FileDoItem -Path $plan.KnownHostsPath -Permanent }
             $env:SSH_ASKPASS = $plan.AskPassPath
             $env:SSH_ASKPASS_REQUIRE = 'force'
             $env:DISPLAY = 'none:0'
@@ -831,7 +832,7 @@ function Invoke-ThirdPartySftpCheck {
         }
 
         $dlHash = ''
-        if ($plan.DownloadPath -and (Test-Path -LiteralPath $plan.DownloadPath -PathType Leaf)) {
+        if ($plan.DownloadPath -and (Test-FileDoPath -Path $plan.DownloadPath -PathType Leaf)) {
             $dlHash = Get-FileDoSha256 -Path $plan.DownloadPath
         }
 
@@ -850,7 +851,7 @@ function Invoke-ThirdPartySftpCheck {
             [Environment]::SetEnvironmentVariable($k, $savedEnv[$k], 'Process')
         }
         foreach ($f in @($plan.ScriptPath, $plan.AskPassPath, $plan.KnownHostsPath, $plan.DownloadPath, $plan.LogPath)) {
-            if ($f -and (Test-Path -LiteralPath $f)) {
+            if ($f -and (Test-FileDoPath -Path $f)) {
                 try { Remove-FileDoItem -Path $f -Permanent -IgnoreErrors } catch {}
             }
         }
@@ -1017,13 +1018,12 @@ function Write-Rung2Artifacts {
         [Parameter(Mandatory)][hashtable]$VectorDocument,
         [Parameter(Mandatory)][hashtable]$Summary
     )
-    if (-not (Test-Path -LiteralPath $OutDir)) {
-        New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    if (-not (Test-FileDoPath -Path $OutDir)) {
+        New-FileDoDirectory -Path $OutDir | Out-Null
     }
-    $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
     $vectorsPath = Join-Path $OutDir 'joint-vectors-rung2.json'
     $jsonText = (($VectorDocument | ConvertTo-Json -Depth 32) -replace "`r`n", "`n") + "`n"
-    [IO.File]::WriteAllText($vectorsPath, $jsonText, $utf8NoBom)
+    [void](Write-FileDoText -Path $vectorsPath -Text $jsonText -Replace)
 
     $sha = Get-FileDoSha256 -Path $vectorsPath
     $Summary['vectorsSha256'] = $sha
@@ -1046,7 +1046,7 @@ function Write-Rung2Artifacts {
         "SHA256: $sha"
     )
     $provPath = Join-Path $OutDir 'PROVENANCE.txt'
-    [IO.File]::WriteAllText($provPath, (($provLines -join "`n") + "`n"), $utf8NoBom)
+    [void](Write-FileDoText -Path $provPath -Text (($provLines -join "`n") + "`n") -Replace)
 
     $regLines = @(
         "# Ready-to-record contract registry lines"
@@ -1058,7 +1058,7 @@ function Write-Rung2Artifacts {
         $notes.DeviceExchange
     )
     $regPath = Join-Path $OutDir 'registry-lines.md'
-    [IO.File]::WriteAllText($regPath, (($regLines -join "`n") + "`n"), $utf8NoBom)
+    [void](Write-FileDoText -Path $regPath -Text (($regLines -join "`n") + "`n") -Replace)
 
     return [pscustomobject]@{
         VectorsPath       = $vectorsPath
@@ -1081,11 +1081,10 @@ function Update-ContractRegistryFile {
     if ($IsSelfTest) {
         throw 'Refusing to mutate contract registry during -SelfTest'
     }
-    if (-not (Test-Path -LiteralPath $RegistryPath -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $RegistryPath -PathType Leaf)) {
         throw "Registry file not found: $RegistryPath"
     }
-    $rawBytes = [IO.File]::ReadAllBytes($RegistryPath)
-    $rawText = [System.Text.Encoding]::UTF8.GetString($rawBytes)
+    $rawText = Read-FileDoText -Path $RegistryPath
     $hasCr = $rawText.Contains("`r`n")
     $newline = if ($hasCr) { "`r`n" } else { "`n" }
     $lines = $rawText -split '\r?\n'
@@ -1120,10 +1119,6 @@ function Update-ContractRegistryFile {
     $lines[$idx] = ($cells -join '|')
 
     $updatedText = ($lines -join $newline)
-    $dir = Split-Path -Parent $RegistryPath
-    $tmp = Join-Path $dir ('.tmp-registry-' + [Guid]::NewGuid().ToString('N') + '.md')
-    $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-    [IO.File]::WriteAllText($tmp, $updatedText, $utf8NoBom)
-    [IO.File]::Move($tmp, $RegistryPath, $true)
+    [void](Write-FileDoText -Path $RegistryPath -Text $updatedText -Replace)
     return $idx + 1
 }

@@ -86,24 +86,51 @@ Friend NotInheritable Class ExternalControlPage
                 End If
             End Sub
 
-        Dim deviceGroup As SettingGroup = BuildDeviceGroup(ctx, ports, readSnap, setSwitch)
-        Dim waitingGrp As SettingGroup = WaitingGroup(ports)
+        Dim choice As Func(Of ExternalControlStateChoice) =
+            Function()
+                Dim s As PageSnapshot = readSnap()
+                Dim switchNow As Boolean = If(ports.Switch IsNot Nothing, ports.Switch.IsOn, s.SwitchOn)
+                Return ExternalControlModel.ChooseState(switchNow, s.Entries.Count, s.AnyNeedsSignIn, s.AnyLiveStream)
+            End Function
+        Dim toDevices As Func(Of CommandContext, Task) =
+            Function(c)
+                ctx.Host.OpenDevicesSettings()
+                Return Task.CompletedTask
+            End Function
+        Dim devicesAvailable As Func(Of Availability) =
+            Function() If(ctx.Host.IsExchangeEnabled(), Availability.Ready, Availability.Absent)
+        Dim hasUsableAccount As Func(Of Boolean) =
+            Function() readSnap().Entries.Any(
+                Function(e) e IsNot Nothing AndAlso
+                            Not (e.IsGuest IsNot Nothing AndAlso e.IsGuest.Invoke()) AndAlso
+                            Not (e.NeedsSignIn IsNot Nothing AndAlso e.NeedsSignIn.Invoke()))
+
+        Dim isPersonalMode As Func(Of Boolean) =
+            Function() ports.AccessMode IsNot Nothing AndAlso ports.AccessMode.Mode = RemoteControlAccessMode.Personal
+
+        Dim deviceGroup As SettingGroup = BuildDeviceGroup(ctx, ports, choice, toDevices, devicesAvailable, setSwitch)
+        Dim waitingGrp As SettingGroup = WaitingGroup(ports, isPersonalMode)
         Dim controllersGroup As SettingGroup = BuildControllersGroup(ports, accessState, readSnap, Function() whoOpen, Sub() snap = CaptureSnapshot(ports))
-        Dim verbsGrp As SettingGroup = VerbsGroup(ports, readSnap)
+        Dim verbsGrp As SettingGroup = ExternalControlPanel.BuildAcceptedVerbsGroup(ports, Function() readSnap().Verbs)
         Dim logList As ListSpec(Of ExternalControlLogRow) = BuildLogList(ports)
         Dim recentGrp As SettingGroup = RecentGroup(ports, logList)
 
         Dim groups As New List(Of SettingGroup)()
+        If ports.AccessMode IsNot Nothing Then
+            waitingGrp.VisibleWhen = Function() Not isPersonalMode()
+        End If
         If ports.Controller IsNot Nothing Then
             Dim isThisDevice As Func(Of Boolean) = Function() viewState.ActiveView = ExternalControlView.ThisDevice
             deviceGroup.VisibleWhen = isThisDevice
-            controllersGroup.VisibleWhen = isThisDevice
+            controllersGroup.VisibleWhen = Function() isThisDevice() AndAlso Not isPersonalMode()
             verbsGrp.VisibleWhen = Function() isThisDevice() AndAlso readSnap().Verbs.Count > 0
             recentGrp.VisibleWhen = isThisDevice
 
-            groups.Add(ExternalControlPanel.BuildViewSwitcherGroup(ports, viewState))
+            groups.Add(ExternalControlPanel.BuildViewSwitcherGroup(ports, viewState, choice))
             groups.Add(waitingGrp)
-            groups.Add(ExternalControlPanel.BuildC1Group(ports, viewState))
+            groups.Add(ExternalControlPanel.BuildC1Group(ports, viewState, hasUsableAccount, supportsDrive:=False,
+                openExchange:=New KitCommand(ExternalControlElementIds.C1OpenExchange, W(ExternalControlKeys.OpenExchange), toDevices) With {
+                    .Glyph = "app.settings", .Availability = devicesAvailable}))
             groups.Add(ExternalControlPanel.BuildC2Group(ports, viewState))
             groups.Add(ExternalControlPanel.BuildDisallowedGroup(ports, viewState))
             groups.Add(ExternalControlPanel.BuildC3Group(ports, viewState))
@@ -112,6 +139,7 @@ Friend NotInheritable Class ExternalControlPage
             groups.Add(verbsGrp)
             groups.Add(recentGrp)
         Else
+            controllersGroup.VisibleWhen = Function() Not isPersonalMode()
             groups.Add(deviceGroup)
             groups.Add(waitingGrp)
             groups.Add(controllersGroup)
@@ -161,15 +189,18 @@ Friend NotInheritable Class ExternalControlPage
         If accessState IsNot Nothing Then accessState.RequestRefresh = post
         If viewState IsNot Nothing Then viewState.RequestRefresh = post
         Dim onSwitch As EventHandler = Sub(s, e) post()
+        Dim onAccessMode As EventHandler = Sub(s, e) post()
         Dim onPending As EventHandler = Sub(s, e) post()
         Dim onController As EventHandler = Sub(s, e) post()
         If ports.Switch IsNot Nothing Then AddHandler ports.Switch.Changed, onSwitch
+        If ports.AccessMode IsNot Nothing Then AddHandler ports.AccessMode.Changed, onAccessMode
         If ports.Pending IsNot Nothing Then AddHandler ports.Pending.Changed, onPending
         If ports.Controller IsNot Nothing Then AddHandler ports.Controller.Changed, onController
         Return New Unsubscribe(Sub()
                                    If accessState IsNot Nothing Then accessState.RequestRefresh = Nothing
                                    If viewState IsNot Nothing Then viewState.RequestRefresh = Nothing
                                    If ports.Switch IsNot Nothing Then RemoveHandler ports.Switch.Changed, onSwitch
+                                   If ports.AccessMode IsNot Nothing Then RemoveHandler ports.AccessMode.Changed, onAccessMode
                                    If ports.Pending IsNot Nothing Then RemoveHandler ports.Pending.Changed, onPending
                                    If ports.Controller IsNot Nothing Then RemoveHandler ports.Controller.Changed, onController
                                End Sub)
@@ -189,23 +220,10 @@ Friend NotInheritable Class ExternalControlPage
     ' ---- Group 1: t1 ---------------------------------------------------------------------------------------
 
     Private Shared Function BuildDeviceGroup(ctx As ViewerPageContext, ports As ExternalControlPorts,
-                                             readSnap As Func(Of PageSnapshot), setSwitch As Action(Of Boolean)) As SettingGroup
-        Dim choice As Func(Of ExternalControlStateChoice) =
-            Function()
-                Dim s As PageSnapshot = readSnap()
-                Dim switchNow As Boolean = If(ports.Switch IsNot Nothing, ports.Switch.IsOn, s.SwitchOn)
-                Return ExternalControlModel.ChooseState(switchNow, s.Entries.Count, s.AnyNeedsSignIn, s.AnyLiveStream)
-            End Function
-
-        Dim toDevices As Func(Of CommandContext, Task) =
-            Function(c)
-                ctx.Host.OpenDevicesSettings()
-                Return Task.CompletedTask
-            End Function
-
-        Dim devicesAvailable As Func(Of Availability) =
-            Function() If(ctx.Host.IsExchangeEnabled(), Availability.Ready, Availability.Absent)
-
+                                             choice As Func(Of ExternalControlStateChoice),
+                                             toDevices As Func(Of CommandContext, Task),
+                                             devicesAvailable As Func(Of Availability),
+                                             setSwitch As Action(Of Boolean)) As SettingGroup
         Dim openExchange As New KitCommand(ExternalControlKeys.OpenExchange, W(ExternalControlKeys.OpenExchange), toDevices) With {
             .Glyph = "app.settings", .Availability = devicesAvailable}
         Dim signIn As New KitCommand(ExternalControlKeys.SignIn, W(ExternalControlKeys.SignIn), toDevices) With {
@@ -220,6 +238,9 @@ Friend NotInheritable Class ExternalControlPage
                 .Write = setSwitch,
                 .DefaultValue = Function() False}}
 
+        ' FMSWIN-1379: the switch and the grants save, the refusal of an elevated program stays - say it where they are set.
+        Dim elevated As Boolean = SingleInstanceProtocol.IsProcessElevated()
+
         Return New SettingGroup(ExternalControlKeys.T1, W(ExternalControlKeys.T1)) With {
             .InitiallyOpen = True,
             .Summary = Function() W(choice().StateKey),
@@ -227,32 +248,32 @@ Friend NotInheritable Class ExternalControlPage
             .DynamicRows = Function()
                                Dim c As ExternalControlStateChoice = choice()
                                Dim actionCmd As KitCommand = StateActionOf(c, signIn, openExchange, ctx.Host.IsExchangeEnabled())
-                               Return New SettingBase() {
+                               Dim shown As New List(Of SettingBase) From {
                                    New InfoSetting(c.StateKey, String.Empty) With {
                                        .Value = Function() W(c.StateKey),
-                                       .Tone = Function() StateTone(c.State),
+                                       .Tone = Function() ExternalControlPanel.StateTone(c.State),
                                        .Command = actionCmd}}
+                               If elevated Then
+                                   shown.Add(New InfoSetting("ec-elevated", String.Empty) With {
+                                       .Value = Function() ExternalControlWords.ElevationWarning(),
+                                       .Tone = Function() Tone.Warning})
+                               End If
+                               Return shown.ToArray()
                            End Function}
     End Function
 
-    ''' <summary>Standalone T2 group placed above both views in dual-role mode (WINDOW.md 0.20/0.21).</summary>
-    Private Shared Function WaitingGroup(ports As ExternalControlPorts) As SettingGroup
+    ''' <summary>Standalone T2 group placed above both views in dual-role mode (WINDOW.md 0.20/0.21); hidden in personal mode (0.29 rule 32).</summary>
+    Private Shared Function WaitingGroup(ports As ExternalControlPorts, isPersonalMode As Func(Of Boolean)) As SettingGroup
         Return New SettingGroup(ExternalControlKeys.T2, W(ExternalControlKeys.T2)) With {
             .HideWhenEmpty = True,
-            .OpenWhen = Function() If(CurrentPending(ports).Count > 0, CType(True, Boolean?), Nothing),
-            .DynamicRows = Function() CurrentPending(ports).Select(Function(r) RequestRow(ports, r)).ToArray()}
+            .OpenWhen = Function() If(Not isPersonalMode() AndAlso CurrentPending(ports).Count > 0, CType(True, Boolean?), Nothing),
+            .DynamicRows = Function() If(isPersonalMode(),
+                                         Array.Empty(Of SettingBase)(),
+                                         CurrentPending(ports).Select(Function(r) RequestRow(ports, r)).ToArray())}
     End Function
 
     Private Shared Function CurrentPending(ports As ExternalControlPorts) As IReadOnlyList(Of ExternalControlPendingRequest)
         Return If(ports.Pending Is Nothing, Array.Empty(Of ExternalControlPendingRequest)(), ports.Pending.Snapshot())
-    End Function
-
-    Private Shared Function StateTone(state As ExternalControlState) As Tone
-        Select Case state
-            Case ExternalControlState.Ready : Return Tone.Ok
-            Case ExternalControlState.Off : Return Tone.Neutral
-            Case Else : Return Tone.Warning
-        End Select
     End Function
 
     Private Shared Function StateActionOf(c As ExternalControlStateChoice, signIn As KitCommand,
@@ -311,25 +332,7 @@ Friend NotInheritable Class ExternalControlPage
             .DynamicRows = Function() ExternalControlAccessTable.BuildRows(ports, accessState, toAccessSnap, isSwitchOn(), supportsDrive:=False, resnap:=resnap)}
     End Function
 
-    ' ---- Group 3: t4 ---------------------------------------------------------------------------------------
-
-    Private Shared Function VerbsGroup(ports As ExternalControlPorts, readSnap As Func(Of PageSnapshot)) As SettingGroup
-        Dim verbs As New ListSpec(Of RemoteControlVerbInfo)("t4-list-spec", Function(v) v.Name,
-            Function(ct) Task.FromResult(Of IReadOnlyList(Of RemoteControlVerbInfo))(
-                readSnap().Verbs.OrderBy(Function(v) v.Risk).ThenBy(Function(v) v.Name, StringComparer.Ordinal).ToList())) With {
-            .Columns = New ListColumn(Of RemoteControlVerbInfo)() {
-                New ListColumn(Of RemoteControlVerbInfo)("verb", Localization.T("Команда"),
-                    Function(v) If(ports.VerbSummary Is Nothing, v.Name, If(ports.VerbSummary.Invoke(v.Name), v.Name))) With {.Weight = 3, .MinWidth = 200, .Required = True, .Sortable = False},
-                New ListColumn(Of RemoteControlVerbInfo)("class", Localization.T("Вид"),
-                    Function(v) ExternalControlWords.ClassName(v.Risk)) With {.Weight = 3, .MinWidth = 160, .Sortable = False},
-                New ListColumn(Of RemoteControlVerbInfo)("asks", Localization.T("На этом устройстве"),
-                    Function(v) If(v.Confirm = RemoteControlConfirm.Device, W(ExternalControlKeys.AsksHere), "")) With {
-                    .Weight = 2, .MinWidth = 160, .Sortable = False}}}
-        Return New SettingGroup(ExternalControlKeys.T4, W(ExternalControlKeys.T4)) With {
-            .InitiallyOpen = False,
-            .VisibleWhen = Function() readSnap().Verbs.Count > 0,
-            .Rows = New SettingBase() {New ListSetting("t4-list", W(ExternalControlKeys.T4)) With {.List = verbs, .MaxRows = 12}}}
-    End Function
+    ' ---- Group 3: t4 is ExternalControlPanel.BuildAcceptedVerbsGroup ---------------------------------------
 
     Private Shared Function ToAccessSnapshot(s As PageSnapshot) As ExternalControlAccessSnapshot
         Dim snap As New ExternalControlAccessSnapshot() With {.Verbs = s.Verbs}
@@ -372,6 +375,9 @@ Friend NotInheritable Class ExternalControlPage
                 New ListColumn(Of ExternalControlLogRow)("device", Localization.T("Устройство"),
                     Function(r) ExternalControlModel.LogWho(r.Line)) With {
                     .MinWidth = 130, .Weight = 2, .Required = True, .Trim = ColumnTrim.End},
+                New ListColumn(Of ExternalControlLogRow)("program", Localization.TC("settings.nav", "Программа"),
+                    Function(r) r.Program) With {
+                    .MinWidth = 120, .Weight = 2, .Trim = ColumnTrim.End},
                 New ListColumn(Of ExternalControlLogRow)("request", Localization.T("Запрос"),
                     Function(r) If(String.IsNullOrEmpty(r.Line.Verb), String.Empty,
                                    If(ports.VerbSummary Is Nothing, r.Line.Verb, If(ports.VerbSummary.Invoke(r.Line.Verb), r.Line.Verb)))) With {
@@ -406,7 +412,15 @@ Friend NotInheritable Class ExternalControlPage
         If ports.ReadLog Is Nothing Then Return Array.Empty(Of ExternalControlLogRow)()
         Dim raw As IReadOnlyList(Of String) = ports.ReadLog.Invoke(FullLogTail)
         If raw Is Nothing Then Return Array.Empty(Of ExternalControlLogRow)()
-        Return ExternalControlModel.OrderedLines(raw, lineWords, FullLogTail)
+        Dim rows As IReadOnlyList(Of ExternalControlLogRow) = ExternalControlModel.OrderedLines(raw, lineWords, FullLogTail)
+        Dim programs As IReadOnlyDictionary(Of String, String) = ExternalControlPorts.DeviceProgramsById(ports)
+        For Each row As ExternalControlLogRow In rows
+            If row.Line.Verified AndAlso Not String.IsNullOrEmpty(row.Line.DeviceId) Then
+                Dim label As String = String.Empty
+                If programs.TryGetValue(row.Line.DeviceId, label) Then row.Program = label
+            End If
+        Next
+        Return rows
     End Function
 
     Private Shared Function OutcomeTone(token As String) As Tone

@@ -32,8 +32,14 @@ Friend NotInheritable Class ScheduledEditorShape
     Friend ReadOnly Property ShowsBackup As Boolean
     Friend ReadOnly Property ShowsConditions As Boolean
     Friend ReadOnly Property ShowsPreview As Boolean
+    ''' <summary>A backup chooses what it takes: one folder, or a FileDO backup set (FMSWIN-1208).</summary>
+    Friend ReadOnly Property ShowsBackupSource As Boolean
+    Friend ReadOnly Property ShowsBackupSet As Boolean
+    ''' <summary>False while a backup set is chosen: the set names its own folders.</summary>
+    Friend ReadOnly Property ShowsSource As Boolean
 
-    Private Sub New(action As ScheduledAction, sourceKind As ScheduledLocationKind, destinationKind As ScheduledLocationKind, driveSignedIn As Boolean)
+    Private Sub New(action As ScheduledAction, sourceKind As ScheduledLocationKind, destinationKind As ScheduledLocationKind, driveSignedIn As Boolean,
+                    backupSource As BackupSourceKind)
         _action = action
         _sourceKind = sourceKind
         _destinationKind = destinationKind
@@ -45,6 +51,9 @@ Friend NotInheritable Class ScheduledEditorShape
         ShowsDeleteOriginals = action = ScheduledAction.Archive
         ShowsFill = isFill
         ShowsBackup = isBackup
+        ShowsBackupSource = isBackup
+        ShowsBackupSet = isBackup AndAlso backupSource = BackupSourceKind.BackupSet
+        ShowsSource = Not ShowsBackupSet
         Dim selectsFiles As Boolean = Not isFill AndAlso Not isBackup
         ShowsRecursive = selectsFiles
         ShowsConditions = selectsFiles
@@ -57,6 +66,7 @@ Friend NotInheritable Class ScheduledEditorShape
     ''' not have offers nothing.</summary>
     Friend Function Offers(destination As Boolean, way As ScheduledPickerWay) As Boolean
         If destination AndAlso Not ShowsDestination Then Return False
+        If Not destination AndAlso Not ShowsSource Then Return False
         Select Case way
             Case ScheduledPickerWay.Folder
                 Return True
@@ -75,8 +85,9 @@ Friend NotInheritable Class ScheduledEditorShape
     End Function
 
     Friend Shared Function [For](action As ScheduledAction, sourceKind As ScheduledLocationKind,
-                                 destinationKind As ScheduledLocationKind, driveSignedIn As Boolean) As ScheduledEditorShape
-        Return New ScheduledEditorShape(action, sourceKind, destinationKind, driveSignedIn)
+                                 destinationKind As ScheduledLocationKind, driveSignedIn As Boolean,
+                                 Optional backupSource As BackupSourceKind = BackupSourceKind.Folder) As ScheduledEditorShape
+        Return New ScheduledEditorShape(action, sourceKind, destinationKind, driveSignedIn, backupSource)
     End Function
 
     ''' <summary>SaveIsDestructive of D5: Delete, or Archive with delete-originals (today's rule, :870).</summary>

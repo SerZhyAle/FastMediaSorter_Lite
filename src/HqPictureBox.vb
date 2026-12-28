@@ -49,6 +49,11 @@ Public Class HqPictureBox
     ''' <summary>Where the visible strip is painted, in control-client pixels.</summary>
     Public Property DestRect As Rectangle = Rectangle.Empty
 
+    ''' <summary>Area inside the control's client rectangle into which Fit mode fits the image
+    ''' (the area left free by pinned floating panels, FMSWIN-1130). Empty = the whole client
+    ''' rectangle via the base PictureBox SizeMode path.</summary>
+    Public Property FitViewport As Rectangle = Rectangle.Empty
+
     Protected Overrides Sub OnPaint(pe As PaintEventArgs)
         If Is_HighQuality_Scaling AndAlso Me.Image IsNot Nothing Then
             pe.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic
@@ -68,6 +73,25 @@ Public Class HqPictureBox
             End Using
             drew_Viewport = True
         End If
+
+#If Not NETFRAMEWORK Then
+        If Not drew_Viewport AndAlso Me.Image IsNot Nothing AndAlso Not FitViewport.IsEmpty AndAlso
+           Me.SizeMode = PictureBoxSizeMode.Zoom Then
+            Dim fitRect As Rectangle = ZoomMath.PictureBoxZoomBounds(Me.Image.Width, Me.Image.Height, FitViewport.Size)
+            If Not fitRect.IsEmpty Then
+                fitRect.Offset(FitViewport.Location)
+                If System.Drawing.ImageAnimator.CanAnimate(Me.Image) Then
+                    System.Drawing.ImageAnimator.UpdateFrames(Me.Image)
+                End If
+                Using attr As New System.Drawing.Imaging.ImageAttributes()
+                    attr.SetWrapMode(Drawing2D.WrapMode.TileFlipXY)
+                    pe.Graphics.DrawImage(Me.Image, fitRect, 0, 0,
+                                          Me.Image.Width, Me.Image.Height, GraphicsUnit.Pixel, attr)
+                End Using
+                drew_Viewport = True
+            End If
+        End If
+#End If
 
         If Not drew_Viewport Then
             MyBase.OnPaint(pe)

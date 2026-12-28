@@ -7,6 +7,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text
 Imports System.Threading
+Imports Sza.FileEngineKit
 
 ' The archive action of a scheduled operation (ticket 222, D4): one zip per run, entries carrying the
 ' relative path, the originals kept - unless "delete originals after verification" is set, in which
@@ -130,8 +131,8 @@ Friend NotInheritable Class ScheduledArchiveWriter
                 End If
                 ' The common writer has already closed and read back every byte.
                 ct.ThrowIfCancellationRequested()
-                Dim moveVerdict As FileDoCliVerdict = Nothing
-                If Not FileDoCli.TryMoveFile(stage, target, overwrite:=False, permanentReplace:=True, ct, moveVerdict, FileDoLocator.Find()) Then
+                Dim moveVerdict As FileEngineExecutionResult = Nothing
+                If Not FileEngineBridge.TryMoveFile(stage, target, overwrite:=False, permanentReplace:=True, ct, moveVerdict, FileDoLocator.Find()) Then
                     File.Move(stage, target)
                 End If
                 VerifiedZipWriter.Verify(target, artifact.Records, ct)

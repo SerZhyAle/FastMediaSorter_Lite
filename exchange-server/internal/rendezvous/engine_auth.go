@@ -1,6 +1,7 @@
 package rendezvous
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -26,6 +27,11 @@ func (e *Engine) welcomeBody(account string, interval int) wire.WelcomeBody {
 		wb.FileBytes = &lim.MaxBytes
 		wb.FilesPerAccount = &lim.MaxTransfers
 		wb.FileBytesPerAccount = &lim.MaxAccountBytes
+	}
+	if e.circleListed() {
+		lim := e.circleLimits(account)
+		wb.CircleBoxesPerAccount = &lim.MaxBoxes
+		wb.CircleBytesPerAccount = &lim.MaxAccountBytes
 	}
 	return wb
 }
@@ -57,10 +63,10 @@ func (e *Engine) hashBounded(pw string) (string, error) {
 }
 
 // deviceSpec is what an enroll or a register says about the device.
-func deviceSpec(login, deviceID, name, product, version, platform string, roles, caps []string, receiver []byte, key *wire.E2EKey) accounts.EnrollSpec {
+func deviceSpec(login, deviceID, name, product, version, platform string, roles, caps []string, receiver []byte, key *wire.E2EKey, circle json.RawMessage) accounts.EnrollSpec {
 	return accounts.EnrollSpec{
 		Account: login, DeviceID: deviceID, Name: name, Product: product, ProductVersion: version,
-		Platform: platform, Roles: knownRoles(roles), Capabilities: caps, Receiver: receiver, E2EKey: key,
+		Platform: platform, Roles: knownRoles(roles), Capabilities: caps, Receiver: receiver, E2EKey: key, Circle: circle,
 	}
 }
 
@@ -69,7 +75,7 @@ func deviceSpec(login, deviceID, name, product, version, platform string, roles,
 func (e *Engine) admit(st *Stream, d accounts.Device, keepalive int) (*Session, time.Duration) {
 	e.cfg.Dir.DeviceEnrolled(directory.DeviceInfo{
 		ID: d.ID, Account: d.Account, Name: d.Name, Product: d.Product, ProductVersion: d.ProductVersion,
-		Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey,
+		Platform: d.Platform, Roles: d.Roles, Capabilities: d.Capabilities, Receiver: d.Receiver, E2EKey: d.E2EKey, Circle: d.Circle,
 	})
 	e.track(d.ID, st)
 	interval := e.p.clampKeepalive(keepalive)
@@ -153,7 +159,7 @@ func (e *Engine) Enroll(st *Stream, m *wire.Enroll) Result {
 		return refused(wire.ReasonBadCredentials)
 	}
 
-	en, err := e.cfg.Accounts.Enroll(deviceSpec(login, m.DeviceID, m.DeviceName, m.Product, m.ProductVersion, m.Platform, m.Roles, m.Capabilities, m.Receiver, m.E2EKey))
+	en, err := e.cfg.Accounts.Enroll(deviceSpec(login, m.DeviceID, m.DeviceName, m.Product, m.ProductVersion, m.Platform, m.Roles, m.Capabilities, m.Receiver, m.E2EKey, m.Circle))
 	switch {
 	case errors.Is(err, accounts.ErrIDCollision):
 		e.cfg.Log.Info("enroll-refused", logx.Login(login), logx.Device(m.DeviceID), logx.Text("reason", string(wire.ReasonIDCollision)))
@@ -254,7 +260,7 @@ func (e *Engine) Register(st *Stream, m *wire.Register) Result {
 
 	en, err := e.cfg.Accounts.RegisterAccount(accounts.RegisterSpec{
 		Login: login, PasswordRecord: rec, Kind: kind, InvitationCode: code, SharedInvitation: shared,
-		Device: deviceSpec(login, m.DeviceID, m.DeviceName, m.Product, m.ProductVersion, m.Platform, m.Roles, m.Capabilities, m.Receiver, m.E2EKey),
+		Device: deviceSpec(login, m.DeviceID, m.DeviceName, m.Product, m.ProductVersion, m.Platform, m.Roles, m.Capabilities, m.Receiver, m.E2EKey, m.Circle),
 	})
 	switch {
 	case errors.Is(err, accounts.ErrInvitationInvalid):

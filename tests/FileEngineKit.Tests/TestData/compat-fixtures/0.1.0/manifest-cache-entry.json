@@ -1,0 +1,27 @@
+{
+  "release": "0.1.0",
+  "exePath": "C:\\Tools\\FileDO\\filedo.exe",
+  "lastWriteTimeUtc": "2026-12-26T04:00:00Z",
+  "cliVersion": "1.2",
+  "manifest": {
+    "schemaVersion": 1,
+    "product": "FileDO",
+    "cliVersion": "1.2",
+    "families": [
+      {
+        "name": "target-first",
+        "operations": [
+          {
+            "name": "copy",
+            "aliases": ["cp"],
+            "options": ["--replace", "--json", "nohist"],
+            "supportsJson": true
+          }
+        ]
+      }
+    ],
+    "commands": [
+      { "name": "commands" }
+    ]
+  }
+}

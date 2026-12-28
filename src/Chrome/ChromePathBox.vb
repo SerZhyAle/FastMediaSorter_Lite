@@ -55,6 +55,7 @@ Friend NotInheritable Class ChromePathBox
                              Function() ChromeToolTip.ResolvePalette(theme),
                              Function() theme.IsHighContrast OrElse SystemInformation.HighContrast)
         AddHandler input.MouseDown, Sub(sender, args)
+                                        HideTooltip()
                                         If args.Button = MouseButtons.Left Then BeginEditing()
                                     End Sub
         AddHandler input.KeyDown, AddressOf InputKeyDown
@@ -75,7 +76,10 @@ Friend NotInheritable Class ChromePathBox
         AddHandler debounce.Tick, AddressOf CompletePath
         AddHandler input.HandleCreated, Sub()
                                             If editHook IsNot Nothing Then editHook.ReleaseHandle()
-                                            editHook = New PathEditHook(input.Handle, Sub() RaiseEvent ContextRequested(Me, EventArgs.Empty))
+                                            editHook = New PathEditHook(input.Handle, Sub()
+                                                                                          HideTooltip()
+                                                                                          RaiseEvent ContextRequested(Me, EventArgs.Empty)
+                                                                                      End Sub)
                                         End Sub
     End Sub
 
@@ -222,6 +226,13 @@ Friend NotInheritable Class ChromePathBox
         tooltip.SetToolTip(Me, text)
         tooltip.SetToolTip(input, text)
     End Sub
+    Public Sub HideTooltip()
+        Try
+            If Not IsDisposed AndAlso IsHandleCreated Then tooltip.Hide(Me)
+            If input IsNot Nothing AndAlso Not input.IsDisposed AndAlso input.IsHandleCreated Then tooltip.Hide(input)
+        Catch
+        End Try
+    End Sub
     Public Sub EndEditing(Optional cancel As Boolean = False)
         If Not editing Then Return
         debounce.Stop()
@@ -292,11 +303,13 @@ Friend NotInheritable Class ChromePathBox
         Dim host As Form = FindForm()
         Dim menu As ChromeTheme = If(MenuTheme IsNot Nothing, MenuTheme.Invoke(), Nothing)
         If menu Is Nothing Then menu = ChromeTheme.ForMenu(Nothing)
+        HideTooltip()
         ChromeMenu.ShowPopup(If(host.Owner, host), PointToScreen(New Point(0, Height)), entries, menu, scaleFactor, rtl, input.Font, symbols,
                              focusFirstRow:=False, isSuggestionList:=isSuggestionList)
     End Sub
     Protected Overrides Sub OnMouseDown(args As MouseEventArgs)
         MyBase.OnMouseDown(args)
+        HideTooltip()
         If args.Button = MouseButtons.Left AndAlso Not editing AndAlso input.Bounds.Contains(args.Location) Then
             BeginEditing()
         End If
@@ -304,8 +317,10 @@ Friend NotInheritable Class ChromePathBox
     Protected Overrides Sub OnMouseUp(args As MouseEventArgs)
         MyBase.OnMouseUp(args)
         If args.Button = MouseButtons.Right Then
+            HideTooltip()
             RaiseEvent ContextRequested(Me, EventArgs.Empty)
         ElseIf args.Button = MouseButtons.Left AndAlso Not editing AndAlso Not input.Bounds.Contains(args.Location) Then
+            HideTooltip()
             ShowPaths(recent, True)
         End If
     End Sub

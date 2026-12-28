@@ -57,6 +57,8 @@ Partial Public Class Main_Form
     Private Const CompanionScheduleCommandPrefix As String = "::fms-schedule::"
     ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3) in the Share Manager.</summary>
     Private Const CompanionExchangeCommand As String = "::fms-exchange::"
+    ''' <summary>FMSWIN-1140: viewer-originated folder share request prefix so Share Manager shows self-initiated wording.</summary>
+    Private Const CompanionViewerShareCommandPrefix As String = "::fms-viewer-share::"
     ''' <summary>Spec 227 T-3: "this is the phone's connection code the Share Manager read - import it here",
     ''' a prefix plus the code text. The mirror image of the wake above: the Share Manager sends it, only to a
     ''' viewer proven to understand it, and the code is a secret holder - never logged on either side.</summary>
@@ -108,10 +110,6 @@ Partial Public Class Main_Form
     <DllImport("user32.dll", SetLastError:=True)>
     Private Shared Function AllowSetForegroundWindow(dwProcessId As Integer) As Boolean
     End Function
-
-    ''' <summary>ASFW_ANY - allow any process to set the foreground window (used
-    ''' before a cold Process.Start, when we don't yet have the child's PID).</summary>
-    Private Const ASFW_ANY As Integer = -1
 
     ' The right-click item that leads here now lives in Main_Form.FolderMenu.vb, next to
     ' "Select folder..": the menu belongs to the folder box, not to the Share feature.
@@ -395,6 +393,8 @@ Partial Public Class Main_Form
         Dim receiver As Version = If(running = True, RunningCompanionVersion(), FileVersionOfExe(exePath))
         Dim plan As ActivationPlan = ShareActivationPolicy.PlanFor(folder, receiver)
         Dim sentFolder As String = If(plan = ActivationPlan.SendFolder, folder, "")
+        Dim viewerSharePayload As String = If(sentFolder.Length > 0,
+            If(ShareActivationPolicy.IsViewerShareCapable(receiver), CompanionViewerShareCommandPrefix & sentFolder, sentFolder), "")
         Dim sendIntent As Boolean = (addResource AndAlso sentFolder.Length = 0) OrElse (addResourceCamera AndAlso sentFolder.Length = 0)
         sendIntent = sendIntent AndAlso ShareActivationPolicy.IsAddResourceCapable(receiver)
         Dim cameraIntent As Boolean = addResourceCamera AndAlso sendIntent
@@ -402,7 +402,7 @@ Partial Public Class Main_Form
         If running = True OrElse elsewhere Then
             AppFileLogger.WriteLine("ShareLauncher: Companion running - " & plan.ToString() & If(cameraIntent, " + add-resource-camera", If(sendIntent, " + add-resource", "")))
             Dim cmd As String = If(cameraIntent, CompanionAddResourceCameraCommand, If(sendIntent, CompanionAddResourceCommand, CompanionShowWindowCommand))
-            Dim payload As String = If(sentFolder.Length > 0, sentFolder, cmd)
+            Dim payload As String = If(viewerSharePayload.Length > 0, viewerSharePayload, cmd)
             Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(payload))
             If outcome = ForwardOutcome.Delivered Then
                 If plan = ActivationPlan.WakeAndAdvise Then AdviseManualAdd(folder)
@@ -416,7 +416,7 @@ Partial Public Class Main_Form
             Return
         End If
 
-        ColdStartCompanion(exePath, sentFolder, sendIntent, cameraIntent)
+        ColdStartCompanion(exePath, viewerSharePayload, sendIntent, cameraIntent)
         If plan = ActivationPlan.WakeAndAdvise Then AdviseManualAdd(folder)
     End Function
 
@@ -503,7 +503,7 @@ Partial Public Class Main_Form
         Try
             ' Let the freshly-launched Companion raise its window in front of us
             ' (we don't have its PID yet, so grant to any process).
-            Try : AllowSetForegroundWindow(ASFW_ANY) : Catch : End Try
+            Try : Sza.ActivationKit.ForegroundActivation.AllowAnyProcessToTakeForeground() : Catch : End Try
             Dim psi As New ProcessStartInfo(exePath) With {.UseShellExecute = True}
             ' With no folder we still have to SAY "show your window": a bare launch
             ' obeys Companion's own "open the manager window at startup" option (off

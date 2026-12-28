@@ -323,4 +323,81 @@ Public NotInheritable Class QuestionDialogFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Native_hwnd_owned_dialog_centers_over_owner_and_clamps_to_work_area()
+        ' Pure geometry: fullscreen 1920x1080 (FMSWIN-1054 repro), offset viewer, partially off-screen owner,
+        ' minimized off-screen owner fallback to work area, secondary monitor with negative coords, 150% DPI,
+        ' taller/wider than work area, empty current rect, empty owner rect fallback, and empty work area.
+        Assert.Equal(New Int32Rect(740, 430, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 440, 220), New Int32Rect(0, 0, 1920, 1080), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(780, 440, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 440, 220), New Int32Rect(500, 200, 1000, 700), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(1480, 812, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 440, 220), New Int32Rect(1500, 800, 800, 600), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(740, 406, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 440, 220), New Int32Rect(-32000, -32000, 160, 28), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(-1180, 430, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(-1894, 26, 440, 220), New Int32Rect(-1920, 0, 1920, 1080), New Int32Rect(-1920, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(630, 375, 660, 330),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(39, 39, 660, 330), New Int32Rect(0, 0, 1920, 1080), New Int32Rect(0, 0, 1920, 1008)))
+        Assert.Equal(New Int32Rect(0, 0, 2000, 1200),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 2000, 1200), New Int32Rect(0, 0, 1920, 1080), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(26, 26, 0, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 0, 220), New Int32Rect(0, 0, 1920, 1080), New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(740, 406, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 440, 220), Int32Rect.Empty, New Int32Rect(0, 0, 1920, 1032)))
+        Assert.Equal(New Int32Rect(740, 430, 440, 220),
+                     KitDialog.CenterRectOverOwner(New Int32Rect(26, 26, 440, 220), New Int32Rect(0, 0, 1920, 1080), Int32Rect.Empty))
+
+        Sta.Run(
+            Sub()
+                Dim host = ListTestHost.EnsureHost(dark:=False, factor:=1.0)
+                Dim fakeOwner As New IntPtr(12345)
+                Dim ownerRect As New Int32Rect(0, 0, 1920, 1080)
+                Dim work As New Int32Rect(0, 0, 1920, 1032)
+                Dim moved As New List(Of Int32Rect)()
+                Dim spec As New QuestionDialog("q.delete-one", "Confirm delete", "Move photo.jpg to Recycle Bin?") With {
+                    .Width = DialogWidth.Narrow,
+                    .Answers = New DialogAnswer() {
+                        New DialogAnswer("delete", "Delete", AnswerRole.Destructive),
+                        New DialogAnswer("cancel", "Cancel", AnswerRole.Cancel) With {.IsDefault = True}
+                    }
+                }
+                Dim dlg = KitDialogs.Build(spec, host)
+                dlg.WindowStartupLocation = WindowStartupLocation.Manual
+                dlg.Left = -20000
+                dlg.Top = -20000
+                dlg.ShowActivated = False
+                dlg.WorkAreaReader = Function(hwnd) work
+                dlg.WindowRectReader = Function(hwnd)
+                                           If hwnd = fakeOwner Then Return ownerRect
+                                           Return New Int32Rect(26, 26, 440, 220)
+                                       End Function
+                dlg.WindowMover = Sub(hwnd, rect) moved.Add(rect)
+                dlg.Show()
+                Try
+                    ListTestHost.Pump(dlg.Dispatcher)
+                    ' Manual startup location is never moved.
+                    dlg.OwnerHandleForPrep = fakeOwner
+                    moved.Clear()
+                    dlg.CenterOverOwner()
+                    Assert.Empty(moved)
+
+                    ' CenterOwner with a native owner handle centers over the owner's rect.
+                    dlg.WindowStartupLocation = WindowStartupLocation.CenterOwner
+                    dlg.CenterOverOwner()
+                    Assert.Single(moved)
+                    Assert.Equal(New Int32Rect(740, 430, 0, 0), moved(0))
+
+                    ' Zero owner handle skips native centering.
+                    dlg.OwnerHandleForPrep = IntPtr.Zero
+                    moved.Clear()
+                    dlg.CenterOverOwner()
+                    Assert.Empty(moved)
+                Finally
+                    dlg.Close()
+                End Try
+            End Sub)
+    End Sub
+
 End Class

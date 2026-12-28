@@ -149,6 +149,8 @@ Friend NotInheritable Class ManagerPageContext
     Friend Property ExchangeServerGateOpen As Func(Of Boolean)
     ''' <summary>Cached server state for W3 «Сервер обмена» (FMSWIN-0393 stage 15-B).</summary>
     Friend Property Server As ServerAdminContext
+    ''' <summary>Personal-mode offered drives and folders manager (FMSWIN-1317, P10a).</summary>
+    Friend Property OfferedFolders As PersonalOfferedManager
     ''' <summary>Fixture/live remote-admin context for `remote-exchange`; Nothing in live mode until the page opens (dormant while gate is shut).</summary>
     Friend Property RemoteExchange As RemoteExchangeContext
 
@@ -160,6 +162,8 @@ Friend NotInheritable Class ManagerPageContext
     ''' <summary>Tells the open windows that the parts changed. A context without it (a fixture) tells nobody.</summary>
     Friend Property RaisePartsChanged As Action
 
+    Private Shared s_partsRevision As Integer
+    Private _partsRevision As Integer = Volatile.Read(s_partsRevision)
     Private _serverFeaturesOn As Boolean?
     Private _workerAvailable As Boolean?
     Private _readFor As ManagerSnapshot
@@ -182,9 +186,17 @@ Friend NotInheritable Class ManagerPageContext
         End Get
     End Property
 
+    ''' <summary>Signals every open <see cref="ManagerPageContext"/> to drop cached gate reads and reload live switch
+    ''' snapshots on the next tree rebuild (ticket FMSWIN-1175).</summary>
+    Friend Shared Sub NotifyLivePartsChanged()
+        Interlocked.Increment(s_partsRevision)
+    End Sub
+
     ''' <summary>Called after the server features were switched: the gates and the installed parts are read again,
     ''' then the open windows rebuild (KIT_API 3.2).</summary>
     Friend Sub ReportPartsChanged()
+        NotifyLivePartsChanged()
+        SyncLiveRevision()
         _serverFeaturesOn = ReadNow(ReadServerFeatures)
         _workerAvailable = ReadNow(ReadWorkerAvailable)
         Dim installed As ManagerInstalledParts = TryCast(Parts, ManagerInstalledParts)
@@ -192,8 +204,26 @@ Friend NotInheritable Class ManagerPageContext
         RaisePartsChanged?.Invoke()
     End Sub
 
-    ''' <summary>A new snapshot object marks a refresh.</summary>
+    ''' <summary>Applies any process-wide parts or setup-switch revision bump once per context (zero I/O when unchanged).</summary>
+    Friend Sub SyncLiveRevision()
+        Dim rev As Integer = Volatile.Read(s_partsRevision)
+        If _partsRevision = rev Then Return
+        _partsRevision = rev
+        _serverFeaturesOn = Nothing
+        _workerAvailable = Nothing
+        If IsFixture Then Return
+        Dim installed As ManagerInstalledParts = TryCast(Parts, ManagerInstalledParts)
+        If installed IsNot Nothing Then installed.Reload()
+        If ReadServerFeatures Is Nothing AndAlso ReadWorkerAvailable Is Nothing Then Return
+        Startup.Reload()
+        NetworkBaseline = NetworkPolicyBaseline.Read(LastStatus)
+        NetworkServiceHost = ServerFeatures.IsSystemServiceHost()
+        CanWithdrawServer = ServerFeatures.CanWithdraw()
+    End Sub
+
+    ''' <summary>A new snapshot object or parts revision marks a refresh.</summary>
     Private Sub DropReadsAfterRefresh()
+        SyncLiveRevision()
         Dim current As ManagerSnapshot = Snapshot?.Current
         If current Is _readFor Then Return
         _readFor = current
@@ -264,7 +294,6 @@ Friend NotInheritable Class ManagerPageContext
             Dim parts As IInstalledParts = LiveParts
             Dim ctx As New ManagerPageContext With {
                 .Engine = engine,
-                .AutostartEnabled = AddressOf ReadAutostart,
                 .FeatureEnabled = Function() engine.FeatureEnabled,
                 .SetFeatureEnabled = Sub(value) engine.FeatureEnabled = value,
                 .Session = s_session,
@@ -274,6 +303,7 @@ Friend NotInheritable Class ManagerPageContext
                 .WriteFirstStepsDismissed = AddressOf ShareSettings.WriteFirstStepsDismissed,
                 .ExchangeServerGateOpen = AddressOf ExchangeFirstRunModel.GateOpen,
                 .Server = ServerAdminContext.Shared,
+                .OfferedFolders = PersonalOfferedManager.Current,
                 .ReadServerFeatures = AddressOf ServerFeatures.IsEnabled,
                 .ReadWorkerAvailable = AddressOf WorkerProcess.IsAvailable,
                 .ReadWorkerStatus = Function(ct) ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(ct),
@@ -783,7 +813,7 @@ Friend NotInheritable Class ManagerPageContext
         If beforeSupported <> afterSupported OrElse
            beforeAutostart <> afterAutostart OrElse
            Not String.Equals(beforeHead, afterHead, StringComparison.Ordinal) Then
-            RefreshLater(PageSession)
+            RefreshLater()
         End If
         Return rows
     End Function
@@ -792,24 +822,53 @@ Friend NotInheritable Class ManagerPageContext
     ''' they say asks for one more refresh. Also runs the once-per-process served-folder grant offer (slice 11-H).</summary>
     Friend Async Function LoadFoldersAsync(ct As CancellationToken) As Task(Of IReadOnlyList(Of FolderRow))
         Dim before As String = Folders.HeadSignature()
+        Dim beforeBroadcasts As Boolean = BroadcastsOffered()
+        Dim beforeDisks As Boolean = DiskSharingSupported()
         Dim rows As IReadOnlyList(Of FolderRow) = Await Folders.Load(ct)
         If PageSession IsNot Nothing AndAlso IsServiceHost AndAlso Folders.OfferGrant IsNot Nothing Then
             Dim offerHint As String = Await Folders.OfferGrant.Invoke(rows, PageSession)
             If Not String.IsNullOrEmpty(offerHint) Then PageSession.Notify(offerHint, Tone.Warning)
         End If
-        If Not String.Equals(before, Folders.HeadSignature(), StringComparison.Ordinal) Then RefreshLater(PageSession)
+        If Not String.Equals(before, Folders.HeadSignature(), StringComparison.Ordinal) OrElse
+           beforeBroadcasts <> BroadcastsOffered() OrElse
+           beforeDisks <> DiskSharingSupported() Then
+            RefreshLater()
+        End If
         Return rows
     End Function
 
-    ' Posted twice, so the refresh starts after the list took the rows of the load that asked for it.
-    Private Shared Sub RefreshLater(session As IPageSession)
-        Dim sync As SynchronizationContext = SynchronizationContext.Current
-        If session Is Nothing OrElse sync Is Nothing Then Return
-        sync.Post(Sub(first As Object)
-                      sync.Post(Sub(second As Object)
-                                    Dim unused As Task = session.RefreshAsync()
-                                End Sub, Nothing)
-                  End Sub, Nothing)
+    Private Sub RefreshLater()
+        ScheduleRefreshLater(Function() PageSession, SynchronizationContext.Current)
+    End Sub
+
+    ' Posted twice so the refresh starts after the list took the rows of the load that asked for it; falls back to the
+    ' WPF dispatcher when the continuation resumed without a SynchronizationContext (e.g. WinForms-hosted TrayContext).
+    Friend Shared Sub ScheduleRefreshLater(resolveSession As Func(Of IPageSession),
+                                           sync As SynchronizationContext,
+                                           Optional fallbackPost As Action(Of Action) = Nothing)
+        If resolveSession Is Nothing Then Return
+        Dim invokeRefresh As Action = Sub()
+                                          Dim target As IPageSession = resolveSession.Invoke()
+                                          If target IsNot Nothing Then
+                                              Dim unused As Task = target.RefreshAsync()
+                                          End If
+                                      End Sub
+        If sync IsNot Nothing Then
+            sync.Post(Sub(first As Object)
+                          sync.Post(Sub(second As Object) invokeRefresh(), Nothing)
+                      End Sub, Nothing)
+            Return
+        End If
+        If fallbackPost IsNot Nothing Then
+            fallbackPost.Invoke(invokeRefresh)
+            Return
+        End If
+        Dim disp As System.Windows.Threading.Dispatcher = System.Windows.Application.Current?.Dispatcher
+        If disp Is Nothing OrElse disp.HasShutdownStarted OrElse disp.HasShutdownFinished Then Return
+        disp.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                         New Action(Sub()
+                                        disp.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, invokeRefresh)
+                                    End Sub))
     End Sub
 
     ''' <summary>The head row «Раздача»: the first case that matches wins (structure sm-folders 1.3).</summary>
@@ -1021,16 +1080,6 @@ Friend NotInheritable Class ManagerPageContext
         End Try
     End Function
 
-    Private Shared Function ReadAutostart() As Boolean
-        Try
-            Dim settings As New ShareSettings()
-            settings.Load()
-            Return settings.AutostartEnabled
-        Catch
-            Return False
-        End Try
-    End Function
-
 #Region "Exchange account (stage 13)"
     ' The members the five exchange account pages read (ticket FMSWIN-0402, specification 13-sm-account, slice 13-D).
     ' Every machine read of those pages goes through one of these members, so a fixture replaces the read by a delegate and
@@ -1088,6 +1137,20 @@ Friend NotInheritable Class ManagerPageContext
     Friend Property ReadTicketSettings As Func(Of TicketReceiveSettings)
     ''' <summary>Replaces <c>ExternalControlLauncher.PagePorts</c>; Nothing = live launcher ports.</summary>
     Friend Property ReadExternalControlPorts As Func(Of ExternalControlPorts)
+    ''' <summary>FMSWIN-1319: replaces <c>ExchangeDeviceAgent.GetMyDevicesSnapshot</c> in fixtures.</summary>
+    Friend Property ReadMyDevicesSnapshot As Func(Of ManagerMyDevicesSnapshot)
+    ''' <summary>FMSWIN-1319: replaces <c>ExchangeAccessModes.ShareManager</c> in fixtures.</summary>
+    Friend Property AccessModeStore As IExchangeAccessModeStore
+    ''' <summary>FMSWIN-1319: optional hook for opening the single-act link-screen dialog.</summary>
+    Friend OpenLinkScreenAction As Func(Of IPageSession, Task)
+    ''' <summary>FMSWIN-1319: optional hook for opening offered-screen.</summary>
+    Friend OpenOfferedFoldersAction As Action(Of IPageSession)
+    ''' <summary>FMSWIN-1319: optional hook for opening a linked peer's offered files.</summary>
+    Friend OpenPeerFilesAction As Func(Of ManagerMyDeviceItem, IPageSession, Task)
+    ''' <summary>FMSWIN-1319: optional hook for opening C2 External control for a peer.</summary>
+    Friend OpenPeerControlAction As Action(Of String)
+    ''' <summary>FMSWIN-1319: optional hook for one-act circle member removal (revoke + secret rotation).</summary>
+    Friend RemoveCircleMemberAction As Func(Of String, IPageSession, Task)
     ''' <summary>Fixture seam overriding whether Google Drive is signed in for External control availability.</summary>
     Friend Property ReadDriveCommandConfigured As Func(Of Boolean)
     ''' <summary>Replaces <c>ExchangeDeviceHost.DriveSignInChanged</c>; Nothing = live host notification.</summary>
@@ -1382,6 +1445,140 @@ Friend NotInheritable Class ManagerPageContext
         End If
         Return DriveChannelHosts.IsSignedInNow()
     End Function
+
+    ' --- FMSWIN-1319: personal access mode & "My devices" helpers --------------------------------------------
+
+    Private _fixtureAccessMode As IExchangeAccessModeStore
+
+    Friend Function AccessMode() As IExchangeAccessModeStore
+        If AccessModeStore IsNot Nothing Then Return AccessModeStore
+        If IsFixture Then
+            If _fixtureAccessMode Is Nothing Then
+                _fixtureAccessMode = New ExchangeRegistryAccessModeStore(ExchangeCommandProgram.ShareManager, New FixtureAccessModeMemoryPort())
+            End If
+            Return _fixtureAccessMode
+        End If
+        Return ExchangeAccessModes.ShareManager
+    End Function
+
+    Friend Function MyDevicesSnapshot() As ManagerMyDevicesSnapshot
+        If ReadMyDevicesSnapshot IsNot Nothing Then Return ReadMyDevicesSnapshot.Invoke()
+        If IsFixture Then Return ManagerMyDevicesSnapshot.Empty
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then
+            Dim modeNow As RemoteControlAccessMode = AccessMode().Mode
+            Return New ManagerMyDevicesSnapshot(False, False, modeNow, False, False, False,
+                                                Array.Empty(Of ManagerMyDeviceItem)(), Array.Empty(Of ManagerMyDeviceItem)(), String.Empty)
+        End If
+        Return current.GetMyDevicesSnapshot()
+    End Function
+
+    Friend Async Function OpenLinkScreenAsync(session As IPageSession) As Task
+        If OpenLinkScreenAction IsNot Nothing Then
+            Await OpenLinkScreenAction.Invoke(session)
+            Return
+        End If
+        If IsFixture OrElse session Is Nothing Then Return
+        Dim actions As New ManagerLinkScreenActions(Me)
+        Dim outcome As DialogOutcome = Await session.ShowAsync(ManagerLinkDeviceDialog.CreateDialog(actions, ownerHandle:=session.OwnerHandle))
+        If outcome IsNot Nothing AndAlso outcome.IsAffirmative Then
+            Await session.RefreshAsync()
+        End If
+    End Function
+
+    Friend Sub OpenOfferedFolders(session As IPageSession)
+        If OpenOfferedFoldersAction IsNot Nothing Then
+            OpenOfferedFoldersAction.Invoke(session)
+            Return
+        End If
+        If IsFixture Then Return
+        KitWindows.Open(Nothing, ManagerUiCatalog.OfferedFolders(Me), OfferedFoldersPage.WindowId, Nothing)
+    End Sub
+
+    Friend Async Function OpenPeerFilesAsync(member As ManagerMyDeviceItem, session As IPageSession) As Task
+        If OpenPeerFilesAction IsNot Nothing Then
+            Await OpenPeerFilesAction.Invoke(member, session)
+            Return
+        End If
+        If IsFixture Then Return
+        If Not ViewerLauncher.Launch() Then
+            session?.Notify(Localization.TF("{0} не найден рядом.", ProductNames.ShortLegacy), Tone.Warning)
+        End If
+        Await Task.CompletedTask
+    End Function
+
+    Friend Sub OpenPeerControl(deviceId As String)
+        If OpenPeerControlAction IsNot Nothing Then
+            OpenPeerControlAction.Invoke(deviceId)
+            Return
+        End If
+        If IsFixture Then Return
+        ExternalControlLauncher.SelectDeviceForControl(deviceId)
+        OpenExternalControl(False)
+    End Sub
+
+    Friend Async Function RemoveCircleMemberAsync(deviceId As String, session As IPageSession) As Task
+        If RemoveCircleMemberAction IsNot Nothing Then
+            Await RemoveCircleMemberAction.Invoke(deviceId, session)
+            Return
+        End If
+        If IsFixture OrElse String.IsNullOrEmpty(deviceId) Then Return
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            Return
+        End If
+        Dim res As ExchangeKitCircleRotationResult = Await current.RemoveCircleMemberAsync(deviceId, If(session Is Nothing, CancellationToken.None, session.Cancel))
+        If Not res.Succeeded Then
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+        End If
+        If session IsNot Nothing Then Await session.RefreshAsync()
+    End Function
+
+    Friend Function SubscribeCircle(changed As Action) As IDisposable
+        If changed Is Nothing OrElse IsFixture Then Return Nothing
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then Return Nothing
+        Dim handler As EventHandler = Sub(s, e) changed()
+        AddHandler current.CircleStateChanged, handler
+        Return New CircleSubDisposable(Sub() RemoveHandler current.CircleStateChanged, handler)
+    End Function
+
+    Friend Function SubscribeAccessMode(changed As Action) As IDisposable
+        If changed Is Nothing Then Return Nothing
+        Dim store As IExchangeAccessModeStore = AccessMode()
+        If store Is Nothing Then Return Nothing
+        Dim handler As EventHandler = Sub(s, e) changed()
+        AddHandler store.Changed, handler
+        Return New CircleSubDisposable(Sub() RemoveHandler store.Changed, handler)
+    End Function
+
+    Private NotInheritable Class CircleSubDisposable
+        Implements IDisposable
+        Private _undo As Action
+        Friend Sub New(undo As Action)
+            _undo = undo
+        End Sub
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Interlocked.Exchange(_undo, Nothing)?.Invoke()
+        End Sub
+    End Class
+
+    Private NotInheritable Class FixtureAccessModeMemoryPort
+        Implements IExchangeSettingsPort
+        Private ReadOnly _values As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        Public Function GetValue(name As String) As String Implements IExchangeSettingsPort.GetValue
+            Dim v As String = ""
+            _values.TryGetValue(If(name, ""), v)
+            Return If(v, "")
+        End Function
+        Public Sub SetValue(name As String, value As String) Implements IExchangeSettingsPort.SetValue
+            _values(If(name, "")) = If(value, "")
+        End Sub
+        Public Sub DeleteValue(name As String) Implements IExchangeSettingsPort.DeleteValue
+            _values.Remove(If(name, ""))
+        End Sub
+    End Class
 
     ''' <summary>The Google Drive page state (N-14), created on first read; building it creates no host.</summary>
     Friend ReadOnly Property Drive As DrivePageModel

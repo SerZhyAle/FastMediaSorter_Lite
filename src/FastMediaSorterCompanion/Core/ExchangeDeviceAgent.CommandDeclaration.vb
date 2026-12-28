@@ -27,11 +27,13 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private ReadOnly _declarationGate As New ExchangeKeyUpgradeGate()
     ''' <summary>The switch this agent listens to, so the handler is taken off again. Guarded by <c>_gate</c>.</summary>
     Private _hookedSwitch As IExchangeCommandSwitch
+    ''' <summary>The local access mode store this agent listens to, so the handler is taken off again. Guarded by <c>_gate</c>.</summary>
+    Private _hookedAccessMode As IExchangeAccessModeStore
 
-    ''' <summary>What a description built now should ask for: True while the switch is on. The frame itself carries `command-v1` only beside a key
+    ''' <summary>What a description built now should ask for: True while the switch is on or personal circle mode is active. The frame itself carries `command-v1` only beside a key
     ''' (<see cref="ExchangeDeviceDescription.CarriesCommandCapability"/>), so a fresh enrollment with the switch off omits it (case R1a).</summary>
     Private Function CommandDeclarationWish() As Boolean
-        Return ExchangeCommandDeclaration.Wanted(_ports.CommandSwitch, True)
+        Return ExchangeCommandDeclaration.Wanted(_ports.CommandSwitch, True, IsPersonalCircleActive())
     End Function
 
     ''' <summary>After an `enroll` or `register` that succeeded: what it declared is what the server holds for the id.</summary>
@@ -59,9 +61,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim store As IExchangeCommandDeclaredStore = _ports.CommandDeclared
         Dim declared As Boolean = store IsNot Nothing AndAlso store.IsDeclared(account.DeviceId)
         Dim switchOn As Boolean = commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn
-        If Not switchOn AndAlso Not declared Then Return False
-        Dim hasKey As Boolean = switchOn AndAlso KeyStore().Exists(account.DeviceId)
-        Return ExchangeCommandDeclaration.IsDue(ExchangeCommandDeclaration.Wanted(commandSwitch, hasKey), declared)
+        Dim personalActive As Boolean = IsPersonalCircleActive()
+        If Not switchOn AndAlso Not personalActive AndAlso Not declared Then Return False
+        Dim hasKey As Boolean = (switchOn OrElse personalActive) AndAlso KeyStore().Exists(account.DeviceId)
+        Return ExchangeCommandDeclaration.IsDue(ExchangeCommandDeclaration.Wanted(commandSwitch, hasKey, personalActive), declared)
     End Function
 
     ''' <summary>The refresh starts by itself when it is owed and the live stream can carry it. Not while a live broadcast or a cast runs on the
@@ -112,24 +115,48 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' changes nothing. <see cref="Dispose"/> lets go of it.</summary>
     Friend Sub ListenToCommandSwitch()
         Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
-        If commandSwitch Is Nothing Then Return
+        Dim accessMode As IExchangeAccessModeStore = _ports.AccessMode
+        Dim hookSwitch As Boolean = False
+        Dim hookMode As Boolean = False
         SyncLock _gate
-            If _disposed OrElse _hookedSwitch IsNot Nothing Then Return
-            _hookedSwitch = commandSwitch
+            If _disposed Then Return
+            If commandSwitch IsNot Nothing AndAlso _hookedSwitch Is Nothing Then
+                _hookedSwitch = commandSwitch
+                hookSwitch = True
+            End If
+            If accessMode IsNot Nothing AndAlso _hookedAccessMode Is Nothing Then
+                _hookedAccessMode = accessMode
+                hookMode = True
+            End If
         End SyncLock
-        AddHandler commandSwitch.Changed, AddressOf OnCommandSwitchChanged
+        If hookSwitch Then AddHandler commandSwitch.Changed, AddressOf OnCommandSwitchChanged
+        If hookMode Then AddHandler accessMode.Changed, AddressOf OnCommandSwitchChanged
     End Sub
 
     Private Sub StopListeningToCommandSwitch()
         Dim hooked As IExchangeCommandSwitch
+        Dim hookedMode As IExchangeAccessModeStore
         SyncLock _gate
             hooked = _hookedSwitch
             _hookedSwitch = Nothing
+            hookedMode = _hookedAccessMode
+            _hookedAccessMode = Nothing
         End SyncLock
         If hooked IsNot Nothing Then RemoveHandler hooked.Changed, AddressOf OnCommandSwitchChanged
+        If hookedMode IsNot Nothing Then RemoveHandler hookedMode.Changed, AddressOf OnCommandSwitchChanged
     End Sub
 
     Private Sub OnCommandSwitchChanged(sender As Object, e As EventArgs)
+        Dim modeChanged As Boolean = False
+        Dim liveSession As ExchangeControlSession = Nothing
+        SyncLock _gate
+            modeChanged = (_hookedAccessMode IsNot Nothing AndAlso ReferenceEquals(sender, _hookedAccessMode))
+            If modeChanged Then liveSession = _session
+        End SyncLock
+        If modeChanged Then
+            If liveSession IsNot Nothing Then liveSession.RefreshCircleRecipients()
+            Try : ServerFeatures.Refresh() : Catch : End Try
+        End If
         Dim t As Task = Task.Run(Function() RefreshOnSwitchAsync())
     End Sub
 

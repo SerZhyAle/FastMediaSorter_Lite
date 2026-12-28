@@ -43,9 +43,11 @@ Public Class LiveCastFlowTests
         Assert.Equal(2, targets.Count)
         Assert.True(targets(0).IsOwn)
         Assert.Equal("bc-own", targets(0).BroadcastId)
+        Assert.Equal("fms-windows", targets(0).Product)
         Assert.False(targets(1).IsOwn)
         Assert.Equal("bc-mark", targets(1).BroadcastId)
         Assert.Equal("MARK", targets(1).DeviceName)
+        Assert.Equal("streams-win", targets(1).Product)
         Assert.Equal("Screen", targets(1).Title)
         Assert.Contains("""RELAY""", targets(1).DescriptorJson, StringComparison.Ordinal)
     End Sub

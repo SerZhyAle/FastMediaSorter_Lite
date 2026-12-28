@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -220,7 +220,7 @@ Friend NotInheritable Class ExchangeClipboardSeal
     End Function
 
     Friend Shared Function Hex(hash As Byte()) As String
-        Return Convert.ToHexString(hash).ToLowerInvariant()
+        Return ExchangeCompat.ToHexString(hash).ToLowerInvariant()
     End Function
 
     ''' <summary>Fills a buffer from a stream until it is full or the stream ends; the number of bytes.</summary>

@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "operations": [
+    {
+      "version": 1,
+      "id": "22222222222242228222222222222201",
+      "name": "Exported copy",
+      "enabled": true,
+      "action": "copy",
+      "source": {
+        "kind": "path",
+        "path": "C:\\ExportSrc",
+        "recursive": true
+      },
+      "destination": {
+        "kind": "path",
+        "path": "D:\\ExportDst",
+        "recursive": true
+      },
+      "conditions": {
+        "types": "all",
+        "time": "all",
+        "includeHidden": false
+      },
+      "startDate": "2026-12-01",
+      "anchorMinutes": 60,
+      "intervalMinutes": 1440,
+      "conflict": "skip",
+      "retryMissedRunsAtStart": true,
+      "showBalloonOnError": false,
+      "halt": "none",
+      "haltDetail": "",
+      "createdAt": "2026-12-01T01:00:00",
+      "revision": 1
+    },
+    {
+      "version": 1,
+      "id": "22222222222242228222222222222202",
+      "name": "Exported resource move",
+      "enabled": true,
+      "action": "move",
+      "source": {
+        "kind": "resource",
+        "path": "/Drop",
+        "resourceId": "res-missing-1",
+        "resourceName": "NAS archive",
+        "recursive": true
+      },
+      "destination": {
+        "kind": "path",
+        "path": "D:\\Sorted",
+        "recursive": true
+      },
+      "conditions": {
+        "types": "images",
+        "time": "all",
+        "includeHidden": false
+      },
+      "startDate": "2026-12-02",
+      "anchorMinutes": 120,
+      "intervalMinutes": 720,
+      "conflict": "keepBoth",
+      "retryMissedRunsAtStart": false,
+      "showBalloonOnError": false,
+      "halt": "none",
+      "haltDetail": "",
+      "createdAt": "2026-12-02T02:00:00",
+      "revision": 2
+    },
+    {
+      "version": 1,
+      "id": "22222222222242228222222222222203",
+      "name": "Exported sealed backup",
+      "enabled": true,
+      "action": "backup",
+      "source": {
+        "kind": "path",
+        "path": "C:\\SecretsWork",
+        "recursive": true
+      },
+      "destination": {
+        "kind": "path",
+        "path": "E:\\SealedBackups",
+        "recursive": true
+      },
+      "conditions": {
+        "types": "all",
+        "time": "all",
+        "includeHidden": false
+      },
+      "startDate": "2026-12-03",
+      "anchorMinutes": 180,
+      "intervalMinutes": 1440,
+      "conflict": "skip",
+      "backupKeepCount": 7,
+      "backupSealed": true,
+      "retryMissedRunsAtStart": true,
+      "showBalloonOnError": true,
+      "halt": "none",
+      "haltDetail": "",
+      "createdAt": "2026-12-03T03:00:00",
+      "revision": 1
+    }
+  ]
+}

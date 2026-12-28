@@ -1,0 +1,33 @@
+[
+  {
+    "id": "0123456789abcdef0123456789abcdef",
+    "x": "exchange.example.test:8443",
+    "login": "alice",
+    "pin": "SHA256:Ul2rC03A44auS8B7ibLjJaAApHooIx/4R+SSgDTXUtY",
+    "keyPin": "SHA256:++++////NA+xR01JbXXB5CJm2pgMG7SRVTB8msjcGFw",
+    "cert": "pinned",
+    "deviceId": "cvICdUgbsDuahhItEKwSOg",
+    "deviceName": "Desk PC (FMS Viewer)",
+    "name": "Home Server",
+    "auto": true,
+    "accountKind": "member",
+    "seen": [
+      "AKk0ezqEzqIl49NMi8S2bg",
+      "C20Vfo8GTwPCaJScr6UgGQ"
+    ]
+  },
+  {
+    "id": "fedcba9876543210fedcba9876543210",
+    "x": "[2001:db8::7]:22022",
+    "login": "guest-user",
+    "pin": "",
+    "keyPin": "",
+    "cert": "ca-signed",
+    "deviceId": "AKk0ezqEzqIl49NMi8S2bg",
+    "deviceName": "Laptop (FMS Viewer)",
+    "name": "Friend Server",
+    "auto": false,
+    "accountKind": "guest",
+    "futureFlag": true
+  }
+]

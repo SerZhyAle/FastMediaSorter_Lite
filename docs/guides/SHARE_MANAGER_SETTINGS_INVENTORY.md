@@ -33,9 +33,10 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | phone | code | phone.code.folders | Info | Folders in the code | - | AtOnce | sharing | not stated |
 | phone | code | phone.code.lanonly | Bool | Leave the internet address out of this code | - | AtOnce | sharing | not stated |
 | phone | code | phone.code.nopassword | Bool | Keep the password out of the file/QR | - | AtOnce | sharing | not stated |
+| phone | code | phone.code.create.row | Action | Connection code | - | AtOnce | sharing | not stated |
 | phone | code | phone.code.qr | CustomValue | QR code | - | AtOnce | sharing | not stated |
-| phone | code | phone.code.file | Action | Save a .fmscfg file.. | - | AtOnce | sharing | not stated |
-| phone | code | phone.code.mail | Action | Send by email.. | - | AtOnce | sharing | not stated |
+| phone | code | phone.code.file | Action | .fmscfg file | - | AtOnce | sharing | not stated |
+| phone | code | phone.code.mail | Action | Email delivery | - | AtOnce | sharing | not stated |
 | phone | intake | phone.intake.code | Secret | Connection code | - | AtOnce | sharing | not stated |
 | phone | intake | phone.intake.file | Action | Open file.. | - | AtOnce | sharing | not stated |
 | phone | intake | phone.intake.clipboard | Action | From the clipboard.. | - | AtOnce | sharing | not stated |
@@ -72,6 +73,7 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | hosting | service | repairService | Action | Repair service registration | - | AtOnce | sharing | not stated |
 | hosting | service | grantRoots | Action | Service access to folders | - | AtOnce | sharing | not stated |
 | hosting | service | removeRole | Action | Remove server role | - | AtOnce | sharing | not stated |
+| my-devices | access-mode-advanced | access-mode | Choice | Access mode | Exchange_AccessModeShareManager | AtOnce | exchange-account | strict |
 | exchange-account | account | acc-state | State | Link to the server | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-state-reason | Info | Reason | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-moved | Info | The server reported a new address | - | AtOnce | exchange-account | not stated |
@@ -149,8 +151,9 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | live | handover | handover_password_copy | Action | Copy the link password | - | AtOnce | sharing | not stated |
 | live | handover | handover_password_new | Action | New link password | - | AtOnce | sharing | not stated |
 | live | handover | handover_cast | Action | Play on another device.. | - | AtOnce | sharing | not stated |
-| live | options | options_port | Number | Port | Live_AudioPort | Draft | sharing | 8768 |
+| live | options | options_port | Number | Connection number | Live_AudioPort | Draft | sharing | 8768 |
 | live | options | options_password | Secret | Link password | - | AtOnce | sharing | not stated |
+| live | options | options_no_password | Bool | No password | - | AtOnce | sharing | not stated |
 | live | options | options_max_listeners | Number | Viewers through the server (0 - no limit) | Live_MaxListeners | AtOnce | sharing | 0 |
 | live | options | options_lan_viewers | Bool | Allow viewers on my network | Live_AllowLanVideoViewers | Draft | sharing | False |
 | live | options | options_cursor | Bool | Show the cursor | Live_ScreenCursor | AtOnce | sharing | True |

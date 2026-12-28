@@ -33,6 +33,7 @@ param()
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -48,13 +49,13 @@ $fixedRunners = @('scripts/Run-AllTests.ps1', 'scripts/Release.ps1', 'build.ps1'
 
 Write-Subject 'Test-CheckPlacement' "scripts/check-placement.jsonl against its runners; $(Get-TreeLabel $root)"
 
-if (-not (Test-Path -LiteralPath $registry)) {
+if (-not (Test-FileDoPath -Path $registry -PathType Leaf)) {
     Exit-Verdict 'Test-CheckPlacement' 2 'scripts/check-placement.jsonl not found'
 }
 
 $records = @()
 $lineNo = 0
-foreach ($line in Get-Content -LiteralPath $registry -Encoding UTF8) {
+foreach ($line in (Read-FileDoLines -Path $registry -Encoding 'utf-8')) {
     $lineNo++
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     try { $r = $line | ConvertFrom-Json } catch {
@@ -88,6 +89,30 @@ if ($declarations.Count -gt 0) {
     $declarationNote = '; per-change runner: none (declared)'
 }
 
+$pathsToCheck = [System.Collections.Generic.List[string]]::new()
+foreach ($runner in $fixedRunners) { $pathsToCheck.Add([IO.Path]::GetFullPath((Join-Path $root $runner))) }
+foreach ($r in $records) {
+    $c = Get-Field $r 'check'
+    if ($c -and -not (Get-Field $r 'match')) { $pathsToCheck.Add([IO.Path]::GetFullPath((Join-Path $root $c))) }
+    foreach ($entry in ((Get-Field $r 'runner') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })) {
+        $first = ($entry -split '\s+')[0]
+        if ($first -match '\.ps1$') { $pathsToCheck.Add([IO.Path]::GetFullPath((Join-Path $root $first))) }
+    }
+}
+$existsMap = [System.Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
+$uniquePaths = @($pathsToCheck | Sort-Object -Unique)
+if ($uniquePaths.Count -gt 0) {
+    foreach ($row in (Test-FileDoPaths -Path $uniquePaths).paths) {
+        $existsMap[[IO.Path]::GetFullPath($row.path)] = [bool]$row.exists
+    }
+}
+function Test-CachedPathExists([string]$p) {
+    $fp = [IO.Path]::GetFullPath($p)
+    if ($existsMap.ContainsKey($fp)) { return $existsMap[$fp] }
+    $existsMap[$fp] = Test-FileDoPath -Path $fp
+    return $existsMap[$fp]
+}
+
 $seen = @{}
 $placed = foreach ($r in $records) {
     $check = Get-Field $r 'check'
@@ -107,7 +132,7 @@ $placed = foreach ($r in $records) {
 
     $match = Get-Field $r 'match'
     if (-not $match) {
-        if (-not (Test-Path -LiteralPath (Join-Path $root $check))) { $problems.Add("record '$check': no such file (a check outside this repository needs a 'match')") }
+        if (-not (Test-CachedPathExists (Join-Path $root $check))) { $problems.Add("record '$check': no such file (a check outside this repository needs a 'match')") }
         $match = Split-Path $check -Leaf
     }
 
@@ -119,7 +144,7 @@ $placed = foreach ($r in $records) {
             if ($class -ne 'hand-run') { $problems.Add("record '$check': runner '$entry' is not a script - only a hand-run check may name a person") }
             continue
         }
-        if (-not (Test-Path -LiteralPath (Join-Path $root $first))) { $problems.Add("record '$check': runner '$first' does not exist"); continue }
+        if (-not (Test-CachedPathExists (Join-Path $root $first))) { $problems.Add("record '$check': runner '$first' does not exist"); continue }
         $runnerFiles += $first
     }
     [pscustomobject]@{ Check = $check; Class = $class; Match = $match; Runners = $runnerFiles }
@@ -136,12 +161,14 @@ function Get-CodeText([string]$path) {
 $runnerSet = @($fixedRunners + @($placed | ForEach-Object { $_.Runners }) | Sort-Object -Unique)
 foreach ($runner in $runnerSet) {
     $full = Join-Path $root $runner
-    if (-not (Test-Path -LiteralPath $full)) { $problems.Add("runner '$runner' does not exist"); continue }
+    if (-not (Test-CachedPathExists $full)) { $problems.Add("runner '$runner' does not exist"); continue }
     $code = Get-CodeText $full
     foreach ($p in $placed) {
         if ($p.Check -eq $runner) { continue }
-        # A whole name, not a substring: "Build-OfflineRelease.ps1" does not run "Release.ps1".
-        $runs = [regex]::IsMatch($code, '(?<![\w.-])' + [regex]::Escape($p.Match))
+        # A whole name, not a substring: "Build-OfflineRelease.ps1" does not run "Release.ps1",
+        # and dot-sourcing "lib\KitLibraryGate.ps1" does not run "tests/Integration/KitLibraryGate.ps1".
+        $prefixGuard = if ($p.Check -match '(^|/)lib/') { '(?<![\w.-])' } else { '(?<![\w.-])(?<!lib[\\/])' }
+        $runs = [regex]::IsMatch($code, $prefixGuard + [regex]::Escape($p.Match))
         $declared = $p.Runners -contains $runner
         if ($runs -and -not $declared) { $problems.Add("$runner runs '$($p.Check)', but its record does not name $runner") }
         if ($declared -and -not $runs) { $problems.Add("'$($p.Check)' names $runner as its runner, but $runner does not run it") }
@@ -150,16 +177,16 @@ foreach ($runner in $runnerSet) {
 
 # --- backward: every verdict-reporting script is placed -----------------------
 $scripts = @(
-    Get-ChildItem -LiteralPath $root -Filter *.ps1 -File
-    Get-ChildItem -LiteralPath (Join-Path $root 'scripts') -Filter *.ps1 -File
-    Get-ChildItem -LiteralPath (Join-Path $root 'tests\Integration') -Filter *.ps1 -File -ErrorAction SilentlyContinue
+    Get-FileDoFiles -Path $root -Name '*.ps1' -Depth 1
+    Get-FileDoFiles -Path (Join-Path $root 'scripts') -Name '*.ps1' -Depth 1
+    Get-FileDoFiles -Path (Join-Path $root 'tests\Integration') -Name '*.ps1' -Depth 1
 )
 $verdictScripts = 0
 foreach ($s in $scripts) {
-    $text = Get-Content -LiteralPath $s.FullName -Raw
+    $text = Read-FileDoText -Path $s.fullPath -MaxBytes '8MB'
     if ($text -notmatch 'CHECK-VERDICT|lib\\Verdict\.ps1') { continue }
     $verdictScripts++
-    $rel = $s.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
+    $rel = $s.fullPath.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
     if (-not ($placed | Where-Object { $_.Check -eq $rel })) {
         $problems.Add("$rel reports a CHECK-VERDICT verdict but has no record in scripts/check-placement.jsonl")
     }

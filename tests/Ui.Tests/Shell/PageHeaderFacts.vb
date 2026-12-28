@@ -116,6 +116,75 @@ Public NotInheritable Class PageHeaderFacts
     End Sub
 
     <Fact>
+    Public Sub PairBar_Updates_Tooltips_And_Accessible_Names_On_Live_Language_Switch()
+        Sta.Run(
+            Sub()
+                KitApp.CloseAll()
+                Dim host As New ShellFixtureHost() With {.LanguageCode = "en", .UiCulture = New System.Globalization.CultureInfo("en")}
+                Dim strings As ShellFixtureStrings = DirectCast(host.Strings, ShellFixtureStrings)
+                strings.ExpandAllOverride = "Expand all"
+                strings.CollapseAllOverride = "Collapse all"
+
+                Dim body As New StubPageBody With {.HasCollapsibleGroups = True, .AllExpanded = False, .AllCollapsed = False}
+                Dim page As New PageNode("p", "Settings", "app.info") With {
+                    .Content = Function() New SettingsPage()
+                }
+                Dim spec As New WindowSpec("w-pair-lang", Function() "W", Function() NavTree.Single(page))
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
+                PageHost.RegisterBody(GetType(SettingsPage), Function(p, c, s, h) body)
+
+                Dim win As KitWindow = KitApp.OpenWindow(spec, IntPtr.Zero)
+                win.Left = -32000
+                Try
+                    win.Navigate("p")
+                    Dim pairHostEn As ShellCommandHost = DirectCast(win.HeaderControl.PairBar, ShellCommandHost)
+                    Assert.NotNull(pairHostEn)
+                    Dim buttonsEn As Button() = pairHostEn.Children.OfType(Of Button)().ToArray()
+                    Assert.Equal({"@expand-all", "@collapse-all"}, pairHostEn.Commands.Select(Function(c) c.Id).ToArray())
+                    Assert.Equal({"Expand all", "Collapse all"},
+                                 buttonsEn.Select(Function(b) DirectCast(b.ToolTip, String)).ToArray())
+                    Assert.Equal({"Expand all", "Collapse all"},
+                                 buttonsEn.Select(Function(b) AutomationProperties.GetName(b)).ToArray())
+
+                    host.LanguageCode = "ru"
+                    host.UiCulture = New System.Globalization.CultureInfo("ru")
+                    strings.ExpandAllOverride = "Развернуть все"
+                    strings.CollapseAllOverride = "Свернуть все"
+                    host.RaiseLanguageChanged()
+                    Sta.PumpDispatcher()
+
+                    Dim pairHostRu As ShellCommandHost = DirectCast(win.HeaderControl.PairBar, ShellCommandHost)
+                    Assert.NotNull(pairHostRu)
+                    Assert.NotSame(pairHostEn, pairHostRu)
+                    Dim buttonsRu As Button() = pairHostRu.Children.OfType(Of Button)().ToArray()
+                    Assert.Equal({"@expand-all", "@collapse-all"}, pairHostRu.Commands.Select(Function(c) c.Id).ToArray())
+                    Assert.Equal({"Развернуть все", "Свернуть все"},
+                                 buttonsRu.Select(Function(b) DirectCast(b.ToolTip, String)).ToArray())
+                    Assert.Equal({"Развернуть все", "Свернуть все"},
+                                 buttonsRu.Select(Function(b) AutomationProperties.GetName(b)).ToArray())
+
+                    strings.ExpandAllOverride = "Tout développer"
+                    strings.CollapseAllOverride = "Tout réduire"
+                    win.HeaderControl.RefreshState()
+
+                    Dim pairHostFr As ShellCommandHost = DirectCast(win.HeaderControl.PairBar, ShellCommandHost)
+                    Assert.NotNull(pairHostFr)
+                    Assert.NotSame(pairHostRu, pairHostFr)
+                    Dim buttonsFr As Button() = pairHostFr.Children.OfType(Of Button)().ToArray()
+                    Assert.Equal({"Tout développer", "Tout réduire"},
+                                 buttonsFr.Select(Function(b) DirectCast(b.ToolTip, String)).ToArray())
+                    Assert.Equal({"Tout développer", "Tout réduire"},
+                                 buttonsFr.Select(Function(b) AutomationProperties.GetName(b)).ToArray())
+
+                    win.HeaderControl.RefreshState()
+                    Assert.Same(pairHostFr, win.HeaderControl.PairBar)
+                Finally
+                    KitApp.CloseAll()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Command_Availability_Disables_The_Header_Button_And_Says_Why()
         Sta.Run(
             Sub()
@@ -166,6 +235,135 @@ Public NotInheritable Class PageHeaderFacts
                 button.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
                 Assert.Equal(2, session.Dialogs.Count)
                 Assert.Equal(1, runs)
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Header_Submenu_Shows_Dropdown_Mark_Opens_Menu_And_Handles_Null_Run()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim session As New FixtureSession()
+                Dim label As String = "Project A"
+                Dim menuCalls As Integer = 0
+                Dim parentRuns As Integer = 0
+
+                Dim visibleChild As New KitCommand("proj-b", "Project B", Function(ctx) Task.CompletedTask)
+                Dim hiddenChild As New KitCommand("proj-hidden", "Hidden", Function(ctx) Task.CompletedTask) With {
+                    .Visible = Function() False
+                }
+                Dim nullRunSubmenu As New KitCommand("picker", "Initial", Nothing) With {
+                    .LiveCaption = Function() label,
+                    .Submenu = Function()
+                                   menuCalls += 1
+                                   Return New KitCommand() {visibleChild, hiddenChild}
+                               End Function
+                }
+                Dim withRunSubmenu As New KitCommand("picker-with-run", "Menu",
+                    Function(ctx)
+                        parentRuns += 1
+                        Return Task.CompletedTask
+                    End Function) With {
+                    .Submenu = Function() New KitCommand() {visibleChild}
+                }
+
+                Dim bar As New ShellCommandHost({nullRunSubmenu, withRunSubmenu},
+                                                Function() New CommandContext(Nothing, Nothing, session))
+                Dim hostWin As New Window With {.Content = bar}
+                Dim buttons As Button() = bar.Children.OfType(Of Button)().ToArray()
+                Assert.Equal(2, buttons.Length)
+
+                Dim btn As Button = buttons(0)
+                Assert.True(btn.IsEnabled)
+
+                label = "Project B"
+                bar.RefreshEnabled()
+                Assert.Equal("Project B", AutomationProperties.GetName(btn))
+
+                Dim contentPanel As Panel = DirectCast(btn.Content, Panel)
+                Assert.Equal(3, contentPanel.Children.Count)
+                Assert.Equal("Project B", DirectCast(contentPanel.Children(0), AccessText).Text)
+                Assert.IsType(Of Border)(contentPanel.Children(1))
+                Dim dropMark As KitGlyph = Assert.IsType(Of KitGlyph)(contentPanel.Children(2))
+                Assert.Equal("nav.dropdown", dropMark.GlyphId)
+                Assert.Equal(ProbeAllow.Decorative, ProbeHint.GetAllow(dropMark))
+
+                Dim runner As New Sza.UiKit.Lists.CommandRunner(session, host)
+                runner.RunAsync(nullRunSubmenu, New CommandContext(Nothing, Nothing, session)).GetAwaiter().GetResult()
+                Assert.False(runner.IsBusy(nullRunSubmenu))
+                Assert.Empty(session.Notices)
+
+                Try
+                    btn.RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                    Assert.Equal(1, menuCalls)
+                    Dim menu As ContextMenu = btn.ContextMenu
+                    Assert.NotNull(menu)
+                    Assert.Same(btn, menu.PlacementTarget)
+                    Assert.Equal(Primitives.PlacementMode.Bottom, menu.Placement)
+                    Assert.True(menu.IsOpen)
+                    Dim items As MenuItem() = menu.Items.OfType(Of MenuItem)().ToArray()
+                    Assert.Single(items)
+                    Assert.Equal("proj-b", AutomationProperties.GetAutomationId(items(0)))
+                    menu.IsOpen = False
+
+                    buttons(1).RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                    Assert.Equal(0, parentRuns)
+                    Assert.NotNull(buttons(1).ContextMenu)
+                    Assert.True(buttons(1).ContextMenu.IsOpen)
+                    buttons(1).ContextMenu.IsOpen = False
+                Finally
+                    If btn.ContextMenu IsNot Nothing Then btn.ContextMenu.IsOpen = False
+                    If buttons(1).ContextMenu IsNot Nothing Then buttons(1).ContextMenu.IsOpen = False
+                    hostWin.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
+    Public Sub Header_Submenu_Refuses_Disabled_Empty_Null_And_AllHidden()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost()
+                KitApp.EnsureForTest(host, New KitCatalog("test", Array.Empty(Of WindowSpec)(), Array.Empty(Of DialogScene)()))
+                Dim session As New FixtureSession()
+                Dim blockedCalls As Integer = 0
+                Dim blockedCmd As New KitCommand("blocked", "Blocked", Nothing) With {
+                    .CanRun = Function(ctx) False,
+                    .DisabledReason = Function(ctx) "Unavailable",
+                    .Submenu = Function()
+                                   blockedCalls += 1
+                                   Return New KitCommand() {New KitCommand("c", "C", Function(ctx) Task.CompletedTask)}
+                               End Function
+                }
+                Dim emptyCmd As New KitCommand("empty", "Empty", Nothing) With {
+                    .Submenu = Function() Array.Empty(Of KitCommand)()
+                }
+                Dim nullCmd As New KitCommand("null-menu", "Null", Nothing) With {
+                    .Submenu = Function() DirectCast(Nothing, KitCommand())
+                }
+                Dim hiddenOnlyCmd As New KitCommand("hidden-only", "Hidden", Nothing) With {
+                    .Submenu = Function() New KitCommand() {
+                        New KitCommand("h", "H", Nothing) With {.Visible = Function() False}
+                    }
+                }
+
+                Dim bar As New ShellCommandHost({blockedCmd, emptyCmd, nullCmd, hiddenOnlyCmd},
+                                                Function() New CommandContext(Nothing, Nothing, session))
+                Dim buttons As Button() = bar.Children.OfType(Of Button)().ToArray()
+                Assert.Equal(4, buttons.Length)
+
+                Assert.False(buttons(0).IsEnabled)
+                Assert.Equal("Unavailable", DirectCast(buttons(0).ToolTip, String))
+                buttons(0).RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                Assert.Equal(0, blockedCalls)
+                Assert.Null(buttons(0).ContextMenu)
+
+                For i As Integer = 1 To 3
+                    Assert.True(buttons(i).IsEnabled)
+                    buttons(i).RaiseEvent(New RoutedEventArgs(Button.ClickEvent))
+                    Assert.Null(buttons(i).ContextMenu)
+                Next
             End Sub)
     End Sub
 

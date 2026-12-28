@@ -329,6 +329,9 @@ Friend NotInheritable Class ExchangeStubAccount
 
     ''' <summary>Spec 234: a real server lists every enrolled device, this one included, with the capabilities and the `e2eKey` it sent.
     ''' Off by default so the older tests keep the directory they built by hand; a sealed-folder test turns it on.</summary>
+    ''' <summary>The `accountKind` of welcome ("": the member is omitted).</summary>
+    Public Property AccountKind As String = ""
+
     Public Property ListEnrolledDevices As Boolean
 
     ''' <summary>Ticket L0296: the one standard this stub keeps (its account and appId are not told apart), and the switch that ends
@@ -431,7 +434,7 @@ Friend NotInheritable Class ExchangeStubAccount
                 SyncLock _gate
                     _deviceByConnection(c.Index) = deviceId
                 End SyncLock
-                Await c.WriteAsync(c.Welcome(KeepaliveSeconds, Features))
+                Await c.WriteAsync(c.Welcome(KeepaliveSeconds, Features).SetText("accountKind", AccountKind))
                 c.Authenticated()
                 Await ControlLoopAsync(c)
             Case "register"
@@ -732,6 +735,10 @@ Friend NotInheritable Class ExchangeStubAccount
                         If EchoKeepalive Then Await c.WriteAsync(New ExchangeEnvelope("keepalive"))
                     Case "list"
                         Await c.WriteAsync(DirectoryEnvelope())
+                    Case ExchangeEnvelopeTypes.FileList
+                        Await c.WriteAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.FileQueue).
+                            SetRecords("records", Array.Empty(Of String)()).
+                            SetFlag("more", False))
                     Case "pairing-request"
                         If PairingRefusal.Length > 0 Then
                             Await c.Refuse(PairingRefusal)

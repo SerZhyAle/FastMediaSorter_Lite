@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "status": {
+    "running": true,
+    "listenPort": 22022,
+    "fingerprint": "SHA256:Ul2rC03A44auS8B7ibLjJaAApHooIx/4R+SSgDTXUtY",
+    "resourcePinSupported": true,
+    "blockedPathsSupported": true,
+    "recycleDeleteSupported": true,
+    "reachability": {
+      "lanAddress": "192.0.2.10"
+    },
+    "roots": [
+      {
+        "name": "Photos",
+        "hostPath": "D:\\Photos",
+        "owner": "fms",
+        "pinProtected": true,
+        "recycleBin": true
+      }
+    ]
+  }
+}

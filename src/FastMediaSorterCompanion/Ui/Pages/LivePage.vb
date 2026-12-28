@@ -139,7 +139,10 @@ Friend NotInheritable Class LivePage
                 End If
             End If
         End If
-        If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
+        If c.Session Is Nothing Then Return
+        Await c.Session.RefreshAsync()
+        ' A start attempt adds rows to the page: bring the status and its Start/Stop button back into view.
+        c.Session.Navigate("live", "air")
     End Function
 
     ''' <summary>FMSWIN-0835: one-button prompt when the live broadcast runtime is not yet on disk.</summary>
@@ -176,8 +179,8 @@ Friend NotInheritable Class LivePage
                         Return Task.CompletedTask
                     End Function) With {.Glyph = "nav.open-external", .HelpAnchor = "options"}},
             .Rows = New SettingBase() {
-                New NumberSetting("options_port", Localization.T("Порт")) With {
-                    .Description = Localization.T("Порт этого ПК в вашей сети, на котором трансляция принимает зрителей. Если он занят, трансляция не начнётся: другой порт не подбирается."),
+                New NumberSetting("options_port", Localization.T("Номер для подключения")) With {
+                    .Description = Localization.T("Зрители используют этот номер, чтобы подключиться к вашему компьютеру. Если номер занят, выберите другой и снова запустите трансляцию."),
                     .HelpAnchor = "options", .Key = "Live_AudioPort",
                     .Minimum = LiveProducerSettings.MinPort, .Maximum = LiveProducerSettings.MaxPort,
                     .Read = Function() s.AudioPort,
@@ -185,17 +188,21 @@ Friend NotInheritable Class LivePage
                     .Apply = ApplyMode.Draft, .DraftSet = "live_network",
                     .EnabledWhen = Function() Not m.OnAir},
                 New SecretSetting("options_password", Localization.T("Пароль ссылки")) With {
-                    .Description = Localization.T("Без пароля ссылка, код и файл содержат только адрес в вашей сети. Чтобы передать трансляцию за пределы сети, задайте пароль."),
                     .HelpAnchor = "options",
-                    .HasValue = Function() s.LinkPassword.Length > 0,
+                    .HasValue = Function() s.EffectiveLinkPassword.Length > 0,
                     .Write = Sub(v) s.LinkPassword = If(v, "").Trim(),
-                    .Clear = Sub() s.LinkPassword = "",
-                    .EnabledWhen = Function() Not m.OnAir,
+                    .EnabledWhen = Function() Not m.OnAir AndAlso Not s.NoPassword,
                     .Command = New KitCommand("options_password_random", Localization.T("Случайный"),
                         Function(c)
                             s.LinkPassword = LiveBroadcastSession.NewPassword()
                             Return If(c.Session Is Nothing, Task.CompletedTask, c.Session.RefreshAsync())
-                        End Function) With {.HelpAnchor = "options", .CanRun = Function(c) Not m.OnAir}},
+                        End Function) With {.HelpAnchor = "options", .CanRun = Function(c) Not m.OnAir AndAlso Not s.NoPassword}},
+                New BoolSetting("options_no_password", Localization.T("Без пароля")) With {
+                    .Description = Localization.T("Без пароля ссылка, код и файл содержат только адрес в вашей сети. Чтобы передать трансляцию за пределы сети, задайте пароль."),
+                    .HelpAnchor = "options",
+                    .Read = Function() s.NoPassword,
+                    .Write = Sub(v) s.NoPassword = v,
+                    .EnabledWhen = Function() Not m.OnAir},
                 New NumberSetting("options_max_listeners", Localization.T("Зрителей через сервер (0 - без ограничений)")) With {
                     .Description = Localization.T("Предел зрителей, которые смотрят через сервер обмена. Новое значение действует и во время трансляции."),
                     .HelpAnchor = "options", .Key = "Live_MaxListeners",

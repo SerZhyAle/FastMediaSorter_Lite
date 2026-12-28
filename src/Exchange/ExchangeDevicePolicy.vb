@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 ' Ticket 180 T-2 (sections 4 and 5): the pure rules of the device agent - what a refusal means, and how long to wait

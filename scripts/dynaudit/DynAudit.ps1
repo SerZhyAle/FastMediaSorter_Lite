@@ -55,6 +55,7 @@ if ($RunFolder)   { $RunFolder   = [IO.Path]::GetFullPath($RunFolder, $callerPwd
 if ($ExePath)     { $ExePath     = [IO.Path]::GetFullPath($ExePath, $callerPwd) }
 if ($RuntimeTree) { $RuntimeTree = [IO.Path]::GetFullPath($RuntimeTree, $callerPwd) }
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 . (Join-Path $dynauditDir 'lib\DynAudit.Probes.ps1')
 . (Join-Path $dynauditDir 'lib\DynAudit.Slope.ps1')
 . (Join-Path $dynauditDir 'lib\DynAudit.Profile.ps1')
@@ -71,13 +72,15 @@ function Invoke-DynAuditControl {
     param([string]$Folder, [int]$Seconds)
     Write-Subject 'DynAudit' "the control run: the probes against the fixture window, the product never launched; $(Get-TreeLabel $repoRoot)"
     if (-not $Folder) { $Folder = Join-Path $env:TEMP ("fms-dynaudit-control-{0}" -f (Get-Date -Format 'yyMMdd-HHmmss')) }
-    New-Item -ItemType Directory -Path $Folder -Force | Out-Null
+    New-FileDoDirectory -Path $Folder | Out-Null
 
     $workload = Join-Path $Folder 'workload-20mb.bin'
     $buf = [byte[]]::new(1MB); (New-Object Random 11).NextBytes($buf)
+    # native: 20 MB binary random-bytes workload creation and cache pre-warm.
     $fs = [IO.File]::Create($workload)
     try { for ($i = 0; $i -lt 20; $i++) { $fs.Write($buf, 0, $buf.Length) } } finally { $fs.Dispose() }
     # Pre-warm: the first cold-cache pass would measure the disk, not the cohost's jitter.
+    # native: 20 MB binary random-bytes workload creation and cache pre-warm.
     $warmFs = [IO.File]::OpenRead($workload); try { $null = $warmFs.Read($buf, 0, $buf.Length) } finally { $warmFs.Dispose() }
 
     $fixture = Start-DynAuditFixture -RunFolder $Folder
@@ -129,7 +132,7 @@ function Invoke-DynAuditControl {
             CreatedAtUtc     = (Get-Date).ToUniversalTime().ToString('o')
         }
         $path = Join-Path $Folder 'control.json'
-        $control | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $path -Encoding UTF8
+        [void](Write-FileDoText -Path $path -Text (($control | ConvertTo-Json -Depth 4) + "`r`n") -Replace)
         if ($ceilings.Count -gt 0) {
             foreach ($c in $ceilings) { Write-Host "  ceiling exceeded: $c" -ForegroundColor Red }
             Exit-Verdict 'DynAudit' 2 ('the control ceilings were exceeded - rerun on a quieter machine; ' + ($ceilings -join '; '))
@@ -153,11 +156,14 @@ else { $selection = $allScenes }
 if ($selection.Count -eq 0) { Exit-Verdict 'DynAudit' 2 'no scene in the catalog matches the requested selection' }
 
 if (-not $RunFolder) { $RunFolder = Join-Path $env:TEMP ("fms-dynaudit-{0}" -f (Get-Date -Format 'yyMMdd-HHmmss')) }
-New-Item -ItemType Directory -Path $RunFolder -Force | Out-Null
+New-FileDoDirectory -Path $RunFolder | Out-Null
 $controlFile = Join-Path $RunFolder 'control.json'
 $statePath = Join-Path $RunFolder 'campaign-state.json'
 $driver = Join-Path $dynauditDir 'Invoke-DynScene.ps1'
-$pwshPath = (Get-Process -Id $PID).Path
+# The host path of this run: the pwsh that runs the campaign also runs every scene.
+$selfProcRow = @(Get-FileDoProcessDetails -ProcessId $PID) | Select-Object -First 1
+# native: in-memory self-process fallback.
+$pwshPath = if ($selfProcRow -and $selfProcRow.path) { [string]$selfProcRow.path } else { (Get-Process -Id $PID).Path }
 
 Write-Subject 'DynAudit' "$($selection.Count) scene(s) of the dynamic audit; run folder: <USER>\Temp\$(Split-Path $RunFolder -Leaf); $(Get-TreeLabel $repoRoot)"
 
@@ -172,7 +178,7 @@ if ($selfCode -ne 0) {
 }
 
 # --- gate 2: the control run ------------------------------------------------------------
-if (-not (Test-Path -LiteralPath $controlFile)) {
+if (-not (Test-FileDoPath -Path $controlFile -PathType Leaf)) {
     Write-Host '  no control.json in the run folder - recording the control run first (section 7)'
     $controlOut = & $pwshPath -NoProfile -File ($PSCommandPath) -Control -RunFolder $RunFolder -ControlSeconds $ControlSeconds 2>&1
     $controlCode = $LASTEXITCODE
@@ -181,7 +187,7 @@ if (-not (Test-Path -LiteralPath $controlFile)) {
         Exit-Verdict 'DynAudit' 2 'the control run failed or exceeded its ceilings - no scene can be judged; rerun on a quieter machine'
     }
 } else {
-    $existing = Get-Content -LiteralPath $controlFile -Raw | ConvertFrom-Json
+    $existing = Read-FileDoText -Path $controlFile | ConvertFrom-Json
     if (-not $existing.valid) { Exit-Verdict 'DynAudit' 2 'control.json is marked invalid - rerun the control on a quieter machine' }
     Write-Host "  control.json present (ping p95 $($existing.pingP95Ms) ms)"
 }
@@ -190,8 +196,8 @@ if (-not (Test-Path -LiteralPath $controlFile)) {
 # A plain hashtable over a PSCustomObject view of the json, so the runner works under
 # Windows PowerShell 5.1 and pwsh alike (-AsHashtable is pwsh-only).
 $state = @{}
-if (Test-Path -LiteralPath $statePath) {
-    $loaded = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
+if (Test-FileDoPath -Path $statePath -PathType Leaf) {
+    $loaded = Read-FileDoText -Path $statePath | ConvertFrom-Json
     foreach ($p in @($loaded.PSObject.Properties)) {
         $state[$p.Name] = @{ consecutiveInvalid = [int]$p.Value.consecutiveInvalid }
     }
@@ -237,7 +243,7 @@ foreach ($s in $selection) {
     else { $state[$s.id].consecutiveInvalid = 0 }
     $stateView = [pscustomobject]::new()
     foreach ($k in @($state.Keys)) { $stateView | Add-Member -MemberType NoteProperty -Name $k -Value ([pscustomobject]$state[$k]) }
-    $stateView | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath -Encoding UTF8
+    [void](Write-FileDoText -Path $statePath -Text (($stateView | ConvertTo-Json -Depth 4) + "`r`n") -Replace)
 
     $results.Add([pscustomobject]@{ Scene = $s.id; Code = $code; Verdict = "$line"; Skipped = $false })
 }
@@ -260,13 +266,13 @@ foreach ($s in $allScenes) {
     })
 }
 $matrixPath = Join-Path $RunFolder 'matrix-final.json'
-$matrix | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $matrixPath -Encoding UTF8
+[void](Write-FileDoText -Path $matrixPath -Text (($matrix | ConvertTo-Json -Depth 6) + "`r`n") -Replace)
 
 $summaryPath = Join-Path $RunFolder 'campaign-summary.csv'
 $lines = [System.Collections.Generic.List[string]]::new()
 $lines.Add('scene,verdict,exit')
 foreach ($r in $results) { $lines.Add(("$($r.Scene),$($r.Verdict -replace ',',';'),$($r.Code)"))}
-[IO.File]::WriteAllText($summaryPath, ($lines -join "`r`n"))
+[void](Write-FileDoText -Path $summaryPath -Text ($lines -join "`r`n") -Replace)
 
 # --- the aggregate ------------------------------------------------------------------------
 $ran = @($results | Where-Object { -not $_.Skipped })

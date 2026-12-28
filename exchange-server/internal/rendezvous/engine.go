@@ -9,11 +9,13 @@ import (
 	"fms/exchange-server/internal/accounts"
 	"fms/exchange-server/internal/admin"
 	"fms/exchange-server/internal/cast"
+	"fms/exchange-server/internal/circle"
 	"fms/exchange-server/internal/clipboard"
 	"fms/exchange-server/internal/directory"
 	"fms/exchange-server/internal/files"
 	"fms/exchange-server/internal/limits"
 	"fms/exchange-server/internal/logx"
+	"fms/exchange-server/internal/marks"
 	"fms/exchange-server/internal/notes"
 	"fms/exchange-server/internal/ports"
 	"fms/exchange-server/internal/settings"
@@ -36,6 +38,9 @@ type Features struct {
 	// Command is the remote command relay (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373). Listed only
 	// with Sealed, like Schedule.
 	Command bool
+	// StreamMarks lists `stream-marks` (STREAM-MARKS-SYNC rule 30, ticket FMSWIN-1218), only with Sealed.
+	// A server switches it on only after DEVICE-EXCHANGE accepts the carrier proposal of 2026-12-24.
+	StreamMarks bool
 }
 
 // EngineConfig is everything the real Backend needs.
@@ -71,6 +76,11 @@ type EngineConfig struct {
 	// does not list `notes` and ignores the frames, as 7.1 says of an unknown type. The feature is listed only
 	// when Features.Sealed is listed too (a note is a box): a store without it is as good as no store.
 	Notes *notes.Store
+	// Marks is the stream-marks store (STREAM-MARKS-SYNC rule 31). It is erased with a device and an account
+	// whether or not the feature is listed.
+	Marks *marks.Store
+	// MarksPageRecords caps the records of one `marks_changes` (0: the frame limit alone); tests only.
+	MarksPageRecords int
 	// Tickets is the store of the sealed ticket packets (DEVICE-EXCHANGE 1.21, ticket FMSWIN-0389). Nil: the
 	// server does not list `tickets` and ignores the frames, as 7.1 says of an unknown type. The feature is
 	// listed only when Features.Sealed is listed too (a packet is a sealed box): a store without it is as good as
@@ -79,6 +89,9 @@ type EngineConfig struct {
 	// Files is the store of targeted sealed file transfers (DEVICE-EXCHANGE 1.36, FMSWIN-0801). Nil: the
 	// server does not list `files` and ignores the frames per 7.1. Listed only together with Features.Sealed.
 	Files *files.Store
+	// Circle is the store of opaque personal-access-circle boxes (DEVICE-EXCHANGE 1.43 item IV). Nil: the
+	// server does not list `circle` and ignores the frames per 7.1. Listed only together with Features.Sealed.
+	Circle *circle.Store
 	// Faults is an opt-in fault-injection seam for developer conformance tools. Production servers keep it nil.
 	Faults FaultHooks
 }
@@ -100,7 +113,8 @@ type Engine struct {
 	sweepMu sync.Mutex
 	// clip is the clipboard slot of every account (ticket 229): memory only, one value plus at
 	// most one upload in flight per account.
-	clip *clipboard.Table
+	clip      *clipboard.Table
+	circleSAS *circleSASLimiter
 
 	authSeq atomic.Uint64
 	// ctlMu serializes Control stream admission (hasNewerCtl + Dir.Online + registerCtl) so an
@@ -129,11 +143,12 @@ func NewEngine(cfg EngineConfig) *Engine {
 	e := &Engine{cfg: cfg, p: cfg.Params, now: cfg.Now, tunnels: tunnel.NewTable(), closing: make(chan struct{}),
 		cast:       cast.New(cfg.Now, cfg.Params.CastTimeout, cfg.Params.CastPerAccount),
 		clip:       clipboard.NewTable(cfg.Now, cfg.Rand),
+		circleSAS:  newCircleSASLimiter(),
 		connectLog: newConnectLogLimiter(),
 		ctl:        map[string]*ctlEntry{},
 		ctlSeq:     map[string]uint64{},
 		streams:    map[string]map[*Stream]struct{}{}}
-	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Tickets: cfg.Tickets, Files: cfg.Files, Sealed: cfg.Features.Sealed,
+	e.ops = &admin.Ops{Accounts: cfg.Accounts, Dir: cfg.Dir, Log: cfg.Log, Live: true, Clipboard: e.clip, Settings: cfg.Settings, Notes: cfg.Notes, Marks: cfg.Marks, MarksListed: cfg.Features.StreamMarks, Tickets: cfg.Tickets, Files: cfg.Files, Circle: cfg.Circle, Sealed: cfg.Features.Sealed,
 		Version: cfg.ServerVersion, Audit: admin.NewAuditTracker(), AuditLog: cfg.Audit}
 	if cfg.Rand != nil {
 		e.tunnels.SetRand(cfg.Rand)
@@ -260,6 +275,9 @@ func (e *Engine) features() []string {
 	if e.notesListed() {
 		out = append(out, wire.FeatureNotes) // after settings (ticket L0321 Assumed 8)
 	}
+	if e.marksListed() {
+		out = append(out, wire.FeatureStreamMarks)
+	}
 	if e.scheduleListed() {
 		out = append(out, wire.FeatureSchedule)
 	}
@@ -270,9 +288,16 @@ func (e *Engine) features() []string {
 		out = append(out, wire.FeatureTickets)
 	}
 	if e.filesListed() {
-		out = append(out, wire.FeatureFiles)
+		out = append(out, wire.FeatureFiles, wire.FeatureFileResume)
+	}
+	if e.circleListed() {
+		out = append(out, wire.FeatureCircle)
 	}
 	return out
+}
+
+func (e *Engine) circleListed() bool {
+	return e.cfg.Circle != nil && e.cfg.Features.Sealed
 }
 
 func (e *Engine) settingsSealedListed() bool {
@@ -442,6 +467,7 @@ func (e *Engine) Sweep(now time.Time) {
 	e.sweepNotes(now)
 	e.sweepTickets(now)
 	e.sweepFiles(now)
+	e.sweepCircle(now)
 	for _, s := range e.connectLog.Sweep(now) {
 		e.emitConnectSummary(s)
 	}

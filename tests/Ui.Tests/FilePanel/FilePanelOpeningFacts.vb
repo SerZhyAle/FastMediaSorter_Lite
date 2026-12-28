@@ -107,20 +107,21 @@ Namespace FilePanel
         End Sub
 
         <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
-        Public Sub A_place_the_viewer_stands_in_opens_on_its_folder_and_asked_again_on_its_root()
+        Public Sub A_place_the_viewer_stands_in_opens_on_its_root_on_every_click()
             FilePanelThreadFacts.InPaneView(
                 Sub(ctx As ViewerPageContext, view As FilePanelPaneView, win As Window, folder As String)
                     DirectCast(ctx.Files, FakeViewerFileHost).StartDirectory = folder
                     ctx.Panel.ReadPlaces()
                     Dim here As ManagerLocation = FilePanelThreadFacts.LocationOf(folder)
+                    Dim root As ManagerLocation = ManagerLocation.AtRoot(here.Place)
                     Dim node As String = FilePanelPlaces.DriveNodePrefix & here.Place.Id
                     Dim pane As PaneModel = view.Pane
 
                     ListTestHost.WaitFor(ctx.Panel.OpenPlaceAsync(node, pane), win.Dispatcher)
-                    Assert.True(here.SameAs(pane.CurrentLocation))
+                    Assert.True(root.SameAs(pane.CurrentLocation))
 
                     ListTestHost.WaitFor(ctx.Panel.OpenPlaceAsync(node, pane), win.Dispatcher)
-                    Assert.True(ManagerLocation.AtRoot(here.Place).SameAs(pane.CurrentLocation))
+                    Assert.True(root.SameAs(pane.CurrentLocation))
                 End Sub)
         End Sub
 

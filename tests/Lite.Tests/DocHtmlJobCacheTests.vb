@@ -1,7 +1,11 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System
 Imports System.IO
+Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ' Specification 276 Step 3.2: the job cache - the viewer's own ticket, reuse by the 7.3 rule 5 comparison, retention,
@@ -252,6 +256,81 @@ Public Class DocHtmlJobCacheTests
     <Fact>
     Public Sub PaidAndLocal_AreDifferentRequests()
         Assert.False(DocHtmlJobCache.SameRequest(Request(DocHtmlJobArguments.ModePaid), Request(DocHtmlJobArguments.ModeLocal)))
+    End Sub
+
+    <Fact>
+    Public Sub WriteTicket_ReadsPreChangeFixtureAndWritesByteIdenticalUtf8NoBom()
+        Dim root = Path.Combine(Path.GetTempPath(), "fms-l0276-ticket-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(root)
+        Try
+            Dim ticket = Request(DocHtmlJobArguments.ModeBrowser)
+            Dim expectedBytes As Byte() = New UTF8Encoding(False).GetBytes(DocHtmlJobCache.Serialize(ticket))
+            Dim target = Path.Combine(root, DocHtmlJobCache.TicketFileName)
+            File.WriteAllBytes(target, expectedBytes)
+            Dim loaded = DocHtmlJobCache.ReadTicket(root)
+            Assert.NotNull(loaded)
+            Assert.True(DocHtmlJobCache.SameRequest(loaded, ticket))
+            Dim rewriteRoot = Path.Combine(root, "out")
+            Directory.CreateDirectory(rewriteRoot)
+            Assert.True(DocHtmlJobCache.WriteTicket(rewriteRoot, loaded))
+            Assert.Equal(expectedBytes, File.ReadAllBytes(Path.Combine(rewriteRoot, DocHtmlJobCache.TicketFileName)))
+            Assert.Empty(Directory.GetFiles(rewriteRoot, "*.tmp"))
+        Finally
+            If Directory.Exists(root) Then Directory.Delete(root, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteTicket_RetriesTransientLockAndLeavesNoTemp()
+        Dim root = Path.Combine(Path.GetTempPath(), "fms-l0276-retry-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(root)
+        Try
+            Dim ticket = Request(DocHtmlJobArguments.ModeBrowser)
+            Assert.True(DocHtmlJobCache.WriteTicket(root, ticket))
+            Dim target = Path.Combine(root, DocHtmlJobCache.TicketFileName)
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+            ticket.Leased = True
+            Assert.True(DocHtmlJobCache.WriteTicket(root, ticket))
+            Task.WaitAll(holder, releaser)
+            Assert.True(DocHtmlJobCache.ReadTicket(root).Leased)
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"))
+        Finally
+            If Directory.Exists(root) Then Directory.Delete(root, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub WriteTicket_OnPersistentLockReturnsFalseKeepsOldBytesAndLeaksNoTemp()
+        Dim root = Path.Combine(Path.GetTempPath(), "fms-l0276-lock-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(root)
+        Try
+            Dim ticket = Request(DocHtmlJobArguments.ModeBrowser)
+            Assert.True(DocHtmlJobCache.WriteTicket(root, ticket))
+            Dim target = Path.Combine(root, DocHtmlJobCache.TicketFileName)
+            Dim original As Byte() = File.ReadAllBytes(target)
+            Using holder As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
+                ticket.Leased = True
+                Assert.False(DocHtmlJobCache.WriteTicket(root, ticket))
+            End Using
+            Assert.Equal(original, File.ReadAllBytes(target))
+            Assert.Empty(Directory.GetFiles(root, "*.tmp"))
+        Finally
+            If Directory.Exists(root) Then Directory.Delete(root, True)
+        End Try
     End Sub
 End Class
 #End If

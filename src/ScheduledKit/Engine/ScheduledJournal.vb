@@ -41,6 +41,9 @@ Friend NotInheritable Class JournalEntry
     Friend Property Destination As String = ""
     ''' <summary>The first error, the wall's reason, or the slot a late run was due at - machine text.</summary>
     Friend Property Detail As String = ""
+    ''' <summary>What a backup left out, "code|path" each, at most <see cref="ScheduledJournal.HistoryLeftOutMax"/>; the
+    ''' mutation journal holds every one. The 17th field of the line, absent in older lines and ignored by older readers.</summary>
+    Friend Property LeftOut As New List(Of String)()
 End Class
 
 ''' <summary>One mutation of one file, for the reconciliation journal.</summary>
@@ -50,7 +53,10 @@ Friend NotInheritable Class ItemJournalEntry
     ''' <summary>"move", "delete", "archive-delete" (the original removed after the archive was verified) or
     ''' "fill-free-space" (one FileDO fill, its source the run's work folder and its verdict the judged result), "backup" (one
     ''' FileDO backup: the source folder, the artifact written, and done / stopped / refused / wall / failed / not-proven),
-    ''' "backup-retire" (the generation replaced or the dated backup retired, verdict "replaced" or "retired") or
+    ''' "backup-retire" (the generation replaced or the dated backup retired, verdict "replaced" or "retired"),
+    ''' "backup-partial-clear" (an earlier run's unfinished backup partial on a local/SMB destination from FileDO or an
+    ''' unfinished upload on an SFTP destination, verdict "cleared", or "leftover" when it could not be removed) or
+    ''' "backup-left-out" (an entry an incomplete backup did not take, verdict "locked", "changed" or "name-unsupported"),
     ''' "backup-skip-link" (a junction or symbolic link skipped when skip-links is enabled, verdict "skipped").</summary>
     Friend Property Verb As String = ""
     Friend Property Source As String = ""
@@ -66,6 +72,7 @@ Friend NotInheritable Class ScheduledJournal
     ''' <summary>The cap of the history (7.5): 1 MB, trimmed to the last 500 lines.</summary>
     Friend Const HistoryMaxBytes As Long = 1024L * 1024L
     Friend Const HistoryKeepLines As Integer = 500
+    Friend Const HistoryLeftOutMax As Integer = 100
     ''' <summary>The cap of the mutation journal: larger, because one run can write thousands of lines.</summary>
     Friend Const ItemsMaxBytes As Long = 4L * 1024L * 1024L
     Friend Const ItemsKeepLines As Integer = 10000
@@ -96,7 +103,7 @@ Friend NotInheritable Class ScheduledJournal
             entry.Count.ToString(CultureInfo.InvariantCulture), entry.Failed.ToString(CultureInfo.InvariantCulture),
             entry.Skipped.ToString(CultureInfo.InvariantCulture), entry.Bytes.ToString(CultureInfo.InvariantCulture),
             entry.DurationMs.ToString(CultureInfo.InvariantCulture), entry.Verdict, entry.OperationName,
-            entry.Source, entry.Destination, entry.Detail}
+            entry.Source, entry.Destination, entry.Detail, String.Join(vbLf, entry.LeftOut)}
         AppendLine(HistoryPath, fields, HistoryMaxBytes, HistoryKeepLines)
     End Sub
 
@@ -126,7 +133,8 @@ Friend NotInheritable Class ScheduledJournal
         If Not info.Exists OrElse info.Length <= maxBytes Then Return
         Dim lines As String() = System.IO.File.ReadAllLines(path, Encoding.UTF8)
         If lines.Length <= keepLines Then Return
-        System.IO.File.WriteAllLines(path, lines.Skip(lines.Length - keepLines), New UTF8Encoding(False))
+        ' The bytes File.WriteAllLines wrote, replaced atomically: a cut-off trim must not lose the history.
+        ScheduledStoreFiles.ReplaceText(path, String.Concat(lines.Skip(lines.Length - keepLines).Select(Function(kept As String) kept & Environment.NewLine)))
     End Sub
 
     ''' <summary>The newest <paramref name="limit"/> history lines, newest first. Damaged lines are skipped.</summary>
@@ -212,6 +220,9 @@ Friend NotInheritable Class ScheduledJournal
         Integer.TryParse(parts(8), NumberStyles.Integer, CultureInfo.InvariantCulture, entry.Skipped)
         Long.TryParse(parts(9), NumberStyles.Integer, CultureInfo.InvariantCulture, entry.Bytes)
         Long.TryParse(parts(10), NumberStyles.Integer, CultureInfo.InvariantCulture, entry.DurationMs)
+        If parts.Length > 16 Then
+            entry.LeftOut = Unescape(parts(16)).Split({ChrW(10)}, StringSplitOptions.RemoveEmptyEntries).ToList()
+        End If
         Return entry
     End Function
 

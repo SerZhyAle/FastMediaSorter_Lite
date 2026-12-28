@@ -47,16 +47,22 @@ Namespace Shell
             If hwnd = IntPtr.Zero Then Return
 
             Dim key As String = _window.Spec.PlacementKey
+            Dim maximize As Boolean = False
             If Not String.IsNullOrWhiteSpace(key) Then
                 Dim p As KitPlacement = _host.LoadPlacement(key)
                 If p IsNot Nothing AndAlso Not p.IsEmpty AndAlso p.Width > 0 AndAlso p.Height > 0 Then
                     Dim rect As New Int32Rect(p.Left, p.Top, p.Width, p.Height)
                     _lastNormalRect = rect
                     Mover.Invoke(hwnd, rect)
-                    If p.Maximized Then
-                        _window.WindowState = WindowState.Maximized
+                    ' Read after the move: the window now reports the DPI of the monitor it was stored on.
+                    If Not IsBelowMinimum(_window.Spec, _host.Metrics().Factor, ShellNative.DpiScaleOf(hwnd),
+                                          rect, ShellNative.WorkAreaOf(hwnd)) Then
+                        If p.Maximized Then
+                            _window.WindowState = WindowState.Maximized
+                        End If
+                        Return
                     End If
-                    Return
+                    maximize = p.Maximized
                 End If
             End If
 
@@ -71,7 +77,24 @@ Namespace Shell
             Dim defRect As Int32Rect = DefaultRect(_window.Spec, _host.Metrics().Factor, dpiScale, ownerRect, workArea)
             _lastNormalRect = defRect
             Mover.Invoke(hwnd, defRect)
+            If maximize Then _window.WindowState = WindowState.Maximized
         End Sub
+
+        ''' <summary>A stored size under the window's minimum cannot have been chosen at this scale: it was
+        ''' saved at a lower one, and restoring it would leave the window at its minimum (FMSWIN-1129).
+        ''' The minimum is cut to the work area; 2 px absorb rounding.</summary>
+        Friend Shared Function IsBelowMinimum(spec As WindowSpec, factor As Double, dpiScale As Double,
+                                              stored As Int32Rect, workArea As Int32Rect) As Boolean
+            If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
+            Dim scale As Double = If(dpiScale > 0.0, dpiScale, 1.0)
+            Dim logicalWork As New Size(Math.Max(0.0, workArea.Width / scale), Math.Max(0.0, workArea.Height / scale))
+            Dim clamped As Size = ShellRules.ClampMinSize(spec, factor, logicalWork)
+            Dim minW As Double = clamped.Width * scale
+            Dim minH As Double = clamped.Height * scale
+            If workArea.Width > 0 Then minW = Math.Min(minW, workArea.Width)
+            If workArea.Height > 0 Then minH = Math.Min(minH, workArea.Height)
+            Return stored.Width < minW - 2.0 OrElse stored.Height < minH - 2.0
+        End Function
 
         Friend Sub Track()
             If _tracking Then Return

@@ -123,4 +123,37 @@ Public NotInheritable Class ShellRulesFacts
         Assert.Equal(648.0, sz.Height)
     End Sub
 
+    <Fact>
+    Public Sub ClampMinSize_ClampsToWorkAreaAndMatchesDefaultSize()
+        ' Fits unchanged
+        Dim fitsSpec As New WindowSpec("fits", Function() "Fits", Nothing) With {.MinWidth = 900, .MinHeight = 480}
+        Dim work175 As New Size(1920.0 / 1.75, 996.0 / 1.75)
+        Assert.Equal(New Size(900.0, 480.0), ShellRules.ClampMinSize(fitsSpec, 1.0, work175))
+
+        ' FMSWIN-1246 repro: MinHeight 700 on 1080p @ 175% DPI (work height 996 px)
+        Dim edSpec As New WindowSpec("ed", Function() "Ed", Nothing) With {.DefaultWidth = 1100, .DefaultHeight = 800, .MinWidth = 900, .MinHeight = 700}
+        Dim edMin As Size = ShellRules.ClampMinSize(edSpec, 1.0, work175)
+        Dim edDef As Size = ShellRules.DefaultSize(edSpec, 1.0, work175)
+        Assert.Equal(New Size(900.0, 512.0), edMin)
+        Assert.True(edMin.Height * 1.75 <= 996.0)
+        Assert.Equal(edDef.Height, edMin.Height)
+
+        ' Parity with DefaultSize_ClampsToWorkArea
+        Dim paritySpec As New WindowSpec("p", Function() "P", Nothing) With {.DefaultWidth = 980, .DefaultHeight = 640, .MinWidth = 720, .MinHeight = 480}
+        Assert.Equal(ShellRules.DefaultSize(paritySpec, 1.75, New Size(1280.0, 720.0)),
+                     ShellRules.ClampMinSize(paritySpec, 1.75, New Size(1280.0, 720.0)))
+
+        ' Combined DPI + in-app scale exceeding both axes
+        Assert.Equal(New Size(987.0, 512.0), ShellRules.ClampMinSize(fitsSpec, 1.75, work175))
+
+        ' Edge cases on ClampMinAxis
+        Assert.Equal(700.0, ShellRules.ClampMinAxis(700.0, 0.0))
+        Assert.Equal(700.0, ShellRules.ClampMinAxis(700.0, -50.0))
+        Assert.Equal(700.0, ShellRules.ClampMinAxis(700.0, Double.NaN))
+        Assert.Equal(700.0, ShellRules.ClampMinAxis(700.0, Double.PositiveInfinity))
+        Assert.Equal(0.0, ShellRules.ClampMinAxis(-10.0, 800.0))
+        Assert.Equal(0.0, ShellRules.ClampMinAxis(Double.NaN, 800.0))
+        Assert.Equal(0.0, ShellRules.ClampMinAxis(Double.PositiveInfinity, 800.0))
+    End Sub
+
 End Class

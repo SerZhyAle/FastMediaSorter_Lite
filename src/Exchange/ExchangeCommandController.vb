@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -175,7 +175,7 @@ Friend NotInheritable Class ExchangeSessionCommandCarrier
     Private Function OpenAnswer(boxJson As String, requestId As String, targetDeviceId As String) As RemoteControlAnswer
         Dim box As ExchangeSealedBox = Nothing
         If Not ExchangeSealedBox.TryParse(boxJson, box) Then Return Nothing
-        Dim trustedKey As String = _session.Sealed.TrustedKeyOf(targetDeviceId)
+        Dim trustedKey As String = _session.Sealed.ManualTrustedKeyOf(targetDeviceId)
         Using ownKey As ExchangeDeviceKey = LoadOwnKey()
             If ownKey Is Nothing Then Return Nothing
             Dim opened As ExchangeSealedOpenResult = ExchangeSealedBoxes.Open(box, _session.Sealed.OwnDeviceId, ownKey,

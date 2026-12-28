@@ -219,4 +219,66 @@ Public Class ExchangeAccountPasswordStoreTests
         Assert.Equal(ExchangeText.GenerateIntro(), ExchangeText.GenerateIntro(ExchangePasswordSubject.Account))
     End Sub
 
+    ' --- Sza.AtomicFile migration (FMSWIN-1407) ---
+
+    <Fact>
+    Public Sub PreChangeFixture_ReadsUnchanged_AndResavesByteIdentically()
+        Dim folder As String = NewFolder()
+        Try
+            Dim cipher As New ExchangeDeviceAgentTests.XorCipher()
+            Dim expected As Byte() = cipher.Protect(Encoding.UTF8.GetBytes("FMSXPWD1" & vbLf & "{""alice"":""Abcdefghi1""}"))
+            Directory.CreateDirectory(folder)
+            Dim store As New ExchangeAccountPasswordStore(folder, cipher)
+            File.WriteAllBytes(store.FilePath, expected)
+
+            Dim got As String = ""
+            Assert.True(store.TryLoad(Alice, got))
+            Assert.Equal(PwAlice, got)
+            Assert.Equal(expected, File.ReadAllBytes(store.FilePath))
+
+            Assert.True(store.Save(Alice, PwAlice))
+            Assert.Equal(expected, File.ReadAllBytes(store.FilePath))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Cleanup(folder)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Save_RetriesTransientLock_AndReturnsFalseOnPersistentLockWithoutTmpLeak()
+        Dim folder As String = NewFolder()
+        Try
+            Dim store As New ExchangeAccountPasswordStore(folder, New ExchangeDeviceAgentTests.XorCipher())
+            Assert.True(store.Save(Alice, PwAlice))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+
+            Using ready As New System.Threading.ManualResetEventSlim(False),
+                  release As New System.Threading.ManualResetEventSlim(False)
+                Dim holder As System.Threading.Tasks.Task = System.Threading.Tasks.Task.Run(
+                    Sub()
+                        Using lockStream As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                            ready.Set()
+                            release.Wait(100)
+                        End Using
+                    End Sub)
+                Assert.True(ready.Wait(5000))
+                Assert.True(store.Save(Alice, PwBob))
+                holder.GetAwaiter().GetResult()
+            End Using
+            Dim got As String = ""
+            Assert.True(store.TryLoad(Alice, got))
+            Assert.Equal(PwBob, got)
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+
+            Dim before As Byte() = File.ReadAllBytes(store.FilePath)
+            Using lockStream As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Assert.False(store.Save(Alice, PwAlice))
+            End Using
+            Assert.Equal(before, File.ReadAllBytes(store.FilePath))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            Cleanup(folder)
+        End Try
+    End Sub
+
 End Class

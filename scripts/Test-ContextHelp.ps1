@@ -37,7 +37,7 @@ trap {
 Write-Subject 'Test-ContextHelp' "in-app context help, F1, corner button and help corpus; $(Get-TreeLabel $Root)"
 
 $mapFile = Join-Path $Root 'help-map.json'
-if (-not (Test-Path -LiteralPath $mapFile)) {
+if (-not (Test-FileDoPath -Path $mapFile -PathType Leaf)) {
     Exit-Verdict 'Test-ContextHelp' 2 'help-map.json is missing'
 }
 
@@ -49,8 +49,8 @@ $problems = [Collections.Generic.List[string]]::new()
 # the marker regex of LocaleScriptRules.vb, read from its source so the two cannot drift apart.
 $europeanPortuguese = $null
 $rulesFile = Join-Path $Root 'tests/Lite.Tests/LocaleScriptRules.vb'
-if (Test-Path -LiteralPath $rulesFile) {
-    $ruleMatch = [regex]::Match([IO.File]::ReadAllText($rulesFile), 'Shared ReadOnly EuropeanPortuguese As New Regex\((?<body>[\s\S]*?),\s*RegexOptions\.IgnoreCase\)')
+if (Test-FileDoPath -Path $rulesFile -PathType Leaf) {
+    $ruleMatch = [regex]::Match((Read-FileDoText -Path $rulesFile -MaxBytes '8MB'), 'Shared ReadOnly EuropeanPortuguese As New Regex\((?<body>[\s\S]*?),\s*RegexOptions\.IgnoreCase\)')
     if ($ruleMatch.Success) {
         $markerPattern = -join ([regex]::Matches($ruleMatch.Groups['body'].Value, '"([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
         if ($markerPattern.Length -gt 40) { $europeanPortuguese = [regex]::new($markerPattern, 'IgnoreCase') }
@@ -79,7 +79,7 @@ function Test-ProductHead([string]$html) {
 
 $map = $null
 try {
-    $map = Get-Content -LiteralPath $mapFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $map = Read-FileDoText -Path $mapFile -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
 } catch {
     Exit-Verdict 'Test-ContextHelp' 2 "help-map.json is not valid JSON: $($_.Exception.Message)"
 }
@@ -96,11 +96,13 @@ $declaredTypes = [Collections.Generic.List[string]]::new()
 $kitWindows = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
 foreach ($uiFolder in @('src/Ui', 'src/FastMediaSorterCompanion/Ui', 'src/ScheduledKit/Ui')) {
     $folder = Join-Path $Root $uiFolder
-    if (-not (Test-Path -LiteralPath $folder)) { continue }
+    if (-not (Test-FileDoPath -Path $folder -PathType Container)) { continue }
     $pageKeys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $windowIds = [Collections.Generic.List[string]]::new()
-    foreach ($file in (Get-ChildItem -LiteralPath $folder -Filter '*.vb' -Recurse)) {
-        $text = [IO.File]::ReadAllText($file.FullName)
+    $uiVbFiles = @(Get-FileDoFiles -Path $folder -Name '*.vb' | ForEach-Object { $_.fullPath })
+    $uiVbTexts = Read-FileDoTexts -Path $uiVbFiles -MaxBytes '8MB'
+    foreach ($filePath in $uiVbFiles) {
+        $text = $uiVbTexts[[IO.Path]::GetFullPath($filePath)]
         foreach ($m in [regex]::Matches($text, 'New WindowSpec\(\s*(?:"([^"]+)"|([A-Za-z0-9_]*WindowId|Id)\b)')) {
             if ($m.Groups[1].Success) { $windowIds.Add($m.Groups[1].Value); continue }
             $constName = [regex]::Escape($m.Groups[2].Value)
@@ -207,8 +209,9 @@ $companionDllCandidates = @(
     (Join-Path $Root 'src\FastMediaSorterCompanion\bin\Release\net10.0-windows10.0.19041\FastMediaSorterCompanion.dll')
 )
 
-$modernDll = $modernDllCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-$companionDll = $companionDllCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+$dllCheck = (Test-FileDoPaths -Path ($modernDllCandidates + $companionDllCandidates)).paths
+$modernDll = for ($i = 0; $i -lt $modernDllCandidates.Count; $i++) { if ($dllCheck[$i].exists -and $dllCheck[$i].kind -eq 'file') { $modernDllCandidates[$i]; break } }
+$companionDll = for ($i = $modernDllCandidates.Count; $i -lt $dllCheck.Count; $i++) { if ($dllCheck[$i].exists -and $dllCheck[$i].kind -eq 'file') { $companionDllCandidates[$i - $modernDllCandidates.Count]; break } }
 
 $discoveredTypes = [Collections.Generic.List[string]]::new()
 if ($modernDll -and $companionDll) {
@@ -229,14 +232,17 @@ if ($modernDll -and $companionDll) {
 
 if ($discoveredTypes.Count -eq 0) {
     # Static scan of VB sources for concrete Form classes
-    foreach ($file in (Get-ChildItem (Join-Path $Root 'src') -Filter '*.vb' -Recurse)) {
-        if ($file.FullName -like '*\bin\*' -or $file.FullName -like '*\obj\*') { continue }
-        $content = [IO.File]::ReadAllText($file.FullName)
+    $srcVbFiles = @(Get-FileDoFiles -Path (Join-Path $Root 'src') -Name '*.vb' |
+        Where-Object { $_.fullPath -notlike '*\bin\*' -and $_.fullPath -notlike '*\obj\*' } |
+        ForEach-Object { $_.fullPath })
+    $srcVbTexts = Read-FileDoTexts -Path $srcVbFiles -MaxBytes '8MB'
+    foreach ($fullPath in $srcVbFiles) {
+        $content = $srcVbTexts[[IO.Path]::GetFullPath($fullPath)]
         if ($content -match '(?i)Inherits\s+(?:System\.Windows\.Forms\.)?Form\b') {
             $nsMatch = [regex]::Match($content, '(?i)Namespace\s+([a-zA-Z0-9_\.]+)')
             $classMatch = [regex]::Match($content, '(?i)(?:Public|Friend)?\s+(?:NotInheritable\s+|Partial\s+)*Class\s+([a-zA-Z0-9_]+)')
             if ($classMatch.Success) {
-                $ns = if ($nsMatch.Success) { $nsMatch.Groups[1].Value } else { if ($file.FullName -like '*\FastMediaSorterCompanion\*') { 'FastMediaSorterCompanion' } else { 'fmsl' } }
+                $ns = if ($nsMatch.Success) { $nsMatch.Groups[1].Value } else { if ($fullPath -like '*\FastMediaSorterCompanion\*') { 'FastMediaSorterCompanion' } else { 'fmsl' } }
                 $fullName = "$ns.$($classMatch.Groups[1].Value)"
                 if (-not $discoveredTypes.Contains($fullName)) {
                     $discoveredTypes.Add($fullName)
@@ -263,16 +269,38 @@ foreach ($p in (Test-HelpElementGlyphDeclaration $Root $map $elementGlyphs)) { P
 
 # 3. Help Corpus & Rules Verification
 $helpRoot = Join-Path $Root $map.helpRoot
-if (-not (Test-Path -LiteralPath $helpRoot)) {
+$helpKindCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+$helpTextCache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Get-HelpKind([string]$p) {
+    $fp = [IO.Path]::GetFullPath($p)
+    if (-not $helpKindCache.ContainsKey($fp)) {
+        $row = (Test-FileDoPaths -Path @($fp)).paths[0]
+        $helpKindCache[$fp] = if ($row.exists) { [string]$row.kind } else { 'none' }
+    }
+    return $helpKindCache[$fp]
+}
+function Read-HelpText([string]$p) {
+    $fp = [IO.Path]::GetFullPath($p)
+    if (-not $helpTextCache.ContainsKey($fp)) {
+        $helpTextCache[$fp] = Read-FileDoText -Path $fp -MaxBytes '8MB'
+    }
+    return $helpTextCache[$fp]
+}
+if ((Get-HelpKind $helpRoot) -ne 'folder') {
     Problem "Help root directory '$($map.helpRoot)' does not exist"
 } else {
     $locales = @('en', 'ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')
 
     # CSS check
-    foreach ($css in (Get-ChildItem $helpRoot -Filter '*.css')) {
-        $cssText = [regex]::Replace([IO.File]::ReadAllText($css.FullName), '/\*[\s\S]*?\*/', '')
+    $cssFiles = @(Get-FileDoFiles -Path $helpRoot -Name '*.css' -Depth 1)
+    if ($cssFiles.Count -gt 0) {
+        $cssLoaded = Read-FileDoTexts -Path @($cssFiles | ForEach-Object { $_.fullPath }) -MaxBytes '8MB'
+        foreach ($kv in $cssLoaded.GetEnumerator()) { $helpTextCache[$kv.Key] = $kv.Value }
+    }
+    foreach ($css in $cssFiles) {
+        $cssText = [regex]::Replace((Read-HelpText $css.fullPath), '/\*[\s\S]*?\*/', '')
         if ($cssText -match '@import|url\(\s*["'']?https?://') {
-            Problem "CSS file '$($css.Name)' makes remote requests or imports"
+            Problem "CSS file '$($css.name)' makes remote requests or imports"
         }
     }
 
@@ -285,19 +313,38 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
         ($_.PSObject.Properties['window'] -or -not $_.PSObject.Properties['type'])
     } | Select-Object -ExpandProperty help -Unique)
 
+    $corpusPaths = [Collections.Generic.List[string]]::new()
+    foreach ($locale in $locales) {
+        $ld = Join-Path $helpRoot $locale
+        $corpusPaths.Add($ld)
+        $corpusPaths.Add((Join-Path $ld 'index.html'))
+        foreach ($topic in $helpTopics) { $corpusPaths.Add((Join-Path $ld "$topic.html")) }
+    }
+    foreach ($row in (Test-FileDoPaths -Path $corpusPaths.ToArray()).paths) {
+        $helpKindCache[[IO.Path]::GetFullPath($row.path)] = if ($row.exists) { [string]$row.kind } else { 'none' }
+    }
+    $existingHelpHtml = @(foreach ($cp in $corpusPaths) {
+        $fp = [IO.Path]::GetFullPath($cp)
+        if ($helpKindCache.ContainsKey($fp) -and $helpKindCache[$fp] -eq 'file' -and -not $helpTextCache.ContainsKey($fp)) { $fp }
+    })
+    if ($existingHelpHtml.Count -gt 0) {
+        $helpLoaded = Read-FileDoTexts -Path $existingHelpHtml -MaxBytes '8MB'
+        foreach ($kv in $helpLoaded.GetEnumerator()) { $helpTextCache[$kv.Key] = $kv.Value }
+    }
+
     foreach ($locale in $locales) {
         $localeDir = Join-Path $helpRoot $locale
-        if (-not (Test-Path -LiteralPath $localeDir)) {
+        if ((Get-HelpKind $localeDir) -ne 'folder') {
             Problem "Locale directory missing: docs/help/$locale"
             continue
         }
 
         # Check index.html
         $indexPath = Join-Path $localeDir 'index.html'
-        if (-not (Test-Path -LiteralPath $indexPath)) {
+        if ((Get-HelpKind $indexPath) -eq 'none') {
             Problem "Missing index page: docs/help/$locale/index.html"
         } else {
-            $indexHtml = [IO.File]::ReadAllText($indexPath)
+            $indexHtml = Read-HelpText $indexPath
             if ($locale -eq 'pt') {
                 $european = $europeanPortuguese.Match([Net.WebUtility]::HtmlDecode($indexHtml))
                 if ($european.Success) { Problem "European Portuguese '$($european.Value)' in docs/help/pt/index.html: the pt help is pt-BR like the pt UI strings" }
@@ -319,11 +366,11 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
         # Check topic pages
         foreach ($topic in $helpTopics) {
             $topicPath = Join-Path $localeDir "$topic.html"
-            if (-not (Test-Path -LiteralPath $topicPath)) {
+            if ((Get-HelpKind $topicPath) -eq 'none') {
                 Problem "Missing topic page: docs/help/$locale/$topic.html"
                 continue
             }
-            $html = [IO.File]::ReadAllText($topicPath)
+            $html = Read-HelpText $topicPath
             if ($locale -eq 'pt') {
                 $european = $europeanPortuguese.Match([Net.WebUtility]::HtmlDecode($html))
                 if ($european.Success) { Problem "European Portuguese '$($european.Value)' in docs/help/pt/$topic.html: the pt help is pt-BR like the pt UI strings" }
@@ -398,11 +445,11 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
                 if ($target -match '^https?://' -or $target -match '^mailto:') { continue }
                 $parts = $target -split '#', 2
                 $resolved = if ($parts[0]) { [IO.Path]::GetFullPath((Join-Path $localeDir $parts[0])) } else { $topicPath }
-                if (-not (Test-Path -LiteralPath $resolved)) {
+                if ((Get-HelpKind $resolved) -eq 'none') {
                     Problem "Broken link in docs/help/$locale/$topic.html: $target"
                 } elseif ($parts.Count -gt 1) {
                     $anchor = $parts[1]
-                    $linkedContent = [IO.File]::ReadAllText($resolved)
+                    $linkedContent = Read-HelpText $resolved
                     if ($linkedContent -notmatch ('id="' + [regex]::Escape($anchor) + '"')) {
                         Problem "Broken anchor in docs/help/$locale/$topic.html: $target"
                     }
@@ -418,6 +465,7 @@ if (-not (Test-Path -LiteralPath $helpRoot)) {
 # not authenticity, and no topic keeps the generic text or the 64x48 placeholders of the first corpus.
 $allLocales = @('en', 'ru', 'uk', 'de', 'it', 'es', 'fr', 'pt', 'ar', 'hi', 'bn', 'ur', 'zh')
 function Get-PngSize([string]$path) {
+    # Native binary read: PNG magic and big-endian IHDR dimensions require raw bytes.
     $bytes = [IO.File]::ReadAllBytes($path)
     if ($bytes.Length -lt 24 -or [BitConverter]::ToString($bytes, 0, 8) -ne '89-50-4E-47-0D-0A-1A-0A') { return $null }
     # PNG dimensions are big-endian.
@@ -427,10 +475,10 @@ function Get-PngSize([string]$path) {
 }
 $captureEvidencePath = Join-Path $Root 'docs/help/context-help-capture-evidence.json'
 $gapCount = 0
-if (!(Test-Path -LiteralPath $captureEvidencePath)) {
+if ((Get-HelpKind $captureEvidencePath) -eq 'none') {
     Problem 'Missing real-window capture evidence: docs/help/context-help-capture-evidence.json'
 } else {
-    $captureEvidence = Get-Content -LiteralPath $captureEvidencePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $captureEvidence = Read-FileDoText -Path $captureEvidencePath -Encoding 'utf-8' -MaxBytes '8MB' | ConvertFrom-Json
     if ($captureEvidence.schema -ne 1) { Problem 'Unsupported context-help capture evidence schema' }
     $declared = @{}
     foreach ($entry in @($captureEvidence.declared)) {
@@ -448,6 +496,28 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
         if ($declared.ContainsKey($record.topic)) { Problem "Capture evidence for a declared topic: $($record.path)" }
     }
     $helpHashes = Get-FileDoDirSha256Map -Path $helpRoot
+    $embedded = @($captureEvidence.screenshots | ForEach-Object topic | Sort-Object -Unique | Where-Object { $_ -notin $helpTopics })
+    $pngBatch = [Collections.Generic.List[string]]::new()
+    foreach ($topic in $helpTopics) {
+        if ($topic -eq 'index') { continue }
+        foreach ($locale in $allLocales) {
+            foreach ($theme in @('light', 'dark')) {
+                $pngBatch.Add((Join-Path $helpRoot "$locale/$topic-$theme.png"))
+            }
+        }
+    }
+    foreach ($locale in $allLocales) {
+        foreach ($topic in $embedded) {
+            foreach ($theme in @('light', 'dark')) {
+                $pngBatch.Add((Join-Path $helpRoot "$locale/$topic-$theme.png"))
+            }
+        }
+    }
+    if ($pngBatch.Count -gt 0) {
+        foreach ($row in (Test-FileDoPaths -Path $pngBatch.ToArray()).paths) {
+            $helpKindCache[[IO.Path]::GetFullPath($row.path)] = if ($row.exists) { [string]$row.kind } else { 'none' }
+        }
+    }
     foreach ($topic in $helpTopics) {
         if ($topic -eq 'index') { continue }
         $kind = if ($declared.ContainsKey($topic)) { $declared[$topic].capture } else { 'harness' }
@@ -456,8 +526,8 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
         if ($topic -cin $kitMethodTopics) { $methods += 'Shown kit window; PrintWindow by process-owned HWND' }
         foreach ($locale in $allLocales) {
             $page = Join-Path $helpRoot "$locale/$topic.html"
-            if (Test-Path -LiteralPath $page) {
-                $html = [IO.File]::ReadAllText($page)
+            if ((Get-HelpKind $page) -ne 'none') {
+                $html = Read-HelpText $page
                 if ($html -match 'Review the options on screen|section in Fast Media Sorter\.|id="element-1"') {
                     Problem "Generic help text instead of authored copy: $locale/$topic.html"
                 }
@@ -469,10 +539,10 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
                 $relative = "$locale/$topic-$theme.png"
                 $path = Join-Path $helpRoot $relative
                 if ($kind -eq 'none') {
-                    if (Test-Path -LiteralPath $path) { Problem "Picture of a topic declared not capturable: $relative" }
+                    if ((Get-HelpKind $path) -ne 'none') { Problem "Picture of a topic declared not capturable: $relative" }
                     continue
                 }
-                if (!(Test-Path -LiteralPath $path)) { Problem "Missing real capture: $relative"; continue }
+                if ((Get-HelpKind $path) -eq 'none') { Problem "Missing real capture: $relative"; continue }
                 $size = Get-PngSize $path
                 if (!$size) { Problem "Invalid capture PNG: $relative"; continue }
                 if ($size.Width -lt 256 -or $size.Height -lt 150) { Problem "Placeholder-sized capture: $relative" }
@@ -490,24 +560,23 @@ if (!(Test-Path -LiteralPath $captureEvidencePath)) {
     }
     # A harness picture that is not a topic of its own is embedded in a page (the Drive page in share-settings):
     # it carries the same evidence. Anything else - an index picture, a retired topic - is a leftover placeholder.
-    $embedded = @($captureEvidence.screenshots | ForEach-Object topic | Sort-Object -Unique | Where-Object { $_ -notin $helpTopics })
     foreach ($locale in $allLocales) {
         $localeDir = Join-Path $helpRoot $locale
-        if (!(Test-Path -LiteralPath $localeDir)) { continue }
+        if ((Get-HelpKind $localeDir) -ne 'folder') { continue }
         foreach ($topic in $embedded) {
             foreach ($theme in @('light', 'dark')) {
                 $relative = "$locale/$topic-$theme.png"
                 $path = Join-Path $helpRoot $relative
                 $record = $byPath[$relative]
-                if (!$record -or !(Test-Path -LiteralPath $path)) { Problem "Missing embedded capture or its evidence: $relative"; continue }
+                if (!$record -or (Get-HelpKind $path) -eq 'none') { Problem "Missing embedded capture or its evidence: $relative"; continue }
                 $actualHash = if ($helpHashes.ContainsKey($relative)) { $helpHashes[$relative] } else { Get-FileDoSha256 -Path $path }
                 if ($actualHash -ine $record.sha256) { Problem "Capture hash drift: $relative" }
             }
         }
-        foreach ($png in Get-ChildItem -LiteralPath $localeDir -Filter '*.png') {
-            $owner = $png.BaseName -replace '-(light|dark)$', ''
+        foreach ($png in (Get-FileDoFiles -Path $localeDir -Name '*.png' -Depth 1)) {
+            $owner = [IO.Path]::GetFileNameWithoutExtension($png.name) -replace '-(light|dark)$', ''
             if (($owner -notin $helpTopics -and $owner -notin $embedded) -or $owner -eq 'index') {
-                Problem "Picture that belongs to no topic: $locale/$($png.Name)"
+                Problem "Picture that belongs to no topic: $locale/$($png.name)"
             }
         }
     }

@@ -797,18 +797,6 @@
       "note": "Service hosting status and action buttons"
     },
     {
-      "window": "share-main",
-      "entry": "dlg-password-change",
-      "kind": "dialog",
-      "state": "default",
-      "rows": [
-        "UI-18",
-        "UI-37",
-        "UI-38"
-      ],
-      "note": "D5 secret editor in Share Manager (stands in for dlg-signin, which the signed-in capture machine cannot show)"
-    },
-    {
       "window": "external-control",
       "program": "manager",
       "entry": "dlg-ec-log",
@@ -820,19 +808,6 @@
         "UI-38"
       ],
       "note": "D3 report dialog in Share Manager"
-    },
-    {
-      "window": "share-main",
-      "entry": "dlg-disconnect",
-      "kind": "dialog",
-      "state": "default",
-      "rows": [
-        "UI-20",
-        "UI-37",
-        "UI-38",
-        "UI-39"
-      ],
-      "note": "D1 destructive question in Share Manager (stands in for withdraw-server, absent while the service hosts sharing)"
     },
     {
       "window": "scheduled-manager",
@@ -882,20 +857,6 @@
         "UI-28"
       ],
       "note": "SinglePage scheduled operations journal"
-    },
-    {
-      "window": "scheduled-history",
-      "entry": "sched-clear-history",
-      "kind": "dialog",
-      "state": "default",
-      "rows": [
-        "UI-20",
-        "UI-23",
-        "UI-37",
-        "UI-38",
-        "UI-39"
-      ],
-      "note": "D1 destructive question via @more menu"
     },
     {
       "window": "exchange-server",
@@ -1157,6 +1118,22 @@
   ],
   "notCaptured": [
     {
+      "id": "dialog-scheduled-history-clear",
+      "kind": "dialog",
+      "subject": "scheduled-history/sched-clear-history (D1 clear the journal question)",
+      "rows": [
+        "UI-20",
+        "UI-23",
+        "UI-37",
+        "UI-38",
+        "UI-39"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "The managerSchedClearHistory command is disabled while the journal is empty, as it is on the stage machine; settings/q.settings-defaults shows the same D1 destructive question."
+    },
+    {
       "id": "dialog-share-main-dlg-signin",
       "kind": "dialog",
       "subject": "share-main/dlg-signin (exchange account sign-in)",
@@ -1168,7 +1145,23 @@
       "states": [
         "normal"
       ],
-      "reason": "The acc-signin command exists only while the exchange account is signed out (ExchangeAccountGroupModel.Build); the capture machine's account is on line, and signing out would forget this device. share-main/dlg-password-change shows the same secret editor."
+      "reason": "The acc-signin command exists only while the exchange account is signed out (ExchangeAccountGroupModel.Build), so it depends on the stage account, and signing a stage out would forget the device."
+    },
+    {
+      "id": "dialog-share-main-account",
+      "kind": "dialog",
+      "subject": "share-main/dlg-password-change and share-main/dlg-disconnect (exchange account dialogs)",
+      "rows": [
+        "UI-18",
+        "UI-20",
+        "UI-37",
+        "UI-38",
+        "UI-39"
+      ],
+      "states": [
+        "normal"
+      ],
+      "reason": "Both commands exist only for a configured exchange account (password change only while it is on line), which a stage may not have. settings/q.settings-defaults shows the same destructive question frame."
     },
     {
       "id": "dialog-share-main-withdraw-server",
@@ -1183,7 +1176,7 @@
       "states": [
         "normal"
       ],
-      "reason": "The network.withdraw row is drawn only while sharing is hosted in the user session (ServerFeatures.CanWithdraw); on the capture machine the Windows service FastMediaSorterCompanionSFTP hosts it, and the hosting page of this user-edition install offers no service command either. share-main/dlg-disconnect shows the same D1 destructive question."
+      "reason": "The network.withdraw row is drawn only while sharing is hosted in the user session (ServerFeatures.CanWithdraw); on the capture machine the Windows service FastMediaSorterCompanionSFTP hosts it, and the hosting page of this user-edition install offers no service command either. settings/q.settings-defaults shows the same D1 destructive question."
     },
     {
       "id": "dialog-exchange-server-setup",

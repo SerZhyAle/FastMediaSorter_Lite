@@ -30,12 +30,13 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-ProductNaming' 2 'the check could not complete' }
 $Root = [IO.Path]::GetFullPath($Root)
 Write-Subject 'Test-ProductNaming' "visible product names and the allow-list; $(Get-TreeLabel $Root)"
 
 $allowFile = Join-Path $Root 'scripts/product-naming-allow.jsonl'
-if (-not (Test-Path -LiteralPath $allowFile)) { Exit-Verdict 'Test-ProductNaming' 2 'scripts/product-naming-allow.jsonl is missing' }
+if (-not (Test-FileDoPath -Path $allowFile -PathType Leaf)) { Exit-Verdict 'Test-ProductNaming' 2 'scripts/product-naming-allow.jsonl is missing' }
 
 $problems = [Collections.Generic.List[string]]::new()
 function Problem([string]$message) { $problems.Add($message) }
@@ -43,7 +44,7 @@ function Problem([string]$message) { $problems.Add($message) }
 # --- the allow-list -------------------------------------------------------------------------------
 $allow = [Collections.Generic.List[object]]::new()
 $lineNo = 0
-foreach ($raw in Get-Content -LiteralPath $allowFile -Encoding UTF8) {
+foreach ($raw in (Read-FileDoLines -Path $allowFile -Encoding 'utf-8' -MaxBytes '8MB')) {
     $lineNo++
     if (-not $raw.Trim() -or $raw.TrimStart().StartsWith('#')) { continue }
     try { $r = $raw | ConvertFrom-Json } catch { Problem "allow-list line ${lineNo}: not valid JSON"; continue }
@@ -117,11 +118,12 @@ function ConvertTo-IgnoreRegexBody([string]$Pattern) {
 }
 
 function Add-IgnoreRulesFromFile([Collections.Generic.List[object]]$Target, [string]$FilePath, [string]$BaseRel) {
-    if (-not [IO.File]::Exists($FilePath)) { return }
+    if (-not (Test-FileDoPath -Path $FilePath -PathType Leaf)) { return }
     try {
-        $lines = [IO.File]::ReadAllLines($FilePath, [Text.Encoding]::UTF8)
-    } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] {
-        return
+        $lines = Read-FileDoLines -Path $FilePath -Encoding 'utf-8' -MaxBytes '8MB'
+    } catch {
+        if ($_.Exception -is [IO.FileNotFoundException] -or $_.Exception -is [IO.DirectoryNotFoundException] -or $_.Exception.Message -match 'exit 11|File not found') { return }
+        throw
     }
     $parsed = [Collections.Generic.List[object]]::new()
     foreach ($raw in $lines) {
@@ -217,7 +219,7 @@ function Get-FallbackWorkspaceFiles([string]$RepoRoot) {
         $cloned = $false
         foreach ($igName in '.gitignore', '.ignore', '.rgignore') {
             $igPath = Join-Path $dir $igName
-            if ([IO.File]::Exists($igPath)) {
+            if (Test-FileDoPath -Path $igPath -PathType Leaf) {
                 if (-not $cloned) {
                     $rules = [Collections.Generic.List[object]]::new($frame.Rules)
                     $cloned = $true
@@ -227,6 +229,7 @@ function Get-FallbackWorkspaceFiles([string]$RepoRoot) {
         }
         $ruleArr = $rules.ToArray()
         try {
+            # Native directory walk: rg-absent fallback requires per-folder .gitignore/.rgignore evaluation and reparse-point skip.
             $di = [IO.DirectoryInfo]::new($dir)
             foreach ($entry in $di.EnumerateFileSystemInfos()) {
                 $name = $entry.Name
@@ -270,7 +273,11 @@ function Get-InspectableFiles {
 }
 $candidates = if ($Path.Count) {
     # pwsh -File hands a comma list over as one string: split it here.
-    @($Path -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { ($_.Replace('\', '/') -replace '^\./', '').TrimStart('/') } | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) -PathType Leaf })
+    $rels = @($Path -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { ($_.Replace('\', '/') -replace '^\./', '').TrimStart('/') })
+    if ($rels.Count -gt 0) {
+        $check = (Test-FileDoPaths -Path @($rels | ForEach-Object { Join-Path $Root $_ })).paths
+        for ($i = 0; $i -lt $rels.Count; $i++) { if ($check[$i].exists -and $check[$i].kind -eq 'file') { $rels[$i] } }
+    }
 } else { Get-InspectableFiles }
 $files = @($candidates | Where-Object {
         $_ -notmatch $skip -and ([IO.Path]::GetExtension($_).ToLowerInvariant() -in $textExt)
@@ -313,12 +320,23 @@ foreach ($form in $forbidden) {
 }
 
 $hits = 0; $allowedHits = 0
-$visibleVocabulary = @(Get-Content (Join-Path $PSScriptRoot 'product-vocabulary.json') -Raw | ConvertFrom-Json)
-foreach ($f in $files) {
-    $full = Join-Path $Root $f
-    # A file another session deleted between the walk and this read is skipped, not fatal (FMSWIN-0497).
-    try { $lines = [IO.File]::ReadAllLines($full, [Text.Encoding]::UTF8) }
-    catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { continue }
+$visibleVocabulary = @((Read-FileDoText -Path (Join-Path $PSScriptRoot 'product-vocabulary.json') -MaxBytes '8MB') | ConvertFrom-Json)
+# Outer-batch reads in groups of 1000 files to bound peak UTF-16 string memory on large trees.
+for ($batchStart = 0; $batchStart -lt $files.Count; $batchStart += 1000) {
+    $batchEnd = [Math]::Min($files.Count - 1, $batchStart + 999)
+    $batchFiles = $files[$batchStart..$batchEnd]
+    $batchFulls = @($batchFiles | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Root $_)) })
+    $fileTexts = Read-FileDoTexts -Path $batchFulls -Encoding 'utf-8' -MaxBytes '16MB' -AllowMissing
+    foreach ($f in $batchFiles) {
+        $full = [IO.Path]::GetFullPath((Join-Path $Root $f))
+        # A file another session deleted between the walk and this read is skipped, not fatal (FMSWIN-0497).
+        if (-not $fileTexts.ContainsKey($full)) { continue }
+        $rawText = $fileTexts[$full]
+        if ($rawText.Length -eq 0) { continue }
+        $lines = $rawText -split "`r`n|`n|`r"
+        if ($lines.Length -gt 0 -and $lines[$lines.Length - 1].Length -eq 0 -and ($rawText[$rawText.Length - 1] -eq "`n" -or $rawText[$rawText.Length - 1] -eq "`r")) {
+            [Array]::Resize([ref]$lines, $lines.Length - 1)
+        }
     # Per-file facts, decided once: whether the file is a viewer source, whether its path alone makes it
     # customer-visible, whether it sits in the localization folder (FMSWIN-0497: these were recomputed
     # for every line). Specification 233: vocabulary rules judge authored customer copy and VB literals,
@@ -363,6 +381,7 @@ foreach ($f in $files) {
             break   # one report per line, whichever form matched first
         }
     }
+    }
 }
 foreach ($a in $allow) {
     if ($Path.Count) { break }
@@ -393,10 +412,21 @@ $required = @(
     @{ Path = 'docs/guides/PRODUCT_NAMING.md';              Text = '**Exchange account**' },
     @{ Path = 'docs/guides/PRODUCT_NAMING.md';              Text = '**Connection string**' }
 )
+$reqUniquePaths = @($required | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Root $_.Path)) } | Sort-Object -Unique)
+$reqExists = [Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($row in (Test-FileDoPaths -Path $reqUniquePaths).paths) {
+    $reqExists[[IO.Path]::GetFullPath($row.path)] = ($row.exists -and $row.kind -eq 'file')
+}
+$reqExistingPaths = @($reqUniquePaths | Where-Object { $reqExists[$_] })
+$reqContent = if ($reqExistingPaths.Count -gt 0) {
+    Read-FileDoTexts -Path $reqExistingPaths -Encoding 'utf-8' -MaxBytes '16MB' -AllowMissing
+} else {
+    [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+}
 foreach ($req in $required) {
-    $p = Join-Path $Root $req.Path
-    if (-not (Test-Path -LiteralPath $p)) { Problem "required file missing: $($req.Path)"; continue }
-    $content = [IO.File]::ReadAllText($p, [Text.Encoding]::UTF8)
+    $p = [IO.Path]::GetFullPath((Join-Path $Root $req.Path))
+    if (-not $reqExists[$p] -or -not $reqContent.ContainsKey($p)) { Problem "required file missing: $($req.Path)"; continue }
+    $content = $reqContent[$p]
     $ok = if ($req.Rx) { [regex]::IsMatch($content, $req.Rx) } else { $content.Contains($req.Text) }
     if (-not $ok) {
         $want = if ($req.Rx) { $req.Rx } else { $req.Text }

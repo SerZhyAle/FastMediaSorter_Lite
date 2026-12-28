@@ -92,6 +92,12 @@ Namespace Model
         Public ReadOnly Property Label As String
         Public ReadOnly Property Value As String
         Public Property Tone As Tone = Tone.Neutral
+        ''' <summary>The value is machine text (JSON, a path, a command) and reads left to right in a right-to-left
+        ''' dialog too. Off by default.</summary>
+        Public Property LeftToRight As Boolean
+        ''' <summary>True places the label above a full-width value box instead of in the shared side label column.
+        ''' Off by default.</summary>
+        Public Property LabelAbove As Boolean
     End Class
 
     Public NotInheritable Class ReportSection

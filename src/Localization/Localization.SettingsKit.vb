@@ -78,7 +78,10 @@ Partial Public NotInheritable Class Localization
         Add("Максимальный размер OCR-кэша", "Maximum size of the OCR cache", "Максимальний розмір OCR-кешу", "Maximale Größe des OCR-Caches", "Dimensione massima della cache OCR", "Tamaño máximo de la caché de OCR", "Taille maximale du cache OCR", "Tamanho máximo do cache de OCR", "الحد الأقصى لحجم ذاكرة OCR المؤقتة", "OCR कैश का अधिकतम आकार", "OCR ক্যাশের সর্বোচ্চ আকার", "OCR کیش کا زیادہ سے زیادہ سائز", "OCR 缓存的最大大小")
         Add("Очистить: {0} МБ", "Clear: {0} MB", "Очистити: {0} МБ", "Leeren: {0} MB", "Svuota: {0} MB", "Vaciar: {0} MB", "Vider : {0} Mo", "Limpar: {0} MB", "مسح: {0} ميغابايت", "साफ़ करें: {0} MB", "পরিষ্কার করুন: {0} MB", "صاف کریں: {0} MB", "清除：{0} MB")
         Add("Версия программы, поддержка, ссылки на сайты и связанные проекты.", "Program version, support, links to the sites and related projects.", "Версія програми, підтримка, посилання на сайти й пов'язані проєкти.", "Programmversion, Support, Links zu den Websites und verwandte Projekte.", "Versione del programma, supporto, collegamenti ai siti e progetti correlati.", "Versión del programa, soporte, enlaces a los sitios y proyectos relacionados.", "Version du programme, assistance, liens vers les sites et projets associés.", "Versão do programa, suporte, links para os sites e projetos relacionados.", "إصدار البرنامج، والدعم، وروابط المواقع، والمشاريع ذات الصلة.", "प्रोग्राम का संस्करण, सहायता, साइटों के लिंक और संबंधित परियोजनाएँ।", "প্রোগ্রামের সংস্করণ, সহায়তা, সাইটের লিংক ও সম্পর্কিত প্রকল্প।", "پروگرام کا ورژن، معاونت، سائٹس کے لنکس اور متعلقہ منصوبے۔", "程序版本、支持、网站链接和相关项目。")
-        Add("Версия и обновления", "Version and updates", "Версія та оновлення", "Version und Updates", "Versione e aggiornamenti", "Versión y actualizaciones", "Version et mises à jour", "Versão e atualizações", "الإصدار والتحديثات", "संस्करण और अपडेट", "সংস্করণ ও আপডেট", "ورژن اور اپ ڈیٹس", "版本和更新")
+        Add("Папка временных файлов", "Temporary files folder", "Тека тимчасових файлів", "Ordner für temporäre Dateien", "Cartella dei file temporanei", "Carpeta de archivos temporales", "Dossier des fichiers temporaires", "Pasta de arquivos temporários", "مجلد الملفات المؤقتة", "अस्थायी फ़ाइलों का फ़ोल्डर", "অস্থায়ী ফাইলের ফোল্ডার", "عارضی فائلوں کا فولڈر", "临时文件文件夹")
+        Add("Здесь программы хранят временные файлы; папку можно разместить на быстром диске. Пустое поле - системная папка TEMP Windows. Изменение действует после перезапуска программ.", "The programs keep their temporary files here; the folder can be on a fast disk. Empty means the Windows TEMP folder. A change takes effect after the programs restart.", "Тут програми зберігають тимчасові файли; теку можна розмістити на швидкому диску. Порожнє поле - системна тека TEMP Windows. Зміна діє після перезапуску програм.", "Hier legen die Programme temporäre Dateien ab; der Ordner kann auf einem schnellen Laufwerk liegen. Leer bedeutet der TEMP-Ordner von Windows. Eine Änderung gilt nach dem Neustart der Programme.", "Qui i programmi conservano i file temporanei; la cartella può stare su un disco veloce. Vuoto indica la cartella TEMP di Windows. La modifica ha effetto dopo il riavvio dei programmi.", "Aquí los programas guardan los archivos temporales; la carpeta puede estar en un disco rápido. Vacío significa la carpeta TEMP de Windows. El cambio se aplica al reiniciar los programas.", "Les programmes y conservent leurs fichiers temporaires ; le dossier peut se trouver sur un disque rapide. Vide signifie le dossier TEMP de Windows. La modification prend effet après le redémarrage des programmes.", "Aqui os programas guardam os arquivos temporários; a pasta pode ficar em um disco rápido. Vazio significa a pasta TEMP do Windows. A alteração vale depois de reiniciar os programas.", "هنا تحفظ البرامج ملفاتها المؤقتة، ويمكن وضع المجلد على قرص سريع. الحقل الفارغ يعني مجلد TEMP في Windows. يسري التغيير بعد إعادة تشغيل البرامج.", "प्रोग्राम अपनी अस्थायी फ़ाइलें यहाँ रखते हैं; यह फ़ोल्डर किसी तेज़ डिस्क पर हो सकता है। खाली होने पर Windows का TEMP फ़ोल्डर इस्तेमाल होता है। बदलाव प्रोग्राम दोबारा शुरू करने पर लागू होता है।", "প্রোগ্রামগুলি তাদের অস্থায়ী ফাইল এখানে রাখে; ফোল্ডারটি দ্রুত ডিস্কে রাখা যায়। খালি থাকলে Windows-এর TEMP ফোল্ডার ব্যবহৃত হয়। পরিবর্তন প্রোগ্রাম আবার চালু করার পর কার্যকর হয়।", "پروگرام اپنی عارضی فائلیں یہاں رکھتے ہیں؛ فولڈر کسی تیز ڈسک پر رکھا جا سکتا ہے۔ خالی ہونے پر Windows کا TEMP فولڈر استعمال ہوتا ہے۔ تبدیلی پروگرام دوبارہ شروع کرنے کے بعد لاگو ہوتی ہے۔", "程序在此保存临时文件；该文件夹可以放在高速磁盘上。留空表示使用 Windows 的 TEMP 文件夹。更改在程序重新启动后生效。")
+        Add("Нужен полный путь к папке на диске с буквой, например D:\Temp. Сетевые пути не подходят.", "A full path to a folder on a lettered drive is needed, for example D:\Temp. Network paths are not accepted.", "Потрібен повний шлях до теки на диску з літерою, наприклад D:\Temp. Мережеві шляхи не підходять.", "Erforderlich ist ein vollständiger Pfad zu einem Ordner auf einem Laufwerk mit Buchstaben, zum Beispiel D:\Temp. Netzwerkpfade werden nicht akzeptiert.", "Serve il percorso completo di una cartella su un'unità con lettera, ad esempio D:\Temp. I percorsi di rete non sono accettati.", "Se necesita la ruta completa de una carpeta en una unidad con letra, por ejemplo D:\Temp. No se admiten rutas de red.", "Il faut le chemin complet d'un dossier sur un lecteur avec une lettre, par exemple D:\Temp. Les chemins réseau ne sont pas acceptés.", "É necessário o caminho completo de uma pasta em uma unidade com letra, por exemplo D:\Temp. Caminhos de rede não são aceitos.", "يلزم مسار كامل لمجلد على محرك أقراص له حرف، مثل D:\Temp. مسارات الشبكة غير مقبولة.", "अक्षर वाली ड्राइव पर किसी फ़ोल्डर का पूरा पथ चाहिए, जैसे D:\Temp। नेटवर्क पथ स्वीकार नहीं होते।", "অক্ষরযুক্ত ড্রাইভে থাকা কোনো ফোল্ডারের পূর্ণ পথ দরকার, যেমন D:\Temp। নেটওয়ার্ক পথ গ্রহণ করা হয় না।", "حرف والی ڈرائیو پر کسی فولڈر کا مکمل راستہ درکار ہے، مثلاً D:\Temp۔ نیٹ ورک کے راستے قبول نہیں کیے جاتے۔", "需要带盘符驱动器上某个文件夹的完整路径，例如 D:\Temp。不接受网络路径。")
+        Add("Версия и обновления", "Version and updates","Версія та оновлення", "Version und Updates", "Versione e aggiornamenti", "Versión y actualizaciones", "Version et mises à jour", "Versão e atualizações", "الإصدار والتحديثات", "संस्करण और अपडेट", "সংস্করণ ও আপডেট", "ورژن اور اپ ڈیٹس", "版本和更新")
         Add("Описание", "Description", "Опис", "Beschreibung", "Descrizione", "Descripción", "Description", "Descrição", "الوصف", "विवरण", "বিবরণ", "تفصیل", "说明")
         Add("Версия", "Version", "Версія", "Version", "Versione", "Versión", "Version", "Versão", "الإصدار", "संस्करण", "সংস্করণ", "ورژن", "版本")
         Add("Медиа- и файловый менеджер: просмотр и сортировка фото и видео одной клавишей, работа с файлами в папках, на серверах и устройствах.", "A media and file manager: view and sort photos and videos with one key, manage files in folders, on servers and on devices.", "Медіа- та файловий менеджер: перегляд і сортування фото та відео однією клавішею, робота з файлами в теках, на серверах і пристроях.", "Medien- und Dateimanager: Fotos und Videos mit einer Taste ansehen und sortieren, Dateien in Ordnern, auf Servern und auf Geräten verwalten.", "Gestore di media e file: visualizza e ordina foto e video con un tasto, gestisci i file in cartelle, su server e su dispositivi.", "Gestor de medios y archivos: ve y ordena fotos y vídeos con una tecla, gestiona archivos en carpetas, en servidores y en dispositivos.", "Gestionnaire de médias et fichiers : affichez et triez photos et vidéos d'une touche, gérez les fichiers dans des dossiers, sur des serveurs et sur des appareils.", "Gerenciador de mídia e arquivos: veja e organize fotos e vídeos com uma tecla, gerencie arquivos em pastas, em servidores e em dispositivos.", "مدير وسائط وملفات: اعرض الصور والفيديو ورتّبها بمفتاح واحد، وأدِر الملفات في المجلدات وعلى الخوادم والأجهزة.", "मीडिया और फ़ाइल मैनेजर: एक कुंजी से फ़ोटो और वीडियो देखें और छाँटें, फ़ोल्डरों, सर्वरों और उपकरणों पर फ़ाइलें प्रबंधित करें।", "মিডিয়া ও ফাইল ম্যানেজার: এক কী-তে ছবি ও ভিডিও দেখুন ও সাজান, ফোল্ডার, সার্ভার ও ডিভাইসে ফাইল পরিচালনা করুন।", "میڈیا اور فائل مینیجر: ایک کلید سے تصاویر اور ویڈیو دیکھیں اور ترتیب دیں، فولڈرز، سرورز اور آلات پر فائلیں منظم کریں۔", "媒体与文件管理器：一键查看并整理照片和视频，管理文件夹、服务器和设备上的文件。")
@@ -86,19 +89,19 @@ Partial Public NotInheritable Class Localization
         Add("Лицензии и сайты", "Licences and sites", "Ліцензії та сайти", "Lizenzen und Websites", "Licenze e siti", "Licencias y sitios", "Licences et sites", "Licenças e sites", "التراخيص والمواقع", "लाइसेंस और साइटें", "লাইসেন্স ও সাইট", "لائسنس اور سائٹس", "许可证和网站")
 
         ' --- N12-N21: page `recipients` (FMSWIN-0476, 20-C2) --------------------------------------------------------
-        Add("Папки, куда уходит файл по клавишам 0-9 и Delete, и таблица этих папок поверх изображения.",
-            "Folders a file goes to with keys 0-9 and Delete, and the table of these folders over the image.",
-            "Теки, куди переходить файл за клавішами 0-9 і Delete, та таблиця цих тек поверх зображення.",
-            "Ordner, in die eine Datei mit den Tasten 0-9 und Entf gelangt, sowie die Tabelle dieser Ordner über dem Bild.",
-            "Cartelle in cui va un file con i tasti 0-9 e Canc e la tabella di queste cartelle sopra l'immagine.",
-            "Carpetas a las que va un archivo con las teclas 0-9 y Supr, y la tabla de estas carpetas sobre la imagen.",
-            "Dossiers où un fichier est envoyé avec les touches 0-9 et Suppr, et le tableau de ces dossiers au-dessus de l'image.",
-            "Pastas para onde um arquivo vai com as teclas 0-9 e Delete, e a tabela dessas pastas sobre a imagem.",
-            "المجلدات التي ينتقل إليها الملف بالمفاتيح 0-9 و Delete، وجدول هذه المجلدات فوق الصورة.",
-            "वे फ़ोल्डर जिनमें 0-9 और Delete कुंजियों से फ़ाइल जाती है, और छवि के ऊपर इन फ़ोल्डरों की तालिका।",
-            "0-9 এবং Delete কী দিয়ে ফাইল যে ফোল্ডারগুলোতে যায়, এবং ছবির উপরে সেই ফোল্ডারগুলোর তালিকা।",
-            "وہ فولڈرز جہاں 0-9 اور Delete کلیدوں سے فائل جاتی ہے، اور تصویر کے اوپر ان فولڈرز کی جدول۔",
-            "按 0-9 和 Delete 键时文件移入的文件夹，以及显示在图像上方的文件夹表。")
+        Add("Папки, куда уходит файл по клавишам 0-9 и Delete (Shift + цифра верхнего ряда копирует вместо переноса, оригинал остаётся на месте), и таблица этих папок поверх изображения.",
+            "Folders a file goes to with keys 0-9 and Delete (Shift + a top-row digit copies instead of moving, keeping the original in place), and the table of these folders over the image.",
+            "Теки, куди переходить файл за клавішами 0-9 і Delete (Shift + цифра верхнього ряду копіює замість перенесення, оригінал лишається на місці), та таблиця цих тек поверх зображення.",
+            "Ordner, in die eine Datei mit den Tasten 0-9 und Entf gelangt (Shift + Ziffer aus der oberen Reihe kopiert statt zu verschieben, das Original bleibt erhalten), sowie die Tabelle dieser Ordner über dem Bild.",
+            "Cartelle in cui va un file con i tasti 0-9 e Canc (Shift + cifra della riga superiore copia invece di spostare, lasciando l'originale), e la tabella di queste cartelle sopra l'immagine.",
+            "Carpetas a las que va un archivo con las teclas 0-9 y Supr (Shift + número de la fila superior copia en lugar de mover, conservando el original), y la tabla de estas carpetas sobre la imagen.",
+            "Dossiers où un fichier est envoyé avec les touches 0-9 et Suppr (Maj + chiffre de la rangée supérieure copie au lieu de déplacer, en gardant l'original), et le tableau de ces dossiers au-dessus de l'image.",
+            "Pastas para onde um arquivo vai com as teclas 0-9 e Delete (Shift + dígito da linha superior copia em vez de mover, mantendo o original), e a tabela dessas pastas sobre a imagem.",
+            "المجلدات التي ينتقل إليها الملف بالمفاتيح 0-9 و Delete (Shift مع رقم من الصف العلوي ينسخ بدلاً من النقل مع بقاء الأصل)، وجدول هذه المجلدات فوق الصورة.",
+            "वे फ़ोल्डर जिनमें 0-9 और Delete कुंजियों से फ़ाइल जाती है (ऊपरी पंक्ति के अंक के साथ Shift ले जाने के बजाय कॉपी करता है, मूल फ़ाइल वहीं रहती है), और छवि के ऊपर इन फ़ोल्डरों की तालिका।",
+            "0-9 এবং Delete কী দিয়ে ফাইল যে ফোল্ডারগুলোতে যায় (ওপরের সারির সংখ্যার সঙ্গে Shift চাপলে সরানোর বদলে কপি হয়, মূল ফাইল সেখানেই থাকে), এবং ছবির উপরে সেই ফোল্ডারগুলোর তালিকা।",
+            "وہ فولڈرز جہاں 0-9 اور Delete کلیدوں سے فائل جاتی ہے (اوپر کی قطار کے ہندسے کے ساتھ Shift منتقل کرنے کے بجائے کاپی کرتا ہے، اصل فائل وہیں رہتی ہے)، اور تصویر کے اوپر ان فولڈرز کی جدول۔",
+            "按 0-9 和 Delete 键时文件移入的文件夹（Shift + 上排数字键会改为复制而非移动，原文件保留），以及显示在图像上方的文件夹表。")
         Add("Папки получателей",
             "Destination folders", "Теки отримувачів", "Zielordner", "Cartelle di destinazione",
             "Carpetas de destino", "Dossiers de destination", "Pastas de destino", "مجلدات الوجهة",
@@ -575,6 +578,125 @@ Partial Public NotInheritable Class Localization
             "প্রথমে ব্যাকগ্রাউন্ড প্রিলোড চালু করুন।",
             "پہلے بیک گراؤنڈ پری لوڈنگ فعال کریں۔",
             "请先启用后台预加载。")
+
+        ' --- FMSWIN-1178: Windows Defender exclusion action on About -> Support -----------------------------------
+        Add("Исключения Защитника Windows",
+            "Windows Defender exclusions",
+            "Винятки Захисника Windows",
+            "Windows-Defender-Ausschlüsse",
+            "Esclusioni di Windows Defender",
+            "Exclusiones de Windows Defender",
+            "Exclusions de Windows Defender",
+            "Exclusões do Windows Defender",
+            "استثناءات Windows Defender",
+            "Windows Defender अपवाद",
+            "Windows Defender ব্যতিক্রম",
+            "Windows Defender استثناءات",
+            "Windows Defender 排除项")
+        Add("Добавить в исключения",
+            "Add to exclusions",
+            "Додати до винятків",
+            "Zu Ausschlüssen hinzufügen",
+            "Aggiungi alle esclusioni",
+            "Añadir a exclusiones",
+            "Ajouter aux exclusions",
+            "Adicionar às exclusões",
+            "إضافة إلى الاستثناءات",
+            "अपवादों में जोड़ें",
+            "ব্যতিক্রমে যোগ করুন",
+            "استثناءات میں شامل کریں",
+            "添加到排除项")
+        Add("Добавляет папку программы в исключения Защитника Windows, чтобы избежать ложных срабатываний и замедления работы. Потребуются права администратора.",
+            "Adds the program folder to Windows Defender exclusions to prevent false positives and slowdowns. Administrator rights are required.",
+            "Додає теку програми до винятків Захисника Windows, щоб уникнути хибних спрацьовувань і сповільнення роботи. Потрібні права адміністратора.",
+            "Fügt den Programmordner zu den Windows-Defender-Ausschlüssen hinzu, um Fehlalarme und Verlangsamungen zu vermeiden. Administratorrechte sind erforderlich.",
+            "Aggiunge la cartella del programma alle esclusioni di Windows Defender per evitare falsi positivi e rallentamenti. Sono richiesti i diritti di amministratore.",
+            "Añade la carpeta del programa a las exclusiones de Windows Defender para evitar falsos positivos y ralentizaciones. Se requieren permisos de administrador.",
+            "Ajoute le dossier du programme aux exclusions de Windows Defender pour éviter les faux positifs et les ralentissements. Des droits d'administrateur sont requis.",
+            "Adiciona a pasta do programa às exclusões do Windows Defender para evitar falsos positivos e lentidão. São necessárias permissões de administrador.",
+            "يضيف مجلد البرنامج إلى استثناءات Windows Defender لتجنب الإنذارات الكاذبة والبطء. يلزم الحصول على صلاحيات المسؤول.",
+            "गलत चेतावनियों और धीमेपन से बचने के लिए प्रोग्राम फ़ोल्डर को Windows Defender अपवादों में जोड़ता है। व्यवस्थापक अधिकार आवश्यक हैं।",
+            "ভুল সতর্কতা ও ধীরগতি এড়াতে প্রোগ্রামের ফোল্ডার Windows Defender ব্যতিক্রমে যোগ করে। প্রশাসকের অনুমতি প্রয়োজন।",
+            "غلط انتباہات اور سست روی سے بچنے کے لیے پروگرام کے فولڈر کو Windows Defender استثناءات میں شامل کرتا ہے۔ منتظم کے حقوق درکار ہیں۔",
+            "将程序文件夹添加到 Windows Defender 排除项，以避免误报和运行变慢。需要管理员权限。")
+        Add("Добавить папку программы в исключения Защитника Windows? Потребуются права администратора. Папка: {0}",
+            "Add the program folder to Windows Defender exclusions? Administrator rights are required. Folder: {0}",
+            "Додати теку програми до винятків Захисника Windows? Потрібні права адміністратора. Тека: {0}",
+            "Den Programmordner zu den Windows-Defender-Ausschlüssen hinzufügen? Administratorrechte sind erforderlich. Ordner: {0}",
+            "Aggiungere la cartella del programma alle esclusioni di Windows Defender? Sono richiesti i diritti di amministratore. Cartella: {0}",
+            "¿Añadir la carpeta del programa a las exclusiones de Windows Defender? Se requieren permisos de administrador. Carpeta: {0}",
+            "Ajouter le dossier du programme aux exclusions de Windows Defender ? Des droits d'administrateur sont requis. Dossier : {0}",
+            "Adicionar a pasta do programa às exclusões do Windows Defender? São necessárias permissões de administrador. Pasta: {0}",
+            "هل تريد إضافة مجلد البرنامج إلى استثناءات Windows Defender؟ يلزم الحصول على صلاحيات المسؤول. المجلد: {0}",
+            "क्या प्रोग्राम फ़ोल्डर को Windows Defender अपवादों में जोड़ें? व्यवस्थापक अधिकार आवश्यक हैं। फ़ोल्डर: {0}",
+            "প্রোগ্রামের ফোল্ডার কি Windows Defender ব্যতিক্রমে যোগ করবেন? প্রশাসকের অনুমতি প্রয়োজন। ফোল্ডার: {0}",
+            "کیا پروگرام کے فولڈر کو Windows Defender استثناءات میں شامل کریں؟ منتظم کے حقوق درکار ہیں۔ فولڈر: {0}",
+            "要将程序文件夹添加到 Windows Defender 排除项吗？需要管理员权限。文件夹：{0}")
+        Add("Папка программы добавлена в исключения Защитника Windows: {0}",
+            "Program folder added to Windows Defender exclusions: {0}",
+            "Теку програми додано до винятків Захисника Windows: {0}",
+            "Programmordner zu den Windows-Defender-Ausschlüssen hinzugefügt: {0}",
+            "Cartella del programma aggiunta alle esclusioni di Windows Defender: {0}",
+            "Carpeta del programa añadida a las exclusiones de Windows Defender: {0}",
+            "Dossier du programme ajouté aux exclusions de Windows Defender : {0}",
+            "Pasta do programa adicionada às exclusões do Windows Defender: {0}",
+            "تمت إضافة مجلد البرنامج إلى استثناءات Windows Defender: {0}",
+            "प्रोग्राम फ़ोल्डर Windows Defender अपवादों में जोड़ा गया: {0}",
+            "প্রোগ্রামের ফোল্ডার Windows Defender ব্যতিক্রমে যোগ করা হয়েছে: {0}",
+            "پروگرام کا فولڈر Windows Defender استثناءات میں شامل کر دیا گیا: {0}",
+            "程序文件夹已添加到 Windows Defender 排除项：{0}")
+        Add("Запрос прав администратора отменён.",
+            "Administrator approval was cancelled.",
+            "Запит прав адміністратора скасовано.",
+            "Die Administratorbestätigung wurde abgebrochen.",
+            "La richiesta di diritti di amministratore è stata annullata.",
+            "Se canceló la solicitud de permisos de administrador.",
+            "La demande de droits d'administrateur a été annulée.",
+            "A solicitação de permissões de administrador foi cancelada.",
+            "تم إلغاء طلب صلاحيات المسؤول.",
+            "व्यवस्थापक अनुमति का अनुरोध रद्द कर दिया गया।",
+            "প্রশাসকের অনুমতির অনুরোধ বাতিল করা হয়েছে।",
+            "منتظم کی اجازت کی درخواست منسوخ کر دی گئی۔",
+            "已取消管理员权限请求。")
+        Add("Не удалось определить папку программы для добавления в исключения Защитника Windows.",
+            "Could not determine the program folder to add to Windows Defender exclusions.",
+            "Не вдалося визначити теку програми для додавання до винятків Захисника Windows.",
+            "Der Programmordner für die Windows-Defender-Ausschlüsse konnte nicht ermittelt werden.",
+            "Impossibile determinare la cartella del programma da aggiungere alle esclusioni di Windows Defender.",
+            "No se pudo determinar la carpeta del programa para añadirla a las exclusiones de Windows Defender.",
+            "Impossible de déterminer le dossier du programme à ajouter aux exclusions de Windows Defender.",
+            "Não foi possível determinar a pasta do programa para adicionar às exclusões do Windows Defender.",
+            "تعذّر تحديد مجلد البرنامج لإضافته إلى استثناءات Windows Defender.",
+            "Windows Defender अपवादों में जोड़ने के लिए प्रोग्राम फ़ोल्डर निर्धारित नहीं किया जा सका।",
+            "Windows Defender ব্যতিক্রমে যোগ করার জন্য প্রোগ্রামের ফোল্ডার নির্ধারণ করা যায়নি।",
+            "Windows Defender استثناءات میں شامل کرنے کے لیے پروگرام کا فولڈر متعین نہیں ہو سکا۔",
+            "无法确定要添加到 Windows Defender 排除项的程序文件夹。")
+        Add("Не удалось найти Windows PowerShell для настройки исключений Защитника Windows.",
+            "Could not find Windows PowerShell to configure Windows Defender exclusions.",
+            "Не вдалося знайти Windows PowerShell для налаштування винятків Захисника Windows.",
+            "Windows PowerShell zum Einrichten der Windows-Defender-Ausschlüsse wurde nicht gefunden.",
+            "Impossibile trovare Windows PowerShell per configurare le esclusioni di Windows Defender.",
+            "No se encontró Windows PowerShell para configurar las exclusiones de Windows Defender.",
+            "Impossible de trouver Windows PowerShell pour configurer les exclusions de Windows Defender.",
+            "Não foi possível encontrar o Windows PowerShell para configurar as exclusões do Windows Defender.",
+            "تعذّر العثور على Windows PowerShell لإعداد استثناءات Windows Defender.",
+            "Windows Defender अपवाद सेट करने के लिए Windows PowerShell नहीं मिला।",
+            "Windows Defender ব্যতিক্রম কনফিগার করার জন্য Windows PowerShell পাওয়া যায়নি।",
+            "Windows Defender استثناءات ترتیب دینے کے لیے Windows PowerShell نہیں ملا۔",
+            "找不到用于配置 Windows Defender 排除项的 Windows PowerShell。")
+        Add("Не удалось добавить папку программы в исключения Защитника Windows. Возможно, Защитник отключён или управляется политикой системы.",
+            "Could not add the program folder to Windows Defender exclusions. Defender may be disabled or managed by system policy.",
+            "Не вдалося додати теку програми до винятків Захисника Windows. Можливо, Захисник вимкнений або керується політикою системи.",
+            "Der Programmordner konnte nicht zu den Windows-Defender-Ausschlüssen hinzugefügt werden. Defender ist möglicherweise deaktiviert oder wird per Systemrichtlinie verwaltet.",
+            "Impossibile aggiungere la cartella del programma alle esclusioni di Windows Defender. Defender potrebbe essere disattivato o gestito dai criteri di sistema.",
+            "No se pudo añadir la carpeta del programa a las exclusiones de Windows Defender. Es posible que Defender esté desactivado o gestionado por la directiva del sistema.",
+            "Impossible d'ajouter le dossier du programme aux exclusions de Windows Defender. Defender est peut-être désactivé ou géré par la stratégie système.",
+            "Não foi possível adicionar a pasta do programa às exclusões do Windows Defender. O Defender pode estar desativado ou gerenciado pela política do sistema.",
+            "تعذّرت إضافة مجلد البرنامج إلى استثناءات Windows Defender. قد يكون Defender معطّلاً أو مداراً بواسطة سياسة النظام.",
+            "प्रोग्राम फ़ोल्डर को Windows Defender अपवादों में नहीं जोड़ा जा सका। हो सकता है कि Defender बंद हो या सिस्टम नीति द्वारा प्रबंधित हो।",
+            "প্রোগ্রামের ফোল্ডার Windows Defender ব্যতিক্রমে যোগ করা যায়নি। Defender বন্ধ থাকতে পারে বা সিস্টেম নীতি দ্বারা পরিচালিত হতে পারে।",
+            "پروگرام کا فولڈر Windows Defender استثناءات میں شامل نہیں کیا جا سکا۔ ممکن ہے Defender غیر فعال ہو یا سسٹم پالیسی کے تحت ہو۔",
+            "无法将程序文件夹添加到 Windows Defender 排除项。Defender 可能已禁用或由系统策略管理。")
 
     End Sub
 

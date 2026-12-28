@@ -32,12 +32,13 @@ param()
 
 $ErrorActionPreference = 'Stop'
 
-$repo   = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repo   = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repo 'scripts\lib\Verdict.ps1')
 . (Join-Path $repo 'scripts\lib\FileDoCli.ps1')
+$repo   = Resolve-FileDoPath -Path $repo
 $helper = Join-Path $repo 'publishing\installer\install-share-service.ps1'
 $worker = Join-Path $repo 'payload\companion\fms-share-worker.exe'
-$shell  = (Get-Process -Id $PID).Path
+$shell  = (Get-Process -Id $PID).Path # Native: self-PID executable path
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -46,10 +47,10 @@ trap {
 
 Write-Subject 'ShareIdentityMigration' 'install-share-service.ps1 state migration & custody of SHARE-SESSION guarantee 3'
 
-if (-not (Test-Path -LiteralPath $helper)) {
+if (-not (Test-FileDoPath -Path $helper)) {
     Exit-Verdict 'ShareIdentityMigration' 2 "helper script not found ($helper)"
 }
-if (-not (Test-Path -LiteralPath $worker)) {
+if (-not (Test-FileDoPath -Path $worker)) {
     Exit-Verdict 'ShareIdentityMigration' 2 "worker binary not found ($worker)"
 }
 
@@ -82,22 +83,22 @@ $script:InspectExePath = $workerExe
 . ([scriptblock]::Create($actionScript))
 '@
     $tempPs1 = Join-Path ([System.IO.Path]::GetTempPath()) ("fms-test-migration-" + [Guid]::NewGuid().ToString('N') + ".ps1")
-    Set-Content -LiteralPath $tempPs1 -Value $runnerTemplate -Encoding UTF8
+    [void](Write-FileDoText -Path $tempPs1 -Text $runnerTemplate -Replace)
     try {
         $output = & $shell -NoProfile -ExecutionPolicy Bypass -File $tempPs1 $helper $worker $actionScript 2>&1
         $code = $LASTEXITCODE
         return [pscustomobject]@{ ExitCode = $code; Output = ($output | Out-String) }
     } finally {
-        if (Test-Path -LiteralPath $tempPs1) { Remove-FileDoItem -Path $tempPs1 -Permanent -IgnoreErrors }
+        if (Test-FileDoPath -Path $tempPs1) { Remove-FileDoItem -Path $tempPs1 -Permanent -IgnoreErrors }
     }
 }
 
 function New-TestHostKey([string]$dir) {
-    if (-not (Test-Path -LiteralPath $dir)) {
-        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    if (-not (Test-FileDoPath -Path $dir)) {
+        New-FileDoDirectory -Path $dir | Out-Null
     }
     $keyFile = Join-Path $dir 'hostkey'
-    if (Test-Path -LiteralPath $keyFile) { Remove-FileDoItem -Path $keyFile -Permanent }
+    if (Test-FileDoPath -Path $keyFile) { Remove-FileDoItem -Path $keyFile -Permanent }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $sshKeygen.Source
     $psi.Arguments = "-t ed25519 -N `"`" -f `"$keyFile`" -q"
@@ -108,11 +109,11 @@ function New-TestHostKey([string]$dir) {
     if ($p.ExitCode -ne 0) {
         throw "ssh-keygen failed with exit code $($p.ExitCode)"
     }
-    if (Test-Path -LiteralPath "$keyFile.pub") { Remove-FileDoItem -Path "$keyFile.pub" -Permanent }
+    if (Test-FileDoPath -Path "$keyFile.pub") { Remove-FileDoItem -Path "$keyFile.pub" -Permanent }
 }
 
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("FmsIdentityMigrationTest-" + [Guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $testRoot | Out-Null
+New-FileDoDirectory -Path $testRoot | Out-Null
 
 try {
     # ------------------------------------------------------------
@@ -121,7 +122,7 @@ try {
     $src1 = Join-Path $testRoot 'case1-src'
     $dst1 = Join-Path $testRoot 'case1-dst'
     New-TestHostKey $src1
-    Set-Content -LiteralPath (Join-Path $src1 'shares.json') -Value '[{"hostPath":"C:\\Media","readOnly":false}]' -Encoding UTF8
+    [void](Write-FileDoText -Path (Join-Path $src1 'shares.json') -Text '[{"hostPath":"C:\\Media","readOnly":false}]' -Replace)
 
     $fp1SrcJson = (Invoke-StateAction "Get-StateInfo '$src1' | ConvertTo-Json").Output
     $fp1Src = ($fp1SrcJson | ConvertFrom-Json).fingerprint
@@ -130,9 +131,9 @@ try {
     $fp1DstJson = (Invoke-StateAction "Get-StateInfo '$dst1' | ConvertTo-Json").Output
     $fp1Dst = if ($fp1DstJson) { ($fp1DstJson | ConvertFrom-Json).fingerprint } else { '' }
 
-    Check '1. Fresh target receives identity' ($r1.ExitCode -eq 0 -and (Test-Path (Join-Path $dst1 'hostkey'))) "exit $($r1.ExitCode)"
+    Check '1. Fresh target receives identity' ($r1.ExitCode -eq 0 -and (Test-FileDoPath -Path (Join-Path $dst1 'hostkey'))) "exit $($r1.ExitCode)"
     Check '...and fingerprint matches source' ($fp1Dst -ne '' -and $fp1Dst -eq $fp1Src) "src=$fp1Src dst=$fp1Dst"
-    Check '...and state files are copied' (Test-Path (Join-Path $dst1 'shares.json')) ''
+    Check '...and state files are copied' (Test-FileDoPath -Path (Join-Path $dst1 'shares.json')) ''
 
     # ------------------------------------------------------------
     # 2. Target already holding same identity is left untouched (-OnlyWhenTargetIsFresh)
@@ -141,15 +142,15 @@ try {
     $dst2 = Join-Path $testRoot 'case2-dst'
     New-TestHostKey $src2
     # Copy identical host key to target
-    New-Item -ItemType Directory -Path $dst2 -Force | Out-Null
+    New-FileDoDirectory -Path $dst2 | Out-Null
     Copy-FileDoItem -Source (Join-Path $src2 'hostkey') -Destination (Join-Path $dst2 'hostkey') -Replace -Permanent
 
     # Source has stale state, target has live state
-    Set-Content -LiteralPath (Join-Path $src2 'settings.json') -Value '{"port": 5001}' -Encoding UTF8
-    Set-Content -LiteralPath (Join-Path $dst2 'settings.json') -Value '{"port": 5002}' -Encoding UTF8
+    [void](Write-FileDoText -Path (Join-Path $src2 'settings.json') -Text '{"port": 5001}' -Replace)
+    [void](Write-FileDoText -Path (Join-Path $dst2 'settings.json') -Text '{"port": 5002}' -Replace)
 
     $r2 = Invoke-StateAction "Copy-State '$src2' '$dst2' -OnlyWhenTargetIsFresh"
-    $dst2Settings = if (Test-Path (Join-Path $dst2 'settings.json')) { Get-Content -LiteralPath (Join-Path $dst2 'settings.json') -Raw } else { '' }
+    $dst2Settings = if (Test-FileDoPath -Path (Join-Path $dst2 'settings.json')) { Read-FileDoText -Path (Join-Path $dst2 'settings.json') } else { '' }
 
     Check '2. Target with same identity is left untouched (-OnlyWhenTargetIsFresh)' ($r2.ExitCode -eq 0) "exit $($r2.ExitCode)"
     Check '...and live target settings are preserved' ($dst2Settings.Trim() -eq '{"port": 5002}') "settings=$($dst2Settings.Trim())"
@@ -188,8 +189,9 @@ try {
     #    (WORKER-LAUNCH section 1: "refuse corrupt keys"; the worker refuses to parse the key, Get-StateInfo turns that into Fail 6)
     # ------------------------------------------------------------
     $bad5 = Join-Path $testRoot 'case5-corrupt'
-    New-Item -ItemType Directory -Path $bad5 -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $bad5 'hostkey') -Value 'this is not an ssh private key' -Encoding ASCII
+    New-FileDoDirectory -Path $bad5 | Out-Null
+    # UTF-8 no-BOM is byte-identical for pure ASCII and avoids FileDO write-text exit 10 on 'ascii'.
+    [void](Write-FileDoText -Path (Join-Path $bad5 'hostkey') -Text 'this is not an ssh private key' -Replace)
 
     $r5a = Invoke-StateAction "Get-StateInfo '$bad5' | ConvertTo-Json"
     Check '5. A damaged host key makes the state inspection fail' ($r5a.ExitCode -eq 6) "exit $($r5a.ExitCode) (expected 6)"
@@ -198,17 +200,18 @@ try {
     $dst5b = Join-Path $testRoot 'case5b-dst'
     $r5b = Invoke-StateAction "Copy-State '$bad5' '$dst5b'"
     Check '...and a damaged source stops the migration (exit 6)' ($r5b.ExitCode -eq 6) "exit $($r5b.ExitCode) (expected 6)"
-    Check '...and nothing was created at the destination' (-not (Test-Path -LiteralPath $dst5b)) ''
+    Check '...and nothing was created at the destination' (-not (Test-FileDoPath -Path $dst5b)) ''
 
     # 5c. a damaged TARGET next to a good source: the migration stops and the damaged file is left as it was
     $src5c = Join-Path $testRoot 'case5c-src'
     $dst5c = Join-Path $testRoot 'case5c-dst'
     New-TestHostKey $src5c
-    New-Item -ItemType Directory -Path $dst5c -Force | Out-Null
+    New-FileDoDirectory -Path $dst5c | Out-Null
     $damaged = 'this is not an ssh private key either'
-    Set-Content -LiteralPath (Join-Path $dst5c 'hostkey') -Value $damaged -Encoding ASCII
+    # UTF-8 no-BOM is byte-identical for pure ASCII and avoids FileDO write-text exit 10 on 'ascii'.
+    [void](Write-FileDoText -Path (Join-Path $dst5c 'hostkey') -Text $damaged -Replace)
     $r5c = Invoke-StateAction "Copy-State '$src5c' '$dst5c'"
-    $dst5cText = (Get-Content -LiteralPath (Join-Path $dst5c 'hostkey') -Raw).Trim()
+    $dst5cText = (Read-FileDoText -Path (Join-Path $dst5c 'hostkey')).Trim()
     Check '...and a damaged target stops the migration (exit 6)' ($r5c.ExitCode -eq 6) "exit $($r5c.ExitCode) (expected 6)"
     Check '...and the damaged target is not overwritten' ($dst5cText -eq $damaged) ''
 
@@ -229,14 +232,14 @@ try {
         $stdout = $p.StandardOutput.ReadToEndAsync()
         $stderr = $p.StandardError.ReadToEndAsync()
         if (-not $p.WaitForExit(15000)) {
-            try { $p.Kill() } catch { }
+            try { $null = Stop-FileDoProcess -ProcessId $p.Id -Force } catch { }
             return [pscustomobject]@{ ExitCode = -1; Text = 'timed out'; TimedOut = $true }
         }
         return [pscustomobject]@{ ExitCode = $p.ExitCode; Text = ("$($stdout.Result) $($stderr.Result)").Trim(); TimedOut = $false }
     }
 
     $empty6 = Join-Path $testRoot 'case6-empty'
-    New-Item -ItemType Directory -Path $empty6 -Force | Out-Null
+    New-FileDoDirectory -Path $empty6 | Out-Null
     $flagCases = @(
         @{ Name = '--datadir without a value';                  Args = @('--datadir') },
         @{ Name = '--inspect-datadir without a value';          Args = @('--inspect-datadir') },
@@ -250,7 +253,7 @@ try {
         if ($detail.Length -gt 120) { $detail = $detail.Substring(0, 120) }
         Check ('6. The worker refuses ' + $case.Name) $refused $detail
     }
-    Check '...and a refused flag left the inspected directory empty' (@(Get-ChildItem -LiteralPath $empty6 -Force).Count -eq 0) ''
+    Check '...and a refused flag left the inspected directory empty' (@(@(Get-FileDoFiles -Path $empty6 -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $empty6)).Count -eq 0) ''
 
 } finally {
     Remove-FileDoItem -Path $testRoot -Permanent -IgnoreErrors

@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -41,11 +41,11 @@ Friend NotInheritable Class ExchangeControlOptions
     ''' <summary>One keepalive "second" in milliseconds: 1000 in production; tests shorten it.</summary>
     Public Property KeepaliveUnitMs As Integer = 1000
     ''' <summary>The backoff before the n-th retry (0 is the first). The default is the jittered table of section 5.</summary>
-    Public Property Backoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.Delay(attempt, Random.Shared.NextDouble())
+    Public Property Backoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.Delay(attempt, ExchangeCompat.RandomDouble())
     ''' <summary>The slow backoff (60, 120, 300 s with jitter) used after `session-replaced` or repeated rapid drops (DEVICE-EXCHANGE 1.41 item IK).</summary>
-    Public Property SlowBackoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.SlowDelay(attempt, Random.Shared.NextDouble())
+    Public Property SlowBackoff As Func(Of Integer, TimeSpan) = Function(attempt) ExchangeBackoff.SlowDelay(attempt, ExchangeCompat.RandomDouble())
     ''' <summary>The monotonic clock in milliseconds.</summary>
-    Public Property Clock As Func(Of Long) = Function() Environment.TickCount64
+    Public Property Clock As Func(Of Long) = Function() ExchangeCompat.TickCount64
     ''' <summary>Wall-clock UTC time used to stamp <see cref="ExchangeControlSession.ConnectedSinceUtc"/> on <c>welcome</c> (REMOTE-CONTROL 0.23 rule 29).</summary>
     Public Property UtcClock As Func(Of DateTimeOffset) = Function() DateTimeOffset.UtcNow
     ''' <summary>Waits; the production one is Task.Delay.</summary>
@@ -58,9 +58,164 @@ Friend NotInheritable Class ExchangeControlOptions
     Public Property OwnKem As String = ""
     ''' <summary>The kept first-seen keys of this entry's devices (item DG). Nothing keeps them in memory for the session only.</summary>
     Public Property SealedTrust As IExchangeSealedTrustStore
+    ''' <summary>Write-once store of pre-link pinned peers without `circle-v1` (DEVICE-EXCHANGE 1.46 item JG).</summary>
+    Public Property RetainedPeers As IExchangeRetainedPeersStore
     ''' <summary>Loads this device's private key for ONE use (the caller disposes it); Nothing, or a function that answers Nothing, when
     ''' this session holds none and so seals nothing. Read by the producer when it seals a folder (spec 234 item DI).</summary>
     Public Property OwnKey As Func(Of ExchangeDeviceKey)
+    ''' <summary>Account login used to derive canonical server scopeBytes for circle.tag (DEVICE-EXCHANGE 1.43 item IT).</summary>
+    Public Property Login As String = ""
+    ''' <summary>Optional DPAPI circle state store used for automatic circle.tag recomputation and republish on reconnect.</summary>
+    Public Property CircleStore As IExchangeCircleStore
+    ''' <summary>Optional local-only target access mode store (REMOTE-CONTROL 0.29 rule 32).</summary>
+    Public Property AccessMode As IExchangeAccessModeStore
+    ''' <summary>Optional callback invoked after `circle-box-list` pickup on `welcome` and `circle-box-arrived`.</summary>
+    Public Property OnCircleBoxesPickedUpAsync As Func(Of ExchangeControlSession, IReadOnlyList(Of ExchangeCircleQueuedBox), CancellationToken, Task)
+
+End Class
+
+''' <summary>Outcome of a circle control-stream request (DEVICE-EXCHANGE 1.43 item IV).</summary>
+Friend Enum ExchangeCircleControlOutcome
+    Ok = 0
+    Refused = 1
+    NoAnswer = 2
+    NotOffered = 3
+    Protocol = 4
+End Enum
+
+Friend NotInheritable Class ExchangeCircleControlResult
+
+    Public ReadOnly Outcome As ExchangeCircleControlOutcome
+    Public ReadOnly Refusal As ExchangeRefusal
+    Public ReadOnly BoxId As String
+    Public ReadOnly StoredAt As String
+
+    Public Sub New(outcome As ExchangeCircleControlOutcome, Optional refusal As ExchangeRefusal = ExchangeRefusal.Unknown,
+                   Optional boxId As String = "", Optional storedAt As String = "")
+        Me.Outcome = outcome
+        Me.Refusal = refusal
+        Me.BoxId = If(boxId, "")
+        Me.StoredAt = If(storedAt, "")
+    End Sub
+
+    Public ReadOnly Property Succeeded As Boolean
+        Get
+            Return Outcome = ExchangeCircleControlOutcome.Ok
+        End Get
+    End Property
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeCircleControlResult " & Outcome.ToString()
+    End Function
+
+End Class
+
+''' <summary>One decoded record of `circle-box-queue.records` (DEVICE-EXCHANGE 1.43 section 7.2).</summary>
+Friend NotInheritable Class ExchangeCircleQueuedBox
+
+    Public ReadOnly BoxId As String
+    Public ReadOnly Kind As String
+    Public ReadOnly ContextRef As String
+    Public ReadOnly Epoch As UInteger?
+    Public ReadOnly StoredAt As String
+    Public ReadOnly SourceDeviceId As String
+    Public ReadOnly BoxJson As String
+    Public ReadOnly Box As ExchangeSealedBox
+
+    Public Sub New(boxId As String, kind As String, contextRef As String, epoch As UInteger?,
+                   storedAt As String, sourceDeviceId As String, boxJson As String, box As ExchangeSealedBox)
+        Me.BoxId = If(boxId, "")
+        Me.Kind = If(kind, "")
+        Me.ContextRef = If(contextRef, "")
+        Me.Epoch = epoch
+        Me.StoredAt = If(storedAt, "")
+        Me.SourceDeviceId = If(sourceDeviceId, "")
+        Me.BoxJson = If(boxJson, "")
+        Me.Box = box
+    End Sub
+
+    Public Shared Function TryParse(rawRecordJson As String, ByRef queued As ExchangeCircleQueuedBox) As Boolean
+        queued = Nothing
+        If String.IsNullOrWhiteSpace(rawRecordJson) Then Return False
+        Try
+            Using doc As System.Text.Json.JsonDocument = System.Text.Json.JsonDocument.Parse(rawRecordJson)
+                Dim root As System.Text.Json.JsonElement = doc.RootElement
+                If root.ValueKind <> System.Text.Json.JsonValueKind.Object Then Return False
+
+                Dim el As System.Text.Json.JsonElement = Nothing
+                If Not root.TryGetProperty("boxId", el) OrElse el.ValueKind <> System.Text.Json.JsonValueKind.String Then Return False
+                Dim boxId As String = If(el.GetString(), "")
+                If Not ExchangeIds.IsValidId(boxId) Then Return False
+
+                If Not root.TryGetProperty("kind", el) OrElse el.ValueKind <> System.Text.Json.JsonValueKind.String Then Return False
+                Dim kind As String = If(el.GetString(), "")
+                If kind <> ExchangeWire.CircleBoxKindJoin AndAlso kind <> ExchangeWire.CircleBoxKindSecret Then Return False
+
+                If Not root.TryGetProperty("contextRef", el) OrElse el.ValueKind <> System.Text.Json.JsonValueKind.String Then Return False
+                Dim contextRef As String = If(el.GetString(), "")
+                If contextRef.Length = 0 Then Return False
+
+                Dim epoch As UInteger? = Nothing
+                If root.TryGetProperty("epoch", el) Then
+                    Dim epochVal As UInteger = 0UI
+                    If el.ValueKind <> System.Text.Json.JsonValueKind.Number OrElse Not el.TryGetUInt32(epochVal) OrElse epochVal = 0UI Then Return False
+                    epoch = epochVal
+                End If
+                If kind = ExchangeWire.CircleBoxKindSecret AndAlso Not epoch.HasValue Then Return False
+                If kind = ExchangeWire.CircleBoxKindJoin AndAlso epoch.HasValue Then Return False
+
+                Dim storedAt As String = ""
+                If root.TryGetProperty("storedAt", el) AndAlso el.ValueKind = System.Text.Json.JsonValueKind.String Then
+                    storedAt = If(el.GetString(), "")
+                End If
+
+                If Not root.TryGetProperty("sourceDeviceId", el) OrElse el.ValueKind <> System.Text.Json.JsonValueKind.String Then Return False
+                Dim sourceDeviceId As String = If(el.GetString(), "")
+                If String.IsNullOrEmpty(sourceDeviceId) Then Return False
+
+                If Not root.TryGetProperty("box", el) OrElse el.ValueKind <> System.Text.Json.JsonValueKind.Object Then Return False
+                Dim boxJson As String = ExchangeJson.Compact(el.GetRawText())
+                Dim parsedBox As ExchangeSealedBox = Nothing
+                ExchangeSealedBox.TryParse(boxJson, parsedBox)
+
+                queued = New ExchangeCircleQueuedBox(boxId, kind, contextRef, epoch, storedAt, sourceDeviceId, boxJson, parsedBox)
+                Return True
+            End Using
+        Catch ex As System.Text.Json.JsonException
+            Return False
+        End Try
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeCircleQueuedBox"
+    End Function
+
+End Class
+
+Friend NotInheritable Class ExchangeCircleBoxListResult
+
+    Public ReadOnly Outcome As ExchangeCircleControlOutcome
+    Public ReadOnly Refusal As ExchangeRefusal
+    Public ReadOnly Records As IReadOnlyList(Of ExchangeCircleQueuedBox)
+    Public ReadOnly More As Boolean
+
+    Public Sub New(outcome As ExchangeCircleControlOutcome, refusal As ExchangeRefusal,
+                   records As IReadOnlyList(Of ExchangeCircleQueuedBox), more As Boolean)
+        Me.Outcome = outcome
+        Me.Refusal = refusal
+        Me.Records = If(records, Array.Empty(Of ExchangeCircleQueuedBox)())
+        Me.More = more
+    End Sub
+
+    Public ReadOnly Property Succeeded As Boolean
+        Get
+            Return Outcome = ExchangeCircleControlOutcome.Ok
+        End Get
+    End Property
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeCircleBoxListResult " & Outcome.ToString()
+    End Function
 
 End Class
 
@@ -204,12 +359,19 @@ Friend NotInheritable Class ExchangeControlSession
     Private _sessionReplaced As Boolean
     Private _lastEcho As Long
     Private _publicEndpoint As String = ""
+    Private _accountKind As String = ""
     ' True between a `welcome` and the end of that connection: the features are then the server's own word.
     Private _welcomed As Boolean
     Private _connectedSinceUtc As DateTimeOffset?
     Private _fileBytes As Long = ExchangeWire.DefaultFileBytes
     Private _filesPerAccount As Integer = ExchangeWire.DefaultFilesPerAccount
     Private _fileBytesPerAccount As Long = ExchangeWire.DefaultFileBytesPerAccount
+    Private _circleBoxesPerAccount As Integer = ExchangeWire.DefaultCircleBoxesPerAccount
+    Private _circleBytesPerAccount As Long = ExchangeWire.DefaultCircleBytesPerAccount
+    Private _lastPublishedCircleScope As String = ""
+    Private _lastPublishedCircleTag As String = ""
+    Private _circlePickupRunning As Integer
+    Private _circlePickupPending As Integer
     Private ReadOnly _sealed As ExchangeSealedRecipients
 
     ''' <summary>The state or its reason changed (raised on the session's own thread).</summary>
@@ -218,13 +380,19 @@ Friend NotInheritable Class ExchangeControlSession
     Public Event DirectoryChanged As EventHandler
     ''' <summary>The server said `device-revoked`: the token must be thrown away.</summary>
     Public Event DeviceRevoked As EventHandler
+    ''' <summary>Unsolicited `circle-box-arrived` hint count from the server (DEVICE-EXCHANGE 1.43 item IV).</summary>
+    Public Event CircleBoxArrived As EventHandler(Of Integer)
+    ''' <summary>Unsolicited circle relay envelope (`circle-join-request`, `circle-sas-*`).</summary>
+    Public Event CircleMessageReceived As EventHandler(Of ExchangeEnvelope)
 
     Public Sub New(options As ExchangeControlOptions, hooks As IExchangeSessionHooks)
         If options Is Nothing Then Throw New ArgumentNullException(NameOf(options))
         _options = options
         _hooks = hooks
         _sealed = New ExchangeSealedRecipients(If(options.Credentials Is Nothing, "", options.Credentials.DeviceId), options.OwnKem, options.SealedTrust,
-                                               AddressOf _model.Snapshot, AddressOf FeaturesOfConnection)
+                                               AddressOf _model.Snapshot, AddressOf FeaturesOfConnection,
+                                               AddressOf IsVerifiedCircleMemberRecord, AddressOf IsPersonalCircleActive,
+                                               options.RetainedPeers, AddressOf CurrentRemovedCircleDeviceIds)
     End Sub
 
     ''' <summary>Who this entry may seal to and what the person is told about the rest (DEVICE-EXCHANGE 27 items DG, DP, DR). It
@@ -278,6 +446,31 @@ Friend NotInheritable Class ExchangeControlSession
         End Get
     End Property
 
+    ''' <summary>The `accountKind` of the `welcome` of this connection ("" when the server named none or there is no stream).</summary>
+    Public ReadOnly Property AccountKind As String
+        Get
+            SyncLock _gate
+                Return _accountKind
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>True while the welcomed account is a guest account (REMOTE-CONTROL 0.27).</summary>
+    Public ReadOnly Property IsGuestAccount As Boolean
+        Get
+            Return String.Equals(AccountKind, "guest", StringComparison.Ordinal)
+        End Get
+    End Property
+
+    ''' <summary>The account kind of a welcomed stream, read atomically: False while there is none, so a caller never persists the
+    ''' cleared value of a connection that is going away.</summary>
+    Public Function TryGetAccountKind(ByRef kind As String) As Boolean
+        SyncLock _gate
+            kind = _accountKind
+            Return _welcomed
+        End SyncLock
+    End Function
+
     ''' <summary>Largest single sealed file transfer advertised in `welcome` (item HT).</summary>
     Public ReadOnly Property FileBytes As Long
         Get
@@ -301,6 +494,42 @@ Friend NotInheritable Class ExchangeControlSession
         Get
             SyncLock _gate
                 Return _fileBytesPerAccount
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Maximum pending circle boxes per account advertised in `welcome` (DEVICE-EXCHANGE 1.43 item IV).</summary>
+    Public ReadOnly Property CircleBoxesPerAccount As Integer
+        Get
+            SyncLock _gate
+                Return _circleBoxesPerAccount
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Maximum total pending circle box bytes per account advertised in `welcome` (DEVICE-EXCHANGE 1.43 item IV).</summary>
+    Public ReadOnly Property CircleBytesPerAccount As Long
+        Get
+            SyncLock _gate
+                Return _circleBytesPerAccount
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Canonical server scope string used for the last successful automatic or explicit `circle-record-put`.</summary>
+    Public ReadOnly Property LastPublishedCircleScope As String
+        Get
+            SyncLock _gate
+                Return _lastPublishedCircleScope
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Last `circle.tag` accepted by the server via `circle-ok`.</summary>
+    Public ReadOnly Property LastPublishedCircleTag As String
+        Get
+            SyncLock _gate
+                Return _lastPublishedCircleTag
             End SyncLock
         End Get
     End Property
@@ -462,10 +691,13 @@ Friend NotInheritable Class ExchangeControlSession
             _writer = Nothing
             _features = Array.Empty(Of String)()
             _welcomed = False
+            _accountKind = ""
             _connectedSinceUtc = Nothing
             _fileBytes = ExchangeWire.DefaultFileBytes
             _filesPerAccount = ExchangeWire.DefaultFilesPerAccount
             _fileBytesPerAccount = ExchangeWire.DefaultFileBytesPerAccount
+            _circleBoxesPerAccount = ExchangeWire.DefaultCircleBoxesPerAccount
+            _circleBytesPerAccount = ExchangeWire.DefaultCircleBytesPerAccount
         End SyncLock
         Dim p As TaskCompletionSource(Of ExchangeEnvelope) = Interlocked.Exchange(_pending, Nothing)
         If p IsNot Nothing Then p.TrySetCanceled()
@@ -487,12 +719,17 @@ Friend NotInheritable Class ExchangeControlSession
                 _welcomed = True
                 _connectedSinceUtc = If(_options.UtcClock Is Nothing, DateTimeOffset.UtcNow, _options.UtcClock.Invoke().ToUniversalTime())
                 _publicEndpoint = welcome.Text("publicEndpoint")
+                _accountKind = welcome.Text("accountKind")
                 Dim fb As Long? = welcome.NumberOrNothing("fileBytes")
                 _fileBytes = If(fb.HasValue AndAlso fb.Value >= 0L, fb.Value, ExchangeWire.DefaultFileBytes)
                 Dim fpa As Long? = welcome.NumberOrNothing("filesPerAccount")
                 _filesPerAccount = If(fpa.HasValue AndAlso fpa.Value >= 0L AndAlso fpa.Value <= Integer.MaxValue, CInt(fpa.Value), ExchangeWire.DefaultFilesPerAccount)
                 Dim fbpa As Long? = welcome.NumberOrNothing("fileBytesPerAccount")
                 _fileBytesPerAccount = If(fbpa.HasValue AndAlso fbpa.Value >= 0L, fbpa.Value, ExchangeWire.DefaultFileBytesPerAccount)
+                Dim cbpa As Long? = welcome.NumberOrNothing("circleBoxesPerAccount")
+                _circleBoxesPerAccount = If(cbpa.HasValue AndAlso cbpa.Value >= 0L AndAlso cbpa.Value <= Integer.MaxValue, CInt(cbpa.Value), ExchangeWire.DefaultCircleBoxesPerAccount)
+                Dim cby As Long? = welcome.NumberOrNothing("circleBytesPerAccount")
+                _circleBytesPerAccount = If(cby.HasValue AndAlso cby.Value >= 0L, cby.Value, ExchangeWire.DefaultCircleBytesPerAccount)
             End SyncLock
             _sealed.Refresh()
             _lastEcho = connectedAtMs
@@ -506,6 +743,7 @@ Friend NotInheritable Class ExchangeControlSession
                     If _hooks IsNot Nothing Then Await _hooks.OnWelcomeAsync(Me, linked.Token).ConfigureAwait(False)
                     Await open.Writer.WriteAsync(ExchangeMessages.Simple(ExchangeEnvelopeTypes.List), linked.Token).ConfigureAwait(False)
                     Await open.Writer.WriteAsync(ExchangeMessages.Simple(ExchangeEnvelopeTypes.Subscribe), linked.Token).ConfigureAwait(False)
+                    If OffersCircle() Then Await SyncCircleOnWelcomeAsync(linked.Token).ConfigureAwait(False)
                     Await Task.WhenAny(reading, watching).ConfigureAwait(False)
                 Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
                     ' the stream is gone
@@ -560,6 +798,7 @@ Friend NotInheritable Class ExchangeControlSession
                 _model.ApplyDirectory(env)
                 _sealed.Refresh()
                 RaiseEvent DirectoryChanged(Me, EventArgs.Empty)
+                If OffersCircle() Then TriggerCircleBoxPickup()
                 Return
             Case ExchangeEnvelopeTypes.Changed
                 Select Case _model.ApplyChanged(env)
@@ -573,6 +812,12 @@ Friend NotInheritable Class ExchangeControlSession
                             Dim t As Task = w.WriteAsync(ExchangeMessages.Simple(ExchangeEnvelopeTypes.List), CancellationToken.None)
                         End If
                 End Select
+                Return
+            Case ExchangeEnvelopeTypes.CircleBoxArrived
+                Dim arrivedCount As Integer = CInt(Math.Max(0L, Math.Min(env.Number("count"), Integer.MaxValue)))
+                RaiseEvent CircleBoxArrived(Me, arrivedCount)
+                If _model.HasSnapshot Then TriggerCircleBoxPickup()
+                If _hooks IsNot Nothing Then _hooks.OnMessage(Me, env)
                 Return
         End Select
 
@@ -590,6 +835,7 @@ Friend NotInheritable Class ExchangeControlSession
                 End If
             End If
         End If
+        If IsUnsolicitedCircleRelay(env.Type) Then RaiseEvent CircleMessageReceived(Me, env)
         If _hooks IsNot Nothing Then _hooks.OnMessage(Me, env)
     End Sub
 
@@ -675,12 +921,13 @@ Friend NotInheritable Class ExchangeControlSession
         Return New ExchangePairingResult(True, reply.Text("code"), reply.Text("expiresAt"), ExchangeRefusal.Unknown, True)
     End Function
 
-    ''' <summary>`password-change` -> `password-changed` (ticket 224 rule 9, the client half 226): the old password and the new
-    ''' one, on this authenticated control stream. On success the answer carries this device's FRESH token - the caller stores it
-    ''' before anything else - and the account's OTHER devices are signed out; the surface says so. A wrong old password is the
-    ''' common refusal. The secrets live in the caller's fields and in this one frame, and are wiped as soon as it is built.</summary>
-    Public Async Function ChangePasswordAsync(oldPassword As String, newPassword As String, ct As CancellationToken) As Task(Of ExchangePasswordChangeResult)
-        Dim env As ExchangeEnvelope = ExchangeMessages.PasswordChange(oldPassword, newPassword)
+    ''' <summary>`password-change` -> `password-changed` (ticket 224 rule 9, the client half 226; optional `keepDevices` per
+    ''' DEVICE-EXCHANGE 1.43 item IW): the old password and the new one, on this authenticated control stream. On success the
+    ''' answer carries this device's FRESH token - the caller stores it before anything else - and when `keepDevices` is False
+    ''' the account's OTHER devices are signed out. The secrets live in the caller's fields and in this one frame, and are wiped.</summary>
+    Public Async Function ChangePasswordAsync(oldPassword As String, newPassword As String, ct As CancellationToken,
+                                              Optional keepDevices As Boolean = False) As Task(Of ExchangePasswordChangeResult)
+        Dim env As ExchangeEnvelope = ExchangeMessages.PasswordChange(oldPassword, newPassword, keepDevices)
         Dim reply As ExchangeEnvelope
         Try
             reply = Await RequestAsync(env, {ExchangeEnvelopeTypes.PasswordChanged}, 15000, ct).ConfigureAwait(False)
@@ -780,6 +1027,250 @@ Friend NotInheritable Class ExchangeControlSession
         ' item DG: removing a device from the account drops the key kept for it
         If sent Then _sealed.Forget(deviceId)
         Return sent
+    End Function
+
+    ' --- personal access circle (DEVICE-EXCHANGE 1.43 section 67 items IS-IY) ---
+
+    ''' <summary>True when the live connection's `welcome.features` lists BOTH `circle` and `sealed` (item IS, item DP).</summary>
+    Public Function OffersCircle() As Boolean
+        Dim features As IReadOnlyList(Of String) = FeaturesOfConnection()
+        If features Is Nothing Then Return False
+        Dim hasCircle As Boolean = False
+        Dim hasSealed As Boolean = False
+        For Each feature As String In features
+            If String.Equals(feature, ExchangeWire.FeatureCircle, StringComparison.Ordinal) Then
+                hasCircle = True
+            ElseIf String.Equals(feature, ExchangeSealedNames.FeatureSealed, StringComparison.Ordinal) Then
+                hasSealed = True
+            End If
+        Next
+        Return hasCircle AndAlso hasSealed
+    End Function
+
+    ''' <summary>Builds canonical server scopeBytes for this session's publicEndpoint (or configured server address) and login.</summary>
+    Public Function TryBuildCurrentCircleScope(ByRef scopeBytes As Byte()) As Boolean
+        scopeBytes = Nothing
+        If String.IsNullOrWhiteSpace(_options.Login) Then Return False
+        Dim fallback As String = If(_options.Server Is Nothing, "", _options.Server.ToString())
+        Return ExchangeCircleCrypto.TryBuildServerScope(PublicEndpoint, fallback, _options.Login, scopeBytes)
+    End Function
+
+    ''' <summary>True when this session is in personal mode (or has no AccessMode gate), is not a guest account, and its CircleStore holds valid state.</summary>
+    Public Function IsPersonalCircleActive() As Boolean
+        If _options.AccessMode IsNot Nothing AndAlso _options.AccessMode.Mode <> RemoteControlAccessMode.Personal Then Return False
+        Dim accountKind As String = Nothing
+        If TryGetAccountKind(accountKind) AndAlso String.Equals(accountKind, "guest", StringComparison.Ordinal) Then Return False
+        If _options.CircleStore Is Nothing OrElse Not _options.CircleStore.Exists() Then Return False
+        Dim state As ExchangeCircleState = Nothing
+        If Not _options.CircleStore.TryLoad(state) OrElse state Is Nothing Then Return False
+        state.Dispose()
+        Return True
+    End Function
+
+    Private Function CurrentRemovedCircleDeviceIds() As IReadOnlyCollection(Of String)
+        If _options.CircleStore Is Nothing OrElse Not _options.CircleStore.Exists() Then Return Array.Empty(Of String)()
+        Dim state As ExchangeCircleState = Nothing
+        If Not _options.CircleStore.TryLoad(state) OrElse state Is Nothing Then Return Array.Empty(Of String)()
+        Using state
+            Dim copy As String() = New String(state.RemovedDeviceIds.Count - 1) {}
+            For i As Integer = 0 To state.RemovedDeviceIds.Count - 1
+                copy(i) = state.RemovedDeviceIds(i)
+            Next
+            Return copy
+        End Using
+    End Function
+
+    Private Function IsVerifiedCircleMemberRecord(rec As ExchangeDeviceRecord) As Boolean
+        If rec Is Nothing OrElse _options.CircleStore Is Nothing OrElse _options.Credentials Is Nothing Then Return False
+        Dim state As ExchangeCircleState = Nothing
+        If Not _options.CircleStore.TryLoad(state) OrElse state Is Nothing Then Return False
+        Using state
+            If state.RemovedDeviceIds.Contains(rec.DeviceId) Then Return False
+            Dim scopeBytes As Byte() = Nothing
+            If Not TryBuildCurrentCircleScope(scopeBytes) Then Return False
+            Dim isKeyChanged As Boolean = False
+            If _options.SealedTrust IsNot Nothing Then
+                Dim kept As String = _options.SealedTrust.TryGet(_options.Credentials.DeviceId, rec.DeviceId)
+                If kept.Length > 0 AndAlso rec.E2eKem.Length > 0 AndAlso Not String.Equals(kept, rec.E2eKem, StringComparison.Ordinal) Then
+                    isKeyChanged = True
+                End If
+            End If
+            Return ExchangeCircleCrypto.VerifyMember(state, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, isKeyChanged, rec.Circle) = ExchangeCircleMemberStatus.Verified
+        End Using
+    End Function
+
+    ''' <summary>True when <paramref name="deviceId"/> is a verified non-removed member of this session's active circle.</summary>
+    Public Function IsVerifiedCircleMember(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) Then Return False
+        Dim snap As ExchangeDirectorySnapshot = _model.Snapshot()
+        If snap Is Nothing Then Return False
+        For Each rec As ExchangeDeviceRecord In snap.Devices
+            If rec IsNot Nothing AndAlso String.Equals(rec.DeviceId, deviceId, StringComparison.Ordinal) Then
+                Return IsVerifiedCircleMemberRecord(rec)
+            End If
+        Next
+        Return False
+    End Function
+
+    ''' <summary>Re-evaluates sealed recipients after circle state changes (join, rotation, undo).</summary>
+    Public Sub RefreshCircleRecipients()
+        _sealed.Refresh()
+    End Sub
+
+    Private Shared Function IsUnsolicitedCircleRelay(typeName As String) As Boolean
+        Select Case typeName
+            Case ExchangeEnvelopeTypes.CircleJoinRequest,
+                 ExchangeEnvelopeTypes.CircleSasStart,
+                 ExchangeEnvelopeTypes.CircleSasAccept,
+                 ExchangeEnvelopeTypes.CircleSasReveal,
+                 ExchangeEnvelopeTypes.CircleSasAbort
+                Return True
+            Case Else
+                Return False
+        End Select
+    End Function
+
+    Private Async Function SendCircleOkRequestAsync(env As ExchangeEnvelope, ct As CancellationToken,
+                                                    Optional timeoutMs As Integer = 10000) As Task(Of ExchangeCircleControlResult)
+        If Not OffersCircle() Then Return New ExchangeCircleControlResult(ExchangeCircleControlOutcome.NotOffered)
+        Dim reply As ExchangeEnvelope = Await RequestAsync(env, {ExchangeEnvelopeTypes.CircleOk}, timeoutMs, ct).ConfigureAwait(False)
+        If reply Is Nothing Then Return New ExchangeCircleControlResult(ExchangeCircleControlOutcome.NoAnswer)
+        If reply.Is(ExchangeEnvelopeTypes.Refused) Then Return New ExchangeCircleControlResult(ExchangeCircleControlOutcome.Refused, reply.Refusal())
+        Return New ExchangeCircleControlResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, reply.Text("boxId"), reply.Text("storedAt"))
+    End Function
+
+    ''' <summary>Publishes or clears (`circleRecord Is Nothing`) this device's `circle` member via `circle-record-put`.</summary>
+    Public Async Function PutCircleRecordAsync(circleRecord As ExchangeCircleRecord, ct As CancellationToken,
+                                               Optional publishedScope As String = "") As Task(Of ExchangeCircleControlResult)
+        Dim result As ExchangeCircleControlResult = Await SendCircleOkRequestAsync(ExchangeMessages.CircleRecordPut(circleRecord), ct).ConfigureAwait(False)
+        If result.Succeeded Then
+            SyncLock _gate
+                _lastPublishedCircleScope = If(circleRecord Is Nothing, "", If(publishedScope, ""))
+                _lastPublishedCircleTag = If(circleRecord Is Nothing, "", circleRecord.Tag)
+            End SyncLock
+        End If
+        Return result
+    End Function
+
+    Public Function SendCircleJoinRequestAsync(toDeviceId As String, linkId As String, proof As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleJoinRequest(toDeviceId, linkId, proof), ct)
+    End Function
+
+    Public Function SendCircleSasStartAsync(toDeviceId As String, sessionId As String, commit As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleSasStart(toDeviceId, sessionId, commit), ct)
+    End Function
+
+    Public Function SendCircleSasAcceptAsync(toDeviceId As String, sessionId As String, nonce As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleSasAccept(toDeviceId, sessionId, nonce), ct)
+    End Function
+
+    Public Function SendCircleSasRevealAsync(toDeviceId As String, sessionId As String, nonce As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleSasReveal(toDeviceId, sessionId, nonce), ct)
+    End Function
+
+    Public Function SendCircleSasAbortAsync(toDeviceId As String, sessionId As String, reason As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleSasAbort(toDeviceId, sessionId, reason), ct)
+    End Function
+
+    Public Function PutCircleJoinBoxAsync(boxId As String, contextRef As String, toDeviceId As String, boxJson As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleBoxPutJoin(boxId, contextRef, toDeviceId, boxJson), ct)
+    End Function
+
+    Public Function PutCircleSecretBoxAsync(boxId As String, epoch As UInteger, toDeviceIds As IEnumerable(Of String), boxJson As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleBoxPutSecret(boxId, epoch, toDeviceIds, boxJson), ct)
+    End Function
+
+    Public Function AckCircleBoxAsync(boxId As String, ct As CancellationToken) As Task(Of ExchangeCircleControlResult)
+        Return SendCircleOkRequestAsync(ExchangeMessages.CircleBoxAck(boxId), ct)
+    End Function
+
+    Public Async Function ListCircleBoxesAsync(since As Long, ct As CancellationToken) As Task(Of ExchangeCircleBoxListResult)
+        If Not OffersCircle() Then Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.NotOffered, ExchangeRefusal.Unknown, Nothing, False)
+        Dim reply As ExchangeEnvelope = Await RequestAsync(ExchangeMessages.CircleBoxList(since), {ExchangeEnvelopeTypes.CircleBoxQueue}, 10000, ct).ConfigureAwait(False)
+        If reply Is Nothing Then Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.NoAnswer, ExchangeRefusal.Unknown, Nothing, False)
+        If reply.Is(ExchangeEnvelopeTypes.Refused) Then Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Refused, reply.Refusal(), Nothing, False)
+        Dim records As New List(Of ExchangeCircleQueuedBox)()
+        For Each raw As String In reply.Records("records")
+            Dim parsed As ExchangeCircleQueuedBox = Nothing
+            If ExchangeCircleQueuedBox.TryParse(raw, parsed) Then records.Add(parsed)
+        Next
+        Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, records, reply.Flag("more"))
+    End Function
+
+    Public Async Function ListAllCircleBoxesAsync(ct As CancellationToken) As Task(Of ExchangeCircleBoxListResult)
+        Const MaxPages As Integer = 64
+        Const MaxTotalRecords As Integer = 2048
+        Dim all As New List(Of ExchangeCircleQueuedBox)()
+        Dim since As Long = 0L
+        For page As Integer = 0 To MaxPages - 1
+            Dim res As ExchangeCircleBoxListResult = Await ListCircleBoxesAsync(since, ct).ConfigureAwait(False)
+            If Not res.Succeeded Then Return res
+            If res.Records.Count = 0 Then Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, all, False)
+            For Each rec As ExchangeCircleQueuedBox In res.Records
+                all.Add(rec)
+                If all.Count >= MaxTotalRecords Then
+                    Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, all, res.More)
+                End If
+            Next
+            since += res.Records.Count
+            If Not res.More Then Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, all, False)
+        Next
+        Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, all, True)
+    End Function
+
+    Private Async Function SyncCircleOnWelcomeAsync(ct As CancellationToken) As Task
+        Try
+            If _options.CircleStore IsNot Nothing AndAlso _options.OwnKem.Length > 0 AndAlso _options.Credentials IsNot Nothing Then
+                Dim state As ExchangeCircleState = Nothing
+                If _options.CircleStore.TryLoad(state) AndAlso state IsNot Nothing Then
+                    Using state
+                        Dim fallback As String = If(_options.Server Is Nothing, "", _options.Server.ToString())
+                        Dim scopeBytes As Byte() = Nothing
+                        If ExchangeCircleCrypto.TryBuildServerScope(PublicEndpoint, fallback, _options.Login, scopeBytes) Then
+                            Dim scopeText As String = System.Text.Encoding.UTF8.GetString(scopeBytes)
+                            Dim record As ExchangeCircleRecord = ExchangeCircleCrypto.BuildCircleRecord(state, scopeBytes, _options.Credentials.DeviceId, _options.OwnKem)
+                            Await PutCircleRecordAsync(record, ct, scopeText).ConfigureAwait(False)
+                        End If
+                    End Using
+                End If
+            End If
+        Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
+        End Try
+        If _options.OnCircleBoxesPickedUpAsync IsNot Nothing AndAlso _model.HasSnapshot Then
+            Await PickUpCircleBoxesAsync(ct).ConfigureAwait(False)
+        End If
+    End Function
+
+    Private Sub TriggerCircleBoxPickup()
+        If _options.OnCircleBoxesPickedUpAsync Is Nothing OrElse Not OffersCircle() Then Return
+        Interlocked.Exchange(_circlePickupPending, 1)
+        If Interlocked.CompareExchange(_circlePickupRunning, 1, 0) <> 0 Then Return
+        Dim t As Task = Task.Run(Async Function()
+                                     Try
+                                         While Interlocked.Exchange(_circlePickupPending, 0) = 1
+                                             If Not OffersCircle() Then Exit While
+                                             Await PickUpCircleBoxesAsync(CancellationToken.None).ConfigureAwait(False)
+                                         End While
+                                     Finally
+                                         Volatile.Write(_circlePickupRunning, 0)
+                                         If Interlocked.Exchange(_circlePickupPending, 0) = 1 AndAlso OffersCircle() Then
+                                             TriggerCircleBoxPickup()
+                                         End If
+                                     End Try
+                                 End Function)
+    End Sub
+
+    Private Async Function PickUpCircleBoxesAsync(ct As CancellationToken) As Task
+        Dim handler As Func(Of ExchangeControlSession, IReadOnlyList(Of ExchangeCircleQueuedBox), CancellationToken, Task) = _options.OnCircleBoxesPickedUpAsync
+        If handler Is Nothing OrElse Not OffersCircle() Then Return
+        Try
+            Dim listed As ExchangeCircleBoxListResult = Await ListAllCircleBoxesAsync(ct).ConfigureAwait(False)
+            If listed.Succeeded AndAlso listed.Records.Count > 0 Then
+                Await handler.Invoke(Me, listed.Records, ct).ConfigureAwait(False)
+            End If
+        Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            _options.Log.Invoke("control session: circle box pickup failed - " & ex.GetType().Name)
+        End Try
     End Function
 
     ''' <summary>`bye`: going offline on purpose, no answer. Best effort, bounded.</summary>

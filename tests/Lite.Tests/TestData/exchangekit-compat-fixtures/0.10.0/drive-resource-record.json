@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 2,
+  "type": "resource",
+  "writtenAt": "2026-12-26T19:51:24Z",
+  "ttlSeconds": 300,
+  "record": {
+    "resourceId": "C20Vfo8GTwPCaJScr6UgGQ",
+    "deviceId": "cvICdUgbsDuahhItEKwSOg",
+    "kind": "sftp-share",
+    "name": "Photos",
+    "protection": {
+      "kind": "pin"
+    }
+  }
+}

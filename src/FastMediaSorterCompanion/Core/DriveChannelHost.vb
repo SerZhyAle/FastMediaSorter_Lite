@@ -70,6 +70,7 @@ Friend NotInheritable Class DriveChannelHost
     Private _commandController As ExchangeDriveCommandController
     Private _commandFacts As IReadOnlyList(Of RemoteControlTargetFact)
     Private _deviceId As String = ""
+    Private _resolvedDeviceName As String = ""
     Private _signingIn As Boolean
     Private _signingOut As Boolean
     Private _disposed As Boolean
@@ -131,10 +132,11 @@ Friend NotInheritable Class DriveChannelHost
     ''' machine name and the system browser. FMSWIN-0625: the Drive command carrier's target half is wired here - the account agent's
     ''' command target (lazily, at packet time), the process's key store and sealed-trust store, the machine's own key.</summary>
     Public Shared Function CreateDefault() As DriveChannelHost
+        Dim defaultName As String = ExchangeDeviceAgent.DefaultDeviceName(Environment.MachineName)
         Return New DriveChannelHost(ExchangeDriveClient.CreateHttpClient(), ExchangeDriveTokenStore.CreateDefault(), ExchangeDriveClientConfig.Resolve(),
-                                    DriveDeviceId.CreateDefault(), Environment.MachineName,
+                                    DriveDeviceId.CreateDefault(), defaultName,
                                     Function(url As String) NetworkInfo.OpenInBrowser(url), Function() DriveChannelText.LandingPage(),
-                                    Nothing, Function(service As ExchangeDriveService, id As String) DriveChannelPublisher.CreateFor(service, id, Environment.MachineName),
+                                    Nothing, Function(service As ExchangeDriveService, id As String) DriveChannelPublisher.CreateFor(service, id, defaultName),
                                     Function(service As ExchangeDriveService, publisher As IDriveChannelPublisher) New DriveRequestProducer(service.Packets, AddressOf publisher.ServedRoot),
                                     Function(service As ExchangeDriveService, id As String) New ExchangeDriveCommandTargetHost(
                                         service.Packets, id,
@@ -161,14 +163,7 @@ Friend NotInheritable Class DriveChannelHost
             Dim store As New ExchangeCommandSettingsStore(folder)
             If File.Exists(store.FilePath) Then
                 Dim remaining As RemoteControlSettings = store.Load().WithoutEntry(ExchangeDeviceAgent.DriveCommandEntryId)
-                Dim anyLeft As Boolean = False
-                For Each entryId As String In remaining.EntryIds
-                    If remaining.Controllers(entryId).Count > 0 Then
-                        anyLeft = True
-                        Exit For
-                    End If
-                Next
-                If anyLeft Then
+                If remaining.HasAnyPersistedData() Then
                     store.Save(remaining)
                 Else
                     File.Delete(store.FilePath)
@@ -299,6 +294,9 @@ Friend NotInheritable Class DriveChannelHost
 
     Public ReadOnly Property DeviceName As String
         Get
+            SyncLock _lock
+                If _resolvedDeviceName.Length > 0 Then Return _resolvedDeviceName
+            End SyncLock
             Return _deviceName
         End Get
     End Property
@@ -488,6 +486,7 @@ Friend NotInheritable Class DriveChannelHost
                 _commandController = freshCommandController
                 _commandFacts = Nothing
                 _deviceId = id
+                _resolvedDeviceName = ""
                 _queueView = Nothing
                 _deletedPackets.Clear()
             End If
@@ -507,6 +506,7 @@ Friend NotInheritable Class DriveChannelHost
         If old IsNot Nothing Then Detach(old)
         AddHandler fresh.StateChanged, AddressOf OnServiceChanged
         AddHandler fresh.Updated, AddressOf OnServiceUpdated
+        AddHandler fresh.OwnDeviceNameChanged, AddressOf OnServiceOwnDeviceNameChanged
         If start Then
             fresh.Start()
             If freshPublisher IsNot Nothing Then freshPublisher.Start()
@@ -516,6 +516,7 @@ Friend NotInheritable Class DriveChannelHost
     Private Sub Detach(service As ExchangeDriveService)
         RemoveHandler service.StateChanged, AddressOf OnServiceChanged
         RemoveHandler service.Updated, AddressOf OnServiceUpdated
+        RemoveHandler service.OwnDeviceNameChanged, AddressOf OnServiceOwnDeviceNameChanged
         service.Dispose()
     End Sub
 
@@ -537,6 +538,19 @@ Friend NotInheritable Class DriveChannelHost
 
     Private Sub OnServiceChanged(sender As Object, e As EventArgs)
         RaiseChanged()
+    End Sub
+
+    Private Sub OnServiceOwnDeviceNameChanged(sender As Object, resolvedName As String)
+        If String.IsNullOrEmpty(resolvedName) Then Return
+        Dim changed As Boolean
+        SyncLock _lock
+            If Not Object.ReferenceEquals(sender, _service) Then Return
+            If Not String.Equals(_resolvedDeviceName, resolvedName, StringComparison.Ordinal) Then
+                _resolvedDeviceName = resolvedName
+                changed = True
+            End If
+        End SyncLock
+        If changed Then RaiseChanged()
     End Sub
 
     Private Sub OnServiceUpdated(sender As Object, e As ExchangeDriveUpdate)
@@ -732,6 +746,7 @@ Friend NotInheritable Class DriveChannelHost
                 _commandTarget = Nothing
                 _commandController = Nothing
                 _commandFacts = Nothing
+                _resolvedDeviceName = ""
                 _signingOut = False
                 _signOutResult = result
             End SyncLock
@@ -771,6 +786,7 @@ Friend NotInheritable Class DriveChannelHost
             _publisher = Nothing
             _producer = Nothing
             _commandTarget = Nothing
+            _resolvedDeviceName = ""
             source = _consent
         End SyncLock
         Try

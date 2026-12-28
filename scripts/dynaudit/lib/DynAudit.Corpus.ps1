@@ -46,6 +46,7 @@ function New-DynAuditCorruptFile {
     }
     $garbage = [byte[]]::new(64KB)
     (New-Object Random 42).NextBytes($garbage)
+    # native: binary corrupt header + random bytes payload.
     [IO.File]::WriteAllBytes($Path, $header + $garbage)
 }
 
@@ -53,7 +54,7 @@ function New-DynAuditCorpus {
     param([string]$RunFolder, [object[]]$Items)
     Add-Type -AssemblyName System.Drawing
     $corpusDir = Join-Path $RunFolder 'corpus'
-    New-Item -ItemType Directory -Path $corpusDir -Force | Out-Null
+    New-FileDoDirectory -Path $corpusDir | Out-Null
     $built = [ordered]@{}
     $ffmpeg = Get-DynAuditFfmpeg
     $built.ffmpeg = [bool]$ffmpeg
@@ -67,14 +68,14 @@ function New-DynAuditCorpus {
                 # identical and instant; 100 000 seeded gradients would take hours).
                 $count = if ($item.files) { [int]$item.files } else { 100 }
                 $dir = Join-Path $corpusDir ('folder-{0}' -f $count)
-                New-Item -ItemType Directory -Path $dir -Force | Out-Null
+                New-FileDoDirectory -Path $dir | Out-Null
                 if ($count -le 200) {
                     for ($i = 0; $i -lt $count; $i++) {
                         New-DynAuditBitmap -Path (Join-Path $dir ('img-{0:d6}.png' -f $i)) -Seed ($i + 1)
                     }
                 } else {
                     $template = Join-Path $corpusDir 'folder-template.png'
-                    if (-not (Test-Path -LiteralPath $template)) { New-DynAuditBitmap -Path $template -Seed 3 }
+                    if (-not (Test-FileDoPath -Path $template -PathType Leaf)) { New-DynAuditBitmap -Path $template -Seed 3 }
                     # Keep bulk 100k synthetic corpus duplication in-process to avoid 100k CLI spawns.
                     for ($i = 0; $i -lt $count; $i++) {
                         [void][IO.File]::Copy($template, (Join-Path $dir ('img-{0:d6}.png' -f $i)), $true)
@@ -111,7 +112,7 @@ function New-DynAuditCorpus {
                 $def = if ($item.fourK) { '-s 3840x2160 -r 60' } else { '-s 640x360 -r 30' }
                 $path = Join-Path $corpusDir 'clip.mp4'
                 & $ffmpeg -y -loglevel error -f lavfi -i ('testsrc=duration={0}:size=640x360:rate=30' -f $seconds) $path 2>$null
-                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $path)) { $built.video = @{ Error = 'ffmpeg failed' }; continue }
+                if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $path -PathType Leaf)) { $built.video = @{ Error = 'ffmpeg failed' }; continue }
                 $built.video = $path
             }
             'audio' {
@@ -119,7 +120,7 @@ function New-DynAuditCorpus {
                 $seconds = if ($item.seconds) { [int]$item.seconds } else { 30 }
                 $path = Join-Path $corpusDir 'tone.mp3'
                 & $ffmpeg -y -loglevel error -f lavfi -i ('sine=frequency=440:duration={0}' -f $seconds) $path 2>$null
-                if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $path)) { $built.audio = @{ Error = 'ffmpeg failed' }; continue }
+                if ($LASTEXITCODE -ne 0 -or -not (Test-FileDoPath -Path $path -PathType Leaf)) { $built.audio = @{ Error = 'ffmpeg failed' }; continue }
                 $built.audio = $path
             }
             'corrupt' {
@@ -139,11 +140,17 @@ function New-DynAuditCorpus {
                 $perFileBytes = [long]0
                 if ($gb -gt 0) { $perFileBytes = [long](($gb * 1GB) / $entries) }
                 $zeros = [byte[]]::new(1MB)
+                $subDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
                 for ($i = 0; $i -lt $entries; $i++) {
                     $sub = Join-Path $deep (('d{0}/d{1}/d{2}' -f ($i % 3), ($i % 5), ($i % 7)) -replace '/', '\')
-                    New-Item -ItemType Directory -Path $sub -Force | Out-Null
+                    [void]$subDirs.Add($sub)
+                }
+                if ($subDirs.Count -gt 0) { New-FileDoDirectory -Path @($subDirs) | Out-Null }
+                for ($i = 0; $i -lt $entries; $i++) {
+                    $sub = Join-Path $deep (('d{0}/d{1}/d{2}' -f ($i % 3), ($i % 5), ($i % 7)) -replace '/', '\')
                     $entryPath = Join-Path $sub ('f{0}.bin' -f $i)
                     if ($perFileBytes -gt 0) {
+                        # native: multi-GB streaming binary zero-fill for archive corpus.
                         $fs = [IO.File]::Create($entryPath)
                         try { $left = $perFileBytes; while ($left -gt 0) { $n = [int][Math]::Min($zeros.Length, $left); $fs.Write($zeros, 0, $n); $left -= $n } } finally { $fs.Dispose() }
                     } else {
@@ -151,16 +158,17 @@ function New-DynAuditCorpus {
                     }
                 }
                 $path = Join-Path $corpusDir 'archive.zip'
-                if (Test-Path -LiteralPath $path) { Remove-FileDoItem -Path $path -Permanent }
+                if (Test-FileDoPath -Path $path -PathType Leaf) { Remove-FileDoItem -Path $path -Permanent }
                 New-FileDoZip -Source $deep -Destination $path
                 $built.archive = $path
             }
             'workload' {
                 # The fixed 20 MB disk-read workload of the coh probe.
                 $path = Join-Path $corpusDir 'workload-20mb.bin'
-                if (-not (Test-Path -LiteralPath $path)) {
+                if (-not (Test-FileDoPath -Path $path -PathType Leaf)) {
                     $buf = [byte[]]::new(1MB)
                     (New-Object Random 7).NextBytes($buf)
+                    # native: 20 MB binary random-bytes workload file.
                     $fs = [IO.File]::Create($path)
                     try { for ($i = 0; $i -lt 20; $i++) { $fs.Write($buf, 0, $buf.Length) } } finally { $fs.Dispose() }
                 }

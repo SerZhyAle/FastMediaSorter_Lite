@@ -278,8 +278,11 @@ Partial Public Class Main_Form
     ''' being read off the UI thread (014 U-03c, EnsureFolderList): the same read mode, run again
     ''' with the listing in hand. It is the user's ONE action, so it is not counted as another
     ''' view, not throttled and does not take "the user navigated" a second time.</param>
+    ''' <param name="bypass_Throttle">True for explicit one-shot CLI step commands (FMSWIN-1061)
+    ''' that must not be dropped by the 40 ms held-key-repeat throttle (for example right after
+    ''' audio end-of-track auto-advance); still stamps <c>last_Action_Ms</c>.</param>
     Private Sub ReadShowMediaFile(ByVal read_Mode_Type As String, Optional is_Auto_Skip As Boolean = False,
-                                  Optional is_Continuation As Boolean = False)
+                                  Optional is_Continuation As Boolean = False, Optional bypass_Throttle As Boolean = False)
 #If Not NETFRAMEWORK Then
         ' A solid archive is still being unpacked: the list and the picture on screen are
         ' the PREVIOUS folder's, so a click, wheel or slideshow tick must not act on them.
@@ -300,7 +303,7 @@ Partial Public Class Main_Form
             Return
         End If
         ' Specification 277: an edited text is not left without its answer; after Save the same read runs again.
-        If Not TextEditorAllowsLeaving(Sub() ReadShowMediaFile(read_Mode_Type, is_Auto_Skip, is_Continuation)) Then Return
+        If Not TextEditorAllowsLeaving(Sub() ReadShowMediaFile(read_Mode_Type, is_Auto_Skip, is_Continuation, bypass_Throttle)) Then Return
 #End If
 
         If Not is_Continuation Then media_View_Count += 1
@@ -323,7 +326,7 @@ Partial Public Class Main_Form
             ' so a key repeat right behind them waits its 40 ms.
             If Not is_Auto_Skip AndAlso Not is_Continuation Then
                 Dim current_Operation_Ms As Long = MonotonicClock.NowMs()
-                If NavigationRules.IsThrottledReadMode(read_Mode_Type) AndAlso
+                If NavigationRules.ShouldApplyThrottle(read_Mode_Type, bypass_Throttle) AndAlso
                    Not MonotonicClock.HasElapsed(current_Operation_Ms, last_Action_Ms, minimum_time_before_next_media_file_Ms) Then
                     Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0330: Try to read the new file less than 0.04s - cancelled")
                     Exit Sub
@@ -791,6 +794,13 @@ Partial Public Class Main_Form
         StopFolderWatcher()
 #End If
         lbl_File_Number.Text = Localization.TF("{0} из {1}", current_File_Index + 1, total_File_Count)
+#If Not NETFRAMEWORK Then
+        If Is_Show_Info_Overlay Then
+            Dim box As PictureBox = If(is_PictureBox2_Visible, Picture_Box_2,
+                                       If(is_PictureBox1_Visible, Picture_Box_1, Nothing))
+            box?.Invalidate()
+        End If
+#End If
     End Sub
 
     ''' <summary>True when files_List/files_Array really describe Current_Folder_Path.
@@ -1416,6 +1426,16 @@ Partial Public Class Main_Form
         Picture_Box_1.Visible = is_PictureBox1_Visible
         Picture_Box_2.Visible = is_PictureBox2_Visible
         Web_Browser.Visible = is_WebBrowser_Visible
+#If Not NETFRAMEWORK Then
+        ' Once media is displayed (e.g., opened via F4, drag-drop, or a running-instance `open`),
+        ' hide the first-run "Start with F4" overlay instead of leaving it visible behind media.
+        If lbl_Help_Info IsNot Nothing AndAlso lbl_Help_Info.Visible AndAlso
+           ((is_PictureBox1_Visible AndAlso Picture_Box_1.Image IsNot Nothing) OrElse
+            (is_PictureBox2_Visible AndAlso Picture_Box_2.Image IsNot Nothing) OrElse
+            is_WebBrowser_Visible OrElse is_Vlc_Playing) Then
+            lbl_Help_Info.Visible = False
+        End If
+#End If
 
         If (is_PictureBox1_Visible OrElse
         is_PictureBox2_Visible) AndAlso
@@ -1941,8 +1961,8 @@ Partial Public Class Main_Form
             lbl_Current_File.Text = ""
 #If Not NETFRAMEWORK Then
             ' The surface says it (below) and the status line repeats it as information, not as a warning:
-            ' the same state must not read as two different severities (124 UX-206/UX-209).
-            Notify(NotifyRules.Classify(Localization.T("! Нет файлов в папке")).Text, NotifyLevel.Info)
+            ' the same state must not read as two different severities (124 UX-206/UX-209, FMSWIN-1066).
+            Notify(EmptyStateRules.StatusText(CurrentEmptyFolderHiddenSummary()), NotifyLevel.Info)
 #Else
             lbl_Status.Text = Localization.T("! Нет файлов в папке")
 #End If

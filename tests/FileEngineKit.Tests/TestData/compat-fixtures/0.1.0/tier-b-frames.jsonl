@@ -1,0 +1,2 @@
+{"schemaVersion":1,"kind":"event","requestId":"req-010","event":{"schemaVersion":1,"kind":"step","timestamp":"2026-12-26T04:02:00Z","data":{"name":"exists","description":"Checking target"}},"extraFutureField":"ignored"}
+{"schemaVersion":1,"kind":"result","requestId":"req-010","command":"exists","status":"done","verdict":"Done","exitCode":0,"data":{"exists":true,"path":"C:\\Work\\файл.txt"}}

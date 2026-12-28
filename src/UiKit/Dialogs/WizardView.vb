@@ -34,6 +34,8 @@ Namespace Dialogs
         Private _currentRows As KitRows
         Private _answers As DialogAnswer()
         Private _stepCts As CancellationTokenSource
+        Private _refusalText As String
+        Private _refusalRowId As String
 
         Public Event AnswersChanged As EventHandler Implements IDialogView.AnswersChanged
 
@@ -94,6 +96,7 @@ Namespace Dialogs
             _root.Children.Add(stepArea)
 
             _session = New WizardSession(Nothing, Me)
+            AddHandler _draft.Changed, AddressOf OnDraftChanged
             _answers = BuildAnswers()
             LoadStep(0)
         End Sub
@@ -155,6 +158,7 @@ Namespace Dialogs
             End If
 
             _dialog?.ShowLine("", Tone.Neutral)
+            _refusalText = Nothing
 
             If String.Equals(answer.Id, "back", StringComparison.Ordinal) Then
                 If _stepIndex > 0 Then
@@ -231,6 +235,7 @@ Namespace Dialogs
         End Sub
 
         Public Sub Closed() Implements IDialogView.Closed
+            RemoveHandler _draft.Changed, AddressOf OnDraftChanged
             CancelPending()
             _session.EndSession()
             _draft.WipeSecrets()
@@ -271,11 +276,11 @@ Namespace Dialogs
             Dim m = CurrentMetrics()
             For i As Integer = 0 To _spec.Steps.Length - 1
                 Dim st = _spec.Steps(i)
-                Dim row As New StackPanel With {
-                    .Orientation = Orientation.Horizontal,
-                    .Margin = New Thickness(0, m.ToolbarGap, 0, m.ToolbarGap),
-                    .VerticalAlignment = VerticalAlignment.Center
+                Dim row As New Grid With {
+                    .Margin = New Thickness(0, m.ToolbarGap, 0, m.ToolbarGap)
                 }
+                row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+                row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
                 If _doneSteps.Contains(i) AndAlso i <> _stepIndex Then
                     Dim g As New KitGlyph With {
                         .GlyphId = "status.ok",
@@ -285,11 +290,13 @@ Namespace Dialogs
                     }
                     g.SetResourceReference(KitGlyph.InkProperty, "Theme.Success")
                     Probe.ProbeHint.SetAllow(g, Probe.ProbeAllow.Decorative)
+                    Grid.SetColumn(g, 0)
                     row.Children.Add(g)
                 End If
                 Dim label As New TextBlock With {
                     .Text = st.Caption,
                     .TextWrapping = TextWrapping.Wrap,
+                    .VerticalAlignment = VerticalAlignment.Center,
                     .FontWeight = If(i = _stepIndex, FontWeights.SemiBold, FontWeights.Normal)
                 }
                 If i = _stepIndex Then
@@ -297,6 +304,7 @@ Namespace Dialogs
                 Else
                     label.SetResourceReference(TextBlock.ForegroundProperty, "Theme.TextMuted")
                 End If
+                Grid.SetColumn(label, 1)
                 row.Children.Add(label)
                 AutomationProperties.SetAutomationId(row, "step:" & st.Id)
                 _railPanel.Children.Add(row)
@@ -334,6 +342,20 @@ Namespace Dialogs
                 _currentRows?.Reveal(first.RowId)
             End If
             _dialog?.ShowLine(first.Message, Tone.Danger)
+            _refusalText = first.Message
+            _refusalRowId = first.RowId
+        End Sub
+
+        ''' <summary>An edit of the refused row (of any row, when the refusal names none) takes the refusal line away.</summary>
+        Private Sub OnDraftChanged(sender As Object, e As EventArgs)
+            If String.IsNullOrEmpty(_refusalText) Then Return
+            If Not String.IsNullOrEmpty(_refusalRowId) AndAlso
+               Not String.Equals(_refusalRowId, _draft.LastChangedId, StringComparison.Ordinal) Then Return
+            ' A later notice in the same line is not ours to erase.
+            If _dialog IsNot Nothing AndAlso String.Equals(_dialog.LineText, _refusalText, StringComparison.Ordinal) Then
+                _dialog.ShowLine("", Tone.Neutral)
+            End If
+            _refusalText = Nothing
         End Sub
 
         Private Sub CancelPending()

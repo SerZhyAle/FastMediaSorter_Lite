@@ -175,6 +175,7 @@ Public Class ExchangeConnectInputTests
             Assert.Equal(version, ExchangeEntryText.StateText(ExchangeAgentState.UpdateNeeded))
             ' the sign-in refusals too (CR-1 residue): the row of each reason as the Share Manager shows it, the generic row otherwise
             Assert.Equal("The login or the password is wrong.", ExchangeEntryText.EnrollFailure(refused, ExchangeRefusal.BadCredentials))
+            Assert.Equal("The login or the one-time code is wrong.", ExchangeEntryText.EnrollFailure(refused, ExchangeRefusal.BadCredentials, oneTimeCode:=True))
             Assert.Equal("Too many attempts in a row.", ExchangeEntryText.EnrollFailure(refused, ExchangeRefusal.RateLimited))
             Assert.Equal("The password of this account was changed, so this device was signed out.", ExchangeEntryText.EnrollFailure(refused, ExchangeRefusal.SignedOut))
             Assert.Equal("The server refused this.", ExchangeEntryText.EnrollFailure(refused, ExchangeRefusal.Unknown))

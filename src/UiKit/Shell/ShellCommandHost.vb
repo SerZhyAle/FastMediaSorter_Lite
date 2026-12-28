@@ -53,7 +53,7 @@ Namespace Shell
         End Property
 
         Friend Sub RefreshEnabled()
-            Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+            Dim ctx As CommandContext = NewContext()
             Dim hasPrevious As Boolean = False
             For Each item In _buttons
                 Dim cmd As KitCommand = item.Command
@@ -130,6 +130,21 @@ Namespace Shell
                 contentPanel.Children.Add(access)
             End If
 
+            If cmd.Submenu IsNot Nothing Then
+                If contentPanel.Children.Count > 0 Then
+                    Dim dropGap As New Border With {.IsHitTestVisible = False}
+                    dropGap.SetResourceReference(WidthProperty, "Metric.GroupGap")
+                    contentPanel.Children.Add(dropGap)
+                End If
+                Dim dropMark As New KitGlyph With {
+                    .GlyphId = "nav.dropdown",
+                    .VerticalAlignment = VerticalAlignment.Center
+                }
+                dropMark.SetResourceReference(KitGlyph.SideProperty, "Metric.Glyph")
+                Probe.ProbeHint.SetAllow(dropMark, Probe.ProbeAllow.Decorative)
+                contentPanel.Children.Add(dropMark)
+            End If
+
             Dim btn As New Button With {
                 .Content = contentPanel,
                 .VerticalAlignment = VerticalAlignment.Center
@@ -141,7 +156,17 @@ Namespace Shell
 
             AddHandler btn.Click,
                 Async Sub(s, e)
-                    Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+                    Dim ctx As CommandContext = NewContext()
+                    If cmd.Submenu IsNot Nothing Then
+                        e.Handled = True
+                        Dim reason As String = Nothing
+                        If Not _runner.Evaluate(cmd, ctx, reason) Then
+                            RefreshEnabled()
+                            Return
+                        End If
+                        OpenMenu(cmd, btn)
+                        Return
+                    End If
                     Dim running = _runner.RunAsync(cmd, ctx)
                     RefreshEnabled()
                     Await running
@@ -149,6 +174,22 @@ Namespace Shell
                 End Sub
 
             Return btn
+        End Function
+
+        Private Sub OpenMenu(cmd As KitCommand, btn As Button)
+            If cmd.Submenu Is Nothing Then Return
+            Dim children As KitCommand() = cmd.Submenu.Invoke()
+            If children Is Nothing OrElse children.Length = 0 Then Return
+            Dim menu As ContextMenu = KitMenus.Build(children, Nothing, AddressOf NewContext, _runner, _runner.Host, leaveOutHidden:=True)
+            If menu.Items.Count = 0 Then Return
+            menu.PlacementTarget = btn
+            menu.Placement = Primitives.PlacementMode.Bottom
+            btn.ContextMenu = menu
+            menu.IsOpen = True
+        End Sub
+
+        Private Function NewContext() As CommandContext
+            Return If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
         End Function
 
         Private Shared Function FindAccessText(content As Object) As AccessText

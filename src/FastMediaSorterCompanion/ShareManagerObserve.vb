@@ -3,30 +3,78 @@ Option Explicit On
 
 Imports System.Collections.Generic
 Imports System.Globalization
+Imports System.IO
+Imports System.Text
+Imports System.Text.Json
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
 
 ''' <summary>
-''' The three observe verbs of the Share Manager (ticket L0319, APP-COMMANDS 0.1 rules 1, 9, 12, 13): <c>share list</c>,
-''' <c>schedule list</c> and <c>exchange status</c>. Each answer is a documented object whose member names a test fixes, built
-''' by a pure function from the program's own data and written here and nowhere else - so the one place that decides what may
-''' leave the program in an answer is this file.
+''' The observe verbs of the Share Manager (ticket L0319, APP-COMMANDS 0.1 rules 1, 9, 12, 13): <c>share list</c>,
+''' <c>schedule list</c>, <c>exchange status</c> and <c>disk list</c> (FMSWIN-1158). Each answer is a documented object whose
+''' member names a test fixes, built by a pure function from the program's own data and written here and nowhere else - so the
+''' one place that decides what may leave the program in an answer is this file.
 '''
 ''' What an answer NEVER carries: a password, a PIN, a token, a key, a fingerprint, the address of a peer, a
-''' user name, a device id, a file name, an error text. For <c>exchange status</c>, REMOTE-CONTROL 0.23 rule 29 publishes
-''' the server endpoint (<c>&lt;host&gt;:&lt;port&gt;</c>) beside <c>connected</c>, <c>since</c> and <c>functions</c>.
+''' user name, a device id, a file name. An error text leaves in two places only (FMSWIN-1158), both of the class that reads
+''' user data: why the sharing server did not start (<c>share list</c>) and why disk sharing or one disk fails
+''' (<c>disk list</c>). <c>status</c>, of the safe class, gets the closed kind token and the port and no text. For
+''' <c>exchange status</c>, REMOTE-CONTROL 0.23 rule 29 publishes the server endpoint (<c>&lt;host&gt;:&lt;port&gt;</c>)
+''' beside <c>connected</c>, <c>since</c> and <c>functions</c>.
 ''' The builders therefore take only the members they publish (a shared folder's path and
 ''' writable flag, an operation's name, endpoints, schedule and tokens, the facts of an exchange status)
 ''' and never serialise a source object: the worker's status and an exchange status carry members that must stay out.
-''' All three only READ: no window, no network call, no operation run, no scheduler started.
+''' All of them only READ: no window, no network call, no operation run, no scheduler started.
 ''' </summary>
 Friend Module ShareManagerObserve
+
+    Private Const SharesFileName As String = "shares.json"
+    Private Const DiskSharesFileName As String = "diskshares.json"
+    Private Const WorkerSettingsFileName As String = "settings.json"
+
+    ' --- why sharing is down (FMSWIN-1158) --------------------------------------------------------------
+
+    ''' <summary>The last failed start of the sharing server: the closed kind token (<see cref="StartErrorKinds"/>), the port it
+    ''' was to listen on and the worker's own text. All empty while the server runs, when nothing failed, and when no status
+    ''' could be read.</summary>
+    Friend Structure StartFailure
+        Public Kind As String
+        Public Port As Integer
+        Public Text As String
+    End Structure
+
+    Friend Function StartFailureOf(status As WorkerStatus) As StartFailure
+        Dim failure As New StartFailure With {.Kind = StartErrorKinds.None, .Port = 0, .Text = ""}
+        If status Is Nothing OrElse status.Running Then Return failure
+        Dim kind As String = ShareController.StartErrorKindOf(status)
+        If String.IsNullOrEmpty(kind) Then Return failure
+        failure.Kind = kind
+        failure.Port = Math.Max(0, status.DesiredPort)
+        failure.Text = DiskSharing.SafeError(status.LastStartError)
+        Return failure
+    End Function
+
+    ''' <summary>The two members <c>status</c> and <c>share list</c> share; the text is added by <c>share list</c> alone.</summary>
+    Friend Sub AddStartFailure(data As JsonObject, failure As StartFailure)
+        data.Add("lastStartErrorKind", If(failure.Kind, ""))
+        data.Add("lastStartErrorPort", failure.Port)
+    End Sub
+
+    ''' <summary>The worker's status for <c>status</c>: read without ever starting a worker, Nothing when none answers in time.
+    ''' The wait is short because <c>status</c> itself is bounded at two seconds.</summary>
+    Friend Async Function ReadStartFailureAsync() As Task(Of StartFailure)
+        If Not WorkerProcess.IsAvailable() Then Return StartFailureOf(Nothing)
+        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(800))
+        Return StartFailureOf(If(resp IsNot Nothing AndAlso resp.Ok, resp.Status, Nothing))
+    End Function
 
     ' --- share list -------------------------------------------------------------------------------------
 
     ''' <summary>One object per folder this program shares (the ones the window lists): the folder's path, whether the server
-    ''' serves it now and whether it accepts uploads. Nothing else of the worker's record is read.</summary>
-    Friend Function ShareListData(roots As IEnumerable(Of ShareFolder), serving As Boolean) As JsonObject
+    ''' serves it now and whether it accepts uploads; beside them why the server did not start. Nothing else of the worker's
+    ''' record is read.</summary>
+    Friend Function ShareListData(roots As IEnumerable(Of ShareFolder), serving As Boolean,
+                                  Optional failure As StartFailure = Nothing) As JsonObject
         Dim shares As New List(Of Object)()
         If roots IsNot Nothing Then
             For Each root As ShareFolder In roots
@@ -42,26 +90,89 @@ Friend Module ShareManagerObserve
         End If
         Dim data As New JsonObject()
         data.Add("shares", shares)
+        AddStartFailure(data, failure)
+        data.Add("lastStartError", If(failure.Text, ""))
         Return data
     End Function
 
     ''' <summary>The answer of <c>share list</c> in the running manager: the worker's status read without ever starting a worker.
-    ''' With the sharing payload not installed, or sharing never turned on at this PC (the worker then sleeps by design), nothing is
-    ''' shared (an empty list, the truth); a worker that should answer and does not is a failure, never an empty list that would
-    ''' read as "nothing shared".</summary>
+    ''' With the sharing payload not installed, sharing never turned on at this PC, or sharing turned on while the worker is asleep
+    ''' by design (no service host, never started, never answered in this session, no persisted shares, disks or broadcast policy),
+    ''' nothing is shared (an empty list, the truth); a worker that should answer and does not, or refuses/fails, stays a failure
+    ''' (<c>exitCode</c> 1), never an empty list that would read as "nothing shared".</summary>
     Friend Async Function ShareListResponseAsync(requestId As String) As Task(Of CommandResponse)
         If Not WorkerProcess.IsAvailable() Then
             Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
         End If
-        Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
-        If status Is Nothing Then
-            If Not ServerFeatures.IsEnabled() Then Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
-            Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                             .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
+        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
+        If resp Is Nothing Then
+            If IsWorkerAsleepByDesign() Then
+                Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
+            End If
+            Return WorkerSilentResponse(requestId)
         End If
-        Dim data As JsonObject = ShareListData(status.Roots, status.Running)
+        If Not resp.Ok OrElse resp.Status Is Nothing Then Return WorkerSilentResponse(requestId)
+        Dim data As JsonObject = ShareListData(resp.Status.Roots, resp.Status.Running, StartFailureOf(resp.Status))
         Dim count As Integer = CountOf(data, "shares")
         Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(count), data)
+    End Function
+
+    ' --- disk list (FMSWIN-1158) ------------------------------------------------------------------------
+
+    Friend Const DiskReasonNotInstalled As String = "the sharing component is not installed"
+    Friend Const DiskReasonNotRunning As String = "the sharing worker is not running"
+    Friend Const DiskReasonNotOffered As String = "the sharing worker does not offer disk sharing"
+
+    ''' <summary>Whether shared <c>.fdd</c> disks can be served here, why not, and the disks. No container id, no stored-key
+    ''' flag and no password reaches the answer.</summary>
+    Friend Function DiskListData(available As Boolean, reason As String, disks As IEnumerable(Of SharedDisk)) As JsonObject
+        Dim rows As New List(Of Object)()
+        If disks IsNot Nothing Then
+            For Each disk As SharedDisk In disks
+                If disk Is Nothing Then Continue For
+                Dim row As New JsonObject()
+                row.Add("path", If(disk.ContainerPath, ""))
+                row.Add("name", If(disk.RootName, ""))
+                row.Add("state", If(disk.State, ""))
+                row.Add("holder", If(disk.Holder, ""))
+                row.Add("readOnly", disk.[ReadOnly])
+                row.Add("autostart", disk.Autostart)
+                row.Add("error", DiskSharing.SafeError(disk.ErrorMessage))
+                rows.Add(row)
+            Next
+        End If
+        Dim data As New JsonObject()
+        data.Add("available", available)
+        data.Add("reason", If(reason, ""))
+        data.Add("disks", rows)
+        Return data
+    End Function
+
+    ''' <summary>Why this status offers no disk sharing: the worker's own reason, or the fixed sentence when it gave none.</summary>
+    Friend Function DiskRefusalReason(status As WorkerStatus) As String
+        Dim reason As String = DiskSharing.SafeError(status?.DiskSharingError)
+        Return If(reason.Length > 0, reason, DiskReasonNotOffered)
+    End Function
+
+    ''' <summary>The answer of <c>disk list</c> in the running manager: reads the worker without ever starting one. "Not
+    ''' available" is an answer (exit 0); a worker that should answer and does not stays a failure.</summary>
+    Friend Async Function DiskListResponseAsync(requestId As String) As Task(Of CommandResponse)
+        If Not WorkerProcess.IsAvailable() Then Return DisksUnavailable(requestId, DiskReasonNotInstalled)
+        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
+        If resp Is Nothing Then
+            If IsWorkerAsleepByDesign() Then Return DisksUnavailable(requestId, DiskReasonNotRunning)
+            Return WorkerSilentResponse(requestId)
+        End If
+        If Not resp.Ok OrElse resp.Status Is Nothing Then Return WorkerSilentResponse(requestId)
+        If Not DiskSharing.Supported(resp.Status) Then Return DisksUnavailable(requestId, DiskRefusalReason(resp.Status))
+        Dim listed As List(Of SharedDisk) = DiskSharing.DisksOf(
+            Await DiskSharing.SendAsync(New WorkerRequest With {.type = "disk-list"}))
+        If listed Is Nothing Then Return WorkerSilentResponse(requestId)
+        Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedDisks(listed.Count), DiskListData(True, "", listed))
+    End Function
+
+    Private Function DisksUnavailable(requestId As String, reason As String) As CommandResponse
+        Return CommandResponse.Done(requestId, ShareManagerCommandText.DisksUnavailable(reason), DiskListData(False, reason, Nothing))
     End Function
 
     ' --- file received-folder ---------------------------------------------------------------------------
@@ -149,10 +260,26 @@ Friend Module ShareManagerObserve
         Return list.AsReadOnly()
     End Function
 
+    ''' <summary>True when remote commands are effectively listening (strict switch on OR personal mode with a valid non-guest circle). Pure dormant read.</summary>
+    Friend Function IsRemoteListeningEffective() As Boolean
+        If ExchangeCommandSwitches.ShareManager.IsOn Then Return True
+        If ExchangeAccessModes.ShareManager.Mode <> RemoteControlAccessMode.Personal Then Return False
+        Dim account As ExchangeAccount = ExchangeAccountStore.CreateDefault().Load()
+        If account IsNot Nothing AndAlso String.Equals(account.AccountKind, "guest", StringComparison.Ordinal) Then Return False
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent IsNot Nothing Then Return agent.IsPersonalCircleActive()
+        Dim circleStore As New ExchangeCircleStore(ExchangeCredentialStore.CreateDefault().FolderPath)
+        If Not circleStore.Exists() Then Return False
+        Dim state As ExchangeCircleState = Nothing
+        If Not circleStore.TryLoad(state) OrElse state Is Nothing Then Return False
+        state.Dispose()
+        Return True
+    End Function
+
     ''' <summary>Reads the Share Manager's active exchange functions without opening connections or starting engines.</summary>
     Friend Function CurrentExchangeFunctions(configured As Boolean) As IReadOnlyList(Of String)
         Dim gateOpen As Boolean = ExchangeFeatures.IsEnabled()
-        Dim commandsOn As Boolean = gateOpen AndAlso ExchangeCommandSwitches.ShareManager.IsOn
+        Dim commandsOn As Boolean = gateOpen AndAlso IsRemoteListeningEffective()
         Dim sharePublishing As Boolean = False
         If configured AndAlso gateOpen Then
             Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
@@ -288,14 +415,15 @@ Friend Module ShareManagerObserve
         If Not WorkerProcess.IsAvailable() Then
             Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
         End If
-        Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
-        If status Is Nothing Then
-            If Not ServerFeatures.IsEnabled() Then
+        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
+        If resp Is Nothing Then
+            If IsWorkerAsleepByDesign() Then
                 Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
             End If
-            Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                             .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
+            Return WorkerSilentResponse(requestId)
         End If
+        If Not resp.Ok OrElse resp.Status Is Nothing Then Return WorkerSilentResponse(requestId)
+        Dim status As WorkerStatus = resp.Status
 
         Dim matchedPath As String = String.Empty
         Dim ambiguous As Boolean = False
@@ -363,17 +491,17 @@ Friend Module ShareManagerObserve
         Dim liveState As LiveProducerState = If(LiveBroadcastHost.Offered(), LiveBroadcastHost.CurrentState(), Nothing)
         Dim httpList As IEnumerable(Of WorkerBroadcast) = Nothing
         If WorkerProcess.IsAvailable() Then
-            Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
+            Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
+            Dim status As WorkerStatus = If(resp IsNot Nothing AndAlso resp.Ok, resp.Status, Nothing)
             If status Is Nothing Then
-                If ServerFeatures.IsEnabled() AndAlso (liveState Is Nothing OrElse Not liveState.Running) Then
-                    Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                                     .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
+                Dim asleep As Boolean = resp Is Nothing AndAlso IsWorkerAsleepByDesign()
+                If Not asleep AndAlso (liveState Is Nothing OrElse Not liveState.Running) Then
+                    Return WorkerSilentResponse(requestId)
                 End If
             ElseIf BroadcastController.IsSupported(status) Then
                 Dim listResp As WorkerResponse = Await BroadcastController.ListBroadcastsAsync()
                 If listResp Is Nothing OrElse Not listResp.Ok Then
-                    Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                                     .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
+                    Return WorkerSilentResponse(requestId)
                 End If
                 httpList = listResp.Broadcasts
             End If
@@ -418,6 +546,148 @@ Friend Module ShareManagerObserve
     End Function
 
     ' --- shared -----------------------------------------------------------------------------------------
+
+    Private Function WorkerSilentResponse(requestId As String) As CommandResponse
+        Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
+                                         .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
+    End Function
+
+    ''' <summary>Pure decision for a silent worker (no answer on the control pipe): True only when nothing expects the worker to be
+    ''' running right now (no refusal or pipe problem, and either server features are off or this is a user-session manager that
+    ''' has never started the worker, never heard from it in this session, and has no persisted shares, disks or broadcast policy).</summary>
+    Friend Function WorkerExpectedAsleep(serverFeaturesEnabled As Boolean, serviceHost As Boolean,
+                                          workerEverStarted As Boolean, workerAnsweredInSession As Boolean,
+                                          hasPersistedWork As Boolean, hasRefusalOrProblem As Boolean) As Boolean
+        If hasRefusalOrProblem Then Return False
+        If Not serverFeaturesEnabled Then Return True
+        Return Not (serviceHost OrElse workerEverStarted OrElse workerAnsweredInSession OrElse hasPersistedWork)
+    End Function
+
+    ''' <summary>Checks whether the worker's state directory holds persisted shares, disk shares or an enabled broadcast gateway.
+    ''' Fails closed (True) on an empty directory path, unreadable files or malformed JSON so a broken state never reads as empty.</summary>
+    Friend Function HasPersistedWorkerWork(stateDir As String) As Boolean
+        If String.IsNullOrWhiteSpace(stateDir) Then Return True
+        Try
+            Dim missing As Boolean = False
+            Dim sharesText As String = ReadOptionalFile(Path.Combine(stateDir, SharesFileName), missing)
+            If Not missing AndAlso HasPersistedSharesJson(sharesText) Then Return True
+            Dim disksText As String = ReadOptionalFile(Path.Combine(stateDir, DiskSharesFileName), missing)
+            If Not missing AndAlso HasPersistedDisksJson(disksText) Then Return True
+            Dim settingsText As String = ReadOptionalFile(Path.Combine(stateDir, WorkerSettingsFileName), missing)
+            If Not missing AndAlso HasPersistedBroadcastEnabledJson(settingsText) Then Return True
+            Return False
+        Catch
+            Return True
+        End Try
+    End Function
+
+    Friend Function HasPersistedSharesJson(json As String) As Boolean
+        If String.IsNullOrWhiteSpace(json) Then Return True
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(json)
+                If doc.RootElement.ValueKind = JsonValueKind.Null Then Return False
+                If doc.RootElement.ValueKind = JsonValueKind.Array Then Return doc.RootElement.GetArrayLength() > 0
+                Return True
+            End Using
+        Catch ex As JsonException
+            Return True
+        End Try
+    End Function
+
+    Friend Function HasPersistedDisksJson(json As String) As Boolean
+        If String.IsNullOrWhiteSpace(json) Then Return True
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(json)
+                Dim root As JsonElement = doc.RootElement
+                If root.ValueKind <> JsonValueKind.Object Then Return True
+                Dim versionElement As JsonElement
+                Dim version As Integer
+                If Not TryGetPropertyIgnoreCase(root, "version", versionElement) OrElse
+                   versionElement.ValueKind <> JsonValueKind.Number OrElse
+                   Not versionElement.TryGetInt32(version) OrElse version <> 1 Then Return True
+                Dim disksElement As JsonElement
+                If Not TryGetPropertyIgnoreCase(root, "disks", disksElement) Then Return True
+                If disksElement.ValueKind = JsonValueKind.Null Then Return False
+                If disksElement.ValueKind = JsonValueKind.Array Then Return disksElement.GetArrayLength() > 0
+                Return True
+            End Using
+        Catch ex As JsonException
+            Return True
+        End Try
+    End Function
+
+    Friend Function HasPersistedBroadcastEnabledJson(json As String) As Boolean
+        If String.IsNullOrWhiteSpace(json) Then Return True
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(json)
+                Dim root As JsonElement = doc.RootElement
+                If root.ValueKind <> JsonValueKind.Object Then Return True
+                Dim enabledElement As JsonElement
+                If Not TryGetPropertyIgnoreCase(root, "broadcastEnabled", enabledElement) Then Return False
+                If enabledElement.ValueKind = JsonValueKind.False Then Return False
+                Return True
+            End Using
+        Catch ex As JsonException
+            Return True
+        End Try
+    End Function
+
+    Private Function IsWorkerAsleepByDesign() As Boolean
+        Dim hasProblem As Boolean = WorkerProcess.LastRefusal IsNot Nothing OrElse
+                                    WorkerProcess.LastProblem <> WorkerExchangeProblem.None
+        If hasProblem Then Return False
+        Dim featuresOn As Boolean = ServerFeatures.IsEnabled()
+        If Not featuresOn Then Return True
+        Dim serviceHost As Boolean = True
+        Try
+            serviceHost = ServerFeatures.IsSystemServiceHost() OrElse ServiceControl.IsServiceServing()
+        Catch
+            serviceHost = True
+        End Try
+        If serviceHost Then Return False
+        Dim everStarted As Boolean = True
+        Try
+            Dim settings As New ShareSettings()
+            settings.Load()
+            everStarted = settings.WorkerEverStarted
+        Catch
+            everStarted = True
+        End Try
+        If everStarted Then Return False
+        Dim answeredInSession As Boolean = ManagerSnapshotService.Instance.LastWorkerStatus IsNot Nothing
+        If answeredInSession Then Return False
+        Dim persistedWork As Boolean = True
+        Try
+            persistedWork = HasPersistedWorkerWork(WorkerStateDir.Resolve())
+        Catch
+            persistedWork = True
+        End Try
+        Return WorkerExpectedAsleep(featuresOn, serviceHost, everStarted, answeredInSession, persistedWork, hasProblem)
+    End Function
+
+    Private Function ReadOptionalFile(path As String, ByRef missing As Boolean) As String
+        missing = False
+        Try
+            Return File.ReadAllText(path, Encoding.UTF8)
+        Catch ex As FileNotFoundException
+            missing = True
+            Return String.Empty
+        Catch ex As DirectoryNotFoundException
+            missing = True
+            Return String.Empty
+        End Try
+    End Function
+
+    Private Function TryGetPropertyIgnoreCase(element As JsonElement, propertyName As String, ByRef found As JsonElement) As Boolean
+        If element.TryGetProperty(propertyName, found) Then Return True
+        For Each prop As JsonProperty In element.EnumerateObject()
+            If String.Equals(prop.Name, propertyName, StringComparison.OrdinalIgnoreCase) Then
+                found = prop.Value
+                Return True
+            End If
+        Next
+        Return False
+    End Function
 
     Private Function CountOf(data As JsonObject, member As String) As Integer
         Dim value As Object = Nothing

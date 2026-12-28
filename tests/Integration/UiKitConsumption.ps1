@@ -28,11 +28,12 @@ trap {
 Write-Subject 'UiKitConsumption' 'scripts/Test-UiKitConsumption.ps1 against throw-away consumer trees'
 
 $Check = Join-Path $RepoRoot 'scripts\Test-UiKitConsumption.ps1'
-if (-not (Test-Path -LiteralPath $Check -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $Check -PathType Leaf)) {
     Exit-Verdict 'UiKitConsumption' 2 "check script missing: $Check"
 }
 
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-uikit-consumption-' + [guid]::NewGuid().ToString('N'))
 
 $modernClean = @'
@@ -132,13 +133,12 @@ $cases = 0
 function Invoke-Case([string]$name, [int]$expectedCode, [string[]]$expectedFragments, [hashtable]$files) {
     $script:cases++
     $root = Join-Path $work "case$script:cases"
-    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    [void](New-FileDoDirectory -Path $root)
     foreach ($key in $files.Keys) {
         $val = $files[$key]
         if ($null -eq $val) { continue }
         $full = Join-Path $root $key
-        New-Item -ItemType Directory -Force -Path (Split-Path $full -Parent) | Out-Null
-        [IO.File]::WriteAllText($full, [string]$val)
+        [void](Write-FileDoText -Path $full -Text ([string]$val) -Replace)
     }
 
     $out = @(& $pwsh -NoProfile -File $Check -Root $root 2>&1 | ForEach-Object { "$_" })

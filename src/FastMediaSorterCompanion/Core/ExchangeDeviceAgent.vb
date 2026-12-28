@@ -45,6 +45,8 @@ Friend NotInheritable Class ExchangeAgentPorts
     Public Property DeviceKeys As IExchangeDeviceKeyStore = Nothing
     ''' <summary>The kept first-seen keys of the account's devices (item DG). Nothing: a file beside the token store.</summary>
     Public Property SealedTrust As IExchangeSealedTrustStore = Nothing
+    ''' <summary>Write-once store of pre-link pinned peers without `circle-v1` (DEVICE-EXCHANGE 1.46 item JG). Nothing: a file beside the token store.</summary>
+    Public Property RetainedPeers As IExchangeRetainedPeersStore = Nothing
     ''' <summary>What the account's other devices list on Google Drive (203 section 5.11): merged into the directory the viewer reads, and into
     ''' nothing else. The default asks the process's Drive host without creating it; a test hands in its own.</summary>
     Public Property DriveDirectory As Func(Of ExchangeDirectorySnapshot) = Function() DriveChannelHosts.ListedDirectory()
@@ -70,6 +72,10 @@ Friend NotInheritable Class ExchangeAgentPorts
     ''' unless the program wires its own switch: <see cref="ExchangeDeviceHost.ProductionPorts"/> wires <see cref="ExchangeCommandSwitches.ShareManager"/>,
     ''' so a test that hands in nothing never reads the registry.</summary>
     Public Property CommandSwitch As IExchangeCommandSwitch = ExchangeCommandSwitches.Off
+    ''' <summary>The Share Manager's local-only target access mode store (REMOTE-CONTROL 0.29 rule 32).</summary>
+    Public Property AccessMode As IExchangeAccessModeStore = ExchangeAccessModes.StrictOnly
+    ''' <summary>Optional circle state store (Nothing uses circle-state.dat beside Credentials).</summary>
+    Public Property CircleStore As IExchangeCircleStore = Nothing
     ''' <summary>What the last successful `enroll` of this device declared (a non-secret value per account). Nothing recorded by default.</summary>
     Public Property CommandDeclared As IExchangeCommandDeclaredStore = New ExchangeNoCommandDeclaredStore()
     ''' <summary>FMSWIN-0373 P5: runs a remote verb of the program (the Share Manager's <c>RemoteCommandRunner</c>). Nothing by default: the agent then
@@ -94,8 +100,16 @@ Friend NotInheritable Class ExchangeAgentPorts
     ''' <summary>FMSWIN-0726 (REMOTE-CONTROL 0.15 rule 8): notified when a directory snapshot reveals newly joined
     ''' <c>e2e-v1</c> devices while listening is on.</summary>
     Public Property OnNewCommandDevices As Action(Of IReadOnlyList(Of ExternalControlController)) = Nothing
+    ''' <summary>REMOTE-CONTROL 0.26 rule 9: notified when newly joining devices automatically inherit the local <c>new-devices</c> template.</summary>
+    Public Property OnInheritedCommandDevices As Action(Of IReadOnlyList(Of RemoteControlGrant)) = Nothing
     ''' <summary>FMSWIN-0801: notified when verified incoming files have been placed in the received-files folder.</summary>
     Public Property OnFilesReceived As Action(Of Object, ExchangeFilesReceivedEventArgs) = Nothing
+    ''' <summary>FMSWIN-1319: notified when circle membership or same-PC sibling join emits a quiet notice.</summary>
+    Public Property OnCircleJoinNotice As Action(Of ManagerJoinNotice) = Nothing
+    ''' <summary>FMSWIN-1319: prompts the user on incoming 6-digit SAS verification.</summary>
+    Public Property OnCircleSasPrompt As Func(Of ExchangeKitCircleSasPrompt, CancellationToken, Task(Of Boolean)) = Nothing
+    ''' <summary>Optional named-pipe name override for local handover server tests.</summary>
+    Public Property LocalHandoverPipeName As String = Nothing
 
     ''' <summary>The Drive sign-in question with every failure of the check read as "not signed in": the start of the Share Manager must
     ''' not fail because a profile folder cannot be read.</summary>
@@ -293,10 +307,20 @@ Friend NotInheritable Class ExchangeDeviceStatus
     Public ReadOnly PublicEndpoint As String
     ''' <summary>UTC instant when the current welcomed control stream became live, or Nothing while disconnected (REMOTE-CONTROL 0.23 rule 29).</summary>
     Public ReadOnly ConnectedSinceUtc As DateTimeOffset?
+    ''' <summary>The account kind: the live welcome's, else the stored one ("" when none was named).</summary>
+    Public ReadOnly AccountKind As String
+
+    Public ReadOnly Property IsGuestAccount As Boolean
+        Get
+            Return String.Equals(AccountKind, "guest", StringComparison.Ordinal)
+        End Get
+    End Property
 
     Public Sub New(configured As Boolean, state As ExchangeAgentState, lastReason As String, features As IReadOnlyList(Of String),
                    deviceId As String, deviceName As String, login As String, server As String, certificate As ExchangeCertificateKind, fingerprint As String,
-                   Optional publicEndpoint As String = "", Optional connectedSinceUtc As DateTimeOffset? = Nothing)
+                   Optional publicEndpoint As String = "", Optional connectedSinceUtc As DateTimeOffset? = Nothing,
+                   Optional accountKind As String = "")
+        Me.AccountKind = If(accountKind, "")
         Me.Configured = configured
         Me.State = state
         Me.LastReason = lastReason
@@ -370,6 +394,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private _changeWaiters As New List(Of TaskCompletionSource(Of Boolean))
     Private _disposed As Boolean
     Private _sealedTrust As IExchangeSealedTrustStore
+    Private _retainedPeers As IExchangeRetainedPeersStore
     Private ReadOnly _keyUpgradeGate As New ExchangeKeyUpgradeGate()
     ' Ticket 269 P2: the subscription to the Drive listing's changes (Nothing until the agent serves a listing). Guarded by _gate.
     Private _driveChanged As IDisposable
@@ -550,6 +575,81 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         End SyncLock
     End Function
 
+    ''' <summary>One object for the agent's life: write-once retained-peers snapshot (DEVICE-EXCHANGE 1.46 item JG).</summary>
+    Friend Function RetainedPeersStore() As IExchangeRetainedPeersStore
+        SyncLock _gate
+            If _retainedPeers Is Nothing Then _retainedPeers = If(_ports.RetainedPeers, New ExchangeRetainedPeersStore(_ports.Credentials.FolderPath))
+            Return _retainedPeers
+        End SyncLock
+    End Function
+
+    ''' <summary>Dormant access to this agent's personal access circle store (DEVICE-EXCHANGE 1.43).</summary>
+    Friend Function CircleStore() As IExchangeCircleStore
+        Return If(_ports.CircleStore, New ExchangeCircleStore(_ports.Credentials.FolderPath))
+    End Function
+
+    ''' <summary>True when local access mode is Personal, the account is not a guest, and valid circle state exists.</summary>
+    Friend Function IsPersonalCircleActive() As Boolean
+        Dim modeStore As IExchangeAccessModeStore = _ports.AccessMode
+        If modeStore Is Nothing OrElse modeStore.Mode <> RemoteControlAccessMode.Personal Then Return False
+        Dim account As ExchangeAccount = _ports.Accounts.Load()
+        If account IsNot Nothing AndAlso String.Equals(account.AccountKind, "guest", StringComparison.Ordinal) Then Return False
+        Dim session As ExchangeControlSession
+        SyncLock _gate
+            session = _session
+        End SyncLock
+        If session IsNot Nothing Then
+            Dim liveKind As String = Nothing
+            If session.TryGetAccountKind(liveKind) AndAlso String.Equals(liveKind, "guest", StringComparison.Ordinal) Then Return False
+        End If
+        Dim store As IExchangeCircleStore = CircleStore()
+        If store Is Nothing OrElse Not store.Exists() Then Return False
+        Dim state As ExchangeCircleState = Nothing
+        If Not store.TryLoad(state) OrElse state Is Nothing Then Return False
+        state.Dispose()
+        Return True
+    End Function
+
+    ''' <summary>True when <paramref name="deviceId"/> is a verified non-removed member of this agent's live server circle.</summary>
+    Friend Function IsVerifiedCircleMember(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) OrElse Not IsPersonalCircleActive() Then Return False
+        Dim session As ExchangeControlSession
+        SyncLock _gate
+            session = _session
+        End SyncLock
+        If session Is Nothing Then Return False
+        Return session.IsPersonalCircleActive() AndAlso session.IsVerifiedCircleMember(deviceId)
+    End Function
+
+    ''' <summary>True when <paramref name="deviceId"/> is a verified non-removed member of this agent's Drive circle (P23).</summary>
+    Friend Function IsVerifiedDriveCircleMember(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) OrElse Not IsPersonalCircleActive() Then Return False
+        Dim snapshot As ExchangeDirectorySnapshot = If(_ports.DriveDirectory Is Nothing, Nothing, _ports.DriveDirectory.Invoke())
+        If snapshot Is Nothing Then Return False
+        Dim ownDriveId As String = If(_ports.DriveDeviceId Is Nothing, String.Empty, _ports.DriveDeviceId.Invoke())
+        Dim rec As ExchangeDeviceRecord = Nothing
+        For Each candidate As ExchangeDeviceRecord In snapshot.Devices
+            If candidate IsNot Nothing AndAlso String.Equals(candidate.DeviceId, deviceId, StringComparison.Ordinal) Then
+                rec = candidate
+                Exit For
+            End If
+        Next
+        If rec Is Nothing Then Return False
+        Dim state As ExchangeCircleState = Nothing
+        If Not CircleStore().TryLoad(state) OrElse state Is Nothing Then Return False
+        Using state
+            If state.RemovedDeviceIds.Contains(rec.DeviceId) Then Return False
+            Dim isKeyChanged As Boolean = False
+            If Not String.IsNullOrEmpty(ownDriveId) Then
+                Dim kept As String = TrustStore().TryGet(ownDriveId, rec.DeviceId)
+                If kept.Length > 0 AndAlso rec.E2eKem.Length > 0 AndAlso Not String.Equals(kept, rec.E2eKem, StringComparison.Ordinal) Then
+                    isKeyChanged = True
+                End If
+            End If
+            Return ExchangeDriveRecords.VerifyDriveCircleMember(state, rec, isKeyChanged) = ExchangeCircleMemberStatus.Verified
+        End Using
+    End Function
+
     ''' <summary>The key of the id before `enroll` or `register` (item DF): the one kept for it, else a new one kept first. Returns its
     ''' public `kem`; "" when no key could be kept - then nothing is sent, because a key that is not stored would be lost at the next
     ''' start and the device would have to enroll anew. <paramref name="created"/> tells the caller to take a new key back when the
@@ -591,7 +691,9 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim options As New ExchangeControlOptions With {
             .Server = address, .Pin = account.Pin, .Credentials = creds, .ProductVersion = _ports.ProductVersion,
             .Transport = _ports.Accounts.TransportFor(account, _ports.Transport), .Log = _ports.Log,
-            .OwnKem = OwnKemOf(creds.DeviceId), .SealedTrust = TrustStore(), .OwnKey = Function() KeyStore().TryLoad(creds.DeviceId)}
+            .OwnKem = OwnKemOf(creds.DeviceId), .SealedTrust = TrustStore(), .RetainedPeers = RetainedPeersStore(), .OwnKey = Function() KeyStore().TryLoad(creds.DeviceId),
+            .Login = account.Login, .CircleStore = CircleStore(), .AccessMode = _ports.AccessMode,
+            .OnCircleBoxesPickedUpAsync = AddressOf HandleCircleBoxesPickedUpAsync}
         _ports.ConfigureSession.Invoke(options)
         Dim session As New ExchangeControlSession(options, Me)
         AddHandler session.StateChanged, AddressOf OnSessionStateChanged
@@ -639,6 +741,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             Catch
             End Try
         End If
+        StopCircleRuntimeHandles()
         If session IsNot Nothing Then
             RemoveHandler session.StateChanged, AddressOf OnSessionStateChanged
             RemoveHandler session.DirectoryChanged, AddressOf OnSessionDirectoryChanged
@@ -701,6 +804,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         StopListeningToTicketSettings()
         DisposeCommandTarget()
         DisposeScheduleRequests()
+        DisposeCircleState()
         StopSessionOnly()
         DisposeTicketWatcher()
         DisposeFileInbox()
@@ -727,9 +831,22 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private Sub OnSessionStateChanged(sender As Object, e As EventArgs)
         Interlocked.Increment(_guestGeneration)
         Dim s As ExchangeControlSession = TryCast(sender, ExchangeControlSession)
+        RecordAccountKind(s)
         If s IsNot Nothing Then _ports.Log.Invoke("Exchange agent: " & s.State.ToString() & If(s.LastReason.Length > 0, " (" & s.LastReason & ")", ""))
         RaiseEvent StatusChanged(Me, EventArgs.Empty)
         ConsiderKeyUpgrade(s)
+        OnCircleSessionChanged(s)
+    End Sub
+
+    ''' <summary>The `accountKind` of a live welcome goes into the stored account, so guest status holds while offline.</summary>
+    Private Sub RecordAccountKind(session As ExchangeControlSession)
+        Dim kind As String = ""
+        If session Is Nothing OrElse Not session.TryGetAccountKind(kind) Then Return
+        Try
+            _ports.Accounts.RecordAccountKind(session.ConnectionOptions.Credentials.DeviceId, kind)
+        Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is System.Security.SecurityException
+            _ports.Log.Invoke("Exchange agent: the account kind could not be kept: " & ex.GetType().Name)
+        End Try
     End Sub
 
     Private Sub OnSessionDirectoryChanged(sender As Object, e As EventArgs)
@@ -738,6 +855,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim refresh As Task = RefreshGuestGrantsAsync()
         ReconcileCommandGrants(TryCast(sender, ExchangeControlSession))     ' FMSWIN-0373 P5, rule 9
         ConsiderKeyUpgrade(TryCast(sender, ExchangeControlSession))
+        OnCircleDirectoryChanged(TryCast(sender, ExchangeControlSession))
     End Sub
 
     ' --- presenting the first key (ExchangeKeyUpgrade) ---
@@ -869,14 +987,17 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim features As IReadOnlyList(Of String) = Array.Empty(Of String)()
         Dim announced As String = ""
         Dim connectedSinceUtc As DateTimeOffset? = Nothing
+        Dim accountKind As String = account.AccountKind
         If session IsNot Nothing Then
+            Dim liveKind As String = ""
+            If session.TryGetAccountKind(liveKind) Then accountKind = liveKind
             state = session.State
             reason = session.LastReason
             features = session.Features
             announced = session.PublicEndpoint
             If state = ExchangeAgentState.Online Then connectedSinceUtc = session.ConnectedSinceUtc
         End If
-        Return New ExchangeDeviceStatus(True, state, reason, features, account.DeviceId, account.DeviceName, account.Login, account.Server, account.Certificate, account.Pin, announced, connectedSinceUtc)
+        Return New ExchangeDeviceStatus(True, state, reason, features, account.DeviceId, account.DeviceName, account.Login, account.Server, account.Certificate, account.Pin, announced, connectedSinceUtc, accountKind)
     End Function
 
     ''' <summary>The directory without this device's own records.</summary>
@@ -950,6 +1071,30 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Return result
     End Function
 
+    ''' <summary>DN-1 short program name for the Share Manager's exchange device (DEVICE-EXCHANGE 1.44 item JA).</summary>
+    Friend Const DefaultDeviceShortName As String = "FMS Share"
+
+    ''' <summary>Builds the default "&lt;host&gt; (FMS Share)" device name for the Share Manager (DEVICE-EXCHANGE 1.44 item JA, rules DN-1 and DN-2).</summary>
+    Friend Shared Function DefaultDeviceName(host As String) As String
+        Return ExchangeDeviceDescription.DefaultName(host, DefaultDeviceShortName)
+    End Function
+
+    ''' <summary>Resolves the device name for enrollment: keeps a typed value verbatim (DN-4), preserves an existing stored name for the same
+    ''' account when none is typed (DN-5), and otherwise computes the default "&lt;host&gt; (FMS Share)" name (DN-1, DN-2).</summary>
+    Private Function ResolveEnrollDeviceName(requested As String, existingDeviceName As String) As String
+        Dim typed As String = If(requested, "")
+        If typed.Trim().Length > 0 Then
+            Dim clipped As String = ExchangeDeviceDescription.Clip(typed, ExchangeDeviceDescription.MaxDeviceNameLength)
+            If clipped.Length > 0 Then Return clipped
+        End If
+        Dim kept As String = If(existingDeviceName, "")
+        If kept.Trim().Length > 0 Then
+            Dim clippedKept As String = ExchangeDeviceDescription.Clip(kept, ExchangeDeviceDescription.MaxDeviceNameLength)
+            If clippedKept.Length > 0 Then Return clippedKept
+        End If
+        Return DefaultDeviceName(_ports.MachineName.Invoke())
+    End Function
+
     Private Async Function RegisterOnceAsync(request As ExchangeRegisterRequest, deviceId As String, ct As CancellationToken) As Task(Of ExchangeEnrollResult)
         Dim keyDeviceId As String = ""
         Dim keyCreated As Boolean = False
@@ -971,8 +1116,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             keyDeviceId = deviceId
             Dim kem As String = PrepareDeviceKey(deviceId, keyCreated)
             If kem.Length = 0 Then Return New ExchangeEnrollResult(ExchangeEnrollOutcome.StoreFailed, ExchangeRefusal.Unknown, "")
-            Dim name As String = ExchangeDeviceDescription.Clip(If(request.DeviceName.Trim().Length > 0, request.DeviceName, _ports.MachineName.Invoke()), 64)
-            If name.Length = 0 Then name = "Windows PC"
+            Dim name As String = ResolveEnrollDeviceName(request.DeviceName, Nothing)
             Dim description As New ExchangeDeviceDescription(deviceId, name, ExchangeWire.ProductWindows,
                 ExchangeDeviceDescription.Clip(_ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
                 ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem, CommandDeclarationWish())
@@ -1056,8 +1200,11 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             keyDeviceId = deviceId
             Dim kem As String = PrepareDeviceKey(deviceId, keyCreated)
             If kem.Length = 0 Then Return New ExchangeEnrollResult(ExchangeEnrollOutcome.StoreFailed, ExchangeRefusal.Unknown, "")
-            Dim name As String = ExchangeDeviceDescription.Clip(If(request.DeviceName.Trim().Length > 0, request.DeviceName, _ports.MachineName.Invoke()), 64)
-            If name.Length = 0 Then name = "Windows PC"
+            Dim existingAccount As ExchangeAccount = _ports.Accounts.Load()
+            Dim isSameAccount As Boolean = existingAccount IsNot Nothing AndAlso
+                String.Equals(existingAccount.Server, address.ToString(), StringComparison.OrdinalIgnoreCase) AndAlso
+                String.Equals(existingAccount.Login, login, StringComparison.OrdinalIgnoreCase)
+            Dim name As String = ResolveEnrollDeviceName(request.DeviceName, If(isSameAccount, existingAccount.DeviceName, Nothing))
             Dim description As New ExchangeDeviceDescription(deviceId, name, ExchangeWire.ProductWindows,
                 ExchangeDeviceDescription.Clip(_ports.ProductVersion, 64), ExchangeDeviceDescription.PlatformText(),
                 ExchangeRoles.Compute(_ports.RoleFacts), If(_ports.RoleFacts.CanReceive(), ExchangeAgentPipe.ReceiverJson, ""), kem, CommandDeclarationWish())
@@ -1115,7 +1262,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             Return New ExchangeEnrollResult(ExchangeEnrollOutcome.StoreFailed, ExchangeRefusal.Unknown, opened.Fingerprint)
         End If
         Dim kind As ExchangeCertificateKind = If(request.PlatformValid, ExchangeCertificateKind.CaSigned, ExchangeCertificateKind.Pinned)
-        Dim account As New ExchangeAccount(address.ToString(), login, pin, kind, description.DeviceId, description.DeviceName, If(request.PlatformValid, "", opened.KeyPin))
+        Dim account As New ExchangeAccount(address.ToString(), login, pin, kind, description.DeviceId, description.DeviceName, If(request.PlatformValid, "", opened.KeyPin), opened.Welcome.Text("accountKind"))
         _ports.Accounts.Save(account)
         RecordCommandDeclared(description.DeviceId, description.CarriesCommandCapability())
         RecordTicketRoleDeclared(description.DeviceId, DeclaresTicketRole(description))
@@ -1263,6 +1410,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
                 Next
             End If
             TrustStore().ForgetScope(leaving.DeviceId)
+            RetainedPeersStore().ForgetScope(leaving.DeviceId)
             If preservedDriveKeys IsNot Nothing Then
                 For Each kv As KeyValuePair(Of String, String) In preservedDriveKeys
                     TrustStore().Keep(leaving.DeviceId, kv.Key, kv.Value)
@@ -1273,6 +1421,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If leaving IsNot Nothing Then ForgetTicketState(leaving.DeviceId)   ' FMSWIN-0389 R2a: the role mark, the owed verdicts and the projects mark go with the account
         ForgetFileTransferState()
         ForgetCommandFiles()    ' FMSWIN-0373 P5: server grants and ring go with the server account; Drive grants stay
+        ForgetCircleState()
         Await DropAllGuestResourceLoginsAsync().ConfigureAwait(False)
         Dim tokenRemoved As Boolean = _ports.Credentials.TryDelete()
         ' "keep nothing" has one exception: that the person chose to leave, so the local join does not undo it at the next start
@@ -1307,7 +1456,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         Dim address As ExchangeServerAddress = Nothing
         If Not ExchangeServerAddress.TryParse(server, address) Then Return
         _ports.Accounts.Save(New ExchangeAccount(New ExchangeServerAddress(address.Host.ToLowerInvariant(), address.Port).ToString(),
-                                                 account.Login, account.Pin, account.Certificate, account.DeviceId, account.DeviceName, account.KeyPin))
+                                                 account.Login, account.Pin, account.Certificate, account.DeviceId, account.DeviceName, account.KeyPin, account.AccountKind))
         _ports.Log.Invoke("Exchange agent: the stored server address was updated after a welcome named another one")
         StopSessionOnly()
         Start()
@@ -1350,9 +1499,14 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         ' `sealed` and `tickets` and this device declared the role; otherwise nothing is sent. It never awaits (ExchangeDeviceAgent.Tickets.vb).
         NoteTicketWelcome(session, ct)
         NoteFileInboxWelcome(session, ct)
+        OnCircleWelcome(session)
     End Function
 
     Public Sub OnMessage(session As ExchangeControlSession, message As ExchangeEnvelope) Implements IExchangeSessionHooks.OnMessage
+        If IsCircleControlFrame(message) Then
+            HandleCircleControlMessage(session, message)
+            Return
+        End If
         ' FMSWIN-0389 R2a: `ticket-arrived` is a hint that wakes the receiver's loop; any other ticket frame is the late answer of a request
         ' that gave up waiting, and is dropped here (ExchangeDeviceAgent.Tickets.vb).
         If IsTicketFrame(message) Then
@@ -1472,6 +1626,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
         If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CommandResult) Then
             Dim controllerCarrier As ExchangeSessionCommandCarrier = CommandCarrier()
             If controllerCarrier IsNot Nothing Then controllerCarrier.HandleResult(message)
+            Return
+        End If
+        If message IsNot Nothing AndAlso message.Is(ExchangeEnvelopeTypes.CircleJoinRequest) Then
+            HandleCircleJoinRequest(session, message)
             Return
         End If
         ' `open` is either for the live broadcast tunnel or the resource producer's tunnel
@@ -2432,8 +2590,14 @@ Friend NotInheritable Class ExchangeDeviceHost
 
     ''' <summary>Registered by TrayContext when a live UI is present; tests leave Nothing.</summary>
     Friend Shared Property NewCommandDevicesHandler As Action(Of IReadOnlyList(Of ExternalControlController))
+    ''' <summary>Registered by TrayContext when a live UI is present; notifies the user when a new device inherits <c>new-devices</c>.</summary>
+    Friend Shared Property InheritedCommandDevicesHandler As Action(Of IReadOnlyList(Of RemoteControlGrant))
     ''' <summary>Registered by TrayContext when a live UI is present; fires even if the agent is created lazily after startup.</summary>
     Friend Shared Property FilesReceivedHandler As EventHandler(Of ExchangeFilesReceivedEventArgs)
+    ''' <summary>Registered by TrayContext for quiet circle join / same-PC sibling notices (FMSWIN-1319).</summary>
+    Friend Shared Property CircleJoinNoticeHandler As Action(Of ManagerJoinNotice)
+    ''' <summary>Registered by TrayContext for incoming 6-digit SAS approval prompts (FMSWIN-1319).</summary>
+    Friend Shared Property CircleSasPromptHandler As Func(Of ExchangeKitCircleSasPrompt, CancellationToken, Task(Of Boolean))
 
     ''' <summary>The ports of a real agent: the defaults plus the producer of ticket 170 (constructing it reads and writes nothing).</summary>
     Friend Shared Function ProductionPorts() As ExchangeAgentPorts
@@ -2441,6 +2605,7 @@ Friend NotInheritable Class ExchangeDeviceHost
                                             .RoleFacts = New ExchangeProductionRoleFacts(ExchangeTicketReceive.Settings),
                                             .TicketReceive = ExchangeTicketReceive.Settings,
                                             .CommandSwitch = ExchangeCommandSwitches.ShareManager,
+                                            .AccessMode = ExchangeAccessModes.ShareManager,
                                             .CommandDeclared = New ExchangeCommandDeclaredStore(ExchangeCommandProgram.ShareManager),
                                             .CommandRunner = New RemoteCommandRunner(AddressOf RemoteCommandHosts.Current),
                                             .CommandPrompt = New RemoteConsentPrompt(ProductNames.ShareManager,   ' FMSWIN-0387 P3: no main window to follow (tray program): the pointer's screen
@@ -2469,7 +2634,10 @@ Friend NotInheritable Class ExchangeDeviceHost
                                                     Return True
                                                 End Function),
                                             .OnNewCommandDevices = Sub(devices) ExchangeDeviceHost.NewCommandDevicesHandler?.Invoke(devices),
-                                            .OnFilesReceived = Sub(sender, args) ExchangeDeviceHost.FilesReceivedHandler?.Invoke(sender, args)}
+                                            .OnInheritedCommandDevices = Sub(grants) ExchangeDeviceHost.InheritedCommandDevicesHandler?.Invoke(grants),
+                                            .OnFilesReceived = Sub(sender, args) ExchangeDeviceHost.FilesReceivedHandler?.Invoke(sender, args),
+                                            .OnCircleJoinNotice = Sub(notice) ExchangeDeviceHost.CircleJoinNoticeHandler?.Invoke(notice),
+                                            .OnCircleSasPrompt = Function(prompt, ct) If(ExchangeDeviceHost.CircleSasPromptHandler Is Nothing, Task.FromResult(False), ExchangeDeviceHost.CircleSasPromptHandler.Invoke(prompt, ct))}
     End Function
 
     ''' <summary>The agent, or Nothing when none was started (the dormant state).</summary>

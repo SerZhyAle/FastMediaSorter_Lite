@@ -426,12 +426,13 @@ Partial Public Class Main_Form
                     ' VIEWER-KEYBOARD (INPUT-PARITY 0.4): on media LibVLC is playing, Space is play/pause and
                     ' the plain arrows seek the medium step (10 s by default) - the file moves stay on
                     ' PageUp/PageDown and the browser keys below keep their historical meaning.
-                    If PlayingMediaOwnsThePlainNavigationKeys() Then
-                        If e.KeyCode = Keys.Space Then
-                            If Not IsAutoRepeatOf(e.KeyCode) Then RunPlaybackAction("playPause")
-                        Else
-                            RunPlaybackAction("seekFwdMedium")
-                        End If
+                    ' Once a media has ended, stopped or errored (FMSWIN-1071), plain arrows return to
+                    ' file navigation while Space still replays through playPause.
+                    If e.KeyCode = Keys.Space AndAlso PlayingMediaOwnsThePlainNavigationKeys() Then
+                        If Not IsAutoRepeatOf(e.KeyCode) Then RunPlaybackAction("playPause")
+                        Exit Select
+                    ElseIf e.KeyCode = Keys.Right AndAlso PlainArrowsSeekMedia() Then
+                        RunPlaybackAction("seekFwdMedium")
                         Exit Select
                     End If
 #End If
@@ -439,7 +440,7 @@ Partial Public Class Main_Form
                     ReadShowMediaFile(Mode_Next)
                 Case Keys.P, Keys.Left, Keys.B, Keys.BrowserBack, Keys.Back
 #If Not NETFRAMEWORK Then
-                    If PlayingMediaOwnsThePlainNavigationKeys() AndAlso e.KeyCode = Keys.Left Then
+                    If PlainArrowsSeekMedia() AndAlso e.KeyCode = Keys.Left Then
                         RunPlaybackAction("seekBackMedium")
                         Exit Select
                     End If
@@ -927,6 +928,25 @@ Partial Public Class Main_Form
     ''' image, a document or a placeholder keeps the historical file moves.</summary>
     Private Function PlayingMediaOwnsThePlainNavigationKeys() As Boolean
         Return CanUseVideoBasics()
+    End Function
+
+    ''' <summary>VIEWER-KEYBOARD (INPUT-PARITY 0.4) with FMSWIN-1071 refinement: plain Left/Right arrows seek
+    ''' while LibVLC media is active (playing, paused, opening, buffering, or in frame-by-frame playback).
+    ''' When playback has ended, stopped or errored (or reading state fails), arrows step to the next/previous
+    ''' file so mixed photo/video folders never trap the user.</summary>
+    Private Function PlainArrowsSeekMedia() As Boolean
+        If Not CanUseVideoBasics() Then Return False
+        Dim frame_Active As Boolean = frame_Playback_Mode OrElse frame_Session IsNot Nothing
+        Dim ended_Or_Stopped As Boolean = False
+        Try
+            Dim state As LibVLCSharp.Shared.VLCState = vlc_Media_Player.State
+            ended_Or_Stopped = (state = LibVLCSharp.Shared.VLCState.Ended OrElse
+                                state = LibVLCSharp.Shared.VLCState.Stopped OrElse
+                                state = LibVLCSharp.Shared.VLCState.Error)
+        Catch
+            ended_Or_Stopped = True
+        End Try
+        Return PlaybackRules.PlainArrowsSeekMedia(True, frame_Active, ended_Or_Stopped)
     End Function
 #End If
 

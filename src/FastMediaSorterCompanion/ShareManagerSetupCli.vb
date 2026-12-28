@@ -22,6 +22,9 @@ Imports FastMediaSorterCompanion.AppCommands
 '''   - the person sees on the screen what changed and where it is turned off, and the change is in the program's log and in the
 '''     person's own list of commands (section T5 of External control) with the caller's process id.
 '''
+''' A saved grant applies to the next remote request (the grants file is read per request). It does not lift the refusal of an
+''' elevated program (FMSWIN-1321): <c>setup grant</c> and <c>setup status</c> report <c>elevated</c> and say so in words.
+'''
 ''' The stores and their one writer each are the windows' own: <see cref="AppCommandsSetting"/>,
 ''' <see cref="ExchangeRegistryCommandSwitch.SetByPerson"/>, <see cref="TicketReceiveSettings.Apply"/> and the agent's
 ''' <c>UpdateCommandSettings</c>.
@@ -40,7 +43,9 @@ Friend Module ShareManagerSetupCli
     Private Const DirectoryPollMs As Integer = 250
 
     Friend Function IsSetupVerb(name As String) As Boolean
-        Return Array.IndexOf({AllowVerb, ListenVerb, GrantVerb, RevokeVerb, TicketReceiveVerb, StatusVerb}, name) >= 0
+        Return Array.IndexOf({AllowVerb, ListenVerb, GrantVerb, RevokeVerb, TicketReceiveVerb, StatusVerb,
+                              ShareManagerSetupSwitchesCli.ServerFeaturesVerb, ShareManagerSetupSwitchesCli.LanOnlyVerb,
+                              ShareManagerSetupSwitchesCli.LanViewersVerb}, name) >= 0
     End Function
 
     ''' <summary>What both sides check before anything is started or sent. <paramref name="fromRemoteShell"/>: the caller is a shell
@@ -54,8 +59,19 @@ Friend Module ShareManagerSetupCli
             Return False
         End If
         Select Case parsed.Spec.Name
-            Case AllowVerb, ListenVerb
+            Case AllowVerb, ListenVerb, ShareManagerSetupSwitchesCli.ServerFeaturesVerb
                 If TurnsOn(parsed) AndAlso Not parsed.Flag("yes") Then refusal = MissingYes()
+            Case ShareManagerSetupSwitchesCli.LanOnlyVerb
+                ' "Off" opens the way from the internet, so this one asks for --yes the other way round.
+                If Not TurnsOn(parsed) AndAlso Not parsed.Flag("yes") Then refusal = MissingYes()
+            Case ShareManagerSetupSwitchesCli.LanViewersVerb
+                Dim rawPort As String = parsed.Value("port")
+                Dim port As Integer
+                If TurnsOn(parsed) AndAlso Not parsed.Flag("yes") Then
+                    refusal = MissingYes()
+                ElseIf rawPort IsNot Nothing AndAlso (Not TurnsOn(parsed) OrElse Not ShareManagerSetupSwitchesCli.TryReadPort(rawPort, port)) Then
+                    refusal = BadPort()
+                End If
             Case GrantVerb
                 If Not parsed.Flag("yes") Then
                     refusal = MissingYes()
@@ -87,7 +103,9 @@ Friend Module ShareManagerSetupCli
     Friend Async Function RunAsync(parsed As ParsedCommand, requestId As String, agent As ExchangeDeviceAgent,
                                    commandSwitch As ExchangeRegistryCommandSwitch,
                                    Optional ticketSettings As TicketReceiveSettings = Nothing,
-                                   Optional workingDir As String = Nothing) As Task(Of CommandResponse)
+                                   Optional workingDir As String = Nothing,
+                                   Optional switchPorts As SetupSwitchPorts = Nothing,
+                                   Optional elevated As Boolean = False) As Task(Of CommandResponse)
         Dim refusal As ParseRefusal = Nothing
         If Not ValidateArguments(parsed, refusal, False, workingDir) Then
             Return CommandResponse.ForReason(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
@@ -99,13 +117,24 @@ Friend Module ShareManagerSetupCli
             Case ListenVerb
                 Return Listen(parsed, requestId, commandSwitch)
             Case GrantVerb
-                Return Await GrantAsync(parsed, requestId, agent)
+                Return Await GrantAsync(parsed, requestId, agent, elevated:=elevated)
             Case RevokeVerb
                 Return Revoke(parsed, requestId, agent)
             Case TicketReceiveVerb
                 Return TicketReceive(parsed, requestId, tickets, agent, workingDir)
+            Case ShareManagerSetupSwitchesCli.ServerFeaturesVerb
+                Return Await ShareManagerSetupSwitchesCli.ServerFeaturesAsync(TurnsOn(parsed), requestId, If(switchPorts, SetupSwitchPorts.Live()))
+            Case ShareManagerSetupSwitchesCli.LanOnlyVerb
+                Return Await ShareManagerSetupSwitchesCli.LanOnlyAsync(TurnsOn(parsed), requestId, If(switchPorts, SetupSwitchPorts.Live()))
+            Case ShareManagerSetupSwitchesCli.LanViewersVerb
+                Dim port As Integer
+                Dim wantedPort As Integer? = If(ShareManagerSetupSwitchesCli.TryReadPort(parsed.Value("port"), port), port, CType(Nothing, Integer?))
+                Return ShareManagerSetupSwitchesCli.LanViewers(TurnsOn(parsed), wantedPort, requestId, If(switchPorts, SetupSwitchPorts.Live()))
             Case Else
-                Return Status(requestId, agent, AppCommandsSetting.IsAllowed(), commandSwitch.IsOn, ticketSettings:=tickets)
+                Dim answer As CommandResponse = Status(requestId, agent, AppCommandsSetting.IsAllowed(), commandSwitch.IsOn, ticketSettings:=tickets,
+                                                       elevated:=elevated)
+                ShareManagerSetupSwitchesCli.AddState(answer.Data, If(switchPorts, SetupSwitchPorts.Live()))
+                Return answer
         End Select
     End Function
 
@@ -140,7 +169,8 @@ Friend Module ShareManagerSetupCli
     ''' for a device listed on the exchange server or Google Drive with a trusted key - the devices the window offers, and no other.</summary>
     Friend Async Function GrantAsync(parsed As ParsedCommand, requestId As String, agent As ExchangeDeviceAgent,
                                      Optional devicesNow As Func(Of IReadOnlyList(Of RemoteControlCandidate)) = Nothing,
-                                     Optional hasDriveSignIn As Func(Of Boolean) = Nothing) As Task(Of CommandResponse)
+                                     Optional hasDriveSignIn As Func(Of Boolean) = Nothing,
+                                     Optional elevated As Boolean = False) As Task(Of CommandResponse)
         Dim filter As RemoteControlTransportKind? = ParseTransportFilter(parsed)
         If agent Is Nothing Then
             If filter.HasValue AndAlso filter.Value = RemoteControlTransportKind.Drive Then Return NoDrive(requestId)
@@ -215,12 +245,28 @@ Friend Module ShareManagerSetupCli
         data.Add("consent", parsed.Value("consent"))
         data.Add("transport", transportValue)
         data.Add("changed", changed)
+        data.Add("elevated", elevated)
         Dim subjectLabel As String = If(verbMeta IsNot Nothing, Localization.LtrValue(verbMeta.Name), ExternalControlWords.ClassName(risk))
-        Return CommandResponse.Done(requestId, If(changed,
+        Dim message As String = If(changed,
             Localization.TF("Командой разрешено устройству «{0}»: {1} - {2}. Изменить можно в настройках, страница «{3}».",
                             NameOf_(primary.DeviceName, primary.DeviceId), subjectLabel, ExternalControlWords.ChoiceText(choice),
                             ExternalControlWords.Text(ExternalControlKeys.Name)),
-            Localization.T("Команда выполнена.")), data)
+            Localization.T("Команда выполнена."))
+        If elevated AndAlso RefusedWhenElevated(risk, verbMeta, verbs) Then message &= " " & ElevationWarning()
+        Return CommandResponse.Done(requestId, message, data)
+    End Function
+
+    ''' <summary>FMSWIN-1321: a program that runs with administrator rights saves a grant and still refuses every host verb and
+    ''' <c>device exec</c> from another device (REMOTE-CONTROL rule 27). The answers and the window say it in these words.</summary>
+    Friend Function ElevationWarning() As String
+        Return ExternalControlWords.ElevationWarning()
+    End Function
+
+    ''' <summary>Whether the granted verb, or any verb of the granted class, is one an elevated program refuses.</summary>
+    Private Function RefusedWhenElevated(risk As RemoteControlRisk, verbMeta As RemoteControlVerbInfo,
+                                         verbs As IReadOnlyList(Of RemoteControlVerbInfo)) As Boolean
+        If verbMeta IsNot Nothing Then Return RemoteCommandAnswers.IsBlockedWhenElevated(verbMeta.Name)
+        Return verbs.Any(Function(v) v.Risk = risk AndAlso RemoteCommandAnswers.IsBlockedWhenElevated(v.Name))
     End Function
 
     ''' <summary>The settings after granting one class to an ungranted or existing controller without auto-granting <c>safe</c>.</summary>
@@ -358,7 +404,8 @@ Friend Module ShareManagerSetupCli
     ''' never a key, a login, a server or a folder path.</summary>
     Friend Function Status(requestId As String, agent As ExchangeDeviceAgent, allowCommands As Boolean, listening As Boolean,
                            Optional devices As IReadOnlyList(Of RemoteControlCandidate) = Nothing,
-                           Optional ticketSettings As TicketReceiveSettings = Nothing) As CommandResponse
+                           Optional ticketSettings As TicketReceiveSettings = Nothing,
+                           Optional elevated As Boolean = False) As CommandResponse
         Dim rows As New List(Of Object)()
         If agent IsNot Nothing Then
             Dim settings As RemoteControlSettings = agent.CommandSnapshot()
@@ -366,7 +413,7 @@ Friend Module ShareManagerSetupCli
             For Each device As RemoteControlCandidate In If(devices, AllCandidates(agent, Nothing))
                 Dim entryId As String = EntryIdFor(device.Transport)
                 listed.Add(entryId & "|" & device.DeviceId)
-                rows.Add(DeviceRow(device.DeviceId, device.DeviceName, device.IsOnline, TransportToken(device.Transport),
+                rows.Add(DeviceRow(device.DeviceId, device.DeviceName, device.Program, device.IsOnline, TransportToken(device.Transport),
                                    ExternalControlModel.GrantOf(settings, entryId, device.DeviceId, device.KeyId)))
             Next
             For Each pair As KeyValuePair(Of String, String) In {
@@ -375,7 +422,7 @@ Friend Module ShareManagerSetupCli
             }
                 For Each grant As RemoteControlGrant In settings.Controllers(pair.Key)
                     If Not listed.Contains(pair.Key & "|" & grant.DeviceId) Then
-                        rows.Add(DeviceRow(grant.DeviceId, grant.DeviceName, False, pair.Value, grant))
+                        rows.Add(DeviceRow(grant.DeviceId, grant.DeviceName, "", False, pair.Value, grant))
                     End If
                 Next
             Next
@@ -385,7 +432,10 @@ Friend Module ShareManagerSetupCli
         data.Add("listening", listening)
         data.Add("ticketReceive", TicketReceiveState(ticketSettings, agent))
         data.Add("devices", rows)
-        Return CommandResponse.Done(requestId, Localization.T("Команда выполнена."), data)
+        data.Add("elevated", elevated)
+        Dim message As String = Localization.T("Команда выполнена.")
+        If elevated Then message &= " " & ElevationWarning()
+        Return CommandResponse.Done(requestId, message, data)
     End Function
 
     Private Function TicketReceiveState(settings As TicketReceiveSettings, agent As ExchangeDeviceAgent) As JsonObject
@@ -396,7 +446,7 @@ Friend Module ShareManagerSetupCli
         Return state
     End Function
 
-    Private Function DeviceRow(deviceId As String, name As String, online As Boolean, transport As String, grant As RemoteControlGrant) As JsonObject
+    Private Function DeviceRow(deviceId As String, name As String, product As String, online As Boolean, transport As String, grant As RemoteControlGrant) As JsonObject
         Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs()
         Dim effective As RemoteControlGrant = If(grant IsNot Nothing, grant.Migrate(catVerbs), Nothing)
         Dim classes As New JsonObject()
@@ -415,6 +465,7 @@ Friend Module ShareManagerSetupCli
         Dim row As New JsonObject()
         row.Add("deviceId", deviceId)
         row.Add("name", name)
+        row.Add("product", If(product, ""))
         row.Add("online", online)
         row.Add("transport", transport)
         row.Add("classes", classes)
@@ -426,6 +477,21 @@ Friend Module ShareManagerSetupCli
     Friend Function Changed(response As CommandResponse) As Boolean
         Return response IsNot Nothing AndAlso response.ExitCode = CommandExit.Done AndAlso response.Data IsNot Nothing AndAlso
                response.Data.GetBool("changed", False)
+    End Function
+
+    ''' <summary>True when a changed setup verb affects pages of an already open <c>share-main</c> window that do not
+    ''' subscribe to a dedicated change event (ticket FMSWIN-1175).</summary>
+    Friend Function ShouldRefreshShell(verbName As String, response As CommandResponse) As Boolean
+        If Not Changed(response) Then Return False
+        Select Case verbName
+            Case ShareManagerSetupSwitchesCli.ServerFeaturesVerb,
+                 ShareManagerSetupSwitchesCli.LanOnlyVerb,
+                 ShareManagerSetupSwitchesCli.LanViewersVerb,
+                 AllowVerb
+                Return True
+            Case Else
+                Return False
+        End Select
     End Function
 
     ''' <summary>The line of the person's own log (REMOTE-CONTROL rule 11, shown in T5): this computer and the caller's process in the
@@ -522,6 +588,10 @@ Friend Module ShareManagerSetupCli
         Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--folder"}
     End Function
 
+    Private Function BadPort() As ParseRefusal
+        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--port"}
+    End Function
+
     Private Function BadConsent() As ParseRefusal
         Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--consent"}
     End Function
@@ -538,7 +608,7 @@ Friend Module ShareManagerSetupCli
         Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не подключено к серверу обмена или Google Drive."))
     End Function
 
-    Private Function NotSaved(requestId As String) As CommandResponse
+    Friend Function NotSaved(requestId As String) As CommandResponse
         Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
     End Function
 

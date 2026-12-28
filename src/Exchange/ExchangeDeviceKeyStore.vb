@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.IO
@@ -145,16 +145,23 @@ Friend NotInheritable Class ExchangeDeviceKeyStore
             Directory.CreateDirectory(_directory)
             Dim temp As String = Path.Combine(_directory, FilePrefix & Guid.NewGuid().ToString("N") & ".tmp")
             Try
-                File.WriteAllBytes(temp, blob)
-                File.Move(temp, target, False)
+                ' Sza.AtomicFile.AtomicFile.Replace always overwrites (no overwrite:=False overload), so
+                ' Save retains FileMode.CreateNew + WriteThrough + Flush(True) + ExchangeCompat.MoveFile(..., False)
+                ' to preserve the item DF invariant that a device key is never overwritten under the same deviceId.
+                Using stream As New FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough)
+                    stream.Write(blob, 0, blob.Length)
+                    stream.Flush(True)
+                End Using
+                ExchangeCompat.MoveFile(temp, target, False)
             Finally
                 Try
                     If File.Exists(temp) Then File.Delete(temp)
-                Catch
+                Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
                 End Try
             End Try
             Return True
         Catch ex As Exception When TypeOf ex Is CryptographicException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+            ExchangeHost.Current.Log("Exchange: the device key file could not be written: " & ex.GetType().Name)
             Return False
         Finally
             Array.Clear(plain, 0, plain.Length)

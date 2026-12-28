@@ -52,7 +52,8 @@ Namespace Rows
             If host Is Nothing Then Return False
             If OpenRow(host, surface, AnchorOf(focused)) Then Return True
             If String.IsNullOrEmpty(surface) OrElse Not host.HelpExists(surface, Nothing) Then Return False
-            host.OpenHelp(surface, If(host.HelpExists(surface, anchor), anchor, Nothing))
+            If OpenRow(host, surface, anchor) Then Return True
+            host.OpenHelp(surface, Nothing)
             Return True
         End Function
 

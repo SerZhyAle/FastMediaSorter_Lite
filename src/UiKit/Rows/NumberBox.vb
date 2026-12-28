@@ -41,6 +41,10 @@ Namespace Rows
             DependencyProperty.Register(NameOf(Decimals), GetType(Integer), GetType(NumberBox),
                                         New FrameworkPropertyMetadata(0, AddressOf OnFormatChanged))
 
+        Public Shared ReadOnly MinDigitsProperty As DependencyProperty =
+            DependencyProperty.Register(NameOf(MinDigits), GetType(Integer), GetType(NumberBox),
+                                        New FrameworkPropertyMetadata(1, AddressOf OnFormatChanged))
+
         Private Shared ReadOnly HasUncommittedTextPropertyKey As DependencyPropertyKey =
             DependencyProperty.RegisterReadOnly(NameOf(HasUncommittedText), GetType(Boolean), GetType(NumberBox),
                                                 New FrameworkPropertyMetadata(False))
@@ -92,6 +96,15 @@ Namespace Rows
             End Set
         End Property
 
+        Public Property MinDigits As Integer
+            Get
+                Return CInt(GetValue(MinDigitsProperty))
+            End Get
+            Set(value As Integer)
+                SetValue(MinDigitsProperty, value)
+            End Set
+        End Property
+
         Public ReadOnly Property HasUncommittedText As Boolean
             Get
                 Return CBool(GetValue(HasUncommittedTextProperty))
@@ -128,6 +141,9 @@ Namespace Rows
             If Not val.HasValue Then Return ""
             Dim culture As CultureInfo = ResolveCulture()
             Dim dec As Integer = Math.Max(0, Decimals)
+            If dec = 0 AndAlso MinDigits > 1 Then
+                Return CInt(Math.Truncate(val.Value)).ToString("D" & MinDigits.ToString(CultureInfo.InvariantCulture), culture)
+            End If
             Return val.Value.ToString("F" & dec.ToString(CultureInfo.InvariantCulture), culture)
         End Function
 

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "id": "11111111111141118111111111111101",
+  "name": "Nightly photo copy",
+  "enabled": true,
+  "action": "copy",
+  "source": {
+    "kind": "path",
+    "path": "D:\\Photos",
+    "resourceId": "",
+    "resourceName": "",
+    "recursive": false,
+    "driveResourceId": "",
+    "driveDeviceName": ""
+  },
+  "destination": {
+    "kind": "path",
+    "path": "\\\\nas\\backup\\photos",
+    "resourceId": "",
+    "resourceName": "",
+    "recursive": true,
+    "driveResourceId": "",
+    "driveDeviceName": ""
+  },
+  "conditions": {
+    "types": "images,video",
+    "time": "sinceLastRun",
+    "nameMask": "*.jpg;*.mp4",
+    "excludeMask": "*_thumb*",
+    "minAgeHours": 24,
+    "minSizeBytes": 1024,
+    "maxSizeBytes": 5368709120,
+    "includeHidden": true
+  },
+  "startDate": "2026-12-01",
+  "anchorMinutes": 210,
+  "intervalMinutes": 360,
+  "conflict": "keepBoth",
+  "deleteOriginalsAfterVerify": false,
+  "showBalloonOnError": false,
+  "halt": "none",
+  "haltDetail": "",
+  "createdAt": "2026-12-01T09:00:00",
+  "revision": 2,
+  "futureField": "preserve-me",
+  "record": {
+    "lastRunAt": "2026-12-22T03:30:00",
+    "lastSuccessAt": "2026-12-21T03:30:00",
+    "lastOutcome": "failed",
+    "lastTrigger": "schedule",
+    "lastFileCount": 12,
+    "lastFailedCount": 2,
+    "lastError": "IMG_001.jpg: locked",
+    "nextRunAt": "2026-12-23T09:30:00",
+    "skippedSinceSuccess": true,
+    "driveMark": ""
+  }
+}

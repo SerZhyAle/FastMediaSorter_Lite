@@ -54,13 +54,13 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
-$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$repo = Resolve-FileDoPath -Path (Join-Path $PSScriptRoot '..')
 if (-not $ExePath) { $ExePath = Join-Path $repo 'bin\Release\FastMediaSorterCompanion.exe' }
-if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $ExePath -PathType Leaf)) {
     Write-Host "Share Manager not found: $ExePath" -ForegroundColor Red
     exit 1
 }
-$ExePath = (Resolve-Path -LiteralPath $ExePath).Path
+$ExePath = Resolve-FileDoPath -Path $ExePath
 
 $idShape = '^\d+-[A-Za-z0-9_]+\.apps\.googleusercontent\.com$'
 # Refuses an empty, partial or swapped pair before anything is started.
@@ -79,11 +79,11 @@ function Get-Trimmed([string]$Value) { if ($Value) { $Value.Trim() } else { '' }
 
 # A given pair is judged first, so a wrong one is reported even while a Share Manager runs.
 if ($ClientJson) {
-    if (-not (Test-Path -LiteralPath $ClientJson -PathType Leaf)) {
+    if (-not (Test-FileDoPath -Path $ClientJson -PathType Leaf)) {
         Write-Host "Client JSON not found: $ClientJson" -ForegroundColor Red
         exit 1
     }
-    try { $json = Get-Content -LiteralPath $ClientJson -Raw | ConvertFrom-Json } catch { $json = $null }
+    try { $json = Read-FileDoText -Path $ClientJson -MaxBytes '8MB' | ConvertFrom-Json } catch { $json = $null }
     if (-not $json -or $json.PSObject.Properties.Name -notcontains 'installed') {
         Write-Host 'Refused: the JSON is not a Desktop app client (no "installed" section); nothing started.' -ForegroundColor Red
         exit 1
@@ -115,6 +115,7 @@ if (-not $UseShellEnvironment -and -not $ClientJson) {
     Assert-Pair $id $secret
 }
 
+# Native ProcessStartInfo required to pass per-child secret env vars without exposing them on argv or parent env.
 $psi = [Diagnostics.ProcessStartInfo]::new($ExePath)
 $psi.UseShellExecute = $false
 $psi.WorkingDirectory = Split-Path -Parent $ExePath

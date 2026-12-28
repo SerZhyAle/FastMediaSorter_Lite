@@ -126,11 +126,62 @@ Public Class SharePortCheckTests
     <InlineData("enable-share-server.ps1")>
     <InlineData("install-share-service.ps1")>
     <InlineData("FastMediaSorter.iss")>
+    <InlineData("FastMediaSorterServer.iss")>
     Public Sub No_sharing_rule_writer_deletes_by_the_rule_name_alone(file As String)
         Dim text As String = IO.File.ReadAllText(Path.Combine(ExchangeTestSupport.RepoRoot(), "publishing", "installer", file))
         ' A delete must name a program: the rule name is shared by the per-user and the service copy.
         Assert.DoesNotMatch("(?m)delete rule name=(\\?""[^""]*\\?""|\$\w+)\s*(\||'|,|\r?$)", text)
         Assert.Contains("delete rule name=all program=", text)
+    End Sub
+
+    <Fact>
+    Public Sub JudgeFirewallPrepared_Requires_ProgramScoped_Unrestricted_Rule()
+        Assert.Equal(PortVerdict.Open, SharePortCheck.JudgeFirewallPrepared(Policy(2, Rule(Worker, allow:=True, ports:="*")), Worker))
+        ' Narrowed local port does not satisfy program-scoped preparedness.
+        Assert.Equal(PortVerdict.Blocked, SharePortCheck.JudgeFirewallPrepared(Policy(2, Rule(Worker, allow:=True, ports:="11924")), Worker))
+        ' Narrowed remote port does not satisfy program-scoped preparedness.
+        Dim remoteNarrowed As FirewallRuleFacts = Rule(Worker, allow:=True, ports:="*")
+        remoteNarrowed.RemotePorts = "42092"
+        Assert.Equal(PortVerdict.Blocked, SharePortCheck.JudgeFirewallPrepared(Policy(2, remoteNarrowed), Worker))
+        ' Rule for another worker copy does not satisfy preparedness.
+        Assert.Equal(PortVerdict.Blocked, SharePortCheck.JudgeFirewallPrepared(Policy(2, Rule(UserWorker, allow:=True, ports:="*")), Worker))
+        ' App-container owner/package rules do not satisfy desktop worker preparedness.
+        Dim owned As FirewallRuleFacts = Rule("", allow:=True, ports:="*")
+        owned.Owner = "S-1-5-21-1-2-3-1002"
+        Assert.Equal(PortVerdict.Blocked, SharePortCheck.JudgeFirewallPrepared(Policy(2, owned), Worker))
+        Dim packaged As FirewallRuleFacts = Rule("", allow:=True, ports:="*")
+        packaged.PackageId = "S-1-15-2-1"
+        Assert.Equal(PortVerdict.Blocked, SharePortCheck.JudgeFirewallPrepared(Policy(2, packaged), Worker))
+        ' Block overrides allow.
+        Assert.Equal(PortVerdict.Blocked, SharePortCheck.JudgeFirewallPrepared(Policy(2, Rule(Worker, allow:=True), Rule(Worker, allow:=False)), Worker))
+        ' Missing active profile or group-policy override yields Unknown.
+        Assert.Equal(PortVerdict.Unknown, SharePortCheck.JudgeFirewallPrepared(Policy(0, Rule(Worker, allow:=True)), Worker))
+        Dim missingProfile As FirewallPolicyFacts = Policy(2, Rule(Worker, allow:=True))
+        missingProfile.Profiles.RemoveAll(Function(pr) pr.Mask = 2)
+        Assert.Equal(PortVerdict.Unknown, SharePortCheck.JudgeFirewallPrepared(missingProfile, Worker))
+        Dim gp As FirewallPolicyFacts = Policy(2, Rule(Worker, allow:=True))
+        gp.LocalPolicyModifyState = 1
+        Assert.Equal(PortVerdict.Unknown, SharePortCheck.JudgeFirewallPrepared(gp, Worker))
+    End Sub
+
+    <Fact>
+    Public Sub RuleAppliesForPreparedProgram_Checks_Program_And_Ports()
+        Assert.True(SharePortCheck.RuleAppliesForPreparedProgram(Rule(Worker, allow:=True, ports:="*"), 2, Worker, ""))
+        Assert.False(SharePortCheck.RuleAppliesForPreparedProgram(Rule(Worker, allow:=True, ports:="2222"), 2, Worker, ""))
+        Assert.False(SharePortCheck.RuleAppliesForPreparedProgram(Rule(UserWorker, allow:=True, ports:="*"), 2, Worker, ""))
+    End Sub
+
+    <Fact>
+    Public Sub ResolveFirewallPrepared_Honors_Live_Policy_And_Fallback_Marker()
+        Assert.True(SharePortCheck.ResolveFirewallPrepared(PortVerdict.Blocked, False, isPackaged:=True, isServiceHost:=False))
+        Assert.True(SharePortCheck.ResolveFirewallPrepared(PortVerdict.Blocked, False, isPackaged:=False, isServiceHost:=True))
+        Assert.True(SharePortCheck.ResolveFirewallPrepared(PortVerdict.Open, False, isPackaged:=False, isServiceHost:=False))
+        ' Live Blocked overrides any stale marker so relay fallback triggers without UAC.
+        Assert.False(SharePortCheck.ResolveFirewallPrepared(PortVerdict.Blocked, True, isPackaged:=False, isServiceHost:=False))
+        ' Unknown/NotChecked falls back to the prepared marker.
+        Assert.True(SharePortCheck.ResolveFirewallPrepared(PortVerdict.Unknown, True, isPackaged:=False, isServiceHost:=False))
+        Assert.False(SharePortCheck.ResolveFirewallPrepared(PortVerdict.Unknown, False, isPackaged:=False, isServiceHost:=False))
+        Assert.True(SharePortCheck.ResolveFirewallPrepared(PortVerdict.NotChecked, True, isPackaged:=False, isServiceHost:=False))
     End Sub
 
 End Class

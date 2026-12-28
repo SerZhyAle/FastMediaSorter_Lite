@@ -235,19 +235,7 @@ Public Module TextExcerpt
     ''' </summary>
     Public Sub WriteFile(targetPath As String, bytes As Byte())
         Dim temporary As String = targetPath & ".fms-tmp"
-        Try
-            Using stream As New FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None)
-                stream.Write(bytes, 0, bytes.Length)
-                stream.Flush(True)
-            End Using
-            If File.Exists(targetPath) Then
-                File.Replace(temporary, targetPath, Nothing)
-            Else
-                File.Move(temporary, targetPath)
-            End If
-        Finally
-            If File.Exists(temporary) Then File.Delete(temporary)
-        End Try
+        Sza.AtomicFile.AtomicFile.Replace(targetPath, temporary, Sub(stream As FileStream) stream.Write(bytes, 0, bytes.Length))
     End Sub
 
 End Module

@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Linq
@@ -54,8 +54,12 @@ Friend NotInheritable Class ExchangeSealedDevice
     Public ReadOnly State As ExchangeSealState
     ''' <summary>The device's `product` id (section 6.1, e.g. `fms-windows`); "" when absent.</summary>
     Public ReadOnly Product As String
+    ''' <summary>True when verified as a member of the active personal access circle (DEVICE-EXCHANGE 1.43).</summary>
+    Public ReadOnly IsCircleMember As Boolean
+    ''' <summary>True when this peer is a pre-link pinned device without `circle-v1` retained in personal mode (DEVICE-EXCHANGE 1.46 item JG).</summary>
+    Public ReadOnly IsRetainedPeer As Boolean
 
-    Public Sub New(deviceId As String, deviceName As String, kem As String, lastSeen As String, isOnline As Boolean, isSelf As Boolean, state As ExchangeSealState, Optional product As String = "")
+    Public Sub New(deviceId As String, deviceName As String, kem As String, lastSeen As String, isOnline As Boolean, isSelf As Boolean, state As ExchangeSealState, Optional product As String = "", Optional isCircleMember As Boolean = False, Optional isRetainedPeer As Boolean = False)
         Me.DeviceId = deviceId
         Me.DeviceName = deviceName
         Me.Kem = If(kem, "")
@@ -64,6 +68,8 @@ Friend NotInheritable Class ExchangeSealedDevice
         Me.IsSelf = isSelf
         Me.State = state
         Me.Product = If(product, "")
+        Me.IsCircleMember = isCircleMember
+        Me.IsRetainedPeer = isRetainedPeer
     End Sub
 
     ''' <summary>The check code of the listed key (item DG), "" when there is none. Showing it is optional, comparing it never required.</summary>
@@ -138,6 +144,10 @@ Friend NotInheritable Class ExchangeSealedRecipients
     Private ReadOnly _trust As IExchangeSealedTrustStore
     Private ReadOnly _snapshot As Func(Of ExchangeDirectorySnapshot)
     Private ReadOnly _features As Func(Of IReadOnlyList(Of String))
+    Private ReadOnly _circlePolicy As Func(Of ExchangeDeviceRecord, Boolean)
+    Private ReadOnly _isCircleActive As Func(Of Boolean)
+    Private ReadOnly _retained As IExchangeRetainedPeersStore
+    Private ReadOnly _removedDeviceIds As Func(Of IReadOnlyCollection(Of String))
 
     Private ReadOnly _gate As New Object()
     ' First sightings the trust store could not write: kept for this process (and written again at the next refresh) so that a
@@ -148,6 +158,7 @@ Friend NotInheritable Class ExchangeSealedRecipients
     Private _devices As IReadOnlyList(Of ExchangeSealedDevice) = Array.Empty(Of ExchangeSealedDevice)()
     Private _serverKnown As Boolean
     Private _serverSealed As Boolean
+    Private _circleActive As Boolean
     Private _revision As Long
     Private _setKey As String = ""
     Private _shownKey As String = ""
@@ -159,8 +170,16 @@ Friend NotInheritable Class ExchangeSealedRecipients
     ''' <param name="trust">The kept keys; Nothing keeps them in memory for this object only.</param>
     ''' <param name="snapshot">The directory the entry holds now.</param>
     ''' <param name="serverFeatures">The `features` of the last `welcome`, or Nothing while not connected.</param>
+    ''' <param name="circlePolicy">Optional predicate returning True only for verified members of the active circle.</param>
+    ''' <param name="isCircleActive">Optional predicate returning True while personal circle mode is active.</param>
+    ''' <param name="retainedPeers">Optional write-once store of pre-link pinned peers without `circle-v1` (item JG).</param>
+    ''' <param name="removedDeviceIds">Optional callback returning device ids listed in local circle `removedDeviceIds`.</param>
     Public Sub New(ownDeviceId As String, ownKem As String, trust As IExchangeSealedTrustStore,
-                   snapshot As Func(Of ExchangeDirectorySnapshot), serverFeatures As Func(Of IReadOnlyList(Of String)))
+                   snapshot As Func(Of ExchangeDirectorySnapshot), serverFeatures As Func(Of IReadOnlyList(Of String)),
+                   Optional circlePolicy As Func(Of ExchangeDeviceRecord, Boolean) = Nothing,
+                   Optional isCircleActive As Func(Of Boolean) = Nothing,
+                   Optional retainedPeers As IExchangeRetainedPeersStore = Nothing,
+                   Optional removedDeviceIds As Func(Of IReadOnlyCollection(Of String)) = Nothing)
         If snapshot Is Nothing Then Throw New ArgumentNullException(NameOf(snapshot))
         If serverFeatures Is Nothing Then Throw New ArgumentNullException(NameOf(serverFeatures))
         _ownDeviceId = If(ownDeviceId, "")
@@ -169,6 +188,10 @@ Friend NotInheritable Class ExchangeSealedRecipients
         _trust = If(trust, New ExchangeMemorySealedTrustStore())
         _snapshot = snapshot
         _features = serverFeatures
+        _circlePolicy = circlePolicy
+        _isCircleActive = isCircleActive
+        _retained = If(retainedPeers, New ExchangeMemoryRetainedPeersStore())
+        _removedDeviceIds = removedDeviceIds
     End Sub
 
     Public ReadOnly Property OwnDeviceId As String Implements IExchangeSealedDirectory.OwnDeviceId
@@ -232,18 +255,97 @@ Friend NotInheritable Class ExchangeSealedRecipients
     Public Function Recipients(Optional includeSelf As Boolean = True) As IReadOnlyList(Of ExchangeSealedRecipient) Implements IExchangeSealedDirectory.Recipients
         Dim list As IReadOnlyList(Of ExchangeSealedDevice)
         Dim sealedServer As Boolean
+        Dim circleActive As Boolean
         SyncLock _gate
             list = _devices
             sealedServer = _serverSealed
+            circleActive = _circleActive
         End SyncLock
         Dim result As New List(Of ExchangeSealedRecipient)
         If Not sealedServer Then Return result
-        Return list.Where(Function(d) d.State = ExchangeSealState.Ready AndAlso (includeSelf OrElse Not d.IsSelf)).
+        Return list.Where(Function(d) d.State = ExchangeSealState.Ready AndAlso (includeSelf OrElse Not d.IsSelf) AndAlso
+                              (Not circleActive OrElse d.IsSelf OrElse d.IsCircleMember)).
             OrderByDescending(Function(d) d.IsOnline).
             ThenByDescending(Function(d) d.LastSeen, StringComparer.Ordinal).
             ThenBy(Function(d) d.DeviceId, StringComparer.Ordinal).
             Take(ExchangeSealedBox.MaxRecipients).
             Select(Function(d) New ExchangeSealedRecipient(d.DeviceId, d.Kem)).ToList()
+    End Function
+
+    ''' <summary>Recipients for hand-published folders and hand-started broadcasts (DEVICE-EXCHANGE 1.46 item JG).
+    ''' In strict mode this matches <see cref="Recipients"/>; in personal mode it adds pre-link retained peers without
+    ''' `circle-v1`, prioritizing self and verified circle members when capping at <see cref="ExchangeSealedBox.MaxRecipients"/>.</summary>
+    Public Function ManualRecipients(Optional includeSelf As Boolean = True) As IReadOnlyList(Of ExchangeSealedRecipient)
+        Dim list As IReadOnlyList(Of ExchangeSealedDevice)
+        Dim sealedServer As Boolean
+        Dim circleActive As Boolean
+        SyncLock _gate
+            list = _devices
+            sealedServer = _serverSealed
+            circleActive = _circleActive
+        End SyncLock
+        If Not sealedServer Then Return New List(Of ExchangeSealedRecipient)()
+        If Not circleActive Then Return Recipients(includeSelf)
+        Return list.Where(Function(d) d.State = ExchangeSealState.Ready AndAlso (includeSelf OrElse Not d.IsSelf) AndAlso
+                              (d.IsSelf OrElse d.IsCircleMember OrElse d.IsRetainedPeer)).
+            OrderByDescending(Function(d) d.IsSelf OrElse d.IsCircleMember).
+            ThenByDescending(Function(d) d.IsOnline).
+            ThenByDescending(Function(d) d.LastSeen, StringComparer.Ordinal).
+            ThenBy(Function(d) d.DeviceId, StringComparer.Ordinal).
+            Take(ExchangeSealedBox.MaxRecipients).
+            Select(Function(d) New ExchangeSealedRecipient(d.DeviceId, d.Kem)).ToList()
+    End Function
+
+    ''' <summary>Helper that reads <see cref="ManualRecipients"/> when backed by <see cref="ExchangeSealedRecipients"/>,
+    ''' otherwise delegates to <see cref="IExchangeSealedDirectory.Recipients"/>.</summary>
+    Public Shared Function ManualRecipientsOf(directory As IExchangeSealedDirectory, Optional includeSelf As Boolean = True) As IReadOnlyList(Of ExchangeSealedRecipient)
+        If directory Is Nothing Then Return Array.Empty(Of ExchangeSealedRecipient)()
+        Dim concrete As ExchangeSealedRecipients = TryCast(directory, ExchangeSealedRecipients)
+        If concrete IsNot Nothing Then Return concrete.ManualRecipients(includeSelf)
+        Return directory.Recipients(includeSelf)
+    End Function
+
+    ''' <summary>True when <paramref name="deviceId"/> is an active retained peer in personal circle mode
+    ''' (DEVICE-EXCHANGE 1.46 item JG / 1.47 item JH).</summary>
+    Public Function IsRetainedPeer(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) Then Return False
+        SyncLock _gate
+            If Not _circleActive Then Return False
+            For Each d As ExchangeSealedDevice In _devices
+                If String.Equals(d.DeviceId, deviceId, StringComparison.Ordinal) Then
+                    Return d.State = ExchangeSealState.Ready AndAlso d.IsRetainedPeer
+                End If
+            Next
+        End SyncLock
+        Return False
+    End Function
+
+    ''' <summary>The trusted key for channels that include retained peers in personal mode: targeted files, sealed clipboard,
+    ''' outbound command results, and strict-evaluated incoming commands (DEVICE-EXCHANGE 1.47 item JH).
+    ''' In strict mode this matches <see cref="TrustedKeyOf"/>; in personal mode it returns the pinned key for verified
+    ''' circle members and active retained peers only, never for post-link or terminated non-members.</summary>
+    Public Function ManualTrustedKeyOf(deviceId As String) As String
+        If String.IsNullOrEmpty(deviceId) Then Return ""
+        If String.Equals(deviceId, _ownDeviceId, StringComparison.Ordinal) Then Return _ownKem
+        SyncLock _gate
+            For Each d As ExchangeSealedDevice In _devices
+                If String.Equals(d.DeviceId, deviceId, StringComparison.Ordinal) Then
+                    If d.State <> ExchangeSealState.Ready Then Return ""
+                    If _circleActive AndAlso Not d.IsCircleMember AndAlso Not d.IsRetainedPeer Then Return ""
+                    Return d.Kem
+                End If
+            Next
+        End SyncLock
+        Return ""
+    End Function
+
+    ''' <summary>Helper that reads <see cref="ManualTrustedKeyOf"/> when backed by <see cref="ExchangeSealedRecipients"/>,
+    ''' otherwise delegates to <see cref="IExchangeSealedDirectory.TrustedKeyOf"/>.</summary>
+    Public Shared Function ManualTrustedKeyOf(directory As IExchangeSealedDirectory, deviceId As String) As String
+        If directory Is Nothing OrElse String.IsNullOrEmpty(deviceId) Then Return ""
+        Dim concrete As ExchangeSealedRecipients = TryCast(directory, ExchangeSealedRecipients)
+        If concrete IsNot Nothing Then Return concrete.ManualTrustedKeyOf(deviceId)
+        Return directory.TrustedKeyOf(deviceId)
     End Function
 
     Public Function StateOf(deviceId As String) As Nullable(Of ExchangeSealState) Implements IExchangeSealedDirectory.StateOf
@@ -262,7 +364,9 @@ Friend NotInheritable Class ExchangeSealedRecipients
         SyncLock _gate
             For Each d As ExchangeSealedDevice In _devices
                 If String.Equals(d.DeviceId, deviceId, StringComparison.Ordinal) Then
-                    Return If(d.State = ExchangeSealState.Ready, d.Kem, "")
+                    If d.State <> ExchangeSealState.Ready Then Return ""
+                    If _circleActive AndAlso Not d.IsCircleMember Then Return ""
+                    Return d.Kem
                 End If
             Next
         End SyncLock
@@ -280,19 +384,25 @@ Friend NotInheritable Class ExchangeSealedRecipients
 
     Private Sub Apply(snapshot As ExchangeDirectorySnapshot)
         Dim features As IReadOnlyList(Of String) = _features.Invoke()
+        Dim circleActive As Boolean = _isCircleActive IsNot Nothing AndAlso _isCircleActive.Invoke()
         Dim raise As Boolean
         SyncLock _gate
-            Dim devices As List(Of ExchangeSealedDevice) = Evaluate(If(snapshot, ExchangeDirectorySnapshot.Empty))
+            Dim devices As List(Of ExchangeSealedDevice) = Evaluate(If(snapshot, ExchangeDirectorySnapshot.Empty), circleActive)
             Dim known As Boolean = features IsNot Nothing
             Dim sealedServer As Boolean = known AndAlso features.Contains(ExchangeSealedNames.FeatureSealed)
 
-            Dim setKey As String = If(sealedServer, "s", "n") & ";" & String.Join(",", devices.Where(Function(d) d.State = ExchangeSealState.Ready).
-                Select(Function(d) d.DeviceId & ":" & d.Kem).OrderBy(Function(s) s, StringComparer.Ordinal))
-            Dim shownKey As String = setKey & ";" & If(known, "k", "u") & ";" & String.Join(",", devices.Select(Function(d) d.DeviceId & ":" & CInt(d.State).ToString(Globalization.CultureInfo.InvariantCulture) & ":" & d.Kem))
+            Dim circleOrStrictPart As String = String.Join(",", devices.Where(Function(d) d.State = ExchangeSealState.Ready AndAlso (Not circleActive OrElse d.IsSelf OrElse d.IsCircleMember)).
+                    Select(Function(d) d.DeviceId & ":" & d.Kem).OrderBy(Function(s) s, StringComparer.Ordinal))
+            Dim retainedPart As String = String.Join(",", devices.Where(Function(d) circleActive AndAlso d.State = ExchangeSealState.Ready AndAlso d.IsRetainedPeer).
+                    Select(Function(d) d.DeviceId & ":" & d.Kem).OrderBy(Function(s) s, StringComparer.Ordinal))
+            Dim setKey As String = If(sealedServer, "s", "n") & If(circleActive, "c", "t") & ";" & circleOrStrictPart & "|r:" & retainedPart
+            Dim shownKey As String = setKey & ";" & If(known, "k", "u") & ";" &
+                String.Join(",", devices.Select(Function(d) d.DeviceId & ":" & CInt(d.State).ToString(Globalization.CultureInfo.InvariantCulture) & ":" & If(d.IsCircleMember, "1", "0") & ":" & If(d.IsRetainedPeer, "1", "0") & ":" & d.Kem))
 
             _devices = devices
             _serverKnown = known
             _serverSealed = sealedServer
+            _circleActive = circleActive
             If Not String.Equals(setKey, _setKey, StringComparison.Ordinal) Then
                 _setKey = setKey
                 _revision += 1
@@ -311,6 +421,7 @@ Friend NotInheritable Class ExchangeSealedRecipients
         If String.IsNullOrEmpty(deviceId) OrElse String.Equals(deviceId, _ownDeviceId, StringComparison.Ordinal) Then Return
         SyncLock _gate
             _trust.Forget(_ownDeviceId, deviceId)
+            _retained.Remove(_ownDeviceId, deviceId)
             _pending.Remove(deviceId)
             _revoked.Add(deviceId)
         End SyncLock
@@ -321,6 +432,7 @@ Friend NotInheritable Class ExchangeSealedRecipients
     Public Sub ForgetAll()
         SyncLock _gate
             _trust.ForgetScope(_ownDeviceId)
+            _retained.ForgetScope(_ownDeviceId)
             _pending.Clear()
             _revoked.Clear()
         End SyncLock
@@ -331,7 +443,17 @@ Friend NotInheritable Class ExchangeSealedRecipients
 
     ' --- evaluation; the caller holds the gate ---
 
-    Private Function Evaluate(snapshot As ExchangeDirectorySnapshot) As List(Of ExchangeSealedDevice)
+    Private Function GetKeptLocked(deviceId As String) As String
+        Dim kept As String = _trust.TryGet(_ownDeviceId, deviceId)
+        Dim pendingKem As String = Nothing
+        If kept.Length = 0 AndAlso _pending.TryGetValue(deviceId, pendingKem) Then
+            kept = pendingKem
+            If _trust.Keep(_ownDeviceId, deviceId, kept) Then _pending.Remove(deviceId)
+        End If
+        Return kept
+    End Function
+
+    Private Function Evaluate(snapshot As ExchangeDirectorySnapshot, circleActive As Boolean) As List(Of ExchangeSealedDevice)
         Dim present As New HashSet(Of String)(StringComparer.Ordinal)
         For Each rec As ExchangeDeviceRecord In snapshot.Devices
             present.Add(rec.DeviceId)
@@ -341,14 +463,43 @@ Friend NotInheritable Class ExchangeSealedRecipients
         ' server may not have taken the revoke yet.
         If snapshot.Revision > 0 Then _revoked.RemoveWhere(Function(id) Not present.Contains(id))
 
+        Dim removedSet As New HashSet(Of String)(StringComparer.Ordinal)
+        If _removedDeviceIds IsNot Nothing Then
+            Dim removedList As IReadOnlyCollection(Of String) = _removedDeviceIds.Invoke()
+            If removedList IsNot Nothing Then
+                For Each remId As String In removedList
+                    If Not String.IsNullOrEmpty(remId) Then removedSet.Add(remId)
+                Next
+            End If
+        End If
+
+        If circleActive Then
+            If Not _retained.HasSnapshot(_ownDeviceId) AndAlso snapshot.Devices.Count > 0 Then
+                Dim initialPairs As New List(Of KeyValuePair(Of String, String))()
+                For Each rec As ExchangeDeviceRecord In snapshot.Devices
+                    If String.Equals(rec.DeviceId, _ownDeviceId, StringComparison.Ordinal) Then Continue For
+                    If _revoked.Contains(rec.DeviceId) OrElse removedSet.Contains(rec.DeviceId) Then Continue For
+                    If rec.HasCapability(ExchangeCircleConstants.CapabilityCircle) Then Continue For
+                    Dim kept As String = GetKeptLocked(rec.DeviceId)
+                    If kept.Length > 0 AndAlso String.Equals(rec.E2eKem, kept, StringComparison.Ordinal) Then
+                        initialPairs.Add(New KeyValuePair(Of String, String)(rec.DeviceId, kept))
+                    End If
+                Next
+                _retained.CaptureOnce(_ownDeviceId, initialPairs)
+            End If
+            For Each remId As String In removedSet
+                _retained.Remove(_ownDeviceId, remId)
+            Next
+        End If
+
         Dim list As New List(Of ExchangeSealedDevice)
         For Each rec As ExchangeDeviceRecord In snapshot.Devices
             If _revoked.Contains(rec.DeviceId) Then Continue For
             Dim isSelf As Boolean = String.Equals(rec.DeviceId, _ownDeviceId, StringComparison.Ordinal)
             If isSelf Then
-                list.Add(EvaluateSelf(rec))
+                list.Add(EvaluateSelf(rec, circleActive))
             Else
-                list.Add(EvaluateOther(rec))
+                list.Add(EvaluateOther(rec, circleActive, removedSet))
             End If
         Next
         Return list.OrderByDescending(Function(d) d.IsSelf).
@@ -358,7 +509,7 @@ Friend NotInheritable Class ExchangeSealedRecipients
     End Function
 
     ''' <summary>Our own key is the anchor: the directory is checked against it, never the other way round.</summary>
-    Private Function EvaluateSelf(rec As ExchangeDeviceRecord) As ExchangeSealedDevice
+    Private Function EvaluateSelf(rec As ExchangeDeviceRecord, circleActive As Boolean) As ExchangeSealedDevice
         Dim state As ExchangeSealState
         If _ownKem.Length = 0 Then
             state = ExchangeSealState.E2eMissing
@@ -372,18 +523,14 @@ Friend NotInheritable Class ExchangeSealedRecipients
         Else
             state = ExchangeSealState.Ready
         End If
-        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, If(_ownKem.Length > 0, _ownKem, rec.E2eKem), rec.LastSeen, rec.IsOnline, True, state, rec.Product)
+        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, If(_ownKem.Length > 0, _ownKem, rec.E2eKem), rec.LastSeen, rec.IsOnline, True, state, rec.Product, circleActive)
     End Function
 
-    Private Function EvaluateOther(rec As ExchangeDeviceRecord) As ExchangeSealedDevice
+    Private Function EvaluateOther(rec As ExchangeDeviceRecord, circleActive As Boolean, removedSet As HashSet(Of String)) As ExchangeSealedDevice
         Dim declares As Boolean = rec.HasCapability(ExchangeSealedNames.CapabilityE2e)
-        Dim kept As String = _trust.TryGet(_ownDeviceId, rec.DeviceId)
-        Dim pendingKem As String = Nothing
-        If kept.Length = 0 AndAlso _pending.TryGetValue(rec.DeviceId, pendingKem) Then
-            kept = pendingKem
-            If _trust.Keep(_ownDeviceId, rec.DeviceId, kept) Then _pending.Remove(rec.DeviceId)
-        End If
+        Dim kept As String = GetKeptLocked(rec.DeviceId)
 
+        Dim isMember As Boolean = circleActive AndAlso _circlePolicy IsNot Nothing AndAlso _circlePolicy.Invoke(rec)
         Dim state As ExchangeSealState
         If kept.Length > 0 Then
             ' a key lives as long as its id (item DF): another key, or none where one was, is never legitimate
@@ -395,13 +542,32 @@ Friend NotInheritable Class ExchangeSealedRecipients
                 state = ExchangeSealState.E2eMissing
             End If
         ElseIf declares AndAlso rec.E2eKem.Length > 0 Then
-            ' first sight: keep this key
-            If Not _trust.Keep(_ownDeviceId, rec.DeviceId, rec.E2eKem) Then _pending(rec.DeviceId) = rec.E2eKem
-            state = ExchangeSealState.Ready
+            ' In personal circle mode, only verified circle members are pinned on first sight.
+            ' Unpinned non-members stay E2eMissing so nothing treats them as Ready.
+            If Not circleActive OrElse isMember Then
+                If Not _trust.Keep(_ownDeviceId, rec.DeviceId, rec.E2eKem) Then _pending(rec.DeviceId) = rec.E2eKem
+                state = ExchangeSealState.Ready
+            Else
+                state = ExchangeSealState.E2eMissing
+            End If
         Else
             state = ExchangeSealState.E2eMissing
         End If
-        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, rec.E2eKem, rec.LastSeen, rec.IsOnline, False, state, rec.Product)
+
+        Dim isRetained As Boolean = False
+        Dim retainedKem As String = _retained.TryGet(_ownDeviceId, rec.DeviceId)
+        If retainedKem.Length > 0 Then
+            If removedSet.Contains(rec.DeviceId) OrElse rec.HasCapability(ExchangeCircleConstants.CapabilityCircle) Then
+                _retained.Remove(_ownDeviceId, rec.DeviceId)
+            ElseIf Not String.Equals(rec.E2eKem, retainedKem, StringComparison.Ordinal) OrElse state = ExchangeSealState.KeyChanged Then
+                _retained.Remove(_ownDeviceId, rec.DeviceId)
+                If Not String.Equals(rec.E2eKem, retainedKem, StringComparison.Ordinal) Then state = ExchangeSealState.KeyChanged
+            ElseIf circleActive AndAlso Not isMember AndAlso state = ExchangeSealState.Ready Then
+                isRetained = True
+            End If
+        End If
+
+        Return New ExchangeSealedDevice(rec.DeviceId, rec.DeviceName, rec.E2eKem, rec.LastSeen, rec.IsOnline, False, state, rec.Product, isMember, isRetained)
     End Function
 
     Public Overrides Function ToString() As String

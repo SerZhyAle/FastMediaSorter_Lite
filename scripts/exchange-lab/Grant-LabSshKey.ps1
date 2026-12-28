@@ -26,19 +26,20 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path (Split-Path $PSScriptRoot -Parent) 'lib\FileDoCli.ps1')
 
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     Write-Host 'Grant-LabSshKey: refused - run it from an elevated PowerShell (Run as administrator).'
     exit 1
 }
-$sshd = Get-Service -Name sshd -ErrorAction SilentlyContinue
+$sshd = Get-FileDoServices -Match 'sshd' | Where-Object { $_.name -ieq 'sshd' } | Select-Object -First 1
 if (-not $sshd) {
     Write-Host 'Grant-LabSshKey: refused - the OpenSSH server (sshd) is not installed on this machine.'
     exit 1
 }
 
-$keyText = if (Test-Path -LiteralPath $PublicKey -PathType Leaf) { (Get-Content -LiteralPath $PublicKey -Raw).Trim() } else { $PublicKey.Trim() }
+$keyText = if (Test-FileDoPath -Path $PublicKey -PathType Leaf) { (Read-FileDoText -Path $PublicKey -Encoding 'utf-8').Trim() } else { $PublicKey.Trim() }
 if ($keyText -notmatch '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]+( .*)?$') {
     Write-Host 'Grant-LabSshKey: refused - that is not one OpenSSH public key line (a private key is never accepted).'
     exit 1
@@ -47,12 +48,12 @@ $keyBody = ($keyText -split ' ')[1]
 
 $file = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'
 try {
-    $existing = if (Test-Path -LiteralPath $file) { @(Get-Content -LiteralPath $file) } else { @() }
+    $existing = if (Test-FileDoPath -Path $file -PathType Leaf) { @(Read-FileDoLines -Path $file -Encoding 'utf-8') } else { @() }
     $already = @($existing | Where-Object { ($_ -split ' ')[1] -eq $keyBody }).Count -gt 0
     if (-not $already) {
         if ($PSCmdlet.ShouldProcess($file, 'add the lab public key')) {
             $lines = @($existing | Where-Object { $_.Trim() }) + $keyText
-            [IO.File]::WriteAllText($file, ($lines -join "`r`n") + "`r`n", [Text.UTF8Encoding]::new($false))
+            [void](Write-FileDoText -Path $file -Text (($lines -join "`r`n") + "`r`n") -Replace -Encoding 'utf-8')
         }
     }
     if ($PSCmdlet.ShouldProcess($file, 'set the ACL sshd requires (SYSTEM and Administrators only)')) {
@@ -63,6 +64,7 @@ try {
             $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($id, 'FullControl', 'Allow'))
         }
         $acl.SetOwner([Security.Principal.SecurityIdentifier]::new('S-1-5-32-544'))
+        # Native Set-Acl: Windows NTFS ACL security API.
         Set-Acl -LiteralPath $file -AclObject $acl
     }
 } catch {
@@ -71,5 +73,11 @@ try {
 }
 
 $state = if ($already) { 'was already there' } else { 'added' }
-Write-Host "Grant-LabSshKey: done - the key $state; sshd is $($sshd.Status). Nothing else was changed."
+$sshdStatus = switch ($sshd.state) {
+    'running' { 'Running' }
+    'stopped' { 'Stopped' }
+    'paused'  { 'Paused' }
+    default   { $sshd.state }
+}
+Write-Host "Grant-LabSshKey: done - the key $state; sshd is $sshdStatus. Nothing else was changed."
 exit 0

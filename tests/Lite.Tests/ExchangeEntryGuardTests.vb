@@ -89,7 +89,10 @@ Public Class ExchangeEntryGuardTests
             "ViewerExchangeObserve.vb", ' exchange status CLI observe reads ExchangeEntryStore.CreateDefault().Load() behind ExchangeFeatures.IsEnabled() without opening a session
             "ViewerExchangeAccountCli.vb", ' local exchange sign-in/sign-out CLI implementation (FMSWIN-0876)
             "ViewerSetupCli.vb", ' local exchange setup CLI implementation (FMSWIN-0876)
-            "Main_Form.AppCommands.vb"} ' local exchange sign-in/sign-out/setup CLI verbs (FMSWIN-0876)
+            "Main_Form.AppCommands.vb", ' local exchange sign-in/sign-out/setup CLI verbs (FMSWIN-0876)
+            "ViewerCircleRuntime.vb", ' viewer's own personal-circle runtime under src/Resources/ behind ExchangeFeatures.IsEnabled() (FMSWIN-1318)
+            "ExchangeKitClient.vb", ' Sza.ExchangeKit library entry store host (FMSWIN-0900)
+            "ExchangeKitCircle.vb"} ' Sza.ExchangeKit library circle entry validation (FMSWIN-1289)
         For Each f As String In Directory.GetFiles(Path.Combine(Root(), "src"), "*.vb", SearchOption.AllDirectories)
             If f.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) OrElse f.Contains(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar) Then Continue For
             If f.Contains(Path.DirectorySeparatorChar & "FastMediaSorterCompanion" & Path.DirectorySeparatorChar) Then Continue For

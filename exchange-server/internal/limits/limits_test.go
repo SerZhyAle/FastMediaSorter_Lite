@@ -193,3 +193,34 @@ func TestPreAuthEvictsOldestUnauthenticated(t *testing.T) {
 		t.Fatalf("eviction picked the wrong stream: b=%v c=%v d=%v", b.closed.Load(), c.closed.Load(), d.closed.Load())
 	}
 }
+
+func TestLoopbackConnectionIsScaledOthersAreNot(t *testing.T) {
+	ck := newClock()
+	cfg := DefaultConfig()
+	plain := cfg.Rates[Connection].Burst
+	l := NewLimiter(cfg, ck.now)
+	for _, key := range []string{"127.0.0.1", KeyOfString("::1")} {
+		for i := 0; i < plain*cfg.LoopbackConnectionFactor; i++ {
+			if !l.Allow(key, Connection) {
+				t.Fatalf("%s: loopback burst token %d refused", key, i)
+			}
+		}
+		if l.Allow(key, Connection) {
+			t.Fatalf("%s: loopback burst must still be finite", key)
+		}
+	}
+	for i := 0; i < plain; i++ {
+		if !l.Allow("203.0.113.7", Connection) {
+			t.Fatalf("remote burst token %d refused", i)
+		}
+	}
+	if l.Allow("203.0.113.7", Connection) {
+		t.Fatal("a remote address must keep the plain burst")
+	}
+	for i := 0; i < cfg.Rates[FailedAuth].Burst; i++ {
+		l.Allow("127.0.0.1", FailedAuth)
+	}
+	if l.Allow("127.0.0.1", FailedAuth) {
+		t.Fatal("only Connection is scaled for loopback")
+	}
+}

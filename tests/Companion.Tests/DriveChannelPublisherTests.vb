@@ -654,4 +654,172 @@ Public Class DriveChannelPublisherTests
         Assert.Equal("/LAB Evening", record("root").GetValue(Of String)())
     End Sub
 
+    ' ------------------------------------------------------------------------------------------ FMSWIN-1383: DN-4..DN-6 default and preserved device names
+
+    <Fact>
+    Public Sub CreateDefault_uses_the_FMS_Share_default_device_name_without_starting_anything()
+        Using host As DriveChannelHost = DriveChannelHost.CreateDefault()
+            Assert.Equal(ExchangeDeviceAgent.DefaultDeviceName(Environment.MachineName), host.DeviceName)
+        End Using
+    End Sub
+
+    <Fact>
+    Public Async Function An_empty_Drive_publishes_the_FMS_Share_default_name_to_record_packet_and_page() As Task
+        Dim drive As New FakeDriveHandler()
+        Dim defaultName As String = ExchangeDeviceAgent.DefaultDeviceName("MARK")
+        Using a As New Pc(drive, DeviceA), b As New Pc(drive, DeviceB)
+            Using host As New DriveChannelHost(a.Http, a.Tokens, a.Config, New DriveDeviceId(a.ExchangeFolder, Function() "", Function() DeviceA), defaultName,
+                                               Function(url As String) False, Function() "<html>ok</html>",
+                                               AddressOf a.NewService,
+                                               Function(service As ExchangeDriveService, id As String) New DriveChannelPublisher(service, id, defaultName, a.Options))
+                Dim model As New DrivePageModel(Function() host)
+                host.StartIfSignedIn()
+                Await Until(Async Function() (Await ReadAs(b)).Devices.Count = 1)
+
+                Assert.Equal("MARK (FMS Share)", Assert.Single((Await ReadAs(b)).Devices).DeviceName)
+                Assert.Equal("MARK (FMS Share)", model.DeviceName)
+                Dim sent As ExchangeDriveSendResult = Await host.Service.Packets.SendFilesAsync(
+                    {ExchangeDriveSendSource.FromBytes("hello.txt", "text/plain", New Byte() {1, 2, 3})}, DeviceB, "Phone", CancellationToken.None)
+                Assert.True(sent.Succeeded)
+                Dim poll As ExchangeDriveQueuePoll = Await host.Service.Packets.PollAsync(Await b.Service.Client.ListAllAsync(CancellationToken.None), CancellationToken.None)
+                Dim packet As ExchangeDrivePacket = Assert.Single(poll.Packets, Function(p) p.PacketId = sent.PacketId)
+                Assert.Equal("MARK (FMS Share)", packet.Manifest.SenderDeviceName)
+            End Using
+        End Using
+    End Function
+
+    <Theory>
+    <InlineData("MARK", False, True)>
+    <InlineData("MARK", True, True)>
+    <InlineData("MARK", True, False)>
+    <InlineData("Studio Box", False, True)>
+    <InlineData("Studio Box", True, True)>
+    <InlineData("Studio Box", True, False)>
+    Public Async Function A_seeded_Drive_record_keeps_its_exact_name_across_expiry_both_startup_orders_and_restart(seededName As String, expired As Boolean, serviceFirst As Boolean) As Task
+        Dim drive As New FakeDriveHandler()
+        Dim defaultName As String = ExchangeDeviceAgent.DefaultDeviceName("MARK")
+        Using seed As New Pc(drive, DeviceA), reader As New Pc(drive, DeviceB)
+            Dim seededJson As String = DriveShareRecords.BuildDevice(DeviceA, seededName, "45", "windows", New String() {"resourceProducer"})
+            Await seed.Service.Records.PublishAsync(ExchangeDriveRecordKind.Device, DeviceA, seededJson, 0, CancellationToken.None)
+            If expired Then drive.Advance(TimeSpan.FromSeconds(ExchangeDriveRecords.DeviceTtlSeconds + 60))
+
+            For run As Integer = 1 To 2
+                Dim publisher As DriveChannelPublisher = Nothing
+                Using host As New DriveChannelHost(seed.Http, seed.Tokens, seed.Config, New DriveDeviceId(seed.ExchangeFolder, Function() "", Function() DeviceA), defaultName,
+                                                   Function(url As String) False, Function() "<html>ok</html>",
+                                                   AddressOf seed.NewService,
+                                                   Function(service As ExchangeDriveService, id As String)
+                                                       publisher = New DriveChannelPublisher(service, id, defaultName, seed.Options)
+                                                       Return publisher
+                                                   End Function)
+                    Dim model As New DrivePageModel(Function() host)
+                    If serviceFirst Then
+                        host.StartIfSignedIn()
+                        Await Until(Async Function() host.Service IsNot Nothing AndAlso host.Service.Latest IsNot Nothing AndAlso
+                                                     (Await ReadAs(reader)).Devices.Count = 1 AndAlso (Await ReadAs(reader)).Devices(0).IsOnline)
+                    Else
+                        Dim manualService As ExchangeDriveService = seed.NewService(DeviceA, defaultName)
+                        Dim manualPublisher As New DriveChannelPublisher(manualService, DeviceA, defaultName, seed.Options)
+                        Try
+                            AddHandler manualService.OwnDeviceNameChanged, Sub(s, n) Assert.Equal(seededName, n)
+                            Await manualPublisher.PassAsync(CancellationToken.None)
+                            Await manualService.Records.DeleteOwnExpiredAsync(CancellationToken.None)
+                            Assert.Equal(seededName, Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
+                            Assert.Equal(seededName, manualService.OwnDeviceName)
+                        Finally
+                            manualPublisher.Dispose()
+                            manualService.Dispose()
+                        End Try
+                        host.StartIfSignedIn()
+                        Await Until(Async Function() host.Service IsNot Nothing AndAlso host.Service.Latest IsNot Nothing AndAlso
+                                                     (Await ReadAs(reader)).Devices.Count = 1 AndAlso (Await ReadAs(reader)).Devices(0).IsOnline)
+                    End If
+
+                    Assert.Equal(seededName, Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
+                    Assert.Equal(seededName, model.DeviceName)
+                    Dim sent As ExchangeDriveSendResult = Await host.Service.Packets.SendFilesAsync(
+                        {ExchangeDriveSendSource.FromBytes("check-" & run & ".txt", "text/plain", New Byte() {CByte(run)})}, DeviceB, "Phone", CancellationToken.None)
+                    Assert.True(sent.Succeeded)
+                    Dim poll As ExchangeDriveQueuePoll = Await reader.Service.Packets.PollAsync(Await reader.Service.Client.ListAllAsync(CancellationToken.None), CancellationToken.None)
+                    Dim packet As ExchangeDrivePacket = Assert.Single(poll.Packets, Function(p) p.PacketId = sent.PacketId)
+                    Assert.Equal(seededName, packet.Manifest.SenderDeviceName)
+                End Using
+                drive.Advance(TimeSpan.FromSeconds(ExchangeDriveRecords.DeviceTtlSeconds + 60))
+            Next
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function An_unavailable_first_read_never_publishes_a_replacement_name_or_deletes_an_expired_record() As Task
+        Dim drive As New FakeDriveHandler()
+        Dim defaultName As String = ExchangeDeviceAgent.DefaultDeviceName("MARK")
+        Using a As New Pc(drive, DeviceA), reader As New Pc(drive, DeviceB)
+            ' Case 1: empty Drive, listing fails with 503 -> no device record written.
+            drive.FailWhen(Function(r) r.Method = "GET" AndAlso r.Path = "/drive/v3/files", 1000, 503)
+            Dim emptyService As ExchangeDriveService = a.NewService(DeviceA, defaultName)
+            Dim emptyPublisher As New DriveChannelPublisher(emptyService, DeviceA, defaultName, a.Options)
+            Try
+                Await Assert.ThrowsAsync(Of ExchangeDriveException)(Function() emptyPublisher.PassAsync(CancellationToken.None))
+                Assert.Empty(drive.Snapshot().Where(Function(f) Not f.IsFolder))
+                drive.ClearFailures()
+                Await emptyPublisher.PassAsync(CancellationToken.None)
+                Assert.Equal("MARK (FMS Share)", Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
+            Finally
+                emptyPublisher.Dispose()
+                emptyService.Dispose()
+            End Try
+        End Using
+
+        ' Separate Drive for case 2 so DeviceA can publish cleanly then simulate a fresh restart with download 503.
+        Dim drive2 As New FakeDriveHandler()
+        Using seed As New Pc(drive2, DeviceA), reader As New Pc(drive2, DeviceB)
+            Dim seededJson As String = DriveShareRecords.BuildDevice(DeviceA, "MARK", "45", "windows", New String() {"resourceProducer"})
+            Await seed.Service.Records.PublishAsync(ExchangeDriveRecordKind.Device, DeviceA, seededJson, 0, CancellationToken.None)
+            drive2.Advance(TimeSpan.FromSeconds(ExchangeDriveRecords.DeviceTtlSeconds + 60))
+
+            drive2.FailWhen(Function(r) r.Method = "GET" AndAlso r.Path.StartsWith("/drive/v3/files/", StringComparison.Ordinal), 1000, 503)
+            Dim restartedService As ExchangeDriveService = seed.NewService(DeviceA, defaultName)
+            Dim restartedPublisher As New DriveChannelPublisher(restartedService, DeviceA, defaultName, seed.Options)
+            Try
+                Assert.Equal(0, Await restartedService.Records.DeleteOwnExpiredAsync(CancellationToken.None))
+                Assert.Equal(1, drive2.CountNamed(ExchangeDriveRecords.FileName(ExchangeDriveRecordKind.Device, DeviceA)))
+                Await Assert.ThrowsAsync(Of ExchangeDriveException)(Function() restartedPublisher.PassAsync(CancellationToken.None))
+                Assert.Equal("MARK", Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
+
+                drive2.ClearFailures()
+                Await restartedPublisher.PassAsync(CancellationToken.None)
+                Assert.Equal("MARK", Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
+                Assert.Equal("MARK", restartedService.OwnDeviceName)
+            Finally
+                restartedPublisher.Dispose()
+                restartedService.Dispose()
+            End Try
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function A_different_devices_name_is_never_adopted() As Task
+        Dim drive As New FakeDriveHandler()
+        Dim defaultName As String = ExchangeDeviceAgent.DefaultDeviceName("MARK")
+        Using a As New Pc(drive, DeviceA), b As New Pc(drive, DeviceB)
+            Dim otherJson As String = DriveShareRecords.BuildDevice(DeviceB, "Other PC", "45", "windows", New String() {"resourceProducer"})
+            Await b.Service.Records.PublishAsync(ExchangeDriveRecordKind.Device, DeviceB, otherJson, 0, CancellationToken.None)
+            ' Also plant a spoofed file named for DeviceA whose body belongs to DeviceB.
+            Dim spoofBody As Byte() = ExchangeDriveRecords.Encode(ExchangeDriveRecordKind.Device, otherJson, 0, drive.ServerNow.UtcDateTime)
+            drive.AddFile(ExchangeDriveRecords.FileName(ExchangeDriveRecordKind.Device, DeviceA), spoofBody, FakeDriveHandler.RootId, "application/json")
+
+            Using host As New DriveChannelHost(a.Http, a.Tokens, a.Config, New DriveDeviceId(a.ExchangeFolder, Function() "", Function() DeviceA), defaultName,
+                                               Function(url As String) False, Function() "<html>ok</html>",
+                                               AddressOf a.NewService,
+                                               Function(service As ExchangeDriveService, id As String) New DriveChannelPublisher(service, id, defaultName, a.Options))
+                Dim model As New DrivePageModel(Function() host)
+                host.StartIfSignedIn()
+                Await Until(Async Function() host.Service IsNot Nothing AndAlso host.Service.Latest IsNot Nothing AndAlso (Await ReadAs(b)).Devices.Count = 1)
+                Assert.Equal("MARK (FMS Share)", Assert.Single((Await ReadAs(b)).Devices).DeviceName)
+                Assert.Equal("MARK (FMS Share)", model.DeviceName)
+                Assert.Equal("MARK (FMS Share)", host.Service.OwnDeviceName)
+            End Using
+        End Using
+    End Function
+
 End Class

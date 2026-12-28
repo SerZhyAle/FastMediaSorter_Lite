@@ -20,6 +20,7 @@ Namespace Rows
                     If ModelWalk.StateOf(g, scope.Host.Parts).State = PartState.Absent Then Continue For
                     Dim gm As New GroupModel(g, scope, remembered)
                     AddHandler gm.OpenStateChanged, AddressOf OnGroupOpenStateChanged
+                    AddHandler gm.VisibilityChanged, AddressOf OnGroupVisibilityChanged
                     Me.Groups.Add(gm)
                 Next
             End If
@@ -32,6 +33,7 @@ Namespace Rows
         Public ReadOnly Property Groups As ObservableCollection(Of GroupModel)
 
         Friend Event GroupStateChanged As EventHandler
+        Friend Event GroupVisibilityChanged As EventHandler
 
         Public Function FindRow(rowId As String) As RowModel
             If String.IsNullOrEmpty(rowId) Then Return Nothing
@@ -105,6 +107,7 @@ Namespace Rows
         Public Sub Close()
             For Each g As GroupModel In Groups
                 RemoveHandler g.OpenStateChanged, AddressOf OnGroupOpenStateChanged
+                RemoveHandler g.VisibilityChanged, AddressOf OnGroupVisibilityChanged
                 g.Close()
             Next
             Groups.Clear()
@@ -112,6 +115,10 @@ Namespace Rows
 
         Private Sub OnGroupOpenStateChanged(sender As Object, e As EventArgs)
             RaiseEvent GroupStateChanged(Me, EventArgs.Empty)
+        End Sub
+
+        Private Sub OnGroupVisibilityChanged(sender As Object, e As EventArgs)
+            RaiseEvent GroupVisibilityChanged(Me, EventArgs.Empty)
         End Sub
 
     End Class

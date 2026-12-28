@@ -352,6 +352,46 @@ Public Class ExchangeStoresTests
         Assert.True(platform.Length <= 32)
     End Sub
 
+    <Fact>
+    Public Sub Default_device_name_clips_host_first_preserves_surrogates_and_avoids_double_suffix()
+        Assert.Equal("MARK (FMS Viewer)", ExchangeDeviceDescription.DefaultName("MARK", "FMS Viewer"))
+        Assert.Equal("MY PC (FMS Viewer)", ExchangeDeviceDescription.DefaultName("  MY" & ChrW(7) & "  " & vbTab & " PC  ", "FMS Viewer"))
+        Assert.Equal("Windows PC (FMS Viewer)", ExchangeDeviceDescription.DefaultName(Nothing, "FMS Viewer"))
+        Assert.Equal("Windows PC (FMS Viewer)", ExchangeDeviceDescription.DefaultName("  " & ChrW(7) & vbCrLf & "  ", "FMS Viewer"))
+        Assert.Equal("MARK", ExchangeDeviceDescription.DefaultName("  MARK  ", ""))
+
+        ' 64-character host-first clip; trailing space after clip is trimmed
+        Dim longHost As String = New String("A"c, 80)
+        Dim clipped As String = ExchangeDeviceDescription.DefaultName(longHost, "FMS Viewer")
+        Assert.Equal(64, clipped.Length)
+        Assert.Equal(New String("A"c, 51) & " (FMS Viewer)", clipped)
+        Dim spaced As String = New String("A"c, 50) & " " & New String("B"c, 10)
+        Assert.Equal(New String("A"c, 50) & " (FMS Viewer)", ExchangeDeviceDescription.DefaultName(spaced, "FMS Viewer"))
+
+        ' surrogate pair at the 51-character host boundary is not split
+        Dim withEmoji As String = New String("A"c, 50) & ChrW(&HD83D) & ChrW(&HDE00)
+        Dim safeEmoji As String = ExchangeDeviceDescription.DefaultName(withEmoji, "FMS Viewer")
+        Assert.Equal(63, safeEmoji.Length)
+        Assert.Equal(New String("A"c, 50) & " (FMS Viewer)", safeEmoji)
+        Dim fitsEmoji As String = New String("A"c, 49) & ChrW(&HD83D) & ChrW(&HDE00)
+        Dim keptEmoji As String = ExchangeDeviceDescription.DefaultName(fitsEmoji, "FMS Viewer")
+        Assert.Equal(64, keptEmoji.Length)
+        Assert.Equal(fitsEmoji & " (FMS Viewer)", keptEmoji)
+
+        ' idempotent suffix detection (case-insensitive), including over-length inputs
+        Assert.Equal("MARK (FMS Viewer)", ExchangeDeviceDescription.DefaultName("MARK (FMS Viewer)", "FMS Viewer"))
+        Assert.Equal("MARK (fms viewer)", ExchangeDeviceDescription.DefaultName("MARK (fms viewer)", "FMS Viewer"))
+        Dim longWithSuffix As String = New String("A"c, 60) & " (FMS Viewer)"
+        Assert.Equal(New String("A"c, 51) & " (FMS Viewer)", ExchangeDeviceDescription.DefaultName(longWithSuffix, "FMS Viewer"))
+
+        ' DN-1 table for Windows kit hosts
+        Assert.Equal("STREAMS Player", ExchangeDeviceDescription.DefaultShortNameForProduct("streamsplayer-windows"))
+        Assert.Equal("CyrFlip", ExchangeDeviceDescription.DefaultShortNameForProduct("cyrflip-windows"))
+        Assert.Equal("FileDO", ExchangeDeviceDescription.DefaultShortNameForProduct("filedo-windows"))
+        Assert.Equal("FMS Viewer", ExchangeDeviceDescription.DefaultShortNameForProduct("fms-windows"))
+        Assert.Equal("", ExchangeDeviceDescription.DefaultShortNameForProduct("unknown-product"))
+    End Sub
+
     Private NotInheritable Class Facts
         Implements IExchangeRoleFacts
 
@@ -463,6 +503,83 @@ Public Class ExchangeStoresTests
         Assert.Equal(held.Length, store.Count())
         Assert.Equal(before, settings.GetValue(ExchangeEntryStore.ValueName))
     End Function
+
+    Private NotInheritable Class PassthroughCipher
+        Implements IExchangeSecretCipher
+
+        Public Function Protect(plain As Byte()) As Byte() Implements IExchangeSecretCipher.Protect
+            Return CType(plain.Clone(), Byte())
+        End Function
+
+        Public Function Unprotect(blob As Byte()) As Byte() Implements IExchangeSecretCipher.Unprotect
+            Return CType(blob.Clone(), Byte())
+        End Function
+    End Class
+
+    <Fact>
+    Public Sub Token_fixture_reads_and_writes_byte_identically()
+        Dim dir As String = TempDir()
+        Dim freshDir As String = TempDir()
+        Try
+            Dim fixtureBytes As Byte() = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "exchangekit-compat-fixtures", "0.10.0", "device-token.txt"))
+            Dim cipher As New PassthroughCipher()
+            Dim store As New ExchangeCredentialStore(dir, cipher)
+            Directory.CreateDirectory(dir)
+            File.WriteAllBytes(store.FilePath, fixtureBytes)
+
+            Const pcId As String = "cvICdUgbsDuahhItEKwSOg"
+            Dim loaded As String = ""
+            Assert.True(store.TryLoad(pcId, loaded))
+
+            Dim fresh As New ExchangeCredentialStore(freshDir, cipher)
+            Assert.True(fresh.Save(pcId, loaded))
+            Assert.Equal(fixtureBytes, File.ReadAllBytes(fresh.FilePath))
+            Assert.Empty(Directory.GetFiles(freshDir, "*.tmp"))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+            If Directory.Exists(freshDir) Then Directory.Delete(freshDir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Token_save_retries_transient_lock_and_fails_safely_on_persistent_lock()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeCredentialStore(dir, New XorCipher())
+            Assert.True(store.Save(Id, Token))
+            Dim secondToken As String = New String("V"c, 42) & "A"
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+            Assert.True(store.Save(Id, secondToken))
+            Task.WaitAll(holder, releaser)
+            Dim loaded As String = ""
+            Assert.True(store.TryLoad(Id, loaded))
+            Assert.Equal(secondToken, loaded)
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+
+            Dim before As Byte() = File.ReadAllBytes(store.FilePath)
+            Using persistent As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
+                Assert.False(store.Save(Id, Token))
+            End Using
+            Assert.Equal(before, File.ReadAllBytes(store.FilePath))
+            Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
 
 End Class
 #End If

@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Collections.Generic
@@ -127,7 +127,7 @@ Friend NotInheritable Class ExchangeTrust
 
     ''' <summary>"SHA256:" plus base64 (standard alphabet, no padding) of the SHA-256 of the DER leaf (7.1).</summary>
     Public Shared Function FingerprintOf(derLeaf As Byte()) As String
-        Return FingerprintPrefix & Convert.ToBase64String(SHA256.HashData(derLeaf)).TrimEnd("="c)
+        Return FingerprintPrefix & Convert.ToBase64String(ExchangeCompat.Sha256(derLeaf)).TrimEnd("="c)
     End Function
 
     ''' <summary>True for the pin form: the prefix and 43 base64 characters (a 32-byte hash without padding).</summary>
@@ -317,7 +317,7 @@ Friend NotInheritable Class ExchangeTlsTransport
                     ssl = New SslStream(net, False, Function(sender As Object, cert As X509Certificate, chain As X509Chain, errors As SslPolicyErrors) As Boolean
                                                         If cert Is Nothing Then Return False
                                                         fingerprint = ExchangeTrust.FingerprintOf(cert.GetRawCertData())
-                                                        Using leaf As X509Certificate2 = X509CertificateLoader.LoadCertificate(cert.GetRawCertData())
+                                                        Using leaf As X509Certificate2 = ExchangeCompat.LoadCertificate(cert.GetRawCertData())
                                                             presentedKey = ExchangeTrust.FingerprintOf(leaf.PublicKey.ExportSubjectPublicKeyInfo())
                                                         End Using
                                                         sawCertificate = True
@@ -325,12 +325,28 @@ Friend NotInheritable Class ExchangeTlsTransport
                                                         If acceptAny Then Return True
                                                         Return verdict = ExchangeTrustVerdict.PlatformValid OrElse verdict = ExchangeTrustVerdict.PinMatch
                                                     End Function)
+#If NETFRAMEWORK Then
+                    Using reg As CancellationTokenRegistration = linked.Token.Register(Sub(s)
+                                                                                           Try
+                                                                                               DirectCast(s, Socket).Dispose()
+                                                                                           Catch
+                                                                                           End Try
+                                                                                       End Sub, socket)
+                        Try
+                            Await ssl.AuthenticateAsClientAsync(target, Nothing, SslProtocols.Tls12 Or SslProtocols.Tls13, False).ConfigureAwait(False)
+                        Catch ex As Exception When linked.Token.IsCancellationRequested AndAlso
+                                                   (TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is SocketException)
+                            Throw New OperationCanceledException(linked.Token)
+                        End Try
+                    End Using
+#Else
                     Dim options As New SslClientAuthenticationOptions With {
                         .TargetHost = target,
                         .EnabledSslProtocols = SslProtocols.Tls12 Or SslProtocols.Tls13,
                         .CertificateRevocationCheckMode = X509RevocationMode.NoCheck
                     }
                     Await ssl.AuthenticateAsClientAsync(options, linked.Token).ConfigureAwait(False)
+#End If
                     Dim result As New ExchangeTlsConnection(ssl, fingerprint, verdict, presentedKey)
                     ssl = Nothing
                     handedOver = True

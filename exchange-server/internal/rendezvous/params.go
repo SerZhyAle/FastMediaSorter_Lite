@@ -46,6 +46,8 @@ type Params struct {
 	// 1.13 item FL, ticket L0321); the policy carries it as Defaults.Notes. 0 is accounts.DefaultNotesPerAccount.
 	NotesPerAccount int
 	NotesMaxBytes   int64
+	// MarksMaxBytes is limits.marksBytesPerAccount (STREAM-MARKS-SYNC rule 36); 0 switches the store off.
+	MarksMaxBytes int64
 	// The ticket channel's limits (DEVICE-EXCHANGE 1.21 item GI): the policy carries them as Defaults.TicketBytes,
 	// .TicketsPerAccount and .TicketBytesPerAccount. A 0 is a value that refuses every put.
 	TicketBytes           int64
@@ -66,6 +68,9 @@ type Params struct {
 	FilePutBase         time.Duration
 	FilePutRate         int64
 	FilePutMax          time.Duration
+	// Personal access circle box queue (DEVICE-EXCHANGE 1.43 item IV).
+	CircleBoxesPerAccount int
+	CircleBytesPerAccount int64
 }
 
 // DefaultParams returns the working defaults.
@@ -97,6 +102,7 @@ func DefaultParams() Params {
 		ClipboardProbe:       500 * time.Millisecond,
 		NotesPerAccount:      accounts.DefaultNotesPerAccount,
 		NotesMaxBytes:        accounts.DefaultNotesBytes,
+		MarksMaxBytes:        accounts.DefaultMarksBytes,
 
 		TicketBytes:           accounts.DefaultTicketBytes,
 		TicketsPerAccount:     accounts.DefaultTicketsPerAccount,
@@ -113,6 +119,9 @@ func DefaultParams() Params {
 		FilePutBase: 30 * time.Second,
 		FilePutRate: 64 << 10,
 		FilePutMax:  3 * time.Hour,
+
+		CircleBoxesPerAccount: accounts.DefaultCircleBoxesPerAccount,
+		CircleBytesPerAccount: accounts.DefaultCircleBytesPerAccount,
 	}
 }
 
@@ -176,8 +185,9 @@ func (p Params) clampKeepalive(seconds int) time.Duration {
 func (p Params) Policy() accounts.Policy {
 	return accounts.Policy{MaxAccounts: p.MaxAccounts, Defaults: accounts.Limits{
 		Devices: p.DevicesPerAccount, Resources: p.ResourcesPerAccount, Broadcasts: p.BroadcastsPerAccount,
-		BroadcastsPerDevice: p.BroadcastsPerDevice, ClipboardBytes: p.ClipboardBytes, Notes: p.NotesPerAccount, NotesBytes: p.NotesMaxBytes,
+		BroadcastsPerDevice: p.BroadcastsPerDevice, ClipboardBytes: p.ClipboardBytes, Notes: p.NotesPerAccount, NotesBytes: p.NotesMaxBytes, MarksBytes: p.MarksMaxBytes,
 		TicketBytes: p.TicketBytes, TicketsPerAccount: p.TicketsPerAccount, TicketBytesPerAccount: p.TicketBytesPerAccount,
 		FileBytes: p.FileBytes, FilesPerAccount: p.FilesPerAccount, FileBytesPerAccount: p.FileBytesPerAccount,
+		CircleBoxesPerAccount: p.CircleBoxesPerAccount, CircleBytesPerAccount: p.CircleBytesPerAccount,
 	}}
 }

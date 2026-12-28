@@ -121,6 +121,96 @@ Public Class LocalizationParityTests
     End Sub
 
     ''' <summary>
+    ''' FMSWIN-1070: numeric spinner unit suffixes used by Settings pages must be registered
+    ''' across all 13 UI languages and return localized values for Russian and English.
+    ''' </summary>
+    <Fact>
+    Public Sub Settings_numeric_spinner_units_are_localized_across_all_languages()
+        Dim expected As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
+            {"с", "s"},
+            {"мин", "min"},
+            {"КБ", "KB"},
+            {"МБ", "MB"},
+            {"пикс.", "px"},
+            {"пт", "pt"}
+        }
+        Dim table = Localization.All.ToDictionary(Function(kv) kv.Key, Function(kv) kv.Value, StringComparer.Ordinal)
+        For Each pair In expected
+            Assert.True(table.ContainsKey(pair.Key), "Missing unit localization key: " & pair.Key)
+            Dim slots = table(pair.Key)
+            Assert.Equal(TranslationSlots, slots.Length)
+            For i = 0 To slots.Length - 1
+                Assert.False(String.IsNullOrWhiteSpace(slots(i)),
+                             "Empty unit translation for '" & pair.Key & "' in " & FullCodes(i + 1))
+            Next
+            Assert.Equal(pair.Value, slots(0))
+        Next
+
+        Dim saved = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "ru"
+            For Each pair In expected
+                Assert.Equal(pair.Key, Localization.T(pair.Key))
+            Next
+            Localization.CurrentCode = "en"
+            For Each pair In expected
+                Assert.Equal(pair.Value, Localization.T(pair.Key))
+            Next
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+    End Sub
+
+    ''' <summary>
+    ''' FMSWIN-1098: toolbar empty counter and PanelText file-size/speed unit keys must be
+    ''' registered across all 13 UI languages and wired at the Main_Form counter call sites.
+    ''' </summary>
+    <Fact>
+    Public Sub Toolbar_file_counter_and_panel_size_units_are_localized_across_all_languages()
+        Dim expected As New Dictionary(Of String, String)(StringComparer.Ordinal) From {
+            {"Файлов: {0}", "Files: {0}"},
+            {"Б", "B"},
+            {"КБ", "KB"},
+            {"МБ", "MB"},
+            {"ГБ", "GB"},
+            {"ТБ", "TB"},
+            {"{0} {1}", "{0} {1}"},
+            {"{0}/с", "{0}/s"}
+        }
+        Dim table = Localization.All.ToDictionary(Function(kv) kv.Key, Function(kv) kv.Value, StringComparer.Ordinal)
+        For Each pair In expected
+            Assert.True(table.ContainsKey(pair.Key), "Missing FMSWIN-1098 localization key: " & pair.Key)
+            Dim slots = table(pair.Key)
+            Assert.Equal(TranslationSlots, slots.Length)
+            For i = 0 To slots.Length - 1
+                Assert.False(String.IsNullOrWhiteSpace(slots(i)),
+                             "Empty translation for '" & pair.Key & "' in " & FullCodes(i + 1))
+            Next
+            Assert.Equal(pair.Value, slots(0))
+        Next
+
+        Dim saved = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "ru"
+            Assert.Equal("Файлов: 0", Localization.TF("Файлов: {0}", 0))
+            Localization.CurrentCode = "en"
+            Assert.Equal("Files: 0", Localization.TF("Файлов: {0}", 0))
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+
+        Dim srcDir = FindSourceDir()
+        Assert.True(srcDir IsNot Nothing, "Could not locate the src\ directory from the test binary.")
+        Dim locText = File.ReadAllText(Path.Combine(srcDir, "Main_Form.Localization.vb"))
+        Dim scanText = File.ReadAllText(Path.Combine(srcDir, "Main_Form.FileScanning.vb"))
+        Dim opsText = File.ReadAllText(Path.Combine(srcDir, "Main_Form.FileOperations.vb"))
+        Assert.Contains("RefreshFileCounterLanguage()", locText)
+        Assert.Contains("Localization.TF(""Файлов: {0}"", 0)", locText)
+        Assert.Contains("Localization.TF(""Файлов: {0}"", 0)", scanText)
+        Assert.Contains("Localization.TF(""Файлов: {0}"", 0)", opsText)
+    End Sub
+
+    ''' <summary>
     ''' Every string the code passes to Localization.T / TC must be registered. Without
     ''' this a new call site shows Russian to all 13 languages and nothing complains -
     ''' the exact failure the soft fallback is designed to hide.

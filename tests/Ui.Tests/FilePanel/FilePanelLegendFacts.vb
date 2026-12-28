@@ -228,9 +228,9 @@ Namespace FilePanel
 
                 Dim line As StatusLine = ctx.Panel.Status()
                 Assert.Contains("big_2400mb.mp4", line.Text)
-                Assert.Contains("323.0 MB / 2.4 GB", line.Text)
+                Assert.Contains("323.0 МБ / 2.4 ГБ", line.Text)
                 Assert.Contains("13%", line.Text)
-                Assert.Contains("16.1 MB/s", line.Text)
+                Assert.Contains("16.1 МБ/с", line.Text)
                 Assert.Equal(0.131, line.Fraction.Value, 2)
             End Using
         End Function
@@ -265,6 +265,39 @@ Namespace FilePanel
                              FilePanelStatus.Pane(pane))
             End Using
         End Function
+
+        <Fact> <Trait("Kind", "UiModel")> <Trait("Window", "files")>
+        Public Sub Pane_line_omits_failure_text_already_shown_in_window_banner()
+            FilePanelThreadFacts.InPaneView(
+                Sub(ctx As ViewerPageContext, view As FilePanelPaneView, win As System.Windows.Window, folder As String)
+                    Dim session As New FixtureSession()
+                    ctx.Panel.Attach(session)
+                    Dim descriptor As New ResourceDescriptor With {
+                        .Id = "nas", .DisplayName = "NAS", .Kind = ResourceKind.Sftp, .RootPath = "/root"
+                    }
+                    Dim place As ManagerPlace = ManagerPlace.ForResource(descriptor)
+                    Dim provider As New ManagerFakeProvider()
+                    provider.FailedTree = "/root"
+                    ctx.Panel.ResourceSource = Function() New List(Of ResourceDescriptor) From {descriptor}
+                    ctx.Panel.PlaceOpener = Function(p, cancel) ManagerOpenResult.Ok(provider)
+
+                    Dim pane As PaneModel = view.Pane
+                    Dim pushed As String = ""
+                    pane.BindStatus(Sub(text) pushed = If(text, ""))
+                    ListTestHost.WaitFor(pane.NavigateAsync(ManagerIntent.Go, ManagerLocation.AtRoot(place)), win.Dispatcher)
+
+                    Dim errText As String = pane.PlaceFailureText
+                    Assert.False(String.IsNullOrEmpty(errText))
+                    Assert.Equal(errText, ctx.Panel.Status().Text)
+                    Assert.Equal(Tone.Warning, ctx.Panel.Status().Tone)
+                    Assert.DoesNotContain(errText, FilePanelStatus.Pane(pane), StringComparison.Ordinal)
+                    Assert.DoesNotContain(errText, pushed, StringComparison.Ordinal)
+
+                    ctx.Panel.ClearStatus()
+                    Assert.Contains(errText, FilePanelStatus.Pane(pane), StringComparison.Ordinal)
+                    Assert.Contains(errText, pushed, StringComparison.Ordinal)
+                End Sub)
+        End Sub
 
         Private Shared Async Function SelectFirstRowAsync(ctx As ViewerPageContext) As Task
             Dim pane As PaneModel = ctx.Panel.PaneA

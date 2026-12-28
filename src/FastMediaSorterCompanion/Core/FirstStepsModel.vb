@@ -50,6 +50,11 @@ Friend Module FirstStepsModel
     Friend Const StepExchangeAccountId As String = "step.exchange-account"
     Friend Const StepExchangeServerId As String = "step.exchange-server"
 
+    Friend Function ServerFeaturesCommandIsVisible(facts As StepFacts) As Boolean
+        Dim f As StepFacts = If(facts, New StepFacts())
+        Return Not f.ServerFeaturesOn
+    End Function
+
     Friend Function AutostartIsDone(facts As StepFacts) As Boolean
         Dim f As StepFacts = If(facts, New StepFacts())
         Return f.AutostartOn OrElse f.AutostartPackaged

@@ -10,7 +10,10 @@ Imports FastMediaSorterCompanion
 Imports Xunit
 
 ''' <summary>Slice 12-A2 of ticket FMSWIN-0401: the network policy apply without a window. Every fact runs over a scratch
-''' settings hive and a status whose server is stopped (or a pushed answer given by the test), so no worker is started.</summary>
+''' settings hive and a status whose server is stopped (or a pushed answer given by the test), so no worker is started.
+''' Uses <see cref="ScratchHive"/> and mutates <c>CompanionGlobals.SettingsAppNameOverride</c>, so it stays serialized in
+''' <see cref="ScheduledCollection"/> (FMSWIN-1021).</summary>
+<Collection(ScheduledCollection.Name)>
 Public Class NetworkPolicyApplyTests
 
     Private NotInheritable Class FakeQuestions

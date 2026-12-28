@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Security.Cryptography
@@ -49,7 +49,7 @@ Friend NotInheritable Class ExchangeDriveAuth
     ''' <summary>A fresh PKCE code verifier: 32 random bytes, base64url - 43 characters of the RFC 7636 verifier
     ''' alphabet ([A-Za-z0-9-_]), 256 bits of entropy.</summary>
     Public Shared Function NewCodeVerifier() As String
-        Return Base64Url(RandomNumberGenerator.GetBytes(32))
+        Return Base64Url(ExchangeCompat.RandomBytes(32))
     End Function
 
     ''' <summary>The S256 challenge for a verifier: base64url of the SHA-256 of its ASCII bytes, no padding (RFC 7636
@@ -64,7 +64,7 @@ Friend NotInheritable Class ExchangeDriveAuth
     ''' <summary>A fresh cross-site state value: 16 random bytes, base64url. The listener refuses a redirect whose
     ''' state does not match what was sent.</summary>
     Public Shared Function NewState() As String
-        Return Base64Url(RandomNumberGenerator.GetBytes(16))
+        Return Base64Url(ExchangeCompat.RandomBytes(16))
     End Function
 
     ''' <summary>The authorization URL the caller opens in the system browser. Carries exactly the parameters of the

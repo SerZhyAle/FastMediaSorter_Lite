@@ -1,0 +1,2 @@
+v1	2026-12-23T02:00:00	run	ok	11111111111141118111111111111103	schedule	310	0	0	987654	8200	done	Dated archive backup	C:\\Work\\Finance	\\\\nas\\backups\\finance	
+v1	2026-12-24T02:00:00	run	backup-incomplete	11111111111141118111111111111103	schedule	307	0	3	980000	9100	incomplete	Dated archive backup	C:\\Work\\Finance	\\\\nas\\backups\\finance	backup-incomplete	locked|C:\\Work\\open.tmp\nchanged|C:\\Work\\doc.docx\nname-unsupported|C:\\Work\\bad.

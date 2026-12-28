@@ -55,6 +55,14 @@
     {
       "prefix": "tests/Companion.Tests/TestData/",
       "reason": "Test fixtures of the Share Manager test project: vendored worker, broadcast and ticket packet vectors. A Markdown or HTML file inside is fixture content the tests seal and deposit, not documentation"
+    },
+    {
+      "prefix": "tests/Lite.Tests/TestData/circle-v1/",
+      "reason": "Vendored Rung 1 conformance vectors for DEVICE-EXCHANGE circle-v1 (copied byte-for-byte with PROVENANCE.txt); README.md is fixture data, not maintained documentation"
+    },
+    {
+      "prefix": "exchange-server/testdata/catalog/circle-v1/",
+      "reason": "Vendored Rung 1 conformance vectors for DEVICE-EXCHANGE circle-v1 (copied byte-for-byte with PROVENANCE.txt); README.md is fixture data, not maintained documentation"
     }
   ],
   "localSpecificationLinks": "forbidden",

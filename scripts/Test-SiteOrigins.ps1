@@ -40,6 +40,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-SiteOrigins' 2 'the check could not complete' }
 $Root = [IO.Path]::GetFullPath($Root)
 if (-not $Declaration) { $Declaration = Join-Path $Root 'scripts/site-origins.json' }
@@ -58,14 +59,33 @@ function SiteDiskPath([string]$servedRel) {
     return Join-Path $SiteRoot ($norm -replace '/', [IO.Path]::DirectorySeparatorChar)
 }
 
-foreach ($f in @($Declaration, $TrustCopy) + @($PrivacyPages | ForEach-Object { SiteDiskPath $_ })) {
-    if (-not (Test-Path -LiteralPath $f)) { Exit-Verdict 'Test-SiteOrigins' 2 "missing input: $f" }
+$requiredInputs = @($Declaration, $TrustCopy) + @($PrivacyPages | ForEach-Object { SiteDiskPath $_ })
+$inputCheck = (Test-FileDoPaths -Path $requiredInputs).paths
+for ($i = 0; $i -lt $requiredInputs.Count; $i++) {
+    if (-not $inputCheck[$i].exists) { Exit-Verdict 'Test-SiteOrigins' 2 "missing input: $($requiredInputs[$i])" }
 }
 
 $problems = [Collections.Generic.List[string]]::new()
 function Problem([string]$message) { $problems.Add($message) }
 
-function Read-Utf8([string]$path) { [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false)) }
+$utf8Cache = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+function Warm-Utf8Cache([string[]]$paths) {
+    $missing = [Collections.Generic.List[string]]::new()
+    $seenWarm = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($p in $paths) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
+        $fp = [IO.Path]::GetFullPath($p)
+        if (-not $utf8Cache.ContainsKey($fp) -and $seenWarm.Add($fp)) { $missing.Add($fp) }
+    }
+    if ($missing.Count -eq 0) { return }
+    $loaded = Read-FileDoTexts -Path $missing.ToArray() -Encoding 'utf-8' -MaxBytes '8MB'
+    foreach ($kv in $loaded.GetEnumerator()) { $utf8Cache[$kv.Key] = $kv.Value }
+}
+function Read-Utf8([string]$path) {
+    $fp = [IO.Path]::GetFullPath($path)
+    if (-not $utf8Cache.ContainsKey($fp)) { $utf8Cache[$fp] = Read-FileDoText -Path $fp -Encoding 'utf-8' -MaxBytes '8MB' }
+    return $utf8Cache[$fp]
+}
 
 # --- 1: the declaration ---------------------------------------------------------------------------
 $decl = Read-Utf8 $Declaration | ConvertFrom-Json
@@ -84,10 +104,11 @@ $forbidden = @($decl.forbidden | ForEach-Object { ([string]$_).ToLowerInvariant(
 # --- 2: what every published page contacts --------------------------------------------------------
 $pages = [Collections.Generic.List[string]]::new()
 function Add-Pages([string]$diskBase, [string]$servedPrefix, [switch]$Recurse) {
-    if (-not (Test-Path -LiteralPath $diskBase)) { return }
-    $files = if ($Recurse) { Get-ChildItem -LiteralPath $diskBase -Filter '*.html' -File -Recurse } else { Get-ChildItem -LiteralPath $diskBase -Filter '*.html' -File }
+    if (-not (Test-FileDoPath -Path $diskBase -PathType Container)) { return }
+    $depth = if ($Recurse) { 0 } else { 1 }
+    $files = @(Get-FileDoFiles -Path $diskBase -Name '*.html' -Depth $depth)
     foreach ($f in $files) {
-        $sub = $f.FullName.Substring($diskBase.Length).TrimStart('\', '/') -replace '\\', '/'
+        $sub = $f.fullPath.Substring($diskBase.Length).TrimStart('\', '/') -replace '\\', '/'
         $rel = if ($servedPrefix) { "$servedPrefix/$sub" } else { $sub }
         $pages.Add($rel)
     }
@@ -139,7 +160,9 @@ function Get-Contacts([string]$text, [bool]$html) {
 # page -> set of contacted hosts (own site excluded); the page's local stylesheets and scripts count
 $virtualRoot = Join-Path $Root '__served__'
 $virtualRootPrefix = $virtualRoot + [IO.Path]::DirectorySeparatorChar
+$assetExistsCache = [Collections.Generic.Dictionary[string, bool]]::new([StringComparer]::OrdinalIgnoreCase)
 $contacts = [ordered]@{}
+Warm-Utf8Cache @($pages | ForEach-Object { SiteDiskPath $_ })
 foreach ($rel in $pages) {
     $full = SiteDiskPath $rel
     $raw = Read-Utf8 $full
@@ -154,7 +177,11 @@ foreach ($rel in $pages) {
         if (-not $vCand.StartsWith($virtualRootPrefix, [StringComparison]::OrdinalIgnoreCase)) { continue }
         $servedTarget = [IO.Path]::GetRelativePath($virtualRoot, $vCand).Replace('\', '/')
         $path = SiteDiskPath $servedTarget
-        if (Test-Path -LiteralPath $path) {
+        $fpAsset = [IO.Path]::GetFullPath($path)
+        if (-not $assetExistsCache.ContainsKey($fpAsset)) {
+            $assetExistsCache[$fpAsset] = Test-FileDoPath -Path $fpAsset -PathType Leaf
+        }
+        if ($assetExistsCache[$fpAsset]) {
             foreach ($h in Get-Contacts (Read-Utf8 $path) $false) { [void]$hosts.Add($h) }
         }
     }

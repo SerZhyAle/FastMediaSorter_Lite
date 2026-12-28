@@ -101,6 +101,8 @@ Friend NotInheritable Class ScheduledUiContext
 
     Private _scheduledRows As IReadOnlyList(Of ScheduledListRow)
     Private _scheduledLoadFailed As Boolean
+    Private _lastVerdicts As IReadOnlyDictionary(Of String, String)
+    Private _statusDispatcher As System.Windows.Threading.Dispatcher
 
     ''' <summary>Replaces <c>Engine.Snapshot()</c>; Nothing = the engine.</summary>
     Friend Property ReadScheduledSnapshot As Func(Of IReadOnlyList(Of ScheduledOperationState))
@@ -110,12 +112,39 @@ Friend NotInheritable Class ScheduledUiContext
     Friend Property WriteSchedulePaused As Action(Of Boolean)
     ''' <summary>Replaces <c>Engine.LastFailure</c>; Nothing = the engine.</summary>
     Friend Property ReadLastFailure As Func(Of ScheduledFailureInfo)
+    ''' <summary>Replaces <c>Engine.UnreadableFiles</c>; Nothing = the engine.</summary>
+    Friend Property ReadUnreadableFiles As Func(Of IReadOnlyList(Of String))
     ''' <summary>The clock the next-run texts are composed with; Nothing = <c>DateTime.Now</c>.</summary>
     Friend Property ScheduledClock As Func(Of DateTime)
     ''' <summary>Set by D5 save when saving the backup password failed; <see cref="EditOperationAsync"/> shows D3 after D5 closes.</summary>
     Friend Property PasswordStoreFailedFor As String
     ''' <summary>Replaces <c>DefaultVolumeProbe</c> in D5 notes; Nothing = live probe.</summary>
     Friend Property ReadVolumeProbe As Func(Of IVolumeProbe)
+    ''' <summary>Replaces the question whether FileDO runs backup sets (FMSWIN-1208); Nothing = live FileDO.</summary>
+    Friend Property ReadFileDoHasBackupSet As Func(Of Boolean)
+    ''' <summary>Replaces <c>filedo backup set list</c>; its Nothing answer = the list could not be read. Nothing = live FileDO.</summary>
+    Friend Property ReadBackupSets As Func(Of IReadOnlyList(Of String))
+
+    Friend Function FileDoHasBackupSet() As Boolean
+        If ReadFileDoHasBackupSet IsNot Nothing Then Return ReadFileDoHasBackupSet.Invoke()
+        Return LiveBackupSetExe().Length > 0
+    End Function
+
+    Friend Function BackupSetNames() As IReadOnlyList(Of String)
+        If ReadBackupSets IsNot Nothing Then Return ReadBackupSets.Invoke()
+        Dim exe As String = LiveBackupSetExe()
+        Return If(exe.Length = 0, Nothing, FileDoBackupProbe.ListBackupSets(exe))
+    End Function
+
+    ''' <summary>The first FileDO that runs backup sets, or "". No process is started without an engine or in a fixture.</summary>
+    Private Function LiveBackupSetExe() As String
+        If Engine Is Nothing OrElse IsFixture Then Return ""
+        For Each candidate As String In New ScheduledServices().FileDoCandidates()
+            If FileDoBackupProbe.HasBackupSet(candidate) Then Return candidate
+        Next
+        Return ""
+    End Function
+
     ''' <summary>Replaces <c>Engine.StoreInstance.BackupCredentials.Has</c>; Nothing = live store.</summary>
     Friend Property ReadBackupHasPassword As Func(Of String, Boolean)
     ''' <summary>Replaces <c>ScheduledDriveRegistry.IsSignedIn</c>; Nothing = live registry.</summary>
@@ -203,6 +232,15 @@ Friend NotInheritable Class ScheduledUiContext
         Return Engine.LastFailure
     End Function
 
+    Friend Function ScheduleUnreadableFiles() As IReadOnlyList(Of String)
+        If ReadUnreadableFiles IsNot Nothing Then
+            Dim listed As IReadOnlyList(Of String) = ReadUnreadableFiles.Invoke()
+            Return If(listed, Array.Empty(Of String)())
+        End If
+        If Engine Is Nothing Then Return Array.Empty(Of String)()
+        Return Engine.UnreadableFiles
+    End Function
+
     ''' <summary>The persisted autostart switch (<c>Share_AutostartEnabled</c>), through the context's reader when one is set.</summary>
     Friend Function ScheduleAutostartOn() As Boolean
         If AutostartEnabled IsNot Nothing Then Return AutostartEnabled.Invoke()
@@ -215,14 +253,15 @@ Friend NotInheritable Class ScheduledUiContext
 
     ''' <summary>Builds the rows from the engine's in-memory snapshot and keeps them in <see cref="LastRows"/>. A failure is
     ''' logged and leaves an empty list with <see cref="LastLoadFailed"/> set; it is never shown as text.</summary>
-    Friend Function LoadScheduledRows() As IReadOnlyList(Of ScheduledListRow)
+    Friend Function LoadScheduledRows(Optional lastVerdicts As IReadOnlyDictionary(Of String, String) = Nothing) As IReadOnlyList(Of ScheduledListRow)
         Dim rows As IReadOnlyList(Of ScheduledListRow) = Array.Empty(Of ScheduledListRow)()
         Dim failed As Boolean = False
         If Engine IsNot Nothing Then
             Try
                 Dim snapshot As IReadOnlyList(Of ScheduledOperationState) =
                     If(ReadScheduledSnapshot IsNot Nothing, ReadScheduledSnapshot.Invoke(), Engine.Snapshot())
-                rows = ScheduledListRows.Build(snapshot, SchedulePaused(), ScheduleFeatureOn(), ScheduledNow())
+                Dim verdicts As IReadOnlyDictionary(Of String, String) = If(lastVerdicts, _lastVerdicts)
+                rows = ScheduledListRows.Build(snapshot, SchedulePaused(), ScheduleFeatureOn(), ScheduledNow(), verdicts)
             Catch ex As Exception
                 AppFileLogger.LogException("Scheduled operations: reading the list", ex)
                 failed = True
@@ -234,10 +273,32 @@ Friend NotInheritable Class ScheduledUiContext
         Return rows
     End Function
 
-    ''' <summary>The Load of the list <c>managerSchedList</c>: the snapshot is in memory, so the rows are built at once.</summary>
-    Friend Function LoadScheduledRowsAsync(ct As CancellationToken) As Task(Of IReadOnlyList(Of ScheduledListRow))
+    ''' <summary>The Load of the list <c>managerSchedList</c>: reads recent journal verdicts off the UI thread and builds the rows.</summary>
+    Friend Async Function LoadScheduledRowsAsync(ct As CancellationToken) As Task(Of IReadOnlyList(Of ScheduledListRow))
         ct.ThrowIfCancellationRequested()
-        Return Task.FromResult(LoadScheduledRows())
+        Dim verdicts As IReadOnlyDictionary(Of String, String) = Nothing
+        If Engine IsNot Nothing Then
+            If ReadHistory IsNot Nothing Then
+                Dim entries As IReadOnlyList(Of JournalEntry) = Nothing
+                If TryReadHistory(entries) AndAlso entries IsNot Nothing AndAlso entries.Count > 0 Then
+                    verdicts = ScheduledHistoryRows.LastOkVerdicts(entries)
+                End If
+            ElseIf Not IsFixture Then
+                verdicts = Await Task.Run(
+                    Function()
+                        Dim entries As IReadOnlyList(Of JournalEntry) = Nothing
+                        If TryReadHistory(entries) AndAlso entries IsNot Nothing AndAlso entries.Count > 0 Then
+                            Return CType(ScheduledHistoryRows.LastOkVerdicts(entries), IReadOnlyDictionary(Of String, String))
+                        End If
+                        Return Nothing
+                    End Function, ct)
+            End If
+            _lastVerdicts = verdicts
+        End If
+        ct.ThrowIfCancellationRequested()
+        Dim rows As IReadOnlyList(Of ScheduledListRow) = LoadScheduledRows(verdicts)
+        NotifyManagerStatusLine()
+        Return rows
     End Function
 
     ''' <summary>The engine's change notice, raised on any thread, delivered on the dispatcher of the subscribing page.
@@ -246,10 +307,37 @@ Friend NotInheritable Class ScheduledUiContext
         Dim engine As ScheduledEngine = Me.Engine
         If engine Is Nothing OrElse changed Is Nothing Then Return Nothing
         Dim dispatcher As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
+        System.Threading.Volatile.Write(_statusDispatcher, dispatcher)
         Dim handler As EventHandler = Sub(sender, e) dispatcher.BeginInvoke(changed)
         AddHandler engine.Changed, handler
         Return New ScheduledSubscription(Sub() RemoveHandler engine.Changed, handler)
     End Function
+
+    ''' <summary>Keeps the bottom status line of any open <c>scheduled-manager</c> window in sync after a list reload
+    ''' (including <see cref="OnScheduledChanged"/> reloads, because <c>ListPageBody</c> does not raise <c>StateChanged</c>
+    ''' when a list reload finishes).</summary>
+    Private Sub NotifyManagerStatusLine()
+        Dim dispatcher As System.Windows.Threading.Dispatcher = System.Threading.Volatile.Read(_statusDispatcher)
+        If dispatcher Is Nothing Then dispatcher = System.Windows.Application.Current?.Dispatcher
+        If dispatcher Is Nothing OrElse dispatcher.HasShutdownStarted OrElse dispatcher.HasShutdownFinished Then Return
+        dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Normal,
+            New Action(AddressOf RefreshOpenManagerStatusLines))
+    End Sub
+
+    Private Shared Sub RefreshOpenManagerStatusLines()
+        For Each window As KitWindow In KitApp.OpenWindows
+            If window Is Nothing OrElse window.Spec Is Nothing Then Continue For
+            If Not String.Equals(window.Spec.Id, ScheduledWindowSpecs.ManagerWindowId, StringComparison.Ordinal) Then Continue For
+            Dim targetDispatcher As System.Windows.Threading.Dispatcher = window.Dispatcher
+            If targetDispatcher Is Nothing OrElse targetDispatcher.HasShutdownStarted OrElse targetDispatcher.HasShutdownFinished Then Continue For
+            If targetDispatcher.CheckAccess() Then
+                window.RefreshStatus()
+            Else
+                targetDispatcher.BeginInvoke(New Action(AddressOf window.RefreshStatus))
+            End If
+        Next
+    End Sub
 
     Friend Function CreateVolumeProbe() As IVolumeProbe
         If ReadVolumeProbe IsNot Nothing Then Return ReadVolumeProbe.Invoke()

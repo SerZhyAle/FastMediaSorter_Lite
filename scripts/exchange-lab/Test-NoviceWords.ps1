@@ -39,6 +39,7 @@ $ErrorActionPreference = 'Stop'
 $watch = [Diagnostics.Stopwatch]::StartNew()
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 . (Join-Path $repoRoot 'scripts\lib\Verdict.ps1')
+. (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\Lab.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-NoviceWords' 2 'the check itself failed' }
 
@@ -128,7 +129,7 @@ function ConvertFrom-XmlText([string]$s) {
 }
 
 function Get-StringsFromFile([string]$Path, [string]$Format, [string]$Rel) {
-    $raw = [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8)
+    $raw = Read-FileDoText -Path $Path -Encoding 'utf-8'
     $lineIx = New-LineIndex $raw
     switch ($Format) {
         'vb-add13' {
@@ -199,9 +200,9 @@ function Get-StringsFromFile([string]$Path, [string]$Format, [string]$Rel) {
 
 function Write-Report([string]$Name, $Object, [string]$Markdown) {
     if (-not $Out) { return }
-    New-Item -ItemType Directory -Path $Out -Force | Out-Null
-    [IO.File]::WriteAllText((Join-Path $Out "$Name.json"), ($Object | ConvertTo-Json -Depth 12) + "`n", [Text.UTF8Encoding]::new($false))
-    [IO.File]::WriteAllText((Join-Path $Out "$Name.md"), $Markdown, [Text.UTF8Encoding]::new($false))
+    New-FileDoDirectory -Path $Out | Out-Null
+    [void](Write-FileDoText -Path (Join-Path $Out "$Name.json") -Text (($Object | ConvertTo-Json -Depth 12) + "`n") -Replace -Encoding 'utf-8')
+    [void](Write-FileDoText -Path (Join-Path $Out "$Name.md") -Text $Markdown -Replace -Encoding 'utf-8')
     Write-Host "  report: $(Join-Path $Out "$Name.md")"
 }
 
@@ -382,12 +383,31 @@ if ($PSCmdlet.ParameterSetName -eq 'static') {
         $first = $g.Group[0]
         $label = ($g.Group | ForEach-Object id) -join ', '
         $root = $repoMap[$first.project]
-        if (-not $root -or -not (Test-Path -LiteralPath $root)) { $missing += "$label (no repository for $($first.project))"; continue }
+        if (-not $root -or -not (Test-FileDoPath -Path $root -PathType Container)) { $missing += "$label (no repository for $($first.project))"; continue }
         $strings = foreach ($src in $first.strings) {
-            $pattern = Join-Path $root $src.glob
-            $files = @(Get-ChildItem -Path $pattern -File -ErrorAction SilentlyContinue)
-            if ($src.glob -like '*values`**') { $files = @(Get-ChildItem -Path (Join-Path $root (Split-Path (Split-Path $src.glob -Parent) -Parent)) -Directory -Filter 'values*' -ErrorAction SilentlyContinue | ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Filter (Split-Path $src.glob -Leaf) -File }) }
-            foreach ($f in $files) { Get-StringsFromFile $f.FullName $src.format ($f.FullName.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')) }
+            $globNorm = $src.glob -replace '\\', '/'
+            if ($src.glob -like '*values`**') {
+                $resDir = Join-Path $root (Split-Path (Split-Path $src.glob -Parent) -Parent)
+                $leaf = Split-Path $src.glob -Leaf
+                $files = @(Get-FileDoDirectories -Path $resDir -Depth 1 -Name 'values*' | ForEach-Object { Get-FileDoFiles -Path $_.fullPath -Depth 1 -Name $leaf })
+            } elseif ($globNorm -match '[*?]') {
+                $fixedPrefix = ($globNorm -split '[*?]')[0]
+                $slashIdx = $fixedPrefix.LastIndexOf('/')
+                $baseRel = if ($slashIdx -ge 0) { $fixedPrefix.Substring(0, $slashIdx) } else { '' }
+                $baseDir = if ($baseRel) { Join-Path $root ($baseRel -replace '/', '\') } else { $root }
+                $leafPat = Split-Path $src.glob -Leaf
+                $globParent = (Split-Path $globNorm -Parent) -replace '\\', '/'
+                $depth = if ($baseRel -eq $globParent) { 1 } else { 0 }
+                $rx = '^' + [regex]::Escape($globNorm).Replace('\*', '[^/]*').Replace('\?', '[^/]') + '$'
+                $files = @(Get-FileDoFiles -Path $baseDir -Depth $depth -Name $leafPat | Where-Object {
+                    $relPath = $_.fullPath.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')
+                    $relPath -match $rx
+                })
+            } else {
+                $fullSingle = Join-Path $root $src.glob
+                $files = if (Test-FileDoPath -Path $fullSingle -PathType Leaf) { @([pscustomobject]@{ fullPath = $fullSingle }) } else { @() }
+            }
+            foreach ($f in $files) { Get-StringsFromFile $f.fullPath $src.format ($f.fullPath.Substring($root.Length).TrimStart('\', '/').Replace('\', '/')) }
         }
         $strings = @($strings)
         if (-not $strings.Count) { $missing += "$label (no strings found under $($first.project))"; continue }
@@ -411,8 +431,8 @@ if ($PSCmdlet.ParameterSetName -eq 'static') {
 # --- live ---
 Write-Subject 'Test-NoviceWords' "captured screen text: $($Live -join ', ')"
 $strings = foreach ($path in $Live) {
-    if (-not (Test-Path -LiteralPath $path)) { Exit-Verdict 'Test-NoviceWords' 2 "not found: $path" }
-    $raw = [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8)
+    if (-not (Test-FileDoPath -Path $path -PathType Leaf)) { Exit-Verdict 'Test-NoviceWords' 2 "not found: $path" }
+    $raw = Read-FileDoText -Path $path -Encoding 'utf-8'
     $lineIx = New-LineIndex $raw
     $name = [IO.Path]::GetFileName($path)
     if ($raw -match '<hierarchy') {

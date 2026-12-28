@@ -260,5 +260,42 @@ Public Class TextFileSaverTests
         Assert.Single(Directory.GetFiles(_folder))
     End Sub
 
+    <Theory>
+    <InlineData(65001, False)>
+    <InlineData(65001, True)>
+    <InlineData(1200, True)>
+    <InlineData(1251, False)>
+    Public Sub Pre_change_encoding_bom_and_line_endings_survive_both_save_paths(codePage As Integer, withBom As Boolean)
+        Dim encoding As Encoding = TextEncodingDetector.CreateEncoding(codePage, False)
+        Dim text As String = "Привет" & vbCrLf & "second" & vbLf & "third" & vbCr
+        Dim preamble As Byte() = If(withBom, TextEncodingDetector.ByteOrderMarkOf(codePage, encoding), Array.Empty(Of Byte)())
+        Dim body As Byte() = encoding.GetBytes(text)
+        Dim expected(preamble.Length + body.Length - 1) As Byte
+        Buffer.BlockCopy(preamble, 0, expected, 0, preamble.Length)
+        Buffer.BlockCopy(body, 0, expected, preamble.Length, body.Length)
+
+        For Each versions As Integer In New Integer() {0, 1}
+            Dim filePath As String = Target("enc-" & codePage.ToString() & "-" & withBom.ToString() & "-" & versions.ToString() & ".txt")
+            File.WriteAllBytes(filePath, expected)
+            Dim snapshot As TextFileSnapshot = Nothing
+            TextFileSaver.ReadForEditing(filePath, snapshot)
+            Dim req As New TextSaveRequest With {
+                .TargetPath = filePath, .Text = text, .Encoding = encoding, .WithBom = withBom,
+                .Snapshot = snapshot, .BackupVersions = versions}
+            Dim outcome As TextSaveOutcome = TextFileSaver.Save(req)
+            Assert.Equal(TextSaveStatus.Saved, outcome.Status)
+            Assert.Equal(expected, File.ReadAllBytes(filePath))
+            Assert.Empty(Leftovers())
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Empty_file_save_with_no_backup_succeeds_without_leftovers()
+        Dim filePath As String = Target("empty.txt")
+        Assert.Equal(TextSaveStatus.Saved, TextFileSaver.Save(Request(filePath, "", Nothing, 0)).Status)
+        Assert.Empty(File.ReadAllBytes(filePath))
+        Assert.Empty(Leftovers())
+    End Sub
+
 End Class
 #End If

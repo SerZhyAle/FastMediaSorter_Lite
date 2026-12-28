@@ -362,6 +362,11 @@ Public Class WorkerRequest
     Public Property [type] As String = ""
     ''' <summary>Only sent for SetSharedFolders; replaces the whole list.</summary>
     Public Property folders As List(Of ShareFolder) = Nothing
+    ''' <summary>Additive defense-in-depth secret-store exclusion paths for SetSharedFolders
+    ''' (REMOTE-CONTROL 0.29 rule 33, P11). Omitted on the wire when Nothing so strict-mode
+    ''' requests stay byte-identical; note worker-side blockedPaths follow-up for fms_companion
+    ''' when serving C:\.</summary>
+    Public Property blockedPaths As List(Of String) = Nothing
     ''' <summary>SetNetworkPolicy payload. Nullable so an unset knob is OMITTED from
     ''' the JSON (JsonOpts WhenWritingNull) rather than sent as an explicit 0/false -
     ''' the worker leaves an absent field unchanged. maxConnections is clamped to

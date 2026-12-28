@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "id": "11111111111141118111111111111104",
+  "name": "Wipe free space",
+  "enabled": false,
+  "action": "fill_free_space",
+  "source": {
+    "kind": "path",
+    "path": "F:\\Scratch",
+    "recursive": false
+  },
+  "destination": {
+    "kind": "path",
+    "path": ""
+  },
+  "conditions": {
+    "types": "all",
+    "time": "all"
+  },
+  "startDate": "2026-12-12",
+  "anchorMinutes": 60,
+  "intervalMinutes": 10080,
+  "conflict": "skip",
+  "chunkSizeMb": 2000,
+  "retryMissedRunsAtStart": false,
+  "showBalloonOnError": false,
+  "halt": "none",
+  "haltDetail": "",
+  "createdAt": "2026-12-12T12:00:00",
+  "revision": 1,
+  "record": {
+    "lastOutcome": "none",
+    "lastTrigger": "schedule"
+  }
+}

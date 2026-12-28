@@ -57,6 +57,21 @@ Public Class ScheduledRemoteUiTests
     End Sub
 
     <Fact>
+    Public Sub DeviceLabel_IncludesProgramLabelEvenWhenNameContainsParentheses()
+        Dim prev As Func(Of ExchangeDeviceRecord, String) = ScheduledRemoteDialog.ProgramLabel
+        Try
+            ScheduledRemoteDialog.ProgramLabel = Function(dev) ExternalControlWords.ProgramDisplayName(dev.Product)
+            Dim pc As New ExchangeDeviceRecord("{}", "dev-pc", "MARK (FMS Share)", "fms-windows", "1.0", "Windows",
+                                               Array.Empty(Of String)(), "online", "")
+            Dim label As String = ScheduledRemoteDialog.DeviceLabel(pc)
+            Assert.Contains("MARK (FMS Share)", label)
+            Assert.Contains(ProductNames.Full, label)
+        Finally
+            ScheduledRemoteDialog.ProgramLabel = prev
+        End Try
+    End Sub
+
+    <Fact>
     Public Async Function OperationEditor_SurfacesPlainWordRefusalsAndSavesPlainCopy() As Task
         Using SceneLanguage.Apply("en")
             Dim phone As New ExchangeDeviceRecord("{}", "dev-phone", "Phone", "fms-android", "1.0", "Android",

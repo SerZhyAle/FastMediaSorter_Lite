@@ -102,7 +102,7 @@ Friend NotInheritable Class GeneralPage
 
         Dim corners = PageRows.Number(ctx, "chrome_corners", Localization.T("Скругление углов панелей"),
             Localization.T("Радиус скругления углов плавающих панелей в пикселях. 0 - прямые углы."),
-            0, 16, 6, "px",
+            0, 16, 6, Localization.T("пикс."),
             Function(p) p.ChromeCornerRadius, Sub(p, v) p.ChromeCornerRadius = v)
 
         Dim resetPlacesCommand As New KitCommand("chrome_reset_places", Localization.T("Сбросить"),

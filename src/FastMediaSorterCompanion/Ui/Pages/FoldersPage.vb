@@ -49,10 +49,10 @@ Friend NotInheritable Class FoldersPage
             .Checked = Function(r) r.Served,
             .SetChecked = Sub(r, v) ctx.SetServedFromList(r, v),
             .RowTone = Function(r) If(r.ServiceBlocked OrElse r.NetworkInService, Tone.Danger, Tone.Neutral),
-            .Same = AddressOf FolderRow.SameAs,
+            .Same = Nothing,   ' «Состояние» also depends on the server, so equal row data must not keep the old cells
             .Empty = Function() New EmptyState(Localization.T("Папок для раздачи пока нет.")) With {
                 .Detail = Localization.T("Откройте папки этого ПК на телефоне - по Wi-Fi или через интернет. Добавьте папку, отметьте её галочкой и включите общий доступ."),
-                .Command = AddCommand(ctx, Localization.T("Добавьте первый ресурс.."))},
+                .Command = AddCommand(ctx, Localization.T("Добавьте первую папку.."))},
             .Columns = New ListColumn(Of FolderRow)() {
                 New ListColumn(Of FolderRow)("folder", Localization.T("Папка"),
                     Function(r) Localization.LtrValue(r.HostPath)) With {
@@ -142,7 +142,7 @@ Friend NotInheritable Class FoldersPage
 
     ''' <summary>The question before «Убрать». Friend: FolderDialogScenes builds it for the probe.</summary>
     Friend Shared Function RemoveQuestion(ctx As ManagerPageContext, r As FolderRow) As QuestionDialog
-        Dim detail As String = Localization.T("Телефоны перестанут её видеть, а её настройки (PIN, фильтры, папка назначения) будут удалены.")
+        Dim detail As String = Localization.T("Файлы в папке останутся на месте. Телефоны перестанут её видеть, а её настройки (PIN, фильтры, папка назначения) будут удалены.")
         If FolderServeRules.WillStopServer(ctx.Folders.Rows, r.HostPath, ctx.ServerRuns, ctx.HasExternalRoots) Then
             detail = detail & Environment.NewLine & Localization.T("Это последняя отмеченная папка: раздача остановится.")
         End If

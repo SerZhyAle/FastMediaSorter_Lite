@@ -40,8 +40,9 @@ Friend NotInheritable Class ScheduledWindowSpecs
             .Searchable = False,
             .FirstPage = "scheduled",
             .StatusLine = Function() New StatusLine With {
-                .Text = ScheduledListRows.StatusLine(ctx.LastRows),
-                .Tone = If(ctx.ScheduleLastFailure() IsNot Nothing, Tone.Danger, Tone.Neutral)}}
+                .Text = ScheduledListRows.StatusLine(ctx.LastRows, ctx.ScheduleUnreadableFiles().Count),
+                .Tone = If(ctx.ScheduleLastFailure() IsNot Nothing, Tone.Danger,
+                           If(ctx.ScheduleUnreadableFiles().Count > 0, Tone.Warning, Tone.Neutral))}}
     End Function
 
     ''' <summary>The journal of the scheduled operations, in a window of its own, opened by the «Журнал» button.</summary>

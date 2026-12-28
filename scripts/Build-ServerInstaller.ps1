@@ -73,7 +73,7 @@ function Resolve-Iscc {
         (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"),
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
         "${env:ProgramFiles}\Inno Setup 6\ISCC.exe")) {
-        if (Test-Path $candidate) { return $candidate }
+        if (Test-FileDoPath -Path $candidate) { return $candidate }
     }
     return ""
 }
@@ -96,12 +96,11 @@ Write-Host "Version:     $Version"
 
 # --- stage -------------------------------------------------------------------
 Remove-FileDoItem -Path $stageDir -Permanent -IgnoreErrors
-New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
-New-Item -ItemType Directory -Path $distDir -Force | Out-Null
+[void](New-FileDoDirectory -Path @($stageDir, $distDir))
 
 foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
     $source = Join-Path $solutionDir $extra
-    if (Test-Path $source) { Copy-FileDoItem -Source $source -Destination $stageDir -Replace -Permanent }
+    if (Test-FileDoPath -Path $source) { Copy-FileDoItem -Source $source -Destination $stageDir -Replace -Permanent }
 }
 
 # The OPTIONAL viewer component (ticket 132) and its offline support - the VLC codecs, PDFium and the
@@ -139,18 +138,18 @@ if ($IncludeExchange) {
 }
 
 # --- compile installer -------------------------------------------------------
-$stageAbs = (Resolve-Path $stageDir).Path
-$distAbs  = (Resolve-Path $distDir).Path
+$stageAbs = (Resolve-FileDoPath -Path $stageDir)
+$distAbs  = (Resolve-FileDoPath -Path $distDir)
 $isccArgs = @("/DVersion=$Version", "/DSourceDir=$stageAbs", "/O$distAbs")
 # The gate, proven on the stage: the component compiles in exactly when the stage carries it. The
 # defines (/DNoExchange, /DNoOcrModels, /DOcrBest) come from the same record the User setup was
 # compiled with.
 if ($IncludeExchange) {
-    if (-not (Test-Path (Join-Path $stageDir "exchange\fms-exchange-server.exe"))) {
+    if (-not (Test-FileDoPath -Path (Join-Path $stageDir "exchange\fms-exchange-server.exe"))) {
         throw "-IncludeExchange was given but the stage has no exchange\fms-exchange-server.exe."
     }
 } else {
-    if (Test-Path (Join-Path $stageDir "exchange")) { throw "The stage carries an exchange\ folder but the shipping gate is shut (-IncludeExchange not given)." }
+    if (Test-FileDoPath -Path (Join-Path $stageDir "exchange")) { throw "The stage carries an exchange\ folder but the shipping gate is shut (-IncludeExchange not given)." }
 }
 $isccArgs += Get-InstallerIsccDefines -Manifest $payloadManifest
 if (-not $MaxCompress) {
@@ -164,17 +163,18 @@ if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE
 
 $setupName = "FastMediaSorter-$Version-windows-x64-server-setup.exe"
 $setupPath = Join-Path $distDir $setupName
-if (-not (Test-Path $setupPath)) { throw "Server installer was not produced at $setupPath." }
+if (-not (Test-FileDoPath -Path $setupPath)) { throw "Server installer was not produced at $setupPath." }
 
 $setupHash = Get-FileDoSha256 -Path $setupPath -Upper
-"$setupHash  $setupName" | Out-File -FilePath ($setupPath + ".sha256") -Encoding ascii
+[void](Write-FileDoText -Path ($setupPath + ".sha256") -Text ("$setupHash  $setupName" + [Environment]::NewLine) -Encoding 'ascii' -Replace)
 
-$sizeMb = [Math]::Round((Get-Item $setupPath).Length / 1MB, 1)
+$sizeMb = [Math]::Round((Get-FileDoInfo -Path $setupPath).sizeBytes / 1MB, 1)
 Write-Host ""
 Write-Host "Server installer ready (run it ELEVATED on the target machine):" -ForegroundColor Green
 Write-Host "  $setupPath  ($sizeMb MB)"
 Write-Host "  SHA256: $setupHash"
 
+# Interactive Explorer GUI launch; keep native.
 if ($Open) { Start-Process explorer.exe "/select,`"$setupPath`"" }
 
 . (Join-Path $PSScriptRoot 'lib\ReleaseLedgerHook.ps1')

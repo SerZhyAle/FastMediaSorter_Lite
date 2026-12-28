@@ -106,22 +106,14 @@ Friend Module DecodeCacheStore
             Directory.CreateDirectory(cacheDir)
 
             Dim target As String = EntryPath(cacheDir, key, payload.Kind)
-            Dim temporary As String = Path.Combine(cacheDir, Path.GetRandomFileName() & ".tmp")
-            Try
-                File.WriteAllBytes(temporary, payload.Bytes)
-                Swap(temporary, target)
-            Finally
-                Try
-                    If File.Exists(temporary) Then File.Delete(temporary)
-                Catch
-                End Try
-            End Try
+            Sza.AtomicFile.AtomicFile.WriteAllBytes(target, payload.Bytes)
 
             ' Right where the directory grew, oldest last-write first.
             DiskCacheTrim.TrimToBudget(cacheDir, budgetMb, DecodeCacheKey.File_Pattern)
             Return True
         Catch ex As Exception
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " decode-cache: store failed: " & ex.Message)
+            AppFileLogger.LogException("decode-cache: store failed", ex)
             Return False
         End Try
     End Function
@@ -162,31 +154,6 @@ Friend Module DecodeCacheStore
     Friend Function EntryPath(cacheDir As String, key As String, kind As DecodedPayloadKind) As String
         Return Path.Combine(cacheDir, DecodeCacheKey.FileNameFor(key, kind))
     End Function
-
-    ''' <summary>
-    ''' File.Replace keeps the destination's identity and is the right call locally, but it
-    ''' is not implemented on every network file system - and %LOCALAPPDATA% can be
-    ''' redirected onto one. The fallback loses atomicity, so it is second, never first.
-    ''' </summary>
-    Private Sub Swap(temporary As String, target As String)
-        If Not File.Exists(target) Then
-            File.Move(temporary, target)
-            Return
-        End If
-
-        Try
-            File.Replace(temporary, target, Nothing, ignoreMetadataErrors:=True)
-        Catch ex As PlatformNotSupportedException
-            ReplaceByMove(temporary, target)
-        Catch ex As IOException
-            ReplaceByMove(temporary, target)
-        End Try
-    End Sub
-
-    Private Sub ReplaceByMove(temporary As String, target As String)
-        File.Delete(target)
-        File.Move(temporary, target)
-    End Sub
 
     Private Function DeleteQuietly(storedFile As String) As Boolean
         Try

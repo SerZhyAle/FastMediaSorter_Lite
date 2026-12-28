@@ -128,6 +128,9 @@ Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 english.OpenFileDoCommander=Explore FileDO Commander, a two-panel file manager
 russian.OpenFileDoCommander=Открыть страницу двухпанельного файлового менеджера FileDO Commander
 ukrainian.OpenFileDoCommander=Відкрити сторінку двопанельного файлового менеджера FileDO Commander
+english.InstallWallpaper=Enable animated desktop wallpaper (runs at sign-in; tray icon lets you pause, tune or stop it)
+russian.InstallWallpaper=Включить анимированные обои рабочего стола (запускаются при входе в систему; значок в трее позволяет поставить на паузу, настроить или выключить их)
+ukrainian.InstallWallpaper=Увімкнути анімовані шпалери робочого столу (запускаються під час входу в систему; значок у треї дозволяє поставити на паузу, налаштувати або вимкнути їх)
 english.CompFileDO=FileDO tool and virtual disk host - always installed (disk sharing stays off until you enable it)
 russian.CompFileDO=Инструмент и хост виртуальных дисков FileDO - ставится всегда (общий доступ к дискам включается отдельно)
 ukrainian.CompFileDO=Інструмент і хост віртуальних дисків FileDO - ставиться завжди (спільний доступ до дисків вмикається окремо)
@@ -404,6 +407,7 @@ Name: "{autodesktop}\{#ShareManagerName}"; Filename: "{app}\FastMediaSorterCompa
 
 [Run]
 Filename: "https://serzhyale.github.io/FileDO/commander/"; Description: "{cm:OpenFileDoCommander}"; Flags: postinstall unchecked skipifsilent shellexec runasoriginaluser
+Filename: "{app}\{#AppExeName}"; Parameters: "--wallpaper-install"; Description: "{cm:InstallWallpaper}"; Flags: nowait postinstall unchecked skipifsilent runasoriginaluser; Check: UseModernExe
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: UseModernExe
 Filename: "{app}\{#AppExeNameX86}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent; Check: UseLegacyExe
 
@@ -453,6 +457,7 @@ Type: files; Name: "{app}\companion.log.old"
 ; [Files]), so remove it explicitly. The firewall rule itself is deleted in
 ; CurUninstallStepChanged below.
 Type: files; Name: "{app}\companion\server-features.enabled"
+Type: files; Name: "{app}\companion\firewall-prepared.marker"
 #ifndef NoExchange
 ; The exchange tree is wholly ours (the five package files), so the folder goes with it even when
 ; something stray was written beside them. The server's DATA (certificate identity, settings, log)
@@ -465,8 +470,8 @@ Type: filesandordirs; Name: "{app}\exchange"
 ; SIBLING-INVOCATION 0.1 rule 1 (FMSWIN-0907): one per-user install record per program, removed by the
 ; uninstaller. ManifestVersion is the program's APP-COMMANDS cliVersion; keep these two defines equal to
 ; ViewerCommandTable.CliVersion and ShareManagerCommandTable.CliVersion (SiblingInstallRecordTests holds it).
-#define ViewerCliVersion "1.14"
-#define ShareManagerCliVersion "1.28"
+#define ViewerCliVersion "1.19"
+#define ShareManagerCliVersion "1.34"
 [Registry]
 Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\{#AppExeName}"; Flags: uninsdeletekey; Check: UseModernExe
 Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Channel"; ValueData: "installer"; Check: UseModernExe
@@ -480,6 +485,8 @@ Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManage
 [UninstallRun]
 ; FMSWIN-0931: the optional scheduled-operations service this copy registered goes with it (spec 222 7.7).
 Filename: "{app}\FastMediaSorterCompanion.exe"; Parameters: "--remove-scheduled-service"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveScheduledService"
+; FMSWIN-1088: stop the live wallpaper host and remove its HKCU\...\Run entry on uninstall.
+Filename: "{app}\{#AppExeName}"; Parameters: "--wallpaper-uninstall"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveWallpaper"; Check: UseModernExe
 
 [Code]
 const
@@ -589,6 +596,133 @@ begin
             RegKeyExists(HKLM, 'Software\WOW6432Node\' + AppUninstallKey);
 end;
 
+#ifdef NoExchange
+{ --- preserving an existing Media Exchange Server selection (FMSWIN-1120) ---------------
+  Release builds compile with /DNoExchange while the shipping gate is shut, so Inno Setup
+  does not declare `share\exchange`. Upgrading an installation that already recorded it
+  would otherwise drop `share\exchange` from ARP (hiding the local exchange server UI and
+  making the next exchange-enabled setup skip it). Capture the prior selection in ssInstall
+  (only when the parent `share` component stays selected) and restore it in ssPostInstall. }
+var
+  PrevExchangeComponentSelected: Boolean;
+
+function CurrentUserUninstallRoot: Integer;
+begin
+  if IsAdminInstallMode then
+    Result := HKLM
+  else
+    Result := HKCU;
+end;
+
+function UserEditionUninstallKey: String;
+begin
+  Result := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7371E7F1-B8A8-4786-8173-5F5B2B6E6AC9}_is1';
+end;
+
+function CsvListHasToken(const Csv, Token: String): Boolean;
+var
+  Rest, Item: String;
+  CommaPos: Integer;
+begin
+  Result := False;
+  Rest := Csv;
+  while Rest <> '' do
+  begin
+    CommaPos := Pos(',', Rest);
+    if CommaPos > 0 then
+    begin
+      Item := Trim(Copy(Rest, 1, CommaPos - 1));
+      Delete(Rest, 1, CommaPos);
+    end
+    else
+    begin
+      Item := Trim(Rest);
+      Rest := '';
+    end;
+    if (Item <> '') and (CompareText(Item, Token) = 0) then
+    begin
+      Result := True;
+      exit;
+    end;
+  end;
+end;
+
+function CsvListEnsureToken(const Csv, Token: String): String;
+begin
+  Result := Trim(Csv);
+  if CsvListHasToken(Result, Token) then
+    exit;
+  if Result = '' then
+    Result := Token
+  else
+    Result := Result + ',' + Token;
+end;
+
+function PreviousUserHasExchangeSelection: Boolean;
+var
+  SelectedComponents: String;
+begin
+  Result := RegQueryStringValue(CurrentUserUninstallRoot, UserEditionUninstallKey,
+              'Inno Setup: Selected Components', SelectedComponents) and
+            CsvListHasToken(SelectedComponents, 'share\exchange');
+end;
+
+function ExchangeNotIncludedNoticeText: String;
+begin
+  if IsLanguage('russian') then
+    Result := 'На этом компьютере уже установлен {#ExchangeServerName}, но эта сборка установщика его не включает.' + #13#10#13#10 +
+              'Установленный {#ExchangeServerName} останется без обновления, а его отметка в списке установленных компонентов будет сохранена для следующих обновлений.' + #13#10#13#10 +
+              'Продолжить обновление остальных компонентов?'
+  else if IsLanguage('ukrainian') then
+    Result := 'На цьому комп''ютері вже встановлено {#ExchangeServerName}, але ця збірка інсталятора його не містить.' + #13#10#13#10 +
+              'Встановлений {#ExchangeServerName} залишиться без оновлення, а його позначка у списку встановлених компонентів буде збережена для наступних оновлень.' + #13#10#13#10 +
+              'Продовжити оновлення решти компонентів?'
+  else
+    Result := '{#ExchangeServerName} is already installed on this computer, but this setup package does not include it.' + #13#10#13#10 +
+              'The installed {#ExchangeServerName} will not be updated, and its recorded component selection will be kept for future upgrades.' + #13#10#13#10 +
+              'Continue updating the other components?';
+end;
+
+procedure CapturePreviousExchangeSelection;
+var
+  PrevDir, TargetDir, SelectedComponents: String;
+begin
+  PrevExchangeComponentSelected := False;
+  if not WizardIsComponentSelected('share') then
+    exit;
+  if RegQueryStringValue(CurrentUserUninstallRoot, UserEditionUninstallKey, 'InstallLocation', PrevDir) then
+  begin
+    PrevDir := RemoveBackslashUnlessRoot(Trim(PrevDir));
+    TargetDir := RemoveBackslashUnlessRoot(Trim(ExpandConstant('{app}')));
+    if (PrevDir <> '') and (CompareText(PrevDir, TargetDir) <> 0) and
+       (not FileExists(ExpandConstant('{app}\exchange\fms-exchange-server.exe'))) then
+      exit;
+  end;
+  if RegQueryStringValue(CurrentUserUninstallRoot, UserEditionUninstallKey,
+       'Inno Setup: Selected Components', SelectedComponents) then
+    PrevExchangeComponentSelected := CsvListHasToken(SelectedComponents, 'share\exchange');
+  if PrevExchangeComponentSelected then
+    Log('This setup does not include {#ExchangeServerName}; preserving prior share\exchange ARP selection without updating exchange files.');
+end;
+
+procedure RestorePreviousExchangeSelection;
+var
+  CurrentValue, UpdatedValue: String;
+begin
+  if not PrevExchangeComponentSelected then
+    exit;
+  CurrentValue := '';
+  RegQueryStringValue(CurrentUserUninstallRoot, UserEditionUninstallKey,
+    'Inno Setup: Selected Components', CurrentValue);
+  UpdatedValue := CsvListEnsureToken(CurrentValue, 'share\exchange');
+  if RegWriteStringValue(CurrentUserUninstallRoot, UserEditionUninstallKey,
+       'Inno Setup: Selected Components', UpdatedValue) then
+    Log('Preserved share\exchange in Inno Setup: Selected Components (' + UpdatedValue + ').')
+  else
+    Log('WARNING: failed to preserve share\exchange in Inno Setup: Selected Components.');
+end;
+#endif
+
 function ServerEditionConflictText: String;
 begin
   if IsLanguage('russian') then
@@ -649,34 +783,47 @@ end;
 function InitializeSetup: Boolean;
 begin
   Result := True;
-  if not ServerEditionInstalled then
-    exit;
-
-  { Silent (winget / scripted) installs must fail CLEARLY rather than quietly land a
-    second sharing host on a server. An explicit, documented flag opts out. }
-  if WizardSilent then
+  if ServerEditionInstalled then
   begin
-    { ..but an UPDATE of an installation that is already on this machine is not that
-      case, and blocking it was a real trap: winget passes no such flag, so on every
-      machine running the Server edition `winget upgrade` failed permanently and the
-      viewer could never be updated again through the channel that installed it. An
-      update replaces viewer files and touches nothing the service owns - the Share
-      Manager already connects to the service instead of spawning a second worker.
-      A FIRST silent install still stops. }
-    if PreviousInstallationExists then
-      exit;
-    if CompareText(ExpandConstant('{param:ALLOWSERVEREDITION|no}'), 'no') = 0 then
+    { Silent (winget / scripted) installs must fail CLEARLY rather than quietly land a
+      second sharing host on a server. An explicit, documented flag opts out. }
+    if WizardSilent then
     begin
-      SuppressibleMsgBox(ServerEditionSilentText, mbError, MB_OK, IDOK);
-      Result := False;
+      { ..but an UPDATE of an installation that is already on this machine is not that
+        case, and blocking it was a real trap: winget passes no such flag, so on every
+        machine running the Server edition `winget upgrade` failed permanently and the
+        viewer could never be updated again through the channel that installed it. An
+        update replaces viewer files and touches nothing the service owns - the Share
+        Manager already connects to the service instead of spawning a second worker.
+        A FIRST silent install still stops. }
+      if (not PreviousInstallationExists) and
+         (CompareText(ExpandConstant('{param:ALLOWSERVEREDITION|no}'), 'no') = 0) then
+      begin
+        SuppressibleMsgBox(ServerEditionSilentText, mbError, MB_OK, IDOK);
+        Result := False;
+        exit;
+      end;
+    end
+    else
+    begin
+      { Interactive: explain the consequence and let the user decide. Installing the
+        viewer over a Server edition is legitimate - the two only collide over HOSTING,
+        and the Share Manager already resolves that by connecting instead of spawning. }
+      if SuppressibleMsgBox(ServerEditionConflictText, mbInformation, MB_OKCANCEL, IDOK) <> IDOK then
+      begin
+        Result := False;
+        exit;
+      end;
     end;
-    exit;
   end;
-
-  { Interactive: explain the consequence and let the user decide. Installing the
-    viewer over a Server edition is legitimate - the two only collide over HOSTING,
-    and the Share Manager already resolves that by connecting instead of spawning. }
-  Result := SuppressibleMsgBox(ServerEditionConflictText, mbInformation, MB_OKCANCEL, IDOK) = IDOK;
+#ifdef NoExchange
+  if PreviousUserHasExchangeSelection then
+  begin
+    Log('Existing User installation includes {#ExchangeServerName}, which is not part of this setup and will not be updated.');
+    if not WizardSilent then
+      Result := SuppressibleMsgBox(ExchangeNotIncludedNoticeText, mbInformation, MB_OKCANCEL, IDOK) = IDOK;
+  end;
+#endif
 end;
 
 { Can the x64 mainline actually run here? Its bundled .NET 10 runtime requires
@@ -1061,12 +1208,15 @@ begin
   Result := (ResultCode = 0);
 end;
 
-procedure AddServerFirewallRule;
+function AddServerFirewallRule: Boolean;
 var
   ResultCode: Integer;
   Exe: String;
 begin
+  Result := False;
   Exe := ExpandConstant('{app}\companion\fms-share-worker.exe');
+  if not FileExists(Exe) then
+    exit;
   { Idempotent and scoped to THIS program: drop every rule aimed at this exe, then add a
     program-scoped inbound allow (survives the worker's listen port). profile=domain,private,public
     so a dedicated server on a Public network is covered. Never a delete by name: the name is
@@ -1074,8 +1224,18 @@ begin
     service's port while the Share Manager said sharing works (ticket FMSWIN-0372). }
   Exec('netsh', 'advfirewall firewall delete rule name=all program="' + Exe + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=TCP profile=domain,private,public enable=yes',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=TCP profile=domain,private,public enable=yes',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+end;
+
+procedure WriteFirewallPreparedMarker;
+begin
+  { Records that the program-scoped firewall rule was prepared during install so personal
+    mode can activate its direct LAN path after linking without a UAC prompt (REMOTE-CONTROL
+    0.29 rule 34, Q3). This marker NEVER opens a listening port or enables server features
+    on its own (canon invariant 11). Removed via [UninstallDelete]. }
+  SaveStringToFile(ExpandConstant('{app}\companion\firewall-prepared.marker'),
+    'prepared ' + GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':') + #13#10, False);
 end;
 
 procedure WriteServerFeaturesMarker;
@@ -1092,6 +1252,15 @@ end;
 function InstalledWorkerExe: String;
 begin
   Result := ExpandConstant('{app}\companion\fms-share-worker.exe');
+end;
+
+function ShouldPrepareServerFirewallRule: Boolean;
+begin
+  { REMOTE-CONTROL 0.29 rule 34 (Q3) + canon invariant 11: when Setup already runs elevated
+    and installs the Share component, prepare the program-scoped firewall rule up front so
+    personal-mode linking needs zero UAC prompts. Does NOT open any port or write
+    server-features.enabled; the worker stays dormant until linked or explicitly enabled. }
+  Result := IsAdminInstallMode and WizardIsComponentSelected('share') and FileExists(InstalledWorkerExe);
 end;
 
 { Does Windows Firewall hold any rule aimed at this installation's worker - ours by
@@ -1649,6 +1818,32 @@ begin
     '" -AppDir "' + AppDir + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
+{ Stops a running live wallpaper host (FastMediaSorter_LITE.exe --wallpaper) before
+  Setup replaces its files during an upgrade or reinstall (FMSWIN-1088). The host uses
+  FastMediaSorterWallpaperMutex rather than the viewer's AppMutex, so Inno Setup cannot
+  detect or close it automatically. Best-effort: never aborts Setup. }
+procedure StopWallpaperHost(const AppDir: String);
+var
+  ExePath: String;
+  ResultCode: Integer;
+begin
+  if not UseModernExe then
+    exit;
+  if not CheckForMutexes('FastMediaSorterWallpaperMutex') then
+    exit;
+  ExePath := AddBackslash(AppDir) + '{#AppExeName}';
+  if not FileExists(ExePath) then
+  begin
+    Log('Wallpaper host mutex is active, but ' + ExePath + ' does not exist; skipping stop.');
+    exit;
+  end;
+  Log('Stopping running live wallpaper host before replacing files.');
+  if not Exec(ExePath, '--wallpaper-stop', AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Log('Failed to launch wallpaper stop command (code ' + IntToStr(ResultCode) + ').')
+  else if ResultCode <> 0 then
+    Log('Wallpaper stop command exited with code ' + IntToStr(ResultCode) + '.');
+end;
+
 var
   { The Share Manager ran when Setup started (FMSWIN-0932): Setup ends it to replace its
     files, so Setup starts it again at the end - in a silent run (winget) too, or sharing
@@ -1696,6 +1891,7 @@ begin
     Log('Share Manager is running: Setup ends it now and starts it again when done.');
   ExtractTemporaryFile('stop-companion.ps1');
   StopCompanionWorker(ExpandConstant('{tmp}\stop-companion.ps1'), ExpandConstant('{app}'));
+  StopWallpaperHost(ExpandConstant('{app}'));
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
@@ -1758,6 +1954,10 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+#ifdef NoExchange
+  if CurStep = ssInstall then
+    CapturePreviousExchangeSelection;
+#endif
   if CurStep = ssPostInstall then
     WithdrawUndisplayableImageAssociations;
   if (CurStep = ssPostInstall) and ShouldRegisterImageAssociations then
@@ -1768,6 +1968,10 @@ begin
     RegisterRequestedDocumentAssociations;
   if CurStep = ssPostInstall then
     RestartShareServiceIfAutomatic;
+#ifdef NoExchange
+  if CurStep = ssPostInstall then
+    RestorePreviousExchangeSelection;
+#endif
   if (CurStep = ssPostInstall) and ShouldInstallServerFeatures then
   begin
     { The marker is the gate the non-elevated app reads, so it is written ONLY once the
@@ -1775,13 +1979,31 @@ begin
       no connection could ever reach the worker. }
     if IsAdminInstallMode then
     begin
-      AddServerFirewallRule;
-      WriteServerFeaturesMarker;
+      if AddServerFirewallRule then
+      begin
+        WriteFirewallPreparedMarker;
+        WriteServerFeaturesMarker;
+      end;
     end
     else if EnableServerFeaturesElevated then
-      WriteServerFeaturesMarker
+    begin
+      WriteFirewallPreparedMarker;
+      WriteServerFeaturesMarker;
+    end
     else
       SuppressibleMsgBox(ServerFeaturesElevationFailedText, mbInformation, MB_OK, IDOK);
+  end
+  else if (CurStep = ssPostInstall) and ShouldPrepareServerFirewallRule then
+  begin
+    { Prepare only: never writes server-features.enabled, never launches Share Manager,
+      and never starts the worker (canon invariant 11; REMOTE-CONTROL 0.29 rule 34). }
+    if AddServerFirewallRule then
+    begin
+      WriteFirewallPreparedMarker;
+      Log('Prepared program-scoped firewall rule for fms-share-worker.exe; listening port remains off until linked or explicitly enabled.');
+    end
+    else
+      Log('WARNING: could not prepare program-scoped firewall rule for fms-share-worker.exe; personal mode will fall back to exchange relay.');
   end;
   { Launch the Share Manager once the install is fully done (after the Finished
     page), so the user lands in the UI to pick a folder and start the server -

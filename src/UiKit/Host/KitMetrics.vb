@@ -74,6 +74,7 @@ Namespace Host
         Public Property DialogNarrow As Double
         Public Property DialogMedium As Double
         Public Property DialogWide As Double
+        Public Property DialogExtraWide As Double
         Public Property DialogPad As Double
         Public Property AnswerRowHeight As Double
         Public Property AnswerGap As Double
@@ -175,6 +176,7 @@ Namespace Host
                 .DialogNarrow = 400.0 * f,
                 .DialogMedium = 480.0 * f,
                 .DialogWide = 640.0 * f,
+                .DialogExtraWide = 920.0 * f,
                 .DialogPad = 12.0 * f,
                 .AnswerRowHeight = ByProfile(profile, 40.0, 40.0, 56.0) * rowScale,
                 .AnswerGap = 8.0 * f,

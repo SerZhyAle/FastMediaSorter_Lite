@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "libraryId": "Sza.FileEngineKit",
+  "version": "26.1227.0755",
+  "sourceCommit": "1de6f125b97a9e1d9f1938f32fe7ba08459a3ff0",
+  "contracts": [
+    {
+      "id": "SIBLING-INVOCATION",
+      "version": "0.6"
+    },
+    {
+      "id": "WINDOWS-FILE-ENGINE",
+      "version": "0.1"
+    }
+  ]
+}

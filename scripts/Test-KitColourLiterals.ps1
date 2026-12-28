@@ -36,6 +36,7 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 
 trap {
     Write-Host "  $($_.Exception.Message)"
@@ -125,14 +126,14 @@ $Root = [IO.Path]::GetFullPath($Root)
 Write-Subject 'Test-KitColourLiterals' "colour literals in the kit sources against the reviewed allow-list; $(Get-TreeLabel $Root)"
 
 $allowPath = Join-Path $PSScriptRoot 'kit-colour-allow.jsonl'
-if (-not (Test-Path -LiteralPath $allowPath -PathType Leaf)) {
+if (-not (Test-FileDoPath -Path $allowPath -PathType Leaf)) {
     Exit-Verdict 'Test-KitColourLiterals' 2 "allow-list not found: $allowPath"
 }
 
 $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 $allowEntries = @()
 $lineNo = 0
-foreach ($line in [IO.File]::ReadLines($allowPath)) {
+foreach ($line in (Read-FileDoLines -Path $allowPath)) {
     $lineNo++
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     try {
@@ -158,7 +159,7 @@ $scanRoots = @('src/UiKit', 'src/UiKitHost')
 $existingRoots = @()
 foreach ($sr in $scanRoots) {
     $abs = Join-Path $Root $sr
-    if (Test-Path -LiteralPath $abs -PathType Container) { $existingRoots += $abs }
+    if (Test-FileDoPath -Path $abs -PathType Container) { $existingRoots += $abs }
 }
 if ($existingRoots.Count -eq 0) {
     Exit-Verdict 'Test-KitColourLiterals' 2 'neither src/UiKit nor src/UiKitHost exists'
@@ -167,7 +168,8 @@ if ($existingRoots.Count -eq 0) {
 $rootPrefixLen = $Root.TrimEnd('\', '/').Length + 1
 $kitFiles = [Collections.Generic.List[object]]::new()
 foreach ($absRoot in $existingRoots) {
-    foreach ($f in [IO.Directory]::EnumerateFiles($absRoot, '*', [IO.SearchOption]::AllDirectories)) {
+    foreach ($entry in (Get-FileDoFiles -Path $absRoot)) {
+        $f = $entry.fullPath
         $rel = $f.Substring($rootPrefixLen).Replace('\', '/')
         if ($rel -match '(?i)(^|/)(bin|obj)/') { continue }
         $ext = [IO.Path]::GetExtension($f)
@@ -186,10 +188,14 @@ $problems = [Collections.Generic.List[string]]::new()
 $findingsTotal = 0
 $allowedHits = 0
 
+$scannedHoldsLiteral = @{}
+$colourPaths = @($kitFiles | ForEach-Object { $_.Full }) + @($allowEntries | ForEach-Object { Join-Path $Root ($_.path.Replace('/', '\')) })
+$colourTexts = Read-FileDoTexts -Path $colourPaths -MaxBytes '8MB' -AllowMissing
 foreach ($item in ($kitFiles | Sort-Object Rel)) {
-    $text = [IO.File]::ReadAllText($item.Full)
+    $text = $colourTexts[[IO.Path]::GetFullPath($item.Full)]
     $isXaml = [IO.Path]::GetExtension($item.Full) -ieq '.xaml'
     $findings = if ($isXaml) { @(Find-XamlLiterals $text) } else { @(Find-VbLiterals $text) }
+    $scannedHoldsLiteral[$item.Rel] = ($findings.Count -gt 0)
     if ($findings.Count -eq 0) { continue }
     if ($allowed.Contains($item.Rel)) {
         $allowedHits++
@@ -203,12 +209,18 @@ foreach ($item in ($kitFiles | Sort-Object Rel)) {
 
 # A stale allow-list entry (its file is gone or no longer holds a literal) fails, so the list only shrinks.
 foreach ($entry in $allowEntries) {
-    $abs = Join-Path $Root ($entry.path.Replace('/', '\'))
-    if (-not (Test-Path -LiteralPath $abs -PathType Leaf)) {
+    if ($scannedHoldsLiteral.ContainsKey($entry.path)) {
+        if (-not $scannedHoldsLiteral[$entry.path]) {
+            $problems.Add("stale allow-list entry: $($entry.path) holds no colour literal any more")
+        }
+        continue
+    }
+    $abs = [IO.Path]::GetFullPath((Join-Path $Root ($entry.path.Replace('/', '\'))))
+    if (-not $colourTexts.ContainsKey($abs)) {
         $problems.Add("stale allow-list entry: $($entry.path) does not exist")
         continue
     }
-    $text = [IO.File]::ReadAllText($abs)
+    $text = $colourTexts[$abs]
     $holds = if ([IO.Path]::GetExtension($abs) -ieq '.xaml') { @(Find-XamlLiterals $text).Count -gt 0 } else { @(Find-VbLiterals $text).Count -gt 0 }
     if (-not $holds) {
         $problems.Add("stale allow-list entry: $($entry.path) holds no colour literal any more")

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "about": "Single source of truth for FMSWIN-1266 LibVLC 3.0.21 compliance policy: copyleft plugins excluded without format/feature loss, retained copyleft plugins disclosed in THIRD-PARTY-NOTICES.txt, and separate loose LibVLCSharp binding assembly paths per runtime.",
+  "vlcVersion": "3.0.21",
+  "libVlcSharpVersion": "3.9.3",
+  "excludedPlugins": [
+    "plugins/codec/libx26410b_plugin.dll",
+    "plugins/lua/liblua_plugin.dll",
+    "plugins/spu/libremoteosd_plugin.dll",
+    "plugins/video_filter/libhqdn3d_plugin.dll",
+    "plugins/visualization/libglspectrum_plugin.dll",
+    "plugins/visualization/libvisual_plugin.dll",
+    "plugins/video_chroma/libi420_rgb_mmx_plugin.dll",
+    "plugins/video_chroma/libi420_rgb_sse2_plugin.dll"
+  ],
+  "excludedDirectories": [
+    "lua"
+  ],
+  "retainedCopyleftPlugins": [
+    {
+      "path": "plugins/video_filter/libdeinterlace_plugin.dll",
+      "license": "GPL-2.0-or-later",
+      "source": "modules/video_filter/deinterlace/yadif.h and yadif_template.h (FFmpeg)",
+      "reason": "Software deinterlacing for interlaced MPEG-2/TS/VOB/MTS streams when hardware D3D11/D3D9 deinterlacing is unavailable"
+    }
+  ],
+  "looseBindingAssemblies": {
+    "files": [
+      "LibVLCSharp.dll",
+      "LibVLCSharp.WinForms.dll"
+    ],
+    "net10Dir": "lib/net10",
+    "net48Dir": "lib/net48",
+    "forbiddenNet48Resources": [
+      "FmsPayloadmanaged/LibVLCSharp.dll",
+      "FmsPayloadmanaged/LibVLCSharp.WinForms.dll"
+    ]
+  }
+}

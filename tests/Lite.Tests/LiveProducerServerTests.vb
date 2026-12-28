@@ -62,6 +62,15 @@ Public Class LiveProducerWireTests
     End Sub
 
     <Fact>
+    Public Sub Too_many_requests_response_carries_429_and_retry_after()
+        Dim text As String = Encoding.ASCII.GetString(LiveProducerWire.TooManyRequestsResponse(1))
+        Assert.StartsWith("HTTP/1.1 429 Too Many Requests" & ControlChars.CrLf, text)
+        Assert.Contains("Retry-After: 1" & ControlChars.CrLf, text)
+        Assert.Contains("Content-Length: 0" & ControlChars.CrLf, text)
+        Assert.Contains("Connection: close" & ControlChars.CrLf, text)
+    End Sub
+
+    <Fact>
     Public Sub A_chunked_payload_of_ADTS_frames_stays_whole()
         Dim stream As Byte() = LiveAdtsBuilder.AdtsStream(44100, 1, 6, 30)
         Dim framed As New List(Of Byte)()
@@ -125,6 +134,34 @@ Public Class LiveProducerDigestTests
         Dim request As New LiveProducerWire.LiveWireRequest With {.QueryString = "pwd=secret"}
         request.Headers("Authorization") = "Basic " & Convert.ToBase64String(Encoding.UTF8.GetBytes("listener:secret"))
         Assert.False(auth.Verify(request, "secret", "client"))
+    End Sub
+
+    <Fact>
+    Public Sub Valid_digest_checks_from_one_source_do_not_throttle_each_other_and_failed_throttle_is_distinct()
+        Dim now As Long = 0
+        Dim auth As New LiveProducerDigest(Function() now)
+        Dim challenge As String = Encoding.ASCII.GetString(auth.Challenge())
+        Dim nonce As String = System.Text.RegularExpressions.Regex.Match(challenge, "nonce=""([^""]+)""").Groups(1).Value
+        Dim first As New LiveProducerWire.LiveWireRequest With {.Method = "GET", .RawPath = "/live-audio.aac", .Path = "/live-audio.aac"}
+        first.Headers("Authorization") = Answer("SHA-256", nonce, "secret", "00000001", "/live-audio.aac")
+        Assert.Equal(LiveDigestVerifyResult.Accepted, auth.VerifyResult(first, "secret", "127.0.0.1"))
+
+        ' A second valid listener from the same source IP in the same millisecond is accepted, not throttled.
+        Dim second As New LiveProducerWire.LiveWireRequest With {.Method = "GET", .RawPath = "/live-audio.aac", .Path = "/live-audio.aac"}
+        second.Headers("Authorization") = Answer("SHA-256", nonce, "secret", "00000002", "/live-audio.aac")
+        Assert.Equal(LiveDigestVerifyResult.Accepted, auth.VerifyResult(second, "secret", "127.0.0.1"))
+
+        ' A failed attempt starts the 1-second cooldown; the next attempt inside that second is Throttled, not MissingOrInvalid.
+        Dim wrong As New LiveProducerWire.LiveWireRequest With {.Method = "GET", .RawPath = "/live-audio.aac", .Path = "/live-audio.aac"}
+        wrong.Headers("Authorization") = Answer("SHA-256", nonce, "wrong", "00000003", "/live-audio.aac")
+        Assert.Equal(LiveDigestVerifyResult.MissingOrInvalid, auth.VerifyResult(wrong, "secret", "127.0.0.1"))
+
+        Dim insideCooldown As New LiveProducerWire.LiveWireRequest With {.Method = "GET", .RawPath = "/live-audio.aac", .Path = "/live-audio.aac"}
+        insideCooldown.Headers("Authorization") = Answer("SHA-256", nonce, "secret", "00000004", "/live-audio.aac")
+        Assert.Equal(LiveDigestVerifyResult.Throttled, auth.VerifyResult(insideCooldown, "secret", "127.0.0.1"))
+
+        now = 1000
+        Assert.Equal(LiveDigestVerifyResult.Accepted, auth.VerifyResult(insideCooldown, "secret", "127.0.0.1"))
     End Sub
 
     Private Shared Function Answer(algorithm As String, nonce As String, password As String, nc As String, path As String) As String
@@ -510,6 +547,55 @@ Public Class LiveBroadcastServerTests
         Assert.Equal(2, analysis.JoinPointOffsets.Count)
         Assert.Equal(12, analysis.VideoFrameCount)
         Assert.Equal(10, analysis.AudioPacketCount)
+    End Function
+
+    <Fact>
+    Public Async Function Two_concurrent_playback_sessions_with_the_right_password_both_connect() As Threading.Tasks.Task
+        Dim hub As New LiveBroadcastHub(New LiveAudioJoinPolicy(), Function() 0L)
+        hub.Append(LiveAdtsBuilder.AdtsStream(44100, 1, 4, 30))
+        Dim port As Integer = LiveTestPorts.FreePort()
+        Dim config As LiveServerConfig = AudioConfig(hub)
+        config.Password = "secret123"
+        Dim server As LiveBroadcastServer = StartServer(IPAddress.Loopback, port, config)
+        Assert.Equal(LiveServerStartResult.Ok, server.Start())
+
+        Dim url As String = "http://127.0.0.1:" & port.ToString(Globalization.CultureInfo.InvariantCulture) & "/live-audio.aac"
+        Dim ep1 As New LiveBroadcastEndpoint With {.Url = url, .Transport = "HTTP", .Mode = "AUDIO_ONLY", .ModeValue = LiveBroadcastMode.AudioOnly, .AuthUser = LiveCredentialPairs.LinkUser, .Password = "secret123"}
+        Dim ep2 As New LiveBroadcastEndpoint With {.Url = url, .Transport = "HTTP", .Mode = "AUDIO_ONLY", .ModeValue = LiveBroadcastMode.AudioOnly, .AuthUser = LiveCredentialPairs.LinkUser, .Password = "secret123"}
+        Using s1 As New LiveHttpPlaybackSession(ep1), s2 As New LiveHttpPlaybackSession(ep2), cts As New CancellationTokenSource(TimeSpan.FromSeconds(5))
+            Dim results As LiveOpenResult() = Await Threading.Tasks.Task.WhenAll(s1.OpenAsync(cts.Token), s2.OpenAsync(cts.Token))
+            Assert.Equal(LiveOpenOutcome.Connected, results(0).Outcome)
+            Assert.Equal(200, results(0).HttpStatus)
+            Assert.Equal(LiveOpenOutcome.Connected, results(1).Outcome)
+            Assert.Equal(200, results(1).HttpStatus)
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Throttled_digest_attempt_after_wrong_password_returns_429_not_access_denied() As Threading.Tasks.Task
+        Dim hub As New LiveBroadcastHub(New LiveAudioJoinPolicy(), Function() 0L)
+        Dim port As Integer = LiveTestPorts.FreePort()
+        Dim config As LiveServerConfig = AudioConfig(hub)
+        config.Password = "secret123"
+        Dim server As LiveBroadcastServer = StartServer(IPAddress.Loopback, port, config)
+        Assert.Equal(LiveServerStartResult.Ok, server.Start())
+
+        Dim url As String = "http://127.0.0.1:" & port.ToString(Globalization.CultureInfo.InvariantCulture) & "/live-audio.aac"
+        Dim badEp As New LiveBroadcastEndpoint With {.Url = url, .Transport = "HTTP", .Mode = "AUDIO_ONLY", .ModeValue = LiveBroadcastMode.AudioOnly, .AuthUser = LiveCredentialPairs.LinkUser, .Password = "wrong"}
+        Dim retryEp As New LiveBroadcastEndpoint With {.Url = url, .Transport = "HTTP", .Mode = "AUDIO_ONLY", .ModeValue = LiveBroadcastMode.AudioOnly, .AuthUser = LiveCredentialPairs.LinkUser, .Password = "secret123"}
+        Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(5))
+            Using s1 As New LiveHttpPlaybackSession(badEp)
+                Dim r1 As LiveOpenResult = Await s1.OpenAsync(cts.Token)
+                Assert.Equal(LiveOpenOutcome.AccessDenied, r1.Outcome)
+                Assert.Equal(401, r1.HttpStatus)
+            End Using
+            Using s2 As New LiveHttpPlaybackSession(retryEp)
+                Dim r2 As LiveOpenResult = Await s2.OpenAsync(cts.Token)
+                Assert.Equal(LiveOpenOutcome.HttpRefused, r2.Outcome)
+                Assert.Equal(429, r2.HttpStatus)
+                Assert.Equal(LiveTerminationKind.HttpStatus, r2.Termination)
+            End Using
+        End Using
     End Function
 
 End Class

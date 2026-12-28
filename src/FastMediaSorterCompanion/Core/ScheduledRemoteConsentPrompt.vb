@@ -89,7 +89,7 @@ Friend NotInheritable Class ScheduledRemoteConsentPrompt
             End If
             AppendLabeledLine(detail, Localization.T("Действие"), ScheduledText.ShortActionName(op.Action))
             If op.Source IsNot Nothing Then
-                Dim srcText As String = Clean(op.Source.Describe(), 160)
+                Dim srcText As String = Clean(op.DescribeSource(), 160)
                 If srcText.Length > 0 Then
                     AppendLabeledLine(detail, Localization.T("Источник"), Localization.LtrValue(srcText))
                 End If

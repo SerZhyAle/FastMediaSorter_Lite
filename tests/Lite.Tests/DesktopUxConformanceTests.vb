@@ -72,10 +72,6 @@ Public Class DesktopUxConformanceTests
          "internal UiKit layout probe diagnostic exception wrapper for test harness only"),
         ("ProbeStage.vb", "failure.Message",
          "internal UiKit layout probe diagnostic exception wrapper for test harness only"),
-        ("FileDoCli.vb", "result.Message = ReadString(root, ""message"")",
-         "FileDO CLI JSON envelope member 'message', not a .NET exception"),
-        ("FileDoCli.vb", "verdict.Message",
-         "FileDO CLI JSON envelope verdict message mapped to a typed exception, not an exception shown to the user"),
         ("Main_Form.AppCommands.vb", "ShowAppCommandNotice(response.Message)",
          "APP-COMMANDS response message (localized app-owned status text), not an exception"),
         ("DeviceVerbs.vb", "ByRef m As System.Windows.Forms.Message",
@@ -93,7 +89,11 @@ Public Class DesktopUxConformanceTests
         ("ScheduledCommandLogic.vb", "answer.Message = detailText",
          "CommandResponse DTO message field set to localized detail text, not an exception"),
         ("ScheduledPage.Service.vb", "ScheduledKitHost.Current.Log(",
-         "written to log only, never shown to the user")
+         "written to log only, never shown to the user"),
+        ("FileEngineEvents.vb", "target.Message = FileEngineJson.GetString(data, ""message"")",
+         "parsed field of a FileDO event line carried on the event DTO, not an exception"),
+        ("TempFolderSetting.vb", "ex.Message",
+         "the returned line reaches only AppFileLogger.WriteLine through LogFailure, never the user")
     }
 
     <Fact>

@@ -8,6 +8,8 @@ Imports System
 Imports System.IO
 Imports System.Linq
 Imports System.Text
+Imports System.Threading
+Imports System.Threading.Tasks
 Imports Xunit
 
 ' Specification 277 section 6.2, step P3.4: the groups, the preview and the per-document memory behind
@@ -228,6 +230,79 @@ Public Class TextEncodingChoiceTests
             memory.Load()
             Assert.Equal(1, memory.Count)
             Assert.Equal(866, memory.Lookup(Identity("C:\docs\a.txt")))
+        Finally
+            DeleteStore(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Memory_reads_pre_change_fixture_and_writes_byte_identical_output()
+        Dim path = TempStore()
+        Try
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path))
+            Dim fixtureBytes As Byte() = New UTF8Encoding(False).GetBytes("fms-text-encodings 1" & vbLf & "866" & vbTab & "10" & vbTab & "100" & vbTab & "archive:1" & vbTab & "C:\docs\a.txt" & vbLf)
+            File.WriteAllBytes(path, fixtureBytes)
+            Dim memory As New TextEncodingMemory(path)
+            memory.Load()
+            Assert.Equal("", memory.Diagnostic)
+            Dim doc As New DocumentIdentity With {.Path = "C:\docs\a.txt", .Length = 10, .LastWriteUtcTicks = 100, .Provenance = "archive:1"}
+            Assert.Equal(866, memory.Lookup(doc))
+            memory.Remember(doc, 866)
+            Assert.Equal("", memory.Diagnostic)
+            Assert.Equal(fixtureBytes, File.ReadAllBytes(path))
+        Finally
+            DeleteStore(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Memory_retries_a_transient_lock_and_leaves_no_temp()
+        Dim path = TempStore()
+        Try
+            Dim folder As String = System.IO.Path.GetDirectoryName(path)
+            Dim memory As New TextEncodingMemory(path)
+            memory.Remember(Identity("C:\docs\a.txt"), 866)
+            Dim locked As New ManualResetEventSlim(False)
+            Dim release As New ManualResetEventSlim(False)
+            Dim holder As Task = Task.Run(
+                Sub()
+                    Using fs As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        locked.Set()
+                        release.Wait(2000)
+                    End Using
+                End Sub)
+            Assert.True(locked.Wait(2000))
+            Dim releaser As Task = Task.Run(
+                Sub()
+                    Thread.Sleep(120)
+                    release.Set()
+                End Sub)
+            memory.Remember(Identity("C:\docs\a.txt"), 1251)
+            Task.WaitAll(holder, releaser)
+            Assert.Equal("", memory.Diagnostic)
+            Dim reloaded As New TextEncodingMemory(path)
+            reloaded.Load()
+            Assert.Equal(1251, reloaded.Lookup(Identity("C:\docs\a.txt")))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
+        Finally
+            DeleteStore(path)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Memory_persistent_lock_keeps_old_bytes_sets_diagnostic_and_leaks_no_temp()
+        Dim path = TempStore()
+        Try
+            Dim folder As String = System.IO.Path.GetDirectoryName(path)
+            Dim memory As New TextEncodingMemory(path)
+            memory.Remember(Identity("C:\docs\a.txt"), 866)
+            Dim original As Byte() = File.ReadAllBytes(path)
+            Using holder As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
+                memory.Remember(Identity("C:\docs\a.txt"), 1251)
+            End Using
+            Assert.StartsWith("save-failed", memory.Diagnostic)
+            Assert.Equal(original, File.ReadAllBytes(path))
+            Assert.Empty(Directory.GetFiles(folder, "*.tmp"))
         Finally
             DeleteStore(path)
         End Try

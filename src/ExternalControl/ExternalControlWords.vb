@@ -29,6 +29,16 @@ Public NotInheritable Class ExternalControlWords
     ''' <summary>The context of WINDOW.md 0.20 panel captions, field names, and target command titles (prevents key collisions across both programs).</summary>
     Public Const PanelContext As String = "ExternalControlPanel"
 
+    ''' <summary>The context of WINDOW.md 0.29 / PERSONAL-ACCESS-WORDS.md personal access mode words (shared across Viewer and Companion).</summary>
+    Public Const PersonalContext As String = "ExternalControlPersonal"
+
+    ''' <summary>FMSWIN-1321, FMSWIN-1379: a program that runs with administrator rights saves a grant and still refuses every
+    ''' host verb and <c>device exec</c> from another device (REMOTE-CONTROL rule 27). The <c>setup</c> answers and the External
+    ''' control windows of both programs say it in these words.</summary>
+    Public Shared Function ElevationWarning() As String
+        Return Localization.T("Программа работает с правами администратора, поэтому команды с другого устройства отклоняются (кроме списка команд, версии и управления устройством без терминала). Перезапустите её без этих прав. Если контроль учётных записей Windows (UAC) выключен, сначала включите его и перезагрузите компьютер.")
+    End Function
+
     ''' <summary>The program's text of a key of WINDOW.md section 6. A key that carries a value returns its template (<c>{0}</c> and
     ''' <c>{1}</c>); <see cref="TextF"/> fills it. A key that is no word of a target returns the key itself, visible and never a crash.</summary>
     Public Shared Function Text(key As String) As String
@@ -59,6 +69,7 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.AllowDevice : Return Localization.T("Разрешить это устройство")
             Case ExternalControlKeys.T3For : Return Localization.T("Настроить для")
             Case ExternalControlKeys.AllDevices : Return Localization.T("Все устройства ({0})")
+            Case ExternalControlKeys.NewDevices : Return Localization.T("Новые устройства (по умолчанию)")
             Case ExternalControlKeys.SumNone : Return Localization.TC(ExternalControlWords.Context, "нет доступа")
             Case ExternalControlKeys.SumSafe : Return Localization.T("только безопасные")
             Case ExternalControlKeys.SumAll : Return Localization.T("разрешено всё")
@@ -74,6 +85,7 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.BulkAsk : Return Localization.T("Спрашивать обо всём")
             Case ExternalControlKeys.BulkAlways : Return Localization.T("Разрешить всё")
             Case ExternalControlKeys.BulkCopy : Return Localization.T("Так же для всех устройств")
+            Case ExternalControlKeys.BulkAllToAll : Return Localization.T("Разрешить всё всем устройствам")
             Case ExternalControlKeys.BulkDone : Return Localization.T("Изменено: {0}")
             Case ExternalControlKeys.Undo : Return Localization.T("Вернуть как было")
             Case ExternalControlKeys.ClassSafe : Return Localization.T("Безопасные команды")
@@ -90,6 +102,7 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.AlwaysTitle : Return Localization.T("Разрешать такие команды всегда?")
             Case ExternalControlKeys.AlwaysBody : Return Localization.T("{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.")
             Case ExternalControlKeys.BulkAlwaysBody : Return Localization.T("{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.")
+            Case ExternalControlKeys.BulkAllToAllBody : Return Localization.T("Все устройства из списка и новые устройства этого аккаунта будут выполнять на этом устройстве без вопроса к вам: {0}.")
             Case ExternalControlKeys.Cancel : Return Localization.T("Отмена")
             Case ExternalControlKeys.SaveFailed : Return Localization.T("Изменение не сохранено. Попробуйте ещё раз.")
             Case ExternalControlKeys.T4 : Return Localization.T("Команды, которые принимает эта программа")
@@ -107,6 +120,8 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.PowerCancel : Return Localization.TC(ExternalControlWords.Context, "Отменить")
             Case ExternalControlKeys.C1 : Return Localization.T("Устройства, которыми можно управлять")
             Case ExternalControlKeys.C1Empty : Return Localization.T("Пока ни одно устройство вашего аккаунта не принимает команды. На том устройстве откройте внешнее управление и включите приём команд.")
+            Case ExternalControlKeys.C1NoAccount : Return Localization.T("Сначала войдите на сервер обмена: настройки, страница «Сервер обмена».")
+            Case ExternalControlKeys.C1NoAccountChannel : Return Localization.T("Сначала войдите на сервер обмена или в Google Drive: настройки обмена.")
             Case ExternalControlKeys.C2 : Return Localization.T("Команды")
             Case ExternalControlKeys.Send : Return Localization.T("Отправить")
             Case ExternalControlKeys.Waiting : Return Localization.T("Ждём ответа..")
@@ -132,6 +147,45 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.More : Return Localization.TC(PanelContext, "Ещё")
             Case ExternalControlKeys.NotAllowedThere : Return Localization.TC(PanelContext, "Не разрешено на том устройстве: {0}")
             Case ExternalControlKeys.ConnectedTo : Return Localization.TC(PanelContext, "подключено к {0}")
+            Case ExternalControlKeys.MyDevices : Return Localization.TC(PersonalContext, "Мои устройства")
+            Case ExternalControlKeys.MyDevicesAdd : Return Localization.TC(PersonalContext, "Добавить устройство")
+            Case ExternalControlKeys.MyDevicesOpenFiles : Return Localization.TC(PersonalContext, "Открыть файлы")
+            Case ExternalControlKeys.MyDevicesControl : Return Localization.TC(PersonalContext, "Управлять")
+            Case ExternalControlKeys.MyDevicesRemove : Return Localization.TC(PersonalContext, "Удалить")
+            Case ExternalControlKeys.MyDevicesEmpty : Return Localization.TC(PersonalContext, "Связанных устройств пока нет. Добавьте устройство, чтобы открывать его файлы и управлять им.")
+            Case ExternalControlKeys.MyDevicesUpgradeOffer : Return Localization.TC(PersonalContext, "Сделать так, чтобы ваши устройства работали вместе без вопросов")
+            Case ExternalControlKeys.MyDevicesUpdateDevice : Return Localization.TC(PersonalContext, "Обновите программу на этом устройстве, чтобы связать его")
+            Case ExternalControlKeys.MyDevicesServerUpdate : Return Localization.TC(PersonalContext, "Серверу нужно обновление для личного режима. Программа продолжает работать как раньше.")
+            Case ExternalControlKeys.MyDevicesLog : Return Localization.TC(PersonalContext, "Последние запросы")
+            Case ExternalControlKeys.AccessMode : Return Localization.TC(PersonalContext, "Режим доступа")
+            Case ExternalControlKeys.AccessModePersonal : Return Localization.TC(PersonalContext, "Личный")
+            Case ExternalControlKeys.AccessModeStrict : Return Localization.TC(PersonalContext, "Строгий")
+            Case ExternalControlKeys.AccessModeNote : Return Localization.TC(PersonalContext, "В личном режиме связанные устройства открывают файлы и выполняют команды без вопросов. В строгом режиме каждое разрешение проверяется и запрашивается отдельно.")
+            Case ExternalControlKeys.LinkScreen : Return Localization.TC(PersonalContext, "Связать устройство")
+            Case ExternalControlKeys.LinkOptInNote : Return Localization.TC(PersonalContext, "Ваши связанные устройства смогут открывать файлы на этом устройстве и управлять им.")
+            Case ExternalControlKeys.LinkQr : Return Localization.TC(PersonalContext, "Отсканируйте этот QR-код на новом устройстве.")
+            Case ExternalControlKeys.LinkFileSave : Return Localization.TC(PersonalContext, "Сохранить файл связки")
+            Case ExternalControlKeys.LinkFileOpen : Return Localization.TC(PersonalContext, "Открыть файл связки")
+            Case ExternalControlKeys.LinkSasPrompt : Return Localization.TC(PersonalContext, "Добавить {0} в ваши устройства?")
+            Case ExternalControlKeys.LinkSasCode : Return Localization.TC(PersonalContext, "Проверьте, что на обоих устройствах один и тот же 6-значный код: {0}")
+            Case ExternalControlKeys.LinkConfirm : Return Localization.TC(PersonalContext, "Связать это устройство")
+            Case ExternalControlKeys.NoticeDeviceAdded : Return Localization.TC(PersonalContext, "Устройство {0} добавлено в ваши устройства.")
+            Case ExternalControlKeys.NoticeDevicesAdded : Return Localization.TC(PersonalContext, "Добавлено в ваши устройства: {0}.")
+            Case ExternalControlKeys.NoticeDeviceAddedRemove : Return Localization.TC(PersonalContext, "Удалить")
+            Case ExternalControlKeys.NoticeSamePcJoined : Return Localization.TC(PersonalContext, "Программа {0} на этом устройстве присоединилась к вашим устройствам.")
+            Case ExternalControlKeys.NoticeSamePcUndo : Return Localization.TC(PersonalContext, "Отменить")
+            Case ExternalControlKeys.OfferedScreen : Return Localization.TC(PersonalContext, "Что открыто моим устройствам")
+            Case ExternalControlKeys.OfferedList : Return Localization.TC(PersonalContext, "Открытые диски и папки")
+            Case ExternalControlKeys.OfferedAddDrive : Return Localization.TC(PersonalContext, "Добавить диск")
+            Case ExternalControlKeys.OfferedAddFolder : Return Localization.TC(PersonalContext, "Добавить папку")
+            Case ExternalControlKeys.OfferedRename : Return Localization.TC(PersonalContext, "Переименовать")
+            Case ExternalControlKeys.OfferedReadOnly : Return Localization.TC(PersonalContext, "Только чтение")
+            Case ExternalControlKeys.OfferedRemove : Return Localization.TC(PersonalContext, "Удалить")
+            Case ExternalControlKeys.OfferedAddAllDrives : Return Localization.TC(PersonalContext, "Добавить все диски")
+            Case ExternalControlKeys.OfferedShowAllDrives : Return Localization.TC(PersonalContext, "Снова показывать все диски")
+            Case ExternalControlKeys.OfferedShowAllStorages : Return Localization.TC(PersonalContext, "Снова показывать все хранилища")
+            Case ExternalControlKeys.OfferedNewDriveOffer : Return Localization.TC(PersonalContext, "Подключён новый диск: {0}. Добавить его?")
+            Case ExternalControlKeys.OfferedEmpty : Return Localization.TC(PersonalContext, "Вашим связанным устройствам ничего не открыто.")
             Case Else : Return If(key, String.Empty)
         End Select
     End Function
@@ -143,10 +197,13 @@ Public NotInheritable Class ExternalControlWords
     Public Shared Function TakesValues(key As String) As Boolean
         Select Case key
             Case ExternalControlKeys.OfflineSince, ExternalControlKeys.LastSeen, ExternalControlKeys.AllDevices, ExternalControlKeys.BulkDone,
-                 ExternalControlKeys.AlwaysBody, ExternalControlKeys.BulkAlwaysBody, ExternalControlKeys.PromptTitle,
+                 ExternalControlKeys.AlwaysBody, ExternalControlKeys.BulkAlwaysBody, ExternalControlKeys.BulkAllToAllBody, ExternalControlKeys.PromptTitle,
                  ExternalControlKeys.PromptKind, ExternalControlKeys.PromptCountdown,
                  ExternalControlKeys.PowerTitle, ExternalControlKeys.PowerCountdown, ExternalControlKeys.WaitingGd,
-                 ExternalControlKeys.SendTitleNamed, ExternalControlKeys.NotAllowedThere, ExternalControlKeys.ConnectedTo
+                 ExternalControlKeys.SendTitleNamed, ExternalControlKeys.NotAllowedThere, ExternalControlKeys.ConnectedTo,
+                 ExternalControlKeys.LinkSasPrompt, ExternalControlKeys.LinkSasCode,
+                 ExternalControlKeys.NoticeDeviceAdded, ExternalControlKeys.NoticeDevicesAdded,
+                 ExternalControlKeys.NoticeSamePcJoined, ExternalControlKeys.OfferedNewDriveOffer
                 Return True
             Case Else
                 Return False
@@ -163,6 +220,7 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.BulkDone : Return Localization.TF("Изменено: {0}", args)
             Case ExternalControlKeys.AlwaysBody : Return Localization.TF("{0} будет выполнять такие команды на этом устройстве, не спрашивая вас.", args)
             Case ExternalControlKeys.BulkAlwaysBody : Return Localization.TF("{0}: такие команды будут выполняться на этом устройстве без вопроса к вам: {1}.", Arg(args, 0), Arg(args, 1))
+            Case ExternalControlKeys.BulkAllToAllBody : Return Localization.TF("Все устройства из списка и новые устройства этого аккаунта будут выполнять на этом устройстве без вопроса к вам: {0}.", Arg(args, 0))
             Case ExternalControlKeys.PromptTitle : Return Localization.TF("{0} просит {1}", Arg(args, 0), Arg(args, 1))
             Case ExternalControlKeys.PromptKind : Return Localization.TF("Вид: {0}", args)
             Case ExternalControlKeys.PromptCountdown : Return Localization.TF("Ответьте в течение {0} с. Без ответа команда не выполняется.", args)
@@ -175,6 +233,12 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.SendTitleNamed : Return Localization.TF("{0}: {1}?", Arg(args, 0), Arg(args, 1))
             Case ExternalControlKeys.NotAllowedThere : Return Localization.SafeFormat(Localization.TC(PanelContext, "Не разрешено на том устройстве: {0}"), args)
             Case ExternalControlKeys.ConnectedTo : Return Localization.SafeFormat(Localization.TC(PanelContext, "подключено к {0}"), args)
+            Case ExternalControlKeys.LinkSasPrompt : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Добавить {0} в ваши устройства?"), args)
+            Case ExternalControlKeys.LinkSasCode : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Проверьте, что на обоих устройствах один и тот же 6-значный код: {0}"), args)
+            Case ExternalControlKeys.NoticeDeviceAdded : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Устройство {0} добавлено в ваши устройства."), args)
+            Case ExternalControlKeys.NoticeDevicesAdded : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Добавлено в ваши устройства: {0}."), args)
+            Case ExternalControlKeys.NoticeSamePcJoined : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Программа {0} на этом устройстве присоединилась к вашим устройствам."), args)
+            Case ExternalControlKeys.OfferedNewDriveOffer : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Подключён новый диск: {0}. Добавить его?"), args)
             Case Else : Return Text(key)
         End Select
     End Function
@@ -186,6 +250,11 @@ Public NotInheritable Class ExternalControlWords
     ''' <summary>The name of a risk class in the program's words (<c>class-*</c>).</summary>
     Public Shared Function ClassName(risk As RemoteControlRisk) As String
         Return Text(ExternalControlKeys.ClassKey(risk))
+    End Function
+
+    ''' <summary>Display word for a target access mode (Personal / Strict; never "paranoid").</summary>
+    Public Shared Function AccessModeLabel(mode As RemoteControlAccessMode) As String
+        Return Text(ExternalControlKeys.AccessModeKey(mode))
     End Function
 
     ''' <summary>Controller-side risk class wording without "this device" (WINDOW.md 0.17 section 4 C2).</summary>
@@ -542,6 +611,12 @@ Public NotInheritable Class ExternalControlWords
         Return String.Join(", ", parts)
     End Function
 
+    ''' <summary>Local notice text when a newly joining device inherits the <c>new-devices</c> default template.</summary>
+    Public Shared Function InheritedNoticeText(deviceName As String, summary As ExternalControlDeviceSummary) As String
+        Dim shownName As String = If(String.IsNullOrWhiteSpace(deviceName), "?", deviceName.Trim())
+        Return Localization.TF("Новое устройство {0} получило доступ по умолчанию: {1}.", shownName, Text(ExternalControlAccessModel.SummaryKey(summary)))
+    End Function
+
     ''' <summary>Maps a DEVICE-EXCHANGE section 6.1 wire <c>product</c> slug (<c>fms-android</c>, <c>fms-windows</c>, etc.)
     ''' to its human-readable program display name (DEVICE-EXCHANGE item CX, SITE-FAMILY-MAP section 2).
     ''' Unknown non-empty values are returned trimmed verbatim per DEVICE-EXCHANGE section 6.1.</summary>
@@ -557,6 +632,7 @@ Public NotInheritable Class ExternalControlWords
             Case "streamsplayer-wear" : Return Localization.SafeFormat(Localization.TC(PanelContext, "{0} для часов"), New Object() {"StreamsPlayer"})
             Case "streamsplayer-windows" : Return "StreamsPlayer for Windows"
             Case "cyrflip-windows" : Return "CyrFlip for Windows"
+            Case "filedo-windows" : Return "FileDO Commander"
             Case Else : Return trimmed
         End Select
     End Function

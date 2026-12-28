@@ -208,7 +208,7 @@ function Build-Scenes([string]$dir) {
 # differs is the TRANSLATION the stub below hands back, chosen by the word FORCE in the source -
 # one long enough that no rung of the ladder can hold it, one that is the source itself.
 function Build-ForcedScenes([string]$dir) {
-    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    New-FileDoDirectory -Path $dir | Out-Null
     $c = New-Canvas 900 360 $paper
     Add-Text $c 'FORCE RELEASE' 120 270 46 $ink
     Save-Canvas $c (Join-Path $dir 'f1-forced-release.png')
@@ -264,7 +264,7 @@ function Start-StubTranslator {
     $handle = $ps.BeginInvoke()
 
     $until = (Get-Date).AddSeconds(10)
-    while ($null -eq $state.Listener -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 }
+    while ($null -eq $state.Listener -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 100 } # Native: sub-second listener poll
     if ($null -eq $state.Listener) {
         $ps.Dispose()
         throw "the stub translator did not start listening on 127.0.0.1: $($state.Error)"
@@ -285,9 +285,9 @@ function Wait-ForDumpLine([string]$Leaf, [int]$Seconds) {
     $until = (Get-Date).AddSeconds($Seconds)
     while ((Get-Date) -lt $until) {
         try {
-            if ((Test-Path $dump) -and (Select-String -Path $dump -SimpleMatch $Leaf -Quiet)) { return $true }
+            if ((Test-FileDoPath -Path $dump) -and (Select-String -Path $dump -SimpleMatch $Leaf -Quiet)) { return $true }
         } catch { }   # the viewer holds the file for the instant of an append
-        Start-Sleep -Seconds 2
+        $null = Wait-FileDoDuration '2s'
     }
     $false
 }
@@ -332,17 +332,17 @@ if ($JudgeDump) {
     $scenes = @()
 } else {
 
-$exeVersion = if (Test-Path $exe) { (Get-Item $exe).VersionInfo.FileVersion } else { 'missing' }
+$exeVersion = if (Test-FileDoPath -Path $exe) { (Get-Item $exe).VersionInfo.FileVersion } else { 'missing' } # Native: PE FileVersion metadata not in Get-FileDoInfo
 Write-Subject 'OcrOverlayScenes' "$exe ($exeVersion), scenes in $WorkDir"
 
-if (-not (Test-Path $exe)) {
+if (-not (Test-FileDoPath -Path $exe)) {
     Exit-Verdict 'OcrOverlayScenes' 2 "no viewer at $exe - run build.ps1 first"
 }
 if ((Test-FileDoProcessRunning -Name 'FastMediaSorter_LITE') -or (Test-FileDoProcessRunning -Name 'FastMediaSorter_x86')) {
     Exit-Verdict 'OcrOverlayScenes' 2 'a viewer is already running - stop it first, or its settings and environment win'
 }
 
-New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+New-FileDoDirectory -Path $WorkDir | Out-Null
 if (-not $KeepScenes -and -not $ForcedOnly) { Build-Scenes $WorkDir }
 # The forced scenes are two small deterministic drawings: always redrawn, in a folder of their
 # own so the scenes judged against the user's translator never list them.
@@ -350,8 +350,8 @@ $forcedDir = Join-Path $WorkDir 'forced'
 Build-ForcedScenes $forcedDir
 
 $mainScenes = @()   # not `= if (..) { @() }`: that assigns $null, and strict mode has no .Count on it
-if (-not $ForcedOnly) { $mainScenes = @(Get-ChildItem $WorkDir -Filter *.png -File | Sort-Object Name) }
-$forcedScenes = @(Get-ChildItem $forcedDir -Filter *.png -File | Sort-Object Name)
+if (-not $ForcedOnly) { $mainScenes = @(Get-FileDoFiles -Path $WorkDir -Name '*.png' -Depth 1 -FullWalk -ExcludeHidden | Sort-Object name) }
+$forcedScenes = @(Get-FileDoFiles -Path $forcedDir -Name '*.png' -Depth 1 -FullWalk -ExcludeHidden | Sort-Object name)
 $scenes = @($mainScenes) + @($forcedScenes)
 if (-not $ForcedOnly -and $mainScenes.Count -eq 0) { Exit-Verdict 'OcrOverlayScenes' 2 "no scenes in $WorkDir" }
 Write-Host "Scenes: $($mainScenes.Count) with the configured translator, $($forcedScenes.Count) forced, in $WorkDir"
@@ -360,27 +360,27 @@ Write-Host "Scenes: $($mainScenes.Count) with the configured translator, $($forc
 # again, not left behind holding the value the run lent it.
 $restore = @{}
 function Lend-Setting([string]$Name, [string]$Value) {
-    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null }
+    if (-not (Test-Path -LiteralPath $regPath)) { New-Item -Path $regPath -Force | Out-Null } # Native: registry provider (HKCU:)
     if (-not $restore.ContainsKey($Name)) {
         $restore[$Name] = (Get-ItemProperty -Path $regPath -Name $Name -ErrorAction SilentlyContinue).$Name
     }
     Set-ItemProperty -Path $regPath -Name $Name -Value $Value
 }
 
-if (Test-Path -LiteralPath $dump) { Remove-FileDoItem -Path $dump -Permanent }
+if (Test-FileDoPath -Path $dump) { Remove-FileDoItem -Path $dump -Permanent }
 $env:FMS_OCR_DIAG = '1'
 $env:FMS_OCR_DIAG_FILE = $dump
 
 # The whole key, not only what is lent: see .DESCRIPTION. Refuse to start if an existing key
 # cannot be exported safely.
 $regKey    = 'HKCU\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
-$regExisted = Test-Path -LiteralPath $regPath
+$regExisted = Test-Path -LiteralPath $regPath # Native: registry provider (HKCU:)
 $regBackup = Join-Path $WorkDir 'settings-before.reg'
-if (Test-Path -LiteralPath $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
+if (Test-FileDoPath -Path $regBackup) { Remove-FileDoItem -Path $regBackup -Permanent }
 $haveBackup = $false
 if ($regExisted) {
     & reg.exe export $regKey $regBackup /y 2>&1 | Out-Null
-    $haveBackup = ($LASTEXITCODE -eq 0) -and (Test-Path -LiteralPath $regBackup) -and ((Get-Item -LiteralPath $regBackup).Length -gt 0)
+    $haveBackup = ($LASTEXITCODE -eq 0) -and (Test-FileDoPath -Path $regBackup) -and ((Get-FileDoInfo -Path $regBackup).sizeBytes -gt 0)
     if (-not $haveBackup) {
         Exit-Verdict 'OcrOverlayScenes' 2 'the settings key could not be exported, so it cannot be restored - nothing was started'
     }
@@ -398,18 +398,18 @@ try {
         $viewer = $null
         foreach ($s in $mainScenes) {
             if ($null -eq $viewer) {
-                $viewer = Start-Process -FilePath $exe -ArgumentList "`"$($s.FullName)`"" -PassThru
-                Start-Sleep -Seconds 6
+                $viewer = Start-Process -FilePath $exe -ArgumentList "`"$($s.fullPath)`"" -PassThru # Native: interactive GUI viewer Process handle
+                $null = Wait-FileDoDuration '6s'
             } else {
                 # A second launch forwards the path to the running window (single instance).
-                Start-Process -FilePath $exe -ArgumentList "`"$($s.FullName)`"" -Wait
+                Start-Process -FilePath $exe -ArgumentList "`"$($s.fullPath)`"" -Wait # Native: interactive GUI viewer Process handle
             }
-            Start-Sleep -Seconds $SecondsPerScene
+            if ($SecondsPerScene -gt 0) { $null = Wait-FileDoDuration "$($SecondsPerScene)s" }
             Write-Host ("  {0,-32} done" -f $s.Name)
         }
         # The provider is read when a viewer starts, so phase 2 needs a new process.
-        Get-Process -Name FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
-        Start-Sleep -Seconds 2
+        Get-FileDoProcesses -Name 'FastMediaSorter_LITE' | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
+        $null = Wait-FileDoDuration '2s'
     }
 
     # Phase 2 - the stub translator, for the scenes that must reach the last rung.
@@ -422,10 +422,10 @@ try {
         $viewer = $null
         foreach ($s in $forcedScenes) {
             if ($null -eq $viewer) {
-                $viewer = Start-Process -FilePath $exe -ArgumentList "`"$($s.FullName)`"" -PassThru
-                Start-Sleep -Seconds 6
+                $viewer = Start-Process -FilePath $exe -ArgumentList "`"$($s.fullPath)`"" -PassThru # Native: interactive GUI viewer Process handle
+                $null = Wait-FileDoDuration '6s'
             } else {
-                Start-Process -FilePath $exe -ArgumentList "`"$($s.FullName)`"" -Wait
+                Start-Process -FilePath $exe -ArgumentList "`"$($s.fullPath)`"" -Wait # Native: interactive GUI viewer Process handle
             }
             $arrived = Wait-ForDumpLine $s.Name $SecondsPerScene
             Write-Host ("  {0,-32} {1}" -f $s.Name, $(if ($arrived) { 'done' } else { 'no dump line in time' }))
@@ -434,14 +434,14 @@ try {
         if ($stub.State.Error) { Write-Host "  the stub reported: $($stub.State.Error)" }
     }
 } finally {
-    Get-Process -Name FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-FileDoProcesses -Name 'FastMediaSorter_LITE' | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
     Stop-StubTranslator $stub
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     foreach ($n in $restore.Keys) {
         if ($null -ne $restore[$n]) {
             Set-ItemProperty -Path $regPath -Name $n -Value $restore[$n]
         } else {
-            Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
         }
     }
     if ($haveBackup) {
@@ -450,7 +450,7 @@ try {
         & reg.exe delete $regKey /f 2>&1 | Out-Null
         & reg.exe import $regBackup 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 0) { Write-Host "  The settings import FAILED - the export is at $regBackup" }
-    } elseif (-not $regExisted -and (Test-Path -LiteralPath $regPath)) {
+    } elseif (-not $regExisted -and (Test-Path -LiteralPath $regPath)) { # Native: registry provider (HKCU:)
         & reg.exe delete $regKey /f 2>&1 | Out-Null
     }
     Write-Host 'Settings restored.'
@@ -460,20 +460,20 @@ try {
 
 # --- judge --------------------------------------------------------------------
 
-if (-not (Test-Path $dump)) {
+if (-not (Test-FileDoPath -Path $dump)) {
     Exit-Verdict 'OcrOverlayScenes' 2 'the viewer produced no diagnostics dump'
 }
 
-$bytes = [IO.File]::ReadAllBytes($dump)
+$dumpObj = Read-FileDoText -Path $dump -AsObject
 $failures = @()
-if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) {
+if ($dumpObj.bom) {
     $failures += 'the dump starts with a BOM - a plain JSON parser cannot read line 1'
 }
 
 $seen = @{}
 $measured = 0
 $blank = @()
-foreach ($line in Get-Content $dump) {
+foreach ($line in @($dumpObj.lines)) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     $doc = $line | ConvertFrom-Json
     $name = Split-Path $doc.file -Leaf

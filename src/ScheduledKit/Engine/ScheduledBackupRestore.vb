@@ -12,6 +12,7 @@ Imports System.Linq
 Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
+Imports Sza.FileEngineKit
 
 ' Guided restore of a retained local scheduled folder backup copy (ticket FMSWIN-0824).
 '
@@ -39,6 +40,10 @@ Friend Module ScheduledBackupRestorePolicy
         If op.Action <> ScheduledAction.Backup Then
             Return New ScheduledCommandState(False, Localization.T("Восстановление доступно только для операций резервного копирования папки."))
         End If
+        If op.IsBackupSet Then
+            ' `filedo restore` is the folder verb; a set's archive returns through `backup set restore` (FMSWIN-1208).
+            Return New ScheduledCommandState(False, Localization.T("Набор резервного копирования восстанавливается в самой FileDO."))
+        End If
         If op.BackupSealed Then
             Return New ScheduledCommandState(False, Localization.T("Восстановление доступно только для незашифрованных локальных резервных копий."))
         End If
@@ -61,6 +66,7 @@ Friend NotInheritable Class ScheduledBackupCopy
     Friend Property Timestamp As DateTime
     Friend Property SizeBytes As Long
     Friend Property GenerationNumber As Integer?
+    Friend Property SequenceNumber As Integer = 1
     Friend Property Retention As BackupRetentionMode = BackupRetentionMode.Generations
 
     Friend Function CopyLabel() As String
@@ -71,7 +77,7 @@ Friend NotInheritable Class ScheduledBackupCopy
     End Function
 
     Friend Function DisplayTitle() As String
-        Dim whenText As String = Localization.LtrValue(Timestamp.ToString("g", CultureInfo.CurrentCulture))
+        Dim whenText As String = Localization.LtrValue(ScheduledText.ShortDateTimeText(Timestamp))
         Return Localization.TF("{0} - {1} ({2})", whenText, CopyLabel(), ScheduledBackupRestoreText.SizeText(SizeBytes))
     End Function
 
@@ -112,13 +118,15 @@ Friend Module ScheduledBackupCopies
                 If (entry.Attributes And FileAttributes.ReparsePoint) <> 0 Then Continue For
                 If op.BackupRetention = BackupRetentionMode.Dated Then
                     Dim stamp As DateTime
-                    If BackupCommandLine.TryParseDatedArchiveStamp(entry.Name, stem, BackupRemoteSet.ZipExtension, stamp) Then
+                    Dim sequence As Integer
+                    If BackupCommandLine.TryParseDatedArchiveStamp(entry.Name, stem, BackupRemoteSet.ZipExtension, stamp, sequence) Then
                         found.Add(New ScheduledBackupCopy With {
                             .FileName = entry.Name,
                             .FullPath = entry.FullName,
                             .Timestamp = stamp,
                             .SizeBytes = entry.Length,
                             .GenerationNumber = Nothing,
+                            .SequenceNumber = sequence,
                             .Retention = BackupRetentionMode.Dated})
                     End If
                 Else
@@ -136,7 +144,7 @@ Friend Module ScheduledBackupCopies
             Next
             result.Copies = found.
                 OrderByDescending(Function(c) c.Timestamp).
-                ThenByDescending(Function(c) If(c.GenerationNumber, 0)).
+                ThenByDescending(Function(c) If(c.GenerationNumber, c.SequenceNumber)).
                 ThenByDescending(Function(c) c.FileName, StringComparer.OrdinalIgnoreCase).
                 ToList()
         Catch ex As UnauthorizedAccessException
@@ -535,58 +543,61 @@ Friend Module ScheduledBackupRestoreRunner
             Directory.CreateDirectory(runDir)
             report?.Invoke(1, Nothing, Localization.T("Восстановление файлов"))
 
-            Dim info As New ProcessStartInfo(exe) With {
-                .UseShellExecute = False,
-                .CreateNoWindow = True,
-                .RedirectStandardInput = True,
-                .WorkingDirectory = If(Path.GetDirectoryName(exe), "")}
-            For Each arg As String In BackupRestoreCommandLine.Arguments(archivePath, check.CanonicalTarget, eventsFile, stopFile)
-                info.ArgumentList.Add(arg)
-            Next
-            info.Environment("FILEDO_NO_UI") = "1"
+            Dim manifest As FileEngineManifest = Nothing
+            Dim failKind As FileEngineFallbackKind = FileEngineFallbackKind.None
+            Dim diagToken As String = ""
+            If Not FileDoLocator.TryGetManifest(exe, manifest, failKind, diagToken) OrElse Not manifest.HasOperation("restore") Then
+                AppFileLogger.WriteLine("Scheduled operations: FileDO restore fallback=" & failKind.ToString() &
+                                        " reason=" & FileEngineFallbackPolicy.SanitizeDiagnosticToken(diagToken, "unsupported"))
+                Return New BackupRestoreRunResult With {
+                    .Code = BackupRestoreFailureCode.FileDoStartFailed,
+                    .TargetFolder = check.CanonicalTarget,
+                    .ArchivePath = archivePath}
+            End If
 
-            Dim stopRequested As Boolean = False
-            Dim killed As Boolean = False
-            Dim exitCode As Integer? = Nothing
+            Dim effectiveStopGrace As TimeSpan = If(
+                ScheduledServiceRuntime.IsServiceProcess AndAlso ScheduledServiceRuntime.HelperStopGrace < StopGrace,
+                ScheduledServiceRuntime.HelperStopGrace, StopGrace)
 
-            Using child As Process = StartChild(info)
-                If child Is Nothing Then
-                    Return New BackupRestoreRunResult With {
-                        .Code = BackupRestoreFailureCode.FileDoStartFailed,
-                        .TargetFolder = check.CanonicalTarget,
-                        .ArchivePath = archivePath}
-                End If
-                Try
-                    child.StandardInput.Close()
-                Catch ex As IOException
-                End Try
+            Dim runOpts As New FileEngineRunOptions With {
+                .OperationName = "restore",
+                .Arguments = BackupRestoreCommandLine.Arguments(archivePath, check.CanonicalTarget, eventsFile, stopFile),
+                .Isolation = FileDoLocator.CreateIsolationOptions(useSharedState:=False, suppressHistory:=True),
+                .EventsFilePath = eventsFile,
+                .StopFilePath = stopFile,
+                .StopGraceMs = CInt(Math.Max(100.0, effectiveStopGrace.TotalMilliseconds)),
+                .PollIntervalMs = 150,
+                .EnsureJsonFlag = False,
+                .OnEvent = Sub(evt As FileEngineEvent)
+                               If report Is Nothing OrElse evt Is Nothing OrElse evt.Kind <> FileEngineEventKind.Progress Then Return
+                               Dim frac As Double? = Nothing
+                               If evt.TotalBytes > 0L Then
+                                   frac = Math.Max(0.0, Math.Min(1.0, evt.DoneBytes / CDbl(evt.TotalBytes)))
+                               End If
+                               report.Invoke(1, frac, ScheduledBackupRestoreText.ProgressDetail(
+                                   evt.DoneItems, evt.TotalItems, evt.DoneBytes, evt.TotalBytes))
+                           End Sub
+            }
 
-                Do Until child.WaitForExit(150)
-                    If ct.IsCancellationRequested Then
-                        stopRequested = True
-                        Try
-                            File.WriteAllText(stopFile, "stop")
-                        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-                            AppFileLogger.LogException("Scheduled operations: FileDO restore stop file", ex)
-                        End Try
-                        If Not child.WaitForExit(CInt(StopGrace.TotalMilliseconds)) Then
-                            Try
-                                child.Kill(entireProcessTree:=True)
-                                killed = True
-                            Catch ex As Exception When TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is System.ComponentModel.Win32Exception
-                            End Try
-                            child.WaitForExit(5000)
-                        End If
-                        Exit Do
-                    End If
-                    ReportLiveProgress(eventsFile, report)
-                Loop
-                If child.HasExited AndAlso Not killed Then exitCode = child.ExitCode
-            End Using
+            Dim execResult As FileEngineExecutionResult = FileDoLocator.CreateTierARunner().RunWithResolvedEngine(
+                exe, manifest, runOpts, ct)
+            If execResult Is Nothing OrElse Not execResult.Started Then
+                AppFileLogger.WriteLine("Scheduled operations: FileDO restore " &
+                                        If(execResult IsNot Nothing, execResult.FormatSafeDiagnosticLog(), "no-result"))
+                Return New BackupRestoreRunResult With {
+                    .Code = BackupRestoreFailureCode.FileDoStartFailed,
+                    .TargetFolder = check.CanonicalTarget,
+                    .ArchivePath = archivePath}
+            End If
 
+            Dim exitCode As Integer? = If(Not execResult.TerminatedByJobObject, CType(execResult.ProcessExitCode, Integer?), Nothing)
             Dim events As FillEvents = ReadEvents(eventsFile)
-            Dim code As BackupRestoreFailureCode = BackupRestoreCommandLine.Classify(events, exitCode, stopRequested)
-            If code = BackupRestoreFailureCode.None Then restoredSucceeded = True
+            Dim code As BackupRestoreFailureCode = BackupRestoreCommandLine.Classify(events, exitCode, execResult.StopRequested)
+            If code = BackupRestoreFailureCode.None Then
+                restoredSucceeded = True
+            Else
+                AppFileLogger.WriteLine("Scheduled operations: FileDO restore " & execResult.FormatSafeDiagnosticLog())
+            End If
             Return New BackupRestoreRunResult With {
                 .Code = code,
                 .TargetFolder = check.CanonicalTarget,
@@ -612,28 +623,6 @@ Friend Module ScheduledBackupRestoreRunner
             End Try
         End Try
     End Function
-
-    Private Function StartChild(info As ProcessStartInfo) As Process
-        Try
-            Return Process.Start(info)
-        Catch ex As Exception When TypeOf ex Is System.ComponentModel.Win32Exception OrElse TypeOf ex Is InvalidOperationException OrElse TypeOf ex Is IOException
-            AppFileLogger.LogException("Scheduled operations: starting FileDO for restore", ex)
-            Return Nothing
-        End Try
-    End Function
-
-    Private Sub ReportLiveProgress(eventsFile As String, report As Action(Of Integer, Double?, String))
-        If report Is Nothing Then Return
-        Dim text As String = ReadEventsTextShared(eventsFile)
-        If text.Length = 0 Then Return
-        Dim doneBytes, totalBytes, doneItems, totalItems As Long
-        If Not BackupRestoreCommandLine.TryReadProgress(text, doneBytes, totalBytes, doneItems, totalItems) Then Return
-        Dim frac As Double? = Nothing
-        If totalBytes > 0L Then
-            frac = Math.Max(0.0, Math.Min(1.0, doneBytes / CDbl(totalBytes)))
-        End If
-        report.Invoke(1, frac, ScheduledBackupRestoreText.ProgressDetail(doneItems, totalItems, doneBytes, totalBytes))
-    End Sub
 
     Private Function ReadEvents(eventsFile As String) As FillEvents
         Dim text As String = ReadEventsTextShared(eventsFile)

@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Strict On
 
 Imports System.Linq
@@ -35,10 +35,13 @@ Friend NotInheritable Class ExchangeDeviceRecord
     Public ReadOnly E2eKem As String
     ''' <summary>The `offlineReason` of the record (item DC), "" when it has none. It never makes a device count as online.</summary>
     Public ReadOnly OfflineReason As String
+    ''' <summary>Optional `circle` member (DEVICE-EXCHANGE 1.43 item IT), Nothing when absent or malformed.</summary>
+    Public ReadOnly Circle As ExchangeCircleRecord
 
     Public Sub New(raw As String, deviceId As String, deviceName As String, product As String, productVersion As String, platform As String,
                    roles As IReadOnlyList(Of String), presence As String, lastSeen As String,
-                   Optional capabilities As IReadOnlyList(Of String) = Nothing, Optional e2eKem As String = "", Optional offlineReason As String = "")
+                   Optional capabilities As IReadOnlyList(Of String) = Nothing, Optional e2eKem As String = "", Optional offlineReason As String = "",
+                   Optional circle As ExchangeCircleRecord = Nothing)
         Me.Raw = raw
         Me.DeviceId = deviceId
         Me.DeviceName = deviceName
@@ -51,7 +54,14 @@ Friend NotInheritable Class ExchangeDeviceRecord
         Me.Capabilities = If(capabilities, Array.Empty(Of String)())
         Me.E2eKem = If(e2eKem, "")
         Me.OfflineReason = If(offlineReason, "")
+        Me.Circle = circle
     End Sub
+
+    Public ReadOnly Property HasCircle As Boolean
+        Get
+            Return Circle IsNot Nothing
+        End Get
+    End Property
 
     ''' <summary>True when the record declares the capability (an exact, case-sensitive value; unknown values are ignored).</summary>
     Public Function HasCapability(capability As String) As Boolean
@@ -103,6 +113,9 @@ Friend NotInheritable Class ExchangeResourceRecord
     Public ReadOnly GrantId As String
     ''' <summary>The `sealed` box of a granted record (context `grant:&lt;grantId&gt;`) as compact JSON, or "".</summary>
     Public ReadOnly SealedGrantJson As String
+    ''' <summary>FMSWIN-1338 / DEVICE-EXCHANGE 1.49 item JI: True when deleting a file under this root moves it to the
+    ''' producing device's Recycle Bin / trash (and refuses what the bin cannot take); False when absent or permanent.</summary>
+    Public ReadOnly RecycleBin As Boolean
 
     ''' <summary>Any protection declaration is locked until this client implements DEVICE-EXCHANGE 17 AH.</summary>
     Public ReadOnly IsProtected As Boolean
@@ -117,13 +130,14 @@ Friend NotInheritable Class ExchangeResourceRecord
                    Optional isProtected As Boolean = False, Optional protectionScheme As String = "",
                    Optional sealedAccessJson As String = "", Optional hostKeyFingerprint As String = "",
                    Optional grantId As String = "", Optional sealedGrantJson As String = "",
-                   Optional root As String = "")
+                   Optional root As String = "", Optional recycleBin As Boolean = False)
         Me.Raw = raw
         Me.SealedAccessJson = If(sealedAccessJson, "")
         Me.HostKeyFingerprint = If(hostKeyFingerprint, "")
         Me.Root = If(root, "")
         Me.GrantId = If(grantId, "")
         Me.SealedGrantJson = If(sealedGrantJson, "")
+        Me.RecycleBin = recycleBin
         Me.ResourceId = resourceId
         Me.DeviceId = deviceId
         Me.Kind = kind
@@ -221,6 +235,14 @@ Friend NotInheritable Class ExchangeRecordReader
         Return If(ExchangeDeviceKey.TryParseKem(kem, point), kem, "")
     End Function
 
+    ''' <summary>Optional `circle` member (item IT), or Nothing when absent, null, oversized, or malformed.</summary>
+    Private Shared Function ReadCircle(root As JsonElement) As ExchangeCircleRecord
+        Dim circleEl As JsonElement = Nothing
+        If Not root.TryGetProperty("circle", circleEl) OrElse circleEl.ValueKind <> JsonValueKind.Object Then Return Nothing
+        Dim rec As ExchangeCircleRecord = Nothing
+        Return If(ExchangeCircleRecord.TryRead(circleEl, rec), rec, Nothing)
+    End Function
+
     Public Shared Function TryReadDevice(raw As String, ByRef record As ExchangeDeviceRecord) As Boolean
         record = Nothing
         Dim doc As JsonDocument = Nothing
@@ -245,7 +267,7 @@ Friend NotInheritable Class ExchangeRecordReader
             End If
             record = New ExchangeDeviceRecord(raw, id, Str(root, "deviceName"), Str(root, "product"), Str(root, "productVersion"),
                                               Str(root, "platform"), roles, Str(root, "presence"), Str(root, "lastSeen"),
-                                              capabilities, ReadE2eKem(root), Str(root, "offlineReason"))
+                                              capabilities, ReadE2eKem(root), Str(root, "offlineReason"), ReadCircle(root))
             Return True
         End Using
     End Function
@@ -269,8 +291,10 @@ Friend NotInheritable Class ExchangeRecordReader
             Dim boxEl As JsonElement = Nothing
             If root.TryGetProperty("sealedAccess", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedAccess = ExchangeJson.Compact(boxEl.GetRawText())
             If root.TryGetProperty("sealed", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedGrant = ExchangeJson.Compact(boxEl.GetRawText())
+            Dim recycleEl As JsonElement = Nothing
+            Dim recycleBin As Boolean = root.TryGetProperty("recycleBin", recycleEl) AndAlso recycleEl.ValueKind = JsonValueKind.True
             record = New ExchangeResourceRecord(raw, id, Str(root, "deviceId"), Str(root, "kind"), Str(root, "name"), Str(root, "presence"), access, isProtected, scheme,
-                                                sealedAccess, Str(root, "hostKeyFingerprint"), Str(root, "grantId"), sealedGrant, Str(root, "root"))
+                                                sealedAccess, Str(root, "hostKeyFingerprint"), Str(root, "grantId"), sealedGrant, Str(root, "root"), recycleBin)
             Return True
         End Using
     End Function

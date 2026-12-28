@@ -29,6 +29,9 @@ Friend NotInheritable Class ExternalControlPorts
     ''' <summary>The program's own switch (rule 8). The window writes it only through <c>SetByPerson</c> and listens to <c>Changed</c>.</summary>
     Public Property Switch As ExchangeRegistryCommandSwitch
 
+    ''' <summary>The program's local-only target access mode store (REMOTE-CONTROL 0.29 rule 32).</summary>
+    Public Property AccessMode As IExchangeAccessModeStore
+
     ''' <summary>The entries of the program now, in the order they were added. Called on a worker thread.</summary>
     Public Property Entries As Func(Of IReadOnlyList(Of ExternalControlEntry))
 
@@ -77,6 +80,43 @@ Friend NotInheritable Class ExternalControlPorts
 
     ''' <summary>WINDOW.md 0.20 section 2 item 5: True when opened by turning on the listening switch from Settings.</summary>
     Public Property OpenedFromSwitchOn As Func(Of Boolean)
+
+    ''' <summary>Maps known device ids from <paramref name="ports"/> (controllers and targets) to item CX program display names for T5 log rows (DEVICE-EXCHANGE item JA, DN-3).</summary>
+    Friend Shared Function DeviceProgramsById(ports As ExternalControlPorts) As IReadOnlyDictionary(Of String, String)
+        Dim map As New Dictionary(Of String, String)(StringComparer.Ordinal)
+        If ports Is Nothing Then Return map
+        If ports.Entries IsNot Nothing Then
+            Dim entries As IReadOnlyList(Of ExternalControlEntry) = Nothing
+            Try
+                entries = ports.Entries.Invoke()
+            Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+            End Try
+            If entries IsNot Nothing Then
+                For Each entry As ExternalControlEntry In entries
+                    If entry Is Nothing OrElse entry.Controllers Is Nothing Then Continue For
+                    Dim controllers As IReadOnlyList(Of ExternalControlController) = Nothing
+                    Try
+                        controllers = entry.Controllers.Invoke()
+                    Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
+                    End Try
+                    If controllers Is Nothing Then Continue For
+                    For Each ctl As ExternalControlController In controllers
+                        If ctl Is Nothing OrElse String.IsNullOrEmpty(ctl.DeviceId) Then Continue For
+                        Dim label As String = ExternalControlWords.ProgramDisplayName(ctl.Program)
+                        If label.Length > 0 Then map(ctl.DeviceId) = label
+                    Next
+                Next
+            End If
+        End If
+        If ports.Controller IsNot Nothing Then
+            For Each target As RemoteControlTargetDevice In ports.Controller.DevicesNow()
+                If target Is Nothing OrElse String.IsNullOrEmpty(target.DeviceId) Then Continue For
+                Dim label As String = ExternalControlWords.ProgramDisplayName(target.ProgramName)
+                If label.Length > 0 AndAlso Not map.ContainsKey(target.DeviceId) Then map(target.DeviceId) = label
+            Next
+        End If
+        Return map
+    End Function
 
     Public Overrides Function ToString() As String
         Return NameOf(ExternalControlPorts)
@@ -749,7 +789,6 @@ Friend NotInheritable Class ExternalControlControllerHost
             _sent.Insert(0, outcome.Sent)
             If _sent.Count > SentLimit Then _sent.RemoveRange(SentLimit, _sent.Count - SentLimit)
         End SyncLock
-        Log.Invoke("FMSWIN-0909 probe: question ended " & outcome.Sent.OutcomeToken)
         RaiseChanged()
 
         If outcome.Row = RemoteControlRefusalRow.NotPermitted Then

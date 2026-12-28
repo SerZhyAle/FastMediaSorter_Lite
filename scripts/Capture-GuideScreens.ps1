@@ -83,7 +83,7 @@ $CaptureUi = Join-Path $PSScriptRoot 'Capture-UiWindow.ps1'
 $Work      = 'C:\Users\Public\FastMediaSorterGuideShots'
 $RegKey    = 'HKCU:\Software\VB and VBA Program Settings\SZA\FastMediaSorter'
 
-if (($Main -or $Ocr) -and -not (Test-Path $Exe)) { throw "Missing exe: $Exe (build first - build.ps1 -SkipInstaller)" }
+if (($Main -or $Ocr) -and -not (Test-FileDoPath -Path $Exe -PathType Leaf)) { throw "Missing exe: $Exe (build first - build.ps1 -SkipInstaller)" }
 
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
@@ -115,9 +115,9 @@ public class Win {
 function Post-Key([IntPtr]$hwnd, [byte]$vk, [int]$settleMs = 900) {
     $WM_KEYDOWN = 0x0100; $WM_KEYUP = 0x0101
     [void][Win]::PostMessage($hwnd, $WM_KEYDOWN, [IntPtr]$vk, [IntPtr]::Zero)
-    Start-Sleep -Milliseconds 60
+    [void](Wait-FileDoDuration -Duration '60ms')
     [void][Win]::PostMessage($hwnd, $WM_KEYUP, [IntPtr]$vk, [IntPtr]::Zero)
-    Start-Sleep -Milliseconds $settleMs
+    [void](Wait-FileDoDuration -Duration ("{0}ms" -f $settleMs))
 }
 
 function Get-ProcessWindows([int]$procId) {
@@ -147,7 +147,7 @@ function Find-WindowOfProcess([int]$procId, [IntPtr]$not) {
 function Save-Window([IntPtr]$hwnd, [string]$name) {
     [void][Win]::ShowWindow($hwnd, 9)   # SW_RESTORE
     [void][Win]::MoveWindow($hwnd, 100, 100, 1180, 760, $true)
-    Start-Sleep -Milliseconds 1500   # let the form relayout and repaint at the new size
+    [void](Wait-FileDoDuration -Duration '1500ms')   # let the form relayout and repaint at the new size
     # Read the rect AFTER the settle - the form may clamp the size - and crop to the
     # client area (the window rect carries DWM shadow margins). This process is
     # DPI-aware, so rect pixels and PrintWindow pixels are the same.
@@ -173,7 +173,7 @@ function Save-Window([IntPtr]$hwnd, [string]$name) {
     $bmp = $full.Clone([System.Drawing.Rectangle]::new($ox, $oy, $cw, $ch), $full.PixelFormat)
     $full.Dispose()
     $bmp = Trim-BlackMargin $bmp
-    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    New-FileDoDirectory -Path $OutDir | Out-Null
     $out = Join-Path $OutDir "$name.png"
     $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
     $size = "$($bmp.Width)x$($bmp.Height)"
@@ -240,17 +240,25 @@ function New-SamplePicture([string]$path, [switch]$WithText) {
 }
 
 # --- borrowed machine state, saved once and always restored ------------------------
+# Native HKCU: registry provider (non-FS; FileDO has no registry write).
 $script:RegKeyExisted = Test-Path -LiteralPath $RegKey
 $saveValues = @{}
+$regData = Get-FileDoRegistry -Key $RegKey
+$regMap = @{}
+if ($regData) {
+    foreach ($v in @($regData.values)) {
+        if ($v -and $v.name) { $regMap[[string]$v.name] = $v.value }
+    }
+}
 foreach ($name in 'UiLanguage', 'Is_Russian_Language',
         'MoveOn1', 'MoveOn2', 'MoveOn3', 'MoveOn4', 'MoveOn5', 'MoveOn6', 'MoveOn7', 'MoveOn8', 'MoveOn9') {
-    $p = Get-ItemProperty -Path $RegKey -Name $name -ErrorAction SilentlyContinue
-    $saveValues[$name] = if ($p) { $p.$name } else { $null }
+    $saveValues[$name] = if ($regMap.ContainsKey($name)) { $regMap[$name] } else { $null }
 }
 
 function Borrow-MachineState {
     # English chrome for language-neutral captures, and a sample destination palette
     # where the owner's real folder paths would otherwise be.
+    # Native HKCU: registry provider (non-FS; FileDO has no registry write).
     if (-not (Test-Path -LiteralPath $RegKey)) {
         New-Item -Path $RegKey -Force | Out-Null
     }
@@ -269,6 +277,7 @@ function Borrow-MachineState {
 
 function Restore-MachineState {
     if (-not $script:RegKeyExisted) {
+        # Native HKCU: registry provider (non-FS; FileDO has no registry write).
         if (Test-Path -LiteralPath $RegKey) {
             Remove-Item -LiteralPath $RegKey -Recurse -Force -ErrorAction SilentlyContinue
         }
@@ -288,20 +297,24 @@ function Restore-MachineState {
 $needsBuiltViewer = ($Main -or $Ocr)
 $picPlain = Join-Path $Work '01-sample-picture.png'
 $picText  = Join-Path $Work '02-sample-text.png'
+function Stop-ViewerProcesses {
+    foreach ($p in @(Get-FileDoProcesses -Name 'FastMediaSorter_LITE.exe')) {
+        try { [void](Stop-FileDoProcess -ProcessId ([int]$p.pid) -Name 'FastMediaSorter_LITE.exe' -Force -Wait '2s') } catch { }
+    }
+}
+
 if ($needsBuiltViewer) {
-    New-Item -ItemType Directory -Path $Work -Force | Out-Null
+    New-FileDoDirectory -Path $Work | Out-Null
     New-SamplePicture $picPlain
     New-SamplePicture $picText -WithText
-    Get-Process FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 800
+    Stop-ViewerProcesses
     Borrow-MachineState
 }
 
 function Invoke-KitGuideCapture([string]$window, [string]$page, [string]$targetName, [ref]$builtFlag) {
     $scratch = Join-Path $Root "temp\guides\$targetName"
-    if (Test-Path -LiteralPath $scratch) { Remove-FileDoItem -Path $scratch -Permanent }
-    New-Item -ItemType Directory -Path $scratch -Force | Out-Null
-    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    if (Test-FileDoPath -Path $scratch) { Remove-FileDoItem -Path $scratch -Permanent }
+    New-FileDoDirectory -Path @($scratch, $OutDir) | Out-Null
     $args = @('-NoProfile', '-File', $CaptureUi, '-Window', $window, '-Page', $page,
               '-Theme', 'light', '-Scale', '100', '-Language', 'en', '-Set', 'sharing', '-Shown', '-OutDir', $scratch)
     if ($NoBuild -or $builtFlag.Value) { $args += '-NoBuild' }
@@ -311,10 +324,10 @@ function Invoke-KitGuideCapture([string]$window, [string]$page, [string]$targetN
     $code = $LASTEXITCODE
     $builtFlag.Value = $true
     if ($code -ne 0) { throw "Capture-UiWindow failed ($code) for $window/$page" }
-    $png = @(Get-ChildItem -LiteralPath $scratch -Filter '*.png' -File -ErrorAction SilentlyContinue)
+    $png = @(Get-FileDoFiles -Path $scratch -Name '*.png' -Depth 1 -ExcludeHidden)
     if ($png.Count -ne 1) { throw "Expected 1 PNG for $window/$page in $scratch, found $($png.Count)" }
     $dest = Join-Path $OutDir "$targetName.png"
-    Copy-FileDoItem -Source $png[0].FullName -Destination $dest -Replace
+    Copy-FileDoItem -Source $png[0].fullPath -Destination $dest -Replace
     $bmp = [System.Drawing.Bitmap]::new($dest)
     try { $size = "$($bmp.Width)x$($bmp.Height)" } finally { $bmp.Dispose() }
     Write-Host "  wrote $dest ($size)"
@@ -323,10 +336,10 @@ function Invoke-KitGuideCapture([string]$window, [string]$page, [string]$targetN
 function Start-Viewer([string]$image) {
     # The viewer is single-instance: a second launch forwards its argument to the
     # first process and exits, so every state starts from a fresh process.
-    Get-Process FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Milliseconds 800
+    Stop-ViewerProcesses
+    # Native GUI launch + MainWindowHandle lookup (Invoke-FileDoCommand -Detach hides window; filedo query processes omits MainWindowHandle).
     $script:viewerProc = Start-Process -FilePath $Exe -ArgumentList "`"$image`"" -PassThru
-    Start-Sleep -Seconds 7
+    [void](Wait-FileDoDuration -Duration '7s')
     $main = (Get-Process -Id $script:viewerProc.Id).MainWindowHandle
     if ($main -eq [IntPtr]::Zero) { throw 'could not find the viewer window' }
     return $main
@@ -367,7 +380,7 @@ try {
     }
 } finally {
     if ($needsBuiltViewer) {
-        Get-Process FastMediaSorter_LITE -ErrorAction SilentlyContinue | Stop-Process -Force
+        Stop-ViewerProcesses
         Restore-MachineState
     }
 }

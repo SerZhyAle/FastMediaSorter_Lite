@@ -107,7 +107,7 @@ if ($Expect -and $Expect -notmatch '^\d{2}\.\d{1,2}\.\d{1,2}\.\d{4}$') {
 # and every rule below is about a key being there or not. Comments are dropped first - the headers
 # talk about exactly the keys that must not be present.
 function Read-Manifest([string]$path) {
-    $raw = Get-Content -LiteralPath $path -Encoding UTF8
+    $raw = Read-FileDoLines -Path $path -Encoding 'utf-8'
     $schema = ($raw | Where-Object { $_ -match '^#\s*yaml-language-server:\s*\$schema=' } | Select-Object -First 1)
     $code = @($raw | Where-Object { $_ -notmatch '^\s*#' -and $_.Trim() })
     [pscustomobject]@{
@@ -143,7 +143,10 @@ foreach ($e in $editions) {
         "$($e.PackageIdentifier).installer.yaml",
         "$($e.PackageIdentifier).locale.en-US.yaml"
     ) | ForEach-Object { Join-Path $e.Dir $_ }
-    $absent = @($files | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Leaf) })
+    $fileCheck = Test-FileDoPaths -Path $files
+    $absent = @(for ($fi = 0; $fi -lt $files.Count; $fi++) {
+        if (-not ($fileCheck.paths[$fi].exists -and $fileCheck.paths[$fi].kind -eq 'file')) { $files[$fi] }
+    })
     $missingFiles += $absent
     $e | Add-Member -NotePropertyName Files -NotePropertyValue $files
     if (-not $absent) {
@@ -245,7 +248,7 @@ if (-not $winget) {
     try {
         foreach ($e in $editions) {
             $dir = Join-Path $tmp $e.Id
-            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            [void](New-FileDoDirectory -Path $dir)
             $e.Files | ForEach-Object { Copy-FileDoItem -Source $_ -Destination $dir -Replace -Permanent }
             $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
             $out = @(& $winget.Source validate --manifest $dir --disable-interactivity 2>&1 | ForEach-Object { "$_" })
@@ -278,13 +281,15 @@ try {
             $leaf = Split-Path $url -Leaf
             try {
                 if ($Strict) {
-                    New-Item -ItemType Directory -Force -Path $dl | Out-Null
+                    [void](New-FileDoDirectory -Path $dl)
                     $file = Join-Path $dl $leaf
-                    Invoke-WebRequest -Uri $url -OutFile $file -UseBasicParsing -TimeoutSec 600
+                    [void](Invoke-FileDoFetch -Url $url -Destination $file -Replace -Timeout '600s')
                     $got = Get-FileDoSha256 -Path $file -Upper
                 } else {
-                    $resp = Invoke-WebRequest -Uri "$url.sha256" -UseBasicParsing -TimeoutSec 60
-                    $text = if ($resp.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($resp.Content) } else { [string]$resp.Content }
+                    [void](New-FileDoDirectory -Path $dl)
+                    $shaFile = Join-Path $dl "$leaf.sha256"
+                    [void](Invoke-FileDoFetch -Url "$url.sha256" -Destination $shaFile -Replace -Timeout '60s')
+                    $text = Read-FileDoText -Path $shaFile -Encoding 'utf-8'
                     if ($text -notmatch '(?i)\b([0-9a-f]{64})\b') { throw "no SHA-256 in $leaf.sha256" }
                     $got = $Matches[1].ToUpperInvariant()
                 }
@@ -326,11 +331,11 @@ if (-not $Wack) {
         $storeVersion = '{0}.{1}.{2}.0' -f [int]$Matches[1], ([int]$Matches[2] * 100 + [int]$Matches[3]), [int]$Matches[4]
         $MsixPath = Join-Path $root "publishing\msix\dist\FastMediaSorter_LITE-$storeVersion-x64.msix"
     }
-    if (-not (Test-Path -LiteralPath $appcert)) {
+    if (-not (Test-FileDoPath -Path $appcert -PathType Leaf)) {
         Add-Result 'P4' 2 "appcert.exe not found (Windows SDK App Certification Kit): $appcert"
     } elseif (-not $elevated) {
         Add-Result 'P4' 2 'appcert.exe needs an elevated console'
-    } elseif (-not $MsixPath -or -not (Test-Path -LiteralPath $MsixPath -PathType Leaf)) {
+    } elseif (-not $MsixPath -or -not (Test-FileDoPath -Path $MsixPath -PathType Leaf)) {
         Add-Result 'P4' 2 "MSIX not found: $MsixPath (build it with publishing\msix\build-msix.ps1 -ReleaseVersion $version)"
     } else {
         $report = Join-Path ([System.IO.Path]::GetTempPath()) "fms_wack_report_$PID.xml"
@@ -342,11 +347,11 @@ if (-not $Wack) {
             ForEach-Object { Write-Host "    $_" }
         $rc = $LASTEXITCODE
         $ErrorActionPreference = $prev
-        if (-not (Test-Path -LiteralPath $report)) {
+        if (-not (Test-FileDoPath -Path $report -PathType Leaf)) {
             Add-Result 'P4' 2 "appcert wrote no report (exit $rc)"
         } else {
             $overall = ''
-            if ((Get-Content -LiteralPath $report -Raw) -match 'OVERALL_RESULT="([^"]+)"') { $overall = $Matches[1] }
+            if ((Read-FileDoText -Path $report -Encoding 'utf-8' -MaxBytes '8MB') -match 'OVERALL_RESULT="([^"]+)"') { $overall = $Matches[1] }
             if (-not $overall) { Add-Result 'P4' 2 "no OVERALL_RESULT in $report" }
             elseif ($overall -eq 'PASS') { Add-Result 'P4' 0 "Overall result: PASS ($(Split-Path $MsixPath -Leaf))" }
             else { Add-Result 'P4' 1 "Overall result: $overall - report kept at $report" }

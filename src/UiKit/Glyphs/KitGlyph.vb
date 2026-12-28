@@ -8,15 +8,17 @@ Namespace Glyphs
     Public NotInheritable Class KitGlyph
         Inherits FrameworkElement
 
-        Private Shared ReadOnly DirectionalGlyphs As New HashSet(Of String)(StringComparer.Ordinal) From {
-            "action.redo",
-            "action.undo",
-            "nav.back",
-            "nav.exit",
-            "nav.forward",
-            "nav.go-to",
-            "nav.open-external"
-        }
+        ''' <summary>All ICON-SET glyph ids marked rtl: "mirror" in the embedded pack.</summary>
+        Public Shared ReadOnly Property MirroredGlyphIds As IReadOnlyList(Of String)
+            Get
+                Return KitGlyphPack.Default.MirroredGlyphIds
+            End Get
+        End Property
+
+        ''' <summary>True when <paramref name="glyphId"/> mirrors horizontally in a right-to-left layout (ICON-RENDER rule 7).</summary>
+        Public Shared Function MirrorsInRtl(glyphId As String) As Boolean
+            Return KitGlyphPack.Default.MirrorsInRtl(glyphId)
+        End Function
 
         Public Shared ReadOnly GlyphIdProperty As DependencyProperty = DependencyProperty.Register(
             NameOf(GlyphId), GetType(String), GetType(KitGlyph),
@@ -95,7 +97,7 @@ Namespace Glyphs
 
             Dim s As Double = ResolvedSide()
             Dim scale As Double = s / catalog.ViewBox
-            Dim mirror As Boolean = DirectionalGlyphs.Contains(id) AndAlso IsAncestorRightToLeft()
+            Dim mirror As Boolean = MirrorsInRtl(id) AndAlso IsAncestorRightToLeft()
             If mirror Then
                 Dim mt As New MatrixTransform(-scale, 0.0, 0.0, scale, s, 0.0)
                 mt.Freeze()

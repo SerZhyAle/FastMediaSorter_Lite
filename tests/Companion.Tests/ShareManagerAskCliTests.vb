@@ -25,8 +25,8 @@ Public Class ShareManagerAskCliTests
         Return refusal.Token
     End Function
 
-    Private Shared Function Dev(id As String, name As String) As RemoteControlTargetDevice
-        Return New RemoteControlTargetDevice(id, name, "app", RemoteControlTransportKind.Server, True, "", "kem")
+    Private Shared Function Dev(id As String, name As String, Optional product As String = "fms-android") As RemoteControlTargetDevice
+        Return New RemoteControlTargetDevice(id, name, product, RemoteControlTransportKind.Server, True, "", "kem")
     End Function
 
     <Fact>
@@ -81,7 +81,7 @@ Public Class ShareManagerAskCliTests
 
     Private Shared Function Result(outcome As String, Optional answer As String = Nothing, Optional index As Integer? = Nothing,
                                    Optional by As RemoteControlTargetDevice = Nothing) As PhoneQuestionResult
-        Dim targets As New List(Of PhoneQuestionTarget) From {New PhoneQuestionTarget("id-1", "Pixel 9", outcome)}
+        Dim targets As New List(Of PhoneQuestionTarget) From {New PhoneQuestionTarget("id-1", "Pixel 9", outcome, product:="fms-android")}
         Return New PhoneQuestionResult(outcome, answer, index, by, targets, Nothing)
     End Function
 
@@ -92,6 +92,16 @@ Public Class ShareManagerAskCliTests
         Assert.Equal(0, answered.ExitCode)
         Assert.Equal("no", answered.Data.GetString("answer"))
         Assert.Equal("id-1", answered.Data.GetString("deviceId"))
+        Assert.Contains("Pixel 9 - Fast Media Sorter & Organizer for Android", answered.Message)
+        Dim rawDevices As Object = Nothing
+        Assert.True(answered.Data.TryGet("devices", rawDevices))
+        Dim deviceRow As JsonObject = DirectCast(DirectCast(rawDevices, List(Of Object))(0), JsonObject)
+        Assert.Equal("fms-android", deviceRow.GetString("product"))
+        Dim ambLabels As String = ShareManagerAskCli.Labels(New List(Of RemoteControlTargetDevice) From {
+            Dev("id-a", "Phone (Work)", "fms-android"),
+            Dev("id-b", "Phone (Work)", "fms-windows")})
+        Assert.Contains("Phone (Work) - Fast Media Sorter & Organizer for Android (id-a)", ambLabels)
+        Assert.Contains("Phone (Work) - " & ProductNames.Full & " (id-b)", ambLabels)
 
         Dim defaulted As CommandResponse = ShareManagerAskCli.Answer("r", Question(), "yes", Result(PhoneQuestionOutcomes.NoReply))
         Assert.Equal(0, defaulted.ExitCode)

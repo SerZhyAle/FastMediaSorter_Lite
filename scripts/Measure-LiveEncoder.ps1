@@ -292,10 +292,10 @@ function Get-Spacing([System.Collections.Generic.List[double]]$series) {
     return , $gaps.ToArray()
 }
 
-function Get-TreeIds([string]$name) {
-    $all = @(Get-FileDoProcesses)
+function Get-TreeSample([string]$name) {
+    $all = @(Get-FileDoProcessDetails)
     $roots = @($all | Where-Object { $_.name -ieq "$name.exe" } | ForEach-Object { [int]$_.pid })
-    if ($roots.Count -eq 0) { return @() }
+    if ($roots.Count -eq 0) { return $null }
     $ids = New-Object System.Collections.Generic.HashSet[int]
     foreach ($r in $roots) { [void]$ids.Add($r) }
     $grew = $true
@@ -305,13 +305,9 @@ function Get-TreeIds([string]$name) {
             if ($p.PSObject.Properties['parentPid'] -and $ids.Contains([int]$p.parentPid) -and $ids.Add([int]$p.pid)) { $grew = $true }
         }
     }
-    return @($ids)
-}
-
-function Get-TreeCpuSeconds([int[]]$ids) {
     $total = 0.0
-    foreach ($id in $ids) {
-        try { $total += (Get-Process -Id $id -ErrorAction Stop).TotalProcessorTime.TotalSeconds } catch { }
+    foreach ($p in $all) {
+        if ($ids.Contains([int]$p.pid)) { $total += [double]$p.cpuSeconds }
     }
     return $total
 }
@@ -333,7 +329,7 @@ for ($i = 1; $i -le $Joins; $i++) {
         if ($join.FirstByteMs -ge 0) { $firstByte.Add($join.FirstByteMs) }
         if ($join.FirstKeyframeMs -ge 0) { $firstKey.Add($join.FirstKeyframeMs) }
     }
-    Start-Sleep -Seconds 1
+    [void](Wait-FileDoDuration -Duration '1s')
 }
 
 # --- steady state: keyframe cadence, bitrate, CPU of the tree ----------------------------------
@@ -344,12 +340,11 @@ $prevCpu = $null
 $prevAt = $null
 $treeSeen = $false
 while (-not $task.IsCompleted) {
-    Start-Sleep -Seconds 2
+    [void](Wait-FileDoDuration -Duration '2s')
     if (-not $ProcessName) { continue }
-    $ids = Get-TreeIds $ProcessName
-    if ($ids.Count -eq 0) { continue }
+    $cpu = Get-TreeSample $ProcessName
+    if ($null -eq $cpu) { continue }
     $treeSeen = $true
-    $cpu = Get-TreeCpuSeconds $ids
     $at = [DateTime]::UtcNow
     if ($null -ne $prevCpu -and $cpu -ge $prevCpu) {
         $wall = ($at - $prevAt).TotalSeconds
@@ -391,9 +386,9 @@ $lines | ForEach-Object { Write-Host $_ }
 
 if (-not $OutFile) {
     $dir = Join-Path ([IO.Path]::GetTempPath()) 'fms-bench'
-    New-Item -ItemType Directory -Force $dir | Out-Null
+    [void](New-FileDoDirectory -Path $dir)
     $OutFile = Join-Path $dir ("live-encoder-{0}-{1}-{2}.md" -f $Candidate, $Source, (Get-Date -Format 'yyyyMMdd-HHmmss'))
 }
-$lines | Set-Content -Path $OutFile -Encoding utf8
+[void](Write-FileDoText -Path $OutFile -Text (($lines -join [Environment]::NewLine) + [Environment]::NewLine) -Replace)
 Write-Host ''
 Write-Host "Row written to $OutFile"

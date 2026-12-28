@@ -59,8 +59,8 @@ $name = 'lab-spare.localtest.me'
 $controlBase = "http://127.0.0.1:$ControlPort"
 
 function Get-RunningState {
-    if (-not (Test-Path -LiteralPath $runningFile)) { return $null }
-    return (Get-Content -LiteralPath $runningFile -Raw | ConvertFrom-Json)
+    if (-not (Test-FileDoPath -Path $runningFile -PathType Leaf)) { return $null }
+    return (Read-FileDoText -Path $runningFile -Encoding 'utf-8' | ConvertFrom-Json)
 }
 
 function Invoke-Control([string]$Method, [string]$Path, $Body = $null) {
@@ -87,20 +87,22 @@ function Stop-All {
         try { [void](Invoke-Control 'POST' '/shutdown') } catch { }
         foreach ($i in 1..20) {
             if (-not (Test-ControlUp)) { break }
-            Start-Sleep -Milliseconds 150
+            [void](Wait-FileDoDuration -Duration '150ms')
         }
     }
     if ($st) {
         if ($st.pid) {
+            # Native Get-Process: StartTime.Ticks needed for PID-reuse guard (Get-FileDoProcessDetails has no startTime).
             $p = Get-Process -Id $st.pid -ErrorAction SilentlyContinue
             if ($p -and $p.ProcessName -eq 'exchange-fault-fixture' -and $p.StartTime.Ticks -eq $st.startedTicks) {
-                Stop-Process -Id $st.pid -Force -Confirm:$false -ErrorAction SilentlyContinue
+                try { [void](Stop-FileDoProcess -ProcessId $st.pid -Name 'exchange-fault-fixture' -Force) } catch { }
             }
         }
         foreach ($t in @($st.tunnels)) {
+            # Native Get-Process: StartTime.Ticks needed for PID-reuse guard (Get-FileDoProcessDetails has no startTime).
             $p = Get-Process -Id $t.pid -ErrorAction SilentlyContinue
             if ($p -and $p.ProcessName -eq 'ssh' -and $p.StartTime.Ticks -eq $t.startedTicks) {
-                Stop-Process -Id $t.pid -Force -Confirm:$false -ErrorAction SilentlyContinue
+                try { [void](Stop-FileDoProcess -ProcessId $t.pid -Name 'ssh' -Force) } catch { }
             }
         }
         foreach ($r in @($st.adbReverses)) {
@@ -109,9 +111,9 @@ function Stop-All {
             }
         }
     }
-    if (Test-Path -LiteralPath $runningFile) { Remove-FileDoItem -Path $runningFile -Permanent }
-    if (Test-Path -LiteralPath $readyFile) { Remove-FileDoItem -Path $readyFile -Permanent }
-    if (Test-Path -LiteralPath $connStringFile) { Remove-FileDoItem -Path $connStringFile -Permanent }
+    if (Test-FileDoPath -Path $runningFile -PathType Leaf) { Remove-FileDoItem -Path $runningFile -Permanent }
+    if (Test-FileDoPath -Path $readyFile -PathType Leaf) { Remove-FileDoItem -Path $readyFile -Permanent }
+    if (Test-FileDoPath -Path $connStringFile -PathType Leaf) { Remove-FileDoItem -Path $connStringFile -Permanent }
 }
 
 switch ($Action) {
@@ -122,46 +124,48 @@ switch ($Action) {
                 (Join-Path $repoRoot 'bin\Release\exchange\exchange-fault-fixture.exe'),
                 $exe
             )
-            $Fixture = @(Get-ChildItem -Path $candidates -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)[0].FullName
+            $existingCandidates = @($candidates | Where-Object { $_ -and (Test-FileDoPath -Path $_ -PathType Leaf) })
+            if ($existingCandidates.Count -gt 0) {
+                $Fixture = @($existingCandidates | Sort-Object { (Get-FileDoInfo -Path $_).modTime } -Descending)[0]
+            }
         }
-        if (-not $Fixture -or -not (Test-Path -LiteralPath $Fixture)) {
+        if (-not $Fixture -or -not (Test-FileDoPath -Path $Fixture -PathType Leaf)) {
             Exit-Verdict $me 2 'no local build of exchange-fault-fixture.exe (build inside standing lab run: go build -o exchange-server\exchange-fault-fixture.exe ./cmd/exchange-fault-fixture)'
         }
         Stop-All
         foreach ($checkPort in $Port, $ControlPort) {
-            if (Get-NetTCPConnection -State Listen -LocalPort $checkPort -ErrorAction SilentlyContinue) {
+            if (@(Get-FileDoPorts -Listen -Protocol tcp -Port $checkPort).Count) {
                 Exit-Verdict $me 2 "port $checkPort is taken by another program"
             }
         }
-        New-Item -ItemType Directory -Force (Split-Path $exe), (Split-Path $secretFile), (Join-Path $folder 'data') | Out-Null
+        New-FileDoDirectory -Path @((Split-Path $exe), (Split-Path $secretFile), (Join-Path $folder 'data')) | Out-Null
         if ([IO.Path]::GetFullPath($Fixture) -ne [IO.Path]::GetFullPath($exe)) {
             Copy-FileDoItem -Source $Fixture -Destination $exe -Replace -Permanent
         }
         $errFile = Join-Path $folder 'fixture.err.txt'
         $outFile = Join-Path $folder 'fixture.out.txt'
-        $argLine = ('/d /c ""{0}" --listen 127.0.0.1:{1} --control 127.0.0.1:{2} --public-endpoint {3}:{1} --login {4} --data-dir "{5}" --ready-file "{6}" > "{7}" 2> "{8}""' -f `
-            $exe, $Port, $ControlPort, $name, $Login, (Join-Path $folder 'data'), $readyFile, $outFile, $errFile)
-        Start-Process cmd.exe -WindowStyle Hidden -ArgumentList $argLine | Out-Null
+        [void](Invoke-FileDoCommand -Program $exe -ArgumentList @('--listen', "127.0.0.1:$Port", '--control', "127.0.0.1:$ControlPort", '--public-endpoint', "${name}:$Port", '--login', $Login, '--data-dir', (Join-Path $folder 'data'), '--ready-file', $readyFile) -LogPath $outFile -ErrLogPath $errFile -Detach)
 
         $up = $false
         foreach ($i in 1..40) {
-            Start-Sleep -Milliseconds 250
-            if ((Test-Path -LiteralPath $readyFile) -and (Test-ControlUp)) { $up = $true; break }
+            [void](Wait-FileDoDuration -Duration '250ms')
+            if ((Test-FileDoPath -Path $readyFile -PathType Leaf) -and (Test-ControlUp)) { $up = $true; break }
         }
         if (-not $up) {
-            if (Test-Path -LiteralPath $errFile) { Get-Content -LiteralPath $errFile | Select-Object -First 8 | ForEach-Object { Write-Host "  $_" } }
+            if (Test-FileDoPath -Path $errFile -PathType Leaf) { Read-FileDoLines -Path $errFile -Head 8 -Encoding 'utf-8' | ForEach-Object { Write-Host "  $_" } }
             Stop-All
             Exit-Verdict $me 1 'the fault fixture did not start'
         }
 
         $info = Invoke-Control 'GET' '/info'
         if ($info.PSObject.Properties['connectionString'] -and $info.connectionString) {
-            [IO.File]::WriteAllText($connStringFile, "$($info.connectionString)`n", [Text.UTF8Encoding]::new($false))
+            [void](Write-FileDoText -Path $connStringFile -Text "$($info.connectionString)`n" -Replace -Encoding 'utf-8')
         }
-        [IO.File]::WriteAllText($secretFile, "$($info.password)", [Text.UTF8Encoding]::new($false))
-        [IO.File]::WriteAllText($adminSecretFile, "$($info.adminPassword)", [Text.UTF8Encoding]::new($false))
+        [void](Write-FileDoText -Path $secretFile -Text "$($info.password)" -Replace -Encoding 'utf-8')
+        [void](Write-FileDoText -Path $adminSecretFile -Text "$($info.adminPassword)" -Replace -Encoding 'utf-8')
 
         $match = @(Get-FileDoProcesses -Name 'exchange-fault-fixture' | Where-Object { $_.path -ieq $exe })[0]
+        # Native Get-Process: StartTime.Ticks needed for PID-reuse guard (Get-FileDoProcessDetails has no startTime).
         $proc = if ($match) { Get-Process -Id ([int]$match.pid) -ErrorAction SilentlyContinue } else { $null }
         $tunnels = @()
         if ($Tunnel.Count) {
@@ -173,13 +177,17 @@ switch ($Action) {
                 $key = if ([IO.Path]::IsPathRooted($node.ssh.keyFile)) { $node.ssh.keyFile } else { Join-Path $lab $node.ssh.keyFile }
                 $p = $null
                 foreach ($try in 1..6) {
-                    $p = Start-Process ssh -PassThru -WindowStyle Hidden -ArgumentList @(
-                        '-N', '-E', "`"$(Join-Path $folder "tunnel-$id.err.txt")`"", '-i', "`"$key`"", '-o', 'BatchMode=yes',
-                        '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-p', $node.ssh.port,
-                        '-R', "127.0.0.1:${Port}:127.0.0.1:$Port", "$($node.ssh.user)@$($node.address)")
-                    Start-Sleep -Seconds 3
-                    if (-not $p.HasExited) { break }
-                    Start-Sleep -Seconds 5
+                    $launch = Invoke-FileDoCommand -Program 'ssh' -ArgumentList @(
+                        '-N', '-E', (Join-Path $folder "tunnel-$id.err.txt"), '-i', $key, '-o', 'BatchMode=yes',
+                        '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=30', '-p', [string]$node.ssh.port,
+                        '-R', "127.0.0.1:${Port}:127.0.0.1:$Port", "$($node.ssh.user)@$($node.address)") -Detach
+                    [void](Wait-FileDoDuration -Duration '3s')
+                    if ($launch.id -gt 0 -and (Test-FileDoProcessRunning -ProcessId $launch.id)) {
+                        # Native Get-Process: StartTime.Ticks needed for PID-reuse guard (Get-FileDoProcessDetails has no startTime).
+                        $p = Get-Process -Id $launch.id -ErrorAction SilentlyContinue
+                        if ($p -and -not $p.HasExited) { break }
+                    }
+                    [void](Wait-FileDoDuration -Duration '5s')
                 }
                 if (-not $p -or $p.HasExited) { Stop-All; Exit-Verdict $me 2 "no tunnel to $id (see fault-fixture\tunnel-$id.err.txt)" }
                 $tunnels += @{ node = $id; pid = $p.Id; startedTicks = $p.StartTime.Ticks }
@@ -199,7 +207,7 @@ switch ($Action) {
             tunnels      = @($tunnels)
             adbReverses  = @($adbReverses)
         }
-        [IO.File]::WriteAllText($runningFile, (ConvertTo-Json -InputObject $runningObj -Depth 5) + "`n", [Text.UTF8Encoding]::new($false))
+        [void](Write-FileDoText -Path $runningFile -Text ((ConvertTo-Json -InputObject $runningObj -Depth 5) + "`n") -Replace -Encoding 'utf-8')
         Write-Host "  host ${name}:$Port, control $controlBase, fingerprint $($info.fingerprint), peer $($info.peerDeviceId)"
         if ($info.PSObject.Properties['connectionString'] -and $info.connectionString) {
             Write-Host "  connection string ($connStringFile): $($info.connectionString)"

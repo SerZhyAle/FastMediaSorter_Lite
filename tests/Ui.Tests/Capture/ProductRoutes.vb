@@ -39,6 +39,8 @@ Friend NotInheritable Class ProductRoute
         Hover
         ''' <summary>Open a collapsed group by its header (the expand-collapse pattern); an open group stays open.</summary>
         Expand
+        ''' <summary>Pick a radio button (the selection-item pattern), such as a window's view switcher.</summary>
+        Choose
     End Enum
 
     ''' <summary>How the route reaches and frames its capture target.</summary>
@@ -159,7 +161,7 @@ Friend NotInheritable Class ProductRoute
         New ProductRoute("ask", "ask-profile-reset-confirm", "settings", ResetLanding,
                          {Step_("profile_reset_all", StepKind.Invoke)}),
         New ProductRoute("settings", "res_Edit", "settings", {"settings", "open", "resources"},
-                         {Step_("res_Add", StepKind.Invoke)}),
+                         {Step_("res_Add", StepKind.Invoke, anyCopy:=True)}),
         New ProductRoute("settings", "q.send-logs", "settings", {"settings", "open", "about", "--row", "support_send_logs"},
                          {Step_("support_send_logs", StepKind.Invoke)}),
         New ProductRoute("ask", "welcome", "settings", {"settings", "open", "general", "--row", "welcome_replay"},
@@ -189,8 +191,7 @@ Friend NotInheritable Class ProductRoute
         New ProductRoute("ask", "phone-code", "settings", {"settings", "open", "resources"},
                          {Step_("@more", StepKind.Invoke), Step_("res_ShowPhoneCode", StepKind.InvokeMenu)}),
         New ProductRoute("share-main", "broadcasts", "share-main", {"show", "--page", "folders"},
-                         {Step_("folders.list", StepKind.SelectFirstListItem),
-                          Step_("broadcasts", StepKind.SelectPage)},
+                         {Step_("broadcasts", StepKind.SelectPage)},
                          targetKind:=RouteTargetKind.Page),
         New ProductRoute("share-main", "server-enable", "share-main", {"show", "--page", "folders"},
                          {Step_("folders.gate.enable", StepKind.Invoke)}),
@@ -213,12 +214,10 @@ Friend NotInheritable Class ProductRoute
         New ProductRoute("share-main", "mounted-disk", "share-main", {"show", "--page", "disks"},
                          {Step_("disks.mounted", StepKind.Invoke)}),
         New ProductRoute("share-main", "bc_pick_file", "share-main", {"show", "--page", "folders"},
-                         {Step_("folders.list", StepKind.SelectFirstListItem),
-                          Step_("broadcasts", StepKind.SelectPage),
+                         {Step_("broadcasts", StepKind.SelectPage),
                           Step_("bc_create", StepKind.Invoke, anyCopy:=True)}),
         New ProductRoute("share-main", "bc_pick_folder", "share-main", {"show", "--page", "folders"},
-                         {Step_("folders.list", StepKind.SelectFirstListItem),
-                          Step_("broadcasts", StepKind.SelectPage),
+                         {Step_("broadcasts", StepKind.SelectPage),
                           Step_("@more", StepKind.Invoke), Step_("bc_create_folder", StepKind.InvokeMenu)}),
         New ProductRoute("share-main", "dlg-signin", "share-main", {"show", "--page", "exchange-account"},
                          {Step_("acc-signin", StepKind.Invoke)}),
@@ -234,7 +233,7 @@ Friend NotInheritable Class ProductRoute
                          {Step_("managerSupportBundle", StepKind.Invoke)},
                          state:="within-limit"),
         New ProductRoute("external-control", "dlg-ec-log", "external-control", {"show", "--page", "external-control"},
-                         {Step_("open-log", StepKind.Invoke)}),
+                         {Step_("view-this", StepKind.Choose), Step_("open-log", StepKind.Invoke)}),
         New ProductRoute("share-main", "withdraw-server", "share-main", {"show", "--page", "network"},
                          {Step_("network.withdraw", StepKind.Invoke)}),
         New ProductRoute("share-main", "service-switch", "share-main", {"show", "--page", "hosting"},
@@ -259,7 +258,7 @@ Friend NotInheritable Class ProductRoute
         New ProductRoute("share-main", "counters-reset", "share-main", {"show", "--page", "overview"},
                          {Step_("counters", StepKind.Expand), Step_("counters-reset", StepKind.Invoke)}),
         New ProductRoute("scheduled-manager", "scheduled-operation", "scheduled-manager", {"show", "--page", "scheduled"},
-                         {Step_("managerSchedNew", StepKind.Invoke)}),
+                         {Step_("managerSchedNew", StepKind.Invoke, anyCopy:=True)}),
         New ProductRoute("scheduled-manager", "sched-run-all", "scheduled-manager", {"show", "--page", "scheduled"},
                          {Step_("@more", StepKind.Invoke), Step_("managerSchedRunAll", StepKind.InvokeMenu)}),
         New ProductRoute("scheduled-history", "sched-clear-history", "scheduled-history", {"show", "--page", "scheduled-history"},
@@ -295,10 +294,10 @@ Friend NotInheritable Class ProductRoute
                          state:="error", targetKind:=RouteTargetKind.DialogState,
                          postSteps:={Step_("save", StepKind.Invoke)}),
         New ProductRoute("share-main", "resource-params", "share-main", {"show", "--page", "folders"},
-                         {Step_("folders.add", StepKind.Invoke)},
+                         {Step_("folders.add", StepKind.Invoke, anyCopy:=True)},
                          state:="add"),
         New ProductRoute("share-main", "resource-params", "share-main", {"show", "--page", "folders"},
-                         {Step_("folders.add", StepKind.Invoke)},
+                         {Step_("folders.add", StepKind.Invoke, anyCopy:=True)},
                          state:="invalid", targetKind:=RouteTargetKind.DialogState,
                          postSteps:={Step_("save", StepKind.Invoke)}),
         New ProductRoute("share-main", "resource-params", "share-main", {"show", "--page", "folders"},
@@ -320,7 +319,7 @@ Friend NotInheritable Class ProductRoute
         New ProductRoute("scheduled-manager", "sched-delete", "scheduled-manager", {"show", "--page", "scheduled"},
                          {Step_("managerSchedList", StepKind.SelectFirstListItem), Step_("managerSchedDelete", StepKind.Invoke)}),
         New ProductRoute("scheduled-manager", "scheduled-operation", "scheduled-manager", {"show", "--page", "scheduled"},
-                         {Step_("managerSchedNew", StepKind.Invoke)},
+                         {Step_("managerSchedNew", StepKind.Invoke, anyCopy:=True)},
                          state:="invalid", targetKind:=RouteTargetKind.DialogState,
                          postSteps:={Step_("save", StepKind.Invoke)}),
         New ProductRoute("exchange-server", "exchange.account.add", "exchange-server", {"show", "--page", "exchange-accounts"},

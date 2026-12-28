@@ -11,7 +11,7 @@ Imports Xunit
 ''' front of it. The English column is pinned verbatim here; the 13 languages of every row are pinned by the viewer's
 ''' ConnectionDiagnosisTests, which reads the same table.
 ''' </summary>
-<Collection("Exchange device host")>
+<Collection(UiLanguageCollection.Name)>
 Public Class ExchangeDiagnosisTextTests
 
     ''' <summary>Runs the body in English, whatever the machine speaks, and puts the language back.</summary>

@@ -35,6 +35,7 @@ Public NotInheritable Class Stage04MetricFacts
             (NameOf(KitMetrics.DialogNarrow), 400.0),
             (NameOf(KitMetrics.DialogMedium), 480.0),
             (NameOf(KitMetrics.DialogWide), 640.0),
+            (NameOf(KitMetrics.DialogExtraWide), 920.0),
             (NameOf(KitMetrics.DialogPad), 12.0),
             (NameOf(KitMetrics.AnswerRowHeight), 40.0),
             (NameOf(KitMetrics.AnswerGap), 8.0),

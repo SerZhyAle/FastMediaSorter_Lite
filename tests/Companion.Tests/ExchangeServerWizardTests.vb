@@ -168,7 +168,7 @@ Public Class ExchangeServerWizardTests
         Assert.Equal("owner", req.Login)
         Assert.Equal("SHA256:real", req.AcceptedFingerprint)
         Assert.False(req.PlatformValid)
-        Assert.Equal("TESTPC", req.DeviceName)
+        Assert.Equal("TESTPC (FMS Share)", req.DeviceName)
         ' the password is forgotten by the request the moment the enrolment returned; only the result keeps it, to be shown once
         Assert.Equal("", req.Password)
         Assert.Equal("", req.PairingCode)

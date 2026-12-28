@@ -246,7 +246,8 @@ Public Class ScheduledBackupTests
 
             Dim unsupported As ScheduledRunResult = New ScheduledExecutor(Services(True, "")).Run(op, CancellationToken.None)
             Assert.Equal(ScheduledRunOutcome.Wall, unsupported.Outcome)
-            Assert.Equal("backup-filedo-unsupported", unsupported.Detail)
+            Assert.StartsWith("backup-filedo-unsupported|", unsupported.Detail)
+            Assert.Contains("C:\stub\filedo.exe", unsupported.Detail)
             Assert.Empty(Directory.GetFiles(destination))
         Finally
             Directory.Delete(source, recursive:=True)
@@ -453,6 +454,14 @@ Public Class ScheduledBackupTests
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail("backup-source-refused|y"))
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail("backup-not-proven|y"))
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail("backup-filedo-unsupported"))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedDatedCode))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedSkipLinksCode))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedExcludesCode))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-filedo-unsupported"), ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedDatedCode))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-filedo-unsupported"), ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedSkipLinksCode))
+        Assert.NotEqual(ScheduledText.DescribeDetail("backup-filedo-unsupported"), ScheduledText.DescribeDetail(FileDoBackupProbe.UnsupportedExcludesCode))
+        Assert.Contains("C:\stub\filedo.exe", ScheduledText.DescribeDetail(FileDoBackupProbe.FormatFailureDetail(FileDoBackupProbe.UnsupportedExcludesCode, "26.12.16.1400", "C:\stub\filedo.exe")))
+        Assert.Contains("26.12.16.1400", ScheduledText.DescribeDetail(FileDoBackupProbe.FormatFailureDetail(FileDoBackupProbe.UnsupportedExcludesCode, "26.12.16.1400", "C:\stub\filedo.exe")))
         Assert.NotEqual(ScheduledText.DescribeDetail("backup-x|y"), ScheduledText.DescribeDetail(ScheduledExportPackage.BackupNoPasswordCode))
         Assert.NotEqual(ScheduledText.ActionName(ScheduledAction.Copy), ScheduledText.ActionName(ScheduledAction.Backup))
     End Sub
@@ -545,7 +554,8 @@ Public Class ScheduledBackupTests
                               End Function}
             Dim result As ScheduledRunResult = New ScheduledExecutor(services).Run(op, CancellationToken.None)
             Assert.Equal(ScheduledRunOutcome.Wall, result.Outcome)
-            Assert.Equal("backup-filedo-unsupported", result.Detail)
+            Assert.StartsWith(FileDoBackupProbe.UnsupportedDatedCode & "|", result.Detail)
+            Assert.Contains("C:\stub\filedo.exe", result.Detail)
             Assert.False(launched)
         Finally
             Directory.Delete(source, recursive:=True)
@@ -787,7 +797,8 @@ Public Class ScheduledBackupTests
             unsupportedServices.FileDoHasBackupExcludes = Function(exe As String) False
             Dim walled As ScheduledRunResult = New ScheduledExecutor(unsupportedServices).Run(op, CancellationToken.None)
             Assert.Equal(ScheduledRunOutcome.Wall, walled.Outcome)
-            Assert.Equal("backup-filedo-unsupported", walled.Detail)
+            Assert.StartsWith(FileDoBackupProbe.UnsupportedExcludesCode & "|", walled.Detail)
+            Assert.Contains("C:\stub\filedo.exe", walled.Detail)
 
             Dim seen As New List(Of FillLaunch)()
             Dim events As String = "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""generation"":1,""keepCount"":7,""files"":2,""bytes"":64}}}" & vbLf
@@ -810,6 +821,367 @@ Public Class ScheduledBackupTests
             Directory.Delete(destination, recursive:=True)
             Directory.Delete(runs, recursive:=True)
         End Try
+    End Sub
+
+    <Fact>
+    Public Sub Backup_falls_back_past_stale_filedo_to_capable_candidate_and_reports_specific_missing_capability()
+        Dim source As String = TempFolder()
+        Dim destination As String = TempFolder()
+        Dim runs As String = TempFolder()
+        Try
+            Dim op As ScheduledOperation = BackupOp()
+            op.Source.Path = source
+            op.Destination.Path = destination
+            op.BackupRetention = BackupRetentionMode.Dated
+            op.BackupKeepDays = 7
+            op.BackupKeepMonthly = True
+            op.BackupSkipLinks = True
+            op.BackupExcludeDirs = "cache"
+
+            Dim staleExe As String = "C:\bundled\filedo\filedo.exe"
+            Dim newerExe As String = "C:\Program Files\FileDO\filedo.exe"
+            Dim ancientExe As String = "C:\old\filedo.exe"
+
+            ' Stale bundled lacks excludes, newer installed supports all options -> launches newerExe.
+            Dim seen As New List(Of FillLaunch)()
+            Dim events As String = "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""keptCount"":1,""retiredCount"":0,""keepDays"":7,""monthlyKept"":0,""files"":2,""bytes"":64}}}" & vbLf
+            Dim fallbackServices As ScheduledServices = Launching(runs, "", events, 0, seen)
+            fallbackServices.LocateFileDoCandidates = Function() New String() {staleExe, newerExe}
+            fallbackServices.FileDoHasBackupDatedRetention = Function(exe As String) True
+            fallbackServices.FileDoHasBackupSkipLinks = Function(exe As String) True
+            fallbackServices.FileDoHasBackupExcludes = Function(exe As String) String.Equals(exe, newerExe, StringComparison.OrdinalIgnoreCase)
+
+            Dim okResult As ScheduledRunResult = New ScheduledExecutor(fallbackServices).Run(op, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Ok, okResult.Outcome)
+            Assert.Single(seen)
+            Assert.Equal(newerExe, seen(0).Exe)
+
+            ' Skip-links missing -> distinct skip-links code.
+            Dim noSkipServices As ScheduledServices = Launching(runs, "", "", 0, New List(Of FillLaunch)())
+            noSkipServices.LocateFileDoCandidates = Function() New String() {staleExe}
+            noSkipServices.FileDoHasBackupDatedRetention = Function(exe As String) True
+            noSkipServices.FileDoHasBackupSkipLinks = Function(exe As String) False
+            noSkipServices.FileDoHasBackupExcludes = Function(exe As String) True
+            Dim skipWall As ScheduledRunResult = New ScheduledExecutor(noSkipServices).Run(op, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Wall, skipWall.Outcome)
+            Assert.StartsWith(FileDoBackupProbe.UnsupportedSkipLinksCode & "|", skipWall.Detail)
+            Assert.Contains(staleExe, skipWall.Detail)
+
+            ' When neither candidate satisfies all options, report the best-matching candidate's missing capability.
+            Dim twoIncapableServices As ScheduledServices = Launching(runs, "", "", 0, New List(Of FillLaunch)())
+            twoIncapableServices.LocateFileDoCandidates = Function() New String() {staleExe, ancientExe}
+            twoIncapableServices.FileDoHasBackupDatedRetention = Function(exe As String) String.Equals(exe, staleExe, StringComparison.OrdinalIgnoreCase)
+            twoIncapableServices.FileDoHasBackupSkipLinks = Function(exe As String) String.Equals(exe, staleExe, StringComparison.OrdinalIgnoreCase)
+            twoIncapableServices.FileDoHasBackupExcludes = Function(exe As String) False
+            Dim bestWall As ScheduledRunResult = New ScheduledExecutor(twoIncapableServices).Run(op, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Wall, bestWall.Outcome)
+            Assert.StartsWith(FileDoBackupProbe.UnsupportedExcludesCode & "|", bestWall.Detail)
+            Assert.Contains(staleExe, bestWall.Detail)
+        Finally
+            Directory.Delete(source, recursive:=True)
+            Directory.Delete(destination, recursive:=True)
+            Directory.Delete(runs, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Cleared_and_uncleared_partial_findings_are_read_with_item_t4_safety_and_number_is_optional()
+        Dim text As String =
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""message"":""removed"",""details"":{""reason"":""partial-cleared"",""file"":""E:\\Bak\\set-2612010100.zip.filedo-partial""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""message"":""locked"",""details"":{""reason"":""partial-not-cleared"",""file"":""E:\\Bak\\set-2612020100.zip.filedo-partial""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""message"":""source busy"",""details"":{""reason"":""file-in-use"",""file"":""D:\\Src\\busy.bin""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""message"":""wrong type"",""details"":{""reason"":""partial-not-cleared"",""file"":""E:\\Bak\\wrong1.filedo-partial""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""message"":""wrong type"",""details"":{""reason"":""partial-cleared"",""file"":""E:\\Bak\\wrong2.filedo-partial""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""details"":{""reason"":""partial-cleared""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""details"":{""reason"":""partial-cleared"",""file"":null}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""details"":{""reason"":""partial-cleared"",""file"":""   ""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""details"":{""reason"":""partial-not-cleared"",""file"":42}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""details"":{""reason"":""partial-not-cleared"",""file"":""E:\\Bak\\bad\u0007name.filedo-partial""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""details"":{""reason"":""partial-cleared"",""file"":""" & New String("a"c, FillEvents.OffendingFileMaxLength + 1) & """}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""clearedPartials"":1}}}" & vbLf
+        Dim parsed As FillEvents = FillEvents.Parse(text)
+        Assert.Equal(1L, parsed.ClearedPartials)
+        Assert.Single(parsed.ClearedPartialFiles)
+        Assert.Equal("E:\Bak\set-2612010100.zip.filedo-partial", parsed.ClearedPartialFiles(0))
+        Assert.Single(parsed.UnclearedPartialFiles)
+        Assert.Equal("E:\Bak\set-2612020100.zip.filedo-partial", parsed.UnclearedPartialFiles(0))
+        Assert.Equal("", parsed.OffendingFile)
+
+        Dim older As FillEvents = FillEvents.Parse(
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""files"":2,""bytes"":64}}}" & vbLf)
+        Assert.False(older.ClearedPartials.HasValue)
+        Assert.Empty(older.ClearedPartialFiles)
+        Assert.Empty(older.UnclearedPartialFiles)
+
+        Dim zero As FillEvents = FillEvents.Parse(
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""clearedPartials"":0}}}" & vbLf)
+        Assert.Equal(0L, zero.ClearedPartials)
+    End Sub
+
+    <Fact>
+    Public Sub Verdict_includes_cleared_partials_only_when_positive_and_round_trips()
+        Dim isDated As Boolean = False
+        Dim gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks, clearedPartials As Long?
+
+        ' Older FileDO (absent clearedPartials) and explicit 0 both omit clearedPartials from Verdict.
+        Dim absentEvents As FillEvents = FillEvents.Parse(
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""generation"":2,""keepCount"":3,""files"":4,""bytes"":100}}}" & vbLf)
+        Dim absentVerdict As String = BackupCommandLine.Verdict(absentEvents, 0, BackupRetentionMode.Generations, 0)
+        Assert.DoesNotContain("clearedPartials", absentVerdict)
+        BackupCommandLine.TryParseVerdict(absentVerdict, isDated, gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks, clearedPartials)
+        Assert.False(clearedPartials.HasValue)
+
+        Dim zeroEvents As FillEvents = FillEvents.Parse(
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""generation"":2,""keepCount"":3,""files"":4,""bytes"":100,""clearedPartials"":0}}}" & vbLf)
+        Dim zeroVerdict As String = BackupCommandLine.Verdict(zeroEvents, 0, BackupRetentionMode.Generations, 0)
+        Assert.DoesNotContain("clearedPartials", zeroVerdict)
+
+        ' Positive clearedPartials round-trips for both numbered and dated sets.
+        Dim genEvents As FillEvents = FillEvents.Parse(
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""generation"":2,""keepCount"":3,""files"":4,""bytes"":100,""clearedPartials"":2}}}" & vbLf)
+        Dim genVerdict As String = BackupCommandLine.Verdict(genEvents, 0, BackupRetentionMode.Generations, 1)
+        Assert.EndsWith(";clearedPartials=2", genVerdict)
+        BackupCommandLine.TryParseVerdict(genVerdict, isDated, gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks, clearedPartials)
+        Assert.False(isDated)
+        Assert.Equal(2L, gen)
+        Assert.Equal(1L, skippedLinks)
+        Assert.Equal(2L, clearedPartials)
+
+        Dim datedEvents As FillEvents = FillEvents.Parse(
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""retiredCount"":1,""keptCount"":2,""keepDays"":7,""monthlyKept"":0,""files"":4,""bytes"":100,""clearedPartials"":3}}}" & vbLf)
+        Dim datedVerdict As String = BackupCommandLine.Verdict(datedEvents, 0, BackupRetentionMode.Dated, 0)
+        Assert.EndsWith(";clearedPartials=3", datedVerdict)
+        BackupCommandLine.TryParseVerdict(datedVerdict, isDated, gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks, clearedPartials)
+        Assert.True(isDated)
+        Assert.Equal(7L, keepDays)
+        Assert.Equal(3L, clearedPartials)
+
+        ' Legacy 9-argument overload still parses existing fields cleanly.
+        BackupCommandLine.TryParseVerdict(datedVerdict, isDated, gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks)
+        Assert.True(isDated)
+        Assert.Equal(7L, keepDays)
+
+        ' Explicit 0 parses as 0; negative values stay Nothing.
+        BackupCommandLine.TryParseVerdict("backup:gen=1;clearedPartials=0;exit=0", isDated, gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks, clearedPartials)
+        Assert.Equal(0L, clearedPartials)
+        BackupCommandLine.TryParseVerdict("backup:gen=1;clearedPartials=-1;exit=0", isDated, gen, retiredGen, retiredCount, keptCount, keepDays, monthlyKept, skippedLinks, clearedPartials)
+        Assert.False(clearedPartials.HasValue)
+    End Sub
+
+    <Fact>
+    Public Sub Generations_and_dated_local_done_runs_journal_cleared_and_uncleared_partials()
+        Dim source As String = TempFolder()
+        Dim destination As String = TempFolder()
+        Dim runs As String = TempFolder()
+        Try
+            Dim clearedPath As String = Path.Combine(destination, "old.zip.filedo-partial")
+            Dim leftoverPath As String = Path.Combine(destination, "locked.zip.filedo-partial")
+            Dim escapedCleared As String = clearedPath.Replace("\", "\\")
+            Dim escapedLeftover As String = leftoverPath.Replace("\", "\\")
+
+            ' Numbered generation set.
+            Dim genOp As ScheduledOperation = BackupOp()
+            genOp.Source.Path = source
+            genOp.Destination.Path = destination
+            Dim genItems As New List(Of ItemJournalEntry)()
+            Dim genEvents As String =
+                "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""message"":""removed"",""details"":{""reason"":""partial-cleared"",""file"":""" & escapedCleared & """}}}" & vbLf &
+                "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""message"":""locked"",""details"":{""reason"":""partial-not-cleared"",""file"":""" & escapedLeftover & """}}}" & vbLf &
+                "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""files"":3,""bytes"":90,""generation"":1,""keepCount"":3,""clearedPartials"":1}}}" & vbLf
+            Dim genServices As ScheduledServices = Launching(runs, "", genEvents, 0, New List(Of FillLaunch)())
+            genServices.ItemJournal = Sub(e As ItemJournalEntry) genItems.Add(e)
+            Dim genResult As ScheduledRunResult = New ScheduledExecutor(genServices).Run(genOp, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Ok, genResult.Outcome)
+            Assert.Contains(";clearedPartials=1", genResult.Verdict)
+            Assert.Contains(genItems, Function(i) i.Verb = "backup-partial-clear" AndAlso i.Source = clearedPath AndAlso i.Destination = genResult.ArchivePath AndAlso i.Verdict = "cleared")
+            Assert.Contains(genItems, Function(i) i.Verb = "backup-partial-clear" AndAlso i.Source = leftoverPath AndAlso i.Destination = genResult.ArchivePath AndAlso i.Verdict = "leftover")
+
+            ' Dated retention set.
+            Dim datedOp As ScheduledOperation = BackupOp()
+            datedOp.Source.Path = source
+            datedOp.Destination.Path = destination
+            datedOp.BackupRetention = BackupRetentionMode.Dated
+            datedOp.BackupKeepDays = 7
+            Dim stem As String = datedOp.BackupStem
+            Dim datedItems As New List(Of ItemJournalEntry)()
+            Dim datedEvents As String =
+                "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""message"":""removed"",""details"":{""reason"":""partial-cleared"",""file"":""" & escapedCleared & """}}}" & vbLf &
+                "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""message"":""locked"",""details"":{""reason"":""partial-not-cleared"",""file"":""" & escapedLeftover & """}}}" & vbLf &
+                "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""files"":3,""bytes"":90,""retiredCount"":0,""keptCount"":1,""keepDays"":7,""monthlyKept"":0,""clearedPartials"":1}}}" & vbLf
+            Dim datedServices As New ScheduledServices With {
+                .Clock = Function() New DateTime(2026, 12, 23, 4, 0, 0),
+                .LocateFileDo = Function() "C:\stub\filedo.exe",
+                .FileDoHasBackupGenerations = Function(exe As String) True,
+                .FileDoHasBackupDatedRetention = Function(exe As String) True,
+                .BackupRunFolder = Function() runs,
+                .ItemJournal = Sub(e As ItemJournalEntry) datedItems.Add(e),
+                .LaunchFill = Function(launch As FillLaunch, ct As CancellationToken) As FillLaunchOutcome
+                                  File.WriteAllText(Path.Combine(destination, stem & "-2612230400.zip"), "new")
+                                  File.WriteAllText(launch.Arguments(launch.Arguments.IndexOf("--events") + 1), datedEvents)
+                                  Return New FillLaunchOutcome With {.Started = True, .ExitCode = 0}
+                              End Function}
+            Dim datedResult As ScheduledRunResult = New ScheduledExecutor(datedServices).Run(datedOp, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Ok, datedResult.Outcome)
+            Assert.Contains(";clearedPartials=1", datedResult.Verdict)
+            Assert.Contains(datedItems, Function(i) i.Verb = "backup-partial-clear" AndAlso i.Source = clearedPath AndAlso i.Destination = datedResult.ArchivePath AndAlso i.Verdict = "cleared")
+            Assert.Contains(datedItems, Function(i) i.Verb = "backup-partial-clear" AndAlso i.Source = leftoverPath AndAlso i.Destination = datedResult.ArchivePath AndAlso i.Verdict = "leftover")
+
+            ' Older FileDO output without clearedPartials or findings emits no partial-clear entries or verdict key.
+            Dim olderItems As New List(Of ItemJournalEntry)()
+            Dim olderEvents As String = "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""files"":3,""bytes"":90,""generation"":1,""keepCount"":3}}}" & vbLf
+            Dim olderServices As ScheduledServices = Launching(runs, "", olderEvents, 0, New List(Of FillLaunch)())
+            olderServices.ItemJournal = Sub(e As ItemJournalEntry) olderItems.Add(e)
+            Dim olderResult As ScheduledRunResult = New ScheduledExecutor(olderServices).Run(genOp, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Ok, olderResult.Outcome)
+            Assert.DoesNotContain("clearedPartials", olderResult.Verdict)
+            Assert.DoesNotContain(olderItems, Function(i) i.Verb = "backup-partial-clear")
+
+            ' Non-Done runs never journal partial-clear entries even if findings were present.
+            Dim failedItems As New List(Of ItemJournalEntry)()
+            Dim failedEvents As String =
+                "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""info"",""message"":""removed"",""details"":{""reason"":""partial-cleared"",""file"":""" & escapedCleared & """}}}" & vbLf &
+                "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Failed""}}" & vbLf
+            Dim failedServices As ScheduledServices = Launching(runs, "", failedEvents, 1, New List(Of FillLaunch)())
+            failedServices.ItemJournal = Sub(e As ItemJournalEntry) failedItems.Add(e)
+            Dim failedResult As ScheduledRunResult = New ScheduledExecutor(failedServices).Run(genOp, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Failed, failedResult.Outcome)
+            Assert.DoesNotContain(failedItems, Function(i) i.Verb = "backup-partial-clear")
+        Finally
+            Directory.Delete(source, recursive:=True)
+            Directory.Delete(destination, recursive:=True)
+            Directory.Delete(runs, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Dated_collision_suffix_parser_and_name_builder_follow_contract_025()
+        Dim baseStamp As New DateTime(2026, 11, 17, 13, 0, 0)
+        Assert.Equal("X-2611171300.zip", BackupCommandLine.DatedArchiveName("X", baseStamp, False))
+        Assert.Equal("X-2611171300.zip", BackupCommandLine.DatedArchiveName("X", baseStamp, False, 1))
+        Assert.Equal("X-2611171300-2.zip", BackupCommandLine.DatedArchiveName("X", baseStamp, False, 2))
+        Assert.Equal("X-2611171300-999.fd-sec", BackupCommandLine.DatedArchiveName("X", baseStamp, True, 999))
+        Assert.Throws(Of ArgumentOutOfRangeException)(Sub() BackupCommandLine.DatedArchiveName("X", baseStamp, False, 0))
+        Assert.Throws(Of ArgumentOutOfRangeException)(Sub() BackupCommandLine.DatedArchiveName("X", baseStamp, False, 1000))
+
+        Dim stamp As DateTime
+        Dim seq As Integer
+        ' Valid membership cases (CLI-EVENT-STREAM 0.25 item Z.1 / backup-retention-suffix-v1.jsonl)
+        Assert.True(BackupCommandLine.TryParseDatedArchiveStamp("X-2611171300.zip", "X", ".zip", stamp, seq))
+        Assert.Equal(baseStamp, stamp)
+        Assert.Equal(1, seq)
+
+        For Each validSeq As Integer In New Integer() {2, 9, 10, 99, 999}
+            Dim name As String = "X-2611171300-" & validSeq.ToString(System.Globalization.CultureInfo.InvariantCulture) & ".zip"
+            Assert.True(BackupCommandLine.TryParseDatedArchiveStamp(name, "X", ".zip", stamp, seq), name)
+            Assert.Equal(baseStamp, stamp)
+            Assert.Equal(validSeq, seq)
+        Next
+
+        Assert.True(BackupCommandLine.TryParseDatedArchiveStamp("x-2611171300-2.ZIP", "X", ".zip", stamp, seq))
+        Assert.Equal(2, seq)
+        Assert.True(BackupCommandLine.TryParseDatedArchiveStamp("X-2611171300-2.fd-sec", "X", ".fd-sec", stamp, seq))
+        Assert.Equal(2, seq)
+        Assert.True(BackupCommandLine.TryParseDatedArchiveStamp("my-app-2611171300-2.zip", "my-app", ".zip", stamp, seq))
+        Assert.Equal(2, seq)
+        Assert.True(BackupCommandLine.TryParseDatedArchiveStamp("foo-2611171300-2611171400.zip", "foo-2611171300", ".zip", stamp, seq))
+        Assert.Equal(New DateTime(2026, 11, 17, 14, 0, 0), stamp)
+        Assert.Equal(1, seq)
+
+        ' Rejected cases (CLI-EVENT-STREAM 0.25 item Z.1 / backup-retention-suffix-v1.jsonl)
+        Dim rejected As String() = {
+            "X-2611171300-0.zip",
+            "X-2611171300-1.zip",
+            "X-2611171300-02.zip",
+            "X-2611171300-002.zip",
+            "X-2611171300-1000.zip",
+            "X-2611171300-2611171400.zip",
+            "X-2611171300-2-3.zip",
+            "X-2611171300-2a.zip",
+            "X-2611171300-.zip",
+            "X-2602291300-2.zip",
+            "X-2611171300-2.fd-sec",
+            "XY-2611171300-2.zip",
+            "X-2611171300-2.zip.filedo-partial"
+        }
+        For Each bad As String In rejected
+            Assert.False(BackupCommandLine.TryParseDatedArchiveStamp(bad, "X", ".zip", stamp, seq), bad)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Dated_local_same_minute_run_tracks_suffixed_publish_and_retires_suffixed_and_legacy_copies()
+        Dim source As String = TempFolder()
+        Dim destination As String = TempFolder()
+        Dim runs As String = TempFolder()
+        Try
+            Dim op As ScheduledOperation = BackupOp()
+            op.Source.Path = source
+            op.Destination.Path = destination
+            op.BackupRetention = BackupRetentionMode.Dated
+            op.BackupKeepDays = 7
+            op.BackupKeepMonthly = True
+            Dim stem As String = op.BackupStem
+
+            Dim firstSameMinute As String = Path.Combine(destination, stem & "-2611171300.zip")
+            Dim monthlyFirst As String = Path.Combine(destination, stem & "-2610011200.zip")
+            Dim retiredSuffixed As String = Path.Combine(destination, stem & "-2610011200-2.zip")
+            Dim retiredLegacy As String = Path.Combine(destination, stem & "-2610051200.zip")
+            Dim ignoredBadSuffix As String = Path.Combine(destination, stem & "-2611171300-02.zip")
+            File.WriteAllText(firstSameMinute, "first")
+            File.WriteAllText(monthlyFirst, "keep")
+            File.WriteAllText(retiredSuffixed, "old-suffix")
+            File.WriteAllText(retiredLegacy, "old-legacy")
+            File.WriteAllText(ignoredBadSuffix, "foreign")
+
+            Dim scanned As Dictionary(Of String, String) = BackupCommandLine.ScanDatedSet(destination, stem, False)
+            Assert.Equal(4, scanned.Count)
+            Assert.True(scanned.ContainsKey(Path.GetFileName(retiredSuffixed)))
+            Assert.False(scanned.ContainsKey(Path.GetFileName(ignoredBadSuffix)))
+
+            Dim items As New List(Of ItemJournalEntry)()
+            Dim events As String =
+                "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Done"",""numbers"":{""files"":5,""bytes"":512,""archiveBytes"":256,""retiredCount"":2,""keptCount"":3,""keepDays"":7,""monthlyKept"":1}}}" & vbLf
+            Dim services As New ScheduledServices With {
+                .Clock = Function() New DateTime(2026, 11, 17, 13, 0, 0),
+                .LocateFileDo = Function() "C:\stub\filedo.exe",
+                .FileDoHasBackupGenerations = Function(exe As String) True,
+                .FileDoHasBackupDatedRetention = Function(exe As String) True,
+                .BackupRunFolder = Function() runs,
+                .ItemJournal = Sub(e As ItemJournalEntry) items.Add(e),
+                .LaunchFill = Function(launch As FillLaunch, ct As CancellationToken) As FillLaunchOutcome
+                                  File.Delete(retiredSuffixed)
+                                  File.Delete(retiredLegacy)
+                                  File.WriteAllText(Path.Combine(destination, stem & "-2611171300-2.zip"), "second")
+                                  File.WriteAllText(launch.Arguments(launch.Arguments.IndexOf("--events") + 1), events)
+                                  Return New FillLaunchOutcome With {.Started = True, .ExitCode = 0}
+                              End Function}
+
+            Dim result As ScheduledRunResult = New ScheduledExecutor(services).Run(op, CancellationToken.None)
+            Assert.Equal(ScheduledRunOutcome.Ok, result.Outcome)
+            Assert.EndsWith(stem & "-2611171300-2.zip", result.ArchivePath)
+            Assert.Contains(items, Function(i) i.Verb = "backup-retire" AndAlso i.Source = retiredSuffixed AndAlso i.Verdict = "retired")
+            Assert.Contains(items, Function(i) i.Verb = "backup-retire" AndAlso i.Source = retiredLegacy AndAlso i.Verdict = "retired")
+            Assert.Contains(items, Function(i) i.Verb = "backup" AndAlso i.Destination = result.ArchivePath AndAlso i.Verdict = "done")
+        Finally
+            Directory.Delete(source, recursive:=True)
+            Directory.Delete(destination, recursive:=True)
+            Directory.Delete(runs, recursive:=True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Incomplete_backup_keeps_the_left_out_paths_as_sent_and_survives_the_history_line()
+        Dim text As String =
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""warning"",""details"":{""reason"":""name-unsupported"",""file"":""D:\\s\\a ""}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""finding"",""data"":{""type"":""error"",""details"":{""reason"":""backup-incomplete"",""leftOutFiles"":2}}}" & vbLf &
+            "{""schemaVersion"":1,""kind"":""result"",""data"":{""verdict"":""Not proven""}}" & vbLf
+        Dim events As FillEvents = FillEvents.Parse(text)
+        Assert.Equal("name-unsupported|D:\s\a ", Assert.Single(events.LeftOut))
+        Assert.Equal(2L, events.LeftOutCount)
+        Assert.Equal("backup-incomplete|2|D:\s", BackupCommandLine.FailureDetail(BackupEnding.NotProven, events, "D:\s"))
+        Dim line As String = "v1" & vbTab & "2026-12-24T10:00:00" & String.Concat(Enumerable.Repeat(vbTab, 14))
+        Assert.Empty(ScheduledJournal.ParseHistoryLine(line).LeftOut)
+        Assert.Equal(2, ScheduledJournal.ParseHistoryLine(line & vbTab & "locked|a\nchanged|b").LeftOut.Count)
     End Sub
 
 End Class

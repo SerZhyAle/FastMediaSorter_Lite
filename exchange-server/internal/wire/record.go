@@ -222,6 +222,60 @@ func checkList(name string, list []string) error {
 	return nil
 }
 
+// CheckCircleRecord validates a device record's `circle` member (DEVICE-EXCHANGE 1.43 item IT):
+// at most MaxCircleRecordBytes of JSON, one object carrying integer `v == 1`, 22-char unpadded
+// base64url `id`, uint32 `epoch >= 1`, and 43-char unpadded base64url `tag`. Unknown inner members
+// are ignored.
+func CheckCircleRecord(raw []byte) error {
+	if len(raw) == 0 || len(raw) > MaxCircleRecordBytes {
+		return errors.New("circle record exceeds 256 bytes")
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || len(trimmed) > MaxCircleRecordBytes || trimmed[0] != '{' {
+		return errors.New("circle is not one JSON object")
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &m); err != nil || m == nil {
+		return errors.New("circle is not one JSON object")
+	}
+	vRaw, ok := m["v"]
+	if !ok || !bytes.Equal(bytes.TrimSpace(vRaw), []byte(strconv.Itoa(CircleRecordVersion))) {
+		return errors.New("circle.v must be 1")
+	}
+	idRaw, ok := m["id"]
+	if !ok {
+		return errors.New("circle.id is required")
+	}
+	idTrim := bytes.TrimSpace(idRaw)
+	if len(idTrim) == 0 || idTrim[0] != '"' {
+		return errors.New("circle.id must be a string")
+	}
+	var id string
+	if err := json.Unmarshal(idTrim, &id); err != nil || !ValidBase64URL16(id) {
+		return errors.New("circle.id must be 22-char base64url")
+	}
+	epochRaw, ok := m["epoch"]
+	if !ok {
+		return errors.New("circle.epoch is required")
+	}
+	if _, ok := ValidCircleEpochString(string(bytes.TrimSpace(epochRaw))); !ok {
+		return errors.New("circle.epoch must be uint32 >= 1")
+	}
+	tagRaw, ok := m["tag"]
+	if !ok {
+		return errors.New("circle.tag is required")
+	}
+	tagTrim := bytes.TrimSpace(tagRaw)
+	if len(tagTrim) == 0 || tagTrim[0] != '"' {
+		return errors.New("circle.tag must be a string")
+	}
+	var tag string
+	if err := json.Unmarshal(tagTrim, &tag); err != nil || !ValidBase64URL32(tag) {
+		return errors.New("circle.tag must be 43-char base64url")
+	}
+	return nil
+}
+
 // DirectoryFits reports whether a `directory` envelope holding exactly these records still encodes
 // within MaxFrameAuth (item A and item T: a server never accepts what it could not deliver). The
 // revision is taken at its widest, so the answer holds for the next few transactions too.

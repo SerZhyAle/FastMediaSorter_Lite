@@ -122,7 +122,7 @@ function Wait-True([int]$Seconds, [scriptblock]$Condition) {
     $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (& $Condition) { return $true }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 100 # Native: sub-second UI settle / poll loop
     }
     return (& $Condition)
 }
@@ -141,7 +141,7 @@ function Get-MainWindow([int]$ProcId) {
 
 # --- registry snapshot (the whole key; put back exactly in Restore-Registry) ------
 
-$regExisted = Test-Path $regPath
+$regExisted = Test-Path $regPath # Native: registry provider (HKCU:)
 $regSnapshot = @()
 if ($regExisted) {
     $p = Get-ItemProperty -Path $regPath
@@ -151,7 +151,7 @@ if ($regExisted) {
 
 function Restore-Registry {
     if (-not $regExisted) {
-        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force }
+        if (Test-Path $regPath) { Remove-Item -Path $regPath -Recurse -Force } # Native: registry provider (HKCU:)
         return
     }
     $now = Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue
@@ -159,7 +159,7 @@ function Restore-Registry {
         $currentNames = @($now.PSObject.Properties | Where-Object { $_.Name -notmatch '^PS' } | ForEach-Object { $_.Name })
         foreach ($n in $currentNames) {
             if (-not ($regSnapshot | Where-Object { $_.Name -eq $n })) {
-                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue
+                Remove-ItemProperty -Path $regPath -Name $n -ErrorAction SilentlyContinue # Native: registry provider (HKCU:)
             }
         }
     }
@@ -170,23 +170,23 @@ function Restore-Registry {
 
 # --- inputs -----------------------------------------------------------------------
 
-if (-not (Test-Path -LiteralPath $exe)) { Exit-Verdict 'CloseDrainScenes' 2 "no modern viewer at $exe - run build.ps1 first" }
+if (-not (Test-FileDoPath -Path $exe)) { Exit-Verdict 'CloseDrainScenes' 2 "no modern viewer at $exe - run build.ps1 first" }
 
 # The slow operation: the largest file directly under the share root. Under 1 GB the
 # copy answers inside the first 15 s slice and no prompt ever exists to answer.
-$slowFile = Get-ChildItem -LiteralPath $ShareRoot -File -ErrorAction Stop |
-    Sort-Object Length -Descending | Select-Object -First 1
-if (-not $slowFile -or $slowFile.Length -lt 1GB) {
+$slowFile = Get-FileDoFiles -Path $ShareRoot -Depth 1 -ExcludeHidden |
+    Sort-Object sizeBytes -Descending | Select-Object -First 1
+if (-not $slowFile -or $slowFile.sizeBytes -lt 1GB) {
     Exit-Verdict 'CloseDrainScenes' 2 "no file of at least 1 GB directly under $ShareRoot - a faster copy would finish inside the drain's first wait slice and prove nothing"
 }
-$slowPath     = $slowFile.FullName
-$slowName     = $slowFile.Name
-$slowSizeGb   = [Math]::Round($slowFile.Length / 1GB, 2)
+$slowPath     = $slowFile.fullPath
+$slowName     = $slowFile.name
+$slowSizeGb   = [Math]::Round($slowFile.sizeBytes / 1GB, 2)
 
 $slotDir  = Join-Path $WorkDir 'slot-out'
-New-Item -ItemType Directory -Force -Path $slotDir, (Join-Path $WorkDir 'small') | Out-Null
+New-FileDoDirectory -Path $slotDir, (Join-Path $WorkDir 'small') | Out-Null
 $smallPath = Join-Path $WorkDir 'small\fms107-small.png'
-if (-not (Test-Path -LiteralPath $smallPath)) {
+if (-not (Test-FileDoPath -Path $smallPath)) {
     $bmp = New-Object System.Drawing.Bitmap 400, 300
     $gfx = [System.Drawing.Graphics]::FromImage($bmp)
     $gfx.Clear([System.Drawing.Color]::FromArgb(30, 30, 220))
@@ -196,9 +196,9 @@ if (-not (Test-Path -LiteralPath $smallPath)) {
 }
 
 $transcript = Join-Path $WorkDir 'transcript.txt'
-"close-drain scenes - $(Get-Date -Format o)" | Set-Content -LiteralPath $transcript
-"slow copy source: $slowPath ($slowSizeGb GB)" | Add-Content -LiteralPath $transcript
-"destination slot: $slotDir" | Add-Content -LiteralPath $transcript
+[void](Write-FileDoText -Path $transcript -Text ("close-drain scenes - $(Get-Date -Format o)`r`n") -Replace)
+[void](Add-FileDoText -Path $transcript -Text ("slow copy source: $slowPath ($slowSizeGb GB)`r`n"))
+[void](Add-FileDoText -Path $transcript -Text ("destination slot: $slotDir`r`n"))
 
 if (Get-ViewerProcesses) {
     Exit-Verdict 'CloseDrainScenes' 2 'a viewer is already running - stop it first, or its settings and environment win'
@@ -207,7 +207,7 @@ if (Get-ViewerProcesses) {
 # --- viewer driving ----------------------------------------------------------------
 
 function Seed-Startup {
-    New-Item -Path $regPath -Force | Out-Null
+    New-Item -Path $regPath -Force | Out-Null # Native: registry provider (HKCU:)
     Set-ItemProperty -Path $regPath -Name 'ImageFolder' -Value ''
     Set-ItemProperty -Path $regPath -Name 'LastCounter' -Value '0'
     Set-ItemProperty -Path $regPath -Name 'FirstRun' -Value '0'
@@ -215,15 +215,15 @@ function Seed-Startup {
     Set-ItemProperty -Path $regPath -Name 'VideoMuted' -Value '1'
     # -Path (not -LiteralPath) so the wildcard actually enumerates: a staged remnant of
     # an earlier scene left behind here reads as a copy of the next scene.
-    foreach ($rem in @(Get-ChildItem -Path $slotDir -Force -ErrorAction SilentlyContinue)) {
-        Remove-FileDoItem -Path $rem.FullName -Permanent -IgnoreErrors
+    foreach ($rem in @(@(Get-FileDoFiles -Path $slotDir -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $slotDir))) {
+        Remove-FileDoItem -Path $rem.fullPath -Permanent -IgnoreErrors
     }
 }
 
 function Start-Viewer([string]$File) {
-    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
-    Start-Sleep -Milliseconds 500
-    $proc = Start-Process -FilePath $exe -ArgumentList "`"$File`"" -PassThru
+    Get-ViewerProcesses | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
+    Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / poll loop
+    $proc = Start-Process -FilePath $exe -ArgumentList "`"$File`"" -PassThru # Native: interactive GUI viewer Process handle
     $mw = $null
     if (-not (Wait-True 40 { $proc.Refresh(); $mw = Get-MainWindow $proc.Id; (-not $proc.HasExited) -and ($null -ne $mw) })) {
         $proc.Refresh()
@@ -240,9 +240,9 @@ function Start-Viewer([string]$File) {
 }
 
 function Stop-Viewer {
-    Get-ViewerProcesses | ForEach-Object { Stop-Process -Id $_.pid -Force -ErrorAction SilentlyContinue }
+    Get-ViewerProcesses | ForEach-Object { try { $null = Stop-FileDoProcess -ProcessId $_.pid -Force } catch { } }
     Wait-True 8 { (Get-ViewerProcesses).Count -eq 0 } | Out-Null
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
 }
 
 # The drain prompt is a real MessageBox owned by the main window, class #32770, titled
@@ -313,7 +313,7 @@ function Focus-Viewer([IntPtr]$Hwnd) {
     }
     try {
         [FmsHarness.Native107]::SetForegroundWindow($Hwnd) | Out-Null
-        Start-Sleep -Milliseconds 150
+        Start-Sleep -Milliseconds 150 # Native: sub-second UI settle / poll loop
         return ([FmsHarness.Native107]::GetForegroundWindow() -eq $Hwnd)
     }
     finally {
@@ -335,20 +335,20 @@ function Send-CopyKey([int]$ProcId, $Window, [string]$SourceName) {
     for ($try = 1; $try -le 4; $try++) {
         if (-not (Focus-Viewer $hwnd)) {
             Write-Scene "  foreground not obtained (try $try); retrying."
-            Start-Sleep -Milliseconds 500
+            Start-Sleep -Milliseconds 500 # Native: sub-second UI settle / poll loop
             continue
         }
         [System.Windows.Forms.SendKeys]::SendWait('+1')
         if (Wait-True 10 {
-                (Test-Path -Path (Join-Path $slotDir '*.fms-part')) -or
-                (Test-Path -LiteralPath $final)
+                (@(Get-FileDoFiles -Path $slotDir -Name '*.fms-part' -Depth 1 -FullWalk).Count -gt 0) -or
+                (Test-FileDoPath -Path $final)
             }) {
             return $true
         }
         Write-Scene "  key sent (try $try) but no staged or final copy appeared; retrying."
-        Start-Sleep -Milliseconds 300
+        Start-Sleep -Milliseconds 300 # Native: sub-second UI settle / poll loop
     }
-    Add-Content -LiteralPath $transcript "copy key for '$SourceName' (pid $ProcId) never started a staged copy"
+    [void](Add-FileDoText -Path $transcript -Text "copy key for '$SourceName' (pid $ProcId) never started a staged copy`r`n")
     return $false
 }
 
@@ -377,16 +377,16 @@ function Invoke-SceneA {
     Write-Host '=== Scene A: slow share copy, close, answer the wait prompt Yes until it finishes ===' -ForegroundColor White
     Seed-Startup
     $viewer = Start-Viewer $slowPath
-    Start-Sleep -Seconds 10                      # let LibVLC open the big file
+    $null = Wait-FileDoDuration '10s'                      # let LibVLC open the big file
     $sw = [Diagnostics.Stopwatch]::StartNew()
     if (-not (Send-CopyKey $viewer.Proc.Id $viewer.Window $slowName)) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         throw 'scene A could not start the slow copy - the drain would have nothing to wait for'
     }
     Write-Scene '  the staged copy is growing in the slot.'
-    Start-Sleep -Seconds 3
+    $null = Wait-FileDoDuration '3s'
     $null = $viewer.Proc.CloseMainWindow()       # close #1: absorbed by the drain
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     if ($viewer.Proc.HasExited) {
         $script:failures += 'A: the first close ended the process instead of starting the drain'
         return
@@ -402,32 +402,32 @@ function Invoke-SceneA {
             try { $promptText = (Read-PromptText $prompt) -replace "`r`n", ' ' } catch { $promptText = '' }
             if ($promptText.Length -gt 0) {
                 $prompts++
-                Add-Content -LiteralPath $transcript ("A prompt {0} at {1:N0} s: '{2}'" -f $prompts, $sw.Elapsed.TotalSeconds, $promptText)
+                [void](Add-FileDoText -Path $transcript -Text (("A prompt {0} at {1:N0} s: '{2}'" -f $prompts, $sw.Elapsed.TotalSeconds, $promptText) + "`r`n"))
                 Write-Scene ("  prompt: {0}" -f $promptText)
                 try { $null = Invoke-PromptButton $prompt ('Yes', '&Yes', 'Да', '&Да') } catch { }
-                Start-Sleep -Seconds 2
+                $null = Wait-FileDoDuration '2s'
             }
         }
         if ($viewer.Proc.HasExited) { $exited = $true; break }
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 200 # Native: sub-second UI settle / poll loop
     }
     $sw.Stop()
     if (-not $exited) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         $script:failures += 'A: the process never exited within 12 minutes of the drain'
         return
     }
     $dest = Join-Path $slotDir $slowName
-    Add-Content -LiteralPath $transcript ("A: exited after {0:N0} s, {1} prompt(s)" -f $sw.Elapsed.TotalSeconds, $prompts)
+    [void](Add-FileDoText -Path $transcript -Text (("A: exited after {0:N0} s, {1} prompt(s)" -f $sw.Elapsed.TotalSeconds, $prompts) + "`r`n"))
     Write-Scene ("  exited after {0:N0} s, {1} prompt(s)." -f $sw.Elapsed.TotalSeconds, $prompts)
-    if (-not (Test-Path -LiteralPath $dest)) {
+    if (-not (Test-FileDoPath -Path $dest)) {
         $script:failures += 'A: the drain closed cleanly but the copy never landed in the slot'
         return
     }
     $srcHash = Get-FileDoSha256 -Path $slowPath -Upper
     $dstHash = Get-FileDoSha256 -Path $dest -Upper
-    Add-Content -LiteralPath $transcript ("A: source sha256 {0}" -f $srcHash.Substring(0, 16))
-    Add-Content -LiteralPath $transcript ("A: copy   sha256 {0}" -f $dstHash.Substring(0, 16))
+    [void](Add-FileDoText -Path $transcript -Text (("A: source sha256 {0}" -f $srcHash.Substring(0, 16)) + "`r`n"))
+    [void](Add-FileDoText -Path $transcript -Text (("A: copy   sha256 {0}" -f $dstHash.Substring(0, 16)) + "`r`n"))
     if ($srcHash -ne $dstHash) {
         $script:failures += 'A: the copied file in the slot is not byte-identical to the share original'
     }
@@ -443,23 +443,23 @@ function Invoke-SceneB {
     Write-Host '=== Scene B: the repeated close during the drain is refused; No discards the copy ===' -ForegroundColor White
     Seed-Startup
     $viewer = Start-Viewer $slowPath
-    Start-Sleep -Seconds 10
+    $null = Wait-FileDoDuration '10s'
     $sw = [Diagnostics.Stopwatch]::StartNew()
     if (-not (Send-CopyKey $viewer.Proc.Id $viewer.Window $slowName)) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         throw 'scene B could not start the slow copy - the drain would have nothing to wait for'
     }
     Write-Scene '  the staged copy is growing in the slot.'
-    Start-Sleep -Seconds 3
+    $null = Wait-FileDoDuration '3s'
     $null = $viewer.Proc.CloseMainWindow()       # close #1: drain starts
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     if ($viewer.Proc.HasExited) {
         $script:failures += 'B: the first close ended the process instead of starting the drain'
         return
     }
     Write-Scene '  close #1 absorbed; sending close #2 while the drain is pending.'
     $null = $viewer.Proc.CloseMainWindow()       # close #2: the ticket's defect - must be refused
-    Start-Sleep -Seconds 3
+    $null = Wait-FileDoDuration '3s'
     if ($viewer.Proc.HasExited) {
         $script:failures += 'B: the REPEATED close ended the process with the copy outstanding - the 107 defect itself'
         return
@@ -479,14 +479,14 @@ function Invoke-SceneB {
             $t = ''
             try { $t = (Read-PromptText $candidate) -replace "`r`n", ' ' } catch { $t = '' }
             if ($t.Length -gt 0) {
-                Add-Content -LiteralPath $transcript ("B candidate read at {0:N0} s: '{1}'" -f $sw.Elapsed.TotalSeconds, $t)
+                [void](Add-FileDoText -Path $transcript -Text (("B candidate read at {0:N0} s: '{1}'" -f $sw.Elapsed.TotalSeconds, $t) + "`r`n"))
                 $prompt = $candidate
                 $promptText = $t
                 break
             }
         }
         if ($viewer.Proc.HasExited) { break }
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 200 # Native: sub-second UI settle / poll loop
     }
     if (-not $prompt) {
         # Diagnose: record every window of the process so a missing prompt is
@@ -496,50 +496,50 @@ function Invoke-SceneB {
             [System.Windows.Automation.AutomationElement]::ProcessIdProperty, $viewer.Proc.Id)
         $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)
         for ($i = 0; $i -lt $wins.Count; $i++) {
-            Add-Content -LiteralPath $transcript ("B window: '{0}' class={1}" -f $wins[$i].Current.Name, $wins[$i].Current.ClassName)
+            [void](Add-FileDoText -Path $transcript -Text (("B window: '{0}' class={1}" -f $wins[$i].Current.Name, $wins[$i].Current.ClassName) + "`r`n"))
         }
-        Add-Content -LiteralPath $transcript ("B: staged at timeout: {0}" -f ((Get-ChildItem -Path $slotDir -Filter '*.fms-part' -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum / 1MB))
-        $viewer.Proc | Stop-Process -Force
+        [void](Add-FileDoText -Path $transcript -Text (("B: staged at timeout: {0}" -f ((Get-FileDoFiles -Path $slotDir -Name '*.fms-part' -Depth 1 -FullWalk | Measure-Object sizeBytes -Sum).Sum / 1MB)) + "`r`n"))
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         $script:failures += 'B: the drain never showed its wait prompt'
         return
     }
-    Add-Content -LiteralPath $transcript ("B prompt at {0:N0} s: '{1}'" -f $sw.Elapsed.TotalSeconds, $promptText)
+    [void](Add-FileDoText -Path $transcript -Text (("B prompt at {0:N0} s: '{1}'" -f $sw.Elapsed.TotalSeconds, $promptText) + "`r`n"))
     Write-Scene ("  prompt: {0}" -f $promptText)
     $clicked = $false
     for ($try = 1; $try -le 3 -and -not $clicked; $try++) {
         try { $clicked = Invoke-PromptButton $prompt ('No', '&No', 'Нет', '&Нет') } catch { $clicked = $false }
-        if (-not $clicked) { Start-Sleep -Milliseconds 500 }
+        if (-not $clicked) { Start-Sleep -Milliseconds 500 } # Native: sub-second UI settle / poll loop
     }
     if (-not $clicked) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         $script:failures += 'B: the discard answer (No) could not be delivered to the prompt'
         return
     }
     $exited = Wait-ViewerExit $viewer.Proc 30
     $sw.Stop()
-    Add-Content -LiteralPath $transcript ("B: exited={0} after {1:N0} s" -f $exited, $sw.Elapsed.TotalSeconds)
+    [void](Add-FileDoText -Path $transcript -Text (("B: exited={0} after {1:N0} s" -f $exited, $sw.Elapsed.TotalSeconds) + "`r`n"))
     if (-not $exited) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         $script:failures += 'B: answering No did not close the app'
         return
     }
     Write-Scene '  No discarded the unfinished copy; the process ended.'
-    if (-not (Test-Path -LiteralPath $slowPath)) {
+    if (-not (Test-FileDoPath -Path $slowPath)) {
         $script:failures += 'B: the discarded copy somehow touched the share original'
         return
     }
     $final = Join-Path $slotDir $slowName
-    if (Test-Path -LiteralPath $final) {
+    if (Test-FileDoPath -Path $final) {
         $script:failures += 'B: the discarded copy left a FINAL file in the slot'
         Remove-FileDoItem -Path $final -Permanent
     }
     else {
         Write-Scene '  no final file in the slot; the unfinished copy was never recorded as done.'
     }
-    $remnants = @(Get-ChildItem -LiteralPath $slotDir -Force -ErrorAction SilentlyContinue)
+    $remnants = @(@(Get-FileDoFiles -Path $slotDir -Depth 1 -FullWalk) + @(Get-FileDoDirectories -Path $slotDir))
     foreach ($r in $remnants) {
-        Add-Content -LiteralPath $transcript ("B: staged remnant recorded then removed: {0} ({1:N0} MB)" -f $r.Name, ($r.Length / 1MB))
-        Remove-FileDoItem -Path $r.FullName -Permanent
+        [void](Add-FileDoText -Path $transcript -Text (("B: staged remnant recorded then removed: {0} ({1:N0} MB)" -f $r.Name, ($(if ($r.PSObject.Properties['sizeBytes']) { $r.sizeBytes } else { 0 }) / 1MB)) + "`r`n"))
+        Remove-FileDoItem -Path $r.fullPath -Permanent
     }
     Stop-Viewer
 }
@@ -549,40 +549,40 @@ function Invoke-SceneC {
     Write-Host '=== Scene C: a cancelled Windows shutdown leaves a fully usable window ===' -ForegroundColor White
     Seed-Startup
     $viewer = Start-Viewer $smallPath
-    Start-Sleep -Seconds 5
+    $null = Wait-FileDoDuration '5s'
     $hwnd = [IntPtr]$viewer.Window.Current.NativeWindowHandle
     $answer = Send-QueryEndSession $hwnd
-    Add-Content -LiteralPath $transcript ("C: WM_QUERYENDSESSION answered {0}" -f $answer)
-    Start-Sleep -Seconds 2
+    [void](Add-FileDoText -Path $transcript -Text (("C: WM_QUERYENDSESSION answered {0}" -f $answer) + "`r`n"))
+    $null = Wait-FileDoDuration '2s'
     if ($viewer.Proc.HasExited) {
         $script:failures += 'C: the shutdown QUERY alone ended the process'
         return
     }
     Write-Scene ("  query answered {0}; window alive. Cancelling the session." -f $answer)
     Send-EndSession $hwnd $false
-    Start-Sleep -Seconds 2
+    $null = Wait-FileDoDuration '2s'
     if ($viewer.Proc.HasExited) {
         $script:failures += 'C: the CANCELLED shutdown ended the process'
         return
     }
     Write-Scene '  session cancelled; window alive. Proving it still works with a real copy.'
     if (-not (Send-CopyKey $viewer.Proc.Id $viewer.Window (Split-Path -Leaf $smallPath))) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         throw 'scene C could not run the post-shutdown copy - usability could not be judged'
     }
     $dest = Join-Path $slotDir (Split-Path -Leaf $smallPath)
-    if (-not (Wait-True 30 { Test-Path -LiteralPath $dest })) {
+    if (-not (Wait-True 30 { Test-FileDoPath -Path $dest })) {
         $script:failures += 'C: after the cancelled shutdown the window could no longer run a recipient copy'
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         return
     }
     Write-Scene '  the copy after the cancelled shutdown landed in the slot.'
-    Add-Content -LiteralPath $transcript 'C: copy after cancelled shutdown landed in the slot'
+    [void](Add-FileDoText -Path $transcript -Text "C: copy after cancelled shutdown landed in the slot`r`n")
     $null = $viewer.Proc.CloseMainWindow()
     $exited = Wait-ViewerExit $viewer.Proc 30
-    Add-Content -LiteralPath $transcript ("C: ordinary close exited={0}" -f $exited)
+    [void](Add-FileDoText -Path $transcript -Text (("C: ordinary close exited={0}" -f $exited) + "`r`n"))
     if (-not $exited) {
-        $viewer.Proc | Stop-Process -Force
+        $null = Stop-FileDoProcess -ProcessId $viewer.Proc.Id -Force
         $script:failures += 'C: an ordinary close after the cancelled shutdown no longer ended the process'
         return
     }
@@ -595,7 +595,7 @@ function Invoke-SceneC {
 $code = 2
 $detail = ''
 try {
-    if (-not (Test-Path -LiteralPath $exe)) { throw 'no modern viewer' }
+    if (-not (Test-FileDoPath -Path $exe)) { throw 'no modern viewer' }
     Write-Subject 'CloseDrainScenes' ("the modern viewer's close drain against a real $slowSizeGb GB share copy, the repeated close, both prompt answers and a cancelled shutdown")
     Invoke-SceneA
     Invoke-SceneB

@@ -8,6 +8,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports System.Threading
+Imports Sza.FileEngineKit
 
 Friend NotInheritable Class ManagerArchiveOptions
     Friend Property Extract As Boolean
@@ -91,7 +92,8 @@ Friend NotInheritable Class ManagerArchiveJob
                     original.Source.Provider.Download(source.FullPath, materialized, Nothing, original.Token)
                 End If
                 job.CheckVersion(source)
-                Dim plan As ArchiveExtractionPlan = ArchiveExtractionReader.Extract(materialized, payload, original.Token, progress)
+                Dim plan As ArchiveExtractionPlan = ArchiveExtractionReader.Extract(materialized, payload, original.Token, progress,
+                    allowFileEngine:=Not original.Source.Capabilities.NeedsMaterialisation)
                 job.CheckVersion(source)
                 ' Apply provider naming and containment rules to every hierarchy component before publishing.
                 For Each item In plan.Items
@@ -228,13 +230,28 @@ Friend NotInheritable Class ManagerArchiveJob
             ArchiveExtractionReader.PreflightSpace(readback, version.Length)
             original.Destination.Provider.Download(op.Destination, readback, Nothing, ct)
             If zipArtifact IsNot Nothing Then
+                If Not original.Destination.Capabilities.NeedsMaterialisation Then
+                    Dim testResult As FileEngineArchiveTestResult = Nothing
+                    If FileEngineBridge.TryTestArchive(readback, ct, testResult) AndAlso testResult IsNot Nothing AndAlso Not testResult.Passed Then
+                        If testResult.RawResult IsNot Nothing AndAlso testResult.RawResult.OutcomeKind = FileEngineOutcomeKind.Stopped Then
+                            Throw New OperationCanceledException()
+                        End If
+                        Throw New ArchiveSafetyException(ArchiveFailure.Verification)
+                    End If
+                End If
                 VerifiedZipWriter.Verify(readback, zipArtifact.Records, ct)
             Else
                 Dim proof As ArchiveWriteRecord = proofs(op.Source)
-                Using source As New FileStream(readback, FileMode.Open, FileAccess.Read, FileShare.Read)
-                    Dim actual As ArchiveWriteRecord = VerifiedZipWriter.Digest(source, proof.Length, ct)
-                    If actual.Length <> proof.Length OrElse Not actual.Sha256.SequenceEqual(proof.Sha256) Then Throw New ArchiveSafetyException(ArchiveFailure.Verification)
-                End Using
+                If Not original.Destination.Capabilities.NeedsMaterialisation Then
+                    If New FileInfo(readback).Length <> proof.Length Then Throw New ArchiveSafetyException(ArchiveFailure.Verification)
+                    Dim actualHash As Byte() = FileEngineBridge.ComputeFileSha256(readback, ct)
+                    If Not actualHash.SequenceEqual(proof.Sha256) Then Throw New ArchiveSafetyException(ArchiveFailure.Verification)
+                Else
+                    Using source As New FileStream(readback, FileMode.Open, FileAccess.Read, FileShare.Read)
+                        Dim actual As ArchiveWriteRecord = VerifiedZipWriter.Digest(source, proof.Length, ct)
+                        If actual.Length <> proof.Length OrElse Not actual.Sha256.SequenceEqual(proof.Sha256) Then Throw New ArchiveSafetyException(ArchiveFailure.Verification)
+                    End Using
+                End If
             End If
             If Not ManagerTreePlan.RequireEntry(original.Destination, op.Destination).SameVersionAs(version) Then Throw ManagerCommandPlanner.Failure(op.Destination, ManagerFailure.SourceChanged)
         Finally

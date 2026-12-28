@@ -437,7 +437,7 @@ Friend NotInheritable Class ClipboardExchange
         If sealing.OwnKey Is Nothing Then
             Return New ClipboardLine(ClipboardLineCode.E2eMissing, label, ConnectionDiagnosisMessages.E2eMissing.Code)
         End If
-        If sealing.Directory.Recipients(True).Count = 0 Then
+        If ExchangeSealedRecipients.ManualRecipientsOf(sealing.Directory, True).Count = 0 Then
             Dim msg As ConnectionDiagnosisMessage = ExchangeSealedRecipients.NoRecipientMessage(True, sealing.Directory)
             If msg Is ConnectionDiagnosisMessages.NoOtherDevice Then
                 Return New ClipboardLine(ClipboardLineCode.NoOtherDevice, label, ConnectionDiagnosisMessages.NoOtherDevice.Code)
@@ -685,11 +685,7 @@ Friend NotInheritable Class ClipboardExchange
 
     ''' <summary>A size class for a log line: enough to see what kind of value it was, never its exact length.</summary>
     Friend Shared Function SizeClass(size As Long) As String
-        If size <= 4096L Then Return "xs"
-        If size <= 1048576L Then Return "s"
-        If size <= 67108864L Then Return "m"
-        If size <= 1073741824L Then Return "l"
-        Return "xl"
+        Return Sza.ClipboardGuard.ClipboardLogHelper.SizeClass(size)
     End Function
 
     Private Shared Function MimeForFile(name As String) As String

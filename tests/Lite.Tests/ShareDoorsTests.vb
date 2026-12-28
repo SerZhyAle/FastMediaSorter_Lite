@@ -37,7 +37,7 @@ Public Class ShareDoorsTests
             Cast(Of Match)().Select(Function(declaration) declaration.Groups(1).Value).ToArray()
         Assert.Equal({"MinConsentVersion", "MinAddResourceVersion", "MinScheduleVersion",
                       "MinPhoneCodeVersion", "MinClipboardVersion", "MinExchangeWindowVersion",
-                      "MinScheduleBackupVersion"}, minimums)
+                      "MinScheduleBackupVersion", "MinViewerShareVersion"}, minimums)
     End Sub
 
     <Fact>

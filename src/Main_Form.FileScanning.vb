@@ -106,6 +106,7 @@ Partial Public Class Main_Form
                         Dim current_File_Size = current_File_Info.Length
                         Dim current_File_Size_Text As String
 
+#If NETFRAMEWORK Then
                         ' KiB/MiB are powers of 1024 by definition; the maths divided by
                         ' 1000, so a 10 MiB file read "10.5MiB" - number and unit from
                         ' two different systems, matching neither Explorer nor decimal MB.
@@ -116,6 +117,9 @@ Partial Public Class Main_Form
                         Else
                             current_File_Size_Text = (current_File_Size / 1024.0).ToString("F1") + "KiB"
                         End If
+#Else
+                        current_File_Size_Text = PanelText.FormatSize(current_File_Size)
+#End If
 
                         file_Meta_State("fileSizeText") = current_File_Size_Text
                     End If
@@ -354,8 +358,9 @@ Partial Public Class Main_Form
 
         ElseIf file_Meta_State.ContainsKey("fileName") Then
 
-            Dim current_File_Display_Text = CurrentFileDisplayName(file_Meta_State("fileName"))
+            Dim current_File_Display_Text As String = CurrentFileDisplayName(file_Meta_State("fileName"))
 
+#If NETFRAMEWORK Then
             If Is_to_show_file_datetime AndAlso
                     file_Meta_State.ContainsKey("fileTimeText") Then
 
@@ -385,11 +390,35 @@ Partial Public Class Main_Form
                     current_File_Display_Text = current_File_Display_Text & " " & file_Size_Text
                 End If
             End If
+#Else
+            Dim file_DateTime_Text As String = Nothing
+            If Is_to_show_file_datetime AndAlso file_Meta_State.ContainsKey("fileTimeText") Then
+                file_DateTime_Text = file_Meta_State("fileTimeText")
+            End If
+
+            Dim image_Width_Text As String = Nothing
+            Dim image_Height_Text As String = Nothing
+            If Is_to_show_picture_sizes AndAlso file_Meta_State.ContainsKey("imageWidth") Then
+                image_Width_Text = file_Meta_State("imageWidth")
+                If file_Meta_State.ContainsKey("imageHeight") Then
+                    image_Height_Text = file_Meta_State("imageHeight")
+                End If
+            End If
+
+            Dim file_Size_Text As String = Nothing
+            If Is_to_show_file_sizes AndAlso file_Meta_State.ContainsKey("fileSizeText") Then
+                file_Size_Text = file_Meta_State("fileSizeText")
+            End If
+
+            current_File_Display_Text = PanelText.FormatCurrentFileStatus(
+                current_File_Display_Text, file_DateTime_Text, image_Width_Text, image_Height_Text, file_Size_Text)
+#End If
 
             lbl_Current_File.Text = current_File_Display_Text
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0170: BgWorker size and time calculated")
 
         ElseIf file_Meta_State.ContainsKey("totalFilesCountText") Then
+            If is_Explicit_File_List_Active Then Return
             total_Files_Count_Text = file_Meta_State("totalFilesCountText")
 
             If Not total_Files_Count_Text = Nothing Then
@@ -402,7 +431,7 @@ Partial Public Class Main_Form
                 lbl_File_Number.Text = Localization.TF("{0} из {1}", shown_Number, total_Files_Count_Text)
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0175: BgWorker files count calculated: " & total_Files_Count_Text)
             Else
-                lbl_File_Number.Text = "0 "
+                lbl_File_Number.Text = Localization.TF("Файлов: {0}", 0)
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0180: BgWorker files count calculated: " & total_Files_Count_Text)
             End If
         Else
@@ -558,7 +587,11 @@ Partial Public Class Main_Form
 
             If file_Entry_List.Count = 0 Then
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1096: Files count=0")
+#If Not NETFRAMEWORK Then
+                lbl_Status.Text = EmptyStateRules.StatusText(CurrentEmptyFolderHiddenSummary())
+#Else
                 lbl_Status.Text = Localization.T("Папка пустая")
+#End If
                 Return Nothing
             End If
 

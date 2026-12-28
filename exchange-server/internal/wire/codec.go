@@ -88,6 +88,12 @@ var registry = map[string]func() Envelope{
 	TypeSettingsGetStandard:     func() Envelope { return new(SettingsGetStandard) },
 	TypeSettingsStandardPayload: func() Envelope { return new(SettingsStandardPayload) },
 
+	TypeMarksList:    func() Envelope { return new(MarksList) },
+	TypeMarksChanges: func() Envelope { return new(MarksChanges) },
+	TypeMarksPut:     func() Envelope { return new(MarksPut) },
+	TypeMarksStored:  func() Envelope { return new(MarksStored) },
+	TypeMarksChanged: func() Envelope { return new(MarksChanged) },
+
 	TypeNotesList:    func() Envelope { return new(NotesList) },
 	TypeNotesChanges: func() Envelope { return new(NotesChanges) },
 	TypeNotesPut:     func() Envelope { return new(NotesPut) },
@@ -133,6 +139,19 @@ var registry = map[string]func() Envelope{
 	TypeFileOK:           func() Envelope { return new(FileOK) },
 	TypeFileState:        func() Envelope { return new(FileState) },
 	TypeFileStates:       func() Envelope { return new(FileStates) },
+
+	TypeCircleRecordPut:   func() Envelope { return new(CircleRecordPut) },
+	TypeCircleJoinRequest: func() Envelope { return new(CircleJoinRequest) },
+	TypeCircleSASStart:    func() Envelope { return new(CircleSASStart) },
+	TypeCircleSASAccept:   func() Envelope { return new(CircleSASAccept) },
+	TypeCircleSASReveal:   func() Envelope { return new(CircleSASReveal) },
+	TypeCircleSASAbort:    func() Envelope { return new(CircleSASAbort) },
+	TypeCircleBoxPut:      func() Envelope { return new(CircleBoxPut) },
+	TypeCircleBoxArrived:  func() Envelope { return new(CircleBoxArrived) },
+	TypeCircleBoxList:     func() Envelope { return new(CircleBoxList) },
+	TypeCircleBoxQueue:    func() Envelope { return new(CircleBoxQueue) },
+	TypeCircleBoxAck:      func() Envelope { return new(CircleBoxAck) },
+	TypeCircleOK:          func() Envelope { return new(CircleOK) },
 }
 
 // Types lists every type this wire defines, sorted as the table of ticket 161 section 4.
@@ -149,6 +168,7 @@ func Types() []string {
 		TypeAdminAuth, TypeAdminAuthOK, TypeAdminRequest, TypeAdminReply,
 		TypeSettingsSaveStandard, TypeSettingsSaved, TypeSettingsGetStandard, TypeSettingsStandardPayload,
 		TypeNotesList, TypeNotesChanges, TypeNotesPut, TypeNotesStored, TypeNotesChanged,
+		TypeMarksList, TypeMarksChanges, TypeMarksPut, TypeMarksStored, TypeMarksChanged,
 		TypeTicketPut, TypeTicketReady, TypeTicketStored, TypeTicketArrived, TypeTicketList, TypeTicketQueue,
 		TypeTicketGet, TypeTicketData, TypeTicketAck, TypeTicketResult, TypeTicketState, TypeTicketStates,
 		TypeTicketProjectsPut, TypeTicketProjectsGet, TypeTicketProjects, TypeTicketOK,
@@ -157,7 +177,10 @@ func Types() []string {
 		TypeFilePut, TypeFileReady, TypeFileStored, TypeFileArrived, TypeFileStatus,
 		TypeFileList, TypeFileQueue, TypeFileOutgoing, TypeFileOutgoingList,
 		TypeFileGet, TypeFileData, TypeFileAck, TypeFileCancel, TypeFileOK,
-		TypeFileState, TypeFileStates}
+		TypeFileState, TypeFileStates,
+		TypeCircleRecordPut, TypeCircleJoinRequest, TypeCircleSASStart, TypeCircleSASAccept,
+		TypeCircleSASReveal, TypeCircleSASAbort, TypeCircleBoxPut, TypeCircleBoxArrived,
+		TypeCircleBoxList, TypeCircleBoxQueue, TypeCircleBoxAck, TypeCircleOK}
 }
 
 // New returns a zero typed envelope of the given type, or nil for a type this wire does not define.
@@ -232,6 +255,10 @@ func Encode(e Envelope) ([]byte, error) {
 		v.Features = nonNilS(v.Features)
 	case *Enrolled:
 		v.Features = nonNilS(v.Features)
+	case *MarksChanges:
+		if v.Records == nil {
+			v.Records = []MarksRecord{}
+		}
 	case *NotesChanges:
 		if v.Records == nil {
 			v.Records = []NoteRecord{}
@@ -255,6 +282,14 @@ func Encode(e Envelope) ([]byte, error) {
 	case *FileStates:
 		if v.Records == nil {
 			v.Records = []FileStateRecord{}
+		}
+	case *CircleBoxQueue:
+		if v.Records == nil {
+			v.Records = []CircleBoxRecord{}
+		}
+	case *CircleRecordPut:
+		if len(v.Circle) == 0 {
+			v.Circle = json.RawMessage("null")
 		}
 	}
 	var buf bytes.Buffer

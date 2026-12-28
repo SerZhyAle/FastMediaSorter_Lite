@@ -48,18 +48,23 @@ Friend NotInheritable Class FolderProposalFlow
     ''' <summary>Walks the queue until it is empty. Every folder taken is completed, so the queue's retry window starts
     ''' after the answer. Never throws: a failure is logged and ends the walk.</summary>
     ''' <param name="ask">The question for one folder; True = the person said yes.</param>
-    Friend Async Function NextAsync(ask As Func(Of String, Task(Of Boolean))) As Task
+    Friend Function NextAsync(ask As Func(Of String, Task(Of Boolean))) As Task
+        Return NextAsync(Function(folder, fromViewer) ask.Invoke(folder))
+    End Function
+
+    ''' <summary>Walks the queue until it is empty, passing each proposal's origin to <paramref name="ask"/>.</summary>
+    Friend Async Function NextAsync(ask As Func(Of String, Boolean, Task(Of Boolean))) As Task
         Try
             ' Posted, so the wake handler has already returned its acknowledgement and no question runs inside WndProc.
             Await Task.Yield()
-            Dim folder As String = _queue.TakeNext()
-            While folder.Length > 0 AndAlso _alive.Invoke()
+            Dim proposal As FolderProposal = _queue.TakeNextProposal()
+            While proposal.Folder.Length > 0 AndAlso _alive.Invoke()
                 Try
-                    Await PutAsync(folder, ask)
+                    Await PutAsync(proposal.Folder, proposal.FromViewer, ask)
                 Finally
-                    _queue.Complete(folder)
+                    _queue.Complete(proposal.Folder)
                 End Try
-                folder = _queue.TakeNext()
+                proposal = _queue.TakeNextProposal()
             End While
         Catch ex As Exception
             AppFileLogger.LogException("Share Manager: putting a folder request to the user", ex)
@@ -67,7 +72,7 @@ Friend NotInheritable Class FolderProposalFlow
     End Function
 
     ''' <summary>One proposal: the checks, then the question, then the add.</summary>
-    Private Async Function PutAsync(folder As String, ask As Func(Of String, Task(Of Boolean))) As Task
+    Private Async Function PutAsync(folder As String, fromViewer As Boolean, ask As Func(Of String, Boolean, Task(Of Boolean))) As Task
         ' The existence check can block on a share that stopped answering: never on the UI thread.
         Dim exists As Boolean = Await Task.Run(Function() _folderExists.Invoke(folder))
         If Not _alive.Invoke() Then Return
@@ -80,7 +85,7 @@ Friend NotInheritable Class FolderProposalFlow
             If _unavailable IsNot Nothing Then _unavailable.Invoke()
             Return
         End If
-        Dim yes As Boolean = Await ask.Invoke(folder)
+        Dim yes As Boolean = Await ask.Invoke(folder, fromViewer)
         If Not yes OrElse Not _alive.Invoke() Then Return
         Await _accepted.Invoke(folder)
     End Function

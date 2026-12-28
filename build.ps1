@@ -107,33 +107,42 @@ $Destinations = @(
 # what decodes AVIF/HEIC/HEIF). Every packager used to copy the exe BY NAME and drop
 # it, so the shipped viewer could not open an iPhone photo it advertised support for.
 function Copy-PublishOutput([string]$PublishDir, [string]$TargetDir) {
-    New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
-    Get-ChildItem $PublishDir -File |
-        Where-Object { $_.Extension -notin ".pdb", ".xml" } |
+    [void](New-FileDoDirectory -Path $TargetDir)
+    Get-FileDoFiles -Path $PublishDir -Depth 1 -ExcludeHidden |
+        Where-Object { [IO.Path]::GetExtension($_.name) -notin ".pdb", ".xml" } |
         ForEach-Object {
-            Copy-FileDoItem -Source $_.FullName -Destination (Join-Path $TargetDir $_.Name) -Replace -Permanent
-            if ($_.Extension -ne ".exe") { Write-Host "  loose publish asset -> $($_.Name)" }
+            Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $TargetDir $_.name) -Replace -Permanent
+            if ([IO.Path]::GetExtension($_.name) -ne ".exe") { Write-Host "  loose publish asset -> $($_.name)" }
         }
     # Specification 275 section 9.2: the WebView2 loader lives in its own subfolder, never in the
     # root beside the exe, so the wildcard above does not carry it.
     $loader = Join-Path $PublishDir "webview2\win-x64\WebView2Loader.dll"
-    if (-not (Test-Path -LiteralPath $loader)) { throw "The publish output has no webview2\win-x64\WebView2Loader.dll ($PublishDir)." }
+    if (-not (Test-FileDoPath -Path $loader)) { throw "The publish output has no webview2\win-x64\WebView2Loader.dll ($PublishDir)." }
     $loaderDir = Join-Path $TargetDir "webview2\win-x64"
-    New-Item -ItemType Directory -Path $loaderDir -Force | Out-Null
+    [void](New-FileDoDirectory -Path $loaderDir)
     Copy-FileDoItem -Source $loader -Destination $loaderDir -Replace -Permanent
     Write-Host "  loose publish asset -> webview2\win-x64\WebView2Loader.dll"
+    # FMSWIN-1266: LGPL LibVLCSharp binding assemblies stay loose under lib\net10\.
+    $vlcBindDir = Join-Path $TargetDir "lib\net10"
+    [void](New-FileDoDirectory -Path $vlcBindDir)
+    foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
+        $bindingSrc = Join-Path $PublishDir "lib\net10\$binding"
+        if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The publish output has no lib\net10\$binding ($PublishDir)." }
+        Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $vlcBindDir $binding) -Replace -Permanent
+        Write-Host "  loose publish asset -> lib\net10\$binding"
+    }
 }
 
 # Mirror payload\companion\ into <targetDir>\companion\. No-op (with a warning)
 # when the payload is absent, so a checkout without the vendored worker still
 # builds - it just ships without the Share feature.
 function Deploy-Companion([string]$TargetDir) {
-    if (-not (Test-Path $PayloadCompanionDir)) {
+    if (-not (Test-FileDoPath -Path $PayloadCompanionDir)) {
         Write-Warning "Companion payload not found ($PayloadCompanionDir) - Share feature will be unavailable in: $TargetDir"
         return
     }
     $dest = Join-Path $TargetDir "companion"
-    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    [void](New-FileDoDirectory -Path $dest)
     Copy-FileDoItem -Source $PayloadCompanionDir -Destination $dest -Replace -Permanent
     & (Join-Path $SolutionDir "scripts\Stage-FileDoPayload.ps1") -Destination $TargetDir
     Write-Host "Deployed companion payload -> $dest"
@@ -178,8 +187,8 @@ function Stop-ShareWorker {
     # failure actions restart it as if it had crashed, and the developer's phone
     # loses the share mid-build. A local build must not disturb a machine service,
     # so leave it alone and say so.
-    $svc = Get-Service -Name "FastMediaSorterCompanionSFTP" -ErrorAction SilentlyContinue
-    if ($svc -and $svc.Status -eq "Running") {
+    $svc = Get-FileDoServices -Match "FastMediaSorterCompanionSFTP" | Where-Object { $_.name -ieq "FastMediaSorterCompanionSFTP" } | Select-Object -First 1
+    if ($svc -and $svc.state -eq "running") {
         Write-Host "Server edition detected (FastMediaSorterCompanionSFTP is running) - leaving its worker alone."
         Write-Host "  It serves from its own install directory; nothing here is locked by it."
         return
@@ -199,14 +208,13 @@ function Stop-ShareWorker {
             $bytes = [System.Text.Encoding]::UTF8.GetBytes('{"schemaVersion":1,"type":"StopServer"}')
             $pipe.Write($bytes, 0, $bytes.Length); $pipe.Flush()
             $pipe.Dispose()
-            Start-Sleep -Milliseconds 300
+            foreach ($p in $ours) { [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '300ms') }
         } catch { }
     }
     foreach ($p in $ours) {
-        $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
-        if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
+        try { [void](Stop-FileDoProcess -ProcessId ([int]$p.pid) -Name 'fms-share-worker.exe' -Force -Wait '3s') } catch { }
     }
-    Start-Sleep -Milliseconds 300
+    [void](Wait-FileDoDuration -Duration '300ms')
 }
 
 # A running Companion (Share Manager) locks its own 100+ MB single-file exe, so
@@ -223,21 +231,27 @@ function Stop-Companion {
             continue
         }
         Write-Host "Stopping running FastMediaSorterCompanion so its exe can be replaced.."
-        $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
-        if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
+        try { [void](Stop-FileDoProcess -ProcessId ([int]$p.pid) -Name 'FastMediaSorterCompanion.exe' -Force -Wait '3s') } catch { }
     }
-    Start-Sleep -Milliseconds 300
+    [void](Wait-FileDoDuration -Duration '300ms')
 }
 
 # Copy the published Companion exe next to FastMediaSorter_LITE.exe. No-op (with a
 # warning) when it wasn't built (e.g. -SkipCompanion), so the viewer still deploys.
 function Deploy-CompanionExe([string]$TargetDir) {
-    if (-not (Test-Path $CompanionExe)) {
+    if (-not (Test-FileDoPath -Path $CompanionExe)) {
         Write-Warning "Companion exe not built ($CompanionExe) - skipping for: $TargetDir"
         return
     }
     $dest = Join-Path $TargetDir $CompanionExeName
     Copy-FileDoItem -Source $CompanionExe -Destination $dest -Replace -Permanent
+    # FMSWIN-1268: Magick.Native has LGPL parts and stays a replaceable file beside the exe, not inside it.
+    $native = Join-Path $CompanionPublishDir "Magick.Native-Q8-x64.dll"
+    if (Test-FileDoPath -Path $native) {
+        Copy-FileDoItem -Source $native -Destination (Join-Path $TargetDir "Magick.Native-Q8-x64.dll") -Replace -Permanent
+    } else {
+        Write-Warning "No Magick.Native-Q8-x64.dll beside $CompanionExe (a publish older than FMSWIN-1268) - not copied to: $TargetDir"
+    }
     Write-Host "Deployed Companion exe -> $dest"
 }
 
@@ -254,10 +268,9 @@ function Stop-Exchange {
             continue
         }
         Write-Host "Stopping running fms-exchange-server so its exe can be replaced.."
-        $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
-        if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
+        try { [void](Stop-FileDoProcess -ProcessId ([int]$p.pid) -Name 'fms-exchange-server.exe' -Force -Wait '3s') } catch { }
     }
-    Start-Sleep -Milliseconds 300
+    [void](Wait-FileDoDuration -Duration '300ms')
 }
 
 # Copy the exchange server this run built into <targetDir>\exchange\: the exe and its .sha256,
@@ -271,16 +284,16 @@ function Stop-Exchange {
 function Deploy-Exchange([string]$TargetDir) {
     if (-not $ExchangeBuilt) { return }
     $dest = Join-Path $TargetDir "exchange"
-    New-Item -ItemType Directory -Path $dest -Force | Out-Null
+    [void](New-FileDoDirectory -Path $dest)
     Copy-FileDoItem -Source $ExchangeExe -Destination $dest -Replace -Permanent
     Copy-FileDoItem -Source "$ExchangeExe.sha256" -Destination $dest -Replace -Permanent
     $packageDir = Join-Path $SolutionDir "exchange-server\package"
-    if (Test-Path -LiteralPath $packageDir) {
+    if (Test-FileDoPath -Path $packageDir) {
         Copy-FileDoItem -Source $packageDir -Destination $dest -Replace -Permanent
     }
     foreach ($helper in @("enable-exchange-server.ps1", "install-exchange-service.ps1")) {
         $helperPath = Join-Path $SolutionDir ("publishing\installer\" + $helper)
-        if (Test-Path -LiteralPath $helperPath) { Copy-FileDoItem -Source $helperPath -Destination $dest -Replace -Permanent }
+        if (Test-FileDoPath -Path $helperPath) { Copy-FileDoItem -Source $helperPath -Destination $dest -Replace -Permanent }
     }
     Write-Host "Deployed exchange server -> $dest"
 }
@@ -290,10 +303,10 @@ $msbuild = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere
     -latest -requires Microsoft.Component.MSBuild -find MSBuild\**\Bin\MSBuild.exe 2>$null |
     Select-Object -First 1
 
-if (-not $msbuild -or -not (Test-Path $msbuild)) {
+if (-not $msbuild -or -not (Test-FileDoPath -Path $msbuild)) {
     # Fallback: try well-known VS 2022 path
     $msbuild = "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe"
-    if (-not (Test-Path $msbuild)) {
+    if (-not (Test-FileDoPath -Path $msbuild)) {
         Write-Error "MSBuild not found. Install Visual Studio or add MSBuild to PATH."
         exit 1
     }
@@ -355,7 +368,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $LegacyExePath = Join-Path $OutputDir $LegacyExeName
-if (-not (Test-Path $LegacyExePath)) {
+if (-not (Test-FileDoPath -Path $LegacyExePath)) {
     Write-Error "Output not found: $LegacyExePath"
     exit 1
 }
@@ -363,9 +376,17 @@ if (-not (Test-Path $LegacyExePath)) {
 # bin\Release keeps the expanded runtime trees (both arches) for local debugging;
 # the distributable x86 viewer is the exe alone - it carries its managed
 # assemblies inside and unpacks the native runtime to %LOCALAPPDATA% on first start.
-New-Item -ItemType Directory -Path $SingleFileDir -Force | Out-Null
+[void](New-FileDoDirectory -Path $SingleFileDir)
 $SingleFileExe = Join-Path $SingleFileDir $LegacyExeName
 Copy-FileDoItem -Source $LegacyExePath -Destination $SingleFileExe -Replace -Permanent
+$SingleFileNet48Dir = Join-Path $SingleFileDir "lib\net48"
+[void](New-FileDoDirectory -Path $SingleFileNet48Dir)
+foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
+    $net48Src = Join-Path $OutputDir "lib\net48\$binding"
+    if (Test-FileDoPath -Path $net48Src) {
+        Copy-FileDoItem -Source $net48Src -Destination (Join-Path $SingleFileNet48Dir $binding) -Replace -Permanent
+    }
+}
 Write-Host "Single-file x86 viewer staged at: $SingleFileExe"
 
 # Build the .NET 10 Companion (Share Manager) as a self-contained single-file exe
@@ -382,8 +403,12 @@ if (-not $SkipCompanion) {
         Write-Error "Companion publish failed (exit code $LASTEXITCODE)."
         exit $LASTEXITCODE
     }
-    if (-not (Test-Path $CompanionExe)) {
+    if (-not (Test-FileDoPath -Path $CompanionExe)) {
         Write-Error "Companion exe not found after publish: $CompanionExe"
+        exit 1
+    }
+    if (-not (Test-FileDoPath -Path (Join-Path $CompanionPublishDir "Magick.Native-Q8-x64.dll"))) {
+        Write-Error "The Companion publish has no loose Magick.Native-Q8-x64.dll beside its exe ($CompanionPublishDir)."
         exit 1
     }
     Write-Host "Companion published at: $CompanionExe"
@@ -429,7 +454,7 @@ if (-not $SkipModern) {
         Write-Error "Modern publish failed (exit code $LASTEXITCODE)."
         exit $LASTEXITCODE
     }
-    if (-not (Test-Path $ModernExe)) {
+    if (-not (Test-FileDoPath -Path $ModernExe)) {
         Write-Error "Modern exe not found after publish: $ModernExe"
         exit 1
     }
@@ -470,7 +495,7 @@ if ($LASTEXITCODE -ne 0) {
 # No support trees: a lone exe downloads the codecs/OCR it needs into
 # %LOCALAPPDATA% on first use, exactly like the x86 single-file viewer does.
 function Deploy-ModernExe([string]$TargetDir) {
-    if ($SkipModern -or -not (Test-Path $ModernExe)) { return }
+    if ($SkipModern -or -not (Test-FileDoPath -Path $ModernExe)) { return }
     Copy-PublishOutput -PublishDir $ModernPublishDir -TargetDir $TargetDir
     Write-Host "Deployed modern x64 viewer -> $(Join-Path $TargetDir $ExeName)"
 }
@@ -492,8 +517,7 @@ function Stop-Viewers {
                 continue
             }
             Write-Host "Stopping running $name so its exe can be replaced.."
-            $proc = Get-Process -Id ([int]$p.pid) -ErrorAction SilentlyContinue
-            if ($proc) { try { $proc.Kill(); [void](Wait-FileDoPid -ProcessId ([int]$p.pid) -Timeout '3s') } catch { } }
+            try { [void](Stop-FileDoProcess -ProcessId ([int]$p.pid) -Name "$name.exe" -Force -Wait '3s') } catch { }
         }
     }
 }
@@ -520,10 +544,11 @@ Deploy-Exchange $SingleFileDir
 # so the net48 project's retired WEBP library is taken out of bin\Release by name first. A
 # -SkipModern / -SkipCompanion run leaves the previous exe in place on purpose, which this check
 # would judge as if it were new, so it runs only when this run built all three programs.
-foreach ($retired in 'SixLabors.ImageSharp.dll', 'SixLabors.ImageSharp.xml') {
+foreach ($retired in 'SixLabors.ImageSharp.dll', 'SixLabors.ImageSharp.xml', 'LibVLCSharp.dll', 'LibVLCSharp.WinForms.dll') {
     $stale = Join-Path $OutputDir $retired
-    if (Test-Path -LiteralPath $stale) { Remove-FileDoItem -Path $stale -Permanent; Write-Host "Removed the retired $retired from bin\Release" }
+    if (Test-FileDoPath -Path $stale) { Remove-FileDoItem -Path $stale -Permanent; Write-Host "Removed the retired/root $retired from bin\Release" }
 }
+& (Join-Path $SolutionDir "scripts\Remove-ExcludedLibVlcPlugins.ps1") -RootDir $OutputDir -Quiet
 if (-not $SkipModern -and -not $SkipCompanion) {
     & (Join-Path $SolutionDir "scripts\Test-ImageBackendArtifacts.ps1") -Path $OutputDir -AllowRollbackCopies
     if ($LASTEXITCODE -ne 0) {
@@ -540,18 +565,31 @@ if (-not $SkipModern) {
         Write-Host "bin\Release does not hold the WebView2 host specification 275 requires - nothing was deployed." -ForegroundColor Red
         exit $LASTEXITCODE
     }
+    & (Join-Path $SolutionDir "scripts\Test-LibVlcComplianceArtifacts.ps1") -Path $OutputDir -AllowRollbackCopies
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "bin\Release does not hold the LibVLC compliance rules of FMSWIN-1266 - nothing was deployed." -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
 } else {
-    Write-Host "WebView2 host artifact check not run: -SkipModern leaves an earlier exe in bin\Release." -ForegroundColor Yellow
+    Write-Host "WebView2/LibVLC artifact checks not run: -SkipModern leaves an earlier exe in bin\Release." -ForegroundColor Yellow
 }
 foreach ($Destination in $Destinations) {
-    if (-not (Test-Path $Destination)) {
-        New-Item -ItemType Directory -Path $Destination -Force | Out-Null
+    if (-not (Test-FileDoPath -Path $Destination)) {
+        [void](New-FileDoDirectory -Path $Destination)
     }
 
     # Both viewers land side by side, exactly as they ship: the x64 mainline and
     # the lean x86 fallback, sharing whatever adjacent libraries are installed.
     $Target = Join-Path $Destination $LegacyExeName
     Copy-FileDoItem -Source $SingleFileExe -Destination $Target -Replace -Permanent
+    $destNet48Dir = Join-Path $Destination "lib\net48"
+    [void](New-FileDoDirectory -Path $destNet48Dir)
+    foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
+        $net48Src = Join-Path $OutputDir "lib\net48\$binding"
+        if (Test-FileDoPath -Path $net48Src) {
+            Copy-FileDoItem -Source $net48Src -Destination (Join-Path $destNet48Dir $binding) -Replace -Permanent
+        }
+    }
     Write-Host "Deployed x86 viewer -> $Target"
 
     Deploy-ModernExe $Destination      # FastMediaSorter_LITE.exe (x64) -> <dest>\
@@ -567,7 +605,7 @@ foreach ($Destination in $Destinations) {
 # create, so it does not confuse a manual test.
 foreach ($Destination in $Destinations) {
     $staleModernDir = Join-Path $Destination "modern"
-    if (Test-Path $staleModernDir) {
+    if (Test-FileDoPath -Path $staleModernDir) {
         Write-Warning "Leftover from the old layout - delete it: $staleModernDir"
     }
 }
@@ -657,10 +695,11 @@ if (-not $SkipServerInstaller) {
 if (-not $SkipLaunch -and -not $SkipModern) {
     $ViewerToLaunch = Join-Path $OutputDir $ExeName
     try {
-        if (-not (Test-Path -LiteralPath $ViewerToLaunch -PathType Leaf)) {
+        if (-not (Test-FileDoPath -Path $ViewerToLaunch -PathType Leaf)) {
             throw "Viewer exe not found: $ViewerToLaunch"
         }
         Write-Host "Launching modern viewer for testing: $ViewerToLaunch"
+        # Interactive GUI window launch (filedo run --detach hides window); keep native.
         Start-Process -FilePath $ViewerToLaunch -WorkingDirectory $OutputDir -ErrorAction Stop
     } catch {
         Write-Error "Viewer launch failed: $($_.Exception.Message)"
@@ -671,5 +710,5 @@ if (-not $SkipLaunch -and -not $SkipModern) {
 }
 
 . (Join-Path $SolutionDir "scripts\lib\ReleaseLedgerHook.ps1")
-$ledgerArtifact = if (-not $SkipModern -and (Test-Path -LiteralPath (Join-Path $OutputDir $ExeName))) { Join-Path $OutputDir $ExeName } else { $SingleFileExe }
+$ledgerArtifact = if (-not $SkipModern -and (Test-FileDoPath -Path (Join-Path $OutputDir $ExeName))) { Join-Path $OutputDir $ExeName } else { $SingleFileExe }
 Invoke-ReleaseLedgerBuild -RepoRoot $SolutionDir -Package 'user' -Flavor 'local' -Kind 'test' -Version $BuildVersion -Artifact $ledgerArtifact

@@ -136,6 +136,10 @@ Namespace Rows
             DependencyProperty.Register("Gap", GetType(Double), GetType(RowCommandStrip),
                                         New FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsMeasure))
 
+        ' Layout rounding may arrange the strip up to half a device pixel narrower than the line it measured;
+        ' without this slack the last button wraps outside the one-line row and covers the next one (FMSWIN-1210).
+        Private Const WrapTolerance As Double = 0.5
+
         Private _commands As IReadOnlyList(Of KitCommand)
         Private ReadOnly _contextFactory As Func(Of CommandContext)
         Private ReadOnly _parts As IInstalledParts
@@ -153,6 +157,22 @@ Namespace Rows
 
             BuildButtons()
             RefreshEnabled()
+            AddHandler Loaded, Sub(s, e) NotifyRowsPeer()
+            AddHandler IsVisibleChanged, Sub(s, e) NotifyRowsPeer()
+        End Sub
+
+        ' A row peer keeps the child list it read before these buttons were drawn or shown, and a client with no
+        ' event subscription never invalidates it (FMSWIN-1195). The group resets it asynchronously.
+        Private Sub NotifyRowsPeer()
+            Dim parent As DependencyObject = VisualTreeHelper.GetParent(Me)
+            While parent IsNot Nothing
+                Dim block As GroupBlock = TryCast(parent, GroupBlock)
+                If block IsNot Nothing Then
+                    block.QueueRowsPeerReset()
+                    Return
+                End If
+                parent = VisualTreeHelper.GetParent(parent)
+            End While
         End Sub
 
         Friend ReadOnly Property Commands As IReadOnlyList(Of KitCommand)
@@ -189,7 +209,7 @@ Namespace Rows
             For Each child As UIElement In InternalChildren
                 If child.Visibility = Visibility.Collapsed Then Continue For
                 Dim childWidth As Double = Math.Min(availableWidth, child.DesiredSize.Width)
-                If line.Count > 0 AndAlso width + gap + childWidth > availableWidth Then
+                If line.Count > 0 AndAlso width + gap + childWidth > availableWidth + WrapTolerance Then
                     If arrange Then ArrangeLine(line, availableWidth, gap, y, height)
                     widest = Math.Max(widest, width)
                     y += height + gap
@@ -219,6 +239,7 @@ Namespace Rows
 
         Friend Sub RefreshEnabled()
             Dim ctx As CommandContext = If(_contextFactory IsNot Nothing, _contextFactory.Invoke(), New CommandContext(Nothing, Nothing, Nothing))
+            Dim shownBefore As Visibility() = _buttons.Select(Function(p) p.Item2.Visibility).ToArray()
             For Each pair As Tuple(Of KitCommand, Button) In _buttons
                 Dim cmd As KitCommand = pair.Item1
                 Dim btn As Button = pair.Item2
@@ -265,6 +286,7 @@ Namespace Rows
             Next
             Visibility = If(_buttons.Any(Function(pair) pair.Item2.Visibility = Visibility.Visible),
                             Visibility.Visible, Visibility.Collapsed)
+            If Not shownBefore.SequenceEqual(_buttons.Select(Function(p) p.Item2.Visibility)) Then NotifyRowsPeer()
         End Sub
 
         ''' <summary>Gives the drawn buttons new command objects, in place, so the keyboard focus stays on them. False,

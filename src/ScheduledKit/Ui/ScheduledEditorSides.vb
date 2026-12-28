@@ -19,7 +19,8 @@ Friend NotInheritable Class ScheduledEditorSides
 
     ' ---- 6.1 resource side ------------------------------------------------------------------------------------
     Friend Shared Function ResourceGroup(ctx As ScheduledUiContext, d As DraftValues, startSide As ScheduledLocation,
-                                         side As String, shown As Func(Of Boolean)) As SettingGroup
+                                         side As String, shown As Func(Of Boolean),
+                                         Optional isRevealed As Func(Of Boolean) = Nothing) As SettingGroup
         Dim offered As Func(Of IReadOnlyList(Of ResourceDescriptor)) = Function() ctx.OfferedResources()
         Dim current As Func(Of ScheduledLocation) = Function() DraftedSide(d, side, startSide)
         Dim pickId As String = side & "-resource-pick"
@@ -43,11 +44,15 @@ Friend NotInheritable Class ScheduledEditorSides
                                         Localization.T("Ресурс-источник"),
                                         Localization.T("Ресурс назначения"))
 
+        Dim shouldShow As Func(Of Boolean) =
+            Function() KindIs(current(), ScheduledLocationKind.Resource) OrElse (isRevealed IsNot Nothing AndAlso isRevealed())
+
         Return New SettingGroup(side & "-resource", groupCaption) With {
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .Flow = GroupFlow.OneColumn,
-            .VisibleWhen = shown,
-            .OpenWhen = Function() If(KindIs(current(), ScheduledLocationKind.Resource), True, CType(Nothing, Boolean?)),
+            .VisibleWhen = Function() shown() AndAlso shouldShow(),
+            .OpenWhen = Function() If(shouldShow(), True, CType(Nothing, Boolean?)),
             .Rows = New SettingBase() {
                 New StateSetting(side & "-resource-none", Localization.T("Ресурс")) With {
                     .VisibleWhen = Function() offered().Count = 0,
@@ -68,7 +73,8 @@ Friend NotInheritable Class ScheduledEditorSides
 
     ' ---- 6.2 Drive side ---------------------------------------------------------------------------------------
     Friend Shared Function DriveGroup(ctx As ScheduledUiContext, d As DraftValues, startSide As ScheduledLocation,
-                                      side As String, shown As Func(Of Boolean)) As SettingGroup
+                                      side As String, shown As Func(Of Boolean),
+                                      Optional isRevealed As Func(Of Boolean) = Nothing) As SettingGroup
         Dim current As Func(Of ScheduledLocation) = Function() DraftedSide(d, side, startSide)
         Dim choices As Func(Of IReadOnlyList(Of ScheduledDriveChoice)) = Function() DriveChoicesFor(ctx, side, current())
         Dim hasDevice As Func(Of Boolean) = Function() choices().Any(Function(c As ScheduledDriveChoice) c.DeviceId.Length > 0)
@@ -80,11 +86,15 @@ Friend NotInheritable Class ScheduledEditorSides
                                     Localization.T("Файлы приходят во временную папку этого ПК и попадают в назначение с базовыми именами, без вложенных папок."),
                                     Localization.T("Файлы отправляются пакетами через ваш Google Drive и попадают на устройство, когда оно их заберёт. Вложенные папки не сохраняются."))
 
+        Dim shouldShow As Func(Of Boolean) =
+            Function() KindIs(current(), ScheduledLocationKind.Drive) OrElse (isRevealed IsNot Nothing AndAlso isRevealed())
+
         Return New SettingGroup(side & "-drive", groupCaption) With {
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .Flow = GroupFlow.OneColumn,
-            .VisibleWhen = shown,
-            .OpenWhen = Function() If(KindIs(current(), ScheduledLocationKind.Drive), True, CType(Nothing, Boolean?)),
+            .VisibleWhen = Function() shown() AndAlso shouldShow(),
+            .OpenWhen = Function() If(shouldShow(), True, CType(Nothing, Boolean?)),
             .Rows = New SettingBase() {
                 New StateSetting(side & "-drive-none", Localization.T("Через Google Drive")) With {
                     .VisibleWhen = Function() Not hasDevice(),
@@ -114,6 +124,7 @@ Friend NotInheritable Class ScheduledEditorSides
 
         Return New SettingGroup("preview", Localization.T("Что будет выполнено сейчас")) With {
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .Flow = GroupFlow.OneColumn,
             .VisibleWhen = Function() shown() AndAlso holder.HasRun,
             .OpenWhen = Function() If(holder.HasRun, True, CType(Nothing, Boolean?)),
@@ -125,6 +136,7 @@ Friend NotInheritable Class ScheduledEditorSides
                 New ListSetting("preview-list", Localization.T("Файлы")) With {
                     .List = listSpec,
                     .MaxRows = 8,
+                    .SearchOnlyCaption = True,
                     .VisibleWhen = Function() holder.Lines().Count > 0},
                 New InfoSetting("preview-truncated", Localization.T("Файлы")) With {
                     .VisibleWhen = Function() holder.Truncated,
@@ -133,20 +145,30 @@ Friend NotInheritable Class ScheduledEditorSides
 
     Friend Shared Function PreviewCommand(ctx As ScheduledUiContext, holder As PreviewHolder,
                                           start As ScheduledOperationDraft, basis As ScheduledOperation,
-                                          showsPreview As Func(Of Boolean)) As EditorCommand
+                                          showsPreview As Func(Of Boolean),
+                                          Optional readVerdict As Func(Of ScheduledOperationDraft, String) = Nothing) As EditorCommand
         Return New EditorCommand("preview", Localization.T("Что будет выполнено сейчас.."),
             Async Function(s)
                 If Not showsPreview() Then Return
                 holder.Begin()
                 s.Reveal("preview")
-                Dim outcome As ScheduledPreviewOutcome = Await ctx.RunPreviewAsync(
-                    ScheduledOperationEditor.ToDraft(ctx, s.Values, start), basis, s.Cancel)
+                Dim draft As ScheduledOperationDraft = ScheduledOperationEditor.ToDraft(ctx, s.Values, start)
+                Dim outcome As ScheduledPreviewOutcome = Await ctx.RunPreviewAsync(draft, basis, s.Cancel)
                 If s.Cancel.IsCancellationRequested Then
                     holder.Finish(New ScheduledPreviewOutcome(ScheduledPreviewKind.Cancelled, Nothing, Nothing))
                     s.Refresh()
                     Return
                 End If
-                holder.Finish(outcome)
+                Dim verdictLine As String = ""
+                If outcome.Kind = ScheduledPreviewKind.Files AndAlso readVerdict IsNot Nothing Then
+                    verdictLine = Await Task.Run(Function() If(readVerdict(draft), ""), s.Cancel)
+                    If s.Cancel.IsCancellationRequested Then
+                        holder.Finish(New ScheduledPreviewOutcome(ScheduledPreviewKind.Cancelled, Nothing, Nothing))
+                        s.Refresh()
+                        Return
+                    End If
+                End If
+                holder.Finish(outcome, verdictLine)
                 If outcome.Kind = ScheduledPreviewKind.Issues AndAlso outcome.Issues.Count > 0 Then
                     s.Notify(ScheduledText.IssueText(outcome.Issues(0)), Tone.Warning)
                     s.Refresh()
@@ -165,11 +187,13 @@ Friend NotInheritable Class ScheduledEditorSides
                               End Function}
     End Function
 
-    ''' <summary>Picker callback for «Ресурс..»: reveals the side's resource group and switches the side to the default
+    ''' <summary>Picker callback for «Сетевой ресурс..»: reveals the side's resource group and switches the side to the default
     ''' offered resource (or returns Nothing when no resource is offered).</summary>
     Friend Shared Function PickResourceAsync(ctx As ScheduledUiContext, session As IPageSession,
                                              current As ScheduledLocation, side As String,
-                                             recursive As Boolean) As Task(Of ScheduledLocation)
+                                             recursive As Boolean,
+                                             Optional onReveal As Action = Nothing) As Task(Of ScheduledLocation)
+        onReveal?.Invoke()
         Dim editorSession As IEditorSession = TryCast(session, IEditorSession)
         editorSession?.Reveal(side & "-resource")
         Dim offered As IReadOnlyList(Of ResourceDescriptor) = ctx.OfferedResources()
@@ -182,7 +206,9 @@ Friend NotInheritable Class ScheduledEditorSides
     ''' <summary>Picker callback for «Через Google Drive»: reveals the side's Drive group and switches the side to the
     ''' matching or first offered Drive device (or returns Nothing when no device is connected).</summary>
     Friend Shared Function PickDriveAsync(ctx As ScheduledUiContext, session As IPageSession,
-                                          current As ScheduledLocation, side As String) As Task(Of ScheduledLocation)
+                                          current As ScheduledLocation, side As String,
+                                          Optional onReveal As Action = Nothing) As Task(Of ScheduledLocation)
+        onReveal?.Invoke()
         Dim editorSession As IEditorSession = TryCast(session, IEditorSession)
         editorSession?.Reveal(side & "-drive")
         Dim choices As IReadOnlyList(Of ScheduledDriveChoice) = DriveChoicesFor(ctx, side, current)
@@ -283,13 +309,13 @@ Friend NotInheritable Class ScheduledEditorSides
     ''' <summary>Live preview state of one D5 editor instance (busy, outcome, capped lines, truncated mark).</summary>
     Friend NotInheritable Class PreviewHolder
 
-        Private Const BytesPerMegabyte As Long = 1024L * 1024L
         Private _lines As IReadOnlyList(Of PreviewLine) = Array.Empty(Of PreviewLine)()
 
         Friend Property Busy As Boolean
         Friend Property HasRun As Boolean
         Friend Property Outcome As ScheduledPreviewOutcome
         Friend Property Truncated As Boolean
+        Friend Property DeleteVerdictLine As String = ""
 
         Friend Sub Begin()
             Busy = True
@@ -297,17 +323,20 @@ Friend NotInheritable Class ScheduledEditorSides
             Outcome = Nothing
             _lines = Array.Empty(Of PreviewLine)()
             Truncated = False
+            DeleteVerdictLine = ""
         End Sub
 
-        Friend Sub Finish(result As ScheduledPreviewOutcome)
+        Friend Sub Finish(result As ScheduledPreviewOutcome, Optional deleteVerdictLine As String = "")
             Busy = False
             Outcome = result
+            Me.DeleteVerdictLine = If(deleteVerdictLine, "").Trim()
             If result Is Nothing OrElse
                result.Kind = ScheduledPreviewKind.Cancelled OrElse
                result.Kind = ScheduledPreviewKind.Issues Then
                 HasRun = False
                 _lines = Array.Empty(Of PreviewLine)()
                 Truncated = False
+                Me.DeleteVerdictLine = ""
                 Return
             End If
             HasRun = True
@@ -340,9 +369,11 @@ Friend NotInheritable Class ScheduledEditorSides
                     Return Localization.T("Что придёт через Google Drive, станет известно при запуске.")
                 Case ScheduledPreviewKind.Files
                     If Outcome.Preview Is Nothing Then Return ""
-                    Return Localization.TF("Будет обработано файлов: {0}; будет пропущено: {1}; всего {2} МБ.",
-                                           Outcome.Preview.WouldAct, Outcome.Preview.WouldSkip,
-                                           CInt(Outcome.Preview.Bytes \ BytesPerMegabyte))
+                    Dim summary As String = Localization.TF("Будет обработано файлов: {0}; будет пропущено: {1}; всего {2}.",
+                                                            Outcome.Preview.WouldAct, Outcome.Preview.WouldSkip,
+                                                            ScheduledBackupRestoreText.SizeText(Outcome.Preview.Bytes))
+                    If DeleteVerdictLine.Length > 0 Then Return summary & " " & DeleteVerdictLine
+                    Return summary
                 Case ScheduledPreviewKind.Failed
                     Return Localization.T("Не удалось получить список.")
                 Case Else
@@ -355,6 +386,8 @@ Friend NotInheritable Class ScheduledEditorSides
             Select Case Outcome.Kind
                 Case ScheduledPreviewKind.Problem : Return Tone.Warning
                 Case ScheduledPreviewKind.Failed : Return Tone.Danger
+                Case ScheduledPreviewKind.Files
+                    Return If(DeleteVerdictLine.Length > 0, Tone.Warning, Tone.Neutral)
                 Case Else : Return Tone.Neutral
             End Select
         End Function

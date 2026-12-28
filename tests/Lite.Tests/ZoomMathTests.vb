@@ -293,6 +293,18 @@ Public Class ZoomMathTests
         Assert.Equal(New Rectangle(280, 0, 640, 800), r)
     End Sub
 
+    <Fact>
+    Public Sub PictureBoxZoomBounds_SmallLandscape_EnlargesToFillPanelWhileFitBoundsCaps()
+        Dim panel As New Size(1920, 1080)
+        Dim painted As Rectangle = ZoomMath.PictureBoxZoomBounds(1600, 900, panel)
+        Assert.Equal(New Rectangle(0, 0, 1920, 1080), painted)
+        Assert.Equal(New Rectangle(160, 90, 1600, 900), ZoomMath.FitBounds(1600, 900, panel))
+
+        Dim f As PointF = ZoomMath.AnchorFraction(New Point(192, 108), painted)
+        Assert.Equal(0.1F, f.X, 4)
+        Assert.Equal(0.1F, f.Y, 4)
+    End Sub
+
     <Theory>
     <InlineData(0, 100, 800, 600)>
     <InlineData(100, 100, 0, 600)>
@@ -468,6 +480,46 @@ Public Class ZoomMathTests
 
         Assert.Equal(bounds, destRect)
         Assert.Equal(New Rectangle(0, 0, imgW, imgH), srcRect)
+    End Sub
+
+    ' --- Pinned-panel fit viewport (FMSWIN-1130) -----------------------------
+
+    <Fact>
+    Public Sub FitViewportWithPinnedInsets_ShrinksVerticallyByTopAndBottomInsets()
+        Dim area As New Rectangle(0, 0, 1920, 1032)
+        Dim result As Rectangle = ZoomMath.FitViewportWithPinnedInsets(area, 72, 30)
+        Assert.Equal(New Rectangle(0, 72, 1920, 930), result)
+    End Sub
+
+    <Fact>
+    Public Sub FitViewportWithPinnedInsets_ZeroOrNegativeInsets_LeavesAreaUnchanged()
+        Dim area As New Rectangle(0, 0, 1280, 720)
+        Assert.Equal(area, ZoomMath.FitViewportWithPinnedInsets(area, 0, 0))
+        Assert.Equal(area, ZoomMath.FitViewportWithPinnedInsets(area, -10, -20))
+    End Sub
+
+    <Fact>
+    Public Sub FitViewportWithPinnedInsets_PreservesHorizontalOffsetAndWidth()
+        Dim area As New Rectangle(240, 0, 1680, 1000)
+        Dim result As Rectangle = ZoomMath.FitViewportWithPinnedInsets(area, 80, 28)
+        Assert.Equal(New Rectangle(240, 80, 1680, 892), result)
+    End Sub
+
+    <Fact>
+    Public Sub FitViewportWithPinnedInsets_InsetsExceedingHeight_FallsBackToUnshrunkArea()
+        Dim area As New Rectangle(0, 0, 800, 100)
+        Assert.Equal(area, ZoomMath.FitViewportWithPinnedInsets(area, 70, 30))
+        Assert.Equal(area, ZoomMath.FitViewportWithPinnedInsets(area, 80, 40))
+    End Sub
+
+    <Fact>
+    Public Sub FitViewportWithPinnedInsets_FittedLandscapePictureClearsPinnedPanels()
+        Dim viewport As Rectangle = ZoomMath.FitViewportWithPinnedInsets(New Rectangle(0, 0, 1920, 1032), 72, 30)
+        Dim fitted As Rectangle = ZoomMath.PictureBoxZoomBounds(3840, 2160, viewport.Size)
+        fitted.Offset(viewport.Location)
+        Assert.True(fitted.Top >= 72, "Top must not overlap pinned top panels: " & fitted.Top.ToString())
+        Assert.True(fitted.Bottom <= 1002, "Bottom must not overlap pinned bottom status strip: " & fitted.Bottom.ToString())
+        Assert.Equal(930, fitted.Height)
     End Sub
 
 End Class

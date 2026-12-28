@@ -20,7 +20,8 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'LocalDocRegistry' 2
 Write-Subject 'LocalDocRegistry' 'scripts/Test-LocalDocRegistry.ps1 against throw-away local corpora'
 
 $Check = Join-Path $RepoRoot 'scripts\Test-LocalDocRegistry.ps1'
-$pwsh = (Get-Process -Id $PID).Path
+$selfRes = if (Test-FileDoCliOption -Name 'query processes' -Option '--pid') { Invoke-FileDoJson -Operation 'query processes' -Arguments @('query', 'processes', '--pid', [string]$PID) -AllowExitCodes @(0) } else { $null }
+$pwsh = if ($selfRes -and $selfRes.Ok -and $selfRes.Json.data -and $selfRes.Json.data.PSObject.Properties['processes'] -and @($selfRes.Json.data.processes).Count -gt 0 -and @($selfRes.Json.data.processes)[0].path) { [string](@($selfRes.Json.data.processes)[0].path) } else { (Get-Process -Id $PID).Path }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("fms-local-doc-registry-" + [guid]::NewGuid().ToString('N'))
 
 $record = '{"path":"index.md","topic":"Index","area":"engineering","triggers":["change"],"role":"source"}'
@@ -42,12 +43,11 @@ function Expect([string]$name, [int]$code, [string]$message, [hashtable]$changes
     $files = [ordered]@{}
     foreach ($key in $sound.Keys) { $files[$key] = $sound[$key] }
     foreach ($key in $changes.Keys) { $files[$key] = $changes[$key] }
-    New-Item -ItemType Directory -Force -Path $root | Out-Null
+    [void](New-FileDoDirectory -Path $root)
     foreach ($key in $files.Keys) {
         if ($null -eq $files[$key]) { continue }
         $path = Join-Path $root $key
-        New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
-        [IO.File]::WriteAllText($path, $files[$key])
+        [void](Write-FileDoText -Path $path -Text $files[$key] -Replace)
     }
     $out = @(& $pwsh -NoProfile -File $Check -Root $root 2>&1 | ForEach-Object { "$_" })
     $got = $LASTEXITCODE

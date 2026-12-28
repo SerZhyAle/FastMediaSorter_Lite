@@ -35,6 +35,9 @@ Friend Module Program
     Friend Const CopyDataTag As Integer = CopyDataTransport.CompanionTag
 
     Private _uiInitialized As Boolean
+    Private ReadOnly CrashHooksGate As New Object()
+    Private _earlyCrashHooksAttachCount As Integer
+    Private _threadExceptionHookAttached As Boolean
     Friend ReadOnly Property CopyDataTagPointer As IntPtr
         Get
             Return New IntPtr(CopyDataTag)
@@ -126,6 +129,12 @@ Friend Module Program
 
     <STAThread>
     Friend Sub Main(args As String())
+        ' FMSWIN-1387: attach process-wide and unobserved-task crash hooks at the very start of Main
+        ' so failures during early startup (temp folder, service/CLI switches, mutex, language, hosting)
+        ' reach companion.log without waiting for UI initialization.
+        EnsureEarlyCrashHooksAttached()
+        ' FMSWIN-1180: before anything makes a temporary file or starts a child process.
+        TempFolderSetting.Apply()
         ' FMSWIN-0758: transient windowless comeback guard exits before any UI/WinForms/WPF initialization.
         If ShutdownRecoveryGuard.TryRunIfRequested(args) Then
             Environment.ExitCode = 0
@@ -136,6 +145,7 @@ Friend Module Program
         ShareManagerScheduledHost.Install() ' FMSWIN-0941: the Share Manager's side of the scheduled kit's host seam
         Connection_Diagnosis_Dialog.KitDoor = AddressOf ConnectionDiagnosisDialogs.RunAndShowAsync
         AppFileLogger.Initialize()
+        TempFolderSetting.LogFailure()
         ' FMSWIN-0956: the service image the system starts and the elevated register / password helpers answer here, before
         ' the command client, the mutex or any window.
         Dim serviceExit As Integer = 0
@@ -153,8 +163,32 @@ Friend Module Program
         End If
         ' A manager a command started carries a mark (APP-COMMANDS item AC); it is read once and not passed on.
         AppCommands.ColdStartHandOff.TakeMark()
-        ' SIBLING-INVOCATION rule 1 (FMSWIN-0907): a hand-copied copy writes its install record at first start.
-        AppCommands.SiblingInstallRecord.EnsureAtFirstStart(AppCommands.SiblingInstallRecord.ShareManagerProductId, AppCommands.ShareManagerCommandTable.CliVersion)
+        ' SIBLING-INVOCATION rules 1 and 7 (FMSWIN-0907, FMSWIN-1363): write the install record via Sza.FileEngineKit.
+        Try
+            Dim exePath As String = System.IO.Path.GetFullPath(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName)
+            Dim isPackaged As Boolean = Sza.ActivationKit.PackageInfo.IsPackaged
+            Dim aliasPath As String = String.Empty
+            If isPackaged Then
+                Dim family As String = Sza.ActivationKit.PackageInfo.FamilyName
+                If Not String.IsNullOrEmpty(family) Then
+                    aliasPath = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Microsoft", "WindowsApps", family, System.IO.Path.GetFileName(exePath))
+                End If
+            End If
+            Dim self As New Sza.FileEngineKit.SiblingSelf With {
+                .ProductId = AppCommands.ShareManagerCommandTable.ProductId,
+                .ExePath = exePath,
+                .Version = If(System.Diagnostics.FileVersionInfo.GetVersionInfo(exePath).FileVersion, String.Empty),
+                .ManifestVersion = AppCommands.ShareManagerCommandTable.CliVersion,
+                .IsPackaged = isPackaged,
+                .AliasPath = aliasPath,
+                .Channel = If(isPackaged, "msix", "copy")
+            }
+            Sza.FileEngineKit.SiblingRecordWriter.EnsureOwnRecord(self)
+        Catch
+            ' A missing record only means a finder falls back to the later steps of rule 2.
+        End Try
         ' What only this program knows (host mode, the worker's reachability), for the hosting report
         ' of "Send the log to the author" (ticket 182 L-4) - registered before anything can ask.
         HostingContext.Register()
@@ -182,14 +216,18 @@ Friend Module Program
         ' From before the claim on, a command that finds no manager listening yet waits for this process (item AC).
         AppCommands.ColdStartHandOff.Announce(MutexName)
 
-        Dim createdNew As Boolean = False
-        Dim mtx As Mutex = Nothing
+        Dim lockResult As Sza.ActivationKit.SingleInstanceLockResult = Sza.ActivationKit.SingleInstanceLockResult.AccessDenied
+        Dim mtx As Sza.ActivationKit.SingleInstanceLock = Nothing
         Dim mutexFailure As Exception = Nothing
         Try
-            mtx = New Mutex(True, MutexName, createdNew)
+            lockResult = Sza.ActivationKit.SingleInstanceLock.TryAcquire(MutexName, TimeSpan.Zero, mtx)
         Catch ex As Exception
             mutexFailure = ex
         End Try
+        Dim createdNew As Boolean = (lockResult = Sza.ActivationKit.SingleInstanceLockResult.Acquired)
+        If mutexFailure Is Nothing AndAlso lockResult = Sza.ActivationKit.SingleInstanceLockResult.AccessDenied Then
+            mutexFailure = New UnauthorizedAccessException("Single-instance mutex could not be opened (access denied).")
+        End If
 
         ' The decision is a function of what the call did (InstanceOwnership): access denied is
         ' "an instance exists" (an elevated one's DACL excludes our token), and an UNEXPECTED
@@ -245,7 +283,6 @@ Friend Module Program
             ' that does not exist. The action has its own mutex, so a second press is told so instead of racing the first.
             If RouteOf(role, clipboardSendRequested OrElse clipboardGetRequested) = LaunchRoute.ClipboardOneShot Then
                 If role = InstanceRole.Primary AndAlso mtx IsNot Nothing Then
-                    Try : mtx.ReleaseMutex() : Catch : End Try
                     mtx.Dispose()
                     mtx = Nothing
                     role = InstanceRole.Existing   ' nothing left to release in Finally
@@ -297,15 +334,13 @@ Friend Module Program
             ' folder to share, or --show from the viewer's Share Manager button), and every
             ' other launch - logon autostart, a double-click on the exe, a script -
             ' obeys the "Open the manager window at startup" option, off by default.
-            Using ctx As New TrayContext(folder, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId, plan.ExchangeServerRequested)
+            Dim initialFolderArg As String = If(plan.FromViewer AndAlso Not String.IsNullOrEmpty(folder),
+                                                CompanionCommand.ViewerShareCommandPrefix & folder, folder)
+            Using ctx As New TrayContext(initialFolderArg, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId, plan.ExchangeServerRequested)
                 Application.Run(ctx)
             End Using
         Finally
             If mtx IsNot Nothing Then
-                ' Released only when this process acquired it; the handle is disposed either way.
-                If role = InstanceRole.Primary Then
-                    Try : mtx.ReleaseMutex() : Catch : End Try
-                End If
                 mtx.Dispose()
             End If
         End Try
@@ -320,6 +355,38 @@ Friend Module Program
         ButtonGlyphs.AssetOpener = AddressOf CompanionAssets.OpenBundledAsset
     End Sub
 
+    Friend ReadOnly Property EarlyCrashHooksAttached As Boolean
+        Get
+            Return AppFileLogger.CrashCaptureInstalled
+        End Get
+    End Property
+
+    Friend ReadOnly Property EarlyCrashHooksAttachCount As Integer
+        Get
+            SyncLock CrashHooksGate
+                Return _earlyCrashHooksAttachCount
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Installs Sza.DiagnosticsKit.CrashCapture once before UI initialization so early
+    ''' startup crashes reach crash.log without double-subscribing UnhandledException or
+    ''' UnobservedTaskException.</summary>
+    Friend Function EnsureEarlyCrashHooksAttached() As Boolean
+        SyncLock CrashHooksGate
+            If Not AppFileLogger.InstallEarlyCrashCapture() Then Return False
+            _earlyCrashHooksAttachCount += 1
+            Return True
+        End SyncLock
+    End Function
+
+    ''' <summary>Tests only: detaches CrashCapture so tests leave no leaked handlers.</summary>
+    Friend Sub DetachEarlyCrashHooksForTesting()
+        SyncLock CrashHooksGate
+            AppFileLogger.DetachCrashCaptureForTesting()
+        End SyncLock
+    End Sub
+
     ''' <summary>What every process that shows anything needs before its first control: crash logging, visual styles, DPI mode
     ''' and the one app-wide font. Shared by the tray manager and the clipboard one-shot.</summary>
     Private Sub PrepareUi()
@@ -328,10 +395,14 @@ Friend Module Program
         ' "Unhandled exception" dialog of a tray app, and nothing of it reached
         ' companion.log - the file "Send the log to the author" ships. Before the first
         ' window: the mode can only be set while no control exists on this thread.
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
-        AddHandler Application.ThreadException, AddressOf OnThreadException
-        AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandledException
-        AddHandler Threading.Tasks.TaskScheduler.UnobservedTaskException, AddressOf OnUnobservedTaskException
+        EnsureEarlyCrashHooksAttached()
+        SyncLock CrashHooksGate
+            If Not _threadExceptionHookAttached Then
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException)
+                AddHandler Application.ThreadException, AddressOf OnThreadException
+                _threadExceptionHookAttached = True
+            End If
+        End SyncLock
 
         Application.EnableVisualStyles()
         Application.SetCompatibleTextRenderingDefault(False)
@@ -362,16 +433,13 @@ Friend Module Program
     ''' outcome token, the byte count, the contract's exit code and the sentence. The returned code is still 0 or 1.</summary>
     Friend Function RunClipboardOneShot(isSend As Boolean, ByRef outcome As ShareManagerClipboardOutcome) As Integer
         CompanionGlobals.LoadLanguage()
-        Dim oneShot As Mutex = Nothing
-        Dim owned As Boolean = False
+        Dim oneShot As Sza.ActivationKit.SingleInstanceLock = Nothing
         Dim alreadyRunning As Boolean = False
         Try
             Try
-                oneShot = New Mutex(True, ClipboardOneShotMutexName, owned)
-                alreadyRunning = Not owned
-            Catch ex As UnauthorizedAccessException
-                ' held by a higher-integrity one-shot: it exists
-                alreadyRunning = True
+                Dim oneShotResult As Sza.ActivationKit.SingleInstanceLockResult =
+                    Sza.ActivationKit.SingleInstanceLock.TryAcquire(ClipboardOneShotMutexName, TimeSpan.Zero, oneShot)
+                alreadyRunning = (oneShotResult <> Sza.ActivationKit.SingleInstanceLockResult.Acquired)
             Catch ex As Exception
                 AppFileLogger.LogException("Clipboard one-shot mutex", ex)
             End Try
@@ -380,9 +448,6 @@ Friend Module Program
             Return ClipboardOneShot.Run(isSend, alreadyRunning, outcome)
         Finally
             If oneShot IsNot Nothing Then
-                If owned Then
-                    Try : oneShot.ReleaseMutex() : Catch : End Try
-                End If
                 oneShot.Dispose()
             End If
         End Try
@@ -390,24 +455,40 @@ Friend Module Program
 
     ' --- crash logging (ticket 054 H-11) ------------------------------------------
 
-    ''' <summary>An exception escaping a UI event handler. Logged, and the tray app carries on
-    ''' - the default dialog offered "Continue" anyway, with a stack trace nobody could act on.</summary>
+    ''' <summary>An exception escaping a UI event handler. Logged, recorded as contained in crash.log,
+    ''' and the tray app carries on - the default dialog offered "Continue" anyway, with a stack trace
+    ''' nobody could act on.</summary>
     Private Sub OnThreadException(sender As Object, e As ThreadExceptionEventArgs)
         AppFileLogger.LogException("Unhandled UI exception", e.Exception)
+        AppFileLogger.RecordCrash(Sza.DiagnosticsKit.CrashKind.Contained, e.Exception)
     End Sub
 
-    ''' <summary>An exception on any other thread. The runtime ends the process after this
-    ''' returns; the log line is what survives it.</summary>
-    Private Sub OnUnhandledException(sender As Object, e As UnhandledExceptionEventArgs)
-        AppFileLogger.LogException("Unhandled exception (terminating=" & e.IsTerminating.ToString() & ")",
-                                   TryCast(e.ExceptionObject, Exception))
+    ''' <summary>Testable redacting exception helper retained for unit tests (live process-wide
+    ''' UnhandledException is owned solely by Sza.DiagnosticsKit.CrashCapture.Install).</summary>
+    Friend Sub HandleUnhandledException(exceptionObject As Object, isTerminating As Boolean)
+        Try
+            Dim ex As Exception = TryCast(exceptionObject, Exception)
+            If ex IsNot Nothing Then
+                AppFileLogger.LogException("Unhandled exception (terminating=" & isTerminating.ToString() & ")", ex)
+            Else
+                Dim detail As String = If(exceptionObject IsNot Nothing, exceptionObject.ToString(), "<null>")
+                AppFileLogger.LogStamped("Unhandled non-exception object (terminating=" & isTerminating.ToString() & "): " & detail)
+            End If
+        Catch
+            ' Logging must never add a second failure during crash handling.
+        End Try
     End Sub
 
-    ''' <summary>A faulted task nobody awaited - a fire-and-forget refresh, typically. Observed
-    ''' here so it is logged rather than lost.</summary>
-    Private Sub OnUnobservedTaskException(sender As Object, e As Threading.Tasks.UnobservedTaskExceptionEventArgs)
-        AppFileLogger.LogException("Unobserved task exception", e.Exception)
-        e.SetObserved()
+    ''' <summary>Testable redacting unobserved-task helper retained for unit tests (live process-wide
+    ''' UnobservedTaskException is owned solely by Sza.DiagnosticsKit.CrashCapture.Install).</summary>
+    Friend Sub HandleUnobservedTaskException(ex As AggregateException, Optional setObserved As Action = Nothing)
+        Try
+            AppFileLogger.LogException("Unobserved task exception", ex)
+        Catch
+        End Try
+        If setObserved IsNot Nothing Then
+            Try : setObserved() : Catch : End Try
+        End If
     End Sub
 
     ' --- WM_COPYDATA forward to the already-running instance ------------------
@@ -452,7 +533,7 @@ Friend Module Program
         Dim payload As String = Encoding.UTF8.GetString(bytes)
         Dim receiverVersion As Version = VersionForWindow(hwnd)
         Dim forwarded As String = CompatiblePayload(payload, receiverVersion)
-        manualAdvice = Not String.Equals(payload, forwarded, StringComparison.Ordinal) AndAlso
+        manualAdvice = String.Equals(forwarded, ShowWindowCommand, StringComparison.Ordinal) AndAlso
                        CompanionCommand.Parse(payload).Kind = CompanionCommandKind.ShareFolder
         bytes = Encoding.UTF8.GetBytes(forwarded)
 
@@ -476,8 +557,10 @@ Friend Module Program
 
     Friend Function CompatiblePayload(payload As String, receiverVersion As Version) As String
         Dim command As CompanionCommand = CompanionCommand.Parse(payload)
-        If command.Kind = CompanionCommandKind.ShareFolder AndAlso
-           ShareActivationPolicy.PlanFor(command.Folder, receiverVersion) <> ActivationPlan.SendFolder Then Return ShowWindowCommand
+        If command.Kind = CompanionCommandKind.ShareFolder Then
+            If ShareActivationPolicy.PlanFor(command.Folder, receiverVersion) <> ActivationPlan.SendFolder Then Return ShowWindowCommand
+            If command.FromViewer AndAlso Not ShareActivationPolicy.IsViewerShareCapable(receiverVersion) Then Return command.Folder
+        End If
         If command.Kind = CompanionCommandKind.PlainStart AndAlso Not ShareActivationPolicy.IsConsentCapable(receiverVersion) Then Return ShowWindowCommand
         ' Spec 215: the add-resource intent never reaches a receiver that is not known to understand it - the plain
         ' wake is what an older Share Manager gets, and it opens its window as it always did.

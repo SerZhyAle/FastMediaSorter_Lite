@@ -62,13 +62,13 @@ Public Class ShareManagerObserveTests
     ' --- share list ---------------------------------------------------------------------------------------
 
     <Fact>
-    Public Sub Share_list_has_one_member_and_each_entry_has_exactly_folder_state_and_writable()
+    Public Sub Share_list_has_fixed_members_and_each_entry_has_exactly_folder_state_and_writable()
         Dim roots As New List(Of ShareFolder) From {
             New ShareFolder With {.name = "Photos-" & Marker, .hostPath = "D:\Photos", .accessPin = Pin, .pinProtected = True, .[readOnly] = False},
             New ShareFolder With {.name = "Docs", .hostPath = "D:\Docs", .[readOnly] = True}}
         Dim data As JsonObject = ShareManagerObserve.ShareListData(roots, True)
 
-        Assert.Equal(New String() {"shares"}, Names(data))
+        Assert.Equal(New String() {"shares", "lastStartErrorKind", "lastStartErrorPort", "lastStartError"}, Names(data))
         Dim rows As List(Of JsonObject) = EntriesOf(data, "shares")
         Assert.Equal(2, rows.Count)
         For Each row As JsonObject In rows
@@ -114,9 +114,143 @@ Public Class ShareManagerObserveTests
     <Fact>
     Public Sub Share_list_of_no_roots_is_an_empty_array_not_a_missing_member()
         Dim data As JsonObject = ShareManagerObserve.ShareListData(Nothing, False)
-        Assert.Equal(New String() {"shares"}, Names(data))
+        Assert.Equal(New String() {"shares", "lastStartErrorKind", "lastStartErrorPort", "lastStartError"}, Names(data))
         Assert.Empty(EntriesOf(data, "shares"))
-        Assert.Equal("{""shares"":[]}", TextOf(data))
+        Assert.Equal("{""shares"":[],""lastStartErrorKind"":"""",""lastStartErrorPort"":0,""lastStartError"":""""}", TextOf(data))
+    End Sub
+
+    ' --- why sharing is down, disk list (FMSWIN-1158) ------------------------------------------------------
+
+    <Fact>
+    Public Sub A_refused_start_is_reported_with_its_kind_port_and_text()
+        Dim status As New WorkerStatus With {.Running = False, .DesiredPort = 61423,
+            .LastStartError = "port 61423 unavailable" & ShareController.ExcludedRangeMarker & ": bind: denied"}
+        Dim failure = ShareManagerObserve.StartFailureOf(status)
+        Assert.Equal("excluded-range", failure.Kind)
+        Assert.Equal(61423, failure.Port)
+        Assert.Equal(status.LastStartError, failure.Text)
+        Dim data As JsonObject = ShareManagerObserve.ShareListData(Nothing, False, failure)
+        Assert.Equal("excluded-range", data.GetString("lastStartErrorKind"))
+        Assert.Equal(status.LastStartError, data.GetString("lastStartError"))
+    End Sub
+
+    <Fact>
+    Public Sub A_running_server_and_a_missing_status_report_no_start_failure()
+        For Each status As WorkerStatus In New WorkerStatus() {Nothing,
+                New WorkerStatus With {.Running = True, .DesiredPort = 2222, .LastStartError = "old"},
+                New WorkerStatus With {.Running = False, .DesiredPort = 2222}}
+            Dim failure = ShareManagerObserve.StartFailureOf(status)
+            Assert.Equal("", failure.Kind)
+            Assert.Equal(0, failure.Port)
+            Assert.Equal("", failure.Text)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Disk_list_carries_the_reason_and_no_id_or_key_flag()
+        Dim disks As New List(Of SharedDisk) From {
+            New SharedDisk With {.ContainerId = Marker, .ContainerPath = "D:\v.fdd", .RootName = "v", .State = "open",
+                                 .Holder = "service", .HasStoredKey = True, .ErrorMessage = "a" & ControlChars.Lf & "b"}}
+        Dim data As JsonObject = ShareManagerObserve.DiskListData(True, "", disks)
+        Assert.Equal(New String() {"available", "reason", "disks"}, Names(data))
+        Dim row As JsonObject = EntriesOf(data, "disks")(0)
+        Assert.Equal(New String() {"path", "name", "state", "holder", "readOnly", "autostart", "error"}, Names(row))
+        Assert.Equal("a b", row.GetString("error"))
+        AssertNoneOf(TextOf(data), Marker, "containerId", "hasStoredKey", "password")
+        Assert.Equal("not here", ShareManagerObserve.DiskRefusalReason(New WorkerStatus With {.DiskSharingError = "not here"}))
+        Assert.Equal(ShareManagerObserve.DiskReasonNotOffered, ShareManagerObserve.DiskRefusalReason(New WorkerStatus()))
+    End Sub
+
+    <Fact>
+    Public Sub Worker_expected_asleep_only_when_nothing_expects_it_to_run()
+        Assert.True(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=False, serviceHost:=False,
+                                                             workerEverStarted:=False, workerAnsweredInSession:=False,
+                                                             hasPersistedWork:=False, hasRefusalOrProblem:=False))
+        Assert.True(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=False, serviceHost:=True,
+                                                             workerEverStarted:=True, workerAnsweredInSession:=True,
+                                                             hasPersistedWork:=True, hasRefusalOrProblem:=False))
+        Assert.False(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=False, serviceHost:=False,
+                                                              workerEverStarted:=False, workerAnsweredInSession:=False,
+                                                              hasPersistedWork:=False, hasRefusalOrProblem:=True))
+        Assert.True(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=True, serviceHost:=False,
+                                                             workerEverStarted:=False, workerAnsweredInSession:=False,
+                                                             hasPersistedWork:=False, hasRefusalOrProblem:=False))
+        Assert.False(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=True, serviceHost:=True,
+                                                              workerEverStarted:=False, workerAnsweredInSession:=False,
+                                                              hasPersistedWork:=False, hasRefusalOrProblem:=False))
+        Assert.False(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=True, serviceHost:=False,
+                                                              workerEverStarted:=True, workerAnsweredInSession:=False,
+                                                              hasPersistedWork:=False, hasRefusalOrProblem:=False))
+        Assert.False(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=True, serviceHost:=False,
+                                                              workerEverStarted:=False, workerAnsweredInSession:=True,
+                                                              hasPersistedWork:=False, hasRefusalOrProblem:=False))
+        Assert.False(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=True, serviceHost:=False,
+                                                              workerEverStarted:=False, workerAnsweredInSession:=False,
+                                                              hasPersistedWork:=True, hasRefusalOrProblem:=False))
+        Assert.False(ShareManagerObserve.WorkerExpectedAsleep(serverFeaturesEnabled:=True, serviceHost:=False,
+                                                              workerEverStarted:=False, workerAnsweredInSession:=False,
+                                                              hasPersistedWork:=False, hasRefusalOrProblem:=True))
+    End Sub
+
+    <Fact>
+    Public Sub Persisted_worker_json_helpers_fail_closed_on_malformed_or_non_empty_state()
+        Assert.False(ShareManagerObserve.HasPersistedSharesJson("[]"))
+        Assert.False(ShareManagerObserve.HasPersistedSharesJson("null"))
+        Assert.True(ShareManagerObserve.HasPersistedSharesJson("[{""name"":""Photos"",""hostPath"":""D:\\Photos""}]"))
+        Assert.True(ShareManagerObserve.HasPersistedSharesJson(""))
+        Assert.True(ShareManagerObserve.HasPersistedSharesJson("{"))
+        Assert.True(ShareManagerObserve.HasPersistedSharesJson("{}"))
+
+        Assert.False(ShareManagerObserve.HasPersistedDisksJson("{""version"":1,""disks"":[]}"))
+        Assert.False(ShareManagerObserve.HasPersistedDisksJson("{""version"":1,""disks"":null}"))
+        Assert.True(ShareManagerObserve.HasPersistedDisksJson("{""version"":1,""disks"":[{""rootName"":""Safe""}]}"))
+        Assert.True(ShareManagerObserve.HasPersistedDisksJson("{""version"":2,""disks"":[]}"))
+        Assert.True(ShareManagerObserve.HasPersistedDisksJson("{""version"":1}"))
+        Assert.True(ShareManagerObserve.HasPersistedDisksJson(""))
+        Assert.True(ShareManagerObserve.HasPersistedDisksJson("{bad"))
+
+        Assert.False(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{}"))
+        Assert.False(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{""port"":2222}"))
+        Assert.False(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{""broadcastEnabled"":false}"))
+        Assert.True(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{""broadcastEnabled"":true}"))
+        Assert.True(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{""BroadcastEnabled"":true}"))
+        Assert.True(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{""broadcastEnabled"":""yes""}"))
+        Assert.True(ShareManagerObserve.HasPersistedBroadcastEnabledJson(""))
+        Assert.True(ShareManagerObserve.HasPersistedBroadcastEnabledJson("{bad"))
+    End Sub
+
+    <Fact>
+    Public Sub Has_persisted_worker_work_reads_state_dir_and_fails_closed()
+        Assert.True(ShareManagerObserve.HasPersistedWorkerWork(""))
+        Dim missingDir As String = Path.Combine(Path.GetTempPath(), "fms-observe-missing-" & Guid.NewGuid().ToString("N"))
+        Assert.False(ShareManagerObserve.HasPersistedWorkerWork(missingDir))
+
+        Dim folder As String = Path.Combine(Path.GetTempPath(), "fms-observe-state-" & Guid.NewGuid().ToString("N"))
+        Try
+            Directory.CreateDirectory(folder)
+            Assert.False(ShareManagerObserve.HasPersistedWorkerWork(folder))
+
+            File.WriteAllText(Path.Combine(folder, "shares.json"), "[]")
+            File.WriteAllText(Path.Combine(folder, "diskshares.json"), "{""version"":1,""disks"":[]}")
+            File.WriteAllText(Path.Combine(folder, "settings.json"), "{""port"":2222,""broadcastEnabled"":false}")
+            Assert.False(ShareManagerObserve.HasPersistedWorkerWork(folder))
+
+            File.WriteAllText(Path.Combine(folder, "shares.json"), "[{""name"":""Photos"",""hostPath"":""D:\\Photos""}]")
+            Assert.True(ShareManagerObserve.HasPersistedWorkerWork(folder))
+
+            File.WriteAllText(Path.Combine(folder, "shares.json"), "{broken")
+            Assert.True(ShareManagerObserve.HasPersistedWorkerWork(folder))
+
+            File.WriteAllText(Path.Combine(folder, "shares.json"), "[]")
+            File.WriteAllText(Path.Combine(folder, "diskshares.json"), "{""version"":1,""disks"":[{""rootName"":""Safe""}]}")
+            Assert.True(ShareManagerObserve.HasPersistedWorkerWork(folder))
+
+            File.WriteAllText(Path.Combine(folder, "diskshares.json"), "{""version"":1,""disks"":[]}")
+            File.WriteAllText(Path.Combine(folder, "settings.json"), "{""broadcastEnabled"":true}")
+            Assert.True(ShareManagerObserve.HasPersistedWorkerWork(folder))
+        Finally
+            If Directory.Exists(folder) Then Directory.Delete(folder, True)
+        End Try
     End Sub
 
     ' --- schedule list ------------------------------------------------------------------------------------
@@ -400,7 +534,7 @@ Public Class ShareManagerObserveTests
         For Each r As CommandReturn In ShareManagerCommandTable.Build().Find("share list").Returns
             returns.Add(r.Name)
         Next
-        Assert.Equal(New String() {"shares"}, returns.ToArray())
+        Assert.Equal(New String() {"shares", "lastStartErrorKind", "lastStartErrorPort", "lastStartError"}, returns.ToArray())
         Dim entry As String = ReturnOf("share list", "shares").Description
         For Each member As String In New String() {"folder", "state", "writable"}
             Assert.Contains(member, entry, StringComparison.Ordinal)
@@ -425,7 +559,7 @@ Public Class ShareManagerObserveTests
 
     <Fact>
     Public Sub No_returned_member_is_named_like_a_secret()
-        For Each verb As String In New String() {"share list", "schedule list", "exchange status"}
+        For Each verb As String In New String() {"share list", "disk list", "schedule list", "exchange status"}
             For Each r As CommandReturn In ShareManagerCommandTable.Build().Find(verb).Returns
                 For Each bad As String In New String() {"password", "pin", "token", "secret", "key", "address", "peer", "user", "login", "fingerprint"}
                     Assert.DoesNotContain(bad, r.Name, StringComparison.OrdinalIgnoreCase)

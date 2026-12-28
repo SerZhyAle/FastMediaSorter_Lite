@@ -52,6 +52,7 @@ Friend NotInheritable Class ExternalControlViewerHost
         Dim store As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
         Return New ExternalControlPorts With {
             .Switch = ExchangeCommandSwitches.Viewer,
+            .AccessMode = ExchangeAccessModes.Viewer,
             .Entries = Function() EntriesOf(ExchangeViewerCommands.Current(), store),
             .Verbs = Function() Catalogue.Value.Verbs(),
             .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,
@@ -69,6 +70,16 @@ Friend NotInheritable Class ExternalControlViewerHost
             .Controller = ExternalControlViewerController.Current().Runtime}
     End Function
 
+    ''' <summary>Selects a device in C1/C2 and switches the remembered view to view-control.</summary>
+    Friend Shared Function SelectDeviceForControl(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) Then Return False
+        SaveSetting(App_name, Second_App_Name, LastViewKey, ExternalControlKeys.ViewControl)
+        Dim rt As ExternalControlControllerHost = ExternalControlViewerController.Current().Runtime
+        If Not rt.Pick(deviceId) Then Return False
+        Dim unused As Task = rt.LoadCommandsAsync(CancellationToken.None)
+        Return True
+    End Function
+
     ''' <summary>One <see cref="ExternalControlEntry"/> per entry the host lists. Every member is a call into the host, run on a worker thread.</summary>
     Private Shared Function EntriesOf(host As ExchangeCommandHost, store As ExchangeEntryStore) As IReadOnlyList(Of ExternalControlEntry)
         If host Is Nothing Then Return Array.Empty(Of ExternalControlEntry)()
@@ -80,7 +91,8 @@ Friend NotInheritable Class ExternalControlViewerHost
                 Function() host.Snapshot(id),
                 Function(edit) host.UpdateSettings(id, edit),
                 Function() Not store.TokenStoreFor(id).Exists(),
-                Function() host.HasLiveStream(id)))
+                Function() host.HasLiveStream(id),
+                isGuest:=Function() host.IsGuestAccount(id)))
         Next
         Return list.AsReadOnly()
     End Function

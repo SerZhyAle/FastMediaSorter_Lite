@@ -274,7 +274,7 @@ Friend NotInheritable Class LiveDevicesPageBackend
             Await session.RefreshAsync()
             Return
         End If
-        Dim descriptor As ResourceDescriptor = ExchangeAttach.DriveDescriptor(row.Row.ResourceId, row.Row.Name, row.Group.DeviceId, row.Group.Name, AddressOf ResourceImport.NewResourceId)
+        Dim descriptor As ResourceDescriptor = ExchangeAttach.DriveDescriptor(row.Row.ResourceId, row.Row.Name, row.Group.DeviceId, ExchangeDevicesList.GroupDeviceText(row.Group), AddressOf ResourceImport.NewResourceId)
         Dim committed As ResourceCommitResult = ResourceCommit.Commit(descriptor, Nothing, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite, Nothing)
         If committed.Succeeded Then
             session.Notify(ExchangeResourceText.Attached(row.Row.Name), Tone.Ok)
@@ -598,6 +598,127 @@ Friend NotInheritable Class LiveDevicesPageBackend
         Await session.RefreshAsync()
     End Function
 
+    Public Function GetMyDevicesSnapshot() As ViewerMyDevicesSnapshot Implements IDevicesPageBackend.GetMyDevicesSnapshot
+        Return ViewerCircleRuntime.Current.BuildMyDevicesSnapshot()
+    End Function
+
+    Public Function GetAccessMode() As RemoteControlAccessMode Implements IDevicesPageBackend.GetAccessMode
+        Return ExchangeAccessModes.Viewer.Mode
+    End Function
+
+    Public Function SetAccessMode(mode As RemoteControlAccessMode) As Boolean Implements IDevicesPageBackend.SetAccessMode
+        Dim saved As Boolean = ExchangeAccessModes.Viewer.SetLocally(mode)
+        If saved Then _notifyUi?.Invoke()
+        Return saved
+    End Function
+
+    Public Async Function OpenLinkScreenAsync(session As IPageSession) As Task Implements IDevicesPageBackend.OpenLinkScreenAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim actions As New LiveLinkScreenActions(Me, effectiveSession)
+        Dim dlg As EditorDialog = ViewerLinkDeviceDialog.CreateDialog(actions, ownerHandle:=effectiveSession.OwnerHandle)
+        Dim outcome As DialogOutcome = Await effectiveSession.ShowAsync(dlg)
+        If outcome IsNot Nothing AndAlso outcome.IsAffirmative Then
+            Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Await effectiveSession.RefreshAsync()
+        End If
+    End Function
+
+    Public Async Function OpenPeerFilesAsync(entryId As String, deviceId As String, session As IPageSession) As Task Implements IDevicesPageBackend.OpenPeerFilesAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim resource As ResourceDescriptor = Await ViewerCircleRuntime.Current.ResolveOrAttachPeerResourceAsync(entryId, deviceId, effectiveSession.Cancel)
+        If resource Is Nothing Then
+            effectiveSession.Notify(ExchangeResourceText.NoFolders(), Tone.Warning)
+            Return
+        End If
+        Main_Form.ConnectAndEnterResource(resource, "",
+            notifyFailure:=Sub(msg) effectiveSession.Notify(msg, Tone.Danger),
+            onOpened:=Sub() effectiveSession.CloseWindow())
+    End Function
+
+    Public Sub OpenPeerControl(deviceId As String) Implements IDevicesPageBackend.OpenPeerControl
+        ExternalControlViewerHost.SelectDeviceForControl(deviceId)
+        OpenExternalControl(openedFromSwitchOn:=False)
+    End Sub
+
+    Public Async Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As IPageSession) As Task Implements IDevicesPageBackend.RemoveCircleMemberAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim result As ExchangeKitCircleRotationResult = Await ViewerCircleRuntime.Current.RemoveCircleMemberAsync(entryId, deviceId, effectiveSession.Cancel)
+        If result.Succeeded Then
+            Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Await effectiveSession.RefreshAsync()
+        Else
+            effectiveSession.Notify(Localization.T("Не удалось удалить ресурс"), Tone.Danger)
+        End If
+    End Function
+
+    Public Function SubscribeCircle(onChanged As Action) As IDisposable Implements IDevicesPageBackend.SubscribeCircle
+        Return ViewerCircleRuntime.Current.SubscribeChanged(onChanged)
+    End Function
+
+    Private NotInheritable Class LiveLinkScreenActions
+        Implements IViewerLinkScreenActions
+
+        Private ReadOnly _owner As LiveDevicesPageBackend
+        Private ReadOnly _session As IPageSession
+        Private _activeInvite As ViewerLinkInviteSession
+
+        Friend Sub New(owner As LiveDevicesPageBackend, session As IPageSession)
+            _owner = owner
+            _session = session
+        End Sub
+
+        Public Async Function CreateInviteAsync(ct As CancellationToken) As Task(Of ViewerLinkInviteResult) Implements IViewerLinkScreenActions.CreateInviteAsync
+            Try
+                If _activeInvite IsNot Nothing Then
+                    _activeInvite.Dispose()
+                    _activeInvite = Nothing
+                End If
+                Dim entryId As String = _owner.SoleEntryId()
+                Dim invite As ViewerLinkInviteSession = Await ViewerCircleRuntime.Current.CreateLinkInviteAsync(entryId, ct).ConfigureAwait(False)
+                _activeInvite = invite
+                Dim saveFn As Func(Of String, HandOffReport) =
+                    Function(targetPath As String) As HandOffReport
+                        If invite.WriteToFile(targetPath) Then
+                            Return New HandOffReport(Localization.TF("Сохранено: {0}", targetPath), Tone.Ok)
+                        End If
+                        Return New HandOffReport(Localization.T("Не удалось сохранить файл. Ничего не потеряно: прежний файл остался как был."), Tone.Danger)
+                    End Function
+                Return New ViewerLinkInviteResult(invite.LinkText, invite.ExpiresUtc, saveFn, String.Empty)
+            Catch ex As Exception
+                AppFileLogger.WriteLine("Viewer circle: create invite failed - " & ex.GetType().Name)
+                Return New ViewerLinkInviteResult(String.Empty, Nothing, Nothing, Localization.T("Не удалось подключиться к ресурсу"))
+            End Try
+        End Function
+
+        Public Async Function JoinFromInputAsync(input As ExchangeKitCircleLinkInput, ownerHandle As IntPtr, ct As CancellationToken) As Task(Of String) Implements IViewerLinkScreenActions.JoinFromInputAsync
+            Dim confirmTrust As Func(Of String, String, Boolean) =
+                Function(hostPort As String, fingerprint As String) As Boolean
+                    Return ViewerDialogDoors.ConfirmConnectTrust(ownerHandle, hostPort, fingerprint)
+                End Function
+            Dim res As ExchangeKitCircleJoinResult = Await ViewerCircleRuntime.Current.JoinByLinkInputAsync(input, confirmTrust, ct).ConfigureAwait(False)
+            If res.Succeeded Then Return String.Empty
+            If res.Outcome = ExchangeKitCircleOutcome.Expired Then
+                Return ExchangeEntryText.InputRefusal(ExchangeLinkStringReason.BadExpiry, String.Empty)
+            End If
+            Return Localization.T("Не удалось подключиться к ресурсу")
+        End Function
+
+        Public Function PickLinkFile(ownerHandle As IntPtr) As String Implements IViewerLinkScreenActions.PickLinkFile
+            Return ViewerDialogDoors.PickOpenFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen),
+                                                  "FMSLINK (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg")
+        End Function
+
+        Public Function PickSaveLinkFile(ownerHandle As IntPtr, defaultFileName As String) As String Implements IViewerLinkScreenActions.PickSaveLinkFile
+            Return ViewerDialogDoors.PickSaveFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
+                                                  defaultFileName, "FMSLINK (*.fmslink)|*.fmslink", ".fmslink")
+        End Function
+
+        Public Function ConfirmSasAsync(ct As CancellationToken) As Task(Of String) Implements IViewerLinkScreenActions.ConfirmSasAsync
+            Return Task.FromResult(String.Empty)
+        End Function
+
+    End Class
+
     ' ---- internal source lifecycle -------------------------------------------------------------------------
 
     Private Function FindSource(entryId As String) As ServerSource
@@ -722,15 +843,35 @@ Friend NotInheritable Class LiveDevicesPageBackend
             Async Function()
                 Dim changed As List(Of String) = Await sync.FollowAllAsync(st, token).ConfigureAwait(False)
                 Dim attached As Integer = 0
-                If entry.AutoAttach Then
-                    Dim ids As List(Of String) = st.Snapshot.Resources.Select(Function(r) r.ResourceId).ToList()
-                    Dim fresh As New HashSet(Of String)(ids.Where(Function(id) Not entry.Seen.Contains(id)), StringComparer.Ordinal)
-                    If fresh.Count > 0 AndAlso entry.Seen.Count > 0 Then
-                        attached = (Await sync.AttachListedAsync(st, fresh, token).ConfigureAwait(False)).Attached
+                Dim circleState As ExchangeCircleState = Nothing
+                _entries.CircleStoreFor(entry.Id).TryLoad(circleState)
+                Dim hasActiveCircle As Boolean = (circleState IsNot Nothing)
+                Try
+                    If ViewerCircleFolderPolicy.ShouldAutoAttachInPersonalMode(ExchangeAccessModes.Viewer.Mode, hasActiveCircle, entry.AutoAttach) Then
+                        If hasActiveCircle AndAlso ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal Then
+                            Dim scopeBytes As Byte() = Nothing
+                            Dim live As ExchangeControlSession = src.Session.LiveControlSession()
+                            If live IsNot Nothing AndAlso live.TryBuildCurrentCircleScope(scopeBytes) Then
+                                Dim circleIds As HashSet(Of String) = ViewerCircleFolderPolicy.SelectAutoAttachResourceIds(
+                                    st.Snapshot, entry.DeviceId, circleState, scopeBytes, _entries.TrustStoreFor(entry.Id))
+                                If circleIds.Count > 0 Then
+                                    attached = (Await sync.AttachListedAsync(st, circleIds, token).ConfigureAwait(False)).Attached
+                                End If
+                            End If
+                        ElseIf entry.AutoAttach Then
+                            Dim ids As List(Of String) = st.Snapshot.Resources.Select(Function(r) r.ResourceId).ToList()
+                            Dim fresh As New HashSet(Of String)(ids.Where(Function(id) Not entry.Seen.Contains(id)), StringComparer.Ordinal)
+                            If fresh.Count > 0 AndAlso entry.Seen.Count > 0 Then
+                                attached = (Await sync.AttachListedAsync(st, fresh, token).ConfigureAwait(False)).Attached
+                            End If
+                            _entries.Upsert(entry.WithSeen(ids))
+                        End If
                     End If
-                    _entries.Upsert(entry.WithSeen(ids))
-                End If
+                Finally
+                    circleState?.Dispose()
+                End Try
                 If changed.Count > 0 OrElse attached > 0 Then
+                    Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
                     _notifyUi?.Invoke()
                 End If
             End Function)

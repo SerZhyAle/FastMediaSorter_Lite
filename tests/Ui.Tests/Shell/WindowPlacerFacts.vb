@@ -47,12 +47,79 @@ Public NotInheritable Class WindowPlacerFacts
     End Sub
 
     <Fact>
+    Public Sub StoredAtLowerScale_IsBelowMinimum()
+        Dim spec As New WindowSpec("p", Function() "P", Nothing) With {.MinWidth = 780, .MinHeight = 400}
+        Dim work As New Int32Rect(0, 0, 3840, 2088)
+        Assert.True(WindowPlacer.IsBelowMinimum(spec, 1.0, 1.75, New Int32Rect(0, 0, 980, 640), work))
+        Assert.False(WindowPlacer.IsBelowMinimum(spec, 1.0, 1.75, New Int32Rect(0, 0, 1365, 700), work))
+        Assert.False(WindowPlacer.IsBelowMinimum(spec, 1.0, 1.0, New Int32Rect(0, 0, 980, 640), work))
+        Assert.False(WindowPlacer.IsBelowMinimum(spec, 1.0, 3.0, New Int32Rect(0, 0, 1280, 720), New Int32Rect(0, 0, 1280, 720)))
+
+        Dim edSpec As New WindowSpec("ed", Function() "E", Nothing) With {.DefaultWidth = 1100, .DefaultHeight = 800, .MinWidth = 900, .MinHeight = 700}
+        Dim edWork As New Int32Rect(0, 0, 1920, 996)
+        Dim edDef As Int32Rect = WindowPlacer.DefaultRect(edSpec, 1.0, 1.75, New Int32Rect(0, 0, 1920, 1080), edWork)
+        Assert.Equal(896, edDef.Height)
+        Assert.False(WindowPlacer.IsBelowMinimum(edSpec, 1.0, 1.75, edDef, edWork))
+    End Sub
+
+    <Fact>
+    Public Sub KitWindow_ClampsMinSize_OnSourceInitialized_ApplyScale_And_DpiChanged()
+        Sta.Run(
+            Sub()
+                KitApp.CloseAll()
+                Dim host As New ShellFixtureHost(dark:=False, factor:=1.0)
+                PageHost.RegisterBody(GetType(SettingsPage), Function(p, c, s, h) New StubPageBody(p, c))
+                Dim spec As New WindowSpec("clamp-min", Function() "Clamp", Function() NavTree.Single(New PageNode("a", "A", "app.info") With {.Content = Function() New SettingsPage()})) With {
+                    .DefaultWidth = 1100,
+                    .DefaultHeight = 800,
+                    .MinWidth = 900,
+                    .MinHeight = 700
+                }
+                KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
+                Dim w As New KitWindow(spec, host) With {
+                    .Left = -32000,
+                    .WorkAreaReader = Function(hwnd) New Int32Rect(0, 0, 1920, 996),
+                    .DpiScaleReader = Function(hwnd) 1.75
+                }
+                Dim moveSnapshots As New List(Of Tuple(Of Int32Rect, Double, Double))()
+                w.Placer.Mover = Sub(hwnd, rect) moveSnapshots.Add(Tuple.Create(rect, w.MinWidth, w.MinHeight))
+                w.Show()
+                Try
+                    Assert.NotEmpty(moveSnapshots)
+                    Assert.Equal(900.0, moveSnapshots(0).Item2)
+                    Assert.Equal(512.0, moveSnapshots(0).Item3)
+                    Assert.Equal(900.0, w.MinWidth)
+                    Assert.Equal(512.0, w.MinHeight)
+
+                    host.SetMetrics(KitMetrics.ForProfile(KitProfile.Compact, 1.75))
+                    host.RaiseScaleChanged()
+                    Sta.PumpDispatcher()
+                    Assert.Equal(987.0, w.MinWidth)
+                    Assert.Equal(512.0, w.MinHeight)
+
+                    host.SetMetrics(KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+                    w.WorkAreaReader = Function(hwnd) New Int32Rect(0, 0, 1920, 1040)
+                    w.NotifyDpiChangedForTest(New DpiScale(1.75, 1.75), New DpiScale(1.0, 1.0))
+                    Assert.Equal(900.0, w.MinWidth)
+                    Assert.Equal(700.0, w.MinHeight)
+
+                    w.WorkAreaReader = Function(hwnd) New Int32Rect(0, 0, 1920, 984)
+                    w.NotifyDpiChangedForTest(New DpiScale(1.0, 1.0), New DpiScale(2.0, 2.0))
+                    Assert.Equal(900.0, w.MinWidth)
+                    Assert.Equal(442.0, w.MinHeight)
+                Finally
+                    w.Close()
+                End Try
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Stored_IsApplied_And_Maximized()
         Sta.Run(
             Sub()
                 KitApp.CloseAll()
                 Dim host As New ShellFixtureHost()
-                host.Placements("k1") = New KitPlacement With {.IsEmpty = False, .Left = 100, .Top = 100, .Width = 800, .Height = 600, .Maximized = True}
+                host.Placements("k1") = New KitPlacement With {.IsEmpty = False, .Left = 100, .Top = 100, .Width = 2400, .Height = 1600, .Maximized = True}
                 PageHost.RegisterBody(GetType(SettingsPage), Function(p, c, s, h) New StubPageBody(p, c))
                 Dim spec As New WindowSpec("pl-1", Function() "P", Function() NavTree.Single(New PageNode("a", "A", "app.info") With {.Content = Function() New SettingsPage()})) With {.PlacementKey = "k1"}
                 KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
@@ -62,7 +129,7 @@ Public NotInheritable Class WindowPlacerFacts
                 w.Show()
                 Try
                     Assert.Single(moved)
-                    Assert.Equal(New Int32Rect(100, 100, 800, 600), moved(0))
+                    Assert.Equal(New Int32Rect(100, 100, 2400, 1600), moved(0))
                     Assert.Equal(WindowState.Maximized, w.WindowState)
                 Finally
                     w.Close()

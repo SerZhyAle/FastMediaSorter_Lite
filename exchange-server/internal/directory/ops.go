@@ -1,6 +1,7 @@
 package directory
 
 import (
+	"bytes"
 	"encoding/json"
 	"sort"
 	"time"
@@ -18,6 +19,16 @@ const maxListenersCeiling = 10000
 // once: its control stream is closed, its resources lose their access, its broadcasts end, and the
 // CloseDevice hook ends its other streams (the old token dies at once, 5.2).
 func (d *Dir) DeviceEnrolled(info DeviceInfo) {
+	if trimmed := bytes.TrimSpace(info.Circle); len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		info.Circle = nil
+	} else {
+		var buf bytes.Buffer
+		if err := json.Compact(&buf, trimmed); err == nil {
+			info.Circle = buf.Bytes()
+		} else {
+			info.Circle = append(json.RawMessage(nil), trimmed...)
+		}
+	}
 	d.mu.Lock()
 	h := d.hubLocked(info.Account)
 	t := d.begin(h)
@@ -978,17 +989,15 @@ func (d *Dir) Receiver(account, deviceID string) (Sink, bool) {
 }
 
 // ScheduleTarget resolves the destination device of a schedule-request (DEVICE-EXCHANGE 1.15 item FQ):
-// checks in order: whether toDeviceID is a device of the account (unavailable), whether it declared
-// schedule-v1 capability at enroll (unsupported), and presence: whether it is online (unavailable).
+// Check account membership, schedule-v1 and presence in order. Only an online device
+// can be reported as unsupported. Offline and unknown devices are both unavailable.
 // Returns the control stream sink and empty string on success, or nil and the refusal reason.
 func (d *Dir) ScheduleTarget(account, deviceID string) (Sink, string) {
 	return d.capabilityTarget(account, deviceID, wire.CapabilitySchedule)
 }
 
 // CommandTarget resolves the destination device of a command-request (DEVICE-EXCHANGE 1.18 item GC),
-// which is ScheduleTarget with the capability read as command-v1: the same three checks in the same
-// order (a device of the account -> unavailable, declares command-v1 -> else unsupported, online ->
-// else unavailable) and the same reason strings.
+// reporting a missing command-v1 capability before an offline refusal.
 // Returns the control stream sink and empty string on success, or nil and the refusal reason.
 func (d *Dir) CommandTarget(account, deviceID string) (Sink, string) {
 	return d.capabilityTarget(account, deviceID, wire.CapabilityCommand)
@@ -1014,13 +1023,80 @@ func (d *Dir) capabilityTarget(account, deviceID, capability string) (Sink, stri
 			break
 		}
 	}
-	if !declared {
+	// An offline schedule target must give the same answer as an unknown ID (item FQ).
+	if !declared && (capability != wire.CapabilitySchedule || s.sink != nil) {
 		return nil, wire.ScheduleReasonUnsupported
 	}
 	if s.sink == nil {
 		return nil, wire.ScheduleReasonUnavailable
 	}
 	return s.sink, ""
+}
+
+// SetDeviceCircle updates or clears (empty or JSON null) a device record's opaque `circle` member
+// (DEVICE-EXCHANGE 1.43 items IT and IV), bumps the directory revision, and pushes `changed` to
+// subscribers. Unknown inner members inside `circle` are preserved.
+func (d *Dir) SetDeviceCircle(account, deviceID string, raw json.RawMessage) error {
+	trimmed := bytes.TrimSpace(raw)
+	var circle json.RawMessage
+	if len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+		if err := wire.CheckCircleRecord(trimmed); err != nil {
+			return ErrMalformed
+		}
+		var buf bytes.Buffer
+		if err := json.Compact(&buf, trimmed); err != nil {
+			return ErrMalformed
+		}
+		circle = buf.Bytes()
+	}
+	d.mu.Lock()
+	h := d.hubs[account]
+	var s *devState
+	if h != nil {
+		s = h.devices[deviceID]
+	}
+	if s == nil {
+		d.mu.Unlock()
+		return ErrNoDevice
+	}
+	oldCircle, oldUpdated, oldRaw := s.info.Circle, s.updated, s.raw
+	s.info.Circle = circle
+	s.updated = d.now()
+	d.renderDevice(h, s)
+	if len(s.raw) > wire.MaxRecord || !wire.DirectoryFits(d.rawDevices(h), d.rawResources(h, "", nil), d.rawBroadcasts(h, "", nil)) {
+		s.info.Circle, s.updated, s.raw = oldCircle, oldUpdated, oldRaw
+		d.mu.Unlock()
+		return ErrCapacity
+	}
+	t := d.begin(h)
+	t.upsertDevice(s)
+	t.finish()
+	return nil
+}
+
+// CircleTarget resolves the destination device of a circle relay frame (DEVICE-EXCHANGE 1.43 item IV).
+func (d *Dir) CircleTarget(account, deviceID string) (Sink, string) {
+	return d.capabilityTarget(account, deviceID, wire.CapabilityCircle)
+}
+
+// DeviceHasCapability reports whether deviceID exists in account and declared capability at enroll.
+func (d *Dir) DeviceHasCapability(account, deviceID, capability string) (exists, hasCap bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	h := d.hubs[account]
+	if h == nil {
+		return false, false
+	}
+	s := h.devices[deviceID]
+	if s == nil {
+		return false, false
+	}
+	for _, c := range s.info.Capabilities {
+		if c == capability {
+			return true, true
+		}
+	}
+	return true, false
 }
 
 // DeviceSink returns the sink of an online device of the account, or nil if not found or offline.

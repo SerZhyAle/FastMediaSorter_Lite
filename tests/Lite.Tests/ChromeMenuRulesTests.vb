@@ -567,20 +567,20 @@ Public Class ChromeMenuRulesTests
     End Sub
 
     <Theory>
-    <InlineData("lbl_Zoom", False, True)>
-    <InlineData("lbl_Slideshow_Time", False, True)>
-    <InlineData("btn_Translate", False, True)>
-    <InlineData("btn_Edit", False, True)>
-    <InlineData("btn_Tracks", False, True)>
-    <InlineData("btn_ToVideo", False, True)>
-    <InlineData("btn_Image_Menu", False, True)>
+    <InlineData("lbl_Zoom", False, False)>
+    <InlineData("lbl_Slideshow_Time", False, False)>
+    <InlineData("btn_Translate", False, False)>
+    <InlineData("btn_Edit", False, False)>
+    <InlineData("btn_Tracks", False, False)>
+    <InlineData("btn_ToVideo", False, False)>
+    <InlineData("btn_Image_Menu", False, False)>
     <InlineData("btn_TranslateBrowser", False, False)>
-    <InlineData("btn_TranslateBrowser", True, True)>
+    <InlineData("btn_TranslateBrowser", True, False)>
     <InlineData("btn_Resource", True, False)>
     <InlineData("btn_Rename", True, False)>
     <InlineData("bt_Delete", True, False)>
     <InlineData("cmbox_Media_Folder", True, False)>
-    Public Sub Only_what_comes_and_goes_with_the_kind_of_the_file_keeps_its_place(name As String, companion As Boolean, expected As Boolean)
+    Public Sub Hidden_viewer_toolbar_controls_collapse_instead_of_keeping_empty_gaps(name As String, companion As Boolean, expected As Boolean)
         Assert.Equal(expected, ChromeMenuRules.KeepsSlotWhenHidden(name, companion))
     End Sub
 

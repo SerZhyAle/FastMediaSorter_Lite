@@ -232,7 +232,37 @@ Partial Public Class Main_Form
     ''' </summary>
     Private Function EnsureVlcInitializedAsync() As Task(Of Boolean)
         If libVlc IsNot Nothing AndAlso vlc_Media_Player IsNot Nothing Then Return Task.FromResult(True)
+#If Not NETFRAMEWORK Then
+        If Me.IsDisposed OrElse Me.Disposing OrElse vlc_Lease.IsClosing Then Return Task.FromResult(False)
+        If vlc_Init_Coordinator Is Nothing Then
+            vlc_Init_Coordinator = New VlcInitCoordinator(Of LibVLCSharp.Shared.LibVLC, LibVLCSharp.Shared.MediaPlayer)(vlc_Lease)
+        End If
 
+        Return vlc_Init_Coordinator.EnsureInitializedAsync(
+            isReady:=Function() libVlc IsNot Nothing AndAlso vlc_Media_Player IsNot Nothing,
+            isClosing:=Function() Me.IsDisposed OrElse Me.Disposing OrElse vlc_Lease.IsClosing,
+            prepareRuntimeAsync:=AddressOf PrepareVlcRuntimeOffUiThreadAsync,
+            tryTakePrewarmedAsync:=AddressOf TakeLaunchVlcEngineAsync,
+            createEngine:=Function() As LibVLCSharp.Shared.LibVLC
+                              Dim vlcDir As String = OptionalRuntimeManager.GetVlcRuntimeDir()
+                              If vlcDir.Length = 0 Then Return Nothing
+                              Return CreateVlcEngine(vlcDir)
+                          End Function,
+            createPlayer:=Function(engine As LibVLCSharp.Shared.LibVLC) As LibVLCSharp.Shared.MediaPlayer
+                              Return New LibVLCSharp.Shared.MediaPlayer(engine) With {
+                                  .EnableMouseInput = False,
+                                  .EnableKeyInput = False
+                              }
+                          End Function,
+            attachOnUi:=AddressOf AttachVlcPlayerOnUi,
+            disposePlayer:=Sub(player As LibVLCSharp.Shared.MediaPlayer) player.Dispose(),
+            disposeEngine:=Sub(engine As LibVLCSharp.Shared.LibVLC) engine.Dispose(),
+            onError:=Sub(ex As Exception)
+                         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0869: LibVLC init failed: " & ex.Message)
+                         ' The only trace in Release (057.S08-7): the status line then says VLC is not installed.
+                         AppFileLogger.LogException("LibVLC could not be initialised", ex)
+                     End Sub)
+#Else
         ' Called on the UI thread only, so this needs no lock. A failed attempt is not
         ' cached - the user may install the runtime and try again.
         '
@@ -245,8 +275,86 @@ Partial Public Class Main_Form
             vlc_Init_Task = InitializeVlcCoreAsync()
         End If
         Return vlc_Init_Task
+#End If
     End Function
 
+#If Not NETFRAMEWORK Then
+    ''' <summary>Runs the VLC runtime existence check and interactive preparation without
+    ''' blocking the UI thread on disk/DLL probes during cold audio or video load.</summary>
+    Private Async Function PrepareVlcRuntimeOffUiThreadAsync() As Task(Of Boolean)
+        Dim hasRuntime As Boolean = Await Task.Run(Function() OptionalRuntimeManager.HasVlcRuntime()).ConfigureAwait(True)
+        If Me.IsDisposed OrElse Me.Disposing OrElse vlc_Lease.IsClosing Then Return False
+        If Not hasRuntime Then
+            lbl_Status.Text = Localization.T("Установка поддержки VLC..")
+        End If
+
+        If Not Await OptionalRuntimeManager.EnsureVlcRuntimeInteractiveAsync(Me).ConfigureAwait(True) Then
+            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0868: LibVLC runtime unavailable")
+            Return False
+        End If
+
+        Return Not (Me.IsDisposed OrElse Me.Disposing OrElse vlc_Lease.IsClosing)
+    End Function
+
+    ''' <summary>Wires the WinForms VideoView and event handlers on the UI thread once the
+    ''' native LibVLC engine and MediaPlayer have been constructed on a worker thread.</summary>
+    Private Sub AttachVlcPlayerOnUi(engine As LibVLCSharp.Shared.LibVLC, player As LibVLCSharp.Shared.MediaPlayer)
+        Dim createdView As LibVLCSharp.WinForms.VideoView = Nothing
+        Try
+            AddHandler player.Playing, AddressOf Vlc_Media_Player_Playing
+            ' Play() is asynchronous: a corrupt file, an unreachable URL or a refused
+            ' credential is reported ONLY by this event (audit 050 D-17).
+            AddHandler player.EncounteredError, AddressOf Vlc_Media_Player_EncounteredError
+            AddHandler player.EndReached, AddressOf Vlc_Media_Player_EndReached
+            If UiTiming.Enabled Then AddHandler player.Vout, AddressOf Vlc_Media_Player_Vout
+            ' The cache level while a slow source fills it (121 UX-405). Like the others it does nothing on the
+            ' libvlc thread but post to the UI thread.
+            AddHandler player.Buffering, AddressOf Vlc_Media_Player_Buffering
+
+            createdView = New LibVLCSharp.WinForms.VideoView() With {
+                .MediaPlayer = player,
+                .Visible = False,
+                .BackColor = System.Drawing.Color.Black,
+                .Location = Picture_Box_1.Location,
+                .Size = Picture_Box_1.Size
+            }
+            AddHandler createdView.MouseDoubleClick, AddressOf Vlc_Video_View_MouseDoubleClick
+            AddHandler createdView.MouseClick, AddressOf Vlc_Video_View_MouseClick
+            ' Moving the mouse over the picture summons the control bar - the modern
+            ' build's stand-in for the transport IE used to draw around a video.
+            AddHandler createdView.MouseMove, AddressOf Vlc_Video_View_MouseMove
+            AddHandler createdView.MouseDown, AddressOf Vlc_Video_View_MouseDown
+            AddHandler createdView.MouseUp, AddressOf Vlc_Video_View_MouseUp
+
+            ' Host the VLC surface inside the media panel so it shares the same
+            ' (panel-relative) coordinate space as the picture boxes.
+            If panel_Media IsNot Nothing Then
+                panel_Media.Controls.Add(createdView)
+            Else
+                Me.Controls.Add(createdView)
+            End If
+            createdView.BringToFront()
+            vlc_Video_View = createdView
+            WireVlcSurfaceDragDrop()
+            vlc_Media_Player = player
+            libVlc = engine
+            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0868: LibVLC initialized")
+        Catch
+            Try
+                If createdView IsNot Nothing Then
+                    If createdView.Parent IsNot Nothing Then createdView.Parent.Controls.Remove(createdView)
+                    createdView.MediaPlayer = Nothing
+                    createdView.Dispose()
+                End If
+            Catch
+            End Try
+            vlc_Video_View = Nothing
+            vlc_Media_Player = Nothing
+            libVlc = Nothing
+            Throw
+        End Try
+    End Sub
+#Else
     ''' <summary>Has this initialisation attempt finished WITHOUT giving us a working player,
     ''' so the next video should try again rather than await the same answer? Faulted and
     ''' cancelled count: only a completed-and-True attempt is worth keeping.</summary>
@@ -274,14 +382,8 @@ Partial Public Class Main_Form
             Dim vlcDir As String = OptionalRuntimeManager.GetVlcRuntimeDir()
             If vlcDir.Length = 0 Then Return False
 
-#If NETFRAMEWORK Then
             LibVLCSharp.Shared.Core.Initialize(vlcDir)
             libVlc = New LibVLCSharp.Shared.LibVLC("--no-video-title-show", "--no-osd", "--quiet", "--no-mouse-events")
-#Else
-            ' A launch with a video has been creating the engine since before the window existed (FMSWIN-0782).
-            libVlc = Await TakeLaunchVlcEngineAsync()
-            If libVlc Is Nothing Then libVlc = CreateVlcEngine(vlcDir)
-#End If
             vlc_Media_Player = New LibVLCSharp.Shared.MediaPlayer(libVlc) With {
                 .EnableMouseInput = False,
                 .EnableKeyInput = False
@@ -290,13 +392,6 @@ Partial Public Class Main_Form
             ' Play() is asynchronous: a corrupt file, an unreachable URL or a refused
             ' credential is reported ONLY by this event (audit 050 D-17).
             AddHandler vlc_Media_Player.EncounteredError, AddressOf Vlc_Media_Player_EncounteredError
-#If Not NETFRAMEWORK Then
-            AddHandler vlc_Media_Player.EndReached, AddressOf Vlc_Media_Player_EndReached
-            If UiTiming.Enabled Then AddHandler vlc_Media_Player.Vout, AddressOf Vlc_Media_Player_Vout
-            ' The cache level while a slow source fills it (121 UX-405). Like the others it does nothing on the
-            ' libvlc thread but post to the UI thread.
-            AddHandler vlc_Media_Player.Buffering, AddressOf Vlc_Media_Player_Buffering
-#End If
             vlc_Video_View = New LibVLCSharp.WinForms.VideoView() With {
                 .MediaPlayer = vlc_Media_Player,
                 .Visible = False,
@@ -306,13 +401,6 @@ Partial Public Class Main_Form
             }
             AddHandler vlc_Video_View.MouseDoubleClick, AddressOf Vlc_Video_View_MouseDoubleClick
             AddHandler vlc_Video_View.MouseClick, AddressOf Vlc_Video_View_MouseClick
-#If Not NETFRAMEWORK Then
-            ' Moving the mouse over the picture summons the control bar - the modern
-            ' build's stand-in for the transport IE used to draw around a video.
-            AddHandler vlc_Video_View.MouseMove, AddressOf Vlc_Video_View_MouseMove
-            AddHandler vlc_Video_View.MouseDown, AddressOf Vlc_Video_View_MouseDown
-            AddHandler vlc_Video_View.MouseUp, AddressOf Vlc_Video_View_MouseUp
-#End If
             ' Host the VLC surface inside the media panel so it shares the same
             ' (panel-relative) coordinate space as the picture boxes.
             If panel_Media IsNot Nothing Then
@@ -354,6 +442,7 @@ Partial Public Class Main_Form
             Return False
         End Try
     End Function
+#End If
 
     ''' <summary>
     ''' Can VLC be expected to reach this media? For anything on disk (including a UNC
@@ -709,9 +798,12 @@ Partial Public Class Main_Form
     End Function
 
     ''' <summary>Ticket 115: counts native LibVLC work in flight (a pool-thread stop, a tag
-    ''' parse) and refuses new work once the window is closing, so the instance is never freed
-    ''' under a running thread.</summary>
+    ''' parse, a cold engine/player init) and refuses new work once the window is closing, so
+    ''' the instance is never freed under a running thread.</summary>
     Private ReadOnly vlc_Lease As New VlcNativeLease()
+
+    ''' <summary>Coordinates single-flight off-UI-thread cold LibVLC initialization.</summary>
+    Private vlc_Init_Coordinator As VlcInitCoordinator(Of LibVLCSharp.Shared.LibVLC, LibVLCSharp.Shared.MediaPlayer)
 
     ''' <summary>The newest pool-thread stop; the next Play and the synchronous stop wait for it.</summary>
     Private vlc_Pending_Stop As Task
@@ -1061,6 +1153,7 @@ Partial Public Class Main_Form
         ChromeLeaveKeyboardMode()
         ' The release that ended a mouse-gesture stroke is not a click (FMSWIN-0386).
         If ConsumeGestureClick(e.Button) Then Return
+        If e.Button = System.Windows.Forms.MouseButtons.Left AndAlso ConsumeSurfaceWindowDragClick() Then Return
         Select Case e.Button
             Case System.Windows.Forms.MouseButtons.Left
                 ' Play/pause moved to the left button - where every video player has put

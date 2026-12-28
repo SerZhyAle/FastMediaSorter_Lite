@@ -60,7 +60,14 @@ Friend NotInheritable Class FolderDialogScenes
             New DialogScene("folder-access-grant", "share-main",
                             Function(state) FolderAccessDialogs.Create(RootGrantQuestion())),
             New DialogScene("folder-access-subtree", "share-main",
-                            Function(state) FolderAccessDialogs.Create(SubtreeGrantQuestion()))}
+                            Function(state) FolderAccessDialogs.Create(SubtreeGrantQuestion())),
+            New DialogScene(ExternalControlElementIds.OfferedAddDrive, OfferedFoldersPage.WindowId,
+                            Function(state) OfferedFoldersPage.AddDriveDialog(ctx.OfferedFolders)),
+            New DialogScene(ExternalControlElementIds.OfferedAddFolder, OfferedFoldersPage.WindowId,
+                            Function(state) OfferedFoldersPage.AddFolderDialog(ctx.OfferedFolders)),
+            New DialogScene(ExternalControlKeys.OfferedRename, OfferedFoldersPage.WindowId,
+                            Function(state) OfferedFoldersPage.RenameDialog(ctx.OfferedFolders,
+                                New PersonalOfferedEntry With {.HostPath = FixtureRow(ctx).HostPath, .Name = FixtureRow(ctx).Name}))}
     End Function
 
     ''' <summary>«edit» opens the editor over a listed folder, «invalid» adds a folder that is already listed, every

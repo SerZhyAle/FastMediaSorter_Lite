@@ -1,4 +1,4 @@
-#If Not NETFRAMEWORK Then
+#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then
 Option Explicit On
 Option Strict On
 Option Infer On
@@ -52,6 +52,39 @@ Public Module RemoteControlLimits
 
     ''' <summary>The one-sentence message of an answer (rule 5) stays short; it is for the log.</summary>
     Public Const MaxMessageLength As Integer = 512
+
+End Module
+
+''' <summary>The target access mode (REMOTE-CONTROL 0.29 rule 32, P1-P2): local-only, never remote, imported, or server-driven.</summary>
+Public Enum RemoteControlAccessMode
+    ''' <summary>Existing rule 8-10 switch, per-command grants, and consent prompts.</summary>
+    Strict = 0
+    ''' <summary>Verified DEVICE-EXCHANGE 1.43 circle members receive always across all 6 risk classes.</summary>
+    Personal = 1
+End Enum
+
+Public Module RemoteControlAccessModes
+
+    Public Const StrictToken As String = "strict"
+    Public Const PersonalToken As String = "personal"
+
+    Public Function Token(mode As RemoteControlAccessMode) As String
+        Return If(mode = RemoteControlAccessMode.Personal, PersonalToken, StrictToken)
+    End Function
+
+    ''' <summary>Ordinal exact parse; fails closed to <see cref="RemoteControlAccessMode.Strict"/>.</summary>
+    Public Function TryParse(token As String, ByRef mode As RemoteControlAccessMode) As Boolean
+        If String.Equals(token, PersonalToken, StringComparison.Ordinal) Then
+            mode = RemoteControlAccessMode.Personal
+            Return True
+        End If
+        If String.Equals(token, StrictToken, StringComparison.Ordinal) Then
+            mode = RemoteControlAccessMode.Strict
+            Return True
+        End If
+        mode = RemoteControlAccessMode.Strict
+        Return False
+    End Function
 
 End Module
 

@@ -1,0 +1,6 @@
+{"schemaVersion":1,"kind":"run","timestamp":"2026-12-26T04:01:00Z","data":{"version":"1.2","command":"copy","target":"C:\\Work\\src","runId":"r-010","origin":"fms","args":["C:\\Work\\src","C:\\Work\\dst","nohist"]}}
+{"schemaVersion":1,"kind":"step","timestamp":"2026-12-26T04:01:01Z","data":{"name":"copy","description":"Copying files"}}
+{"schemaVersion":1,"kind":"progress","timestamp":"2026-12-26T04:01:02Z","data":{"doneItems":1,"totalItems":2,"doneBytes":512,"totalBytes":1024,"speedBps":256.5,"secondsLeft":2.0}}
+{"schemaVersion":1,"kind":"note","timestamp":"2026-12-26T04:01:03Z","data":{"message":"Verified checksum"}}
+{"schemaVersion":1,"kind":"future-kind","timestamp":"2026-12-26T04:01:04Z","data":{"message":"forward-compat"}}
+{"schemaVersion":1,"kind":"result","timestamp":"2026-12-26T04:01:05Z","data":{"verdict":"Done","numbers":{"copiedFiles":2,"copiedBytes":1024},"filesLeft":[],"reports":[]}}

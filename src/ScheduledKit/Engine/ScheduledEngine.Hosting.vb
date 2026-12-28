@@ -20,6 +20,7 @@ Partial Friend NotInheritable Class ScheduledEngine
     Private pauseGeneration As Integer
     Private ReadOnly catchUpRevisions As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
     Private listing As New Dictionary(Of String, (Length As Long, Modified As DateTime))(StringComparer.OrdinalIgnoreCase)
+    Private ReadOnly unreadableFileNames As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly actedRequests As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly runningRequests As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
 
@@ -49,6 +50,18 @@ Partial Friend NotInheritable Class ScheduledEngine
         End Get
     End Property
 
+    ''' <summary>File names of unreadable operation definitions skipped when loading or polling the store.</summary>
+    Friend ReadOnly Property UnreadableFiles As IReadOnlyList(Of String)
+        Get
+            SyncLock gate
+                If unreadableFileNames.Count = 0 Then Return Array.Empty(Of String)()
+                Dim names As String() = unreadableFileNames.ToArray()
+                Array.Sort(names, StringComparer.OrdinalIgnoreCase)
+                Return names
+            End SyncLock
+        End Get
+    End Property
+
     Friend ReadOnly Property IsWaitingForHost As Boolean
         Get
             SyncLock gate
@@ -73,8 +86,13 @@ Partial Friend NotInheritable Class ScheduledEngine
     Private Sub LoadStoreLocked()
         listing = ReadListing()
         ops.Clear()
-        For Each op As ScheduledOperation In store.LoadAll()
+        unreadableFileNames.Clear()
+        Dim skipped As New List(Of String)()
+        For Each op As ScheduledOperation In store.LoadAll(skipped)
             ops(op.Id) = op
+        Next
+        For Each name As String In skipped
+            unreadableFileNames.Add(name)
         Next
         pausedValue = store.ReadPaused()
     End Sub
@@ -216,11 +234,12 @@ Partial Friend NotInheritable Class ScheduledEngine
                 ' Rules 36 and 37: a service reads its program's switch at every poll and its origin every 24 hours.
                 ServiceChecksLocked(services.Clock.Invoke())
                 If store.LayoutTooNew Then
-                    changed = ops.Count > 0 OrElse listing.Count > 0
+                    changed = ops.Count > 0 OrElse listing.Count > 0 OrElse unreadableFileNames.Count > 0
                     For Each id As String In armed.Keys.ToArray()
                         Disarm(id)
                     Next
                     ops.Clear()
+                    unreadableFileNames.Clear()
                     ReleaseHostIfIdleLocked()
                     listing.Clear()
                 Else
@@ -277,19 +296,31 @@ Partial Friend NotInheritable Class ScheduledEngine
             If String.Equals(name, "host.json", StringComparison.OrdinalIgnoreCase) OrElse
                String.Equals(name, "store.json", StringComparison.OrdinalIgnoreCase) Then Continue For
             Dim id As String = Path.GetFileNameWithoutExtension(name)
-            Dim stored As ScheduledOperation = store.TryLoad(id)
+            Dim existsNow As Boolean = current.ContainsKey(name)
+            Dim stored As ScheduledOperation = If(existsNow, store.TryLoad(id), Nothing)
             Dim previous As ScheduledOperation = Nothing
             ops.TryGetValue(id, previous)
             If stored Is Nothing Then
                 Disarm(id)
                 catchUpRevisions.Remove(id)
                 changed = ops.Remove(id) OrElse changed
-            ElseIf previous Is Nothing OrElse previous.Revision <> stored.Revision OrElse
+                If existsNow Then
+                    If unreadableFileNames.Add(name) Then
+                        AppFileLogger.WriteLine("Scheduled operations: unreadable definition skipped: " & name)
+                        changed = True
+                    End If
+                Else
+                    If unreadableFileNames.Remove(name) Then changed = True
+                End If
+            Else
+                If unreadableFileNames.Remove(name) Then changed = True
+                If previous Is Nothing OrElse previous.Revision <> stored.Revision OrElse
                    previous.IsHeld <> stored.IsHeld OrElse Not IsHosting Then
-                catchUpRevisions.Remove(id)
-                ops(id) = stored
-                rearm.Add(stored)
-                changed = True
+                    catchUpRevisions.Remove(id)
+                    ops(id) = stored
+                    rearm.Add(stored)
+                    changed = True
+                End If
             End If
         Next
         If (countBefore = 0) <> (ops.Count = 0) Then ScheduledSettings.FollowList(ops.Count)

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "product": "FastMediaSorterCompanion",
+  "productVersion": "26.12.23.0155",
+  "pid": 4242,
+  "session": 1,
+  "machine": "SAMPLE-PC",
+  "startedAt": "2026-12-23T01:55:10",
+  "capabilities": [
+    "copy",
+    "move",
+    "delete",
+    "archive",
+    "fill_free_space",
+    "backup",
+    "backup_dated",
+    "side:path",
+    "side:resource",
+    "side:drive"
+  ]
+}

@@ -106,7 +106,8 @@ Public NotInheritable Class LiveSwitchFacts
                     Assert.Equal(hwndBefore, New WindowInteropHelper(w).Handle)
                     Assert.Equal("folders", w.CurrentPageId)
                     Assert.Equal(FlowDirection.RightToLeft, w.FlowDirection)
-                    Assert.Equal(720.0 * 1.75, w.MinWidth)
+                    Dim expectedMin As Size = ShellRules.ClampMinSize(spec, 1.75, w.ActiveLogicalWorkArea(hwndBefore))
+                    Assert.Equal(expectedMin.Width, w.MinWidth)
 
                     Dim latestStub As StubPageBody = DirectCast(w.Pages.CurrentBody, StubPageBody)
                     Assert.NotNull(latestStub.LastRestoredState)

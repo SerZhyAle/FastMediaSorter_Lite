@@ -7,6 +7,28 @@ Partial Public NotInheritable Class Localization
     ''' </summary>
     Private Shared Sub AddLiveBroadcastStrings()
 
+        Add("Открыть URL или трансляцию..",
+            "Open a URL or live broadcast..", "Відкрити URL або трансляцію..",
+            "URL oder Live-Übertragung öffnen..", "Apri URL o trasmissione live..",
+            "Abrir URL o transmisión en vivo..", "Ouvrir une URL ou un direct..",
+            "Abrir URL ou transmissão ao vivo..", "فتح رابط أو بث مباشر..",
+            "URL या लाइव प्रसारण खोलें..", "URL বা লাইভ সম্প্রচার খুলুন..",
+            "URL یا لائیو نشریات کھولیں..", "打开 URL 或直播..")
+
+        Add("Прямая трансляция или видео по адресу: кнопка с антенной на верхней панели. ",
+            "Live broadcast or a video by address: the antenna button on the top panel. ",
+            "Пряма трансляція або відео за адресою: кнопка з антеною на верхній панелі. ",
+            "Live-Übertragung oder Video per Adresse: die Antennen-Schaltfläche in der oberen Leiste. ",
+            "Trasmissione live o video da indirizzo: il pulsante con l'antenna nel pannello in alto. ",
+            "Transmisión en vivo o vídeo por dirección: el botón de antena en el panel superior. ",
+            "Diffusion en direct ou vidéo par adresse : le bouton antenne sur le panneau supérieur. ",
+            "Transmissão ao vivo ou vídeo por endereço: o botão de antena no painel superior. ",
+            "بث مباشر أو فيديو من عنوان: زر الهوائي في اللوحة العلوية. ",
+            "लाइव प्रसारण या पते से वीडियो: ऊपरी पैनल पर एंटीना वाला बटन। ",
+            "লাইভ সম্প্রচার বা ঠিকানা থেকে ভিডিও: উপরের প্যানেলের অ্যান্টেনা বোতাম। ",
+            "لائیو نشریات یا پتے سے ویڈیو: اوپری پینل پر اینٹینا والا بٹن۔ ",
+            "直播或按地址打开视频：顶部面板上的天线按钮。")
+
         Add("Открыть live-трансляцию..",
             "Open live broadcast..", "Відкрити live-трансляцію..",
             "Live-Übertragung öffnen..", "Apri trasmissione live..",
@@ -23,13 +45,13 @@ Partial Public NotInheritable Class Localization
             "लाइव प्रसारण खोलें", "লাইভ সম্প্রচার খুলুন",
             "لائیو نشریات کھولیں", "打开实时直播")
 
-        Add("Вставьте код FMSBCAST1:, ссылку или URL потока",
-            "Paste FMSBCAST1: code, link, or stream URL", "Вставте код FMSBCAST1:, посилання або URL потоку",
-            "FMSBCAST1:-Code, Link oder Stream-URL einfügen", "Incolla il codice FMSBCAST1:, il link o l'URL dello streaming",
-            "Pegue el código FMSBCAST1:, enlace o URL de transmisión", "Collez le code FMSBCAST1:, le lien ou l'URL du flux",
-            "Cole o código FMSBCAST1:, link ou URL do stream", "الصق رمز FMSBCAST1: أو رابط أو عنوان بث",
-            "FMSBCAST1: कोड, लिंक या स्ट्रीम URL चिपकाएँ", "FMSBCAST1: কোড, লিঙ্ক বা স্ট্রিম URL পেস্ট করুন",
-            "FMSBCAST1: کوڈ، لنک یا اسٹریم یو آر ایل چسپاں کریں", "粘贴 FMSBCAST1: 代码、链接或流 URL")
+        Add("Вставьте код или ссылку трансляции",
+            "Paste the broadcast code or link", "Вставте код або посилання трансляції",
+            "Code oder Link der Übertragung einfügen", "Incolla il codice o il link della trasmissione",
+            "Pegue el código o el enlace de la transmisión", "Collez le code ou le lien de la diffusion",
+            "Cole o código ou o link da transmissão", "الصق رمز البث أو رابطه",
+            "प्रसारण का कोड या लिंक चिपकाएँ", "সম্প্রচারের কোড বা লিঙ্ক পেস্ট করুন",
+            "نشریات کا کوڈ یا لنک چسپاں کریں", "粘贴直播代码或链接")
 
         Add("Файл .fmsbcast..",
             ".fmsbcast file..", "Файл .fmsbcast..",
@@ -78,19 +100,19 @@ Partial Public NotInheritable Class Localization
             "ڈیوائس / عنوان", "设备 / 标题")
 
 
-        Add("Файлы трансляций (*.fmsbcast)|*.fmsbcast|Все файлы (*.*)|*.*",
-            "Broadcast Files (*.fmsbcast)|*.fmsbcast|All Files (*.*)|*.*",
-            "Файли трансляцій (*.fmsbcast)|*.fmsbcast|Усі файли (*.*)|*.*",
-            "Übertragungsdateien (*.fmsbcast)|*.fmsbcast|Alle Dateien (*.*)|*.*",
-            "File di trasmissione (*.fmsbcast)|*.fmsbcast|Tutti i file (*.*)|*.*",
-            "Archivos de transmisión (*.fmsbcast)|*.fmsbcast|Todos los archivos (*.*)|*.*",
-            "Fichiers de diffusion (*.fmsbcast)|*.fmsbcast|Tous les fichiers (*.*)|*.*",
-            "Arquivos de transmissão (*.fmsbcast)|*.fmsbcast|Todos os arquivos (*.*)|*.*",
-            "ملفات البث (*.fmsbcast)|*.fmsbcast|جميع الملفات (*.*)|*.*",
-            "प्रसारण फ़ाइलें (*.fmsbcast)|*.fmsbcast|सभी फ़ाइलें (*.*)|*.*",
-            "সম্প্রচার ফাইল (*.fmsbcast)|*.fmsbcast|সমস্ত ফাইল (*.*)|*.*",
-            "نشریاتی فائلیں (*.fmsbcast)|*.fmsbcast|تمام فائلیں (*.*)|*.*",
-            "直播文件 (*.fmsbcast)|*.fmsbcast|所有文件 (*.*)|*.*")
+        Add("Трансляции (*.fmsbcast)|*.fmsbcast|Все файлы (*.*)|*.*",
+            "Broadcasts (*.fmsbcast)|*.fmsbcast|All files (*.*)|*.*",
+            "Трансляції (*.fmsbcast)|*.fmsbcast|Усі файли (*.*)|*.*",
+            "Streams (*.fmsbcast)|*.fmsbcast|Alle Dateien (*.*)|*.*",
+            "Dirette (*.fmsbcast)|*.fmsbcast|Tutti i file (*.*)|*.*",
+            "Emisiones (*.fmsbcast)|*.fmsbcast|Todos (*.*)|*.*",
+            "Directs (*.fmsbcast)|*.fmsbcast|Tous (*.*)|*.*",
+            "Ao vivo (*.fmsbcast)|*.fmsbcast|Todos (*.*)|*.*",
+            "البث (*.fmsbcast)|*.fmsbcast|جميع الملفات (*.*)|*.*",
+            "प्रसारण (*.fmsbcast)|*.fmsbcast|सभी फ़ाइलें (*.*)|*.*",
+            "সম্প্রচার (*.fmsbcast)|*.fmsbcast|সমস্ত ফাইল (*.*)|*.*",
+            "نشریات (*.fmsbcast)|*.fmsbcast|تمام فائلیں (*.*)|*.*",
+            "直播 (*.fmsbcast)|*.fmsbcast|所有文件 (*.*)|*.*")
 
         Add("Выбрать файл .fmsbcast",
             "Select .fmsbcast File", "Вибрати файл .fmsbcast",
@@ -394,13 +416,13 @@ Partial Public NotInheritable Class Localization
             "আপনার ডিভাইস থেকে আসা সম্প্রচার জিজ্ঞাসা ছাড়াই খোলে। বন্ধ থাকলে প্রোগ্রাম চালানোর আগে জিজ্ঞাসা করে।",
             "آپ کے آلے سے آنے والی نشریات بغیر پوچھے کھل جاتی ہے۔ بند ہونے پر پروگرام چلانے سے پہلے پوچھتا ہے۔",
             "来自您设备的传入直播会直接打开，不再询问。关闭时，程序会在播放前先询问。")
-        Add("Автоприём входящих трансляций - в настройках..",
-            "Automatic acceptance of incoming broadcasts - in the settings..", "Автоприйом вхідних трансляцій - у налаштуваннях..",
-            "Eingehende Übertragungen automatisch annehmen - in den Einstellungen..", "Accettazione automatica delle trasmissioni in arrivo - nelle impostazioni..",
-            "Aceptación automática de transmisiones entrantes - en los ajustes..", "Acceptation automatique des diffusions entrantes - dans les réglages..",
-            "Aceitação automática de transmissões recebidas - nas configurações..", "القبول التلقائي للبث الوارد - في الإعدادات..",
-            "आने वाले प्रसारणों की स्वचालित स्वीकृति - सेटिंग्स में..", "আগত সম্প্রচারের স্বয়ংক্রিয় গ্রহণ - সেটিংসে..",
-            "آنے والی نشریات کی خودکار قبولیت - ترتیبات میں..", "自动接受传入直播 - 在设置中..")
+        Add("Настроить автоприём..",
+            "Set up auto-accept..", "Налаштувати автоприйом..",
+            "Autom. Annahme einrichten..", "Imposta accettazione auto..",
+            "Configurar autoaceptación..", "Régler l'acceptation auto..",
+            "Configurar aceitação auto..", "إعداد القبول التلقائي..",
+            "स्वतः स्वीकृति सेट करें..", "স্বয়ংক্রিয় গ্রহণ সেট করুন..",
+            "خودکار قبولیت ترتیب دیں..", "设置自动接收..")
     End Sub
 
 End Class

@@ -641,5 +641,66 @@ Public Class ExternalControlModelTests
         Assert.Contains(RemoteControlRisk.DevicePower, copyPlan.RaisedNonSafeRisks)
     End Sub
 
+    <Fact>
+    Public Sub AccessModel_NewDevicesTemplate_And_BulkAllToAll_FollowW11AndW22()
+        Dim verbs As RemoteControlVerbInfo() = AccessVerbs()
+        Dim slots As List(Of ExternalControlDeviceSlot) = AccessSlots()
+        Dim groups As IReadOnlyList(Of ExternalControlCommandGroup) = ExternalControlAccessModel.BuildGroups(verbs, Nothing, "Basics row")
+        Dim settingsMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal) From {
+            {"entry-1", RemoteControlSettings.Off}}
+
+        ' Picking new-devices stays selected and starts at no-access.
+        Assert.Equal(ExternalControlAccessModel.NewDevicesPickerId,
+                     ExternalControlAccessModel.ResolveSelection(ExternalControlAccessModel.NewDevicesPickerId, slots, settingsMap, verbs))
+        Assert.Equal(ExternalControlDeviceSummary.None,
+                     ExternalControlAccessModel.SummarizeNewDevices({"entry-1"}, settingsMap, verbs))
+
+        ' CopyToAll on new-devices is a no-op and never overwrites template.
+        Dim copyNew As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.CopyToAll, ExternalControlAccessModel.NewDevicesPickerId, slots, settingsMap, verbs, groups, {"entry-1"})
+        Assert.Equal(0, copyNew.ChangedLevelsCount)
+
+        ' AllowAllToAll from any selection sets both listed devices and new-devices to always (clamping confirm: device to ask).
+        Dim allToAll As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.AllowAllToAll, slots(0).PickerId, slots, settingsMap, verbs, groups, {"entry-1"})
+        Assert.True(allToAll.IsBulkAllToAll)
+        Assert.True(allToAll.ShowsUndo)
+        Assert.Contains("entry-1", allToAll.TemplateChangedEntries)
+        Assert.Contains(RemoteControlRisk.ReadsUserData, allToAll.RaisedNonSafeRisks)
+        Assert.Contains(RemoteControlRisk.DevicePower, allToAll.RaisedNonSafeRisks)
+        Assert.DoesNotContain(RemoteControlRisk.WritesUserData, allToAll.RaisedNonSafeRisks)
+
+        Dim nextSettings As RemoteControlSettings = allToAll.NextByEntry("entry-1")
+        Assert.Equal(RemoteControlGrantLevel.Ask, nextSettings.Controller("entry-1", "dev-1").LevelFor(verbs(6), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, nextSettings.Controller("entry-1", "dev-1").LevelFor(verbs(7), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, nextSettings.Controller("entry-1", "dev-2").LevelFor(verbs(7), verbs))
+        Dim tpl As RemoteControlGrant = nextSettings.NewDeviceTemplate("entry-1")
+        Assert.NotNull(tpl)
+        Assert.Equal(RemoteControlGrantLevel.Ask, tpl.LevelFor(verbs(6), verbs))
+        Assert.Equal(RemoteControlGrantLevel.Always, tpl.LevelFor(verbs(7), verbs))
+
+        ' Disabled only when both listed devices and new-devices are already maxed.
+        Dim afterMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal) From {{"entry-1", nextSettings}}
+        Assert.Equal(0, ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.AllowAllToAll, slots(0).PickerId, slots, afterMap, verbs, groups, {"entry-1"}).ChangedLevelsCount)
+
+        ' Diverging multi-entry templates report mixed on row state and Custom summary.
+        Dim multiMap As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal) From {
+            {"entry-1", nextSettings},
+            {"entry-2", RemoteControlSettings.Off}}
+        Assert.Equal(ExternalControlDeviceSummary.Custom,
+                     ExternalControlAccessModel.SummarizeNewDevices({"entry-1", "entry-2"}, multiMap, verbs))
+        Dim rowState As ExternalControlRowState = ExternalControlAccessModel.RowState(
+            ExternalControlAccessModel.NewDevicesPickerId, groups(0).Rows(0), slots, {"entry-1", "entry-2"}, multiMap, verbs)
+        Assert.True(rowState.IsMixed)
+
+        ' Disabling new-devices via DenyAll clears only the template, leaving existing devices intact.
+        Dim denyTpl As ExternalControlAccessChangePlan = ExternalControlAccessModel.PlanBulkOperation(
+            ExternalControlBulkOperation.DenyAll, ExternalControlAccessModel.NewDevicesPickerId, slots, afterMap, verbs, groups, {"entry-1"})
+        Assert.True(denyTpl.IsNewDevicesTarget)
+        Assert.Null(denyTpl.NextByEntry("entry-1").NewDeviceTemplate("entry-1"))
+        Assert.NotNull(denyTpl.NextByEntry("entry-1").Controller("entry-1", "dev-1"))
+    End Sub
+
 End Class
 #End If

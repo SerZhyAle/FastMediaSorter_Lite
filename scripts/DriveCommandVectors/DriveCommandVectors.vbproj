@@ -17,6 +17,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\..\src\ExchangeKitCore\ExchangeCompat.vb"><Link>Linked\ExchangeCompat.vb</Link></Compile>
     <Compile Include="..\..\src\Exchange\ExchangeHpke.vb"><Link>Linked\ExchangeHpke.vb</Link></Compile>
     <Compile Include="..\..\src\Exchange\ExchangeDeviceKey.vb"><Link>Linked\ExchangeDeviceKey.vb</Link></Compile>
     <Compile Include="..\..\src\Exchange\ExchangeSealedBox.vb"><Link>Linked\ExchangeSealedBox.vb</Link></Compile>

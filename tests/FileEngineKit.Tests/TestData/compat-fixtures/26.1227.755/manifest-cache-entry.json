@@ -1,0 +1,34 @@
+{
+  "release": "26.1227.755",
+  "exePath": "C:\\Program Files\\SZA\\FileDO\\filedo.exe",
+  "lastWriteTimeUtcTicks": 639340128000000000,
+  "cliVersion": "1.2.2",
+  "manifest": {
+    "schemaVersion": 1,
+    "product": "FileDO",
+    "cliVersion": "1.2.2",
+    "families": [
+      {
+        "name": "target-first",
+        "operations": [
+          {
+            "name": "copy",
+            "aliases": ["cp"],
+            "options": ["--replace", "--json", "nohist"],
+            "supportsJson": true
+          },
+          {
+            "name": "engine serve",
+            "aliases": [],
+            "options": ["--json", "nohist"],
+            "supportsJson": true
+          }
+        ]
+      }
+    ],
+    "commands": [
+      { "name": "commands" },
+      { "name": "open-window" }
+    ]
+  }
+}

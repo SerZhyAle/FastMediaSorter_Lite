@@ -295,13 +295,14 @@ End Enum
 Friend NotInheritable Class ExchangeSkippedFolder
 
     Friend Sub New(folderName As String, deviceName As String, outcome As ExchangeAttachOutcome, deviceOnline As Boolean,
-                   Optional sharePaused As Boolean = False, Optional failure As ResourceFailure = Nothing)
+                   Optional sharePaused As Boolean = False, Optional failure As ResourceFailure = Nothing, Optional product As String = "")
         Me.FolderName = If(folderName, "")
         Me.DeviceName = If(deviceName, "")
         Me.Outcome = outcome
         Me.DeviceOnline = deviceOnline
         Me.SharePaused = sharePaused
         Me.Failure = failure
+        Me.Product = If(product, "")
     End Sub
 
     Friend ReadOnly Property FolderName As String
@@ -311,6 +312,8 @@ Friend NotInheritable Class ExchangeSkippedFolder
     Friend ReadOnly Property SharePaused As Boolean
     ''' <summary>What the connection said, for <see cref="ExchangeAttachOutcome.ConnectionFailed"/>.</summary>
     Friend ReadOnly Property Failure As ResourceFailure
+    ''' <summary>Wire product slug for DN-3 program display beside <see cref="DeviceName"/>.</summary>
+    Friend ReadOnly Property Product As String
 
 End Class
 
@@ -483,7 +486,8 @@ Friend NotInheritable Class ExchangeSync
                 Case ExchangeAttachOutcome.AlreadyAttached : already += 1
                 Case Else
                     If device Is Nothing Then Continue For     ' not in the list on the screen, so there is no row to explain
-                    skipped.Add(New ExchangeSkippedFolder(record.Name, DeviceNameOf(state.Snapshot, record.ResourceId), outcome, online, device.IsSharePaused, failure))
+                    Dim rawDeviceName As String = If(device.DeviceName.Length > 0, device.DeviceName, device.Product)
+                    skipped.Add(New ExchangeSkippedFolder(record.Name, rawDeviceName, outcome, online, device.IsSharePaused, failure, device.Product))
             End Select
         Next
         Return New ExchangeAttachAllResult(True, attached, already, skipped)
@@ -573,7 +577,8 @@ Friend NotInheritable Class ExchangeSync
         Dim record As ExchangeResourceRecord = snapshot.Resources.FirstOrDefault(Function(r) String.Equals(r.ResourceId, resourceId, StringComparison.Ordinal))
         If record Is Nothing Then Return ""
         Dim device As ExchangeDeviceRecord = snapshot.Devices.FirstOrDefault(Function(d) String.Equals(d.DeviceId, record.DeviceId, StringComparison.Ordinal))
-        Return If(device Is Nothing, "", If(device.DeviceName.Length > 0, device.DeviceName, device.Product))
+        If device Is Nothing Then Return ""
+        Return ExternalControlModel.DeviceWithProgram(device.DeviceName, ExternalControlWords.ProgramDisplayName(device.Product))
     End Function
 
 End Class

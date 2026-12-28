@@ -4,6 +4,7 @@ Option Compare Binary
 Option Infer On
 
 Imports System.Collections.Generic
+Imports System.IO
 Imports System.Linq
 Imports FastMediaSorterCompanion
 Imports Xunit
@@ -124,6 +125,12 @@ Public Class FirstStepsModelTests
     End Sub
 
     <Fact>
+    Public Sub ServerFeatures_completion_hides_the_enable_action()
+        Assert.True(FirstStepsModel.ServerFeaturesCommandIsVisible(New StepFacts()))
+        Assert.False(FirstStepsModel.ServerFeaturesCommandIsVisible(New StepFacts With {.ServerFeaturesOn = True}))
+    End Sub
+
+    <Fact>
     Public Sub Autostart_completion_hides_the_enable_action_for_registered_and_packaged_states()
         Assert.True(FirstStepsModel.AutostartCommandIsVisible(New StepFacts()))
         Assert.False(FirstStepsModel.AutostartCommandIsVisible(New StepFacts With {.AutostartOn = True}))
@@ -139,6 +146,18 @@ Public Class FirstStepsModelTests
         Assert.False(FirstStepsModel.ServerFeaturesStepDue(serverFeaturesOn:=True, welcomeShareDismissed:=False, workerAvailable:=True))
         Assert.False(FirstStepsModel.ServerFeaturesStepDue(serverFeaturesOn:=False, welcomeShareDismissed:=True, workerAvailable:=True))
         Assert.False(FirstStepsModel.ServerFeaturesStepDue(serverFeaturesOn:=False, welcomeShareDismissed:=False, workerAvailable:=False))
+    End Sub
+
+    <Fact>
+    Public Sub Scheduled_host_and_live_context_use_AutostartManager_rather_than_saved_preference()
+        Dim root As String = ExchangeTestSupport.RepoRoot()
+        Dim hostSrc As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", "Core", "ScheduledKitProductHost.vb"))
+        Dim ctxSrc As String = File.ReadAllText(Path.Combine(root, "src", "FastMediaSorterCompanion", "Ui", "ManagerPageContext.vb"))
+
+        Assert.Contains("Return AutostartManager.IsEnabled()", hostSrc, StringComparison.Ordinal)
+        Assert.DoesNotContain("settings.AutostartEnabled", hostSrc, StringComparison.Ordinal)
+        Assert.DoesNotContain("ReadAutostart", ctxSrc, StringComparison.Ordinal)
+        Assert.DoesNotContain("settings.AutostartEnabled", ctxSrc, StringComparison.Ordinal)
     End Sub
 
 End Class

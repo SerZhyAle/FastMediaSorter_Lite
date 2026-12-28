@@ -64,17 +64,18 @@ param(
 $ErrorActionPreference = 'Stop'
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
+. (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-SitePositioning' 2 'the check could not complete' }
 $Root = [IO.Path]::GetFullPath($Root)
 if (-not $Facts) { $Facts = Join-Path $Root 'scripts/site-facts.json' }
 Write-Subject 'Test-SitePositioning' "the positioning source, the declared surfaces, the editions, the install profiles, the availability matrix and the typed facts of the site; $(Get-TreeLabel $Root)"
 
-if (-not (Test-Path -LiteralPath $Facts)) { Exit-Verdict 'Test-SitePositioning' 2 "missing input: $Facts" }
+if (-not (Test-FileDoPath -Path $Facts -PathType Leaf)) { Exit-Verdict 'Test-SitePositioning' 2 "missing input: $Facts" }
 
 $problems = [Collections.Generic.List[string]]::new()
 function Problem([string]$message) { $problems.Add($message) }
 
-function Read-Utf8([string]$path) { [IO.File]::ReadAllText($path, [Text.UTF8Encoding]::new($false)) }
+function Read-Utf8([string]$path) { Read-FileDoText -Path $path -Encoding 'utf-8' -MaxBytes '16MB' }
 function Get-LineAt([string]$text, [int]$index) { 1 + ([regex]::Matches($text.Substring(0, [Math]::Min($index, $text.Length)), "`n")).Count }
 function Rel([string]$path) { [IO.Path]::GetRelativePath($Root, $path).Replace('\', '/') }
 function Norm([string]$s) { ($s -replace '&amp;', '&' -replace '(?m)^\s*>\s?', '' -replace '\s+', ' ').Trim() }
@@ -83,7 +84,7 @@ $fileCache = @{}
 function Get-Text([string]$rel) {
     if (-not $fileCache.ContainsKey($rel)) {
         $full = Join-Path $Root $rel
-        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
+        if (-not (Test-FileDoPath -Path $full -PathType Leaf)) { return $null }
         $fileCache[$rel] = Read-Utf8 $full
     }
     $fileCache[$rel]
@@ -94,11 +95,35 @@ function Require-Text([string]$rel) {
     $t
 }
 
+$script:expandFileCache = @{}
 function Expand-Patterns([string[]]$patterns) {
     $seen = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
     foreach ($p in $patterns) {
-        $hits = @(Get-ChildItem -Path (Join-Path $Root $p) -File -ErrorAction SilentlyContinue)
-        foreach ($h in $hits) { [void]$seen.Add((Rel $h.FullName)) }
+        $norm = ($p -replace '\\', '/').TrimStart('/')
+        if ($norm -notmatch '[*?]') {
+            $full = Join-Path $Root ($norm -replace '/', '\')
+            if (Test-FileDoPath -Path $full -PathType Leaf) { [void]$seen.Add((Rel $full)) }
+            continue
+        }
+        $parts = @($norm -split '/')
+        $wildIdx = -1
+        for ($i = 0; $i -lt $parts.Count; $i++) {
+            if ($parts[$i] -match '[*?]') { $wildIdx = $i; break }
+        }
+        $dirRel = if ($wildIdx -gt 0) { ($parts[0..($wildIdx - 1)]) -join '/' } else { '' }
+        $rest = ($parts[$wildIdx..($parts.Count - 1)]) -join '/'
+        $baseDir = if ($dirRel) { Join-Path $Root ($dirRel -replace '/', '\') } else { $Root }
+        if (-not (Test-FileDoPath -Path $baseDir -PathType Container)) { continue }
+        $leafName = $parts[-1]
+        $depth = if ($rest.Contains('**')) { 0 } else { $parts.Count - $wildIdx }
+        $cacheKey = "$dirRel|$leafName|$depth"
+        if (-not $script:expandFileCache.ContainsKey($cacheKey)) {
+            $script:expandFileCache[$cacheKey] = @(Get-FileDoFiles -Path $baseDir -Name $leafName -Depth $depth)
+        }
+        foreach ($h in $script:expandFileCache[$cacheKey]) {
+            $relSub = $h.path -replace '\\', '/'
+            if ($relSub -like $rest) { [void]$seen.Add((Rel $h.fullPath)) }
+        }
     }
     @($seen)
 }
@@ -576,7 +601,7 @@ if ($decl.PSObject.Properties['discoverability']) {
                 }
             }
             'social-card' {
-                foreach ($s in @($disc.socialCard.sizes)) { if (-not (Test-Path -LiteralPath (Join-Path $Root ([string]$s.file)) -PathType Leaf)) { Problem "discoverability: the social card $($s.file) does not exist" } }
+                foreach ($s in @($disc.socialCard.sizes)) { if (-not (Test-FileDoPath -Path (Join-Path $Root ([string]$s.file)) -PathType Leaf)) { Problem "discoverability: the social card $($s.file) does not exist" } }
             }
             'winget' {
                 $y = Require-Text 'publishing/winget/SerZhyAle.FastMediaSorter.locale.en-US.yaml'
@@ -630,13 +655,16 @@ foreach ($it in $capItems) {
     foreach ($ev in $evs) {
         $spec = [regex]::Match($ev, '^specification L?(?<n>\d+)$')
         if ($spec.Success) {
+            if ($null -eq $script:planFiles) {
+                $script:planFiles = @(Get-FileDoFiles -Path (Join-Path $Root 'PLAN'))
+            }
             # A ticket file is named either NNN_.. (the archive's historical names) or L0NNN_.. (the catalog form).
             $n = $spec.Groups['n'].Value
-            $specFiles = @(Get-ChildItem -Path (Join-Path $Root 'PLAN') -Recurse -File -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -like "${n}_*" -or $_.Name -like ('L{0:D4}_*' -f [int]$n) -or $_.Name -like ('FMSWIN-{0:D4}_*' -f [int]$n) })
+            $specFiles = @($script:planFiles |
+                Where-Object { $_.name -like "${n}_*" -or $_.name -like ('L{0:D4}_*' -f [int]$n) -or $_.name -like ('FMSWIN-{0:D4}_*' -f [int]$n) })
             if (-not $specFiles.Count) { Problem "capability '$cid' cites $ev, which has no file under PLAN" }
         }
-        elseif (-not (Test-Path -LiteralPath (Join-Path $Root $ev))) { Problem "capability '$cid' cites the evidence '$ev', which is not a file or folder of the tree" }
+        elseif (-not (Test-FileDoPath -Path (Join-Path $Root $ev))) { Problem "capability '$cid' cites the evidence '$ev', which is not a file or folder of the tree" }
     }
     $surf = @($it.surfaces | ForEach-Object { [string]$_ })
     $mustName = @($it.mustName | Where-Object { $_ } | ForEach-Object { [string]$_ })

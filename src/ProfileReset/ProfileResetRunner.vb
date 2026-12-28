@@ -92,17 +92,24 @@ Public NotInheritable Class ProfileResetRunner
             Function(values) RegBackup.CreateBackup(values),
             Function() DateTime.UtcNow,
             AddressOf AppFileLogger.WriteLine,
-            AddressOf AppFileLogger.LogException)
+            AddressOf AppFileLogger.LogException,
+            AddressOf ClearViewerNewDeviceTemplates)
         _lastOutcome = outcome
         Return outcome
     End Function
+
+    ''' <summary>REMOTE-CONTROL 0.26 rule 8/9: resets every viewer entry's local <c>new-devices</c> template back to <c>no-access</c> on profile reset.</summary>
+    Private Shared Sub ClearViewerNewDeviceTemplates()
+        ExchangeViewerCommands.ClearNewDeviceTemplates(AddressOf AppFileLogger.LogException)
+    End Sub
 
     ''' <summary>Testable core of pending reset application.</summary>
     Public Shared Function ApplyPending(store As IProfileStore,
                                         backupWriter As Func(Of IReadOnlyDictionary(Of String, String), String),
                                         Optional clock As Func(Of DateTime) = Nothing,
                                         Optional logLine As Action(Of String) = Nothing,
-                                        Optional logException As Action(Of String, Exception) = Nothing) As ProfileResetOutcome
+                                        Optional logException As Action(Of String, Exception) = Nothing,
+                                        Optional afterReset As Action = Nothing) As ProfileResetOutcome
         If store Is Nothing Then Throw New ArgumentNullException(NameOf(store))
         If backupWriter Is Nothing Then Throw New ArgumentNullException(NameOf(backupWriter))
 
@@ -165,6 +172,13 @@ Public NotInheritable Class ProfileResetRunner
 
         ' 5.4.e: remove marker, log counts and names (never values)
         store.ClearMarker()
+        If afterReset IsNot Nothing Then
+            Try
+                afterReset.Invoke()
+            Catch ex As Exception
+                logEx("Profile reset: post-reset cleanup failed", ex)
+            End Try
+        End If
         Dim successCount As Integer = resetNames.Count - failedNames.Count
         log("Profile reset: applied. Successfully reset " & successCount & " of " & resetNames.Count & " keys.")
         If failedNames.Count > 0 Then

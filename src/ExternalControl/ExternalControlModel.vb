@@ -200,6 +200,8 @@ Public NotInheritable Class ExternalControlLogRow
     ''' Companion.Tests) owns the name.</summary>
     Public ReadOnly Property RowKey As String
     Public ReadOnly Property Rank As Integer
+    ''' <summary>Resolved item CX program display name for a verified log entry (DEVICE-EXCHANGE item JA, DN-3).</summary>
+    Friend Property Program As String = String.Empty
 
     Friend Sub New(line As ExternalControlLogLine, rowKey As String, rank As Integer)
         Me.Line = line
@@ -234,6 +236,33 @@ Public NotInheritable Class ExternalControlModel
     Private Const LogSeparator As String = " | "
     Private Const CaptionSeparator As String = " - "
     Private Const IdShownLength As Integer = 8
+
+    ' ---- Personal access mode visibility (REMOTE-CONTROL 0.29 rule 32, WINDOW.md 0.29 section 4) ------------------------
+
+    ''' <summary>T3 grant table is visible only in Strict mode.</summary>
+    Public Shared Function ShowsStrictGrantTable(mode As RemoteControlAccessMode) As Boolean
+        Return mode = RemoteControlAccessMode.Strict
+    End Function
+
+    ''' <summary>T2 target consent section is visible only in Strict mode.</summary>
+    Public Shared Function ShowsTargetConsentSection(mode As RemoteControlAccessMode) As Boolean
+        Return mode = RemoteControlAccessMode.Strict
+    End Function
+
+    ''' <summary>T5 recent requests log stays visible in both Strict and Personal modes (P16).</summary>
+    Public Shared Function ShowsRecentRequestsLog(mode As RemoteControlAccessMode) As Boolean
+        Return True
+    End Function
+
+    ''' <summary>Quiet upgrade offer in "My devices" appears on unlinked Strict installations only (P3, P21).</summary>
+    Public Shared Function ShowsUpgradeOffer(mode As RemoteControlAccessMode, hasActiveCircle As Boolean) As Boolean
+        Return mode = RemoteControlAccessMode.Strict AndAlso Not hasActiveCircle
+    End Function
+
+    ''' <summary>Effective listening state reported by status / exchange status.</summary>
+    Public Shared Function EffectiveListening(strictSwitchOn As Boolean, mode As RemoteControlAccessMode, hasActiveCircle As Boolean) As Boolean
+        Return strictSwitchOn OrElse (mode = RemoteControlAccessMode.Personal AndAlso hasActiveCircle)
+    End Function
 
     ' ---- T1 ---------------------------------------------------------------------------------------------------------------
 

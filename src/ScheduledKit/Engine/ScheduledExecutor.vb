@@ -7,6 +7,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
 Imports System.Threading
+Imports Sza.FileEngineKit
 
 ' The executor of scheduled file operations (ticket 222, sections 4 and 6).
 '
@@ -96,8 +97,8 @@ Friend NotInheritable Class ScheduledServices
     ''' when FileDO is missing, quarantined, or fails to start (FMSWIN-0976). Returns True when the file was deleted permanently.</summary>
     Friend Shared Function SendToBinViaFileDo(targetPath As String, locateFileDo As Func(Of String), fallback As Func(Of String, Boolean)) As Boolean
         Dim exe As String = If(locateFileDo IsNot Nothing, If(locateFileDo.Invoke(), ""), "")
-        Dim verdict As FileDoCliVerdict = Nothing
-        If FileDoCli.TryDeleteFile(targetPath, permanent:=False, CancellationToken.None, verdict, exe) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If FileEngineBridge.TryDeleteFile(targetPath, permanent:=False, CancellationToken.None, verdict, exe) Then
             Return Not String.Equals(verdict.UndoStorage, "recycle-bin", StringComparison.OrdinalIgnoreCase)
         End If
         Return fallback.Invoke(targetPath)
@@ -107,8 +108,8 @@ Friend NotInheritable Class ScheduledServices
     ''' when FileDO is missing, quarantined, or fails to start (FMSWIN-0976).</summary>
     Friend Shared Sub DeletePermanentlyViaFileDo(targetPath As String, locateFileDo As Func(Of String))
         Dim exe As String = If(locateFileDo IsNot Nothing, If(locateFileDo.Invoke(), ""), "")
-        Dim verdict As FileDoCliVerdict = Nothing
-        If Not FileDoCli.TryDeleteFile(targetPath, permanent:=True, CancellationToken.None, verdict, exe) Then
+        Dim verdict As FileEngineExecutionResult = Nothing
+        If Not FileEngineBridge.TryDeleteFile(targetPath, permanent:=True, CancellationToken.None, verdict, exe) Then
             System.IO.File.Delete(targetPath)
         End If
     End Sub
@@ -117,8 +118,36 @@ Friend NotInheritable Class ScheduledServices
     Friend Property BeforeItem As Action(Of String)
     ''' <summary>Called with the archive's path after it is written and before it is read back. A test hook.</summary>
     Friend Property AfterArchiveWritten As Action(Of String)
+    Private Shared ReadOnly DefaultLocateFileDo As Func(Of String) = AddressOf FileDoLocator.Find
+
     ''' <summary>Fill of free space (ticket L0299): where FileDO is, what the volume holds, and the launch itself.</summary>
-    Friend Property LocateFileDo As Func(Of String) = AddressOf FileDoLocator.Find
+    Friend Property LocateFileDo As Func(Of String) = DefaultLocateFileDo
+    ''' <summary>Optional ordered list of FileDO candidates for capability-aware fallback (FMSWIN-1134). When Nothing,
+    ''' uses <see cref="FileDoLocator.FindAll"/> if <see cref="LocateFileDo"/> is still the default locator, or yields
+    ''' only <see cref="LocateFileDo"/> otherwise.</summary>
+    Friend Property LocateFileDoCandidates As Func(Of IEnumerable(Of String))
+
+    Friend Iterator Function FileDoCandidates() As IEnumerable(Of String)
+        If LocateFileDoCandidates IsNot Nothing Then
+            Dim list As IEnumerable(Of String) = LocateFileDoCandidates.Invoke()
+            If list IsNot Nothing Then
+                For Each item As String In list
+                    If Not String.IsNullOrWhiteSpace(item) Then Yield item
+                Next
+            End If
+            Return
+        End If
+        If Object.Equals(LocateFileDo, DefaultLocateFileDo) Then
+            For Each item As String In FileDoLocator.FindAll()
+                If Not String.IsNullOrWhiteSpace(item) Then Yield item
+            Next
+            Return
+        End If
+        If LocateFileDo IsNot Nothing Then
+            Dim singleExe As String = LocateFileDo.Invoke()
+            If Not String.IsNullOrWhiteSpace(singleExe) Then Yield singleExe
+        End If
+    End Function
     Friend Property FillVolume As Func(Of String, FillVolumeInfo) = AddressOf FillVolumeInfo.Read
     Friend Property LaunchFill As Func(Of FillLaunch, CancellationToken, FillLaunchOutcome) = AddressOf FillProcess.Run
     ''' <summary>Backup (ticket L0298): the stored password of a sealed backup, "" when there is none on this PC.</summary>
@@ -132,6 +161,10 @@ Friend NotInheritable Class ScheduledServices
     Friend Property FileDoHasBackupSkipLinks As Func(Of String, Boolean) = AddressOf FileDoBackupProbe.HasSkipLinks
     ''' <summary>Whether the FileDO found supports backup `--exclude-dir` / `--exclude-file` (filedo:FILEDO-0528, FMSWIN-0971).</summary>
     Friend Property FileDoHasBackupExcludes As Func(Of String, Boolean) = AddressOf FileDoBackupProbe.HasBackupExcludes
+    ''' <summary>Whether the FileDO found runs named backup sets (FMSWIN-1208).</summary>
+    Friend Property FileDoHasBackupSet As Func(Of String, Boolean) = AddressOf FileDoBackupProbe.HasBackupSet
+    ''' <summary>The names of the FileDO backup sets; Nothing when the FileDO could not say.</summary>
+    Friend Property ListBackupSets As Func(Of String, List(Of String)) = AddressOf FileDoBackupProbe.ListBackupSets
     ''' <summary>Where a backup run keeps its event file and its stop file: outside the operation store (rule 2), never in
     ''' either folder.</summary>
     ' Only a hosted run asks for it, and hosting needs ScheduledHost.IsOffered (rule 12).
@@ -175,6 +208,8 @@ Friend NotInheritable Class ScheduledRunResult
     Friend Property Halt As ScheduledHalt = ScheduledHalt.None
     ''' <summary>Delete: "recycle", "permanent:&lt;reason&gt;" or "mixed" - recorded on the log line (D3).</summary>
     Friend Property Verdict As String = ""
+    ''' <summary>A backup's left-out entries, "code|path" each (FMSWIN-1216).</summary>
+    Friend Property LeftOut As New List(Of String)()
     Friend Property ArchivePath As String = ""
     Friend Property StartedAt As DateTime
     Friend Property Duration As TimeSpan
@@ -257,7 +292,7 @@ Friend NotInheritable Class ScheduledExecutor
         End If
         If op.Action = ScheduledAction.Backup Then
             ' The folder is one unit and FileDO does the whole job (ticket L0298, Q298-1).
-            result.SourceDescription = op.Source.Describe()
+            result.SourceDescription = op.DescribeSource()
             result.DestinationDescription = op.Destination.Describe()
             Dim refusal As Resolution = CheckDefinition(op, forRun:=True)
             If refusal IsNot Nothing Then
@@ -905,7 +940,12 @@ Friend NotInheritable Class ScheduledExecutor
         End Try
 
         Dim eventsFile As String = Path.Combine(workFolder, FillWorkFolders.EventsName)
-        Dim launch As New FillLaunch With {.Exe = exe, .StopFile = Path.Combine(workFolder, FillWorkFolders.StopName)}
+        Dim launch As New FillLaunch With {
+            .Exe = exe,
+            .OperationName = "fill",
+            .EventsFile = eventsFile,
+            .StopFile = Path.Combine(workFolder, FillWorkFolders.StopName),
+            .UseSharedState = False}
         launch.Arguments = FillCommandLine.Arguments(workFolder, op.ChunkSizeMb, eventsFile, launch.StopFile)
         Dim outcome As FillLaunchOutcome = services.LaunchFill.Invoke(launch, ct)
         Dim events As FillEvents = FillEvents.Parse(ReadEvents(eventsFile))
@@ -986,7 +1026,8 @@ Friend NotInheritable Class ScheduledExecutor
         Try
             Dim source As String = ""
             Dim destination As String = ""
-            Dim stopped As Resolution = OpenBackupFolder(op.Source, "source", held, source)
+            ' A backup set names its own folders: there is no source to open (FMSWIN-1208).
+            Dim stopped As Resolution = If(op.IsBackupSet, Nothing, OpenBackupFolder(op.Source, "source", held, source))
             If stopped Is Nothing Then stopped = OpenBackupFolder(op.Destination, "destination", held, destination)
             If stopped IsNot Nothing Then
                 Adopt(result, stopped.StopResult)
@@ -1020,7 +1061,7 @@ Friend NotInheritable Class ScheduledExecutor
     ''' <summary>A backup with an SFTP side works through the run-owned staging: no folder of such a side is ever
     ''' handed to FileDO as a path (L0343).</summary>
     Private Function BackupNeedsStaging(op As ScheduledOperation) As Boolean
-        Return BackupSideKindOf(op.Source) = BackupSideKind.SftpResource OrElse
+        Return (Not op.IsBackupSet AndAlso BackupSideKindOf(op.Source) = BackupSideKind.SftpResource) OrElse
                BackupSideKindOf(op.Destination) = BackupSideKind.SftpResource
     End Function
 
@@ -1054,7 +1095,9 @@ Friend NotInheritable Class ScheduledExecutor
             Dim filedoDestination As String = ""
             Dim stagedSkippedLinks As IReadOnlyList(Of String) = Nothing
 
-            If BackupSideKindOf(op.Source) = BackupSideKind.SftpResource Then
+            If op.IsBackupSet Then
+                ' Nothing to open or stage: FileDO reads the set's own folders.
+            ElseIf BackupSideKindOf(op.Source) = BackupSideKind.SftpResource Then
                 Dim stopped As Resolution = OpenBackupFolder(op.Source, "source", held, sourceFolder, sourceSide)
                 If stopped IsNot Nothing Then
                     Adopt(result, stopped.StopResult)
@@ -1110,7 +1153,7 @@ Friend NotInheritable Class ScheduledExecutor
                                 sourceSide As ProviderSide, destinationSide As ProviderSide,
                                 result As ScheduledRunResult, ct As CancellationToken,
                                 Optional stagedSkippedLinks As IReadOnlyList(Of String) = Nothing)
-        Dim sourceText As String = If(sourceSide IsNot Nothing, sourceSide.Describe(), source)
+        Dim sourceText As String = If(op.IsBackupSet, op.BackupSetName, If(sourceSide IsNot Nothing, sourceSide.Describe(), source))
         Dim destinationText As String = If(destinationSide IsNot Nothing, destinationSide.Describe(), destination)
         ExecuteBackupCore(op, source, destination, sourceText, destinationText, destinationSide, result, ct, stagedSkippedLinks)
     End Sub
@@ -1118,14 +1161,21 @@ Friend NotInheritable Class ScheduledExecutor
     ''' <summary>FileDO over two reachable folders: a folder of this PC or the UNC path of a connected SMB resource.</summary>
     Private Sub RunBackup(op As ScheduledOperation, source As String, destination As String, result As ScheduledRunResult,
                           ct As CancellationToken)
-        ExecuteBackupCore(op, source, destination, source, destination, Nothing, result, ct, Nothing)
+        ExecuteBackupCore(op, source, destination, If(op.IsBackupSet, op.BackupSetName, source), destination, Nothing, result, ct, Nothing)
     End Sub
 
     Private Sub ExecuteBackupCore(op As ScheduledOperation, source As String, destination As String,
                                   sourceText As String, destinationText As String, destinationSide As ProviderSide,
                                   result As ScheduledRunResult, ct As CancellationToken,
                                   stagedSkippedLinks As IReadOnlyList(Of String))
-        Dim exe As String = services.LocateFileDo.Invoke()
+        Dim resolved As BackupFileDoResolution = FileDoBackupProbe.ResolveForBackup(services, op)
+        If resolved.FailureCode.Length > 0 OrElse String.IsNullOrEmpty(resolved.Exe) Then
+            Dim detail As String = If(resolved.FailureDetail, "")
+            If detail.Length = 0 Then detail = If(resolved.FailureCode, "")
+            HitWall(result, If(detail.Length > 0, detail, "filedo-missing"))
+            Return
+        End If
+        Dim exe As String = resolved.Exe
         Dim password As String = If(op.BackupSealed, services.BackupPassword.Invoke(op.Id), "")
         ct.ThrowIfCancellationRequested()
 
@@ -1149,11 +1199,20 @@ Friend NotInheritable Class ScheduledExecutor
         Dim beforeSet As Dictionary(Of String, String) =
             If(isDated AndAlso destinationSide Is Nothing, BackupCommandLine.ScanDatedSet(destination, stem, op.BackupSealed), Nothing)
 
-        Dim launch As New FillLaunch With {.Exe = exe, .StopFile = stopFile}
-        launch.Arguments = BackupCommandLine.Arguments(
-            source, destination, op.BackupRetention, op.BackupKeepCount, op.BackupKeepDays,
-            op.BackupKeepMonthly, op.BackupSkipLinks, stem, op.BackupSealed, eventsFile, stopFile,
-            op.BackupExcludeDirs, op.BackupExcludeFiles)
+        Dim launch As New FillLaunch With {
+            .Exe = exe,
+            .OperationName = If(op.IsBackupSet, "backup set", "backup"),
+            .EventsFile = eventsFile,
+            .StopFile = stopFile,
+            .UseSharedState = op.IsBackupSet}
+        launch.Arguments = If(op.IsBackupSet,
+            BackupCommandLine.SetArguments(
+                op.BackupSetName, destination, op.BackupRetention, op.BackupKeepCount, op.BackupKeepDays,
+                op.BackupKeepMonthly, op.BackupSkipLinks, stem, op.BackupSealed, eventsFile, stopFile),
+            BackupCommandLine.Arguments(
+                source, destination, op.BackupRetention, op.BackupKeepCount, op.BackupKeepDays,
+                op.BackupKeepMonthly, op.BackupSkipLinks, stem, op.BackupSealed, eventsFile, stopFile,
+                op.BackupExcludeDirs, op.BackupExcludeFiles))
         If op.BackupSealed Then launch.ChildEnvironment(BackupCommandLine.PasswordVariable) = password
         Dim outcome As FillLaunchOutcome = services.LaunchFill.Invoke(launch, ct)
         Dim events As FillEvents = FillEvents.Parse(ReadEvents(eventsFile))
@@ -1170,6 +1229,15 @@ Friend NotInheritable Class ScheduledExecutor
         Dim ending As BackupEnding = BackupCommandLine.Classify(events, outcome.ExitCode, outcome.StopRequested)
         Dim skippedCount As Integer = JournalSkippedLinks(op, events, destinationText, stagedSkippedLinks)
         result.Skipped = skippedCount
+        If events IsNot Nothing Then
+            For Each item As String In events.LeftOut
+                Dim code As String = ""
+                Dim path As String = ""
+                ScheduledText.SplitDetail(item, code, path)
+                Journal(op, "backup-left-out", path, destinationText, code)
+                result.LeftOut.Add(item)
+            Next
+        End If
         result.Verdict = BackupCommandLine.Verdict(events, outcome.ExitCode, op.BackupRetention, skippedCount)
         result.Files = CInt(Math.Min(Integer.MaxValue, Math.Max(0L, If(events.Number("files"), 0L))))
         result.Bytes = Math.Max(0L, If(events.Number("bytes"), 0L))
@@ -1188,7 +1256,12 @@ Friend NotInheritable Class ScheduledExecutor
                 result.Outcome = ScheduledRunOutcome.Cancelled
             Case BackupEnding.DefinitionRefused, BackupEnding.Obstacle
                 Journal(op, "backup", sourceText, destinationText, If(ending = BackupEnding.DefinitionRefused, "refused", "wall"))
-                HitWall(result, BackupCommandLine.WallDetail(ending, events, outcome.ExitCode, sourceText, destinationText, Directory.Exists(source)))
+                Dim wall As String = BackupCommandLine.WallDetail(ending, events, outcome.ExitCode, sourceText, destinationText,
+                                                                  op.IsBackupSet OrElse Directory.Exists(source))
+                ' Exit 11 with a reachable destination is the set itself: removed, or its folders are away (FMSWIN-1208).
+                If op.IsBackupSet AndAlso ending = BackupEnding.Obstacle AndAlso outcome.ExitCode.GetValueOrDefault(-1) = 11 AndAlso
+                   Directory.Exists(destination) Then wall = "backup-set-unreachable|" & op.BackupSetName
+                HitWall(result, wall)
             Case BackupEnding.ContainerCredentialOrTamper
                 Journal(op, "backup", sourceText, destinationText, "container-credential-or-tamper")
                 result.Outcome = ScheduledRunOutcome.Failed
@@ -1208,7 +1281,7 @@ Friend NotInheritable Class ScheduledExecutor
                 Journal(op, "backup", sourceText, destinationText, If(ending = BackupEnding.Failed, "failed", "not-proven"))
                 result.Outcome = ScheduledRunOutcome.Failed
                 result.Failed = 1
-                result.FirstError = BackupCommandLine.FailureDetail(ending, events, sourceText)
+                result.FirstError = BackupCommandLine.FailureDetail(ending, events, sourceText, destinationSide IsNot Nothing)
         End Select
     End Sub
 
@@ -1253,6 +1326,7 @@ Friend NotInheritable Class ScheduledExecutor
                         Path.Combine(destination, BackupCommandLine.GenerationName(stem, retired.Value, op.BackupSealed)),
                         artifact, "replaced")
             End If
+            JournalPartialClears(op, events, artifact)
             Journal(op, "backup", sourceText, artifact, "done")
             result.Outcome = ScheduledRunOutcome.Ok
             Return
@@ -1272,6 +1346,7 @@ Friend NotInheritable Class ScheduledExecutor
                         If(op.BackupSealed, BackupRemoteSet.SealedExtension, BackupRemoteSet.ZipExtension))),
                     published.RemoteArtifact, "replaced")
         End If
+        JournalPartialClears(op, destinationSide, published)
         Journal(op, "backup", sourceText, published.RemoteArtifact, "done")
         result.Outcome = ScheduledRunOutcome.Ok
         result.Verdict = String.Format(Globalization.CultureInfo.InvariantCulture,
@@ -1285,6 +1360,26 @@ Friend NotInheritable Class ScheduledExecutor
         If skippedCount > 0 Then
             result.Verdict &= ";skippedLinks=" & skippedCount.ToString(Globalization.CultureInfo.InvariantCulture)
         End If
+    End Sub
+
+    Private Sub JournalPartialClears(op As ScheduledOperation, events As FillEvents, artifact As String)
+        If events Is Nothing Then Return
+        For Each path As String In events.ClearedPartialFiles
+            Journal(op, "backup-partial-clear", path, artifact, "cleared")
+        Next
+        For Each path As String In events.UnclearedPartialFiles
+            Journal(op, "backup-partial-clear", path, artifact, "leftover")
+        Next
+    End Sub
+
+    Private Sub JournalPartialClears(op As ScheduledOperation, destinationSide As ProviderSide,
+                                     published As BackupPublishResult)
+        For Each name As String In published.ClearedPartials
+            Journal(op, "backup-partial-clear", destinationSide.Combine(name), published.RemoteArtifact, "cleared")
+        Next
+        For Each name As String In published.LeftoverPartials
+            Journal(op, "backup-partial-clear", destinationSide.Combine(name), published.RemoteArtifact, "leftover")
+        Next
     End Sub
 
     Private Sub FinishDatedBackup(op As ScheduledOperation, sourceText As String, destination As String,
@@ -1311,6 +1406,7 @@ Friend NotInheritable Class ScheduledExecutor
                     Journal(op, "backup-retire", Path.Combine(destination, retiredName), artifact, "retired")
                 Next
             End If
+            JournalPartialClears(op, events, artifact)
             Journal(op, "backup", sourceText, artifact, "done")
             result.Outcome = ScheduledRunOutcome.Ok
             Return
@@ -1336,6 +1432,7 @@ Friend NotInheritable Class ScheduledExecutor
         For Each retiredName As String In published.RetiredNames
             Journal(op, "backup-retire", destinationSide.Combine(retiredName), published.RemoteArtifact, "retired")
         Next
+        JournalPartialClears(op, destinationSide, published)
         Journal(op, "backup", sourceText, published.RemoteArtifact, "done")
         result.Outcome = ScheduledRunOutcome.Ok
         result.Verdict = String.Format(Globalization.CultureInfo.InvariantCulture,
@@ -1365,18 +1462,12 @@ Friend NotInheritable Class ScheduledExecutor
     End Function
 
     ''' <summary>The wall of a backup that cannot start whatever its folders are: no FileDO, a FileDO without the needed
-    ''' retention or skip-links option, or a sealed backup with no stored password. "" when none applies.</summary>
+    ''' retention, skip-links, or exclude option, or a sealed backup with no stored password. "" when none applies.</summary>
     Private Function BackupToolWall(op As ScheduledOperation) As String
-        Dim exe As String = services.LocateFileDo.Invoke()
-        If exe.Length = 0 Then Return "filedo-missing"
-        If op.BackupRetention = BackupRetentionMode.Dated Then
-            If Not services.FileDoHasBackupDatedRetention.Invoke(exe) Then Return "backup-filedo-unsupported"
-        Else
-            If Not services.FileDoHasBackupGenerations.Invoke(exe) Then Return "backup-filedo-unsupported"
+        Dim resolved As BackupFileDoResolution = FileDoBackupProbe.ResolveForBackup(services, op)
+        If resolved.FailureCode.Length > 0 Then
+            Return If(String.IsNullOrEmpty(resolved.FailureDetail), resolved.FailureCode, resolved.FailureDetail)
         End If
-        If op.BackupSkipLinks AndAlso Not services.FileDoHasBackupSkipLinks.Invoke(exe) Then Return "backup-filedo-unsupported"
-        Dim hasExcludes As Boolean = Not String.IsNullOrEmpty(op.BackupExcludeDirs) OrElse Not String.IsNullOrEmpty(op.BackupExcludeFiles)
-        If hasExcludes AndAlso Not services.FileDoHasBackupExcludes.Invoke(exe) Then Return "backup-filedo-unsupported"
         If op.BackupSealed AndAlso services.BackupPassword.Invoke(op.Id).Length = 0 Then Return ScheduledExportPackage.BackupNoPasswordCode
         Return ""
     End Function
@@ -1428,11 +1519,16 @@ Friend NotInheritable Class ScheduledExecutor
     ''' answer - an SMB resource connected for the look and released at once, an SFTP resource connected and read.
     ''' Read-only and silent.</summary>
     Private Function BackupPreflight(op As ScheduledOperation) As SideProblem
-        If BackupToolWall(op).Length > 0 Then Return New SideProblem(SideProblemKind.Unreachable, op.Source.Describe())
+        If BackupToolWall(op).Length > 0 Then Return New SideProblem(SideProblemKind.Unreachable, op.DescribeSource())
         Dim held As New List(Of IScheduledSide)()
         Try
             Dim folder As String = ""
-            If OpenBackupFolder(op.Source, "source", held, folder) IsNot Nothing Then
+            If op.IsBackupSet Then
+                Dim names As List(Of String) = services.ListBackupSets.Invoke(FileDoBackupProbe.ResolveForBackup(services, op).Exe)
+                If names Is Nothing OrElse Not names.Contains(op.BackupSetName, StringComparer.OrdinalIgnoreCase) Then
+                    Return New SideProblem(SideProblemKind.Unreachable, op.DescribeSource())
+                End If
+            ElseIf OpenBackupFolder(op.Source, "source", held, folder) IsNot Nothing Then
                 Return New SideProblem(SideProblemKind.Unreachable, op.Source.Describe())
             End If
             If OpenBackupFolder(op.Destination, "destination", held, folder) IsNot Nothing Then
@@ -1519,7 +1615,7 @@ Friend NotInheritable Class ScheduledExecutor
         If op.Action = ScheduledAction.FillFreeSpace Then Return FillPreflight(op)
         If op.Action = ScheduledAction.Backup Then
             ' A refused definition does not come back by itself at its slots; a manual run or an edit tries it again.
-            If IsRefusedDefinition(op) Then Return New SideProblem(SideProblemKind.Unreachable, op.Source.Describe())
+            If IsRefusedDefinition(op) Then Return New SideProblem(SideProblemKind.Unreachable, op.DescribeSource())
             Return BackupPreflight(op)
         End If
         Dim sourceOpen As ScheduledSideOpen = services.OpenSide.Invoke(op.Source)

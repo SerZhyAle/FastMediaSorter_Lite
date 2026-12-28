@@ -49,6 +49,13 @@ Friend NotInheritable Class LiveBroadcastOptions
         settings.Save(_write)
     End Sub
 
+    ''' <summary>Stores the port viewers connect to, for <c>setup lan-viewers --port</c>. The next start binds it.</summary>
+    Friend Sub SetAudioPort(port As Integer)
+        Dim settings As LiveProducerSettings = Load()
+        settings.AudioPort = port
+        settings.Save(_write)
+    End Sub
+
     ''' <summary>Stores "allow viewers on my network". While a broadcast runs the choice is applied to it FIRST (the HTTP listener is
     ''' rebound by <see cref="LiveBroadcastController.UpdateNetwork"/>) and is stored only when that succeeded: a refusal comes back
     ''' as the failed result, nothing is saved and the previous setting stays in force on air and on disk. With no broadcast

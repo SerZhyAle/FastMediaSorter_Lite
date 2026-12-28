@@ -121,4 +121,82 @@ Public NotInheritable Class DevicesPageTests
         Next
     End Sub
 
+    <Fact>
+    Public Async Function MyDevices_and_access_mode_groups_expose_expected_ids_actions_and_link_screen() As Task
+        Dim fx As New ViewerFixture()
+        Dim backend As New FixtureDevicesBackend(empty:=False)
+        Dim peerWithStorage As New ViewerMyDeviceItem(
+            "entry-1", "dev-a", "Office PC", "fms-windows", ExchangeWire.PresenceOnline, "",
+            ExchangeKitMyDeviceStatus.LinkedMember, 2UI, True, "res-1", True, True)
+        Dim peerNoStorage As New ViewerMyDeviceItem(
+            "entry-1", "dev-b", "Phone", "fms-android", ExchangeWire.PresenceOffline, "2026-12-26T10:00:00Z",
+            ExchangeKitMyDeviceStatus.LinkedMember, 2UI, False, "", True, True)
+        Dim oldPeer As New ViewerMyDeviceItem(
+            "entry-1", "dev-old", "Old Phone", "fms-android", ExchangeWire.PresenceOnline, "",
+            ExchangeKitMyDeviceStatus.UpdateNeeded, 0UI, False, "", False, False)
+        backend.CustomMyDevicesSnapshot = New ViewerMyDevicesSnapshot(
+            1, True, RemoteControlAccessMode.Personal, True, True,
+            {peerWithStorage, peerNoStorage}, {oldPeer}, "entry-1")
+
+        Dim page = DevicesPage.Build(fx.Context(), backend)
+        Dim myDevGroup = page.Above.Single(Function(g) g.Id = ExternalControlElementIds.MyDevices)
+        Assert.Equal({ExternalControlElementIds.MyDevicesAdd, ExternalControlElementIds.MyDevicesLog},
+                     myDevGroup.Commands.Select(Function(c) c.Id).ToArray())
+
+        Dim rows = myDevGroup.DynamicRows.Invoke()
+        Assert.Contains(rows, Function(r) r.Id = ExternalControlElementIds.MyDevicesUpgradeOffer)
+        Assert.Contains(rows, Function(r) r.Id = ExternalControlElementIds.MyDevicesServerUpdate)
+        Assert.Contains(rows, Function(r) r.Id = ExternalControlElementIds.MyDevicesUpdateDevice)
+
+        Dim row1 = Assert.IsType(Of ActionSetting)(rows.Single(Function(r) r.Id = ExternalControlElementIds.MyDevice(1)))
+        Assert.Equal({ExternalControlElementIds.MyDeviceOpenFiles(1), ExternalControlElementIds.MyDeviceControl(1), ExternalControlElementIds.MyDeviceRemove(1)},
+                     row1.Commands.Select(Function(c) c.Id).ToArray())
+        Dim row2 = Assert.IsType(Of ActionSetting)(rows.Single(Function(r) r.Id = ExternalControlElementIds.MyDevice(2)))
+        Assert.Equal({ExternalControlElementIds.MyDeviceControl(2), ExternalControlElementIds.MyDeviceRemove(2)},
+                     row2.Commands.Select(Function(c) c.Id).ToArray())
+
+        Dim emptyCtx As New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), Nothing)
+        Await row1.Commands(0).Run.Invoke(emptyCtx)
+        Await row1.Commands(1).Run.Invoke(emptyCtx)
+        Await row1.Commands(2).Run.Invoke(emptyCtx)
+        Assert.Contains("OpenPeerFiles:entry-1:dev-a", backend.Actions)
+        Assert.Contains("OpenPeerControl:dev-a", backend.Actions)
+        Assert.Contains("RemoveCircleMember:entry-1:dev-a", backend.Actions)
+
+        Dim modeGroup = page.Above.Single(Function(g) g.Id = "access-mode-advanced")
+        Assert.False(modeGroup.InitiallyOpen)
+        Dim modeChoice = Assert.IsType(Of ChoiceSetting)(modeGroup.Rows.Single(Function(r) r.Id = ExternalControlElementIds.AccessMode))
+        Assert.Equal({ExternalControlElementIds.AccessModePersonal, ExternalControlElementIds.AccessModeStrict},
+                     modeChoice.Choices.Invoke().Select(Function(c) c.AutomationId).ToArray())
+        Assert.Contains(modeGroup.Rows, Function(r) r.Id = ExternalControlElementIds.AccessModeNote)
+        modeChoice.Write.Invoke("personal")
+        Assert.Equal(RemoteControlAccessMode.Personal, backend.GetAccessMode())
+
+        ' Single-act link-screen exposes all required ids and never asks which mode to use
+        Dim linkDlg = ViewerLinkDeviceDialog.CreateDialog(Nothing, activeSas:=New ViewerLinkSasState("Pixel 8", "123456"))
+        Assert.Equal(ExternalControlElementIds.LinkScreen, linkDlg.Id)
+        Dim allIds = linkDlg.Groups.SelectMany(Function(g) g.Rows).Select(Function(r) r.Id).ToArray()
+        Assert.Contains(ExternalControlElementIds.LinkOptInNote, allIds)
+        Assert.Contains(ExternalControlElementIds.LinkSasPrompt, allIds)
+        Assert.Contains(ExternalControlElementIds.LinkSasCode, allIds)
+        Assert.DoesNotContain(ExternalControlElementIds.AccessMode, allIds)
+        Assert.Equal({ExternalControlElementIds.LinkQr, ExternalControlElementIds.LinkFileSave, ExternalControlElementIds.LinkFileOpen},
+                     linkDlg.Commands.Select(Function(c) c.Id).ToArray())
+        Assert.Contains(linkDlg.Answers, Function(a) a.Id = ExternalControlElementIds.LinkConfirm)
+    End Function
+
+    <Fact>
+    Public Sub Attach_all_report_groups_skipped_folders_by_device_and_program_even_with_parentheses()
+        Dim skipped As New List(Of ExchangeSkippedFolder) From {
+            New ExchangeSkippedFolder("Camera", "MARK (FMS Share)", ExchangeAttachOutcome.PinNeeded, deviceOnline:=True, product:="fms-windows"),
+            New ExchangeSkippedFolder("Docs", "MARK (FMS Share)", ExchangeAttachOutcome.NoAccess, deviceOnline:=False, product:="fms-android"),
+            New ExchangeSkippedFolder("Music", "fms-android", ExchangeAttachOutcome.Unusable, deviceOnline:=True, product:="fms-android")}
+        Dim report As ReportDialog = DevicesPage.AttachAllReport(New ExchangeAttachAllResult(True, 0, 0, skipped))
+        Assert.Equal(
+            {"MARK (FMS Share) - " & ProductNames.Full,
+             "MARK (FMS Share) - Fast Media Sorter & Organizer for Android",
+             "Fast Media Sorter & Organizer for Android"},
+            report.Sections.Select(Function(s) s.Caption).ToArray())
+    End Sub
+
 End Class

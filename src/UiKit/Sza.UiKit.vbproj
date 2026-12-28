@@ -11,18 +11,33 @@
     <OptionCompare>Binary</OptionCompare>
     <OptionInfer>On</OptionInfer>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <!-- FMSWIN-0576: package identity. Version follows the contracts catalog's compatibility
-         rules mapped onto SemVer: MAJOR a shape an older consumer cannot absorb, MINOR additive,
-         PATCH a defect fix; below 1.0 the kit is a draft that may still change shape. -->
-    <Version>0.16.0</Version>
+    <!-- FMSWIN-0576 / FMSWIN-1390: package identity. Version follows the date-time YY.MMDD.HHmm
+         release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4); older 0.x SemVer
+         versions stay below every date-time version. -->
+    <Version>26.1228.1630</Version>
     <PackageId>Sza.UiKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>The Windows UI kit of the SZA product family: the accepted control families, themes and shell of the unified interface standard.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <EnablePackageValidation>true</EnablePackageValidation>
     <!-- the list of the two viewer projects on 2026-11-25; when it changes there, it changes here -->
     <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>
   </PropertyGroup>
+  <!-- FMSWIN-1392 / FMSWIN-1368: baseline package validation against the previous release when present in dist/nuget/
+       (clean-checkout safe). scripts/Pack-UiKit.ps1 resolves the highest strictly older baseline dynamically. -->
+  <PropertyGroup Condition="'$(PackageValidationBaselinePath)' == '' and Exists('..\..\dist\nuget\Sza.UiKit.26.1227.1612.nupkg')">
+    <PackageValidationBaselineVersion>26.1227.1612</PackageValidationBaselineVersion>
+    <PackageValidationBaselinePath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)..\..\dist\nuget\Sza.UiKit.26.1227.1612.nupkg'))</PackageValidationBaselinePath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(PackageValidationBaselinePath)' == '' and Exists('..\..\dist\nuget\Sza.UiKit.0.19.2.nupkg')">
+    <PackageValidationBaselineVersion>0.19.2</PackageValidationBaselineVersion>
+    <PackageValidationBaselinePath>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)..\..\dist\nuget\Sza.UiKit.0.19.2.nupkg'))</PackageValidationBaselinePath>
+  </PropertyGroup>
   <ItemGroup>
+    <!-- FMSWIN-1409: committed local feed packages\atomicfile (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
+    <!-- FMSWIN-1425: committed local feed packages\clipboardguard (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
     <InternalsVisibleTo Include="Ui.Tests" />
     <InternalsVisibleTo Include="Companion.Tests" />
   </ItemGroup>
@@ -33,5 +48,13 @@
          explicit PackagePath is packed as a directory. -->
     <None Include="..\..\dist\nuget\LICENSE.txt" Pack="true" PackagePath="LICENSE.txt" Visible="false" />
     <None Include="..\..\dist\nuget\uikit-tokens.json" Pack="true" PackagePath="content\uikit-tokens.json" Visible="false" />
+    <!-- FMSWIN-1390: LIBRARY-PACKAGE 0.1 manifest written by scripts/Pack-UiKit.ps1 before packing. -->
+    <None Include="..\..\dist\nuget\uikit\sza-library.json" Condition="Exists('..\..\dist\nuget\uikit\sza-library.json')" Pack="true" PackagePath="sza-library.json" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- FMSWIN-1364: optional 13-language chrome defaults embedded inside Sza.UiKit. -->
+    <EmbeddedResource Include="Host\uikit-strings.json" LogicalName="Sza.UiKit.uikit-strings.json" />
+    <!-- FMSWIN-1366: embedded ICON-SET single-colour glyph pack (zero disk/network lookup). -->
+    <EmbeddedResource Include="Glyphs\uikit-glyphs.json" LogicalName="Sza.UiKit.uikit-glyphs.json" />
   </ItemGroup>
 </Project>

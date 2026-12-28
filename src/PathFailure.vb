@@ -88,6 +88,12 @@ Public Module PathFailure
     ''' <summary>ERROR_INVALID_PARAMETER: what the same enumeration answers on .NET 10, which
     ''' asks the directory differently. Measured, not assumed - see PathFailureTests.</summary>
     Private Const HResultInvalidParameter As Integer = &H80070057
+    ''' <summary>ERROR_INVALID_NAME: invalid characters or an oversized path segment.</summary>
+    Private Const HResultInvalidName As Integer = &H8007007B
+    ''' <summary>ERROR_BAD_PATHNAME: malformed path syntax reported by Windows.</summary>
+    Private Const HResultBadPathname As Integer = &H800700A1
+    ''' <summary>ERROR_FILENAME_EXCED_RANGE: filename or extension exceeds Windows limits.</summary>
+    Private Const HResultFilenameExcedRange As Integer = &H800700CE
 
     ''' <summary>
     ''' Turns an exception into a category.
@@ -126,7 +132,8 @@ Public Module PathFailure
                     Return PathFailureKind.Exists
                 Case HResultSharingViolation, HResultLockViolation
                     Return PathFailureKind.Locked
-                Case HResultDirectoryNameInvalid, HResultInvalidParameter
+                Case HResultDirectoryNameInvalid, HResultInvalidParameter,
+                     HResultInvalidName, HResultBadPathname, HResultFilenameExcedRange
                     Return PathFailureKind.Invalid
             End Select
             ' Everything left under IOException is the transport: the session dropped, the

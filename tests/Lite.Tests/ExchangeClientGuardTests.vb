@@ -168,9 +168,39 @@ Public Class ExchangeClientGuardTests
 
     <Fact>
     Public Sub The_x86_project_lists_none_of_the_client_library()
-        Dim text As String = File.ReadAllText(Path.Combine(Root(), "src", "FastMediaSorter.vbproj"))
-        Assert.DoesNotContain("Exchange\", text, StringComparison.OrdinalIgnoreCase)
-        Assert.DoesNotContain("\Exchange", text, StringComparison.OrdinalIgnoreCase)
+        ' FMSWIN-1358: net48 x86 adopts only the packed, WinForms-free, worker-free Sza.ExchangeKit.Core package
+        ' from packages\exchangekitcore while continuing to exclude src\Exchange\, outer Sza.ExchangeKit, ZXing,
+        ' fms-share-worker, and buildTransitive assets.
+        Dim vbproj As String = File.ReadAllText(Path.Combine(Root(), "src", "FastMediaSorter.vbproj"))
+        Dim pkgs As String = File.ReadAllText(Path.Combine(Root(), "src", "packages.config"))
+        Dim nugetCfg As String = File.ReadAllText(Path.Combine(Root(), "nuget.config"))
+
+        Assert.DoesNotContain("Exchange\", vbproj, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("\Exchange", vbproj, StringComparison.OrdinalIgnoreCase)
+        Assert.Contains("<DefineConstants>NETFRAMEWORK=True</DefineConstants>", vbproj, StringComparison.Ordinal)
+
+        Dim vbprojWithoutCore As String = vbproj.Replace("Sza.ExchangeKit.Core", "", StringComparison.OrdinalIgnoreCase)
+        Dim pkgsWithoutCore As String = pkgs.Replace("Sza.ExchangeKit.Core", "", StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("Sza.ExchangeKit", vbprojWithoutCore, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("Sza.ExchangeKit", pkgsWithoutCore, StringComparison.OrdinalIgnoreCase)
+
+        For Each forbidden As String In {"ZXing", "fms-share-worker", "buildTransitive"}
+            Assert.DoesNotContain(forbidden, vbproj, StringComparison.OrdinalIgnoreCase)
+            Assert.DoesNotContain(forbidden, pkgs, StringComparison.OrdinalIgnoreCase)
+        Next
+
+        Dim m As Match = Regex.Match(pkgs, "id=""Sza\.ExchangeKit\.Core""\s+version=""([^""]+)""\s+targetFramework=""net48""")
+        Assert.True(m.Success, "src/packages.config must pin Sza.ExchangeKit.Core for net48")
+        Dim coreVersion As String = m.Groups(1).Value
+        Assert.Contains("..\packages\Sza.ExchangeKit.Core." & coreVersion & "\lib\net48\Sza.ExchangeKit.Core.dll", vbproj, StringComparison.Ordinal)
+        Assert.Contains("FmsPayloadmanaged/Sza.ExchangeKit.Core.dll", vbproj, StringComparison.Ordinal)
+
+        Dim nupkg As String = Path.Combine(Root(), "packages", "exchangekitcore", "Sza.ExchangeKit.Core." & coreVersion & ".nupkg")
+        Assert.True(File.Exists(nupkg), "vendored package missing: " & nupkg)
+        Assert.True(File.Exists(nupkg & ".sha256"), "vendored sidecar missing: " & nupkg & ".sha256")
+        Assert.Contains("key=""sza-exchangekitcore-local"" value=""packages\exchangekitcore""", nugetCfg, StringComparison.Ordinal)
+        Assert.Contains("<package pattern=""Sza.ExchangeKit.Core"" />", nugetCfg, StringComparison.Ordinal)
+        Assert.DoesNotMatch("(?s)<packageSources[^>]*>\s*<clear\s*/?>", nugetCfg)
     End Sub
 
     ''' <summary>L0278 7.6, library placement: the viewer compiles src\Exchange because the folder is shared, but administering a server is
@@ -197,24 +227,45 @@ Public Class ExchangeClientGuardTests
     Public Sub Every_library_file_is_whole_file_modern_only()
         Dim files As String() = LibraryFiles()
         Assert.NotEmpty(files)
+        Dim outerOnly As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+            "ExchangeQrDecoder.vb",
+            "Connection_Diagnosis_Dialog.vb",
+            "ConnectionDiagnosisActions.vb"
+        }
         For Each f As String In files
+            Dim name As String = Path.GetFileName(f)
             Dim lines As String() = File.ReadAllLines(f).Where(Function(l) l.Trim().Length > 0).ToArray()
-            Assert.True(lines.First().Trim() = "#If Not NETFRAMEWORK Then", Path.GetFileName(f) & " must open with #If Not NETFRAMEWORK Then")
-            Assert.True(lines.Last().Trim() = "#End If", Path.GetFileName(f) & " must close with #End If")
+            Dim expectedOpen As String = If(outerOnly.Contains(name), "#If Not NETFRAMEWORK Then", "#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then")
+            Assert.True(lines.First().Trim() = expectedOpen, name & " must open with " & expectedOpen)
+            Assert.True(lines.Last().Trim() = "#End If", name & " must close with #End If")
         Next
     End Sub
 
     <Fact>
     Public Sub The_kit_compiles_the_whole_folder_and_both_programs_reference_it()
-        ' FMSWIN-0900: src\Exchange is compiled once, by Sza.ExchangeKit; no program compiles it a second time
+        ' FMSWIN-0900 / FMSWIN-1354 / FMSWIN-1355: src\Exchange (minus WinForms/QR files) and src\RemoteControl are compiled once
+        ' by Sza.ExchangeKit.Core (net48;net8.0-windows;net10.0-windows); Sza.ExchangeKit layers on top via ProjectReference and keeps the 3 UI/QR files.
+        Dim core As String = File.ReadAllText(Path.Combine(Root(), "src", "ExchangeKitCore", "Sza.ExchangeKit.Core.vbproj"))
+        Assert.Contains("<TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>", core)
+        Assert.Contains("<DefineConstants>EXCHANGEKIT_CORE=True</DefineConstants>", core)
+        Assert.Contains("..\Exchange\*.vb", core)
+        Assert.Contains("..\RemoteControl\*.vb", core)
+        Assert.Contains("<UseWindowsForms>false</UseWindowsForms>", core)
+        Assert.DoesNotContain("ZXing", core, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("fms-share-worker", core, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("buildTransitive", core, StringComparison.OrdinalIgnoreCase)
         Dim kit As String = File.ReadAllText(Path.Combine(Root(), "src", "ExchangeKit", "Sza.ExchangeKit.vbproj"))
-        Assert.Contains("..\Exchange\*.vb", kit)
+        Assert.Contains("..\ExchangeKitCore\Sza.ExchangeKit.Core.vbproj", kit)
+        Assert.DoesNotContain("..\Exchange\*.vb", kit)
+        Assert.Contains("..\Exchange\ExchangeQrDecoder.vb", kit)
+        Assert.Contains("..\Exchange\Connection_Diagnosis_Dialog.vb", kit)
+        Assert.Contains("..\Exchange\ConnectionDiagnosisActions.vb", kit)
         Dim companion As String = File.ReadAllText(Path.Combine(Root(), "src", "FastMediaSorterCompanion", "FastMediaSorterCompanion.vbproj"))
         Assert.Contains("..\ExchangeKit\Sza.ExchangeKit.vbproj", companion)
         Assert.DoesNotContain("..\Exchange\*.vb", companion)
         Dim modern As String = File.ReadAllText(Path.Combine(Root(), "src", "Modern", "FastMediaSorter.Modern.vbproj"))
         Assert.Contains("..\ExchangeKit\Sza.ExchangeKit.vbproj", modern)
-        Assert.Contains("Exclude=""..\Exchange\**;", modern)
+        Assert.Contains("Exclude=""..\Exchange\**;..\RemoteControl\**;..\ExchangeKit\**;..\ExchangeKitCore\**;", modern)
     End Sub
 
     <Fact>

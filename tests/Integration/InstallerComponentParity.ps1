@@ -69,8 +69,8 @@ function Expect-Throw([string]$name, [string]$message, [scriptblock]$action) {
 Write-Host 'Tier 1 - the mapping'
 # A fresh Windows clone (core.autocrlf=true) holds the scripts in CRLF, and a (?m) '$' matches only before a
 # bare LF, so every '[^\r\n]*$' below would miss every line there: read them as LF.
-$userText = [IO.File]::ReadAllText($userIss, [Text.Encoding]::UTF8).Replace("`r`n", "`n")
-$serverText = [IO.File]::ReadAllText($serverIss, [Text.Encoding]::UTF8).Replace("`r`n", "`n")
+$userText = (Read-FileDoText -Path $userIss -MaxBytes '8MB').Replace("`r`n", "`n")
+$serverText = (Read-FileDoText -Path $serverIss -MaxBytes '8MB').Replace("`r`n", "`n")
 
 function Get-SourceLines([string]$text, [string]$stagePath, [string]$prefix) {
     $esc = [regex]::Escape($stagePath)
@@ -125,23 +125,25 @@ Expect-True "User item 'share\filedo' is fixed in every type (always installed)"
 # --- tier 2: staging -------------------------------------------------------------------------
 Write-Host 'Tier 2 - staging'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $csc)) { Exit-Verdict 'InstallerComponentParity' 2 'the .NET Framework C# compiler (csc.exe) was not found' }
+if (-not (Test-FileDoPath -Path $csc -PathType Leaf)) { Exit-Verdict 'InstallerComponentParity' 2 'the .NET Framework C# compiler (csc.exe) was not found' }
 $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-installer-parity-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Force -Path $work | Out-Null
+[void](New-FileDoDirectory -Path $work)
 $rng = [Random]::new(307)
 
 function New-Exe([string]$name, [string]$version) {
     $src = Join-Path $work "$name.cs"
-    [IO.File]::WriteAllText($src, "[assembly: System.Reflection.AssemblyFileVersion(`"$version`")]`n[assembly: System.Reflection.AssemblyVersion(`"$version`")]`nclass P { static void Main() { } }`n")
+    [void](Write-FileDoText -Path $src -Text "[assembly: System.Reflection.AssemblyFileVersion(`"$version`")]`n[assembly: System.Reflection.AssemblyVersion(`"$version`")]`nclass P { static void Main() { } }`n" -Replace)
     $exe = Join-Path $work "$name.exe"
     $out = & $csc /nologo /target:exe "/out:$exe" $src 2>&1
     if ($LASTEXITCODE -ne 0) { throw "csc failed for ${name}: $out" }
     $exe
 }
 function Write-Blob([string]$path, [int]$bytes = 2048) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $path -Parent) | Out-Null
+    $parent = Split-Path $path -Parent
+    if (-not (Test-FileDoPath -Path $parent -PathType Container)) { [void](New-FileDoDirectory -Path $parent) }
     $b = New-Object byte[] $bytes
     $rng.NextBytes($b)
+    # Synthetic random binary payload blob.
     [IO.File]::WriteAllBytes($path, $b)
 }
 
@@ -151,24 +153,24 @@ function New-FixtureStage {
     param([Parameter(Mandatory)][string]$Name, [string]$OcrModels = 'fast', [bool]$Exchange = $false,
           [string]$Exe = $script:goodExe, [string[]]$Omit = @(), [string[]]$Extra = @())
     $stage = Join-Path $work "stages\$Name\FastMediaSorter-$Version-windows-x64"
-    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    [void](New-FileDoDirectory -Path $stage)
     foreach ($n in 'FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'FastMediaSorterCompanion.exe') { Copy-FileDoItem -Source $Exe -Destination (Join-Path $stage $n) -Replace -Permanent }
-    foreach ($rel in 'Magick.Native.dll', 'x86\libwebpdecoder.dll', 'webview2\win-x64\WebView2Loader.dll', 'companion\fms-share-worker.exe',
+    foreach ($rel in 'Magick.Native-Q8-x64.dll', 'x86\libwebpdecoder.dll', 'webview2\win-x64\WebView2Loader.dll', 'companion\fms-share-worker.exe',
                      'libvlc\win-x64\libvlc.dll', 'libvlc\win-x64\libvlccore.dll', 'libvlc\win-x64\plugins\plugin.dll', 'pdfium.dll') {
         Write-Blob (Join-Path $stage $rel)
     }
-    [IO.File]::WriteAllText((Join-Path $stage 'LICENSE'), "fixture licence`n")
+    [void](Write-FileDoText -Path (Join-Path $stage 'LICENSE') -Text "fixture licence`n" -Replace)
     Write-Blob (Join-Path $stage 'filedo\filedo.exe') 4096
     $hash = Get-FileDoSha256 -Path (Join-Path $stage 'filedo\filedo.exe') -Upper
-    [IO.File]::WriteAllText((Join-Path $stage 'filedo\filedo.sha256'), "$hash  filedo.exe`n")
-    [IO.File]::WriteAllText((Join-Path $stage 'filedo\release.json'), '{"fixture":true}')
-    foreach ($n in 'filedo.carried', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') { [IO.File]::WriteAllText((Join-Path $stage "filedo\$n"), '') }
+    [void](Write-FileDoText -Path (Join-Path $stage 'filedo\filedo.sha256') -Text "$hash  filedo.exe`n" -Replace)
+    [void](Write-FileDoText -Path (Join-Path $stage 'filedo\release.json') -Text '{"fixture":true}' -Replace)
+    foreach ($n in 'filedo.carried', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') { [void](Write-FileDoText -Path (Join-Path $stage "filedo\$n") -Text '' -Replace) }
     if ($OcrModels -ne 'none') { Write-Blob (Join-Path $stage 'tessdata\eng.traineddata') }
     if ($OcrModels -eq 'best') { Write-Blob (Join-Path $stage 'tessdata-best\eng.traineddata') }
     if ($Exchange) {
         Write-Blob (Join-Path $stage 'exchange\fms-exchange-server.exe') 4096
         $xh = Get-FileDoSha256 -Path (Join-Path $stage 'exchange\fms-exchange-server.exe') -Upper
-        [IO.File]::WriteAllText((Join-Path $stage 'exchange\fms-exchange-server.exe.sha256'), "$xh  fms-exchange-server.exe`n")
+        [void](Write-FileDoText -Path (Join-Path $stage 'exchange\fms-exchange-server.exe.sha256') -Text "$xh  fms-exchange-server.exe`n" -Replace)
     }
     foreach ($rel in $Omit) { Remove-FileDoItem -Path (Join-Path $stage $rel) -Permanent }
     foreach ($rel in $Extra) { Write-Blob (Join-Path $stage $rel) }
@@ -183,7 +185,7 @@ function Invoke-ViewerStaging([string]$Stage, [string]$Destination, [string]$Sta
     & $stageViewer -UserStage $Stage -Destination $Destination -Version $StageVersion 6>$null
 }
 function Get-Relative([string]$Root) {
-    if (-not (Test-Path -LiteralPath $Root)) { return @() }
+    if (-not (Test-FileDoPath -Path $Root)) { return @() }
     @(Get-InstallerStageRelativePaths -Stage $Root)
 }
 function Test-Under([string[]]$Files, [string]$Prefix) { @($Files | Where-Object { $_ -eq $Prefix -or $_.StartsWith($Prefix + '\') }).Count -gt 0 }
@@ -210,7 +212,7 @@ try {
         $staged[$mode.Name] = @{ Stage = $stage; Manifest = $manifest; Dest = $dest; Mode = $mode }
         $n = "[$($mode.Name): OCR '$($mode.Ocr)', exchange gate $(if ($mode.Exchange) { 'open' } else { 'shut' })]"
 
-        Expect-True "$n viewer tree holds both executables and the libraries they load" ((@('FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'Magick.Native.dll', 'x86\libwebpdecoder.dll', 'LICENSE') | Where-Object { $_ -notin $viewer }).Count -eq 0) 'a viewer file did not arrive under viewer\'
+        Expect-True "$n viewer tree holds both executables and the libraries they load" ((@('FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'Magick.Native-Q8-x64.dll', 'x86\libwebpdecoder.dll', 'LICENSE') | Where-Object { $_ -notin $viewer }).Count -eq 0) 'a viewer file did not arrive under viewer\'
         Expect-True "$n viewer tree carries no support payload and nothing of the share side" (-not ((Test-Under $viewer 'libvlc') -or (Test-Under $viewer 'tessdata') -or (Test-Under $viewer 'tessdata-best') -or ('pdfium.dll' -in $viewer) -or (Test-Under $viewer 'companion') -or (Test-Under $viewer 'filedo') -or (Test-Under $viewer 'exchange') -or ('FastMediaSorterCompanion.exe' -in $viewer))) 'viewer\ holds a file that belongs elsewhere'
         Expect-True "$n codecs and PDFium are offered" (('libvlc\win-x64\libvlc.dll' -in $support) -and ('libvlc\win-x64\libvlccore.dll' -in $support) -and ('libvlc\win-x64\plugins\plugin.dll' -in $support) -and ('pdfium.dll' -in $support)) 'viewer-support\ lacks libvlc or pdfium.dll'
         Expect-True "$n the fast OCR models are offered exactly when the options carry them" ((Test-Under $support 'tessdata') -eq ($mode.Ocr -ne 'none')) 'viewer-support\tessdata does not follow the OCR option'
@@ -236,6 +238,7 @@ try {
         @{ Name = 'pdfium';        Omit = 'pdfium.dll';    Ocr = 'fast'; Text = 'no pdfium.dll' },
         @{ Name = 'tessdata';      Omit = 'tessdata';      Ocr = 'fast'; Text = 'no tessdata' },
         @{ Name = 'tessdata-best'; Omit = 'tessdata-best'; Ocr = 'best'; Text = 'no tessdata-best' },
+        @{ Name = 'magick';        Omit = 'Magick.Native-Q8-x64.dll'; Ocr = 'fast'; Text = 'Magick.Native-Q8-x64.dll' },
         @{ Name = 'worker';        Omit = 'companion\fms-share-worker.exe'; Ocr = 'fast'; Text = 'companion\fms-share-worker.exe' },
         @{ Name = 'filedo';        Omit = 'filedo\release.json'; Ocr = 'fast'; Text = 'filedo\release.json' }
     )) {
@@ -244,7 +247,8 @@ try {
     }
 
     $s = New-FixtureStage -Name 'badfiledo'
-    Add-Content -LiteralPath (Join-Path $s 'filedo\filedo.exe') -Value 'x'
+    # Binary fixture blob tamper; filedo write-text is text-only.
+    [IO.File]::AppendAllText((Join-Path $s 'filedo\filedo.exe'), 'x')
     Expect-Throw 'a FileDO that does not match its checksum cannot be recorded' 'FileDO checksum is invalid' { Record-Stage $s }
 
     $s = New-FixtureStage -Name 'unrunnable-filedo'
@@ -260,7 +264,8 @@ try {
     # After the record: changed, removed, added, or a record that claims more than the stage holds.
     $s = New-FixtureStage -Name 'tamper-changed'
     [void](Record-Stage $s)
-    Add-Content -LiteralPath (Join-Path $s 'libvlc\win-x64\libvlc.dll') -Value 'x'
+    # Binary fixture blob tamper; filedo write-text is text-only.
+    [IO.File]::AppendAllText((Join-Path $s 'libvlc\win-x64\libvlc.dll'), 'x')
     Expect-Throw 'a payload file changed after the record stops the Server packaging' 'changed: libvlc\win-x64\libvlc.dll' { Invoke-ViewerStaging $s (Join-Path $work 'server\tamper-changed') }
     $s = New-FixtureStage -Name 'tamper-removed'
     [void](Record-Stage $s)
@@ -273,12 +278,12 @@ try {
     $s = New-FixtureStage -Name 'claims-more'
     $manifestPath = Get-InstallerPayloadManifestPath -Stage $s
     [void](Record-Stage $s 'fast')
-    [IO.File]::WriteAllText($manifestPath, ([IO.File]::ReadAllText($manifestPath).Replace('"ocrModels": "fast"', '"ocrModels": "best"')))
+    [void](Write-FileDoText -Path $manifestPath -Text ((Read-FileDoText -Path $manifestPath -MaxBytes '8MB').Replace('"ocrModels": "fast"', '"ocrModels": "best"')) -Replace)
     Expect-Throw 'a record that claims the best models the stage does not hold stops the Server packaging' 'records no files' { Invoke-ViewerStaging $s (Join-Path $work 'server\claims-more') }
 
     $s = $staged['fast'].Stage
     $busy = Join-Path $work 'server\busy'
-    New-Item -ItemType Directory -Force -Path (Join-Path $busy 'viewer') | Out-Null
+    [void](New-FileDoDirectory -Path (Join-Path $busy 'viewer'))
     Expect-Throw 'staging into a Server stage that already has a viewer folder is refused' 'already exists' { Invoke-ViewerStaging $s $busy }
 
     # --- tier 3: the real compiler ------------------------------------------------------------
@@ -292,13 +297,13 @@ try {
             "${env:ProgramFiles}\Inno Setup 6\ISCC.exe")
         $onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
         if ($onPath) { $candidates = @($onPath.Source) + $candidates }
-        foreach ($c in $candidates) { if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { $iscc = $c; break } }
+        foreach ($c in $candidates) { if ($c -and (Test-FileDoPath -Path $c -PathType Leaf)) { $iscc = $c; break } }
         if (-not $iscc) { Fail 'Inno Setup is installed' 'ISCC.exe was not found: the setups could not be compiled' }
         else {
             $compiled = $true
             function Invoke-Iscc([string]$Script, [string]$Stage, [string[]]$Defines) {
                 $out = Join-Path $work ('iscc-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-                New-Item -ItemType Directory -Force -Path $out | Out-Null
+                [void](New-FileDoDirectory -Path $out)
                 $arguments = @("/DVersion=$Version", "/DSourceDir=$Stage", "/O$out", '/DFastCompression') + $Defines + @($Script)
                 $lines = @(& $iscc @arguments 2>&1 | ForEach-Object { "$_" })
                 $embedded = @($lines | Where-Object { $_ -match '^\s*Compressing: ' } | ForEach-Object { ($_ -replace '^\s*Compressing: ', '').Trim() })
@@ -317,7 +322,7 @@ try {
 
                 # The Server stage exactly as scripts\Build-ServerInstaller.ps1 assembles it.
                 $serverStage = $info.Dest
-                [IO.File]::WriteAllText((Join-Path $serverStage 'LICENSE'), "fixture licence`n")
+                [void](Write-FileDoText -Path (Join-Path $serverStage 'LICENSE') -Text "fixture licence`n" -Replace)
                 & $stageShare -UserStage $info.Stage -Destination $serverStage 6>$null
                 if ($mode.Exchange) { & $stageExchange -Source (Join-Path $info.Stage 'exchange') -Destination $serverStage -Server 6>$null }
 
@@ -325,12 +330,16 @@ try {
                 $server = Invoke-Iscc $serverIss $serverStage $defines
                 foreach ($r in @(@{ Setup = 'User'; Result = $user; Stage = $info.Stage; Name = 'FastMediaSorter-%V-windows-x64-setup.exe' }, @{ Setup = 'Server'; Result = $server; Stage = $serverStage; Name = 'FastMediaSorter-%V-windows-x64-server-setup.exe' })) {
                     $exe = Join-Path $r.Result.OutDir ($r.Name.Replace('%V', $Version))
-                    $ok = ($r.Result.Code -eq 0) -and (Test-Path -LiteralPath $exe -PathType Leaf) -and ((Get-Item -LiteralPath $exe).Length -gt 0)
-                    if ($ok) { Pass "$n the $($r.Setup) setup compiles from the staged payload ($([Math]::Round((Get-Item -LiteralPath $exe).Length / 1KB)) KB)" }
+                    $exeLen = if (Test-FileDoPath -Path $exe -PathType Leaf) { [int64](Get-FileDoInfo -Path $exe).sizeBytes } else { 0L }
+                    $ok = ($r.Result.Code -eq 0) -and ($exeLen -gt 0)
+                    if ($ok) { Pass "$n the $($r.Setup) setup compiles from the staged payload ($([Math]::Round($exeLen / 1KB)) KB)" }
                     else { Fail "$n the $($r.Setup) setup compiles from the staged payload" "ISCC exit $($r.Result.Code): $((@($r.Result.Lines | Select-Object -Last 4)) -join ' | ')" }
                 }
                 if ($user.Code -ne 0 -or $server.Code -ne 0) { continue }
                 if ($user.Embedded.Count -eq 0) { Fail "$n the compiler's list of embedded files is readable" 'no "Compressing:" lines in the ISCC output'; continue }
+
+                # FMSWIN-1268: the Share Manager's native image library is in the Server setup without the viewer.
+                Expect-True "$n the Server setup embeds the Share Manager's native image library" (Test-Embedded $server $serverStage 'Magick.Native-Q8-x64.dll') 'Magick.Native-Q8-x64.dll is not among the embedded files of the Server stage root'
 
                 foreach ($capability in $map.capabilities) {
                     if (-not $capability.stage) { continue }
