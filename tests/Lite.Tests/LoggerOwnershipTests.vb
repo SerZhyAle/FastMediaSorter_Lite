@@ -10,6 +10,13 @@ Imports System.Linq
 Imports System.Threading.Tasks
 Imports Xunit
 
+''' <summary>Tests that drive the process-wide logger run alone. The redactor drops a line it cannot clean within half a
+''' second (a time-out marker takes its place), and on a machine loaded by parallel tests that hit a line the test
+''' reads back (FMSWIN-1197).</summary>
+<CollectionDefinition("AppFileLogger", DisableParallelization:=True)>
+Public NotInheritable Class AppFileLoggerCollection
+End Class
+
 ''' <summary>
 ''' 105 L07 (057.S13-10, S13-12): the log rotation never deletes a generation it does not own and
 ''' keeps stranded data, and initialization is transactional - a failure at any step gives back
