@@ -602,7 +602,7 @@ function Get-FileDoSha256 {
 
 function Get-FileDoDirSha256MapNative([string]$full, [switch]$Upper, [hashtable]$map) {
     $count = 0
-    $basePrefix = $full.TrimEnd('\', '/') + '\'
+    $basePrefix = $full.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     foreach ($f in (Get-ChildItem -LiteralPath $full -Recurse -File -Force)) {
         $rel = if ($f.FullName.StartsWith($basePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
             $f.FullName.Substring($basePrefix.Length) -replace '\\', '/'
@@ -990,8 +990,8 @@ function Compare-FileDoFolders {
         if (-not (Test-Path -LiteralPath $srcFull -PathType Container)) { throw "Compare-FileDoFolders: source folder not found: $Source" }
         if (-not (Test-Path -LiteralPath $dstFull -PathType Container)) { throw "Compare-FileDoFolders: destination folder not found: $Destination" }
 
-        $srcPrefix = $srcFull.TrimEnd('\', '/') + '\'
-        $dstPrefix = $dstFull.TrimEnd('\', '/') + '\'
+        $srcPrefix = $srcFull.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+        $dstPrefix = $dstFull.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
         $srcMap = @{}
         foreach ($f in (Get-ChildItem -LiteralPath $srcFull -Recurse -File -Force)) {
             $rel = $f.FullName.Substring($srcPrefix.Length) -replace '\\', '/'
@@ -1699,7 +1699,7 @@ function Expand-FileDoArchiveEntry {
 }
 
 function Get-FileDoDirectoriesNative([string]$full, [int]$Depth, [string]$Name) {
-    $basePrefix = $full.TrimEnd('\', '/') + '\'
+    $basePrefix = $full.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $dirs = if ($Depth -eq 1) {
         if (-not [string]::IsNullOrWhiteSpace($Name)) {
             @(Get-ChildItem -LiteralPath $full -Directory -Filter $Name -Force -ErrorAction SilentlyContinue)
@@ -1837,7 +1837,7 @@ function Format-FileDoIsoTime($Value) {
 }
 
 function Get-FileDoFilesNative([string]$full, [string]$Name, [int]$Depth, [string]$Sort, [bool]$Descending, [int]$Limit, [bool]$ExcludeHidden, [string[]]$ExcludeDir = @(), [string[]]$ExcludeFile = @()) {
-    $basePrefix = $full.TrimEnd('\', '/') + '\'
+    $basePrefix = $full.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $exclDirs = if ($ExcludeDir.Count -gt 0) { @($ExcludeDir -like '?*') } else { @() }
     $exclFiles = if ($ExcludeFile.Count -gt 0) { @($ExcludeFile -like '?*') } else { @() }
     $rawFiles = New-Object System.Collections.Generic.List[System.IO.FileInfo]
@@ -2151,7 +2151,7 @@ function Get-FileDoSizes {
             throw "Directory not found: $Path"
         }
         $effectiveDepth = if ($Depth -gt 0) { $Depth } else { 1 }
-        $basePrefix = $full.TrimEnd('\', '/') + '\'
+        $basePrefix = $full.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
         $rootFilesBytes = [int64]0
         $rootFilesCount = [int64]0
         $totalBytes = [int64]0
