@@ -8,6 +8,8 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 
 ## [Unreleased]
 
+## [26.12.31.2145] - 2026-12-31
+
 ### Added
 
 - **Animated desktop wallpaper (FMSWIN-1059, FMSWIN-1086, FMSWIN-1087, FMSWIN-1088).** Turn it on from the "Animated wallpaper" ("Install / configure") row on Settings -> About in the 64-bit viewer, select it at the end of interactive setup on Windows 10 and newer (unchecked by default and skipped on silent installs), or run `FastMediaSorter_LITE.exe --wallpaper-install`. Use the tray icon to pause or resume, tune palette, intensity, speed, density, theme, profile and Windows sign-in startup in a 13-language settings dialog, or stop and disable it (which also removes sign-in startup). The wallpaper pauses under Energy Saver, disabled animation effects, screen lock or occlusion, stops before an upgrade and is removed on uninstall.
