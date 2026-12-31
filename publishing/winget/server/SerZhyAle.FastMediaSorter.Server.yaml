@@ -24,7 +24,7 @@
 # sidecar and verify it against the downloaded file, never type one by hand.
 
 PackageIdentifier: SerZhyAle.FastMediaSorter.Server
-PackageVersion: "26.12.20.1850"
+PackageVersion: "26.12.31.2145"
 DefaultLocale: en-US
 ManifestType: version
 ManifestVersion: 1.12.0

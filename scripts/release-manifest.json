@@ -1,24 +1,24 @@
 {
   "_about": "The release facts the site shows (ticket 207 F3, ticket L0301). Written by scripts/Set-ReleaseManifest.ps1 from the published GitHub release, read by scripts/Build-SitePages.ps1; never edited by hand.",
-  "version": "26.12.20.1850",
-  "date": "2026-12-21",
+  "version": "26.12.31.2145",
+  "date": "2026-12-31",
   "assets": {
-    "setup": "FastMediaSorter-26.12.20.1850-windows-x64-setup.exe",
-    "zip": "FastMediaSorter-26.12.20.1850-windows-x64.zip",
-    "serverSetup": "FastMediaSorter-26.12.20.1850-windows-x64-server-setup.exe"
+    "setup": "FastMediaSorter-26.12.31.2145-windows-x64-setup.exe",
+    "zip": "FastMediaSorter-26.12.31.2145-windows-x64.zip",
+    "serverSetup": "FastMediaSorter-26.12.31.2145-windows-x64-server-setup.exe"
   },
   "files": {
     "setup": {
-      "size": 500884606,
-      "sha256": "5504427bcdbaa3a50825a06cfa3ac65873fa442a28a4ebe49ff81e6739820a93"
+      "size": 446174857,
+      "sha256": "ebb877a636b08dc35c4d1a2df02f1fb077f7bb178c841d3c0a4771cc2cf5e29e"
     },
     "zip": {
-      "size": 606156599,
-      "sha256": "c08fef6a79806d34c319e182080cd56a04c0a089b1afe9fbf88cb4b2b1d2935a"
+      "size": 533619591,
+      "sha256": "2c1a70b00fd357d2d0d20168f4add140d849689f301d8679c352f0c7fae2cd65"
     },
     "serverSetup": {
-      "size": 501101361,
-      "sha256": "9149336854fa11a78504d2a5c0e3a666e05f8ed359f1ca49e01da74f6799aeb5"
+      "size": 453542352,
+      "sha256": "2285460d556365cbec1ff6cda4f7fe4005f40922dbc5b11c10add90f19ca138f"
     }
   }
 }
