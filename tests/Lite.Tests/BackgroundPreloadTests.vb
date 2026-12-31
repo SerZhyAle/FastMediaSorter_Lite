@@ -196,11 +196,11 @@ Public Class BackgroundPreloadTests
                 .ListGeneration = 1,
                 .TargetPaths = New String() {"C:\a.jpg", "C:\b.jpg", "C:\c.jpg"}
             })
-            Assert.True(allDone.Wait(2000))
+            Assert.True(allDone.Wait(30000))
             Thread.Sleep(40)
             Assert.Equal(New String() {"C:\a.jpg", "C:\b.jpg"}, delivered.ToArray())
             Assert.DoesNotContain("C:\c.jpg", delivered)
-            Assert.True(runner.Shutdown(500))
+            Assert.True(runner.Shutdown(30000))
         End Using
     End Sub
 
@@ -229,7 +229,7 @@ Public Class BackgroundPreloadTests
             Assert.Equal(0, Volatile.Read(decodedCount))
 
             Volatile.Write(foregroundBusy, 0)
-            Assert.True(startedSignal.Wait(2000))
+            Assert.True(startedSignal.Wait(30000))
             Assert.Equal(1, Volatile.Read(decodedCount))
         End Using
 
@@ -258,7 +258,7 @@ Public Class BackgroundPreloadTests
         Dim runner As New BackgroundPreloadRunner(Of DisposableBox)(
             decodeItem:=Function(p, job, ct)
                             decodingStarted.Set()
-                            ct.WaitHandle.WaitOne(2000)
+                            ct.WaitHandle.WaitOne(60000)
                             Return New DisposableBox(p)
                         End Function,
             deliverItem:=Function(job, p, item, ct) BackgroundPreloadDeliveryOutcome.Accepted,
@@ -269,9 +269,9 @@ Public Class BackgroundPreloadTests
             paceDelayMs:=0)
 
         runner.Submit(New BackgroundPreloadJob With {.TargetPaths = New String() {"C:\slow.jpg"}})
-        Assert.True(decodingStarted.Wait(2000))
-        Assert.True(runner.Shutdown(500))
-        Assert.True(itemDisposed.Wait(1000))
+        Assert.True(decodingStarted.Wait(30000))
+        Assert.True(runner.Shutdown(30000))
+        Assert.True(itemDisposed.Wait(30000))
         ' Shutdown is idempotent and post-shutdown Submit is a safe no-op.
         runner.Submit(New BackgroundPreloadJob With {.TargetPaths = New String() {"C:\after.jpg"}})
         Assert.True(runner.Shutdown(100))

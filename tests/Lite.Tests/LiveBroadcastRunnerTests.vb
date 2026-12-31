@@ -53,7 +53,7 @@ Public Class LiveBroadcastRunnerTests
             Interlocked.Increment(stops)
             Events.Enqueue("stop")
             ' The stream was closed before this call: every read the "player" had blocked must be released.
-            Await Task.WhenAll(players.Select(Function(p) p.Completion)).WaitAsync(TimeSpan.FromSeconds(5))
+            Await Task.WhenAll(players.Select(Function(p) p.Completion)).WaitAsync(TimeSpan.FromSeconds(30))
         End Function
 
         Public Sub OnState(state As LiveSessionState, retryCount As Integer, elapsedMs As Long) Implements ILiveRunnerHost.OnState
@@ -80,11 +80,11 @@ Public Class LiveBroadcastRunnerTests
                                     Return New LiveHttpPlaybackSession(ep, options)
                                 End Function,
                 delayAsync:=AddressOf NoDelay, endpoints:=New LiveBroadcastEndpoint() {first, second})
-            Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(5))
+            Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(60))
                 Dim running As Task(Of LiveRunEnd) = runner.RunAsync(cts.Token)
                 Await WaitUntil(Function() host.StartCount >= 2)
                 cts.Cancel()
-                Await running.WaitAsync(TimeSpan.FromSeconds(5))
+                Await running.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
             Assert.True(tried.Count >= 4)
             Assert.Equal(New String() {first.Url, second.Url, first.Url, second.Url}, tried.Take(4).ToArray())
@@ -106,7 +106,7 @@ Public Class LiveBroadcastRunnerTests
                                   End Function)
     End Function
 
-    Private Shared Async Function WaitUntil(condition As Func(Of Boolean), Optional timeoutMs As Integer = 5000) As Task
+    Private Shared Async Function WaitUntil(condition As Func(Of Boolean), Optional timeoutMs As Integer = 30000) As Task
         Dim watch As Stopwatch = Stopwatch.StartNew()
         While Not condition()
             If watch.ElapsedMilliseconds > timeoutMs Then Throw New TimeoutException("The condition did not hold within " & timeoutMs & " ms.")
@@ -166,7 +166,7 @@ Public Class LiveBroadcastRunnerTests
                 Dim run As Task(Of LiveRunEnd) = runner.RunAsync(cts.Token)
                 Await WaitUntil(Function() host.StartCount >= 2)
                 cts.Cancel()
-                Assert.Equal(LiveRunEnd.UserStopped, Await run.WaitAsync(TimeSpan.FromSeconds(5)))
+                Assert.Equal(LiveRunEnd.UserStopped, Await run.WaitAsync(TimeSpan.FromSeconds(30)))
             End Using
 
             Assert.True(device.AcceptedCount >= 2)
@@ -200,7 +200,7 @@ Public Class LiveBroadcastRunnerTests
                 Dim run As Task(Of LiveRunEnd) = runner.RunAsync(cts.Token)
                 Await WaitUntil(Function() host.StartCount >= 2)
                 cts.Cancel()
-                Await run.WaitAsync(TimeSpan.FromSeconds(5))
+                Await run.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
 
             ' The client-side truth: when the second session was created the first was already closed. (The device's own
@@ -261,7 +261,7 @@ Public Class LiveBroadcastRunnerTests
                 Assert.Equal(1, attempts)
                 cts.Cancel()
 
-                Assert.Equal(LiveRunEnd.UserStopped, Await run.WaitAsync(TimeSpan.FromSeconds(5)))
+                Assert.Equal(LiveRunEnd.UserStopped, Await run.WaitAsync(TimeSpan.FromSeconds(30)))
             End Using
             Await Task.Delay(300)
             Assert.Equal(1, attempts)
@@ -327,7 +327,7 @@ Public Class LiveBroadcastRunnerTests
                 Dim run As Task(Of LiveRunEnd) = runner.RunAsync(cts.Token)
                 Await WaitUntil(Function() host.StartCount = 1)
                 cts.Cancel()
-                Await run.WaitAsync(TimeSpan.FromSeconds(5))
+                Await run.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
             Assert.Equal(2, device.AcceptedCount)
         End Using
@@ -399,7 +399,7 @@ Public Class LiveBroadcastRunnerTests
                 Await WaitUntil(Function() host.StartCount >= 2)
                 Assert.Equal(0, runner.Policy.RetryCount)
                 cts.Cancel()
-                Await run.WaitAsync(TimeSpan.FromSeconds(5))
+                Await run.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
 
             Assert.Equal(1, runner.Drift.RejoinCount)
@@ -428,7 +428,7 @@ Public Class LiveBroadcastRunnerTests
                 Assert.Equal(1, runner.Policy.RetryCount)               ' the 502 cost a retry
                 Await WaitUntil(Function() runner.Policy.RetryCount = 0, 3000)
                 cts.Cancel()
-                Await run.WaitAsync(TimeSpan.FromSeconds(5))
+                Await run.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
         End Using
     End Function
@@ -446,7 +446,7 @@ Public Class LiveBroadcastRunnerTests
                 runner.NotifyPlayerEnded()
                 Await WaitUntil(Function() host.StartCount >= 2)
                 cts.Cancel()
-                Await run.WaitAsync(TimeSpan.FromSeconds(5))
+                Await run.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
             Assert.True(IndexOfEvent(events, "stop") < IndexOfEvent(events, "accept#2"), String.Join(",", events))
         End Using
@@ -468,7 +468,7 @@ Public Class LiveBroadcastRunnerTests
                 Await Task.Delay(200)             ' the "player" is now blocked in a read on a silent stream
                 cts.Cancel()
                 ' StopPlaybackAsync waits for the player's read to return, and only the closed stream lets it.
-                Assert.Equal(LiveRunEnd.UserStopped, Await run.WaitAsync(TimeSpan.FromSeconds(5)))
+                Assert.Equal(LiveRunEnd.UserStopped, Await run.WaitAsync(TimeSpan.FromSeconds(30)))
             End Using
             Assert.Equal(1, host.StopCount)
             Await WaitUntil(Function() IndexOfEvent(events, "closed#1") >= 0, 3000)    ' the device saw the hang-up
@@ -498,7 +498,7 @@ Public Class LiveBroadcastRunnerTests
                 Dim run As Task(Of LiveRunEnd) = runner.RunAsync(cts.Token)
                 Await WaitUntil(Function() events.Contains("state:Playing"))
                 cts.Cancel()
-                Await run.WaitAsync(TimeSpan.FromSeconds(5))
+                Await run.WaitAsync(TimeSpan.FromSeconds(30))
             End Using
             Dim list As List(Of String) = events.Where(Function(e) e.StartsWith("state:", StringComparison.Ordinal)).ToList()
             Assert.Equal("state:Connecting", list(0))

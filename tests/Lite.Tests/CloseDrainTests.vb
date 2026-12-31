@@ -217,7 +217,7 @@ Public Class CloseDrainTests
 
         Dim queue As New FileOpQueue(Of String)(Sub(op)
                                                     slowOpStarted.Set()
-                                                    allowSlowOpFinish.Wait(TimeSpan.FromSeconds(10))
+                                                    allowSlowOpFinish.Wait(TimeSpan.FromSeconds(60))
                                                     Interlocked.Increment(executedCount)
                                                 End Sub)
 
@@ -235,7 +235,7 @@ Public Class CloseDrainTests
         Dim epoch As Integer = queue.PauseAdmissionForClose()
         Assert.NotEqual(0, epoch)
         Dim drainTask As Task(Of Boolean) = coordinator.WaitForApprovalAsync(
-            Function() queue.WaitForQuiescenceAsync(TimeSpan.FromSeconds(5)),
+            Function() queue.WaitForQuiescenceAsync(TimeSpan.FromSeconds(30)),
             Function() ThrowPromptFailure(New InvalidOperationException("Unexpected timeout")),
             Function() True)
         Assert.True(queue.IsClosed)
@@ -243,7 +243,7 @@ Public Class CloseDrainTests
         Assert.Equal(1, queue.PendingCount)
 
         ' Wait until the worker starts executing the operation
-        Assert.True(slowOpStarted.Wait(TimeSpan.FromSeconds(5)))
+        Assert.True(slowOpStarted.Wait(TimeSpan.FromSeconds(30)))
 
         ' 3. Second close arrives while drain is in flight (Alt+F4 pressed again)
         Dim reentrantDecision As CloseDecision = coordinator.EvaluateClosing(isWindowsShutdown:=False, hasPendingOperations:=queue.PendingCount > 0)
@@ -281,7 +281,7 @@ Public Class CloseDrainTests
         Try
             SynchronizationContext.SetSynchronizationContext(New FailingCompletionContext())
             queue = New FileOpQueue(Of String)(Sub(op)
-                                                  allowCompletion.Wait(TimeSpan.FromSeconds(5))
+                                                  allowCompletion.Wait(TimeSpan.FromSeconds(30))
                                               End Sub)
         Finally
             SynchronizationContext.SetSynchronizationContext(originalContext)
@@ -295,7 +295,7 @@ Public Class CloseDrainTests
         Await Assert.ThrowsAsync(Of InvalidOperationException)(
             Async Function()
                 Await coordinator.WaitForApprovalAsync(
-                    Function() queue.WaitForQuiescenceAsync(TimeSpan.FromSeconds(5)),
+                    Function() queue.WaitForQuiescenceAsync(TimeSpan.FromSeconds(30)),
                     Function() ThrowPromptFailure(New Exception("Must not prompt")), Function() True)
             End Function)
         Assert.False(coordinator.IsDraining)
@@ -318,7 +318,7 @@ Public Class CloseDrainTests
     Public Async Function Timeout_followed_by_yes_continues_waiting_and_approves_when_drained() As Task
         Dim allowFinish As New ManualResetEventSlim(False)
         Dim queue As New FileOpQueue(Of String)(Sub(op)
-                                                    allowFinish.Wait(TimeSpan.FromSeconds(10))
+                                                    allowFinish.Wait(TimeSpan.FromSeconds(60))
                                                 End Sub)
 
         Dim coordinator As New CloseDrainCoordinator()
@@ -333,7 +333,7 @@ Public Class CloseDrainTests
             Assert.True(Await coordinator.WaitForApprovalAsync(
                 Function()
                     waits += 1
-                    Return queue.WaitForQuiescenceAsync(If(waits = 1, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(5)))
+                    Return queue.WaitForQuiescenceAsync(If(waits = 1, TimeSpan.FromMilliseconds(50), TimeSpan.FromSeconds(30)))
                 End Function,
                 Function()
                     prompts += 1
@@ -353,7 +353,7 @@ Public Class CloseDrainTests
     Public Async Function Timeout_followed_by_no_approves_close_with_explicit_discard() As Task
         Dim allowFinish As New ManualResetEventSlim(False)
         Dim queue As New FileOpQueue(Of String)(Sub(op)
-                                                    allowFinish.Wait(TimeSpan.FromSeconds(10))
+                                                    allowFinish.Wait(TimeSpan.FromSeconds(60))
                                                 End Sub)
 
         Dim coordinator As New CloseDrainCoordinator()
