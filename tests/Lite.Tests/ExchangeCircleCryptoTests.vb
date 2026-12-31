@@ -10,6 +10,7 @@ Imports System.Drawing
 Imports System.IO
 Imports System.Security.Cryptography
 Imports System.Text
+Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports Xunit
@@ -276,6 +277,15 @@ Public Class ExchangeCircleCryptoTests
             Assert.Equal(ExchangeLinkStringReason.RepeatedKey, ExchangeLinkString.Parse(text & "&u=alice").Reason)
             Assert.Equal(ExchangeLinkStringReason.FileTooLong, ExchangeLinkString.ParseFile(New Byte(4096) {}).Reason)
             Assert.Equal(ExchangeLinkStringReason.FileLines, ExchangeLinkString.ParseFile(Encoding.UTF8.GetBytes(text & vbLf & text)).Reason)
+
+            ' One leading BOM is dropped, a second one or one after a blank line is not (FMSWIN-1515).
+            Dim mark As String = ChrW(&HFEFF)
+            Dim marked As ExchangeLinkStringResult = ExchangeLinkString.ParseFile(Encoding.UTF8.GetBytes(mark & text & vbCrLf))
+            Assert.True(marked.Succeeded)
+            marked.Value.Dispose()
+            Assert.Equal(ExchangeLinkStringReason.NotALink, ExchangeLinkString.Parse(mark & mark & text).Reason)
+            Assert.Equal(ExchangeLinkStringReason.NotALink, ExchangeLinkString.ParseFile(Encoding.UTF8.GetBytes(mark & mark & text)).Reason)
+            Assert.Equal(ExchangeLinkStringReason.NotALink, ExchangeLinkString.ParseFile(Encoding.UTF8.GetBytes(vbLf & mark & text)).Reason)
         End Using
     End Sub
 
@@ -463,44 +473,40 @@ Public Class ExchangeCircleCryptoTests
                 Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
 
                 ' TryWriteFile retries transient lock and replaces atomically.
-                Dim locked As New ManualResetEventSlim(False)
-                Dim release As New ManualResetEventSlim(False)
-                Dim holder As Task = Task.Run(
+                Dim locked As New System.Threading.ManualResetEventSlim(False)
+                Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+                Dim holder As New System.Threading.Thread(
                     Sub()
                         Using fs As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                             locked.Set()
-                            release.Wait(2000)
+                            startedWrite.Wait(5000)
+                            System.Threading.Thread.Sleep(120)
                         End Using
-                    End Sub)
-                Assert.True(locked.Wait(2000))
-                Dim releaser As Task = Task.Run(
-                    Sub()
-                        Thread.Sleep(120)
-                        release.Set()
-                    End Sub)
+                    End Sub) With {.IsBackground = True}
+                holder.Start()
+                Assert.True(locked.Wait(10000))
+                startedWrite.Set()
                 Assert.True(ExchangeLinkString.TryWriteFile(filePath, val2, refusal))
-                Task.WaitAll(holder, releaser)
+                Assert.True(holder.Join(5000))
                 Assert.Equal(expectedBytes2, File.ReadAllBytes(filePath))
                 Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
 
                 ' TryWriteFileStrict overwrite:=True retries transient lock and replaces atomically.
-                Dim locked2 As New ManualResetEventSlim(False)
-                Dim release2 As New ManualResetEventSlim(False)
-                Dim holder2 As Task = Task.Run(
+                Dim locked2 As New System.Threading.ManualResetEventSlim(False)
+                Dim startedWrite2 As New System.Threading.ManualResetEventSlim(False)
+                Dim holder2 As New System.Threading.Thread(
                     Sub()
                         Using fs As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                             locked2.Set()
-                            release2.Wait(2000)
+                            startedWrite2.Wait(5000)
+                            System.Threading.Thread.Sleep(120)
                         End Using
-                    End Sub)
-                Assert.True(locked2.Wait(2000))
-                Dim releaser2 As Task = Task.Run(
-                    Sub()
-                        Thread.Sleep(120)
-                        release2.Set()
-                    End Sub)
+                    End Sub) With {.IsBackground = True}
+                holder2.Start()
+                Assert.True(locked2.Wait(10000))
+                startedWrite2.Set()
                 Assert.True(ExchangeLinkString.TryWriteFileStrict(filePath, val1, True, refusal))
-                Task.WaitAll(holder2, releaser2)
+                Assert.True(holder2.Join(5000))
                 Assert.Equal(expectedBytes1, File.ReadAllBytes(filePath))
                 Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
 
@@ -517,6 +523,112 @@ Public Class ExchangeCircleCryptoTests
         Finally
             If Directory.Exists(dir) Then Directory.Delete(dir, True)
         End Try
+    End Sub
+
+    <Fact>
+    Public Sub Circle_record_tryread_rejects_lone_surrogates_bad_version_zero_epoch_and_non_canonical_lengths()
+        Dim validId As String = ExchangeIds.NewId()
+        Dim validTag As String = ExchangeCircleCrypto.EncodeBase64Url(RandomNumberGenerator.GetBytes(32))
+        Dim parsed As ExchangeCircleRecord = Nothing
+
+        ' Rejects v != 1 and epoch == 0.
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":0,""id"":""" & validId & """,""epoch"":1,""tag"":""" & validTag & """}", parsed))
+        Assert.Null(parsed)
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":2,""id"":""" & validId & """,""epoch"":1,""tag"":""" & validTag & """}", parsed))
+        Assert.Null(parsed)
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""" & validId & """,""epoch"":0,""tag"":""" & validTag & """}", parsed))
+        Assert.Null(parsed)
+
+        ' Rejects non-canonical / wrong-length id and tag.
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""short"",""epoch"":1,""tag"":""" & validTag & """}", parsed))
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""" & validId & "=="",""epoch"":1,""tag"":""" & validTag & """}", parsed))
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""" & validId & """,""epoch"":1,""tag"":""short""}", parsed))
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""" & validId & """,""epoch"":1,""tag"":""" & validTag & "=""}", parsed))
+
+        ' Returns False (never throws InvalidOperationException) on lone UTF-16 surrogates in known string fields; ignores unknown members.
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""\ud800"",""epoch"":1,""tag"":""" & validTag & """}", parsed))
+        Assert.False(ExchangeCircleRecord.TryParse("{""v"":1,""id"":""" & validId & """,""epoch"":1,""tag"":""\udc00""}", parsed))
+        Assert.True(ExchangeCircleRecord.TryParse("{""\ud800"":1,""v"":1,""id"":""" & validId & """,""epoch"":1,""tag"":""" & validTag & """}", parsed))
+        Assert.False(ExchangeCircleRecord.TryRead(Nothing, parsed))
+        Assert.Null(parsed)
+    End Sub
+
+    <Fact>
+    Public Sub Box_hash_enforces_current_version_only()
+        Using sender As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            Using r1 As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+                Dim payload As New ExchangeCircleSecretPayload(1, ExchangeIds.NewId(), 2UI, 1UI, RandomNumberGenerator.GetBytes(32), Array.Empty(Of String)(), "2026-12-26T12:00:00Z")
+                Dim sealed As ExchangeCircleBoxSealResult = ExchangeCircleBoxes.SealSecretBox(
+                    payload, ExchangeIds.NewId(), sender,
+                    New ExchangeSealedRecipient() {New ExchangeSealedRecipient(ExchangeIds.NewId(), r1.Kem)})
+                Assert.True(sealed.Succeeded)
+
+                For Each badVersion As Integer In New Integer() {-1, 0, 2, 255, 256}
+                    Dim badBox As New ExchangeSealedBox(
+                        badVersion, sealed.Box.FromDeviceId, sealed.Box.FromKey, sealed.Box.Nonce, sealed.Box.Ciphertext, sealed.Box.Keys)
+                    Dim h As String = ""
+                    Assert.False(ExchangeCircleCrypto.TryComputeBoxHashHex(badBox, h))
+                    Assert.Equal("", h)
+                Next
+            End Using
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Circle_box_payload_parsers_reject_lone_surrogates_null_proof_and_non_z_issued_at()
+        Dim invId As String = ExchangeIds.NewId()
+        Dim joinId As String = ExchangeIds.NewId()
+        Dim linkId As String = ExchangeIds.NewId()
+        Dim circleId As String = ExchangeIds.NewId()
+        Dim secretB64 As String = ExchangeCircleCrypto.EncodeBase64Url(RandomNumberGenerator.GetBytes(32))
+        Dim proofB64 As String = ExchangeCircleCrypto.EncodeBase64Url(RandomNumberGenerator.GetBytes(32))
+
+        Using invKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            Using joinKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+                Dim recipient As New ExchangeSealedRecipient(joinId, joinKey.Kem)
+                Dim trust As Func(Of String, String) = Function(fromId) If(fromId = invId, invKey.Kem, Nothing)
+
+                Dim badJoinJsons As String() = {
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""link"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""proof"":""\ud800"",""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""\ud800"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""proof"":""" & proofB64 & """,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""\ud800"",""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""\ud800"",""epoch"":1,""circleSecret"":""" & secretB64 & """,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""\ud800"",""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""issuedAt"":""\ud800""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""proof"":null,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""local"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""proof"":null,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""link"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""proof"":null,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""sas"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""proof"":null,""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""issuedAt"":""2026-12-26T12:00:00+00:00""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""issuedAt"":""2026-12-26T12:00:00+02:00""}",
+                    "{""v"":1,""linkId"":""" & linkId & """,""method"":""watch"",""circleId"":""" & circleId & """,""epoch"":1,""circleSecret"":""" & secretB64 & """,""issuedAt"":""2026-12-26T12:00:00z""}"
+                }
+                For Each raw As String In badJoinJsons
+                    Dim s As ExchangeSealResult = ExchangeSealedBoxes.Seal(
+                        Encoding.UTF8.GetBytes(raw), ExchangeCircleContext.Join(linkId), invId, invKey, New ExchangeSealedRecipient() {recipient})
+                    Assert.True(s.Succeeded)
+                    Using opened As ExchangeCircleJoinOpenResult = ExchangeCircleBoxes.OpenJoinBox(s.Box, joinId, joinKey, linkId, invId, trust)
+                        Assert.Equal(ExchangeCircleBoxOpenOutcome.InvalidPayload, opened.Outcome)
+                    End Using
+                Next
+
+                Dim badSecretJsons As String() = {
+                    "{""v"":1,""circleId"":""" & circleId & """,""epoch"":2,""prevEpoch"":1,""circleSecret"":""" & secretB64 & """,""removedDeviceIds"":[""\ud800""],""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""circleId"":""\ud800"",""epoch"":2,""prevEpoch"":1,""circleSecret"":""" & secretB64 & """,""removedDeviceIds"":[],""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""circleId"":""" & circleId & """,""epoch"":2,""prevEpoch"":1,""circleSecret"":""\ud800"",""removedDeviceIds"":[],""issuedAt"":""2026-12-26T12:00:00Z""}",
+                    "{""v"":1,""circleId"":""" & circleId & """,""epoch"":2,""prevEpoch"":1,""circleSecret"":""" & secretB64 & """,""removedDeviceIds"":[],""issuedAt"":""\ud800""}",
+                    "{""v"":1,""circleId"":""" & circleId & """,""epoch"":2,""prevEpoch"":1,""circleSecret"":""" & secretB64 & """,""removedDeviceIds"":[],""issuedAt"":""2026-12-26T12:00:00-05:00""}"
+                }
+                For Each raw As String In badSecretJsons
+                    Dim s As ExchangeSealResult = ExchangeSealedBoxes.Seal(
+                        Encoding.UTF8.GetBytes(raw), ExchangeCircleContext.Secret(2UI), invId, invKey, New ExchangeSealedRecipient() {recipient})
+                    Assert.True(s.Succeeded)
+                    Using opened As ExchangeCircleSecretOpenResult = ExchangeCircleBoxes.OpenSecretBox(s.Box, joinId, joinKey, 2UI, circleId, trust)
+                        Assert.Equal(ExchangeCircleBoxOpenOutcome.InvalidPayload, opened.Outcome)
+                    End Using
+                Next
+            End Using
+        End Using
     End Sub
 
 End Class

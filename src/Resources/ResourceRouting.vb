@@ -42,19 +42,6 @@ Friend Module ResourceRouting
         Return session
     End Function
 
-    ''' <summary>Makes sure the local copy is complete before anything reads it, and says
-    ''' so honestly when it cannot be.</summary>
-    Private Sub RequireLocal(session As ResourceSession, localPath As String)
-        Select Case session.TryEnsureLocal(localPath)
-            Case EnsureLocalOutcome.Ready, EnsureLocalOutcome.NotOurs
-                Return
-            Case EnsureLocalOutcome.Cancelled
-                Throw New OperationCanceledException("The resource was closed while the file was being fetched.")
-            Case Else
-                Throw New IOException("The file could not be fetched from the resource.")
-        End Select
-    End Sub
-
     ' ------------------------------------------------ the staged transfer (100 T10) ----
 
     ''' <summary>Capture remote ownership before a prompt or queue wait. Never fall back
@@ -208,8 +195,15 @@ Friend Module ResourceRouting
         Dim intoResource As ResourceSession = OwnerOf(destFile)
         If fromResource Is Nothing AndAlso intoResource Is Nothing Then Return False
 
-        If fromResource IsNot Nothing Then RequireLocal(fromResource, sourceFile)
-        If intoResource Is Nothing Then Return False
+        If fromResource IsNot Nothing AndAlso intoResource Is Nothing Then
+            ' Out of the resource: route directly by remote FullPath via TransferPlan so
+            ' copying an uncached streamed remote file never writes into remote-cache.
+            Dim plan_Out As New TransferPlan(TransferKind.Copy, EndpointOf(fromResource, sourceFile),
+                                             New TransferEndpoint(local_Transfer_Provider, destFile, ""),
+                                             ConflictOf(overwrite), TransferScratchDir)
+            outcome = Executed(plan_Out, fromResource.Cancellation)
+            Return True
+        End If
 
         Dim source As TransferEndpoint = If(fromResource IsNot Nothing,
                                             EndpointOf(fromResource, sourceFile),

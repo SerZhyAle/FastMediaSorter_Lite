@@ -48,6 +48,7 @@ var registry = map[string]func() Envelope{
 	TypeBroadcastUpdate:       func() Envelope { return new(BroadcastUpdate) },
 	TypeBroadcastEnd:          func() Envelope { return new(BroadcastEnd) },
 	TypeBroadcastKeyframeHint: func() Envelope { return new(BroadcastKeyframeHint) },
+	TypeBroadcastListeners:    func() Envelope { return new(BroadcastListeners) },
 	TypePairingRequest:        func() Envelope { return new(PairingRequest) },
 	TypePairingCode:           func() Envelope { return new(PairingCode) },
 	TypeRevoke:                func() Envelope { return new(Revoke) },
@@ -158,7 +159,7 @@ var registry = map[string]func() Envelope{
 func Types() []string {
 	return []string{TypeEnroll, TypeEnrolled, TypeHello, TypeWelcome, TypeRefused, TypeKeepalive, TypeBye, TypeSessionReplaced,
 		TypeList, TypeDirectory, TypeSubscribe, TypeChanged, TypePublish, TypePublished, TypeUnpublish,
-		TypeBroadcastStart, TypeBroadcastStarted, TypeBroadcastUpdate, TypeBroadcastEnd, TypeBroadcastKeyframeHint,
+		TypeBroadcastStart, TypeBroadcastStarted, TypeBroadcastUpdate, TypeBroadcastEnd, TypeBroadcastKeyframeHint, TypeBroadcastListeners,
 		TypePairingRequest, TypePairingCode, TypeRevoke, TypeGrant, TypeGranted, TypeUngrant,
 		TypeConnect, TypeConnected, TypeOpen, TypeAttach,
 		TypeUpload, TypeUploadAccepted, TypeCast, TypeCastOffer, TypeCastAnswer, TypeCastResult, TypeCastStop,

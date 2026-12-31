@@ -522,6 +522,7 @@ func TestAccountCapsAreExhaustedAndAnotherAccountIsUntouched(t *testing.T) {
 func TestTheConnectionLimitIsExhaustedAndAnotherAddressIsServed(t *testing.T) {
 	lc := loose()
 	lc.Rates[limits.Connection] = limits.Rate{PerMinute: 1, Burst: 6}
+	lc.LoopbackConnectionFactor = 1
 	env := testkit.StartServer(t, testkit.Options{Limits: lc, LoginLimits: loose(), Logins: []string{"alice"}})
 	ip := secondAddress(t, env)
 	var conns []net.Conn
@@ -557,6 +558,7 @@ func TestAHandshakeThatSendsNoByteCostsNoConnectionBudget(t *testing.T) {
 	const burst = 4
 	lc := loose()
 	lc.Rates[limits.Connection] = limits.Rate{PerMinute: 1, Burst: burst}
+	lc.LoopbackConnectionFactor = 1
 	env := testkit.StartServer(t, testkit.Options{Limits: lc, LoginLimits: loose(), Logins: []string{"alice"}})
 	handshake := func() (*tls.Conn, error) {
 		raw, err := net.DialTimeout("tcp", env.Addr, 5*time.Second)

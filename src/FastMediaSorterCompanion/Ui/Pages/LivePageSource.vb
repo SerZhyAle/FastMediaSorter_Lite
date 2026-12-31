@@ -11,7 +11,7 @@ Imports System.Threading.Tasks
 Imports Sza.UiKit.Dialogs
 Imports Sza.UiKit.Model
 
-''' <summary>W1 «Живая трансляция», groups «Источник» and «Передать зрителям» (FMSWIN-0393 stage 16-D2;
+''' <summary>W1 «Живая трансляция», groups «Источник» and «Передать другим людям» (FMSWIN-0393 stage 16-D2;
 ''' structure/sm-broadcasts.md 2.3-2.4). No lambda here enumerates a device: the lists are filled only by an act.</summary>
 Friend NotInheritable Class LivePageSource
 
@@ -44,12 +44,12 @@ Friend NotInheritable Class LivePageSource
                     .HelpAnchor = "source-group",
                     .Style = ChoiceStyle.Radio,
                     .Choices = Function() New ChoiceItem() {
-                        New ChoiceItem("microphone", Localization.T("Микрофон")),
-                        New ChoiceItem("system", Localization.T("Системный звук")),
                         New ChoiceItem("screen", Localization.T("Экран")),
-                        New ChoiceItem("camera", Localization.T("Камера"))},
-                    .Read = Function() KindId(s.Kind),
-                    .Write = Sub(v) WriteKind(ctx, m, s, cat, v),
+                        New ChoiceItem("system", Localization.T("Системный звук")),
+                        New ChoiceItem("camera", Localization.T("Камера")),
+                        New ChoiceItem("microphone", Localization.T("Микрофон"))},
+                    .Read = Function() If(s.SourceChosen, KindId(s.Kind), Nothing),
+                    .Write = Sub(v) ApplyKind(ctx, m, v),
                     .EnabledWhen = idle},
                 New TextSetting("source_title", Localization.T("Название")) With {
                     .Description = Localization.T("Название, под которым трансляцию видят зрители."),
@@ -172,7 +172,9 @@ Friend NotInheritable Class LivePageSource
     End Function
 
     ''' <summary>The act that fills a device list (structure 2.4, last paragraph): choosing screen or camera.</summary>
-    Private Shared Sub WriteKind(ctx As ManagerPageContext, m As LiveBroadcastPageModel, s As LiveSessionState, cat As LiveSourceCatalog, id As String)
+    Friend Shared Sub ApplyKind(ctx As ManagerPageContext, m As LiveBroadcastPageModel, id As String)
+        Dim s As LiveSessionState = m.Session
+        Dim cat As LiveSourceCatalog = m.Sources
         Select Case id
             Case "system" : s.Kind = LiveSessionKind.SystemAudio
             Case "screen"
@@ -253,7 +255,7 @@ Friend NotInheritable Class LivePageSource
         Return cat.FindWindowId(s.WindowTitle, s.WindowProcess)
     End Function
 
-    ' ---- group «Передать зрителям» ----------------------------------------------------------------------------------
+    ' ---- group «Передать другим людям» ------------------------------------------------------------------------------
 
     Private Shared Function HandoverGroup(ctx As ManagerPageContext, m As LiveBroadcastPageModel) As SettingGroup
         Dim session As LiveBroadcastSession = LiveBroadcastSession.Current
@@ -264,10 +266,12 @@ Friend NotInheritable Class LivePageSource
         ' Off air the link actions are hidden, so the setup rows below are not pushed down by disabled buttons.
         Dim onAir As Func(Of Boolean) = Function() m.OnAir
 
-        Return New SettingGroup("handover", Localization.T("Передать зрителям")) With {
+        Return New SettingGroup("handover", Localization.T("Передать другим людям")) With {
             .InitiallyOpen = False,
             .OpenWhen = Function() As Boolean?
-                            If m.OnAir OrElse m.Casting OrElse m.HasAccountBroadcasts Then Return True
+                            If m.Casting Then Return True
+                            If m.OnAir Then Return False
+                            If m.HasAccountBroadcasts Then Return True
                             Return Nothing
                         End Function,
             .Summary = Function() m.HandoverSummary(),

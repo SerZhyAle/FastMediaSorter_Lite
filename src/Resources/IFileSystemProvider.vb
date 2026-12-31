@@ -2,6 +2,7 @@
 Option Strict On
 
 Imports System.Collections.Generic
+Imports System.IO
 Imports System.Threading
 
 ''' <summary>What kind of place a resource is. Local covers UNC paths too: both are
@@ -58,7 +59,8 @@ Friend NotInheritable Class ProviderCapabilities
                    Optional supportsAtomicOverwriteRename As Boolean = False,
                    Optional supportsStableSourceDelete As Boolean = False,
                    Optional supportsCheckedSourceDelete As Boolean = False,
-                   Optional fetchOnDemandOnly As Boolean = False)
+                   Optional fetchOnDemandOnly As Boolean = False,
+                   Optional supportsStreamingRead As Boolean = False)
         Me.CanWrite = canWrite
         Me.CanDelete = canDelete
         Me.CanRename = canRename
@@ -72,6 +74,7 @@ Friend NotInheritable Class ProviderCapabilities
         Me.SupportsStableSourceDelete = supportsStableSourceDelete
         Me.SupportsCheckedSourceDelete = supportsCheckedSourceDelete
         Me.FetchOnDemandOnly = fetchOnDemandOnly
+        Me.SupportsStreamingRead = supportsStreamingRead
     End Sub
 
     Friend ReadOnly Property CanWrite As Boolean
@@ -102,6 +105,9 @@ Friend NotInheritable Class ProviderCapabilities
     ''' <summary>A file is fetched only when the person asks to see it: no prefetch ahead and no thumbnails, because
     ''' each fetch is a packet through someone's Drive quota (ticket 269, DEVICE-EXCHANGE item CO).</summary>
     Friend ReadOnly Property FetchOnDemandOnly As Boolean
+    ''' <summary>True when the provider can open a seekable, zero-disk-cache read stream
+    ''' (<see cref="IStreamableReadProvider"/>) so media can stream without downloading the whole file.</summary>
+    Friend ReadOnly Property SupportsStreamingRead As Boolean
 
     ''' <summary>A local disk or a UNC share: every verb, a Recycle Bin, nothing to
     ''' materialise.</summary>
@@ -184,5 +190,18 @@ End Interface
 Friend Interface IResumableDownloadProvider
     Sub DownloadRange(remotePath As String, localPartPath As String, offset As Long,
                       progress As IProgress(Of Long), ct As CancellationToken)
+End Interface
+
+''' <summary>Optional seam for materialised providers that can open a seekable, zero-disk-cache
+''' read stream so large remote media can play without downloading the entire file to disk.</summary>
+Friend Interface IStreamableReadProvider
+    Function OpenReadStream(remotePath As String, lengthHint As Long, ct As CancellationToken) As Stream
+End Interface
+
+''' <summary>Optional seam for providers that can apply a file's UTC modified time after bytes are staged
+''' and before rename into place (SHARE-SESSION file-dates proposal). Callers still verify via stat read-back
+''' because older SFTP servers return success while ignoring SETSTAT.</summary>
+Friend Interface ISetLastWriteTimeProvider
+    Sub SetLastWriteTimeUtc(remotePath As String, lastWriteUtc As Date)
 End Interface
 #End If

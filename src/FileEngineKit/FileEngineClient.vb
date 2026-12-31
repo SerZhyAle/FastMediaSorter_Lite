@@ -245,7 +245,9 @@ Public NotInheritable Class FileEngineClient
             .PollIntervalMs = options.PollIntervalMs,
             .ExtraEnvironment = options.ExtraEnvironment,
             .OnEvent = options.OnEvent,
-            .EnsureJsonFlag = options.EnsureJsonFlag
+            .EnsureJsonFlag = options.EnsureJsonFlag,
+            .SourceSeen = options.SourceSeen,
+            .ControlledFolderAccessProbe = options.ControlledFolderAccessProbe
         }
     End Function
 

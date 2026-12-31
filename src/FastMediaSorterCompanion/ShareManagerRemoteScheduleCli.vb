@@ -12,6 +12,7 @@ Imports System.Text.Json
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ' CLI argument validation and dispatch for `schedule remote-places`, `schedule remote-list`,
 ' `schedule remote-save`, `schedule remote-delete`, `schedule remote-run`, and `schedule remote-history` (FMSWIN-0887).
@@ -40,12 +41,12 @@ Friend Module ShareManagerRemoteScheduleCli
         End Select
     End Function
 
-    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal,
+    Friend Function ValidateArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal,
                                       Optional currentDirectory As String = Nothing,
                                       Optional checkFileExists As Boolean = True) As Boolean
         refusal = Nothing
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return True
-        Dim verb As String = parsed.Spec.Name
+        If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return True
+        Dim verb As String = parsed.Command.Name
         If Not IsRemoteScheduleVerb(verb) Then Return True
 
         Dim dev As String = parsed.Value("device")
@@ -110,7 +111,7 @@ Friend Module ShareManagerRemoteScheduleCli
         End Select
     End Function
 
-    Private Function ValidateSaveArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal,
+    Private Function ValidateSaveArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal,
                                            currentDirectory As String, checkFileExists As Boolean) As Boolean
         Dim hasDefFile As Boolean = parsed.Has("definition-file")
         Dim hasAction As Boolean = parsed.Has("action")
@@ -225,14 +226,14 @@ Friend Module ShareManagerRemoteScheduleCli
         Return True
     End Function
 
-    Friend Function ClientWaitBoundMs(parsed As ParsedCommand) As Long
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return 0L
-        If Not IsRemoteScheduleVerb(parsed.Spec.Name) Then Return 0L
+    Friend Function ClientWaitBoundMs(parsed As AppParsedCommand) As Long
+        If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return 0L
+        If Not IsRemoteScheduleVerb(parsed.Command.Name) Then Return 0L
         Dim sec As Integer = ResolveTimeoutSeconds(parsed)
         Return CLng(sec + 15) * 1000L
     End Function
 
-    Private Function ResolveTimeoutSeconds(parsed As ParsedCommand) As Integer
+    Private Function ResolveTimeoutSeconds(parsed As AppParsedCommand) As Integer
         If parsed IsNot Nothing AndAlso parsed.Has("timeout") Then
             Dim sec As Integer
             If Integer.TryParse(parsed.Value("timeout"), NumberStyles.Integer, CultureInfo.InvariantCulture, sec) AndAlso
@@ -243,30 +244,30 @@ Friend Module ShareManagerRemoteScheduleCli
         Return DefaultTimeoutSeconds
     End Function
 
-    Friend Async Function ExecuteAsync(parsed As ParsedCommand, workingDir As String, requestId As String,
-                                       agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of CommandResponse)
+    Friend Async Function ExecuteAsync(parsed As AppParsedCommand, workingDir As String, requestId As String,
+                                       agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of AppCommandResponse)
         Dim offered As Boolean = ExchangeFeatures.IsEnabled()
         Dim configured As Boolean = offered AndAlso ExchangeAccountStore.CreateDefault().IsConfigured()
         If Not offered OrElse Not configured Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
         End If
         If agent Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.NotRunning, ShareManagerCommandText.ForReason(CommandReasons.NotRunning))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NotRunning, ShareManagerCommandText.ForReason(AppCommandReason.NotRunning))
         End If
 
         Dim status As ExchangeDeviceStatus = agent.GetStatus()
         If status Is Nothing OrElse Not status.Configured Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
         End If
         If status.State <> ExchangeAgentState.Online Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Поток управления с сервером не подключён."))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Поток управления с сервером не подключён."))
         End If
 
         Dim query As String = If(parsed.Value("device"), String.Empty).Trim()
         Dim fullDir As ExchangeDirectorySnapshot = agent.GetFullDirectory()
         Dim resolved As FileTargetResolution = ShareManagerFileCli.ResolveTargetDevice(fullDir.Devices, status.DeviceId, query)
         If resolved.Kind = FileTargetMatchKind.Ambiguous Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                                              Localization.TF("Найдено несколько устройств по запросу {0}: {1}", query, resolved.FormatCandidates()))
         End If
 
@@ -280,35 +281,35 @@ Friend Module ShareManagerRemoteScheduleCli
         Dim wireReqId As String = If(parsed.Has("request-id"), If(parsed.Value("request-id"), String.Empty).Trim(), String.Empty)
         Dim timeoutMs As Integer = ResolveTimeoutSeconds(parsed) * 1000
 
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case PlacesVerb
                 Dim reply As RemoteScheduleReply = Await agent.SendSchedulePlacesAsync(targetId, ct, wireReqId, timeoutMs).ConfigureAwait(False)
                 If Not reply.Succeeded Then Return FailureResponse(requestId, targetId, targetLabel, reply, Nothing)
-                Dim data As JsonObject = OkBaseData(targetId, targetLabel)
-                Dim arr As New List(Of Object)(reply.Places.Count)
+                Dim data As AppJsonValue = OkBaseData(targetId, targetLabel)
+                Dim arr As AppJsonValue = AppCommandsProtocol.JsonArr()
                 For Each p As RemoteSchedulePlace In reply.Places
-                    Dim item As New JsonObject()
-                    item.Add("deviceId", p.DeviceId)
-                    item.Add("resourceId", p.ResourceId)
-                    item.Add("name", p.Name)
-                    item.Add("readOnly", p.[ReadOnly])
+                    Dim item As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    item.Add("deviceId", AppJsonValue.Text(p.DeviceId))
+                    item.Add("resourceId", AppJsonValue.Text(p.ResourceId))
+                    item.Add("name", AppJsonValue.Text(p.Name))
+                    item.Add("readOnly", AppJsonValue.Flag(p.[ReadOnly]))
                     arr.Add(item)
                 Next
                 data.Add("places", arr)
-                data.Add("truncated", reply.Truncated)
-                Return CommandResponse.Done(requestId, Localization.TF("Доступных мест на {0}: {1}", targetLabel, reply.Places.Count), data)
+                data.Add("truncated", AppJsonValue.Flag(reply.Truncated))
+                Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Доступных мест на {0}: {1}", targetLabel, reply.Places.Count), data)
 
             Case ListVerb
                 Dim reply As RemoteScheduleReply = Await agent.SendScheduleListAsync(targetId, ct, wireReqId, timeoutMs).ConfigureAwait(False)
                 If Not reply.Succeeded Then Return FailureResponse(requestId, targetId, targetLabel, reply, Nothing)
-                Dim data As JsonObject = OkBaseData(targetId, targetLabel)
-                Dim arr As New List(Of Object)(reply.Operations.Count)
+                Dim data As AppJsonValue = OkBaseData(targetId, targetLabel)
+                Dim arr As AppJsonValue = AppCommandsProtocol.JsonArr()
                 For Each op As RemoteScheduleOperation In reply.Operations
                     arr.Add(OperationToJson(op))
                 Next
                 data.Add("operations", arr)
-                data.Add("truncated", reply.Truncated)
-                Return CommandResponse.Done(requestId, Localization.TF("Операций на {0}: {1}", targetLabel, reply.Operations.Count), data)
+                data.Add("truncated", AppJsonValue.Flag(reply.Truncated))
+                Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Операций на {0}: {1}", targetLabel, reply.Operations.Count), data)
 
             Case SaveVerb
                 Dim opId As String = If(parsed.Value("operation-id"), String.Empty).Trim()
@@ -318,7 +319,7 @@ Friend Module ShareManagerRemoteScheduleCli
                     Dim baseDir As String = If(String.IsNullOrWhiteSpace(workingDir), Environment.CurrentDirectory, workingDir)
                     Dim full As String = ResolveFullPath(baseDir, parsed.Value("definition-file"))
                     If full Is Nothing OrElse Directory.Exists(full) OrElse Not File.Exists(full) Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("--definition-file"))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("--definition-file"))
                     End If
                     Dim rawJson As String = File.ReadAllText(full, Encoding.UTF8)
                     reply = Await agent.SendScheduleSaveRawAsync(targetId, opId, rawJson, ct, wireReqId, timeoutMs).ConfigureAwait(False)
@@ -327,32 +328,32 @@ Friend Module ShareManagerRemoteScheduleCli
                     reply = Await agent.SendScheduleSaveAsync(targetId, opId, builtDef, ct, wireReqId, timeoutMs).ConfigureAwait(False)
                 End If
                 If Not reply.Succeeded Then Return FailureResponse(requestId, targetId, targetLabel, reply, builtDef)
-                Dim data As JsonObject = OkBaseData(targetId, targetLabel)
-                data.Add("operationId", reply.OperationId)
+                Dim data As AppJsonValue = OkBaseData(targetId, targetLabel)
+                data.Add("operationId", AppJsonValue.Text(reply.OperationId))
                 If reply.Operation IsNot Nothing Then
                     data.Add("operation", OperationToJson(reply.Operation))
                 End If
-                Return CommandResponse.Done(requestId, Localization.TF("Операция сохранена на устройстве {0}: {1}", targetLabel, reply.OperationId), data)
+                Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Операция сохранена на устройстве {0}: {1}", targetLabel, reply.OperationId), data)
 
             Case DeleteVerb
                 Dim opId As String = If(parsed.Value("operation-id"), String.Empty).Trim()
                 Dim reply As RemoteScheduleReply = Await agent.SendScheduleDeleteAsync(targetId, opId, ct, wireReqId, timeoutMs).ConfigureAwait(False)
                 If Not reply.Succeeded Then Return FailureResponse(requestId, targetId, targetLabel, reply, Nothing)
-                Dim data As JsonObject = OkBaseData(targetId, targetLabel)
-                data.Add("operationId", opId)
-                Return CommandResponse.Done(requestId, Localization.TF("Операция удалена на устройстве {0}.", targetLabel), data)
+                Dim data As AppJsonValue = OkBaseData(targetId, targetLabel)
+                data.Add("operationId", AppJsonValue.Text(opId))
+                Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Операция удалена на устройстве {0}.", targetLabel), data)
 
             Case RunVerb
                 Dim opId As String = If(parsed.Value("operation-id"), String.Empty).Trim()
                 Dim reply As RemoteScheduleReply = Await agent.SendScheduleRunAsync(targetId, opId, ct, wireReqId, timeoutMs).ConfigureAwait(False)
                 If Not reply.Succeeded Then Return FailureResponse(requestId, targetId, targetLabel, reply, Nothing)
-                Dim data As JsonObject = OkBaseData(targetId, targetLabel)
-                data.Add("operationId", opId)
-                data.Add("started", reply.Started)
+                Dim data As AppJsonValue = OkBaseData(targetId, targetLabel)
+                data.Add("operationId", AppJsonValue.Text(opId))
+                data.Add("started", AppJsonValue.Flag(reply.Started))
                 Dim msg As String = If(reply.Started,
                                        Localization.TF("Запуск запрошен на устройстве {0}.", targetLabel),
                                        Localization.TF("На устройстве {0} эта операция уже выполняется.", targetLabel))
-                Return CommandResponse.Done(requestId, msg, data)
+                Return AppCommandsProtocol.DoneResponse(requestId, msg, data)
 
             Case HistoryVerb
                 Dim opId As String = If(parsed.Value("operation-id"), String.Empty).Trim()
@@ -362,54 +363,55 @@ Friend Module ShareManagerRemoteScheduleCli
                 End If
                 Dim reply As RemoteScheduleReply = Await agent.SendScheduleHistoryAsync(targetId, opId, limit, ct, wireReqId, timeoutMs).ConfigureAwait(False)
                 If Not reply.Succeeded Then Return FailureResponse(requestId, targetId, targetLabel, reply, Nothing)
-                Dim data As JsonObject = OkBaseData(targetId, targetLabel)
-                data.Add("operationId", opId)
-                Dim arr As New List(Of Object)(reply.Runs.Count)
+                Dim data As AppJsonValue = OkBaseData(targetId, targetLabel)
+                data.Add("operationId", AppJsonValue.Text(opId))
+                Dim arr As AppJsonValue = AppCommandsProtocol.JsonArr()
                 For Each r As RemoteScheduleHistoryRun In reply.Runs
-                    Dim item As New JsonObject()
-                    item.Add("startedAt", r.StartedAt)
-                    item.Add("finishedAt", r.FinishedAt)
-                    item.Add("trigger", r.Trigger)
-                    item.Add("outcome", r.Outcome)
-                    item.Add("files", r.Files)
-                    item.Add("failed", r.Failed)
+                    Dim item As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    item.Add("startedAt", AppJsonValue.Text(r.StartedAt))
+                    item.Add("finishedAt", AppJsonValue.Text(r.FinishedAt))
+                    item.Add("trigger", AppJsonValue.Text(r.Trigger))
+                    item.Add("outcome", AppJsonValue.Text(r.Outcome))
+                    item.Add("files", AppJsonValue.Number(r.Files))
+                    item.Add("failed", AppJsonValue.Number(r.Failed))
+                    If r.Reason.Length > 0 Then item.Add("reason", AppJsonValue.Text(r.Reason))
                     arr.Add(item)
                 Next
                 data.Add("runs", arr)
-                Return CommandResponse.Done(requestId, Localization.TF("Записей истории на {0}: {1}", targetLabel, reply.Runs.Count), data)
+                Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Записей истории на {0}: {1}", targetLabel, reply.Runs.Count), data)
 
             Case Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.UnknownVerb, ShareManagerCommandText.ForReason(CommandReasons.UnknownVerb))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.UnknownVerb, ShareManagerCommandText.ForReason(AppCommandReason.UnknownVerb))
         End Select
     End Function
 
     Private Function FailureResponse(requestId As String, targetId As String, targetLabel As String,
-                                     reply As RemoteScheduleReply, definition As RemoteScheduleDefinition) As CommandResponse
+                                     reply As RemoteScheduleReply, definition As RemoteScheduleDefinition) As AppCommandResponse
         Dim msg As String = ScheduledRemoteText.DescribeReplyFailure(reply, definition)
-        Dim reasonToken As String = CommandReasons.OperationFailed
+        Dim reasonToken As String = AppCommandReason.[Error]
         Select Case reply.Kind
             Case RemoteScheduleReplyKind.Timeout
-                reasonToken = CommandReasons.Timeout
+                reasonToken = AppCommandReason.Timeout
             Case RemoteScheduleReplyKind.Offline, RemoteScheduleReplyKind.ServerUnsupported
-                reasonToken = CommandReasons.Network
+                reasonToken = AppCommandReason.Network
             Case RemoteScheduleReplyKind.RefusedByServer
                 If String.Equals(reply.Reason, "unavailable", StringComparison.OrdinalIgnoreCase) Then
-                    reasonToken = CommandReasons.Network
+                    reasonToken = AppCommandReason.Network
                 End If
         End Select
 
-        Dim data As New JsonObject()
-        data.Add("outcome", "refused")
-        data.Add("reason", reply.Reason)
-        If Not String.IsNullOrEmpty(reply.Member) Then data.Add("member", reply.Member)
-        data.Add("source", SourceToken(reply.Kind))
-        data.Add("targetDeviceId", targetId)
-        data.Add("targetDeviceName", targetLabel)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("outcome", AppJsonValue.Text("refused"))
+        data.Add("reason", AppJsonValue.Text(reply.Reason))
+        If Not String.IsNullOrEmpty(reply.Member) Then data.Add("member", AppJsonValue.Text(reply.Member))
+        data.Add("source", AppJsonValue.Text(SourceToken(reply.Kind)))
+        data.Add("targetDeviceId", AppJsonValue.Text(targetId))
+        data.Add("targetDeviceName", AppJsonValue.Text(targetLabel))
 
-        Return New CommandResponse With {
-            .RequestId = requestId,
-            .Status = CommandReasons.StatusOf(reasonToken),
-            .ExitCode = CommandReasons.ExitOf(reasonToken),
+        Return New AppCommandResponse With {
+            .SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = requestId,
+            .Status = AppCommandsProtocol.FmsReasonTable.Resolve(reasonToken).AnswerStatus,
+            .ExitCode = AppCommandsProtocol.FmsReasonTable.Resolve(reasonToken).ExitCode,
             .Reason = reasonToken,
             .Message = msg,
             .Data = data}
@@ -423,77 +425,78 @@ Friend Module ShareManagerRemoteScheduleCli
         End Select
     End Function
 
-    Private Function OkBaseData(targetId As String, targetLabel As String) As JsonObject
-        Dim data As New JsonObject()
-        data.Add("outcome", "ok")
-        data.Add("targetDeviceId", targetId)
-        data.Add("targetDeviceName", targetLabel)
+    Private Function OkBaseData(targetId As String, targetLabel As String) As AppJsonValue
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("outcome", AppJsonValue.Text("ok"))
+        data.Add("targetDeviceId", AppJsonValue.Text(targetId))
+        data.Add("targetDeviceName", AppJsonValue.Text(targetLabel))
         Return data
     End Function
 
-    Private Function OperationToJson(op As RemoteScheduleOperation) As JsonObject
-        Dim root As New JsonObject()
-        root.Add("operationId", op.OperationId)
-        Dim defObj As New JsonObject()
+    Private Function OperationToJson(op As RemoteScheduleOperation) As AppJsonValue
+        Dim root As AppJsonValue = AppCommandsProtocol.JsonObj()
+        root.Add("operationId", AppJsonValue.Text(op.OperationId))
+        Dim defObj As AppJsonValue = AppCommandsProtocol.JsonObj()
         Dim d As RemoteScheduleDefinition = op.Definition
-        If d.Name IsNot Nothing Then defObj.Add("name", d.Name)
-        If d.Enabled.HasValue Then defObj.Add("enabled", d.Enabled.Value)
-        If Not String.IsNullOrEmpty(d.Action) Then defObj.Add("action", d.Action)
+        If d.Name IsNot Nothing Then defObj.Add("name", AppJsonValue.Text(d.Name))
+        If d.Enabled.HasValue Then defObj.Add("enabled", AppJsonValue.Flag(d.Enabled.Value))
+        If Not String.IsNullOrEmpty(d.Action) Then defObj.Add("action", AppJsonValue.Text(d.Action))
         If d.Source IsNot Nothing Then defObj.Add("source", LocationToJson(d.Source))
         If d.Destination IsNot Nothing Then defObj.Add("destination", LocationToJson(d.Destination))
         If d.FileTypes IsNot Nothing AndAlso d.FileTypes.Count > 0 Then
             If d.FileTypes.Count = 1 AndAlso String.Equals(d.FileTypes(0), "all", StringComparison.OrdinalIgnoreCase) Then
-                defObj.Add("fileTypes", "all")
+                defObj.Add("fileTypes", AppJsonValue.Text("all"))
             Else
-                Dim ft As New List(Of Object)(d.FileTypes.Count)
+                Dim ft As AppJsonValue = AppCommandsProtocol.JsonArr()
                 For Each s As String In d.FileTypes
-                    ft.Add(s)
+                    ft.Add(AppJsonValue.Text(s))
                 Next
                 defObj.Add("fileTypes", ft)
             End If
         End If
-        If Not String.IsNullOrEmpty(d.TimeFilter) Then defObj.Add("timeFilter", d.TimeFilter)
+        If Not String.IsNullOrEmpty(d.TimeFilter) Then defObj.Add("timeFilter", AppJsonValue.Text(d.TimeFilter))
         If d.AtHour.HasValue AndAlso d.AtMinute.HasValue Then
-            Dim atObj As New JsonObject()
-            atObj.Add("hour", d.AtHour.Value)
-            atObj.Add("minute", d.AtMinute.Value)
+            Dim atObj As AppJsonValue = AppCommandsProtocol.JsonObj()
+            atObj.Add("hour", AppJsonValue.Number(d.AtHour.Value))
+            atObj.Add("minute", AppJsonValue.Number(d.AtMinute.Value))
             defObj.Add("at", atObj)
         End If
-        If d.IntervalMinutes.HasValue Then defObj.Add("intervalMinutes", d.IntervalMinutes.Value)
-        If Not String.IsNullOrEmpty(d.Conflict) Then defObj.Add("conflict", d.Conflict)
-        If d.DeleteOriginalsAfterVerify.HasValue Then defObj.Add("deleteOriginalsAfterVerify", d.DeleteOriginalsAfterVerify.Value)
-        If d.KeepCount.HasValue Then defObj.Add("keepCount", d.KeepCount.Value)
-        If d.[Sealed].HasValue Then defObj.Add("sealed", d.[Sealed].Value)
+        If d.IntervalMinutes.HasValue Then defObj.Add("intervalMinutes", AppJsonValue.Number(d.IntervalMinutes.Value))
+        If Not String.IsNullOrEmpty(d.Conflict) Then defObj.Add("conflict", AppJsonValue.Text(d.Conflict))
+        If d.DeleteOriginalsAfterVerify.HasValue Then defObj.Add("deleteOriginalsAfterVerify", AppJsonValue.Flag(d.DeleteOriginalsAfterVerify.Value))
+        If d.KeepCount.HasValue Then defObj.Add("keepCount", AppJsonValue.Number(d.KeepCount.Value))
+        If d.[Sealed].HasValue Then defObj.Add("sealed", AppJsonValue.Flag(d.[Sealed].Value))
         root.Add("definition", defObj)
 
-        Dim stObj As New JsonObject()
+        Dim stObj As AppJsonValue = AppCommandsProtocol.JsonObj()
         Dim st As RemoteScheduleState = op.State
-        If Not String.IsNullOrEmpty(st.LastRunAt) Then stObj.Add("lastRunAt", st.LastRunAt)
-        If Not String.IsNullOrEmpty(st.LastSuccessAt) Then stObj.Add("lastSuccessAt", st.LastSuccessAt)
-        If Not String.IsNullOrEmpty(st.NextRunAt) Then stObj.Add("nextRunAt", st.NextRunAt)
-        stObj.Add("lastOutcome", st.LastOutcome)
-        stObj.Add("lastFileCount", st.LastFileCount)
-        stObj.Add("lastFailedCount", st.LastFailedCount)
-        stObj.Add("running", st.Running)
-        stObj.Add("halt", st.Halt)
+        If Not String.IsNullOrEmpty(st.LastRunAt) Then stObj.Add("lastRunAt", AppJsonValue.Text(st.LastRunAt))
+        If Not String.IsNullOrEmpty(st.LastSuccessAt) Then stObj.Add("lastSuccessAt", AppJsonValue.Text(st.LastSuccessAt))
+        If Not String.IsNullOrEmpty(st.NextRunAt) Then stObj.Add("nextRunAt", AppJsonValue.Text(st.NextRunAt))
+        stObj.Add("lastOutcome", AppJsonValue.Text(st.LastOutcome))
+        stObj.Add("lastFileCount", AppJsonValue.Number(st.LastFileCount))
+        stObj.Add("lastFailedCount", AppJsonValue.Number(st.LastFailedCount))
+        stObj.Add("running", AppJsonValue.Flag(st.Running))
+        stObj.Add("halt", AppJsonValue.Text(st.Halt))
+        If st.HaltReason.Length > 0 Then stObj.Add("haltReason", AppJsonValue.Text(st.HaltReason))
         root.Add("state", stObj)
         Return root
     End Function
 
-    Private Function LocationToJson(loc As RemoteScheduleLocation) As JsonObject
-        Dim obj As New JsonObject()
+    Private Function LocationToJson(loc As RemoteScheduleLocation) As AppJsonValue
+        Dim obj As AppJsonValue = AppCommandsProtocol.JsonObj()
         If loc.IsLocal Then
-            obj.Add("kind", "local")
-            obj.Add("label", loc.LocalLabel)
+            obj.Add("kind", AppJsonValue.Text("local"))
+            obj.Add("label", AppJsonValue.Text(loc.LocalLabel))
         Else
-            obj.Add("deviceId", loc.DeviceId)
-            obj.Add("resourceId", loc.ResourceId)
-            obj.Add("path", loc.Path)
+            obj.Add("deviceId", AppJsonValue.Text(loc.DeviceId))
+            obj.Add("resourceId", AppJsonValue.Text(loc.ResourceId))
+            obj.Add("path", AppJsonValue.Text(loc.Path))
         End If
         Return obj
     End Function
 
-    Private Function BuildDefinitionFromArgs(parsed As ParsedCommand, targetId As String) As RemoteScheduleDefinition
+    Private Function BuildDefinitionFromArgs(parsed As AppParsedCommand, targetId As String) As RemoteScheduleDefinition
         Dim def As New RemoteScheduleDefinition()
         If parsed.Has("name") Then def.Name = parsed.Value("name")
         If parsed.Has("enabled") Then
@@ -595,12 +598,12 @@ Friend Module ShareManagerRemoteScheduleCli
         End Try
     End Function
 
-    Private Function Bad(token As String) As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = token}
+    Private Function Bad(token As String) As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, token, Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function Missing(token As String) As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingArgument, .Token = token}
+    Private Function Missing(token As String) As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingArgument, token, Nothing, AppExitCode.Usage)
     End Function
 
 End Module

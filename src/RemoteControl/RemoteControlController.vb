@@ -342,10 +342,17 @@ Public NotInheritable Class RemoteControlOfferedArg
     Public ReadOnly Property Title As String
     Public ReadOnly Property Values As IReadOnlyList(Of String)
     Public ReadOnly Property DefaultValue As String
+    ''' <summary>REMOTE-CONTROL 0.38 rule 7 / APP-COMMANDS 0.17 item AQ: element kind for <c>Kind = "array"</c> (for example <c>"string"</c>); empty for scalar arguments.</summary>
+    Public ReadOnly Property ItemKind As String
 
     Public Sub New(name As String, Optional kind As String = "string", Optional required As Boolean = False,
                    Optional title As String = Nothing, Optional values As IEnumerable(Of String) = Nothing,
                    Optional defaultValue As String = Nothing)
+        Me.New(name, kind, required, title, values, defaultValue, Nothing)
+    End Sub
+
+    Public Sub New(name As String, kind As String, required As Boolean, title As String,
+                   values As IEnumerable(Of String), defaultValue As String, itemKind As String)
         Me.Name = If(name, String.Empty)
         Me.Kind = If(String.IsNullOrEmpty(kind), "string", kind)
         Me.Required = required
@@ -358,6 +365,7 @@ Public NotInheritable Class RemoteControlOfferedArg
         End If
         Me.Values = list.AsReadOnly()
         Me.DefaultValue = If(defaultValue, String.Empty)
+        Me.ItemKind = If(itemKind, String.Empty)
     End Sub
 
     Public Overrides Function ToString() As String
@@ -531,6 +539,11 @@ Public NotInheritable Class RemoteControlOfferedManifest
                 Dim argName As String = TextOf(arg, "name")
                 If argName.Length = 0 Then Continue For
                 Dim kind As String = TextOf(arg, "kind")
+                Dim itemKind As String = String.Empty
+                Dim itemsEl As JsonElement = Nothing
+                If arg.TryGetProperty("items", itemsEl) AndAlso itemsEl.ValueKind = JsonValueKind.Object Then
+                    itemKind = TextOf(itemsEl, "kind")
+                End If
                 Dim req As Boolean = False
                 Dim reqEl As JsonElement = Nothing
                 If arg.TryGetProperty("required", reqEl) AndAlso (reqEl.ValueKind = JsonValueKind.True OrElse reqEl.ValueKind = JsonValueKind.False) Then
@@ -540,6 +553,14 @@ Public NotInheritable Class RemoteControlOfferedManifest
                 Dim values As New List(Of String)()
                 Dim valuesEl As JsonElement = Nothing
                 If arg.TryGetProperty("values", valuesEl) AndAlso valuesEl.ValueKind = JsonValueKind.Array Then
+                    For Each item As JsonElement In valuesEl.EnumerateArray()
+                        If item.ValueKind = JsonValueKind.String Then
+                            Dim s As String = item.GetString()
+                            If Not String.IsNullOrEmpty(s) Then values.Add(s)
+                        End If
+                    Next
+                End If
+                If values.Count = 0 AndAlso arg.TryGetProperty("enum", valuesEl) AndAlso valuesEl.ValueKind = JsonValueKind.Array Then
                     For Each item As JsonElement In valuesEl.EnumerateArray()
                         If item.ValueKind = JsonValueKind.String Then
                             Dim s As String = item.GetString()
@@ -557,7 +578,7 @@ Public NotInheritable Class RemoteControlOfferedManifest
                         Case JsonValueKind.Number : defVal = defEl.GetRawText()
                     End Select
                 End If
-                argList.Add(New RemoteControlOfferedArg(argName, kind, req, title, values, defVal))
+                argList.Add(New RemoteControlOfferedArg(argName, kind, req, title, values, defVal, itemKind))
             Next
         End If
         Return New RemoteControlOfferedVerb(name, TextOf(entry, "summary"), risk, confirm, Nothing, timeout, remoteReturns, argList, remoteTitle, remoteAccess)

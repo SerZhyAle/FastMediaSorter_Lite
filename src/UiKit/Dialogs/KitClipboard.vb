@@ -24,8 +24,8 @@ Namespace Dialogs
 
     ''' <summary>The one door a hand-over value takes onto the clipboard (contract CLIPBOARD-GUARD rules 2 and 6,
     ''' ticket FMSWIN-0463). A secret carries the four <see cref="TransientMarks.Secret"/> privacy formats that tell
-    ''' Windows and legacy clipboard viewers to keep it out of clipboard monitors, Win+V history, and the cloud
-    ''' clipboard. Interactive UI callers use <see cref="TrySetTextAsync"/> so a stalled previous owner's
+    ''' Windows and legacy clipboard viewers to keep it out of clipboard monitors, Win+V history, and the cloud clipboard.
+    ''' Interactive UI callers use <see cref="TrySetTextAsync"/> so a stalled previous owner's
     ''' <c>WM_DESTROYCLIPBOARD</c> wait runs on a worker thread instead of freezing the window (FMSWIN-1439).</summary>
     Friend NotInheritable Class KitClipboard
 

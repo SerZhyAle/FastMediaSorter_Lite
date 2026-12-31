@@ -615,6 +615,17 @@ Friend NotInheritable Class ThemeApplier
         Return scrollable IsNot Nothing AndAlso scrollable.AutoScroll
     End Function
 
+    ''' <summary>Applies the native Explorer dark/light scroll bar sub-theme to a scrollable control owned by
+    ''' a self-themed form (FMSWIN-1596).</summary>
+    Friend Shared Sub ApplyNativeScrollBarTheme(c As Control, dark As Boolean)
+        If c Is Nothing OrElse c.IsDisposed OrElse Not c.IsHandleCreated Then Return
+        Try
+            SetWindowTheme(c.Handle, If(dark, "DarkMode_Explorer", Nothing), Nothing)
+        Catch
+            ' Pre-1809 Windows has no dark sub-themes; the control keeps the light scroll bar.
+        End Try
+    End Sub
+
     Private Shared Sub ApplyNative(c As Control, st As ControlState, dark As Boolean)
         If Not c.IsHandleCreated OrElse st.NativeDark = dark Then Return
         If Not dark AndAlso Not st.NativeDark Then Return

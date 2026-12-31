@@ -159,3 +159,91 @@ func TestDeviceCirclePersistence(t *testing.T) {
 		t.Fatalf("expected cleared circle, got %s", d3.Circle)
 	}
 }
+
+func TestDeviceCircleKeptAcrossOlderBuildEnrollAndClearedOnGuestDowngrade(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(Options{Dir: dir, Params: cheap, PaceInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddAccount("alice", "ValidPassw0rd1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddAccountWithKind("guest1", "ValidPassw0rd1", KindGuest); err != nil {
+		t.Fatal(err)
+	}
+	circleRaw := json.RawMessage(`{"v":1,"id":"24Ns3GBEVMb94CSQCJMrog","epoch":1,"tag":"buMaaMhK9KjKDmRoqsGG4XdcNVD_Y7p9HQSbU8XrDM0"}`)
+	devID := wire.NewID()
+	if _, err := s.Enroll(EnrollSpec{
+		Account: "alice", DeviceID: devID, Name: "STAGING", Product: "fms-windows", ProductVersion: "26.12.29.1406",
+		Capabilities: []string{wire.E2ECapability, wire.CapabilityCircle},
+		Circle:       circleRaw,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Older build re-enrolls without circle and without circle-v1: stored circle stays unchanged.
+	if _, err := s.Enroll(EnrollSpec{
+		Account: "alice", DeviceID: devID, Name: "STAGING", Product: "fms-windows", ProductVersion: "26.12.20.1850",
+		Capabilities: []string{wire.E2ECapability},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d, ok := s.Device("alice", devID)
+	if !ok || string(d.Circle) != string(circleRaw) {
+		t.Fatalf("expected preserved circle after older-build enroll, got %s", d.Circle)
+	}
+
+	// Reopen store: preserved circle survives disk reload.
+	s2, err := Open(Options{Dir: dir, Params: cheap, PaceInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dReload, ok := s2.Device("alice", devID)
+	if !ok || string(dReload.Circle) != string(circleRaw) {
+		t.Fatalf("expected preserved circle after reopen, got %s", dReload.Circle)
+	}
+
+	// Newer build returns with circle-v1 and no circle: stored circle stays unchanged.
+	if _, err := s2.Enroll(EnrollSpec{
+		Account: "alice", DeviceID: devID, Name: "STAGING", Product: "fms-windows", ProductVersion: "26.12.29.1406",
+		Capabilities: []string{wire.E2ECapability, wire.CapabilityCircle},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dNew, ok := s2.Device("alice", devID)
+	if !ok || string(dNew.Circle) != string(circleRaw) {
+		t.Fatalf("expected preserved circle after newer-build return, got %s", dNew.Circle)
+	}
+
+	// Downgrading the account to guest clears stored circle in memory and across reopen.
+	if changed, err := s2.SetKind("alice", KindGuest); err != nil || !changed {
+		t.Fatalf("SetKind(guest): changed=%v err=%v", changed, err)
+	}
+	dGuest, ok := s2.Device("alice", devID)
+	if !ok || len(dGuest.Circle) != 0 {
+		t.Fatalf("expected cleared circle after guest downgrade, got %s", dGuest.Circle)
+	}
+	s3, err := Open(Options{Dir: dir, Params: cheap, PaceInterval: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dGuestReload, ok := s3.Device("alice", devID)
+	if !ok || len(dGuestReload.Circle) != 0 {
+		t.Fatalf("expected cleared circle after reopen post guest downgrade, got %s", dGuestReload.Circle)
+	}
+
+	// Enrolling on a guest account drops any circle record.
+	guestDevID := wire.NewID()
+	if _, err := s3.Enroll(EnrollSpec{
+		Account: "guest1", DeviceID: guestDevID, Name: "GuestPC", Product: "fms-windows",
+		Capabilities: []string{wire.E2ECapability, wire.CapabilityCircle},
+		Circle:       circleRaw,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dg, ok := s3.Device("guest1", guestDevID)
+	if !ok || len(dg.Circle) != 0 {
+		t.Fatalf("expected guest enroll to drop circle, got %s", dg.Circle)
+	}
+}

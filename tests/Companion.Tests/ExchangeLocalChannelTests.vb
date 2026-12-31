@@ -259,6 +259,7 @@ Public Class ExchangeLocalChannelTests
                             Assert.Equal("not-configured", (Await client.GetDirectoryAsync(0, 0, CancellationToken.None)).Reply.Error)
 
                             Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
+                            Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.GetStatus().State = ExchangeAgentState.Online AndAlso agent.GetFullDirectory().Revision = 7L))
                             Dim agentId As String = agent.GetStatus().DeviceId
                             Dim agentKem As String = ""
                             Using doc As JsonDocument = JsonDocument.Parse(acc.EnrollE2eKeysSeen().Last())
@@ -275,7 +276,7 @@ Public Class ExchangeLocalChannelTests
                             acc.Resources.Add(rec1Json)
                             acc.Resources.Add("{""resourceId"":""" & res2Id & """,""deviceId"":""" & phoneId & """,""kind"":""sftp-share"",""name"":""Offline one""}")
                             Await acc.PushDirectoryAsync()
-                            Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.GetFullDirectory().Resources.Count = 2))
+                            Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.GetFullDirectory().Revision = 8L AndAlso agent.GetFullDirectory().Resources.Count = 2))
 
                             Dim state As ExchangeAgentStateResult = Await client.GetStateAsync(CancellationToken.None)
                             Assert.True(state.Info.Configured)

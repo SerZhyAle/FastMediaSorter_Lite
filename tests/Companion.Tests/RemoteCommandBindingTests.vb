@@ -9,6 +9,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -27,14 +28,14 @@ Public Class RemoteCommandBindingTests
         Implements IRemoteCommandHost
 
         Public Elevated As Boolean
-        Public Reply As CommandResponse
+        Public Reply As AppCommandResponse
         Public ReadOnly Executed As New List(Of String)()
         Public Quits As Integer
         Public BeforeQuit As Action
 
-        Public Function ExecuteAsync(request As CommandRequest, parsed As ParsedCommand) As Task(Of CommandResponse) Implements IRemoteCommandHost.ExecuteAsync
-            Executed.Add(parsed.Spec.Name)
-            Return Task.FromResult(If(Reply, CommandResponse.Done(request.RequestId, "local words that must never leave the machine", Nothing)))
+        Public Function ExecuteAsync(request As AppCommandRequest, parsed As AppParsedCommand) As Task(Of AppCommandResponse) Implements IRemoteCommandHost.ExecuteAsync
+            Executed.Add(parsed.Command.Name)
+            Return Task.FromResult(If(Reply, AppCommandsProtocol.DoneResponse(request.RequestId, "local words that must never leave the machine")))
         End Function
 
         Public Function IsElevated() As Boolean Implements IRemoteCommandHost.IsElevated
@@ -259,9 +260,9 @@ Public Class RemoteCommandBindingTests
 
     <Fact>
     Public Sub A_done_reply_keeps_only_its_data_and_drops_the_local_message()
-        Dim data As New JsonObject()
-        data.Add("ready", True)
-        Dim answer As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(CommandResponse.Done("x", "words in the person's language", data))
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("ready", AppJsonValue.Flag(True))
+        Dim answer As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(AppCommandsProtocol.DoneResponse("x", "words in the person's language", data))
         Assert.Equal(RemoteControlStatus.Done, answer.Status)
         Assert.Equal(0, answer.ExitCode)
         Assert.Contains("ready", answer.DataJson)
@@ -270,11 +271,11 @@ Public Class RemoteCommandBindingTests
 
     <Fact>
     Public Sub Busy_and_not_running_are_busy_11_and_a_switch_or_elevation_refusal_is_not_permitted_12()
-        Dim busy As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(CommandResponse.ForReason("x", CommandReasons.Busy, ""))
+        Dim busy As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(AppCommandsProtocol.ReasonResponse("x", AppCommandReason.Busy, ""))
         Assert.Equal(RemoteControlStatus.Busy, busy.Status)
         Assert.Equal(11, busy.ExitCode)
-        Assert.Equal(11, RemoteCommandAnswers.FromReason(CommandReasons.NotRunning).ExitCode)
-        For Each reason As String In {CommandReasons.SwitchOff, CommandReasons.Elevation}
+        Assert.Equal(11, RemoteCommandAnswers.FromReason(AppCommandReason.NotRunning).ExitCode)
+        For Each reason As String In {AppCommandReason.SwitchOff, AppCommandReason.Elevation}
             Dim refused As RemoteControlAnswer = RemoteCommandAnswers.FromReason(reason)
             Assert.Equal("not-permitted", refused.Reason)
             Assert.Equal(12, refused.ExitCode)
@@ -283,17 +284,17 @@ Public Class RemoteCommandBindingTests
 
     <Fact>
     Public Sub A_bad_verb_or_argument_is_refused_10_and_a_newer_schema_is_refused_2()
-        Assert.Equal(10, RemoteCommandAnswers.FromReason(CommandReasons.BadArgument).ExitCode)
-        Assert.Equal(10, RemoteCommandAnswers.FromReason(CommandReasons.UnknownVerb).ExitCode)
-        Assert.Equal(10, RemoteCommandAnswers.FromReason(CommandReasons.TooLarge).ExitCode)
-        Assert.Equal(2, RemoteCommandAnswers.FromReason(CommandReasons.Schema).ExitCode)
+        Assert.Equal(10, RemoteCommandAnswers.FromReason(AppCommandReason.BadArgument).ExitCode)
+        Assert.Equal(10, RemoteCommandAnswers.FromReason(AppCommandReason.UnknownVerb).ExitCode)
+        Assert.Equal(10, RemoteCommandAnswers.FromReason(AppCommandReason.TooLarge).ExitCode)
+        Assert.Equal(2, RemoteCommandAnswers.FromReason(AppCommandReason.Schema).ExitCode)
     End Sub
 
     <Fact>
     Public Sub Any_other_failure_is_failed_with_the_exit_of_its_reason_and_a_fixed_message()
-        Dim failed As RemoteControlAnswer = RemoteCommandAnswers.FromReason(CommandReasons.Network)
+        Dim failed As RemoteControlAnswer = RemoteCommandAnswers.FromReason(AppCommandReason.Network)
         Assert.Equal(RemoteControlStatus.Failed, failed.Status)
-        Assert.Equal(CommandReasons.ExitOf(CommandReasons.Network), failed.ExitCode)
+        Assert.Equal(KitCommandTestSupport.ExitOf(AppCommandReason.Network), failed.ExitCode)
         Assert.Equal(RemoteCommandAnswers.FailedMessage, failed.Message)
         Assert.Null(failed.DataJson)
         Assert.Equal(RemoteControlStatus.Failed, RemoteCommandAnswers.FromResponse(Nothing).Status)
@@ -303,12 +304,12 @@ Public Class RemoteCommandBindingTests
     <InlineData(True, "Restart was blocked by ThermoHID.exe.")>
     <InlineData(False, "Shutdown was blocked by ThermoHID.exe.")>
     Public Sub A_failed_reply_with_data_and_remote_message_preserves_both_in_the_sealed_answer(restart As Boolean, expectedMessage As String)
-        Dim req As New CommandRequest With {.RequestId = "r-758", .Command = If(restart, "device restart", "device shutdown")}
-        Dim resp As CommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, "ThermoHID.exe")
+        Dim req As New AppCommandRequest With {.RequestId = "r-758", .Command = If(restart, "device restart", "device shutdown")}
+        Dim resp As AppCommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, "ThermoHID.exe")
         Dim answer As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(resp)
         Assert.Equal(RemoteControlStatus.Failed, answer.Status)
         Assert.Equal(1, answer.ExitCode)
-        Assert.Equal(CommandReasons.OperationFailed, answer.Reason)
+        Assert.Equal(AppCommandReason.[Error], answer.Reason)
         Assert.Equal(expectedMessage, answer.Message)
         Assert.Equal("{""blockedBy"":""ThermoHID.exe""}", answer.DataJson)
 
@@ -375,9 +376,9 @@ Public Class RemoteCommandBindingTests
 
     <Fact>
     Public Sub A_verb_for_the_host_runs_through_the_executor_and_answers_only_its_data()
-        Dim data As New JsonObject()
-        data.Add("ready", True)
-        Dim host As New FakeHost() With {.Reply = CommandResponse.Done("remote", "words that stay here", data)}
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("ready", AppJsonValue.Flag(True))
+        Dim host As New FakeHost() With {.Reply = AppCommandsProtocol.DoneResponse("remote", "words that stay here", data)}
         Dim answer As RemoteControlAnswer = RunOn(host, "status")
         Assert.Equal({"status"}, host.Executed.ToArray())
         Assert.Equal(RemoteControlStatus.Done, answer.Status)
@@ -449,7 +450,7 @@ Public Class RemoteCommandBindingTests
 
     <Fact>
     Public Sub A_busy_reply_of_the_executor_is_busy_11()
-        Dim host As New FakeHost() With {.Reply = CommandResponse.ForReason("remote", CommandReasons.Busy, "")}
+        Dim host As New FakeHost() With {.Reply = AppCommandsProtocol.ReasonResponse("remote", AppCommandReason.Busy, "")}
         Dim answer As RemoteControlAnswer = RunOn(host, "show")
         Assert.Equal(RemoteControlStatus.Busy, answer.Status)
         Assert.Equal(11, answer.ExitCode)
@@ -464,7 +465,7 @@ Public Class RemoteCommandBindingTests
             Using agent As ExchangeDeviceAgent = rig.NewAgent()
                 Assert.True(agent.UpdateCommandSettings(Function(settings) settings.TickController(
                     ExchangeDeviceAgent.CommandEntryId, Kit.ControllerId, kit.ControllerKey.Kem, "Controller")))
-                host.Reply = CommandResponse.ForReason("remote", CommandReasons.OperationFailed, "")
+                host.Reply = AppCommandsProtocol.ReasonResponse("remote", AppCommandReason.[Error], "")
                 Await DeliverAsync(agent, kit, kit.Frame(Kit.Json("quit"), "req-fail"))
                 Assert.Equal(0, host.Quits)
                 host.BeforeQuit = Sub() Assert.Equal(RemoteControlStatus.Done, kit.AnswerOf("req-quit").Status)
@@ -487,7 +488,7 @@ Public Class RemoteCommandBindingTests
         Next
         ' A manifest command that carries `remote` and is not one of the runner's verbs may only be a device verb of FMSWIN-0625
         ' (judged by DeviceVerbRows beside the first slice) or a test-build verb.
-        For Each spec As CommandSpec In ShareManagerRemoteTable.Manifest.Commands.Where(Function(c) c.Remote IsNot Nothing)
+        For Each spec As AppManifestCommand In ShareManagerRemoteTable.Manifest.Commands.Where(Function(c) c.Remote IsNot Nothing)
             Assert.True(Array.IndexOf(RemoteCommandRunner.Verbs, spec.Name) >= 0 OrElse DeviceVerbRows.IsDeviceVerb(spec.Name) OrElse spec.Name.StartsWith("conformance ", StringComparison.Ordinal), spec.Name)
         Next
     End Sub

@@ -162,7 +162,7 @@ Public Class ExchangeCircleWireTests
             For Each c As JsonElement In doc.RootElement.GetProperty("cases").EnumerateArray()
                 Dim name As String = c.GetProperty("name").GetString()
                 Dim req As JsonElement = c.GetProperty("request")
-                Dim oldPw As String = req.GetProperty("currentPassword").GetString()
+                Dim oldPw As String = req.GetProperty("oldPassword").GetString()
                 Dim newPw As String = req.GetProperty("newPassword").GetString()
                 Dim keepFlag As Boolean = False
                 Dim kdEl As JsonElement = Nothing

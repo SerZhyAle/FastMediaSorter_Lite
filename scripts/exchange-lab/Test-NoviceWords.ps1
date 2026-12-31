@@ -286,9 +286,9 @@ if ($PSCmdlet.ParameterSetName -eq 'self') {
     $cyVpnEn = 'Turn the VPN off on this device for a moment and try again.'
     $cyVpnRu = 'Ненадолго выключите VPN на этом устройстве и попробуйте ещё раз.'
     $cyVpnUk = 'На хвилину вимкніть VPN на цьому пристрої й спробуйте ще раз.'
-    $cyIpEn = 'Try another network, for example mobile data: the server may be reachable only by a kind of address (IPv4 or IPv6) that this network does not give you.'
-    $cyIpRu = 'Попробуйте другую сеть, например мобильный интернет: возможно, сервер доступен только по такому виду адреса (IPv4 или IPv6), которого эта сеть вам не даёт.'
-    $cyIpUk = 'Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, сервер доступний лише за таким видом адреси (IPv4 або IPv6), якого ця мережа вам не дає.'
+    $cyIpEn = 'Try another network, for example mobile data: this network may not support the kind of network address the server uses.'
+    $cyIpRu = 'Попробуйте другую сеть, например мобильный интернет: возможно, эта сеть не поддерживает тот вид сетевого адреса, который использует сервер.'
+    $cyIpUk = 'Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, ця мережа не підтримує той вид мережевої адреси, який використовує сервер.'
     $cyFwdEn = 'In the router''s settings, forward the server''s port to the computer that runs it.'
     $cyFwdRu = 'В настройках роутера пробросьте порт сервера на компьютер, на котором он работает.'
     $cyFwdUk = 'У налаштуваннях роутера пробросіть порт сервера на комп''ютер, на якому він працює.'
@@ -330,6 +330,7 @@ if ($PSCmdlet.ParameterSetName -eq 'self') {
         @{ Lang = 'ru'; Text = $cyIpRu; Want = @(); Units = @('CY') }
         @{ Lang = 'uk'; Text = $cyIpUk; Want = @(); Units = @('CY') }
         @{ Lang = 'en'; Text = ($cyIpEn + ' Check the tunnel.'); Want = @('tunnel'); Units = @('CY') }
+        @{ Lang = 'en'; Text = 'Try another network, for example mobile data: the server may be reachable only by a kind of address (IPv4 or IPv6) that this network does not give you.'; Want = @('server', 'address', 'ip-address'); Units = @() }
         @{ Lang = 'en'; Text = $cyFwdEn; Want = @(); Units = @('CY') }
         @{ Lang = 'ru'; Text = $cyFwdRu; Want = @(); Units = @('CY') }
         @{ Lang = 'uk'; Text = $cyFwdUk; Want = @(); Units = @('CY') }

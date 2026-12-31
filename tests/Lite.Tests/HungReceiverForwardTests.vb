@@ -7,6 +7,10 @@ Imports System.Threading
 Imports System.Windows.Forms
 Imports Xunit
 
+<CollectionDefinition("SendTiming", DisableParallelization:=True)>
+Public NotInheritable Class SendTimingCollection
+End Class
+
 ''' <summary>
 ''' APP-ACTIVATION 0.13 (the 2026-10-17 consolidation): "test a hung receiver". The real transport loop
 ''' (<see cref="CopyDataTransport.RunForward"/>) sends a real WM_COPYDATA with SMTO_ABORTIFHUNG, the flags both senders
@@ -15,7 +19,9 @@ Imports Xunit
 ''' "delivered" - so the caller opens its own argument and the target is not lost. A pumping receiver that answers 1 is
 ''' the positive control: without it a harness that never delivers would pass the first test for the wrong reason.
 ''' The senders' own process and window lookups are not exercised here (they need a running viewer or manager).
+''' The class measures wall-clock bounds, so it runs apart from the parallel collections.
 ''' </summary>
+<Collection("SendTiming")>
 Public Class HungReceiverForwardTests
 
     Private Const WM_COPYDATA As Integer = &H4A

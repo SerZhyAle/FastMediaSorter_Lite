@@ -5,13 +5,13 @@
     {
       "id": "fms-win-viewer", "project": "fms-lite", "name": "FMS_Win viewer", "platform": "windows",
       "control": { "remote": "REMOTE-CONTROL verbs of the viewer manifest (docs/cli-commands.json)", "outer": "FastMediaSorter_LITE.exe <verb> --json" },
-      "window": { "target": true, "controller": true, "drive": true, "strings": [ { "glob": "src/ExternalControl/ExternalControlWords.vb", "format": "vb-add13" } ] },
+      "window": { "target": true, "controller": true, "drive": true, "storageProducer": true, "strings": [ { "glob": "src/ExternalControl/ExternalControlWords.vb", "format": "vb-add13" } ] },
       "strings": [ { "glob": "src/Localization/*.vb", "format": "vb-add13" } ]
     },
     {
       "id": "fms-win-share-manager", "project": "fms-lite", "name": "FMS_Win Share Manager", "platform": "windows",
       "control": { "remote": "REMOTE-CONTROL verbs of the Share Manager manifest (docs/cli-commands.share-manager.json)", "outer": "FastMediaSorterCompanion.exe <verb> --json" },
-      "window": { "target": true, "controller": true, "drive": true, "strings": [ { "glob": "src/ExternalControl/ExternalControlWords.vb", "format": "vb-add13" }, { "glob": "src/Localization/*.vb", "format": "vb-add13" } ] },
+      "window": { "target": true, "controller": true, "drive": true, "storageProducer": true, "strings": [ { "glob": "src/ExternalControl/ExternalControlWords.vb", "format": "vb-add13" }, { "glob": "src/Localization/*.vb", "format": "vb-add13" } ] },
       "strings": [ { "glob": "src/FastMediaSorterCompanion/Localization/*.vb", "format": "vb-add13" } ]
     },
     {
@@ -22,7 +22,7 @@
     {
       "id": "fms-a-phone", "project": "fms-a", "name": "FMS_A phone", "platform": "android", "package": "com.sza.fastmediasorter", "labVariant": "debug",
       "control": { "remote": "REMOTE-CONTROL verbs and device verbs", "outer": "adb: install, am start intents, uiautomator dump, screencap" },
-      "window": { "target": true, "controller": true, "drive": true },
+      "window": { "target": true, "controller": true, "drive": true, "storageProducer": true },
       "strings": [ { "glob": "app_v2/src/main/res/values*/strings*.xml", "format": "android-xml" } ]
     },
     {

@@ -15,14 +15,14 @@ Public Class QrCodeMatrixTests
     Private Const FormatMask As Integer = &H5412
     Private Shared ReadOnly EccFormatBits As Integer() = {1, 0, 3, 2}
 
-    ' Byte-mode max payload capacities for Versions 1..20, ECC L/M/Q/H (ISO/IEC 18004 Table 7 / Table 9).
-    Private Shared ReadOnly LowMaxBytes As Integer() = {17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367, 425, 458, 520, 586, 644, 718, 792, 858}
-    Private Shared ReadOnly MediumMaxBytes As Integer() = {14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666}
-    Private Shared ReadOnly QuartileMaxBytes As Integer() = {11, 20, 32, 46, 60, 74, 86, 108, 130, 151, 177, 203, 241, 258, 292, 322, 364, 394, 442, 482}
-    Private Shared ReadOnly HighMaxBytes As Integer() = {7, 14, 24, 34, 44, 58, 64, 84, 98, 119, 137, 155, 177, 194, 220, 250, 280, 310, 338, 382}
+    ' Byte-mode max payload capacities for Versions 1..40, ECC L/M/Q/H (ISO/IEC 18004 Table 7 / Table 9).
+    Private Shared ReadOnly LowMaxBytes As Integer() = {17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367, 425, 458, 520, 586, 644, 718, 792, 858, 929, 1003, 1091, 1171, 1273, 1367, 1465, 1528, 1628, 1732, 1840, 1952, 2068, 2188, 2303, 2431, 2563, 2699, 2809, 2953}
+    Private Shared ReadOnly MediumMaxBytes As Integer() = {14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666, 711, 779, 857, 911, 997, 1059, 1125, 1190, 1264, 1370, 1452, 1538, 1628, 1722, 1809, 1911, 1989, 2099, 2213, 2331}
+    Private Shared ReadOnly QuartileMaxBytes As Integer() = {11, 20, 32, 46, 60, 74, 86, 108, 130, 151, 177, 203, 241, 258, 292, 322, 364, 394, 442, 482, 509, 565, 611, 661, 715, 751, 805, 868, 908, 982, 1030, 1112, 1168, 1228, 1283, 1351, 1423, 1499, 1579, 1663}
+    Private Shared ReadOnly HighMaxBytes As Integer() = {7, 14, 24, 34, 44, 58, 64, 84, 98, 119, 137, 155, 177, 194, 220, 250, 280, 310, 338, 382, 403, 439, 461, 511, 535, 593, 625, 658, 698, 742, 790, 842, 898, 958, 983, 1051, 1093, 1139, 1219, 1273}
 
     <Fact>
-    Public Sub Encode_CoversAllVersions1To20_BoundarySizes_AndDimensions()
+    Public Sub Encode_CoversAllVersions_BoundarySizes_AndDimensions()
         For v As Integer = QrCodeMatrix.MinVersion To QrCodeMatrix.MaxVersion
             Dim payload(LowMaxBytes(v - 1) - 1) As Byte
             Dim qr As QrCodeMatrix = QrCodeMatrix.EncodeBytes(payload, QrErrorCorrectionLevel.Low)
@@ -47,9 +47,9 @@ Public Class QrCodeMatrixTests
     <InlineData(QrErrorCorrectionLevel.Medium)>
     <InlineData(QrErrorCorrectionLevel.Quartile)>
     <InlineData(QrErrorCorrectionLevel.High)>
-    Public Sub Encode_AllEccLevels_MatchExactVersion1AndVersion20Capacities_AndFormatBits(ecc As QrErrorCorrectionLevel)
+    Public Sub Encode_AllEccLevels_MatchExactSampleCapacities_AndFormatBits(ecc As QrErrorCorrectionLevel)
         Dim caps As Integer() = GetCapacities(ecc)
-        For Each v As Integer In {1, 9, 10, 20}
+        For Each v As Integer In {1, 9, 10, 20, 21, 32, 40}
             Dim payload(caps(v - 1) - 1) As Byte
             For i As Integer = 0 To payload.Length - 1
                 payload(i) = CByte((i * 31 + v) And &HFF)
@@ -63,6 +63,44 @@ Public Class QrCodeMatrixTests
             Assert.Equal(expectedFormat, ReadSplitFormatBits(qr))
         Next
     End Sub
+
+#If Not NETFRAMEWORK Then
+    ''' <summary>Round trip through ZXing, an independent decoder, at the capacity edge of every version.</summary>
+    <Theory>
+    <InlineData(QrErrorCorrectionLevel.Low)>
+    <InlineData(QrErrorCorrectionLevel.Medium)>
+    <InlineData(QrErrorCorrectionLevel.Quartile)>
+    <InlineData(QrErrorCorrectionLevel.High)>
+    Public Sub Encode_EveryVersionAtCapacity_DecodesWithZXing(ecc As QrErrorCorrectionLevel)
+        Dim caps As Integer() = GetCapacities(ecc)
+        For v As Integer = QrCodeMatrix.MinVersion To QrCodeMatrix.MaxVersion
+            Dim chars(caps(v - 1) - 1) As Char
+            For i As Integer = 0 To chars.Length - 1
+                chars(i) = ChrW(33 + (i * 31 + v) Mod 94)
+            Next
+            Dim text As New String(chars)
+            Dim qr As QrCodeMatrix = QrCodeMatrix.Encode(text, ecc)
+            Assert.Equal(v, qr.Version)
+            Assert.Equal(text, DecodeWithZXing(qr))
+        Next
+    End Sub
+
+    Private Shared Function DecodeWithZXing(qr As QrCodeMatrix) As String
+        Const scale As Integer = 3
+        Dim side As Integer = qr.TotalSize * scale
+        Dim gray(side * side - 1) As Byte
+        For y As Integer = 0 To side - 1
+            For x As Integer = 0 To side - 1
+                gray(y * side + x) = If(qr.GetModuleWithQuietZone(y \ scale, x \ scale), CByte(0), CByte(255))
+            Next
+        Next
+        Dim source As New ZXing.RGBLuminanceSource(gray, side, side, ZXing.RGBLuminanceSource.BitmapFormat.Gray8)
+        Dim bitmap As New ZXing.BinaryBitmap(New ZXing.Common.HybridBinarizer(source))
+        Dim hints As New System.Collections.Generic.Dictionary(Of ZXing.DecodeHintType, Object) From {{ZXing.DecodeHintType.PURE_BARCODE, True}}
+        Dim result As ZXing.Result = New ZXing.QrCode.QRCodeReader().decode(bitmap, hints)
+        Return result?.Text
+    End Function
+#End If
 
     <Fact>
     Public Sub Encode_QuietZoneAndGridAndAscii_MatchMatrixModules()

@@ -7,7 +7,6 @@ Imports System.IO
 Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Threading
-Imports System.Threading.Tasks
 Imports Xunit
 
 Public Class TextDraftManagerTests
@@ -165,22 +164,20 @@ Public Class TextDraftManagerTests
         TextDraftManager.Write(_folder, Sample(source, "first"))
         Dim target As String = TextDraftManager.PathFor(_folder, source)
         Dim locked As New ManualResetEventSlim(False)
-        Dim release As New ManualResetEventSlim(False)
-        Dim holder As Task = Task.Run(
+        Dim startedWrite As New ManualResetEventSlim(False)
+        Dim holder As New Thread(
             Sub()
                 Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
                     locked.Set()
-                    release.Wait(2000)
+                    startedWrite.Wait(5000)
+                    Thread.Sleep(120)
                 End Using
-            End Sub)
-        Assert.True(locked.Wait(2000))
-        Dim releaser As Task = Task.Run(
-            Sub()
-                Thread.Sleep(120)
-                release.Set()
-            End Sub)
+            End Sub) With {.IsBackground = True}
+        holder.Start()
+        Assert.True(locked.Wait(10000))
+        startedWrite.Set()
         TextDraftManager.Write(_folder, Sample(source, "second"))
-        Task.WaitAll(holder, releaser)
+        Assert.True(holder.Join(5000))
         Assert.Equal("second", TextDraftManager.Read(_folder, source).Text)
         Assert.Single(Directory.GetFiles(_folder))
     End Sub

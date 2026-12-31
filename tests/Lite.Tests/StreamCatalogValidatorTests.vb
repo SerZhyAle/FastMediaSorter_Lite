@@ -59,6 +59,57 @@ Namespace Lite.Tests
         End Function
 
         <Fact>
+        Public Sub Producer_RefusesHostlessRtspBeforeCanonicalization()
+            Dim playlist = Path.Combine(testDir, "mixed.m3u")
+            File.WriteAllText(playlist, "#EXTM3U" & vbLf & "rtsp:abc" & vbLf & "rtsp://example.com/live" & vbLf)
+
+            Dim result = StreamCatalogProducer.Build(playlist, Path.Combine(testDir, "mixed.zip"))
+
+            Assert.True(result.Success, result.ErrorDescription)
+            Assert.Equal(1, result.Report.ShippedRowCount)
+            Dim refusal = Assert.Single(result.Report.Refusals)
+            Assert.Equal(2, refusal.SourceLine)
+            Assert.Equal("rtsp:abc", refusal.RawUrl)
+            Assert.Contains("no host", refusal.Reason)
+        End Sub
+
+        <Fact>
+        Public Sub V2_RejectsHostlessRtspInWrittenCatalog()
+            Dim row = FacetRow("", "")
+            row.Url = "rtsp:abc"
+            row.Https = ""
+            row.MediaKind = "RTSP"
+            Dim zipPath = CreateValidZip(Path.Combine(testDir, "hostless.zip"), New List(Of StreamCatalogRow) From {row})
+
+            Dim result = StreamCatalogValidator.ValidateArchive(zipPath, 1)
+
+            Assert.Equal("V2", Assert.Single(result.FailedVerdicts).Id)
+        End Sub
+
+        <Theory>
+        <InlineData("-1", False)>
+        <InlineData("0", True)>
+        Public Sub V6_ChecksLowerBoundWithAtlas(index As String, valid As Boolean)
+            Dim row = FacetRow("", "")
+            row.FaviconIndex = index
+            Dim zipPath = CreateValidZip(Path.Combine(testDir, "atlas.zip"), New List(Of StreamCatalogRow) From {row})
+            Using zip = ZipFile.Open(zipPath, ZipArchiveMode.Update)
+                Using stream = zip.CreateEntry(StreamCatalogSchema.FaviconAtlasEntryName).Open()
+                    Dim png = CreateDummyPng(512, 32)
+                    stream.Write(png, 0, png.Length)
+                End Using
+            End Using
+
+            Dim result = StreamCatalogValidator.ValidateArchive(zipPath, 1)
+
+            If valid Then
+                Assert.True(result.Passed)
+            Else
+                Assert.Equal("V6", Assert.Single(result.FailedVerdicts).Id)
+            End If
+        End Sub
+
+        <Fact>
         Public Sub Criterion13_ValidArchive_PassesAll12Verdicts()
             Dim zipPath = Path.Combine(testDir, "valid.zip")
             CreateValidZip(zipPath)

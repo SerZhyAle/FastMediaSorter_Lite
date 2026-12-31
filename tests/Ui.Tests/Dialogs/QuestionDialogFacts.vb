@@ -302,7 +302,7 @@ Public NotInheritable Class QuestionDialogFacts
                             Dim face = Assert.IsType(Of Border)(btn.Template.FindName("Face", btn))
                             Assert.False(btn.IsEnabled)
                             Assert.Equal(pal.ColorOf("SurfaceWindow"), Assert.IsType(Of SolidColorBrush)(face.Background).Color)
-                            Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(face.BorderBrush).Color)
+                            Assert.Equal(pal.ColorOf("DisabledFrame"), Assert.IsType(Of SolidColorBrush)(face.BorderBrush).Color)
                             Assert.Equal(singleThickness, face.BorderThickness)
                             Assert.Equal(pal.ColorOf("TextDisabled"), Assert.IsType(Of SolidColorBrush)(btn.Foreground).Color)
                         Next

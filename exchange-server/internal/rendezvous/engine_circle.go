@@ -106,8 +106,8 @@ func circleSessionField(sessionID string) logx.Field {
 	return logx.Text("session", circle.LogTag(sessionID))
 }
 
-func circleBoxField(boxID string) logx.Field {
-	return logx.Text("box", circle.LogTag(boxID))
+func circleBoxField(id string) logx.Field {
+	return logx.Text("boxTag", circle.LogTag(id))
 }
 
 // circleTargetReason maps a directory CircleTarget refusal onto the closed section 7.10 token set

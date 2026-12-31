@@ -204,8 +204,8 @@ Friend NotInheritable Class DevicesPage
                     .MinWidth = 140, .Weight = 1, .Priority = 2, .Trim = ColumnTrim.End, .MaxLines = 1, .Sortable = False}},
             .Commands = commandSet}
 
+        Dim openMyDevicesGroup As SettingGroup = BuildOpenMyDevicesGroup(ctx)
         Dim ecPorts As ExternalControlPorts = ctx.Host.CreateExternalControlPorts()
-        Dim myDevicesGroup As SettingGroup = BuildMyDevicesGroup(backend, ecPorts, Sub(s) activeSession = s)
         Dim ecGroup As SettingGroup = ExternalControlDialogs.SettingsGroup(
             ExchangeCommandSwitchNames.Viewer,
             Function() ecPorts,
@@ -215,113 +215,25 @@ Friend NotInheritable Class DevicesPage
 
         Return New ListPage With {
             .Subscribe = Function(changed) SubscribeWithSwitch(backend, ecPorts, changed),
-            .Above = New SettingGroup() {myDevicesGroup, ecGroup, accessModeGroup},
+            .[Shared] = New SettingGroup() {openMyDevicesGroup},
+            .Above = New SettingGroup() {ecGroup, accessModeGroup},
             .List = list}
     End Function
 
-    Private Shared Function BuildMyDevicesGroup(backend As IDevicesPageBackend,
-                                                ecPorts As ExternalControlPorts,
-                                                captureSession As Action(Of IPageSession)) As SettingGroup
-        Dim addCmd As New KitCommand(ExternalControlElementIds.MyDevicesAdd, ExternalControlWords.Text(ExternalControlKeys.MyDevicesAdd),
-            Function(c)
-                captureSession(c.Session)
-                Return backend.OpenLinkScreenAsync(c.Session)
-            End Function) With {
-            .Rank = CommandRank.Primary,
-            .Glyph = "action.add"}
-
-        Dim logCmd As New KitCommand(ExternalControlElementIds.MyDevicesLog, ExternalControlWords.Text(ExternalControlKeys.MyDevicesLog),
-            Function(c)
-                captureSession(c.Session)
-                Return c.Session.ShowAsync(ExternalControlPage.LogDialog(ecPorts))
-            End Function) With {
-            .Glyph = "nav.forward"}
-
-        Return New SettingGroup(ExternalControlElementIds.MyDevices, ExternalControlWords.Text(ExternalControlKeys.MyDevices)) With {
+    ''' <summary>FMSWIN-1457 (WINDOW.md 0.35 section 4a): one action at the top of the exchange connection page that opens
+    ''' "My devices" in External control, usable with no account too.</summary>
+    Private Shared Function BuildOpenMyDevicesGroup(ctx As ViewerPageContext) As SettingGroup
+        Return New SettingGroup("my-devices-open", String.Empty) With {
+            .Collapsible = False,
             .InitiallyOpen = True,
-            .Flow = GroupFlow.OneColumn,
-            .ShowRowCount = False,
-            .Commands = New KitCommand() {addCmd, logCmd},
-            .DynamicRows = Function() BuildMyDevicesRows(backend, captureSession)}
-    End Function
-
-    Private Shared Function BuildMyDevicesRows(backend As IDevicesPageBackend,
-                                               captureSession As Action(Of IPageSession)) As SettingBase()
-        Dim snap As ViewerMyDevicesSnapshot = If(backend.GetMyDevicesSnapshot(), ViewerMyDevicesSnapshot.Empty)
-        Dim rows As New List(Of SettingBase)()
-
-        If snap.ShowUpgradeOffer Then
-            rows.Add(New ActionSetting(ExternalControlElementIds.MyDevicesUpgradeOffer,
-                                       ExternalControlWords.Text(ExternalControlKeys.MyDevicesUpgradeOffer)) With {
-                .Commands = New KitCommand() {
-                    New KitCommand(ExternalControlElementIds.MyDevicesUpgradeOffer & ".action",
-                                   ExternalControlWords.Text(ExternalControlKeys.MyDevicesAdd),
-                                   Function(c)
-                                       captureSession(c.Session)
-                                       Return backend.OpenLinkScreenAsync(c.Session)
-                                   End Function) With {.Glyph = "action.add"}}})
-        End If
-
-        If snap.ServerNeedsUpdate Then
-            rows.Add(New InfoSetting(ExternalControlElementIds.MyDevicesServerUpdate, String.Empty) With {
-                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesServerUpdate),
-                .Tone = Function() Tone.Warning})
-        End If
-
-        If snap.LinkedMembers.Count = 0 Then
-            rows.Add(New InfoSetting(ExternalControlElementIds.MyDevicesEmpty, String.Empty) With {
-                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesEmpty)})
-        Else
-            For i As Integer = 0 To snap.LinkedMembers.Count - 1
-                Dim idx As Integer = i + 1
-                Dim member As ViewerMyDeviceItem = snap.LinkedMembers(i)
-                Dim cmds As New List(Of KitCommand)()
-                If member.HasOfferedStorage Then
-                    Dim entryIdOpen As String = member.EntryId
-                    Dim devIdOpen As String = member.DeviceId
-                    cmds.Add(New KitCommand(ExternalControlElementIds.MyDeviceOpenFiles(idx),
-                                            ExternalControlWords.Text(ExternalControlKeys.MyDevicesOpenFiles),
-                                            Function(c)
-                                                captureSession(c.Session)
-                                                Return backend.OpenPeerFilesAsync(entryIdOpen, devIdOpen, c.Session)
-                                            End Function) With {.Glyph = "content.folder"})
-                End If
-                Dim devIdCtrl As String = member.DeviceId
-                cmds.Add(New KitCommand(ExternalControlElementIds.MyDeviceControl(idx),
-                                        ExternalControlWords.Text(ExternalControlKeys.MyDevicesControl),
-                                        Function(c)
-                                            captureSession(c.Session)
-                                            backend.OpenPeerControl(devIdCtrl)
-                                            Return Task.CompletedTask
-                                        End Function) With {.Glyph = "action.adjust"})
-                Dim entryIdRm As String = member.EntryId
-                Dim devIdRm As String = member.DeviceId
-                cmds.Add(New KitCommand(ExternalControlElementIds.MyDeviceRemove(idx),
-                                        ExternalControlWords.Text(ExternalControlKeys.MyDevicesRemove),
-                                        Function(c)
-                                            captureSession(c.Session)
-                                            Return backend.RemoveCircleMemberAsync(entryIdRm, devIdRm, c.Session)
-                                        End Function) With {.Rank = CommandRank.Destructive, .Glyph = "action.delete"})
-
-                rows.Add(New ActionSetting(ExternalControlElementIds.MyDevice(idx), member.DisplayLabel()) With {
-                    .Description = member.PresenceText(),
-                    .Commands = cmds.ToArray()})
-            Next
-        End If
-
-        Dim updateIdx As Integer = 0
-        For Each peer As ViewerMyDeviceItem In snap.UnlinkedPeers
-            If peer.Status <> ExchangeKitMyDeviceStatus.UpdateNeeded Then Continue For
-            updateIdx += 1
-            Dim rowId As String = If(updateIdx = 1,
-                                     ExternalControlElementIds.MyDevicesUpdateDevice,
-                                     ExternalControlElementIds.MyDevicesUpdateDevice & "." & updateIdx.ToString(System.Globalization.CultureInfo.InvariantCulture))
-            rows.Add(New InfoSetting(rowId, peer.DisplayLabel()) With {
-                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesUpdateDevice),
-                .Tone = Function() Tone.Warning})
-        Next
-
-        Return rows.ToArray()
+            .Rows = New SettingBase() {
+                New ActionSetting("my-devices-row", ExternalControlWords.Text(ExternalControlKeys.MyDevices)) With {
+                    .Commands = New KitCommand() {
+                        New KitCommand(ExternalControlElementIds.MyDevices, ExternalControlWords.Text(ExternalControlKeys.MyDevices),
+                            Function(c)
+                                ctx.Host.OpenMyDevices()
+                                Return Task.CompletedTask
+                            End Function) With {.Glyph = "nav.forward"}}}}}
     End Function
 
     Private Shared Function BuildAccessModeGroup(backend As IDevicesPageBackend) As SettingGroup

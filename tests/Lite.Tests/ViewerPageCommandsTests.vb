@@ -10,6 +10,7 @@ Imports System.Linq
 Imports System.Security.Cryptography
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' FMSWIN-0766 (OCR-INVOCATION 1.3 Part 2 section 4): manifest declaration, strict parsing, availability
@@ -18,17 +19,21 @@ Imports fmsl.AppCommands
 ''' </summary>
 Public Class ViewerPageManifestTests
 
+    Private Shared Function Manifest() As AppCommandManifest
+        Return ViewerCommandTable.Build()
+    End Function
+
     <Fact>
     Public Sub PageVerbs_AreDeclaredInManifestWithVersion19AndSafeClass()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal("1.19", manifest.CliVersion)
+        Dim manifest As AppCommandManifest = ViewerPageManifestTests.Manifest()
+        Assert.Equal("1.21", manifest.CliVersion)
         Assert.Equal("1.9", ViewerCommandTable.PageSince)
 
-        Dim statusSpec As CommandSpec = manifest.Find("page status")
+        Dim statusSpec As AppManifestCommand = manifest.Find("page status")
         Assert.NotNull(statusSpec)
-        Assert.Equal(CommandRisk.Safe, statusSpec.Risk)
-        Assert.Equal("oneshot", statusSpec.ColdStart)
-        Assert.Equal(CommandForward.Never, statusSpec.Forward)
+        Assert.Equal(AppCommandRisk.Safe, statusSpec.Risk)
+        Assert.Equal(AppColdStart.Oneshot, statusSpec.ColdStart)
+        Assert.Equal(AppCommandForward.Never, statusSpec.Forward)
         Assert.True(statusSpec.Idempotent)
         Assert.Equal("1.9", statusSpec.Since)
         Assert.Null(statusSpec.Remote)
@@ -38,15 +43,15 @@ Public Class ViewerPageManifestTests
                      statusSpec.Returns.Select(Function(r) r.Name).ToArray())
         Assert.Equal(New Integer() {0, 10}, statusSpec.ExitCodes.Select(Function(e) e.Code).ToArray())
 
-        Dim openSpec As CommandSpec = manifest.Find("page open")
+        Dim openSpec As AppManifestCommand = manifest.Find("page open")
         Assert.NotNull(openSpec)
-        Assert.Equal(CommandRisk.Safe, openSpec.Risk)
-        Assert.Equal("start", openSpec.ColdStart)
+        Assert.Equal(AppCommandRisk.Safe, openSpec.Risk)
+        Assert.Equal(AppColdStart.Start, openSpec.ColdStart)
         Assert.True(String.IsNullOrEmpty(openSpec.Forward))
         Assert.True(openSpec.Idempotent)
         Assert.Equal("1.9", openSpec.Since)
         Assert.Null(openSpec.Remote)
-        Dim inArg As CommandArg = openSpec.FindOption("in")
+        Dim inArg As AppManifestArg = openSpec.FindOption("in")
         Assert.NotNull(inArg)
         Assert.True(inArg.Required)
         Assert.Equal("path", inArg.Kind)
@@ -58,29 +63,32 @@ Public Class ViewerPageManifestTests
 
     <Fact>
     Public Sub PageVerbs_ParseValidCallsAndRefuseInvalidArgumentsWithExit10()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Dim parsed As ParsedCommand = Nothing
+        Dim manifest As AppCommandManifest = ViewerPageManifestTests.Manifest()
 
-        Assert.Null(CommandLineParser.Parse({"page", "status"}, manifest, parsed))
-        Assert.Equal("page status", parsed.Spec.Name)
+        Dim statusResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"page", "status"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(statusResult.IsParsed)
+        Assert.Equal("page status", statusResult.Parsed.Command.Name)
 
-        Assert.Null(CommandLineParser.Parse({"page", "open", "--in", "D:\Converted\book"}, manifest, parsed))
-        Assert.Equal("page open", parsed.Spec.Name)
-        Assert.Equal("D:\Converted\book", parsed.Value("in"))
+        Dim openResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"page", "open", "--in", "D:\Converted\book"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(openResult.IsParsed)
+        Assert.Equal("page open", openResult.Parsed.Command.Name)
+        Assert.Equal("D:\Converted\book", openResult.Parsed.Value("in"))
 
-        Dim missingIn As ParseRefusal = CommandLineParser.Parse({"page", "open"}, manifest, parsed)
-        Assert.NotNull(missingIn)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(missingIn.Reason))
-        Assert.Equal("--in", missingIn.Token)
+        Dim missingInResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"page", "open"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(missingInResult.IsRefused)
+        Dim missingIn As AppCommandRefusal = missingInResult.Refusal
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(missingIn.Reason).ExitCode)
+        Assert.Equal("--in", AppCommandsProtocol.NormalizeOffendingWord(missingIn))
 
-        Dim unknownOption As ParseRefusal = CommandLineParser.Parse({"page", "status", "--bogus"}, manifest, parsed)
-        Assert.NotNull(unknownOption)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(unknownOption.Reason))
+        Dim unknownOptionResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"page", "status", "--bogus"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(unknownOptionResult.IsRefused)
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(unknownOptionResult.Refusal.Reason).ExitCode)
 
-        Dim barePage As ParseRefusal = CommandLineParser.Parse({"page"}, manifest, parsed)
-        Assert.NotNull(barePage)
-        Assert.Equal(CommandReasons.UnknownVerb, barePage.Reason)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(barePage.Reason))
+        Dim barePageResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"page"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(barePageResult.IsRefused)
+        Dim barePage As AppCommandRefusal = barePageResult.Refusal
+        Assert.Equal(AppCommandReason.UnknownVerb, barePage.Reason)
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(barePage.Reason).ExitCode)
     End Sub
 
     <Fact>
@@ -119,58 +127,57 @@ Public Class ViewerPageCommandsTests
     <Fact>
     Public Sub PageStatus_ClassifiesOffUnsupportedRuntimeMissingAndReadyWithoutProbingWhenOffOrUnsupported()
         Dim probed As Boolean = False
-        Dim offResp As CommandResponse = ViewerPageCommands.BuildPageStatusResponse(
+        Dim offResp As AppCommandResponse = ViewerPageCommands.BuildPageStatusResponse(
             "req-1", htmlViewerEnabled:=False, platformOutcome:=HtmlOutcome.Ok,
             detectRuntime:=Function()
                                probed = True
                                Return HtmlOutcome.Ok
                            End Function)
         Assert.False(probed)
-        Assert.Equal(CommandExit.Done, offResp.ExitCode)
-        Assert.False(offResp.Data.GetBool("available", True))
-        Assert.Equal("off", offResp.Data.GetString("reason"))
-        Assert.Equal(1, offResp.Data.GetInt("recordSchema", 0))
+        Assert.Equal(AppExitCode.Done, offResp.ExitCode)
+        Assert.False(AppCommandsProtocol.GetBool(offResp.Data, "available", True))
+        Assert.Equal("off", AppCommandsProtocol.GetString(offResp.Data, "reason"))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(offResp.Data, "recordSchema", 0))
 
-        Dim unsupportedResp As CommandResponse = ViewerPageCommands.BuildPageStatusResponse(
+        Dim unsupportedResp As AppCommandResponse = ViewerPageCommands.BuildPageStatusResponse(
             "req-2", htmlViewerEnabled:=True, platformOutcome:=HtmlOutcome.UnsupportedPlatform,
             detectRuntime:=Function()
                                probed = True
                                Return HtmlOutcome.Ok
                            End Function)
         Assert.False(probed)
-        Assert.Equal(CommandExit.Done, unsupportedResp.ExitCode)
-        Assert.False(unsupportedResp.Data.GetBool("available", True))
-        Assert.Equal("unsupported", unsupportedResp.Data.GetString("reason"))
-        Assert.Equal(1, unsupportedResp.Data.GetInt("recordSchema", 0))
+        Assert.Equal(AppExitCode.Done, unsupportedResp.ExitCode)
+        Assert.False(AppCommandsProtocol.GetBool(unsupportedResp.Data, "available", True))
+        Assert.Equal("unsupported", AppCommandsProtocol.GetString(unsupportedResp.Data, "reason"))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(unsupportedResp.Data, "recordSchema", 0))
 
-        Dim missingResp As CommandResponse = ViewerPageCommands.BuildPageStatusResponse(
+        Dim missingResp As AppCommandResponse = ViewerPageCommands.BuildPageStatusResponse(
             "req-3", htmlViewerEnabled:=True, platformOutcome:=HtmlOutcome.Ok,
             detectRuntime:=Function() HtmlOutcome.RuntimeMissing)
-        Assert.Equal(CommandExit.Done, missingResp.ExitCode)
-        Assert.False(missingResp.Data.GetBool("available", True))
-        Assert.Equal("runtime-missing", missingResp.Data.GetString("reason"))
-        Assert.Equal(1, missingResp.Data.GetInt("recordSchema", 0))
+        Assert.Equal(AppExitCode.Done, missingResp.ExitCode)
+        Assert.False(AppCommandsProtocol.GetBool(missingResp.Data, "available", True))
+        Assert.Equal("runtime-missing", AppCommandsProtocol.GetString(missingResp.Data, "reason"))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(missingResp.Data, "recordSchema", 0))
 
-        Dim readyResp As CommandResponse = ViewerPageCommands.BuildPageStatusResponse(
+        Dim readyResp As AppCommandResponse = ViewerPageCommands.BuildPageStatusResponse(
             "req-4", htmlViewerEnabled:=True, platformOutcome:=HtmlOutcome.Ok,
             detectRuntime:=Function() HtmlOutcome.Ok)
-        Assert.Equal(CommandExit.Done, readyResp.ExitCode)
-        Assert.True(readyResp.Data.GetBool("available", False))
-        Dim ignored As Object = Nothing
-        Assert.False(readyResp.Data.TryGet("reason", ignored))
-        Assert.Equal(1, readyResp.Data.GetInt("recordSchema", 0))
-        Dim roundTripped As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse(readyResp.ToLine(), roundTripped))
-        Assert.Equal(1, roundTripped.Data.GetInt("recordSchema", 0))
+        Assert.Equal(AppExitCode.Done, readyResp.ExitCode)
+        Assert.True(AppCommandsProtocol.GetBool(readyResp.Data, "available", False))
+        Assert.Null(readyResp.Data.Find("reason"))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(readyResp.Data, "recordSchema", 0))
+        Dim roundTripped As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse(AppCommandsProtocol.WriteResponseLine(readyResp), roundTripped))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(roundTripped.Data, "recordSchema", 0))
     End Sub
 
     <Fact>
     Public Sub RefusalForAvailability_And_RefusalForResult_ReturnExit11AndSentence()
-        Dim offRefusal As CommandResponse = ViewerPageCommands.RefusalForAvailability(
+        Dim offRefusal As AppCommandResponse = ViewerPageCommands.RefusalForAvailability(
             "req-a", htmlViewerEnabled:=False, platformOutcome:=HtmlOutcome.Ok,
             detectRuntime:=Function() HtmlOutcome.Ok)
         Assert.NotNull(offRefusal)
-        Assert.Equal(CommandExit.NotReady, offRefusal.ExitCode)
+        Assert.Equal(AppExitCode.NotReady, offRefusal.ExitCode)
         Assert.Equal("off", offRefusal.Reason)
         Assert.False(String.IsNullOrWhiteSpace(offRefusal.Message))
 
@@ -181,10 +188,10 @@ Public Class ViewerPageCommandsTests
         For Each state As DocHtmlResultState In New DocHtmlResultState() {
             DocHtmlResultState.Missing, DocHtmlResultState.Incomplete,
             DocHtmlResultState.NewerSchema, DocHtmlResultState.Foreign, DocHtmlResultState.Unsafe}
-            Dim refusal As CommandResponse = ViewerPageCommands.RefusalForResult(
+            Dim refusal As AppCommandResponse = ViewerPageCommands.RefusalForResult(
                 "req-r", New DocHtmlResult With {.State = state})
             Assert.NotNull(refusal)
-            Assert.Equal(CommandExit.NotReady, refusal.ExitCode)
+            Assert.Equal(AppExitCode.NotReady, refusal.ExitCode)
             Assert.False(String.IsNullOrWhiteSpace(refusal.Message))
         Next
 
@@ -202,10 +209,10 @@ Public Class ViewerPageCommandsTests
         Assert.False(ViewerPageCommands.ResolveFolderArgument("C:\work", "https://example.org/x", resolved))
         Assert.False(ViewerPageCommands.ResolveFolderArgument("C:\work", "bad" & ControlChars.NullChar & "path", resolved))
 
-        Dim done As CommandResponse = ViewerPageCommands.PageOpenDoneResponse("req-done")
-        Assert.Equal(CommandExit.Done, done.ExitCode)
-        Assert.Equal(CommandStatus.Done, done.Status)
-        Assert.True(done.Data.GetBool("shown", False))
+        Dim done As AppCommandResponse = ViewerPageCommands.PageOpenDoneResponse("req-done")
+        Assert.Equal(AppExitCode.Done, done.ExitCode)
+        Assert.Equal(AppCommandStatus.Done, done.Status)
+        Assert.True(AppCommandsProtocol.GetBool(done.Data, "shown", False))
     End Sub
 
     <Fact>

@@ -145,7 +145,10 @@ Friend NotInheritable Class ExchangeAccountStore
     Friend Const LocalJoinDeclinedName As String = "Exchange_LocalJoinDeclined"
 
     ''' <summary>Every value this store owns, so a test can assert that a dormant run wrote none of them.</summary>
-    Friend Shared ReadOnly AllNames As String() = {DeviceIdName, DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName, AccountKindName, LocalJoinDeclinedName}
+    Friend Shared ReadOnly AllNames As String() = {DeviceIdName, DeviceNameName, ServerName, LoginName, PinName, KeyPinName, CertificateName, AccountKindName, LocalJoinDeclinedName, DeviceIdOwnerName}
+    ''' <summary>Which account the device id was last saved for, as a digest of server and login (FMSWIN-1446). It outlives
+    ''' <see cref="Forget"/> like the id itself, so a join that cannot be retried knows whether the id is safe to offer.</summary>
+    Friend Const DeviceIdOwnerName As String = "Exchange_DeviceIdOwner"
 
     Private ReadOnly _port As IExchangeSettingsPort
 
@@ -184,6 +187,83 @@ Friend NotInheritable Class ExchangeAccountStore
         Return If(ExchangeIds.IsValidId(id), id, ExchangeIds.NewId())
     End Function
 
+    ''' <summary>True when the stored device id was last saved for this account of this server (by server+login or login+pin digest).
+    ''' False for an id saved before the digest was kept (FMSWIN-1446) or retired after leaving a circle / revocation (DEVICE-EXCHANGE 1.63 item KC).</summary>
+    Public Function IsDeviceIdOwnedBy(server As String, login As String, Optional pin As String = "") As Boolean
+        Dim stored As String = _port.GetValue(DeviceIdOwnerName)
+        If String.IsNullOrEmpty(stored) OrElse String.Equals(stored, RefusedOwner, StringComparison.Ordinal) OrElse
+           stored.StartsWith(RetiredOwnerPrefix, StringComparison.Ordinal) Then Return False
+        Dim serverDigest As String = OwnerDigest(server, login)
+        Dim pinDigest As String = PinOwnerDigest(pin, login)
+        For Each part As String In stored.Split("|"c)
+            If String.Equals(part, serverDigest, StringComparison.Ordinal) Then Return True
+            If pinDigest.Length > 0 AndAlso String.Equals(part, pinDigest, StringComparison.Ordinal) Then Return True
+        Next
+        Return False
+    End Function
+
+    ''' <summary>The server refused the stored id as another account's during a join that could not be repeated (FMSWIN-1446): the next
+    ''' such join takes a new one. The next saved account clears the mark.</summary>
+    Public Sub MarkDeviceIdRefused()
+        _port.SetValue(DeviceIdOwnerName, RefusedOwner)
+    End Sub
+
+    ''' <summary>Retires <paramref name="deviceId"/> for this account after leaving a circle, Undo, or device-revoked (DEVICE-EXCHANGE 1.63 item KC).
+    ''' The next explicit re-join mints a fresh (deviceId, e2eKey) and best-effort revokes this prior id. Saving a new account clears the marker.</summary>
+    Public Sub RetireDeviceId(server As String, login As String, pin As String, deviceId As String)
+        If Not ExchangeIds.IsValidId(deviceId) Then
+            MarkDeviceIdRefused()
+            Return
+        End If
+        Dim serverDigest As String = OwnerDigest(server, login)
+        Dim pinDigest As String = PinOwnerDigest(pin, login)
+        Dim stamp As String = If(pinDigest.Length > 0, serverDigest & "|" & pinDigest, serverDigest)
+        _port.SetValue(DeviceIdOwnerName, RetiredOwnerPrefix & deviceId & "|" & stamp)
+    End Sub
+
+    ''' <summary>Reads the retired device id if the current marker matches this account (by server+login or login+pin digest).</summary>
+    Public Function TryGetRetiredDeviceIdFor(server As String, login As String, pin As String, ByRef retiredDeviceId As String) As Boolean
+        retiredDeviceId = ""
+        Dim stored As String = _port.GetValue(DeviceIdOwnerName)
+        If String.IsNullOrEmpty(stored) OrElse Not stored.StartsWith(RetiredOwnerPrefix, StringComparison.Ordinal) Then Return False
+        Dim parts As String() = stored.Split("|"c)
+        If parts.Length < 3 OrElse Not ExchangeIds.IsValidId(parts(1)) Then Return False
+        Dim serverDigest As String = OwnerDigest(server, login)
+        Dim pinDigest As String = PinOwnerDigest(pin, login)
+        For i As Integer = 2 To parts.Length - 1
+            If String.Equals(parts(i), serverDigest, StringComparison.Ordinal) OrElse
+               (pinDigest.Length > 0 AndAlso String.Equals(parts(i), pinDigest, StringComparison.Ordinal)) Then
+                retiredDeviceId = parts(1)
+                Return True
+            End If
+        Next
+        Return False
+    End Function
+
+    Public Function IsDeviceIdRefused() As Boolean
+        Dim stored As String = _port.GetValue(DeviceIdOwnerName)
+        Return String.Equals(stored, RefusedOwner, StringComparison.Ordinal) OrElse
+               stored.StartsWith(RetiredOwnerPrefix, StringComparison.Ordinal)
+    End Function
+
+    Private Const RefusedOwner As String = "refused"
+    Private Const RetiredOwnerPrefix As String = "retired|"
+
+    Private Shared Function OwnerDigest(server As String, login As String) As String
+        Dim account As String = If(server, "").ToLowerInvariant() & vbLf & If(login, "").ToLowerInvariant()
+        Using sha As System.Security.Cryptography.SHA256 = System.Security.Cryptography.SHA256.Create()   ' the core package also builds for net48
+            Return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(account))).Replace("-", "")
+        End Using
+    End Function
+
+    Private Shared Function PinOwnerDigest(pin As String, login As String) As String
+        If Not ExchangeTrust.IsFingerprint(pin) Then Return ""
+        Dim account As String = "pin" & vbLf & pin & vbLf & If(login, "").Trim().ToLowerInvariant()
+        Using sha As System.Security.Cryptography.SHA256 = System.Security.Cryptography.SHA256.Create()   ' the core package also builds for net48
+            Return BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(account))).Replace("-", "")
+        End Using
+    End Function
+
     ''' <summary>The device id of this Windows user, created once on first use (a Windows user is a device).</summary>
     Public Function EnsureDeviceId() As String
         Dim id As String = _port.GetValue(DeviceIdName)
@@ -198,6 +278,9 @@ Friend NotInheritable Class ExchangeAccountStore
         _port.SetValue(DeviceNameName, account.DeviceName)
         _port.SetValue(ServerName, account.Server)
         _port.SetValue(LoginName, account.Login)
+        Dim serverDigest As String = OwnerDigest(account.Server, account.Login)
+        Dim pinDigest As String = PinOwnerDigest(account.Pin, account.Login)
+        _port.SetValue(DeviceIdOwnerName, If(pinDigest.Length > 0, serverDigest & "|" & pinDigest, serverDigest))
         _port.SetValue(PinName, account.Pin)
         _port.SetValue(KeyPinName, account.KeyPin)
         _port.SetValue(CertificateName, If(account.Certificate = ExchangeCertificateKind.CaSigned, "ca-signed", If(account.Certificate = ExchangeCertificateKind.Pinned, "pinned", "")))

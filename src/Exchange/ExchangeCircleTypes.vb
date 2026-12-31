@@ -117,24 +117,34 @@ Friend NotInheritable Class ExchangeCircleRecord
         If element.ValueKind <> JsonValueKind.Object Then Return False
         If Encoding.UTF8.GetByteCount(element.GetRawText()) > ExchangeCircleConstants.MaxCircleRecordJsonBytes Then Return False
 
-        Dim vEl As JsonElement = Nothing
-        Dim version As Integer = 0
-        If Not element.TryGetProperty("v", vEl) OrElse vEl.ValueKind <> JsonValueKind.Number OrElse Not vEl.TryGetInt32(version) Then Return False
+        Try
+            Dim vEl As JsonElement = Nothing
+            Dim version As Integer = 0
+            If Not element.TryGetProperty("v", vEl) OrElse vEl.ValueKind <> JsonValueKind.Number OrElse Not vEl.TryGetInt32(version) Then Return False
+            If version <> ExchangeCircleConstants.FormatVersion Then Return False
 
-        Dim idEl As JsonElement = Nothing
-        If Not element.TryGetProperty("id", idEl) OrElse idEl.ValueKind <> JsonValueKind.String Then Return False
-        Dim id As String = If(idEl.GetString(), "")
+            Dim idEl As JsonElement = Nothing
+            If Not element.TryGetProperty("id", idEl) OrElse idEl.ValueKind <> JsonValueKind.String Then Return False
+            Dim id As String = If(idEl.GetString(), "")
+            Dim idRaw As Byte() = Nothing
+            If Not ExchangeCircleCrypto.TryDecodeBase64Url(id, ExchangeCircleConstants.CircleIdBytes, idRaw) Then Return False
 
-        Dim epochEl As JsonElement = Nothing
-        Dim epoch As UInteger = 0UI
-        If Not element.TryGetProperty("epoch", epochEl) OrElse epochEl.ValueKind <> JsonValueKind.Number OrElse Not epochEl.TryGetUInt32(epoch) Then Return False
+            Dim epochEl As JsonElement = Nothing
+            Dim epoch As UInteger = 0UI
+            If Not element.TryGetProperty("epoch", epochEl) OrElse epochEl.ValueKind <> JsonValueKind.Number OrElse Not epochEl.TryGetUInt32(epoch) Then Return False
+            If epoch < ExchangeCircleConstants.MinEpoch Then Return False
 
-        Dim tagEl As JsonElement = Nothing
-        If Not element.TryGetProperty("tag", tagEl) OrElse tagEl.ValueKind <> JsonValueKind.String Then Return False
-        Dim tag As String = If(tagEl.GetString(), "")
+            Dim tagEl As JsonElement = Nothing
+            If Not element.TryGetProperty("tag", tagEl) OrElse tagEl.ValueKind <> JsonValueKind.String Then Return False
+            Dim tag As String = If(tagEl.GetString(), "")
+            Dim tagRaw As Byte() = Nothing
+            If Not ExchangeCircleCrypto.TryDecodeBase64Url(tag, ExchangeCircleConstants.TagBytes, tagRaw) Then Return False
 
-        record = New ExchangeCircleRecord(version, id, epoch, tag)
-        Return True
+            record = New ExchangeCircleRecord(version, id, epoch, tag)
+            Return True
+        Catch ex As InvalidOperationException
+            Return False
+        End Try
     End Function
 
     Public Overrides Function ToString() As String
@@ -143,13 +153,14 @@ Friend NotInheritable Class ExchangeCircleRecord
 
 End Class
 
-''' <summary>Persisted state of one personal access circle: (circleId, circleSecret, epoch, epochBoxHash, removedDeviceIds).
-''' Dispose or Wipe when no longer needed so the secret is zeroed in memory.</summary>
+''' <summary>Persisted state of one personal access circle: (circleId, circleSecret, epoch, epochBoxHash, removedDeviceIds, trustedMemberIds, prevEpoch/prevCircleSecret).
+''' Dispose or Wipe when no longer needed so secrets are zeroed in memory.</summary>
 Friend NotInheritable Class ExchangeCircleState
     Implements IDisposable
 
     Private ReadOnly _gate As New Object()
     Private _circleSecret As Byte()
+    Private _prevCircleSecret As Byte()
     Private _wiped As Boolean
 
     Public ReadOnly CircleId As String
@@ -157,18 +168,46 @@ Friend NotInheritable Class ExchangeCircleState
     ''' <summary>Lower-case 64-hex SHA-256 boxHash of the accepted epoch rotation box, or "" when none (epoch 1 or solo member).</summary>
     Public ReadOnly EpochBoxHash As String
     Public ReadOnly RemovedDeviceIds As IReadOnlyList(Of String)
+    ''' <summary>Local-only ids evicted in a concurrent tie-breaker awaiting follow-up rotation E' -&gt; E'+1 (DEVICE-EXCHANGE 1.63 item KD).
+    ''' Excluded from tag-verified directory healing until the follow-up rotation commits.</summary>
+    Public ReadOnly PendingEvictionDeviceIds As IReadOnlyList(Of String)
+    ''' <summary>Persisted trusted circle member device ids (DEVICE-EXCHANGE 1.53 item JO). Excludes removed ids.</summary>
+    Public ReadOnly TrustedMemberIds As IReadOnlyList(Of String)
+    ''' <summary>Immediately preceding epoch retained for concurrent equal-epoch prevProof tie-breaking, or 0 when none.</summary>
+    Public ReadOnly PrevEpoch As UInteger
 
-    Private Sub New(circleId As String, circleSecretCopy As Byte(), epoch As UInteger, epochBoxHash As String, removedDeviceIds As IReadOnlyList(Of String))
+    Private Sub New(circleId As String, circleSecretCopy As Byte(), epoch As UInteger, epochBoxHash As String,
+                    removedDeviceIds As IReadOnlyList(Of String), trustedMemberIds As IReadOnlyList(Of String),
+                    prevEpoch As UInteger, prevCircleSecretCopy As Byte(),
+                    pendingEvictionDeviceIds As IReadOnlyList(Of String))
         Me.CircleId = circleId
         _circleSecret = circleSecretCopy
         Me.Epoch = epoch
         Me.EpochBoxHash = epochBoxHash
         Me.RemovedDeviceIds = removedDeviceIds
+        Me.TrustedMemberIds = trustedMemberIds
+        Me.PrevEpoch = prevEpoch
+        _prevCircleSecret = prevCircleSecretCopy
+        Me.PendingEvictionDeviceIds = pendingEvictionDeviceIds
     End Sub
 
     Public Shared Function TryCreate(circleId As String, circleSecret As Byte(), epoch As UInteger,
                                      epochBoxHash As String, removedDeviceIds As IEnumerable(Of String),
-                                     ByRef state As ExchangeCircleState) As Boolean
+                                     ByRef state As ExchangeCircleState,
+                                     Optional trustedMemberIds As IEnumerable(Of String) = Nothing,
+                                     Optional prevEpoch As UInteger = 0UI,
+                                     Optional prevCircleSecret As Byte() = Nothing) As Boolean
+        Return TryCreate(circleId, circleSecret, epoch, epochBoxHash, removedDeviceIds, state,
+                         trustedMemberIds, prevEpoch, prevCircleSecret, Nothing)
+    End Function
+
+    Public Shared Function TryCreate(circleId As String, circleSecret As Byte(), epoch As UInteger,
+                                     epochBoxHash As String, removedDeviceIds As IEnumerable(Of String),
+                                     ByRef state As ExchangeCircleState,
+                                     trustedMemberIds As IEnumerable(Of String),
+                                     prevEpoch As UInteger,
+                                     prevCircleSecret As Byte(),
+                                     pendingEvictionDeviceIds As IEnumerable(Of String)) As Boolean
         state = Nothing
         Dim idRaw As Byte() = Nothing
         If Not ExchangeCircleCrypto.TryDecodeBase64Url(circleId, ExchangeCircleConstants.CircleIdBytes, idRaw) Then Return False
@@ -189,9 +228,40 @@ Friend NotInheritable Class ExchangeCircleState
             Next
         End If
 
+        Dim pendingDeduped As New List(Of String)()
+        Dim pendingSeen As New HashSet(Of String)(StringComparer.Ordinal)
+        If pendingEvictionDeviceIds IsNot Nothing Then
+            For Each rawId As String In pendingEvictionDeviceIds
+                If String.IsNullOrWhiteSpace(rawId) Then Return False
+                If pendingSeen.Add(rawId) Then pendingDeduped.Add(rawId)
+            Next
+        End If
+
+        Dim trustedDeduped As New List(Of String)()
+        Dim trustedSeen As New HashSet(Of String)(StringComparer.Ordinal)
+        If trustedMemberIds IsNot Nothing Then
+            For Each rawId As String In trustedMemberIds
+                If String.IsNullOrWhiteSpace(rawId) Then Return False
+                If seen.Contains(rawId) Then Continue For
+                If trustedSeen.Add(rawId) Then trustedDeduped.Add(rawId)
+            Next
+        End If
+
+        Dim prevSecretCopy As Byte() = Nothing
+        If prevEpoch = 0UI AndAlso prevCircleSecret Is Nothing Then
+            ' Both absent: no retained previous secret.
+        ElseIf prevEpoch >= ExchangeCircleConstants.MinEpoch AndAlso prevEpoch < epoch AndAlso
+               prevCircleSecret IsNot Nothing AndAlso prevCircleSecret.Length = ExchangeCircleConstants.CircleSecretBytes Then
+            prevSecretCopy = New Byte(ExchangeCircleConstants.CircleSecretBytes - 1) {}
+            Buffer.BlockCopy(prevCircleSecret, 0, prevSecretCopy, 0, ExchangeCircleConstants.CircleSecretBytes)
+        Else
+            Return False
+        End If
+
         Dim secretCopy(ExchangeCircleConstants.CircleSecretBytes - 1) As Byte
         Buffer.BlockCopy(circleSecret, 0, secretCopy, 0, ExchangeCircleConstants.CircleSecretBytes)
-        state = New ExchangeCircleState(circleId, secretCopy, epoch, normalizedHash, deduped.AsReadOnly())
+        state = New ExchangeCircleState(circleId, secretCopy, epoch, normalizedHash, deduped.AsReadOnly(),
+                                        trustedDeduped.AsReadOnly(), prevEpoch, prevSecretCopy, pendingDeduped.AsReadOnly())
         Return True
     End Function
 
@@ -213,11 +283,57 @@ Friend NotInheritable Class ExchangeCircleState
         End SyncLock
     End Function
 
+    ''' <summary>Returns a defensive copy of the retained 32-byte previous circleSecret, or Nothing if none or already wiped. Caller must zero the copy.</summary>
+    Public Function CopyPrevSecret() As Byte()
+        SyncLock _gate
+            If _wiped OrElse PrevEpoch = 0UI OrElse _prevCircleSecret Is Nothing Then Return Nothing
+            Dim copy(_prevCircleSecret.Length - 1) As Byte
+            Buffer.BlockCopy(_prevCircleSecret, 0, copy, 0, _prevCircleSecret.Length)
+            Return copy
+        End SyncLock
+    End Function
+
+    ''' <summary>Creates a new state preserving secrets, epoch, hash, removed ids, pending evictions, and retained previous secret with an updated trusted member list.</summary>
+    Public Function WithTrustedMembers(trustedMemberIds As IEnumerable(Of String), ByRef updated As ExchangeCircleState) As Boolean
+        Return WithMembershipLists(trustedMemberIds, RemovedDeviceIds, PendingEvictionDeviceIds, updated)
+    End Function
+
+    ''' <summary>Creates a new state preserving secrets, epoch, hash, and retained previous secret with updated membership lists.</summary>
+    Public Function WithMembershipLists(trustedMemberIds As IEnumerable(Of String),
+                                        removedDeviceIds As IEnumerable(Of String),
+                                        pendingEvictionDeviceIds As IEnumerable(Of String),
+                                        ByRef updated As ExchangeCircleState) As Boolean
+        updated = Nothing
+        Dim secretCopy As Byte() = Nothing
+        Dim prevSecretCopy As Byte() = Nothing
+        Dim prevEp As UInteger = 0UI
+        SyncLock _gate
+            If _wiped OrElse _circleSecret Is Nothing Then Return False
+            secretCopy = New Byte(_circleSecret.Length - 1) {}
+            Buffer.BlockCopy(_circleSecret, 0, secretCopy, 0, _circleSecret.Length)
+            If PrevEpoch > 0UI AndAlso _prevCircleSecret IsNot Nothing Then
+                prevEp = PrevEpoch
+                prevSecretCopy = New Byte(_prevCircleSecret.Length - 1) {}
+                Buffer.BlockCopy(_prevCircleSecret, 0, prevSecretCopy, 0, _prevCircleSecret.Length)
+            End If
+        End SyncLock
+        Try
+            Return TryCreate(CircleId, secretCopy, Epoch, EpochBoxHash, removedDeviceIds, updated, trustedMemberIds, prevEp, prevSecretCopy, pendingEvictionDeviceIds)
+        Finally
+            If secretCopy IsNot Nothing Then CryptographicOperations.ZeroMemory(secretCopy)
+            If prevSecretCopy IsNot Nothing Then CryptographicOperations.ZeroMemory(prevSecretCopy)
+        End Try
+    End Function
+
     Public Sub Wipe()
         SyncLock _gate
             If _circleSecret IsNot Nothing Then
                 CryptographicOperations.ZeroMemory(_circleSecret)
                 _circleSecret = Nothing
+            End If
+            If _prevCircleSecret IsNot Nothing Then
+                CryptographicOperations.ZeroMemory(_prevCircleSecret)
+                _prevCircleSecret = Nothing
             End If
             _wiped = True
         End SyncLock

@@ -471,5 +471,52 @@ Public Class ResourceTransferTests
         Assert.False(ResourceLocator.IsLocator("\\nas\share"))
     End Sub
 
+    ' ------------------------------------------------------------- file dates ----
+
+    <Fact>
+    Public Sub UploadVerified_preserves_source_modified_time_before_rename()
+        Dim provider As ResourceTestProvider = NewProvider()
+        Dim source As String = LocalFile("dated.jpg", 128)
+        Dim expectedUtc As New Date(2024, 5, 10, 14, 30, 0, DateTimeKind.Utc)
+        File.SetLastWriteTimeUtc(source, expectedUtc)
+
+        ResourceTransfer.UploadVerified(provider, source, "/MOV/dated.jpg", False)
+
+        Assert.Equal(1, provider.SetLastWriteTimeCalls)
+        Assert.Contains(FileManager.Partial_Move_Suffix, provider.SetLastWriteTimePaths(0))
+        Dim landedUtc As Date = File.GetLastWriteTimeUtc(provider.BackingPath("/MOV/dated.jpg"))
+        Assert.True(Math.Abs((landedUtc - expectedUtc).TotalSeconds) <= ResourceTransfer.ModifiedTimeToleranceSeconds,
+                    "Expected " & expectedUtc.ToString("O") & " but got " & landedUtc.ToString("O"))
+    End Sub
+
+    <Fact>
+    Public Sub UploadVerified_succeeds_when_old_server_ignores_setstat()
+        Dim provider As ResourceTestProvider = NewProvider()
+        provider.IgnoreSetLastWriteTime = True
+        Dim source As String = LocalFile("old-server.jpg", 64)
+        File.SetLastWriteTimeUtc(source, New Date(2023, 3, 1, 9, 0, 0, DateTimeKind.Utc))
+
+        ResourceTransfer.UploadVerified(provider, source, "/MOV/old-server.jpg", False)
+
+        Assert.Equal(1, provider.SetLastWriteTimeCalls)
+        Assert.True(File.Exists(provider.BackingPath("/MOV/old-server.jpg")))
+    End Sub
+
+    <Fact>
+    Public Sub DownloadVerified_preserves_remote_modified_time()
+        Dim provider As ResourceTestProvider = NewProvider()
+        provider.PutFile("/MOV/remote-dated.jpg", New Byte(95) {})
+        Dim expectedUtc As New Date(2024, 2, 14, 8, 15, 0, DateTimeKind.Utc)
+        File.SetLastWriteTimeUtc(provider.BackingPath("/MOV/remote-dated.jpg"), expectedUtc)
+
+        Dim dest As String = Path.Combine(workDir, "out", "remote-dated.jpg")
+        Directory.CreateDirectory(Path.GetDirectoryName(dest))
+        ResourceTransfer.DownloadVerified(provider, "/MOV/remote-dated.jpg", dest, False)
+
+        Dim landedUtc As Date = File.GetLastWriteTimeUtc(dest)
+        Assert.True(Math.Abs((landedUtc - expectedUtc).TotalSeconds) <= ResourceTransfer.ModifiedTimeToleranceSeconds,
+                    "Expected " & expectedUtc.ToString("O") & " but got " & landedUtc.ToString("O"))
+    End Sub
+
 End Class
 #End If

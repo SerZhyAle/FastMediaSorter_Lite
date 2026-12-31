@@ -10,6 +10,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -27,15 +28,15 @@ Public Class RemoteShareAddTests
         Public ExecuteCalls As Integer
         Public LastFolder As String = String.Empty
         Public LastPublishThisFolder As Boolean
-        Public NextResponse As CommandResponse
+        Public NextResponse As AppCommandResponse
 
-        Public Function ExecuteAsync(request As CommandRequest, parsed As ParsedCommand) As Task(Of CommandResponse) Implements IRemoteCommandHost.ExecuteAsync
+        Public Function ExecuteAsync(request As AppCommandRequest, parsed As AppParsedCommand) As Task(Of AppCommandResponse) Implements IRemoteCommandHost.ExecuteAsync
             ExecuteCalls += 1
-            Return Task.FromResult(CommandResponse.Done(request.RequestId, "ok"))
+            Return Task.FromResult(AppCommandsProtocol.DoneResponse(request.RequestId, "ok"))
         End Function
 
-        Public Function ExecuteShareAddAsync(request As CommandRequest, folder As String, publishThisFolder As Boolean,
-                                             ct As CancellationToken) As Task(Of CommandResponse) Implements IRemoteShareAddHost.ExecuteShareAddAsync
+        Public Function ExecuteShareAddAsync(request As AppCommandRequest, folder As String, publishThisFolder As Boolean,
+                                             ct As CancellationToken) As Task(Of AppCommandResponse) Implements IRemoteShareAddHost.ExecuteShareAddAsync
             ShareAddCalls += 1
             LastFolder = folder
             LastPublishThisFolder = publishThisFolder
@@ -316,29 +317,36 @@ Public Class RemoteShareAddTests
 
     ' ---------------------------------------------------------------- visibility answers
 
+    Private Shared Function BuildLegacyAnswer(requestId As String, folder As String, addedToShare As Boolean, serverRunning As Boolean,
+                                              publishThisFolder As Boolean, published As Boolean, block As ExchangePublishBlock,
+                                              agentState As ExchangeAgentState, row As ExchangePublishRow) As AppCommandResponse
+        Return RemoteShareAdd.BuildAnswer(requestId, folder, addedToShare, serverRunning,
+                                                                              publishThisFolder, published, block, agentState, row)
+    End Function
+
     <Fact>
     Public Sub BuildAnswer_reports_resulting_visibility_and_explanation()
         WithLanguage("en", Sub()
-                               Dim published As CommandResponse = RemoteShareAdd.BuildAnswer(
+                               Dim published As AppCommandResponse = BuildLegacyAnswer(
                                    "r1", "D:\Share\Pic", True, True, True, True,
                                    ExchangePublishBlock.None, ExchangeAgentState.Online, Nothing)
-                               Assert.Equal("published", published.Data.GetString("visibility"))
-                               Assert.True(published.Data.GetBool("published", False))
-                               Assert.Contains("published to your exchange account", published.RemoteMessage)
+                               Assert.Equal("published", AppCommandsProtocol.GetString(published.Data, "visibility"))
+                               Assert.True(AppCommandsProtocol.GetBool(published.Data, "published", False))
+                               Assert.Contains("published to your exchange account", AppCommandsProtocol.GetRemoteMessage(published))
 
-                               Dim localOnly As CommandResponse = RemoteShareAdd.BuildAnswer(
+                               Dim localOnly As AppCommandResponse = BuildLegacyAnswer(
                                    "r2", "D:\Share\Pic", True, True, False, False,
                                    ExchangePublishBlock.Off, ExchangeAgentState.Online, Nothing)
-                               Assert.Equal("local-only", localOnly.Data.GetString("visibility"))
-                               Assert.False(localOnly.Data.GetBool("published", True))
-                               Assert.Contains("publishing is turned off", localOnly.RemoteMessage)
+                               Assert.Equal("local-only", AppCommandsProtocol.GetString(localOnly.Data, "visibility"))
+                               Assert.False(AppCommandsProtocol.GetBool(localOnly.Data, "published", True))
+                               Assert.Contains("publishing is turned off", AppCommandsProtocol.GetRemoteMessage(localOnly))
 
-                               Dim pending As CommandResponse = RemoteShareAdd.BuildAnswer(
+                               Dim pending As AppCommandResponse = BuildLegacyAnswer(
                                    "r3", "D:\Share\Pic", False, True, True, False,
                                    ExchangePublishBlock.None, ExchangeAgentState.Stopped, Nothing)
-                               Assert.Equal("publish-pending", pending.Data.GetString("visibility"))
-                               Assert.Contains("read-only", pending.RemoteMessage)
-                               Assert.Contains("offline", pending.RemoteMessage)
+                               Assert.Equal("publish-pending", AppCommandsProtocol.GetString(pending.Data, "visibility"))
+                               Assert.Contains("read-only", AppCommandsProtocol.GetRemoteMessage(pending))
+                               Assert.Contains("offline", AppCommandsProtocol.GetRemoteMessage(pending))
                            End Sub)
     End Sub
 

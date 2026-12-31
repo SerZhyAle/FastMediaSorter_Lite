@@ -202,7 +202,20 @@ Partial Public Class Main_Form
         Dim failedPath As String = animation_Video_Current_Path
         Dim info As StagedInfo = animation_Video_Current_Info
         Dim pic As Image = PictureOnScreen()
+        Dim boxIndex As Integer = 0
+        If pic Is Nothing Then
+            boxIndex = If(is_Second_PictureBox_Active, 2, 1)
+            pic = If(boxIndex = 2, Picture_Box_2.Image, Picture_Box_1.Image)
+        End If
         ReleaseAnimationVideoCurrent()
+        If pic IsNot Nothing AndAlso boxIndex <> 0 Then
+            If boxIndex = 2 Then
+                is_PictureBox2_Visible = True
+            Else
+                is_PictureBox1_Visible = True
+            End If
+            UpdateControlVisibility()
+        End If
         RestoreAnimationStatus()
         SayProgress(Localization.TF("Анимация показана без видео: {0}", System.IO.Path.GetFileName(failedPath)))
         If pic IsNot Nothing AndAlso info IsNot Nothing Then
@@ -225,6 +238,7 @@ Partial Public Class Main_Form
 
         ' Rule 22: FFmpeg absent
         If verdict = AnimationVideoVerdict.NoFfmpeg Then
+            If facts.Kind = AnimationVideoKind.Webp Then Return False
             If Not GetModernPreferences().AnimatedViaVideoFfmpegAsked Then
                 HandleFfmpegConsentOffer(picture, info, filePath)
                 Return True
@@ -515,6 +529,12 @@ Partial Public Class Main_Form
 
     Private Sub FallbackToSpec241(picture As Image, info As StagedInfo, filePath As String, generation As Integer)
         If generation <> media_Generation Then Return
+
+        ' Try frame-by-frame WebP streaming before inspecting AnimationStaging (which OnAnimationVideoPrepared may have cleared).
+        If AnimationVideoPolicy.KindOfExtension(Path.GetExtension(filePath)) = AnimationVideoKind.Webp AndAlso
+           TryStartWebpStreaming(picture, info, filePath, generation) Then
+            Return
+        End If
 
         ' A GIF is not a stand-in for something spec 241 can still prepare: GDI+ already plays it (rule 23).
         If AnimationStaging.InfoOf(picture) Is Nothing Then

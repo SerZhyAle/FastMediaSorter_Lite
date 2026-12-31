@@ -424,9 +424,10 @@ Public NotInheritable Class PickerWizardFacts
             If i = expectDoneAtIndex Then
                 Assert.NotNull(glyph)
                 Assert.Equal(0, Grid.GetColumn(glyph))
-                Dim glyphRect As New Rect(glyph.TranslatePoint(New Point(0, 0), row), New Size(glyph.ActualWidth, glyph.ActualHeight))
-                Dim labelRect As New Rect(label.TranslatePoint(New Point(0, 0), row), New Size(label.ActualWidth, label.ActualHeight))
-                Assert.False(glyphRect.IntersectsWith(labelRect))
+                Dim glyphRect As Rect = glyph.TransformToAncestor(row).TransformBounds(New Rect(0, 0, glyph.ActualWidth, glyph.ActualHeight))
+                Dim labelRect As Rect = label.TransformToAncestor(row).TransformBounds(New Rect(0, 0, label.ActualWidth, label.ActualHeight))
+                Assert.False(glyphRect.IntersectsWith(labelRect), $"glyph={glyphRect}, label={labelRect}, flow={dlg.FlowDirection}")
+                Assert.True(glyphRect.Right <= labelRect.Left + 0.5, $"glyph={glyphRect} should precede label={labelRect} in row flow={dlg.FlowDirection}")
             Else
                 Assert.Null(glyph)
             End If

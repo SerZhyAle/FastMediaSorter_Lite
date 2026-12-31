@@ -164,9 +164,11 @@ Friend NotInheritable Class ManagerSnapshotService
         Dim prevBroadcasts As Boolean = If(current IsNot Nothing, current.BroadcastsOffered, False)
         Dim prevDisks As Boolean = DiskSharing.Supported(previousStatus)
         Dim prevReachable As Boolean = current IsNot Nothing AndAlso current.Counters IsNot Nothing AndAlso current.Counters.Reachable
+        Dim prevRunning As Boolean = current IsNot Nothing AndAlso current.Counters IsNot Nothing AndAlso current.Counters.Running
         Return (BroadcastPage.ShouldOffer(nextStatus) <> prevBroadcasts) OrElse
                (DiskSharing.Supported(nextStatus) <> prevDisks) OrElse
-               (Not prevReachable)
+               (Not prevReachable) OrElse
+               (nextStatus.Running <> prevRunning)
     End Function
 
     ''' <summary>Records a worker status read by another surface (e.g. legacy MainWindow 10 s tick) so local ticks
@@ -218,6 +220,20 @@ Friend NotInheritable Class ManagerSnapshotService
             Await active.WaitAsync(ct).ConfigureAwait(False)
         End If
         Return LastWorkerStatus
+    End Function
+
+    ''' <summary>Queries the worker directly for a fresh status (bypassing the 5 s local cache)
+    ''' so an explicit Retry on a failed page observes the worker's latest probe outcome.</summary>
+    Friend Async Function RefreshWorkerStatusAsync(ct As CancellationToken) As Task(Of WorkerStatus)
+        If _isTestDouble Then Return LastWorkerStatus
+        Dim sftpInstalled As Boolean = InstallComponentSelection.Current.Sharing AndAlso WorkerProcess.IsAvailable()
+        Dim featuresOn As Boolean = ServerFeatures.IsEnabled()
+        If Not (sftpInstalled AndAlso featuresOn) Then Return Nothing
+
+        Dim st As WorkerStatus = Await ShareController.GetStatusAsync().ConfigureAwait(False)
+        ct.ThrowIfCancellationRequested()
+        NoteWorkerStatus(st)
+        Return st
     End Function
 
     Private Function StartOrJoinLocalRefresh() As Task
@@ -308,6 +324,15 @@ Friend NotInheritable Class ManagerSnapshotService
             token.ThrowIfCancellationRequested()
 
             Dim inputs As ManagerSnapshotInputs = ManagerSnapshotInputs.ReadLocalSnapshot(st, statusAt)
+            If inputs.SftpInstalled Then
+                Try
+                    inputs.FirewallBlockRuleFound = Await Task.Run(Function() SharePortCheck.CheckExplicitBlockRule(), token).ConfigureAwait(False)
+                Catch ex As OperationCanceledException
+                    Throw
+                Catch ex As Exception
+                    AppFileLogger.LogException("Share Manager snapshot: full block rule check", ex)
+                End Try
+            End If
             Dim background = Await ManagerSnapshotInputs.ReadBackgroundAsync(
                 inputs.ExchangeServerInstalled, inputs.ScheduledInstalled,
                 readFileDo:=True, inspectLocalExchangeServer:=True, ct:=token).ConfigureAwait(False)
@@ -431,7 +456,31 @@ Friend NotInheritable Class ManagerSnapshotService
         End If
         ct.ThrowIfCancellationRequested()
 
+        If sftpInstalled AndAlso featuresOn AndAlso st IsNot Nothing AndAlso st.Running AndAlso st.ListenPort > 0 Then
+            Dim port As Integer = st.ListenPort
+            If SharePortCheck.VerdictFor(port) = PortVerdict.NotChecked Then
+                Dim lan As String = If(st.Reachability IsNot Nothing, If(st.Reachability.LanAddress, ""), "")
+                Try
+                    Await Task.Run(Function() SharePortCheck.Run(port, lan), ct).ConfigureAwait(False)
+                Catch ex As OperationCanceledException
+                    Throw
+                Catch ex As Exception
+                    AppFileLogger.LogException("Share Manager snapshot: local port check", ex)
+                End Try
+            End If
+        End If
+        ct.ThrowIfCancellationRequested()
+
         Dim inputs As ManagerSnapshotInputs = ManagerSnapshotInputs.ReadLocalSnapshot(st, statusAt)
+        If inputs.SftpInstalled Then
+            Try
+                inputs.FirewallBlockRuleFound = Await Task.Run(Function() SharePortCheck.CheckExplicitBlockRule(), ct).ConfigureAwait(False)
+            Catch ex As OperationCanceledException
+                Throw
+            Catch ex As Exception
+                AppFileLogger.LogException("Share Manager snapshot: local block rule check", ex)
+            End Try
+        End If
         Dim background = Await ManagerSnapshotInputs.ReadBackgroundAsync(
             inputs.ExchangeServerInstalled, inputs.ScheduledInstalled,
             readFileDo:=False, inspectLocalExchangeServer:=False, ct:=ct).ConfigureAwait(False)
@@ -528,6 +577,12 @@ Friend NotInheritable Class ManagerSnapshotService
     End Sub
 
     Private Sub OnLiveStateChanged()
+        If _isTestDouble OrElse _disposed Then Return
+        Dim t As Task = RefreshLocalAsync(CancellationToken.None)
+    End Sub
+
+    ''' <summary>FMSWIN-1539: called by TrayContext when the host-owned exchange agent changes status, directory, or circle state.</summary>
+    Friend Sub NotifyExchangeAgentChanged()
         If _isTestDouble OrElse _disposed Then Return
         Dim t As Task = RefreshLocalAsync(CancellationToken.None)
     End Sub

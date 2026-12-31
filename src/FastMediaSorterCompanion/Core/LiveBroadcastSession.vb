@@ -94,6 +94,11 @@ Friend NotInheritable Class LiveBroadcastSession
     Friend Function Start() As LiveStartResult
         Dim state As LiveSessionState = LiveSessionState.Current
         state.LastRefusal = ""
+        If Not state.SourceChosen Then
+            state.LastRefusal = Localization.T("Выберите источник для начала трансляции.")
+            RaiseEvent Changed(LiveSessionChange.Refused)
+            Return LiveStartResult.Failed(LiveStartRefusal.SourceUnavailable)
+        End If
         state.SaveStored()
         Dim request As LiveStartRequest = LiveStartRequestBuilder.Build(state)
         ' The controller reads "" as "no password", so an emptied field is refused here unless that was chosen (Z.1).

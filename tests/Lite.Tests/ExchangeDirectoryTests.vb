@@ -208,5 +208,127 @@ Public Class ExchangeDirectoryTests
         Assert.True(record.HasAccess)
     End Sub
 
+    <Fact>
+    Public Sub Lone_surrogates_in_directory_records_return_false_or_empty_and_valid_pairs_read()
+        Dim pair As String = ChrW(&HD83D) & ChrW(&HDE00)
+        Dim badEsc As String = "\ud800"
+
+        ' TryReadDevice: every string member, roles/capabilities (first and later item), and same-length property name.
+        Dim badDevices As String() = {
+            "{""deviceId"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""deviceName"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""product"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""productVersion"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""platform"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""presence"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""lastSeen"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""offlineReason"":""" & badEsc & """}",
+            "{""deviceId"":""d"",""e2eKey"":{""v"":1,""kem"":""" & badEsc & """}}",
+            "{""deviceId"":""d"",""roles"":[""" & badEsc & """]}",
+            "{""deviceId"":""d"",""roles"":[""resource-producer"",""" & badEsc & """]}",
+            "{""deviceId"":""d"",""capabilities"":[""" & badEsc & """]}",
+            "{""deviceId"":""d"",""capabilities"":[""e2e-v1"",""" & badEsc & """]}",
+            "{""deviceId"":""d"",""deviceI" & badEsc & """:1}"
+        }
+        For Each raw As String In badDevices
+            Dim dev As ExchangeDeviceRecord = Nothing
+            Assert.False(ExchangeRecordReader.TryReadDevice(raw, dev), raw)
+            Assert.Null(dev)
+        Next
+
+        Dim goodDev As ExchangeDeviceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadDevice("{""deviceId"":""d"",""deviceName"":""N-\ud83d\ude00"",""product"":""P-\ud83d\ude00"",""productVersion"":""V-\ud83d\ude00"",""platform"":""L-\ud83d\ude00"",""roles"":[""R-\ud83d\ude00""],""capabilities"":[""C-\ud83d\ude00""]}", goodDev))
+        Assert.Equal("N-" & pair, goodDev.DeviceName)
+        Assert.Equal("P-" & pair, goodDev.Product)
+        Assert.Equal("V-" & pair, goodDev.ProductVersion)
+        Assert.Equal("L-" & pair, goodDev.Platform)
+        Assert.Equal("R-" & pair, goodDev.Roles(0))
+        Assert.Equal("C-" & pair, goodDev.Capabilities(0))
+
+        ' TryReadResource: every string member and same-length property name.
+        Dim badResources As String() = {
+            "{""resourceId"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""deviceId"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""kind"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""name"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""presence"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""protection"":{""scheme"":""" & badEsc & """}}",
+            "{""resourceId"":""r"",""hostKeyFingerprint"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""grantId"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""root"":""" & badEsc & """}",
+            "{""resourceId"":""r"",""resourceI" & badEsc & """:1}"
+        }
+        For Each raw As String In badResources
+            Dim res As ExchangeResourceRecord = Nothing
+            Assert.False(ExchangeRecordReader.TryReadResource(raw, res), raw)
+            Assert.Null(res)
+        Next
+
+        Dim goodRes As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource("{""resourceId"":""r"",""deviceId"":""d"",""kind"":""sftp-share"",""name"":""S-\ud83d\ude00"",""root"":""/\ud83d\ude00""}", goodRes))
+        Assert.Equal("S-" & pair, goodRes.Name)
+        Assert.Equal("/" & pair, goodRes.Root)
+
+        ' TryReadBroadcast: every string member and same-length property name.
+        Dim badBroadcasts As String() = {
+            "{""broadcastId"":""" & badEsc & """}",
+            "{""broadcastId"":""b"",""deviceId"":""" & badEsc & """}",
+            "{""broadcastId"":""b"",""mode"":""" & badEsc & """}",
+            "{""broadcastId"":""b"",""title"":""" & badEsc & """}",
+            "{""broadcastId"":""b"",""broadcastI" & badEsc & """:1}"
+        }
+        For Each raw As String In badBroadcasts
+            Dim bc As ExchangeBroadcastRecord = Nothing
+            Assert.False(ExchangeRecordReader.TryReadBroadcast(raw, bc), raw)
+            Assert.Null(bc)
+        Next
+
+        Dim goodBc As ExchangeBroadcastRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadBroadcast("{""broadcastId"":""b"",""deviceId"":""d"",""mode"":""AUDIO_ONLY"",""title"":""T-\ud83d\ude00""}", goodBc))
+        Assert.Equal("T-" & pair, goodBc.Title)
+
+        ' GrantIdOf: lone surrogate in grantId and same-length property name, plus valid pair.
+        Assert.Equal("", ExchangeRecordReader.GrantIdOf("{""grantId"":""" & badEsc & """}"))
+        Assert.Equal("", ExchangeRecordReader.GrantIdOf("{""grantId"":""g"",""grantI" & badEsc & """:1}"))
+        Assert.Equal("g-" & pair, ExchangeRecordReader.GrantIdOf("{""grantId"":""g-\ud83d\ude00""}"))
+    End Sub
+
+    <Fact>
+    Public Sub Directory_model_skips_lone_surrogate_records_and_keeps_valid_ones()
+        Dim model As New ExchangeDirectoryModel()
+        Dim dirEnv As New ExchangeEnvelope("directory")
+        dirEnv.SetNumber("revision", 1).
+            SetRecords("devices", {Phone, "{""deviceId"":""bad"",""deviceName"":""\ud800""}"}).
+            SetRecords("resources", {PhoneShare, "{""resourceId"":""bad"",""name"":""\ud800""}"}).
+            SetRecords("broadcasts", {Live, "{""broadcastId"":""bad"",""title"":""\ud800""}"}).
+            SetRecords("grants", {"{""grantId"":""g1""}", "{""grantId"":""\ud800""}"})
+        model.ApplyDirectory(dirEnv)
+
+        Assert.Equal(4, model.SkippedRecords)
+        Dim snap As ExchangeDirectorySnapshot = model.Snapshot()
+        Assert.Equal({"PH"}, snap.Devices.Select(Function(d) d.DeviceId).ToArray())
+        Assert.Equal({"R1"}, snap.Resources.Select(Function(r) r.ResourceId).ToArray())
+        Assert.Equal({"B1"}, snap.Broadcasts.Select(Function(b) b.BroadcastId).ToArray())
+        Assert.Single(snap.Grants)
+
+        Dim up As New ExchangeRecordSets()
+        up.Devices.Add(Me1)
+        up.Devices.Add("{""deviceId"":""bad2"",""roles"":[""\ud800""]}")
+        up.Resources.Add(MyShare)
+        up.Resources.Add("{""resourceId"":""bad2"",""root"":""\ud800""}")
+        up.Broadcasts.Add("{""broadcastId"":""B2"",""deviceId"":""ME"",""mode"":""AUDIO_ONLY"",""title"":""Ok""}")
+        up.Broadcasts.Add("{""broadcastId"":""bad2"",""mode"":""\ud800""}")
+        up.Grants.Add("{""grantId"":""g2""}")
+        up.Grants.Add("{""grantId"":""bad2"",""grantI\ud800"":1}")
+        Assert.Equal(ExchangeDirectoryApply.Applied, model.ApplyChanged(Changed(2, up)))
+
+        Assert.Equal(8, model.SkippedRecords)
+        Dim after As ExchangeDirectorySnapshot = model.Snapshot()
+        Assert.Equal(2, after.Devices.Count)
+        Assert.Equal(2, after.Resources.Count)
+        Assert.Equal(2, after.Broadcasts.Count)
+        Assert.Equal(2, after.Grants.Count)
+    End Sub
+
 End Class
 #End If

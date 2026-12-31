@@ -35,6 +35,7 @@ Friend NotInheritable Class DrivePage
     Private Shared Function Build(ctx As ManagerPageContext) As SettingsPage
         Dim m As DrivePageModel = ctx.Drive
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Subscribe = Function(changed) ctx.SubscribeDrive(changed),
             .Groups = New SettingGroup() {AccountGroup(ctx, m), DeviceGroup(m)}}
     End Function

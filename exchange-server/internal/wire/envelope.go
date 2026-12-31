@@ -29,6 +29,9 @@ const (
 	TypeBroadcastUpdate       = "broadcast-update"
 	TypeBroadcastEnd          = "broadcast-end"
 	TypeBroadcastKeyframeHint = "broadcast-keyframe-hint"
+	TypeBroadcastListeners    = "broadcast-listeners"
+	// FeatureRelayListenerCount is the `welcome.features` and `enrolled.features` entry of DEVICE-EXCHANGE 1.58 item KA.
+	FeatureRelayListenerCount = "relay-listener-count"
 	TypePairingRequest        = "pairing-request"
 	TypePairingCode           = "pairing-code"
 	TypeRevoke                = "revoke"
@@ -306,6 +309,7 @@ type BroadcastStart struct {
 	Verifiers     *[]ListenerVerifier `json:"verifiers,omitempty"`
 	KeyframeHint  *bool               `json:"keyframeHint,omitempty"`
 	ListenersFull *bool               `json:"listenersFull,omitempty"`
+	ListenerCount *bool               `json:"listenerCount,omitempty"`
 }
 
 // TypeName is "broadcast-start".
@@ -323,6 +327,8 @@ func (*BroadcastStarted) TypeName() string { return TypeBroadcastStarted }
 // BroadcastUpdate replaces a live broadcast record and, when present, its listener cap (item M) and its
 // listener verifiers (item BF, item DV): absent leaves the held list unchanged, present - an empty list
 // included - replaces it wholesale. keyframeHint, when present, replaces the broadcaster's relay hint opt-in.
+// keyframeHint, when present, replaces the broadcaster's relay hint opt-in. listenerCount, when present,
+// replaces the broadcaster's relay listener count opt-in (item KA); absent leaves it unchanged.
 // listenersFull (item IF) is decided by the latest message: an update that omits it sets false, unlike keyframeHint.
 type BroadcastUpdate struct {
 	Head
@@ -331,6 +337,7 @@ type BroadcastUpdate struct {
 	Verifiers     *[]ListenerVerifier `json:"verifiers,omitempty"`
 	KeyframeHint  *bool               `json:"keyframeHint,omitempty"`
 	ListenersFull *bool               `json:"listenersFull,omitempty"`
+	ListenerCount *bool               `json:"listenerCount,omitempty"`
 }
 
 // TypeName is "broadcast-update".
@@ -354,6 +361,17 @@ type BroadcastKeyframeHint struct {
 
 // TypeName is "broadcast-keyframe-hint".
 func (*BroadcastKeyframeHint) TypeName() string { return TypeBroadcastKeyframeHint }
+
+// BroadcastListeners reports the active relay listener count to the broadcaster's control stream
+// (DEVICE-EXCHANGE 1.58 section 80 item KA). RelayListeners excludes brokered tunnels.
+type BroadcastListeners struct {
+	Head
+	BroadcastID    string `json:"broadcastId"`
+	RelayListeners int    `json:"relayListeners"`
+}
+
+// TypeName is "broadcast-listeners".
+func (*BroadcastListeners) TypeName() string { return TypeBroadcastListeners }
 
 // PairingRequest asks for a one-time pairing code.
 type PairingRequest struct{ Head }

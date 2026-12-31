@@ -65,6 +65,8 @@ Friend NotInheritable Class OverviewInputs
     ' SFTP folders
     Friend Property SftpInstalled As Boolean
     Friend Property ServerFeaturesOn As Boolean
+    Friend Property StrictServerFeaturesOn As Boolean
+    Friend Property PersonalCircleActive As Boolean
     Friend Property ServiceHost As Boolean
     ''' <summary>The worker answered the last status read of the window's 10 s tick.</summary>
     Friend Property WorkerAnswered As Boolean
@@ -74,6 +76,8 @@ Friend NotInheritable Class OverviewInputs
     ''' <summary><c>ShareController.PortWarning</c> of the last status ("" when none).</summary>
     Friend Property PortWarning As String = ""
     Friend Property PortVerdict As PortVerdict = PortVerdict.NotChecked
+    ''' <summary>True when an explicit inbound block rule targets the worker executable (FMSWIN-1594).</summary>
+    Friend Property FirewallBlockRuleFound As Boolean
     ''' <summary>The existing red port line for a Blocked verdict ("" otherwise).</summary>
     Friend Property PortBlockedLine As String = ""
     ''' <summary><c>ShareController.RefusalMessage</c> when the worker refused or is stale ("" otherwise).</summary>
@@ -205,6 +209,11 @@ Friend Module OverviewState
             card.Mark = OverviewMark.Off
             card.StateLine = Localization.T("выключено")
             AddButton(card, OverviewAction.EnableSharing, Localization.T("Включить.."))
+            If inputs.FirewallBlockRuleFound Then
+                card.Warning = Warn(Localization.T("В брандмауэре Windows есть запрещающее правило для службы общего доступа: устройства в этой сети не подключатся напрямую."),
+                                    OverviewAction.PortRepair, Localization.T("Разрешить доступ.."))
+                card.Mark = OverviewMark.Problem
+            End If
             Return card
         End If
 
@@ -214,6 +223,10 @@ Friend Module OverviewState
             AddButton(card, OverviewAction.ShareFolders, Localization.T("Поделиться.."))
             AddButton(card, OverviewAction.OpenFolders, Localization.T("Папки.."))
             AddButton(card, OverviewAction.SharingDetails, Localization.T("Подробнее.."))
+        ElseIf inputs.PersonalCircleActive AndAlso Not inputs.StrictServerFeaturesOn AndAlso inputs.Refusal.Length = 0 AndAlso inputs.PortWarning.Length = 0 Then
+            card.Mark = OverviewMark.Off
+            card.StateLine = Localization.T("не нужен")
+            AddButton(card, OverviewAction.OpenFolders, Localization.T("Папки.."))
         ElseIf inputs.WorkerAnswered Then
             card.Mark = OverviewMark.Off
             card.StateLine = Localization.T("остановлено")
@@ -233,6 +246,9 @@ Friend Module OverviewState
             card.Warning = Warn(inputs.Refusal, OverviewAction.OpenFolders, Localization.T("Подробнее.."))
         ElseIf inputs.PortWarning.Length > 0 Then
             card.Warning = Warn(inputs.PortWarning, OverviewAction.NetworkSettings, Localization.T("Настройки сети.."))
+        ElseIf inputs.FirewallBlockRuleFound Then
+            card.Warning = Warn(Localization.T("В брандмауэре Windows есть запрещающее правило для службы общего доступа: устройства в этой сети не подключатся напрямую."),
+                                OverviewAction.PortRepair, Localization.T("Разрешить доступ.."))
         ElseIf inputs.SftpRunning AndAlso inputs.PortVerdict = PortVerdict.Blocked AndAlso inputs.PortBlockedLine.Length > 0 Then
             card.Warning = Warn(inputs.PortBlockedLine, OverviewAction.PortRepair, Localization.T("Разрешить доступ.."))
         End If

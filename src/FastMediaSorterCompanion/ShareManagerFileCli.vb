@@ -12,6 +12,7 @@ Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ' Target resolution, argument validation, and CLI dispatch for `file send`, `file queue`, and `file cancel` (FMSWIN-0801).
 ' Pure `ResolveTargetDevice` and `ValidateArguments` helpers live here alongside execution so unit tests exercise them
@@ -120,41 +121,41 @@ Friend Module ShareManagerFileCli
     End Function
 
     ''' <summary>Validates arguments for `file send`, `file queue`, and `file cancel` before sending IPC to the running manager.</summary>
-    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal,
+    Friend Function ValidateArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal,
                                       Optional currentDirectory As String = Nothing,
                                       Optional checkFileExists As Boolean = True) As Boolean
         refusal = Nothing
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return True
-        Select Case parsed.Spec.Name
+        If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return True
+        Select Case parsed.Command.Name
             Case SendVerb
                 Dim deviceVal As String = parsed.Value("device")
                 If String.IsNullOrWhiteSpace(deviceVal) Then
-                    refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--device"}
+                    refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--device", Nothing, AppExitCode.Usage)
                     Return False
                 End If
-                Dim rawFiles As List(Of String) = Nothing
+                Dim rawFiles As IReadOnlyList(Of String) = Nothing
                 If Not parsed.Options.TryGetValue("file", rawFiles) OrElse rawFiles Is Nothing OrElse rawFiles.Count = 0 Then
-                    refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingValue, .Token = "--file"}
+                    refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingValue, "--file", Nothing, AppExitCode.Usage)
                     Return False
                 End If
                 If rawFiles.Count > ExchangeWire.MaxFileTransferFiles Then
-                    refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}
+                    refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--file", Nothing, AppExitCode.Usage)
                     Return False
                 End If
                 Dim baseDir As String = If(String.IsNullOrWhiteSpace(currentDirectory), Environment.CurrentDirectory, currentDirectory)
                 For Each rawPath As String In rawFiles
                     If String.IsNullOrWhiteSpace(rawPath) Then
-                        refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}
+                        refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--file", Nothing, AppExitCode.Usage)
                         Return False
                     End If
                     Dim full As String = ResolveFullPath(baseDir, rawPath)
                     If full Is Nothing Then
-                        refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}
+                        refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--file", Nothing, AppExitCode.Usage)
                         Return False
                     End If
                     If checkFileExists Then
                         If Directory.Exists(full) OrElse Not File.Exists(full) Then
-                            refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}
+                            refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--file", Nothing, AppExitCode.Usage)
                             Return False
                         End If
                     End If
@@ -163,16 +164,16 @@ Friend Module ShareManagerFileCli
                     Dim tVal As Integer
                     If Not Integer.TryParse(parsed.Value("timeout"), NumberStyles.Integer, CultureInfo.InvariantCulture, tVal) OrElse
                        tVal < 1 OrElse tVal > MaxWaitSeconds Then
-                        refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--timeout"}
+                        refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--timeout", Nothing, AppExitCode.Usage)
                         Return False
                     End If
                 End If
                 Return True
 
             Case CancelVerb
-                Dim tid As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), "")
+                Dim tid As String = If(parsed.Values.Count > 0, parsed.Values(0), "")
                 If Not ExchangeIds.IsValidId(tid) Then
-                    refusal = New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "transfer-id"}
+                    refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "transfer-id", Nothing, AppExitCode.Usage)
                     Return False
                 End If
                 Return True
@@ -183,9 +184,9 @@ Friend Module ShareManagerFileCli
     End Function
 
     ''' <summary>Client IPC reply bound in milliseconds (`--wait --timeout N` can outlast `CommandSpec.TimeoutMs`).</summary>
-    Friend Function ClientWaitBoundMs(parsed As ParsedCommand) As Long
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return 0L
-        If Not String.Equals(parsed.Spec.Name, SendVerb, StringComparison.Ordinal) Then Return 0L
+    Friend Function ClientWaitBoundMs(parsed As AppParsedCommand) As Long
+        If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return 0L
+        If Not String.Equals(parsed.Command.Name, SendVerb, StringComparison.Ordinal) Then Return 0L
         If parsed.Flag("wait") Then
             Dim sec As Integer = DefaultWaitSeconds
             If parsed.Has("timeout") Then
@@ -200,18 +201,18 @@ Friend Module ShareManagerFileCli
         Return 120000L
     End Function
 
-    Friend Async Function ExecuteAsync(parsed As ParsedCommand, workingDir As String, requestId As String,
-                                       agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of CommandResponse)
+    Friend Async Function ExecuteAsync(parsed As AppParsedCommand, workingDir As String, requestId As String,
+                                       agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of AppCommandResponse)
         Dim offered As Boolean = ExchangeFeatures.IsEnabled()
         Dim configured As Boolean = offered AndAlso ExchangeAccountStore.CreateDefault().IsConfigured()
         If Not offered OrElse Not configured Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
         End If
         If agent Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.NotRunning, ShareManagerCommandText.ForReason(CommandReasons.NotRunning))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NotRunning, ShareManagerCommandText.ForReason(AppCommandReason.NotRunning))
         End If
 
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case SendVerb
                 Return Await RunSendAsync(parsed, workingDir, requestId, agent, ct).ConfigureAwait(False)
             Case QueueVerb
@@ -219,30 +220,30 @@ Friend Module ShareManagerFileCli
             Case CancelVerb
                 Return Await RunCancelAsync(parsed, requestId, agent, ct).ConfigureAwait(False)
             Case Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.UnknownVerb, ShareManagerCommandText.ForReason(CommandReasons.UnknownVerb))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.UnknownVerb, ShareManagerCommandText.ForReason(AppCommandReason.UnknownVerb))
         End Select
     End Function
 
-    Private Async Function RunSendAsync(parsed As ParsedCommand, workingDir As String, requestId As String,
-                                        agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of CommandResponse)
+    Private Async Function RunSendAsync(parsed As AppParsedCommand, workingDir As String, requestId As String,
+                                        agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of AppCommandResponse)
         Dim status As ExchangeDeviceStatus = agent.GetStatus()
         If status Is Nothing OrElse Not status.Configured Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
         End If
         If status.State <> ExchangeAgentState.Online Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Поток управления с сервером не подключён."))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Поток управления с сервером не подключён."))
         End If
 
         Dim baseDir As String = If(String.IsNullOrWhiteSpace(workingDir), Environment.CurrentDirectory, workingDir)
-        Dim rawFiles As List(Of String) = Nothing
+        Dim rawFiles As IReadOnlyList(Of String) = Nothing
         If Not parsed.Options.TryGetValue("file", rawFiles) OrElse rawFiles Is Nothing OrElse rawFiles.Count = 0 Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("--file"))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("--file"))
         End If
         Dim fullPaths As New List(Of String)(rawFiles.Count)
         For Each raw As String In rawFiles
             Dim full As String = ResolveFullPath(baseDir, raw)
             If full Is Nothing OrElse Directory.Exists(full) OrElse Not File.Exists(full) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--file"))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--file"))
             End If
             fullPaths.Add(full)
         Next
@@ -252,9 +253,9 @@ Friend Module ShareManagerFileCli
         Dim resolved As FileTargetResolution = ResolveTargetDevice(fullDir.Devices, status.DeviceId, query)
         Select Case resolved.Kind
             Case FileTargetMatchKind.NotFound
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.TF("Устройство не найдено: {0}", query))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.TF("Устройство не найдено: {0}", query))
             Case FileTargetMatchKind.Ambiguous
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                                                  Localization.TF("Найдено несколько устройств по запросу {0}: {1}", query, resolved.FormatCandidates()))
         End Select
 
@@ -273,151 +274,151 @@ Friend Module ShareManagerFileCli
 
         Select Case result.Outcome
             Case ExchangeFileSendOutcome.Stored
-                Return CommandResponse.Done(requestId,
+                Return AppCommandsProtocol.DoneResponse(requestId,
                     Localization.TF("Файлы загружены на сервер и ждут получателя: {0}", result.TransferId),
                     BuildSendData(ShareManagerCommandTable.OutcomeStored, result, target))
             Case ExchangeFileSendOutcome.Delivered
-                Return CommandResponse.Done(requestId,
+                Return AppCommandsProtocol.DoneResponse(requestId,
                     Localization.TF("Файлы доставлены устройству {0}: {1}", targetLabel, result.TransferId),
                     BuildSendData(ShareManagerCommandTable.OutcomeDelivered, result, target))
             Case ExchangeFileSendOutcome.CancelledByReceiverOrSender
-                Return New CommandResponse With {
-                    .RequestId = requestId,
-                    .Status = CommandStatus.Failed,
-                    .ExitCode = CommandExit.Failed,
-                    .Reason = CommandReasons.Cancelled,
+                Return New AppCommandResponse With {
+                    .SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = requestId,
+                    .Status = AppCommandStatus.Failed,
+                    .ExitCode = AppExitCode.Failed,
+                    .Reason = AppCommandReason.Cancelled,
                     .Message = Localization.TF("Передача отменена: {0}", result.TransferId),
                     .Data = BuildSendData(ShareManagerCommandTable.OutcomeCancelled, result, target)}
             Case ExchangeFileSendOutcome.TimedOutWaiting
-                Return New CommandResponse With {
-                    .RequestId = requestId,
-                    .Status = CommandStatus.Failed,
-                    .ExitCode = CommandExit.NotProven,
-                    .Reason = CommandReasons.Timeout,
+                Return New AppCommandResponse With {
+                    .SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = requestId,
+                    .Status = AppCommandStatus.Failed,
+                    .ExitCode = AppExitCode.NotProven,
+                    .Reason = AppCommandReason.Timeout,
                     .Message = Localization.TF("Время ожидания доставки истекло; передача остаётся в очереди на сервере: {0}", result.TransferId),
                     .Data = BuildSendData(ShareManagerCommandTable.OutcomeTimedOut, result, target)}
             Case ExchangeFileSendOutcome.Offline
-                Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Поток управления с сервером не подключён."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Поток управления с сервером не подключён."))
             Case ExchangeFileSendOutcome.UnsupportedByServer
-                Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Передача файлов отключена на этом сервере обмена."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Передача файлов отключена на этом сервере обмена."))
             Case ExchangeFileSendOutcome.TargetNotEligible
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
                     ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.OfFile("no-receiver").Code))
             Case ExchangeFileSendOutcome.MissingOwnKey
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, Localization.T("Отсутствует собственный ключ шифрования этого устройства."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], Localization.T("Отсутствует собственный ключ шифрования этого устройства."))
             Case ExchangeFileSendOutcome.TooLarge
-                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace,
                     ConnectionDiagnosisLocalization.GetMessageText(ConnectionDiagnosisMessages.LimitReachedFile.Code))
             Case ExchangeFileSendOutcome.IOFailed
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, Localization.T("Не удалось прочитать или отправить выбранные файлы."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], Localization.T("Не удалось прочитать или отправить выбранные файлы."))
             Case ExchangeFileSendOutcome.Refused
                 Return MapFileRefusalResponse(requestId, result.RefusalReason)
             Case Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, Localization.T("Неожиданный ответ сервера обмена."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], Localization.T("Неожиданный ответ сервера обмена."))
         End Select
     End Function
 
-    Private Async Function RunQueueAsync(parsed As ParsedCommand, requestId As String,
-                                         agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of CommandResponse)
+    Private Async Function RunQueueAsync(parsed As AppParsedCommand, requestId As String,
+                                         agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of AppCommandResponse)
         Dim includeAll As Boolean = parsed.Flag("all")
         Dim res As ExchangeFileQueueResult = Await agent.ListOutgoingFilesAsync(includeAll, ct).ConfigureAwait(False)
         If Not res.Succeeded Then
             Select Case res.FailureCode
                 Case "offline"
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Поток управления с сервером не подключён."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Поток управления с сервером не подключён."))
                 Case "unsupported"
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Передача файлов отключена на этом сервере обмена."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Передача файлов отключена на этом сервере обмена."))
                 Case "refused"
                     Return MapFileRefusalResponse(requestId, res.RefusalReason)
                 Case Else
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, Localization.T("Неожиданный ответ сервера обмена."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], Localization.T("Неожиданный ответ сервера обмена."))
             End Select
         End If
 
-        Dim arr As New List(Of Object)()
+        Dim arr As AppJsonValue = AppCommandsProtocol.JsonArr()
         For Each e As ExchangeFileOutgoingEntry In res.Entries
-            Dim o As New JsonObject()
-            o.Add("transferId", e.TransferId)
-            o.Add("targetDeviceId", e.TargetDeviceId)
-            o.Add("targetDeviceName", e.TargetDeviceName)
-            o.Add("stage", e.Stage)
-            o.Add("sealedBytes", e.SealedSize)
-            o.Add("clearBytes", e.TotalClearBytes)
-            o.Add("manifestReadable", e.ManifestReadable)
-            Dim filesArr As New List(Of Object)()
+            Dim o As AppJsonValue = AppCommandsProtocol.JsonObj()
+            o.Add("transferId", AppJsonValue.Text(e.TransferId))
+            o.Add("targetDeviceId", AppJsonValue.Text(e.TargetDeviceId))
+            o.Add("targetDeviceName", AppJsonValue.Text(e.TargetDeviceName))
+            o.Add("stage", AppJsonValue.Text(e.Stage))
+            o.Add("sealedBytes", AppJsonValue.Number(e.SealedSize))
+            o.Add("clearBytes", AppJsonValue.Number(e.TotalClearBytes))
+            o.Add("manifestReadable", AppJsonValue.Flag(e.ManifestReadable))
+            Dim filesArr As AppJsonValue = AppCommandsProtocol.JsonArr()
             For Each fn As String In e.FileNames
-                filesArr.Add(fn)
+                filesArr.Add(AppJsonValue.Text(fn))
             Next
             o.Add("fileNames", filesArr)
-            o.Add("storedAt", e.StoredAt)
-            o.Add("updatedAt", e.UpdatedAt)
-            o.Add("expiresAt", e.ExpiresAt)
+            o.Add("storedAt", AppJsonValue.Text(e.StoredAt))
+            o.Add("updatedAt", AppJsonValue.Text(e.UpdatedAt))
+            o.Add("expiresAt", AppJsonValue.Text(e.ExpiresAt))
             arr.Add(o)
         Next
-        Dim data As New JsonObject()
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
         data.Add("transfers", arr)
         Dim msg As String = If(res.Entries.Count = 0,
                                Localization.T("Исходящая очередь пуста."),
                                Localization.TF("Исходящих передач: {0}", res.Entries.Count))
-        Return CommandResponse.Done(requestId, msg, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, msg, data)
     End Function
 
-    Private Async Function RunCancelAsync(parsed As ParsedCommand, requestId As String,
-                                          agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of CommandResponse)
-        Dim tid As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), "")
+    Private Async Function RunCancelAsync(parsed As AppParsedCommand, requestId As String,
+                                          agent As ExchangeDeviceAgent, ct As CancellationToken) As Task(Of AppCommandResponse)
+        Dim tid As String = If(parsed.Values.Count > 0, parsed.Values(0), "")
         If Not ExchangeIds.IsValidId(tid) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("transfer-id"))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("transfer-id"))
         End If
         Dim res As ExchangeFileCancelResult = Await agent.CancelOutgoingFileAsync(tid, ct).ConfigureAwait(False)
         If res.Succeeded Then
-            Dim data As New JsonObject()
-            data.Add("outcome", ShareManagerCommandTable.OutcomeCancelled)
-            data.Add("transferId", res.TransferId)
-            Return CommandResponse.Done(requestId, Localization.TF("Передача {0} отменена и удалена с сервера.", res.TransferId), data)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("outcome", AppJsonValue.Text(ShareManagerCommandTable.OutcomeCancelled))
+            data.Add("transferId", AppJsonValue.Text(res.TransferId))
+            Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Передача {0} отменена и удалена с сервера.", res.TransferId), data)
         End If
         Select Case res.FailureCode
             Case "offline"
-                Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Поток управления с сервером не подключён."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Поток управления с сервером не подключён."))
             Case "unsupported"
-                Return CommandResponse.ForReason(requestId, CommandReasons.Network, Localization.T("Передача файлов отключена на этом сервере обмена."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, Localization.T("Передача файлов отключена на этом сервере обмена."))
             Case "refused"
                 If String.Equals(res.RefusalReason, "not-found", StringComparison.Ordinal) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.TF("Передача {0} не найдена или уже завершена.", tid))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.TF("Передача {0} не найдена или уже завершена.", tid))
                 End If
                 If String.Equals(res.RefusalReason, "not-permitted", StringComparison.Ordinal) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, Localization.T("Отмена этой передачи не разрешена."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], Localization.T("Отмена этой передачи не разрешена."))
                 End If
                 Return MapFileRefusalResponse(requestId, res.RefusalReason)
             Case Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, Localization.T("Неожиданный ответ сервера обмена."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], Localization.T("Неожиданный ответ сервера обмена."))
         End Select
     End Function
 
-    Private Function MapFileRefusalResponse(requestId As String, reason As String) As CommandResponse
+    Private Function MapFileRefusalResponse(requestId As String, reason As String) As AppCommandResponse
         Dim diag As ConnectionDiagnosisMessage = ConnectionDiagnosisMessages.OfFile(reason)
         Dim text As String = ConnectionDiagnosisLocalization.GetMessageText(diag.Code)
         Select Case If(reason, "").Trim().ToLowerInvariant()
             Case "too-large", "limit-reached", "capacity"
-                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, text)
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, text)
             Case "not-found"
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, text)
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, text)
             Case "rate-limited", "unavailable"
-                Return CommandResponse.ForReason(requestId, CommandReasons.Network, text)
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, text)
             Case Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, text)
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], text)
         End Select
     End Function
 
-    Private Function BuildSendData(outcomeToken As String, result As ExchangeFileSendResult, target As ExchangeDeviceRecord) As JsonObject
-        Dim data As New JsonObject()
-        data.Add("outcome", outcomeToken)
-        data.Add("transferId", result.TransferId)
-        data.Add("targetDeviceId", target.DeviceId)
-        data.Add("targetDeviceName", If(target.DeviceName, ""))
-        data.Add("fileCount", result.FileCount)
-        data.Add("clearBytes", result.ClearBytes)
-        data.Add("sealedBytes", result.SealedBytes)
-        data.Add("storedAt", result.StoredAt)
+    Private Function BuildSendData(outcomeToken As String, result As ExchangeFileSendResult, target As ExchangeDeviceRecord) As AppJsonValue
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("outcome", AppJsonValue.Text(outcomeToken))
+        data.Add("transferId", AppJsonValue.Text(result.TransferId))
+        data.Add("targetDeviceId", AppJsonValue.Text(target.DeviceId))
+        data.Add("targetDeviceName", AppJsonValue.Text(If(target.DeviceName, "")))
+        data.Add("fileCount", AppJsonValue.Number(result.FileCount))
+        data.Add("clearBytes", AppJsonValue.Number(result.ClearBytes))
+        data.Add("sealedBytes", AppJsonValue.Number(result.SealedBytes))
+        data.Add("storedAt", AppJsonValue.Text(result.StoredAt))
         Return data
     End Function
 

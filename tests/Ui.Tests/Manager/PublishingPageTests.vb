@@ -233,4 +233,34 @@ Public Class PublishingPageTests
         End Using
     End Function
 
+    <Fact>
+    Public Sub Personal_mode_hides_publish_toggle_shows_open_list_and_change_list_command()
+        Using SceneLanguage.Apply("ru")
+            Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+            Dim rows() As ExchangePublishRow = {
+                New ExchangePublishRow("C", ExchangePublishState.Published, ExchangeRefusal.Unknown, hasLink:=False)}
+            Dim fixture As New ExchangePublishingFixture With {
+                .Configured = True,
+                .Online = True,
+                .Publish = False,
+                .PersonalActive = True,
+                .PersonalOpenNames = New String() {"C"},
+                .Snapshot = New ExchangePublishSnapshot(False, False, ExchangePublishBlock.None, True, rows, "")}
+            ctx.CreatePublishingModel = Function() ExchangePublishingPageModel.ForFixture(fixture, Function(s) True)
+
+            Dim page = DirectCast(PublishingPage.Node(ctx).Content.Invoke(), SettingsPage)
+            Dim pubGroup = page.Groups.Single(Function(g) g.Id = "publishing")
+            Dim publishRow = DirectCast(pubGroup.Rows.Single(Function(r) r.Id = "px-publish"), BoolSetting)
+            Dim stateRow = DirectCast(pubGroup.Rows.Single(Function(r) r.Id = "px-state"), StateSetting)
+            Dim cmds = pubGroup.Commands.ToDictionary(Function(c) c.Id, StringComparer.Ordinal)
+
+            Assert.False(publishRow.VisibleWhen.Invoke())
+            Assert.True(stateRow.VisibleWhen.Invoke())
+            Assert.Equal(ExchangePublishText.StatePersonalOpen(New String() {"C"}), stateRow.Text.Invoke())
+            Assert.Equal(Tone.Ok, stateRow.Tone.Invoke())
+            Assert.False(cmds("px-publish-now").Visible.Invoke())
+            Assert.True(cmds("px-change-offered").Visible.Invoke())
+        End Using
+    End Sub
+
 End Class

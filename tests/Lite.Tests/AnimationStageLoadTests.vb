@@ -170,5 +170,106 @@ Public Class AnimationStageLoadTests
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub Staged_bypasses_cached_gif_for_long_animated_webp_while_Whole_keeps_cache_hit()
+        Dim bytes As Byte() = LongAnimationWebp()
+        Dim webpPath As String = WriteTemp(bytes, ".webp")
+        Dim cacheDir As String = Path.Combine(Path.GetTempPath(), "fms_stagecache_" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(cacheDir)
+        Dim savedBudget As Integer = DecodeCacheStore.BudgetMb
+        Try
+            DecodeCacheStore.BudgetMb = 512
+            Dim info As New FileInfo(webpPath)
+            Dim key As String = DecodeCacheKey.Build(webpPath, info.LastWriteTimeUtc.Ticks, info.Length,
+                                                     Is_Exif_AutoRotate, DecodeCache.Cache_Format_Version)
+            Dim fakeGifBytes As Byte() = CreateMinimalAnimatedGifBytes()
+            Assert.True(DecodeCacheStore.TryStore(cacheDir, key, New DecodedPayload With {
+                .Bytes = fakeGifBytes,
+                .Kind = DecodedPayloadKind.Gif,
+                .IsAnimation = True,
+                .DecodeMs = 5000
+            }, 512))
+
+            Dim failure As PathFailureKind = PathFailureKind.Content
+            Dim staged As Tuple(Of System.Drawing.Image, MemoryStream) = DecodeCache.LoadImageInDir(webpPath, cacheDir, failure, ImageLoadStage.Staged)
+            Assert.NotNull(staged)
+            Try
+                Assert.NotEqual(ImageFormat.Gif, staged.Item1.RawFormat)
+                Assert.NotNull(AnimationStaging.InfoOf(staged.Item1))
+                Assert.Equal(LongFrames, AnimationStaging.InfoOf(staged.Item1).Frames)
+            Finally
+                AnimationStaging.Unmark(staged.Item1)
+                staged.Item1.Dispose()
+                staged.Item2?.Dispose()
+            End Try
+
+            Dim whole As Tuple(Of System.Drawing.Image, MemoryStream) = DecodeCache.LoadImageInDir(webpPath, cacheDir, failure, ImageLoadStage.Whole)
+            Assert.NotNull(whole)
+            Try
+                Assert.Equal(ImageFormat.Gif, whole.Item1.RawFormat)
+                Assert.Null(AnimationStaging.InfoOf(whole.Item1))
+            Finally
+                whole.Item1.Dispose()
+                whole.Item2?.Dispose()
+            End Try
+        Finally
+            DecodeCacheStore.BudgetMb = savedBudget
+            Try : File.Delete(webpPath) : Catch : End Try
+            Try : Directory.Delete(cacheDir, True) : Catch : End Try
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Staged_keeps_cached_gif_for_small_animated_webp()
+        Dim bytes As Byte() = AnimatedWebpFastOpenTests.AnimatedWebp()
+        Dim webpPath As String = WriteTemp(bytes, ".webp")
+        Dim cacheDir As String = Path.Combine(Path.GetTempPath(), "fms_stagecache_" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(cacheDir)
+        Dim savedBudget As Integer = DecodeCacheStore.BudgetMb
+        Try
+            DecodeCacheStore.BudgetMb = 512
+            Dim info As New FileInfo(webpPath)
+            Dim key As String = DecodeCacheKey.Build(webpPath, info.LastWriteTimeUtc.Ticks, info.Length,
+                                                     Is_Exif_AutoRotate, DecodeCache.Cache_Format_Version)
+            Dim fakeGifBytes As Byte() = CreateMinimalAnimatedGifBytes()
+            Assert.True(DecodeCacheStore.TryStore(cacheDir, key, New DecodedPayload With {
+                .Bytes = fakeGifBytes,
+                .Kind = DecodedPayloadKind.Gif,
+                .IsAnimation = True,
+                .DecodeMs = 5000
+            }, 512))
+
+            Dim failure As PathFailureKind = PathFailureKind.Content
+            Dim staged As Tuple(Of System.Drawing.Image, MemoryStream) = DecodeCache.LoadImageInDir(webpPath, cacheDir, failure, ImageLoadStage.Staged)
+            Assert.NotNull(staged)
+            Try
+                Assert.Equal(ImageFormat.Gif, staged.Item1.RawFormat)
+                Assert.Null(AnimationStaging.InfoOf(staged.Item1))
+            Finally
+                staged.Item1.Dispose()
+                staged.Item2?.Dispose()
+            End Try
+        Finally
+            DecodeCacheStore.BudgetMb = savedBudget
+            Try : File.Delete(webpPath) : Catch : End Try
+            Try : Directory.Delete(cacheDir, True) : Catch : End Try
+        End Try
+    End Sub
+
+    Private Shared Function CreateMinimalAnimatedGifBytes() As Byte()
+        Using frames As New MagickImageCollection()
+            For i As Integer = 0 To 1
+                Dim frame As New MagickImage(If(i = 0, MagickColors.Red, MagickColors.Blue), 8UI, 8UI)
+                frame.AnimationDelay = 10UI
+                frame.AnimationTicksPerSecond = 100
+                frames.Add(frame)
+            Next
+            Using output As New MemoryStream()
+                frames.Write(output, MagickFormat.Gif)
+                Return output.ToArray()
+            End Using
+        End Using
+    End Function
+
 End Class
 #End If

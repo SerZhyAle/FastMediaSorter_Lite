@@ -4,11 +4,16 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Runtime.InteropServices
+Imports System.Text.RegularExpressions
 Imports System.Threading.Tasks
 Imports System.Windows
+Imports System.Windows.Controls
 Imports System.Windows.Interop
+Imports System.Windows.Media
 Imports fmsl
+Imports Sza.UiKit.Controls
 Imports Sza.UiKit.Dialogs
+Imports Sza.UiKit.Host
 Imports Sza.UiKit.Model
 Imports Xunit
 Imports Drawing = System.Drawing
@@ -95,6 +100,52 @@ Public NotInheritable Class ViewerNoticeFacts
         Dim dismiss As Integer = source.IndexOf("DismissNotifyToast()", body, StringComparison.Ordinal)
         Dim show As Integer = source.IndexOf("KitNotices.Show(", body, StringComparison.Ordinal)
         Assert.True(dismiss > body AndAlso show > dismiss, "ShowToast raises a notice without taking the old one down")
+    End Sub
+
+    ''' <summary>Every WinForms/tray/background-event file calling KitNotices.Show must call KitWindows.EnsureApp()
+    ''' earlier in the same method (and after any UI-thread dispatch line) so theme and metric resources are merged
+    ''' before FloatingNotice resolves DynamicResource references (FMSWIN-1496).</summary>
+    <Fact>
+    Public Sub Every_top_level_notice_call_site_ensures_the_kit_app_first()
+        Dim files As String() = {
+            "src/Main_Form.RemoteControl.vb",
+            "src/Main_Form.Notify.vb",
+            "src/Main_Form.AppCommands.vb",
+            "src/RemoteConsentPrompt.vb",
+            "src/ExternalControl/RemotePowerNotice.vb",
+            "src/FastMediaSorterCompanion/TrayContext.RemoteCommand.vb",
+            "src/FastMediaSorterCompanion/Core/ScheduledRemoteConsentPrompt.vb"
+        }
+        Dim methodStart As New Regex(
+            "^\s*(?:(?:Public|Private|Friend|Protected|Shared|Overloads|Overrides|Async|Iterator|NotOverridable|MustOverride)\s+)*(?:Sub|Function)\s+[A-Za-z_][A-Za-z0-9_]*\s*\(",
+            RegexOptions.Compiled)
+        Dim dispatchRx As New Regex("\b(?:_post\.Invoke|PostRemoteCommand|PostToUi|notice\.Show)\s*\(", RegexOptions.Compiled)
+
+        For Each relPath As String In files
+            Dim lines As String() = ScanFiles.Lines(relPath)
+            Assert.True(lines.Length > 0, "Missing source file: " & relPath)
+            Dim showCount As Integer = 0
+            Dim lastEnsureLine As Integer = -1
+            Dim lastDispatchLine As Integer = -1
+
+            For i As Integer = 0 To lines.Length - 1
+                Dim code As String = ScanFiles.Code(lines(i))
+                If methodStart.IsMatch(code) Then
+                    lastEnsureLine = -1
+                    lastDispatchLine = -1
+                End If
+                If dispatchRx.IsMatch(code) Then lastDispatchLine = i
+                If code.Contains("KitWindows.EnsureApp()", StringComparison.Ordinal) Then lastEnsureLine = i
+                If code.Contains("KitNotices.Show(", StringComparison.Ordinal) Then
+                    showCount += 1
+                    Dim floorLine As Integer = Math.Max(0, lastDispatchLine + 1)
+                    Assert.True(lastEnsureLine >= floorLine AndAlso lastEnsureLine < i,
+                                $"{relPath}:{i + 1} calls KitNotices.Show( without KitWindows.EnsureApp() earlier in the same method/dispatch")
+                End If
+            Next
+
+            Assert.True(showCount > 0, "No KitNotices.Show( call found in " & relPath)
+        Next
     End Sub
 
 End Class
@@ -205,6 +256,66 @@ Public NotInheritable Class ViewerNoticeWindowFacts
                 End Using
             End Sub)
     End Sub
+
+    ''' <summary>FMSWIN-1496: with KitApp initialized, the same-PC joined notice resolves opaque themed surface and
+    ''' readable StatusInk text (&gt;= 4.5:1) plus a styled KitCommandButton in both light and dark themes.</summary>
+    <Fact>
+    Public Sub The_joined_notice_resolves_themed_surface_and_readable_text_contrast_in_light_and_dark()
+        Sta.Run(
+            Sub()
+                Try
+                    For Each dark As Boolean In {False, True}
+                        Dim host = ListTestHost.EnsureHost(dark:=dark)
+                        Dim spec As New NoticeSpec("notice-same-pc-joined", NoticeKind.Toast,
+                                                   Function() "Fast Media Sorter on this device joined your devices.") With {
+                            .Commands = {New KitCommand("notice-same-pc-undo", "Undo", Function(c) Task.CompletedTask)},
+                            .Timeout = TimeSpan.FromSeconds(12)
+                        }
+                        Using notice = KitNotices.Build(spec, host)
+                            Dim body = Assert.IsAssignableFrom(Of Border)(notice.Content)
+                            body.Measure(New Size(Double.PositiveInfinity, Double.PositiveInfinity))
+
+                            Dim expectedSurface As Color = host.Palette().ColorOf("SurfaceRaised")
+                            Dim windowBg = Assert.IsType(Of SolidColorBrush)(notice.Background)
+                            Assert.Equal(CByte(255), windowBg.Color.A)
+                            Assert.Equal(expectedSurface, windowBg.Color)
+
+                            Dim frameBg = Assert.IsType(Of SolidColorBrush)(body.Background)
+                            Assert.Equal(CByte(255), frameBg.Color.A)
+                            Assert.Equal(expectedSurface, frameBg.Color)
+
+                            Dim tb = FindLogicalChild(Of TextBlock)(body)
+                            Assert.NotNull(tb)
+                            Assert.Contains("joined your devices", tb.Text, StringComparison.Ordinal)
+                            Dim inkBrush = Assert.IsType(Of SolidColorBrush)(tb.Foreground)
+                            Assert.Equal(CByte(255), inkBrush.Color.A)
+                            Assert.Equal(host.Palette().ColorOf("StatusInk"), inkBrush.Color)
+                            Assert.True(KitPalette.Contrast(inkBrush.Color, frameBg.Color) >= 4.5,
+                                        $"dark={dark}: notice text contrast {KitPalette.Contrast(inkBrush.Color, frameBg.Color):0.00}:1 < 4.5:1")
+
+                            Dim btn = FindLogicalChild(Of KitCommandButton)(body)
+                            Assert.NotNull(btn)
+                            Assert.NotNull(btn.Style)
+                        End Using
+                    Next
+                Finally
+                    ListTestHost.EnsureHost(dark:=True)
+                End Try
+            End Sub)
+    End Sub
+
+    Private Shared Function FindLogicalChild(Of T As DependencyObject)(root As DependencyObject) As T
+        If root Is Nothing Then Return Nothing
+        Dim match As T = TryCast(root, T)
+        If match IsNot Nothing Then Return match
+        For Each child As Object In LogicalTreeHelper.GetChildren(root)
+            Dim dep As DependencyObject = TryCast(child, DependencyObject)
+            If dep Is Nothing Then Continue For
+            Dim found As T = FindLogicalChild(Of T)(dep)
+            If found IsNot Nothing Then Return found
+        Next
+        Return Nothing
+    End Function
 
     Private NotInheritable Class QuietOwner
         Inherits Forms.Form

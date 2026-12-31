@@ -12,6 +12,7 @@ Imports System.Linq
 Imports System.Security.Cryptography
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' FMSWIN-0802: manifest declarations, strict parsing, pure planning/geometry/safety rules and
@@ -22,17 +23,21 @@ Public Class PictureCliManifestAndPlanTests
     Private Shared ReadOnly PictureVerbs As String() = {
         "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"}
 
+    Private Shared Function Manifest() As AppCommandManifest
+        Return ViewerCommandTable.Build()
+    End Function
+
     <Fact>
     Public Sub PictureVerbs_AreDeclaredAsOneshotNeverForwardedLocalVerbsInVersion112()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal("1.19", manifest.CliVersion)
+        Dim manifest As AppCommandManifest = PictureCliManifestAndPlanTests.Manifest()
+        Assert.Equal("1.21", manifest.CliVersion)
         Assert.Equal("1.12", ViewerCommandTable.PictureSince)
 
         For Each verb As String In PictureVerbs
-            Dim spec As CommandSpec = manifest.Find(verb)
+            Dim spec As AppManifestCommand = manifest.Find(verb)
             Assert.NotNull(spec)
-            Assert.Equal("oneshot", spec.ColdStart)
-            Assert.Equal(CommandForward.Never, spec.Forward)
+            Assert.Equal(AppColdStart.Oneshot, spec.ColdStart)
+            Assert.Equal(AppCommandForward.Never, spec.Forward)
             Assert.Equal("1.12", spec.Since)
             Assert.True(spec.Idempotent)
             Assert.Null(spec.Remote)
@@ -41,49 +46,53 @@ Public Class PictureCliManifestAndPlanTests
             Assert.NotEmpty(spec.Examples)
         Next
 
-        Assert.Equal(CommandRisk.ReadsUserData, manifest.Find("picture info").Risk)
-        Assert.Equal(CommandRisk.WritesUserData, manifest.Find("picture crop").Risk)
-        Assert.Equal(CommandRisk.WritesUserData, manifest.Find("picture resize").Risk)
-        Assert.Equal(CommandRisk.WritesUserData, manifest.Find("picture sheet").Risk)
-        Assert.Equal(CommandRisk.WritesUserData, manifest.Find("picture compare").Risk)
+        Assert.Equal(AppCommandRisk.ReadsUserData, manifest.Find("picture info").Risk)
+        Assert.Equal(AppCommandRisk.WritesUserData, manifest.Find("picture crop").Risk)
+        Assert.Equal(AppCommandRisk.WritesUserData, manifest.Find("picture resize").Risk)
+        Assert.Equal(AppCommandRisk.WritesUserData, manifest.Find("picture sheet").Risk)
+        Assert.Equal(AppCommandRisk.WritesUserData, manifest.Find("picture compare").Risk)
     End Sub
 
     <Fact>
     Public Sub PictureVerbs_ParseValidLinesAndRefuseBadArgumentsWithExit10()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Dim parsed As ParsedCommand = Nothing
+        Dim manifest As AppCommandManifest = PictureCliManifestAndPlanTests.Manifest()
 
-        Assert.Null(CommandLineParser.Parse({"picture", "info", "D:\shots", "--width", "1080", "--height", "1920", "--no-alpha"}, manifest, parsed))
-        Assert.Equal("picture info", parsed.Spec.Name)
-        Assert.True(parsed.Flag("no-alpha"))
+        Dim infoResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "info", "D:\shots", "--width", "1080", "--height", "1920", "--no-alpha"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(infoResult.IsParsed)
+        Assert.Equal("picture info", infoResult.Parsed.Command.Name)
+        Assert.True(infoResult.Parsed.Flag("no-alpha"))
 
-        Assert.Null(CommandLineParser.Parse({"picture", "crop", "D:\a.png", "--x", "10", "--y", "20", "--width", "100", "--height", "50", "--scale", "200", "--out", "D:\b.png"}, manifest, parsed))
-        Assert.Equal("picture crop", parsed.Spec.Name)
-        Assert.Equal("200", parsed.Value("scale"))
+        Dim cropResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "crop", "D:\a.png", "--x", "10", "--y", "20", "--width", "100", "--height", "50", "--scale", "200", "--out", "D:\b.png"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(cropResult.IsParsed)
+        Assert.Equal("picture crop", cropResult.Parsed.Command.Name)
+        Assert.Equal("200", cropResult.Parsed.Value("scale"))
 
-        Assert.Null(CommandLineParser.Parse({"picture", "resize", "D:\photos", "--out", "D:\small", "--max-side", "1600", "--format", "jpg"}, manifest, parsed))
-        Assert.Equal("picture resize", parsed.Spec.Name)
+        Dim resizeResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "resize", "D:\photos", "--out", "D:\small", "--max-side", "1600", "--format", "jpg"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(resizeResult.IsParsed)
+        Assert.Equal("picture resize", resizeResult.Parsed.Command.Name)
 
-        Assert.Null(CommandLineParser.Parse({"picture", "sheet", "--in", "D:\a.png", "--in", "D:\b.png", "--out", "D:\sheet.png", "--columns", "2"}, manifest, parsed))
-        Assert.Equal("picture sheet", parsed.Spec.Name)
-        Assert.Equal(2, parsed.Options("in").Count)
+        Dim sheetResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "sheet", "--in", "D:\a.png", "--in", "D:\b.png", "--out", "D:\sheet.png", "--columns", "2"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(sheetResult.IsParsed)
+        Assert.Equal("picture sheet", sheetResult.Parsed.Command.Name)
+        Assert.Equal(2, sheetResult.Parsed.Options("in").Count)
 
-        Assert.Null(CommandLineParser.Parse({"picture", "compare", "D:\before.png", "D:\after.png", "--out", "D:\diff.png", "--tolerance", "3"}, manifest, parsed))
-        Assert.Equal("picture compare", parsed.Spec.Name)
-        Assert.Equal(2, parsed.Positionals.Count)
+        Dim compareResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "compare", "D:\before.png", "D:\after.png", "--out", "D:\diff.png", "--tolerance", "3"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(compareResult.IsParsed)
+        Assert.Equal("picture compare", compareResult.Parsed.Command.Name)
+        Assert.Equal(2, compareResult.Parsed.Values.Count)
 
-        Dim bare As ParseRefusal = CommandLineParser.Parse({"picture"}, manifest, parsed)
-        Assert.NotNull(bare)
-        Assert.Equal(CommandReasons.UnknownVerb, bare.Reason)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(bare.Reason))
+        Dim bareResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(bareResult.IsRefused)
+        Assert.Equal(AppCommandReason.UnknownVerb, bareResult.Refusal.Reason)
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(bareResult.Refusal.Reason).ExitCode)
 
-        Dim badFormat As ParseRefusal = CommandLineParser.Parse({"picture", "resize", "D:\a.png", "--out", "D:\b.svg", "--format", "svg"}, manifest, parsed)
-        Assert.NotNull(badFormat)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(badFormat.Reason))
+        Dim badFormatResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "resize", "D:\a.png", "--out", "D:\b.svg", "--format", "svg"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(badFormatResult.IsRefused)
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(badFormatResult.Refusal.Reason).ExitCode)
 
-        Dim missingOut As ParseRefusal = CommandLineParser.Parse({"picture", "sheet", "--in", "D:\a.png"}, manifest, parsed)
-        Assert.NotNull(missingOut)
-        Assert.Equal("--out", missingOut.Token)
+        Dim missingOutResult As AppCommandParseResult = AppCommandParser.Parse(manifest, {"picture", "sheet", "--in", "D:\a.png"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(missingOutResult.IsRefused)
+        Assert.Equal("--out", AppCommandsProtocol.NormalizeOffendingWord(missingOutResult.Refusal))
     End Sub
 
     <Fact>
@@ -233,13 +242,13 @@ Public Class PictureCliManifestAndPlanTests
 
     <Fact>
     Public Sub PictureVerbs_AreNotHeldByAllowAppCommandsAndDocsStateForwardNeverExemption()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim manifest As AppCommandManifest = PictureCliManifestAndPlanTests.Manifest()
         For Each verb As String In PictureVerbs
-            Dim spec As CommandSpec = manifest.Find(verb)
+            Dim spec As AppManifestCommand = manifest.Find(verb)
             Assert.NotNull(spec)
             Assert.True(spec.IsNeverForwarded, verb & " must declare forward: never")
-            Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False), verb & " must be admitted while AllowAppCommands is off")
-            Assert.DoesNotContain(spec.ExitCodes, Function(e) e.Code = CommandExit.Permission)
+            Assert.True(AppCommandsProtocol.IsAdmittedByRisk(spec, False, False), verb & " must be admitted while AllowAppCommands is off")
+            Assert.DoesNotContain(spec.ExitCodes, Function(e) e.Code = AppExitCode.Permission)
         Next
 
         Dim cliDoc As String = ConformanceSupport.TextOf("docs", "CLI.md").Replace(vbCrLf, vbLf)
@@ -272,11 +281,10 @@ Public Class PictureCliRunnerTests
         Return dir
     End Function
 
-    Private Shared Function RunCli(workingDir As String, ParamArray args As String()) As CommandResponse
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(args, ViewerCommandTable.Build(), parsed)
-        Assert.True(refusal Is Nothing, "parse refused: " & If(refusal Is Nothing, "", refusal.Detail & " " & refusal.Token))
-        Return PictureCliRunner.Run(parsed, Guid.NewGuid().ToString("D"), workingDir)
+    Private Shared Function RunCli(workingDir As String, ParamArray args As String()) As AppCommandResponse
+        Dim parseResult As AppCommandParseResult = AppCommandParser.Parse(ViewerCommandTable.Build(), args, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(parseResult.IsParsed, "parse refused: " & If(parseResult.Refusal Is Nothing, "", AppCommandsProtocol.MapParseDetail(parseResult.Refusal) & " " & AppCommandsProtocol.NormalizeOffendingWord(parseResult.Refusal)))
+        Return PictureCliRunner.Run(parseResult.Parsed, Guid.NewGuid().ToString("D"), workingDir)
     End Function
 
     Private Shared Sub WriteSolidPng(filePath As String, width As Integer, height As Integer, color As Color, withAlpha As Boolean)
@@ -303,11 +311,11 @@ Public Class PictureCliRunnerTests
             WriteSolidPng(Path.Combine(root, "wrong-size.png"), 80, 192, Color.Green, withAlpha:=False)
             WriteSolidPng(Path.Combine(root, "has-alpha.png"), 108, 192, Color.FromArgb(128, 255, 0, 0), withAlpha:=True)
 
-            Dim resp As CommandResponse = RunCli(root, "picture", "info", root, "--width", "108", "--height", "192", "--no-alpha")
-            Assert.Equal(CommandExit.Done, resp.ExitCode)
-            Assert.Equal(3, resp.Data.GetInt("count", 0))
-            Assert.False(resp.Data.GetBool("passed", True))
-            Assert.Equal(2, resp.Data.GetInt("failedCount", 0))
+            Dim resp As AppCommandResponse = RunCli(root, "picture", "info", root, "--width", "108", "--height", "192", "--no-alpha")
+            Assert.Equal(AppExitCode.Done, resp.ExitCode)
+            Assert.Equal(3, AppCommandsProtocol.GetInt(resp.Data, "count", 0))
+            Assert.False(AppCommandsProtocol.GetBool(resp.Data, "passed", True))
+            Assert.Equal(2, AppCommandsProtocol.GetInt(resp.Data, "failedCount", 0))
             Assert.Contains("wrong-size.png", resp.Message)
             Assert.Contains("has-alpha.png", resp.Message)
             Assert.DoesNotContain("good.png", resp.Message)
@@ -333,21 +341,21 @@ Public Class PictureCliRunnerTests
             Dim srcHash As String = Sha256Hex(src)
 
             ' Original protection even with --overwrite.
-            Dim selfOut As CommandResponse = RunCli(root, "picture", "crop", src, "--x", "10", "--y", "10", "--width", "10", "--height", "10", "--out", src, "--overwrite")
-            Assert.Equal(CommandExit.Usage, selfOut.ExitCode)
+            Dim selfOut As AppCommandResponse = RunCli(root, "picture", "crop", src, "--x", "10", "--y", "10", "--width", "10", "--height", "10", "--out", src, "--overwrite")
+            Assert.Equal(AppExitCode.Usage, selfOut.ExitCode)
             Assert.Equal(srcHash, Sha256Hex(src))
 
             Dim dst As String = Path.Combine(root, "detail.png")
-            Dim ok As CommandResponse = RunCli(root, "picture", "crop", src, "--x", "10", "--y", "10", "--width", "15", "--height", "10", "--scale", "200", "--out", dst)
-            Assert.Equal(CommandExit.Done, ok.ExitCode)
-            Assert.Equal(30, ok.Data.GetInt("width", 0))
-            Assert.Equal(20, ok.Data.GetInt("height", 0))
+            Dim ok As AppCommandResponse = RunCli(root, "picture", "crop", src, "--x", "10", "--y", "10", "--width", "15", "--height", "10", "--scale", "200", "--out", dst)
+            Assert.Equal(AppExitCode.Done, ok.ExitCode)
+            Assert.Equal(30, AppCommandsProtocol.GetInt(ok.Data, "width", 0))
+            Assert.Equal(20, AppCommandsProtocol.GetInt(ok.Data, "height", 0))
             Assert.Equal(srcHash, Sha256Hex(src))
 
             ' Refuses existing output without --overwrite.
-            Dim existsResp As CommandResponse = RunCli(root, "picture", "crop", src, "--x", "0", "--y", "0", "--width", "10", "--height", "10", "--out", dst)
-            Assert.Equal(CommandExit.NotReady, existsResp.ExitCode)
-            Assert.Equal(CommandReasons.Exists, existsResp.Reason)
+            Dim existsResp As AppCommandResponse = RunCli(root, "picture", "crop", src, "--x", "0", "--y", "0", "--width", "10", "--height", "10", "--out", dst)
+            Assert.Equal(AppExitCode.NotReady, existsResp.ExitCode)
+            Assert.Equal(AppCommandReason.Exists, existsResp.Reason)
         Finally
             Directory.Delete(root, True)
         End Try
@@ -367,9 +375,9 @@ Public Class PictureCliRunnerTests
             Dim h1 As String = Sha256Hex(p1)
             Dim h2 As String = Sha256Hex(p2)
 
-            Dim resp As CommandResponse = RunCli(root, "picture", "resize", inDir, "--out", outDir, "--max-side", "80", "--format", "jpg")
-            Assert.Equal(CommandExit.Done, resp.ExitCode)
-            Assert.Equal(2, resp.Data.GetInt("count", 0))
+            Dim resp As AppCommandResponse = RunCli(root, "picture", "resize", inDir, "--out", outDir, "--max-side", "80", "--format", "jpg")
+            Assert.Equal(AppExitCode.Done, resp.ExitCode)
+            Assert.Equal(2, AppCommandsProtocol.GetInt(resp.Data, "count", 0))
             Assert.True(File.Exists(Path.Combine(outDir, "one.jpg")))
             Assert.True(File.Exists(Path.Combine(outDir, "two.jpg")))
             Dim f1 As PictureFacts = PictureCliRunner.ReadPictureFacts(Path.Combine(outDir, "one.jpg"))
@@ -396,15 +404,15 @@ Public Class PictureCliRunnerTests
                 WriteSolidPng(Path.Combine(inDir, "screen_" & i.ToString() & ".png"), 120, 80, Color.FromArgb(30 * i, 100, 180), withAlpha:=False)
             Next
             Dim sheetPath As String = Path.Combine(root, "sheet.png")
-            Dim resp As CommandResponse = RunCli(root, "picture", "sheet", "--in", inDir, "--out", sheetPath, "--cell-width", "120", "--cell-height", "80")
-            Assert.Equal(CommandExit.Done, resp.ExitCode)
+            Dim resp As AppCommandResponse = RunCli(root, "picture", "sheet", "--in", inDir, "--out", sheetPath, "--cell-width", "120", "--cell-height", "80")
+            Assert.Equal(AppExitCode.Done, resp.ExitCode)
             Assert.True(File.Exists(sheetPath))
-            Assert.Equal(6, resp.Data.GetInt("count", 0))
-            Assert.Equal(3, resp.Data.GetInt("columns", 0))
-            Assert.Equal(2, resp.Data.GetInt("rows", 0))
+            Assert.Equal(6, AppCommandsProtocol.GetInt(resp.Data, "count", 0))
+            Assert.Equal(3, AppCommandsProtocol.GetInt(resp.Data, "columns", 0))
+            Assert.Equal(2, AppCommandsProtocol.GetInt(resp.Data, "rows", 0))
             Dim facts As PictureFacts = PictureCliRunner.ReadPictureFacts(sheetPath)
-            Assert.Equal(resp.Data.GetInt("width", 0), facts.Width)
-            Assert.Equal(resp.Data.GetInt("height", 0), facts.Height)
+            Assert.Equal(AppCommandsProtocol.GetInt(resp.Data, "width", 0), facts.Width)
+            Assert.Equal(AppCommandsProtocol.GetInt(resp.Data, "height", 0), facts.Height)
         Finally
             Directory.Delete(root, True)
         End Try
@@ -428,23 +436,22 @@ Public Class PictureCliRunnerTests
                 bmp.Save(b, ImageFormat.Png)
             End Using
 
-            Dim sameResp As CommandResponse = RunCli(root, "picture", "compare", a, a)
-            Assert.Equal(CommandExit.Done, sameResp.ExitCode)
-            Assert.True(sameResp.Data.GetBool("same", False))
-            Assert.Equal("same", sameResp.Data.GetString("verdict"))
+            Dim sameResp As AppCommandResponse = RunCli(root, "picture", "compare", a, a)
+            Assert.Equal(AppExitCode.Done, sameResp.ExitCode)
+            Assert.True(AppCommandsProtocol.GetBool(sameResp.Data, "same", False))
+            Assert.Equal("same", AppCommandsProtocol.GetString(sameResp.Data, "verdict"))
 
-            Dim diffResp As CommandResponse = RunCli(root, "picture", "compare", a, b, "--out", diffOut)
-            Assert.Equal(CommandExit.Done, diffResp.ExitCode)
-            Assert.False(diffResp.Data.GetBool("same", True))
-            Assert.Equal("differ", diffResp.Data.GetString("verdict"))
+            Dim diffResp As AppCommandResponse = RunCli(root, "picture", "compare", a, b, "--out", diffOut)
+            Assert.Equal(AppExitCode.Done, diffResp.ExitCode)
+            Assert.False(AppCommandsProtocol.GetBool(diffResp.Data, "same", True))
+            Assert.Equal("differ", AppCommandsProtocol.GetString(diffResp.Data, "verdict"))
             Assert.True(File.Exists(diffOut))
-            Dim boundsObj As Object = Nothing
-            Assert.True(diffResp.Data.TryGet("bounds", boundsObj))
-            Dim bounds As JsonObject = DirectCast(boundsObj, JsonObject)
-            Assert.Equal(20, bounds.GetInt("x", -1))
-            Assert.Equal(15, bounds.GetInt("y", -1))
-            Assert.Equal(30, bounds.GetInt("width", -1))
-            Assert.Equal(10, bounds.GetInt("height", -1))
+            Dim bounds As AppJsonValue = AppCommandsProtocol.GetObject(diffResp.Data, "bounds")
+            Assert.NotNull(bounds)
+            Assert.Equal(20, AppCommandsProtocol.GetInt(bounds, "x", -1))
+            Assert.Equal(15, AppCommandsProtocol.GetInt(bounds, "y", -1))
+            Assert.Equal(30, AppCommandsProtocol.GetInt(bounds, "width", -1))
+            Assert.Equal(10, AppCommandsProtocol.GetInt(bounds, "height", -1))
         Finally
             Directory.Delete(root, True)
         End Try
@@ -472,7 +479,7 @@ Public Class PictureCliRunnerTests
             WriteSolidPng(lockedBatchFile, 16, 16, Color.Gray, withAlpha:=False)
             File.SetAttributes(lockedBatchFile, FileAttributes.ReadOnly)
 
-            Dim responses As CommandResponse() = {
+            Dim responses As AppCommandResponse() = {
                 RunCli(root, "picture", "crop", a, "--x", "0", "--y", "0", "--width", "20", "--height", "20", "--out", lockedFile, "--overwrite"),
                 RunCli(root, "picture", "resize", a, "--out", lockedFile, "--max-side", "32", "--overwrite"),
                 RunCli(root, "picture", "resize", inDir, "--out", lockedDir, "--max-side", "32", "--overwrite"),
@@ -481,13 +488,13 @@ Public Class PictureCliRunnerTests
             }
 
             Dim expectedMessage As String = AppCommandsText.PictureWriteDenied()
-            Dim genericMessage As String = AppCommandsText.ForReason(CommandReasons.OperationFailed)
+            Dim genericMessage As String = AppCommandsText.ForReason(AppCommandReason.[Error])
             Assert.NotEqual(genericMessage, expectedMessage)
 
-            For Each resp As CommandResponse In responses
-                Assert.Equal(CommandStatus.Failed, resp.Status)
-                Assert.Equal(CommandExit.Failed, resp.ExitCode)
-                Assert.Equal(CommandReasons.OperationFailed, resp.Reason)
+            For Each resp As AppCommandResponse In responses
+                Assert.Equal(AppCommandStatus.Failed, resp.Status)
+                Assert.Equal(AppExitCode.Failed, resp.ExitCode)
+                Assert.Equal(AppCommandReason.[Error], resp.Reason)
                 Assert.Equal(expectedMessage, resp.Message)
                 Assert.NotEqual(genericMessage, resp.Message)
                 Assert.DoesNotContain("locked.png", resp.Message, StringComparison.OrdinalIgnoreCase)
@@ -518,7 +525,7 @@ Public Class PictureCliRunnerTests
             Assert.False(String.IsNullOrWhiteSpace(ruWrite))
             Assert.False(String.IsNullOrWhiteSpace(ruRead))
             Assert.NotEqual(ruWrite, ruRead)
-            Assert.NotEqual(AppCommandsText.ForReason(CommandReasons.OperationFailed), ruWrite)
+            Assert.NotEqual(AppCommandsText.ForReason(AppCommandReason.[Error]), ruWrite)
 
             Localization.CurrentCode = "en"
             Dim enWrite As String = AppCommandsText.PictureWriteDenied()
@@ -528,7 +535,7 @@ Public Class PictureCliRunnerTests
             Assert.NotEqual(enWrite, enRead)
             Assert.NotEqual(ruWrite, enWrite)
             Assert.NotEqual(ruRead, enRead)
-            Assert.NotEqual(AppCommandsText.ForReason(CommandReasons.OperationFailed), enWrite)
+            Assert.NotEqual(AppCommandsText.ForReason(AppCommandReason.[Error]), enWrite)
         Finally
             Localization.CurrentCode = saved
         End Try

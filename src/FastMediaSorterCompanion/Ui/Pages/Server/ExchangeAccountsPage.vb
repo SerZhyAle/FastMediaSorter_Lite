@@ -155,6 +155,7 @@ Friend NotInheritable Class ExchangeAccountsPage
 
         Return New SettingGroup("audit", Localization.T("Сеансы и события")) With {
             .InitiallyOpen = s.AuditInitiallyOpen,
+            .ShowRowCount = False,
             .HeaderCommands = New KitCommand() {refreshAudit},
             .Rows = New SettingBase() {
                 New ListSetting("exchange.audit.sessions", ExchangeAdminText.ActiveSessionsTitle()) With {

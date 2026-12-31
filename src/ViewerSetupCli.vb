@@ -10,6 +10,7 @@ Imports System.IO
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Local-only setup verbs of the viewer's command line (ticket FMSWIN-0876, canon:CANONR-0402,
@@ -40,16 +41,16 @@ Friend Module ViewerSetupCli
 
     ''' <summary>Validates arguments on both client and receiver sides. <paramref name="fromRemoteShell"/> refuses
     ''' calls running inside a shell opened by <c>device exec</c>.</summary>
-    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal,
+    Friend Function ValidateArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal,
                                       Optional fromRemoteShell As Boolean = False,
                                       Optional catalogue As RemoteControlVerbCatalogue = Nothing) As Boolean
         refusal = Nothing
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing OrElse Not IsSetupVerb(parsed.Spec.Name) Then Return True
+        If parsed Is Nothing OrElse parsed.Command Is Nothing OrElse Not IsSetupVerb(parsed.Command.Name) Then Return True
         If fromRemoteShell Then
-            refusal = New ParseRefusal With {.Reason = CommandReasons.UnknownVerb, .Detail = CommandLineParser.DetailUnknownVerb, .Token = parsed.Spec.Name}
+            refusal = AppCommandRefusal.ForHost(AppCommandReason.UnknownVerb, AppCommandsProtocol.DetailUnknownVerb, parsed.Command.Name, parsed.Command, AppExitCode.Usage)
             Return False
         End If
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case AllowVerb, ListenVerb
                 If TurnsOn(parsed) AndAlso Not parsed.Flag("yes") Then refusal = MissingYes()
             Case GrantVerb
@@ -70,15 +71,15 @@ Friend Module ViewerSetupCli
         Return refusal Is Nothing
     End Function
 
-    Friend Async Function RunAsync(parsed As ParsedCommand, requestId As String, host As ExchangeCommandHost,
+    Friend Async Function RunAsync(parsed As AppParsedCommand, requestId As String, host As ExchangeCommandHost,
                                    commandSwitch As ExchangeRegistryCommandSwitch,
                                    Optional catalogue As RemoteControlVerbCatalogue = Nothing,
-                                   Optional elevated As Boolean = False) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                   Optional elevated As Boolean = False) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal, False, catalogue) Then
-            Return CommandResponse.ForReason(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
+            Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
         End If
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case AllowVerb
                 Return AllowCommands(parsed, requestId, AddressOf AppCommandsSetting.IsAllowed, AddressOf AppCommandsSetting.SetAllowed)
             Case ListenVerb
@@ -93,8 +94,8 @@ Friend Module ViewerSetupCli
     End Function
 
     ''' <summary><c>setup allow-commands</c>: APP-COMMANDS rule 13 setting, shared with the viewer Settings General page.</summary>
-    Friend Function AllowCommands(parsed As ParsedCommand, requestId As String,
-                                  read As Func(Of Boolean), write As Action(Of Boolean)) As CommandResponse
+    Friend Function AllowCommands(parsed As AppParsedCommand, requestId As String,
+                                  read As Func(Of Boolean), write As Action(Of Boolean)) As AppCommandResponse
         Dim wanted As Boolean = TurnsOn(parsed)
         Dim changed As Boolean = read.Invoke() <> wanted
         If changed Then
@@ -105,8 +106,8 @@ Friend Module ViewerSetupCli
     End Function
 
     ''' <summary><c>setup listen</c>: the viewer's own switch of REMOTE-CONTROL rule 8.</summary>
-    Friend Function Listen(parsed As ParsedCommand, requestId As String,
-                           commandSwitch As ExchangeRegistryCommandSwitch) As CommandResponse
+    Friend Function Listen(parsed As AppParsedCommand, requestId As String,
+                           commandSwitch As ExchangeRegistryCommandSwitch) As AppCommandResponse
         Dim wanted As Boolean = TurnsOn(parsed)
         Dim changed As Boolean = commandSwitch.IsOn <> wanted
         If changed Then
@@ -118,11 +119,11 @@ Friend Module ViewerSetupCli
     End Function
 
     ''' <summary><c>setup grant</c>: grants one class or one verb to a controller device across matching viewer entries.</summary>
-    Friend Async Function GrantAsync(parsed As ParsedCommand, requestId As String, host As ExchangeCommandHost,
+    Friend Async Function GrantAsync(parsed As AppParsedCommand, requestId As String, host As ExchangeCommandHost,
                                      Optional catalogue As RemoteControlVerbCatalogue = Nothing,
                                      Optional entriesNow As Func(Of IReadOnlyList(Of ExchangeCommandEntryInfo)) = Nothing,
                                      Optional controllersNow As Func(Of String, IReadOnlyList(Of ExchangeCommandController)) = Nothing,
-                                     Optional elevated As Boolean = False) As Task(Of CommandResponse)
+                                     Optional elevated As Boolean = False) As Task(Of AppCommandResponse)
         Dim readEntries As Func(Of IReadOnlyList(Of ExchangeCommandEntryInfo)) = entriesNow
         If readEntries Is Nothing AndAlso host IsNot Nothing Then readEntries = AddressOf host.Entries
         If readEntries Is Nothing Then Return NoAccount(requestId)
@@ -133,7 +134,7 @@ Friend Module ViewerSetupCli
         If readControllers Is Nothing AndAlso host IsNot Nothing Then readControllers = AddressOf host.Controllers
         If readControllers Is Nothing Then Return NoAccount(requestId)
 
-        Dim deviceId As String = parsed.Positionals(0).Trim()
+        Dim deviceId As String = parsed.Values(0).Trim()
         Dim temporaryHolds As New List(Of IDisposable)()
         Try
             ' When listening is currently off, pin sessions briefly so directory snapshots can arrive.
@@ -146,7 +147,7 @@ Friend Module ViewerSetupCli
             Dim matches As List(Of KeyValuePair(Of String, ExchangeCommandController)) =
                 Await FindMatchingDevicesAsync(deviceId, entries, readControllers).ConfigureAwait(False)
             If matches.Count = 0 Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                     Localization.TF("Устройство «{0}» не найдено в учётной записи обмена.", Localization.LtrValue(deviceId)))
             End If
 
@@ -187,16 +188,16 @@ Friend Module ViewerSetupCli
             Next
 
             Dim primary As ExchangeCommandController = matches(0).Value
-            Dim data As New JsonObject()
-            data.Add("deviceId", primary.DeviceId)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("deviceId", AppJsonValue.Text(primary.DeviceId))
             If verbMeta IsNot Nothing Then
-                data.Add("verb", verbMeta.Name)
+                data.Add("verb", AppJsonValue.Text(verbMeta.Name))
             Else
-                data.Add("class", RemoteControlRisks.Token(risk))
+                data.Add("class", AppJsonValue.Text(RemoteControlRisks.Token(risk)))
             End If
-            data.Add("consent", parsed.Value("consent"))
-            data.Add("changed", changed)
-            data.Add("elevated", elevated)
+            data.Add("consent", AppJsonValue.Text(parsed.Value("consent")))
+            data.Add("changed", AppJsonValue.Flag(changed))
+            data.Add("elevated", AppJsonValue.Flag(elevated))
             Dim subjectLabel As String = If(verbMeta IsNot Nothing, Localization.LtrValue(verbMeta.Name), ExternalControlWords.ClassName(risk))
             Dim message As String = If(changed,
                 Localization.TF("Командой разрешено устройству «{0}»: {1} - {2}. Изменить можно в настройках, страница «{3}».",
@@ -205,7 +206,7 @@ Friend Module ViewerSetupCli
                                 ExternalControlWords.Text(ExternalControlKeys.Name)),
                 Localization.T("Команда выполнена."))
             If elevated AndAlso RefusedWhenElevated(risk, verbMeta, verbs) Then message &= " " & ExternalControlWords.ElevationWarning()
-            Return CommandResponse.Done(requestId, message, data)
+            Return AppCommandsProtocol.DoneResponse(requestId, message, data)
         Finally
             For Each hold As IDisposable In temporaryHolds
                 Try
@@ -217,8 +218,8 @@ Friend Module ViewerSetupCli
     End Function
 
     ''' <summary><c>setup revoke</c>: revokes all grants for <c>device-id</c> across all configured entries.</summary>
-    Friend Function Revoke(parsed As ParsedCommand, requestId As String, host As ExchangeCommandHost) As CommandResponse
-        Dim deviceId As String = parsed.Positionals(0).Trim()
+    Friend Function Revoke(parsed As AppParsedCommand, requestId As String, host As ExchangeCommandHost) As AppCommandResponse
+        Dim deviceId As String = parsed.Values(0).Trim()
         Dim heldName As String = Nothing
         Dim anyHeld As Boolean = False
         If host IsNot Nothing Then
@@ -235,10 +236,10 @@ Friend Module ViewerSetupCli
                 End If
             Next
         End If
-        Dim data As New JsonObject()
-        data.Add("deviceId", deviceId)
-        data.Add("changed", anyHeld)
-        Return CommandResponse.Done(requestId, If(anyHeld,
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("deviceId", AppJsonValue.Text(deviceId))
+        data.Add("changed", AppJsonValue.Flag(anyHeld))
+        Return AppCommandsProtocol.DoneResponse(requestId, If(anyHeld,
             Localization.TF("Командой отозваны все разрешения устройства «{0}».", NameOf_(heldName, deviceId)),
             Localization.T("Команда выполнена.")), data)
     End Function
@@ -246,10 +247,10 @@ Friend Module ViewerSetupCli
     ''' <summary><c>setup status</c>: pure read of both switches and controller devices/grants across entries.</summary>
     Friend Function Status(requestId As String, host As ExchangeCommandHost, allowCommands As Boolean, listening As Boolean,
                            Optional catalogue As RemoteControlVerbCatalogue = Nothing,
-                           Optional elevated As Boolean = False) As CommandResponse
+                           Optional elevated As Boolean = False) As AppCommandResponse
         Dim cat As RemoteControlVerbCatalogue = If(catalogue, RemoteVerbCatalogue.Build(ViewerCommandTable.Build()))
         Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = cat.Verbs()
-        Dim rows As New List(Of Object)()
+        Dim rows As AppJsonValue = AppCommandsProtocol.JsonArr()
         If host IsNot Nothing Then
             Dim listed As New HashSet(Of String)(StringComparer.Ordinal)
             For Each entry As ExchangeCommandEntryInfo In host.Entries()
@@ -269,14 +270,14 @@ Friend Module ViewerSetupCli
                 Next
             Next
         End If
-        Dim data As New JsonObject()
-        data.Add("allowCommands", allowCommands)
-        data.Add("listening", listening)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("allowCommands", AppJsonValue.Flag(allowCommands))
+        data.Add("listening", AppJsonValue.Flag(listening))
         data.Add("devices", rows)
-        data.Add("elevated", elevated)
+        data.Add("elevated", AppJsonValue.Flag(elevated))
         Dim message As String = Localization.T("Команда выполнена.")
         If elevated Then message &= " " & ExternalControlWords.ElevationWarning()
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
     ''' <summary>Whether the granted verb, or any verb of the granted class, is one an elevated program refuses.</summary>
@@ -287,21 +288,21 @@ Friend Module ViewerSetupCli
     End Function
 
     ''' <summary>True when a setup command mutated stored settings.</summary>
-    Friend Function Changed(response As CommandResponse) As Boolean
-        Return response IsNot Nothing AndAlso response.ExitCode = CommandExit.Done AndAlso response.Data IsNot Nothing AndAlso
-               response.Data.GetBool("changed", False)
+    Friend Function Changed(response As AppCommandResponse) As Boolean
+        Return response IsNot Nothing AndAlso response.ExitCode = AppExitCode.Done AndAlso response.Data IsNot Nothing AndAlso
+               AppCommandsProtocol.GetBool(response.Data, "changed", False)
     End Function
 
     ''' <summary>Formats one T5 person-log line with the caller PID and option names (no values).</summary>
-    Friend Function PersonLogLine(parsed As ParsedCommand, callerPid As Integer, machineName As String, at As DateTimeOffset) As String
+    Friend Function PersonLogLine(parsed As AppParsedCommand, callerPid As Integer, machineName As String, at As DateTimeOffset) As String
         Dim names As String() = parsed.Options.Keys.ToArray()
         Return RemoteControlLogWriter.Describe(New RemoteControlLogEntry(
-            at, machineName, "pid " & callerPid.ToString(CultureInfo.InvariantCulture), True, parsed.Spec.Name, parsed.Spec.Risk,
-            names, 0, names.Length + parsed.Positionals.Count, CommandStatus.Done, Nothing, CommandExit.Done))
+            at, machineName, "pid " & callerPid.ToString(CultureInfo.InvariantCulture), True, parsed.Command.Name, parsed.Command.Risk,
+            names, 0, names.Length + parsed.Values.Count, AppCommandStatus.Done, Nothing, AppExitCode.Done))
     End Function
 
     ''' <summary>Appends <see cref="PersonLogLine"/> to each configured entry's T5 log file.</summary>
-    Friend Sub AppendPersonLog(parsed As ParsedCommand, callerPid As Integer, store As ExchangeEntryStore)
+    Friend Sub AppendPersonLog(parsed As AppParsedCommand, callerPid As Integer, store As ExchangeEntryStore)
         If parsed Is Nothing OrElse store Is Nothing Then Return
         Dim line As String = PersonLogLine(parsed, callerPid, Environment.MachineName, DateTimeOffset.Now)
         For Each entry As ExchangeEntry In store.Load()
@@ -316,26 +317,26 @@ Friend Module ViewerSetupCli
     End Sub
 
     Private Function DeviceRow(deviceId As String, name As String, product As String, online As Boolean,
-                               grant As RemoteControlGrant, catVerbs As IReadOnlyList(Of RemoteControlVerbInfo)) As JsonObject
+                               grant As RemoteControlGrant, catVerbs As IReadOnlyList(Of RemoteControlVerbInfo)) As AppJsonValue
         Dim effective As RemoteControlGrant = If(grant IsNot Nothing, grant.Migrate(catVerbs), Nothing)
-        Dim classes As New JsonObject()
+        Dim classes As AppJsonValue = AppCommandsProtocol.JsonObj()
         If effective IsNot Nothing Then
             For Each risk As RemoteControlRisk In RemoteControlRisks.All
                 Dim summary As String = effective.ClassSummary(risk, catVerbs)
                 If String.IsNullOrEmpty(summary) OrElse String.Equals(summary, ViewerCommandTable.LevelNoAccess, StringComparison.Ordinal) Then Continue For
-                classes.Add(RemoteControlRisks.Token(risk), summary)
+                classes.Add(RemoteControlRisks.Token(risk), AppJsonValue.Text(summary))
             Next
         End If
-        Dim verbs As New JsonObject()
+        Dim verbs As AppJsonValue = AppCommandsProtocol.JsonObj()
         For Each info As RemoteControlVerbInfo In catVerbs
             Dim level As RemoteControlGrantLevel = If(effective IsNot Nothing, effective.LevelFor(info, catVerbs), RemoteControlGrantLevel.NoAccess)
-            verbs.Add(info.Name, RemoteControlGrantLevels.Token(level))
+            verbs.Add(info.Name, AppJsonValue.Text(RemoteControlGrantLevels.Token(level)))
         Next
-        Dim row As New JsonObject()
-        row.Add("deviceId", deviceId)
-        row.Add("name", name)
-        row.Add("product", If(product, String.Empty))
-        row.Add("online", online)
+        Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+        row.Add("deviceId", AppJsonValue.Text(deviceId))
+        row.Add("name", AppJsonValue.Text(name))
+        row.Add("product", AppJsonValue.Text(If(product, String.Empty)))
+        row.Add("online", AppJsonValue.Flag(online))
         row.Add("classes", classes)
         row.Add("verbs", verbs)
         Return row
@@ -388,40 +389,40 @@ Friend Module ViewerSetupCli
         Return True
     End Function
 
-    Private Function Switched(requestId As String, member As String, wanted As Boolean, changed As Boolean, label As String, page As String) As CommandResponse
-        Dim data As New JsonObject()
-        data.Add(member, wanted)
-        data.Add("changed", changed)
+    Private Function Switched(requestId As String, member As String, wanted As Boolean, changed As Boolean, label As String, page As String) As AppCommandResponse
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add(member, AppJsonValue.Flag(wanted))
+        data.Add("changed", AppJsonValue.Flag(changed))
         Dim message As String = Localization.T("Команда выполнена.")
         If changed Then
             message = If(wanted, Localization.TF("Включено командой: «{0}». Выключить можно в настройках, страница «{1}».", label, page),
                                  Localization.TF("Выключено командой: «{0}».", label))
         End If
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
-    Private Function TurnsOn(parsed As ParsedCommand) As Boolean
-        Return String.Equals(parsed.Positionals(0), ViewerCommandTable.SwitchOn, StringComparison.Ordinal)
+    Private Function TurnsOn(parsed As AppParsedCommand) As Boolean
+        Return String.Equals(parsed.Values(0), ViewerCommandTable.SwitchOn, StringComparison.Ordinal)
     End Function
 
     Private Function NameOf_(deviceName As String, deviceId As String) As String
         Return Localization.LtrValue(If(String.IsNullOrEmpty(deviceName), deviceId, deviceName))
     End Function
 
-    Private Function MissingYes() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingArgument, .Token = "--yes"}
+    Private Function MissingYes() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingArgument, "--yes", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function BadConsent() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--consent"}
+    Private Function BadConsent() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--consent", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function NoAccount(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не подключено к серверу обмена."))
+    Private Function NoAccount(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Не подключено к серверу обмена."))
     End Function
 
-    Private Function NotSaved(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
+    Private Function NotSaved(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
     End Function
 
 End Module

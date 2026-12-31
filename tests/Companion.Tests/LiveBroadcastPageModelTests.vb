@@ -153,14 +153,38 @@ Public Class LiveBroadcastPageModelTests
         air.SetForTest(True, "Экран", New DateTime(2026, 11, 25, 14, 0, 0, DateTimeKind.Utc), 1)
         Assert.Equal("Идёт живая трансляция - Экран.", InRussian(Function() model.AirStateText()))
 
-        ' 4. On air with exchange note beats plain
+        ' 4. FMSWIN-1606: the refusal belongs to the server line, not to the state row
         session.ExchangeNote = "Сервер обмена не внёс эту трансляцию в список (сервер отклонил запрос)."
-        Assert.Equal(session.ExchangeNote, InRussian(Function() model.AirStateText()))
+        Assert.Equal("Идёт живая трансляция - Экран.", InRussian(Function() model.AirStateText()))
 
-        ' 5. On air and casting beats exchange note
+        ' 5. On air and casting beats plain
         session.CastReceiverId = "dev-1"
         session.CastReceiverName = "TV"
         Assert.Equal("Воспроизводится на: TV", InRussian(Function() model.AirStateText()))
+    End Sub
+
+    <Fact>
+    Public Sub ServerLine_names_the_state_of_the_announcement()
+        Dim session As LiveSessionState = LiveSessionState.ForTest()
+        Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+        Dim listed As Boolean = False
+        Dim hasAgent As Boolean = True
+        Dim model As New LiveBroadcastPageModel(session, air, New LiveSourceCatalog(),
+                                                readState:=Function() Nothing,
+                                                readCanRotate:=Function() False,
+                                                readHasAgent:=Function() hasAgent,
+                                                readServerStatus:=Function() Nothing,
+                                                readServerAnswer:=Function(id) (listed, CType(Nothing, ExchangeRefusal?))) With {.AttachLiveEvents = False}
+
+        Assert.Equal("", model.ServerLine().Text)
+        air.SetForTest(True, "Экран", New DateTime(2026, 11, 25, 14, 0, 0, DateTimeKind.Utc), 1)
+        Assert.Equal("Трансляция объявляется на сервере..", InRussian(Function() model.ServerLine().Text))
+        session.ExchangeNote = "refused"
+        Assert.Equal(LiveServerTone.Failed, model.ServerLine().Tone)
+        listed = True
+        Assert.Equal("Трансляция на сервере.", InRussian(Function() model.ServerLine().Text))
+        hasAgent = False
+        Assert.Equal("Трансляция доступна только в этой сети.", InRussian(Function() model.ServerLine().Text))
     End Sub
 
     <Fact>
@@ -231,7 +255,7 @@ Public Class LiveBroadcastPageModelTests
             model.OnAir, model.Kind, model.IsVideo, model.NoSound, model.HasAudio, model.HasMicrophoneSound, model.UsesSystemAudio,
             model.HandOffReady, model.CanRotate, model.ExchangeAgent, model.Casting, model.LastRefusal,
             model.UploadBytesPerSecond(), model.UploadRateText(),
-            model.AirStateText(), model.AirSummary(), model.SourceSummary(), model.HandoverSummary(), model.OptionsSummary(),
+            model.OwnDevicesText(), model.AirStateText(), model.AirSummary(), model.SourceSummary(), model.HandoverSummary(), model.OptionsSummary(),
             cat.Monitors(), cat.Windows("", ""), cat.Cameras(), cat.Modes(0), cat.WindowAt("")
         }
         Assert.NotNull(unused)
@@ -472,6 +496,118 @@ Public Class LiveBroadcastPageModelTests
         Dim exitEnd As Integer = tray.IndexOf("End Sub", exitIdx, StringComparison.Ordinal)
         Dim exitBody As String = tray.Substring(exitIdx, exitEnd - exitIdx)
         Assert.Contains("StopLiveThenExit()", exitBody)
+    End Sub
+
+    <Fact>
+    Public Sub Own_devices_notice_and_localized_default_source_names_follow_ui_language()
+        Dim savedLang As String = Localization.CurrentCode
+        Try
+            Dim session As LiveSessionState = LiveSessionState.ForTest()
+            Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+            Dim hasAgent As Boolean = True
+            Dim model As New LiveBroadcastPageModel(session, air, New LiveSourceCatalog(),
+                                                    readState:=Function() Nothing,
+                                                    readCanRotate:=Function() False,
+                                                    readHasAgent:=Function() hasAgent) With {.AttachLiveEvents = False}
+
+            Localization.CurrentCode = "ru"
+            Assert.True(model.ShowOwnDevicesNotice)
+            Assert.Equal("Ваши устройства увидят трансляцию сами: откройте на них StreamsPlayer или FMS.", model.OwnDevicesText())
+            Assert.Equal("Экран STAGING", ScreenCaptureSource.DefaultDisplayName("STAGING", 0))
+            Assert.Equal("Монитор 1", ScreenCaptureSource.DefaultDisplayName("", 0))
+            Assert.Equal("Системный звук", WasapiAudioSource.DefaultDisplayName(True))
+            Assert.Equal("Микрофон", WasapiAudioSource.DefaultDisplayName(False))
+            Assert.Equal("USB Cam", CameraCaptureSource.DefaultDisplayName("USB Cam", 0))
+            Assert.Equal("Камера 1", CameraCaptureSource.DefaultDisplayName("", 0))
+
+            air.SetForTest(True, "Экран STAGING", DateTime.UtcNow, 0)
+            Assert.True(model.ShowOwnDevicesNotice)
+            Assert.Equal("Ваши устройства уже видят трансляцию: откройте на них StreamsPlayer или FMS", model.OwnDevicesText())
+
+            session.ExchangeNote = "Refused."
+            Assert.False(model.ShowOwnDevicesNotice)
+            session.ExchangeNote = ""
+
+            hasAgent = False
+            Assert.False(model.ShowOwnDevicesNotice)
+
+            Localization.CurrentCode = "en"
+            hasAgent = True
+            Assert.Equal("Your devices see it now: open StreamsPlayer or FMS on them", model.OwnDevicesText())
+            Assert.Equal("Screen of STAGING", ScreenCaptureSource.DefaultDisplayName("STAGING", 0))
+            Assert.Equal("Screen 1", ScreenCaptureSource.DefaultDisplayName("", 0))
+            Assert.Equal("System audio", WasapiAudioSource.DefaultDisplayName(True))
+            Assert.Equal("Microphone", WasapiAudioSource.DefaultDisplayName(False))
+            Assert.Equal("Camera 1", CameraCaptureSource.DefaultDisplayName("", 0))
+
+            air.SetForTest(False, "", DateTime.MinValue, 0)
+            Assert.Equal("Your devices see the broadcast by themselves: open StreamsPlayer or FMS on them.", model.OwnDevicesText())
+        Finally
+            Localization.CurrentCode = savedLang
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub ListenersText_and_AirSummary_use_relay_count_only_when_known()
+        Dim savedLang As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "en"
+            Dim session As LiveSessionState = LiveSessionState.ForTest()
+            Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+            Dim state As New LiveProducerState With {.Running = True, .RelayUrl = "https://exchange.example.net/v2/b/b1/stream"}
+            Dim model As New LiveBroadcastPageModel(session, air, New LiveSourceCatalog(),
+                                                    readState:=Function() state,
+                                                    readCanRotate:=Function() False,
+                                                    readHasAgent:=Function() True) With {.AttachLiveEvents = False}
+
+            ' No relay figure yet -> keep honest disclaimer and local count only in summary.
+            air.SetForTest(True, "Screen 1", DateTime.UtcNow, 1)
+            Assert.Equal(Localization.TF("{0} (зрители через сервер не учитываются)", 1), model.ListenersText())
+            Assert.Contains("1", model.AirSummary())
+
+            ' Relay reports 0 -> plain combined count (1), no disclaimer.
+            air.SetRelayListeners(0)
+            Assert.Equal("1", model.ListenersText())
+
+            ' Relay reports 2 -> combined count 3 in both row and summary.
+            air.SetRelayListeners(2)
+            Assert.Equal("3", model.ListenersText())
+            Assert.Contains("3", model.AirSummary())
+
+            ' Control stream lost -> cleared back to Nothing, disclaimer returns.
+            air.SetRelayListeners(Nothing)
+            Assert.Equal(Localization.TF("{0} (зрители через сервер не учитываются)", 1), model.ListenersText())
+        Finally
+            Localization.CurrentCode = savedLang
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Fresh_live_session_has_no_source_chosen_and_never_defaults_to_microphone()
+        Dim savedLang As String = Localization.CurrentCode
+        Try
+            Localization.CurrentCode = "en"
+            Dim session As LiveSessionState = LiveSessionState.ForTest()
+            Dim air As LiveOnAirState = LiveOnAirState.ForTest()
+            Dim model As New LiveBroadcastPageModel(session, air, New LiveSourceCatalog(),
+                                                    readState:=Function() Nothing,
+                                                    readCanRotate:=Function() False,
+                                                    readHasAgent:=Function() False) With {.AttachLiveEvents = False}
+            Assert.False(session.SourceChosen)
+            Assert.False(model.SourceChosen)
+            Assert.False(model.IsVideo)
+            Assert.False(model.HasAudio)
+            Assert.False(model.HasMicrophoneSound)
+            Assert.False(model.UsesSystemAudio)
+            Assert.Equal("Not chosen", model.SourceSummary())
+
+            session.Kind = LiveSessionKind.Screen
+            Assert.True(session.SourceChosen)
+            Assert.True(model.SourceChosen)
+            Assert.Equal("Screen", model.SourceSummary())
+        Finally
+            Localization.CurrentCode = savedLang
+        End Try
     End Sub
 
 End Class

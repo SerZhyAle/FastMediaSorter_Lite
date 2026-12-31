@@ -7,6 +7,7 @@ Imports System.Globalization
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>What the three switch verbs read and change (ticket FMSWIN-1102). <see cref="Live"/> is the windows' own stores;
 ''' a fact gives its own, so that no test reaches the firewall, the worker or the registry.</summary>
@@ -144,69 +145,69 @@ Friend Module ShareManagerSetupSwitchesCli
                port >= LiveProducerSettings.MinPort AndAlso port <= LiveProducerSettings.MaxPort
     End Function
 
-    Friend Async Function ServerFeaturesAsync(wanted As Boolean, requestId As String, ports As SetupSwitchPorts) As Task(Of CommandResponse)
+    Friend Async Function ServerFeaturesAsync(wanted As Boolean, requestId As String, ports As SetupSwitchPorts) As Task(Of AppCommandResponse)
         Dim label As String = Localization.T("Функции сервера общего доступа")
         Dim changed As Boolean = ports.FeaturesEnabled.Invoke() <> wanted
         If changed AndAlso wanted Then
             If Not ports.SharingInstalled.Invoke() OrElse Not ports.CanEnable.Invoke() Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                                                  Localization.T("Компонент общего доступа не установлен - включать нечего."))
             End If
             Select Case Await ports.Enable.Invoke()
                 Case ServerFeatures.EnableResult.Enabled
                 Case ServerFeatures.EnableResult.Declined
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Cancelled,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Cancelled,
                                                      HostingText.ManageResultLine(ServiceControl.ManageResult.Declined))
                 Case Else
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
                                                      Localization.T("Не удалось открыть порт в брандмауэре Windows."))
             End Select
             If Not ports.FeaturesEnabled.Invoke() Then Return ShareManagerSetupCli.NotSaved(requestId)
         ElseIf changed Then
             If Not ports.CanWithdraw.Invoke() Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                     Localization.T("Функции сервера здесь включены службой Windows или пакетом программы и командой не выключаются."))
             End If
             Select Case Await ports.Withdraw.Invoke()
                 Case ServerFeatures.WithdrawResult.Withdrawn
                 Case ServerFeatures.WithdrawResult.Declined
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Cancelled,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Cancelled,
                         Localization.T("Ничего не изменено: права администратора не получены. Раздача остановлена - её можно снова включить в главном окне."))
                 Case ServerFeatures.WithdrawResult.StillEnabledByInstaller
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
                         Localization.T("Разрешение в брандмауэре удалено, но функции сервера включены установщиком для всего компьютера. Чтобы выключить их полностью, измените установку: Параметры Windows - Приложения."))
                 Case Else
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, HostingText.ManageFailedLine())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], HostingText.ManageFailedLine())
             End Select
         End If
         If changed Then SettingsChangedNotice.Raise()
-        Dim data As JsonObject = ServerState(ports)
-        data.Add("changed", changed)
+        Dim data As AppJsonValue = ServerState(ports)
+        data.Add("changed", AppJsonValue.Flag(changed))
         Return Answer(requestId, wanted, changed, label, Localization.T("Сеть"), data)
     End Function
 
-    Friend Async Function LanOnlyAsync(wanted As Boolean, requestId As String, ports As SetupSwitchPorts) As Task(Of CommandResponse)
+    Friend Async Function LanOnlyAsync(wanted As Boolean, requestId As String, ports As SetupSwitchPorts) As Task(Of AppCommandResponse)
         Dim changed As Boolean = ports.ReadLanOnly.Invoke() <> wanted
         If changed Then
             If Not Await ports.ApplyLanOnly.Invoke(wanted) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
                                                  Localization.T("Работающая раздача не приняла изменение. Настройка осталась прежней."))
             End If
             SettingsChangedNotice.Raise()
         End If
-        Dim data As New JsonObject()
-        data.Add("lanOnly", wanted)
-        data.Add("changed", changed)
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add("lanOnly", AppJsonValue.Flag(wanted))
+        data.Add("changed", AppJsonValue.Flag(changed))
         Return Answer(requestId, wanted, changed, Localization.T("Только локальная сеть (без доступа из интернета)"),
                       Localization.T("Сеть"), data)
     End Function
 
     ''' <summary><paramref name="port"/> is Nothing when <c>--port</c> was not given. The port cannot change on air, as in the
     ''' window.</summary>
-    Friend Function LanViewers(wanted As Boolean, port As Integer?, requestId As String, ports As SetupSwitchPorts) As CommandResponse
+    Friend Function LanViewers(wanted As Boolean, port As Integer?, requestId As String, ports As SetupSwitchPorts) As AppCommandResponse
         Dim portChanged As Boolean = port.HasValue AndAlso port.Value <> ports.ReadViewerPort.Invoke()
         If portChanged AndAlso ports.OnAir.Invoke() Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.Busy,
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Busy,
                                              Localization.T("Сначала остановите трансляцию: порт не меняется во время эфира."))
         End If
         Dim stateChanged As Boolean = ports.ReadLanViewers.Invoke() <> wanted
@@ -217,37 +218,37 @@ Friend Module ShareManagerSetupSwitchesCli
         If stateChanged Then
             Dim result As LiveStartResult = ports.WriteLanViewers.Invoke(wanted)
             If Not result.Ok Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
                                                  LiveStartRefusals.Sentence(result, ports.ReadViewerPort.Invoke(), True, wanted))
             End If
         End If
         Dim changed As Boolean = portChanged OrElse stateChanged
         If changed Then SettingsChangedNotice.Raise()
-        Dim data As JsonObject = ViewersState(ports)
-        data.Add("changed", changed)
+        Dim data As AppJsonValue = ViewersState(ports)
+        data.Add("changed", AppJsonValue.Flag(changed))
         Return Answer(requestId, wanted, changed, Localization.T("Разрешить зрителям в моей сети"),
                       Localization.T("Живая трансляция"), data)
     End Function
 
     ''' <summary>The three states <c>setup status</c> adds.</summary>
-    Friend Sub AddState(data As JsonObject, ports As SetupSwitchPorts)
+    Friend Sub AddState(data As AppJsonValue, ports As SetupSwitchPorts)
         data.Add("serverFeatures", ServerState(ports))
-        data.Add("lanOnly", ports.ReadLanOnly.Invoke())
+        data.Add("lanOnly", AppJsonValue.Flag(ports.ReadLanOnly.Invoke()))
         data.Add("lanViewers", ViewersState(ports))
     End Sub
 
-    Private Function ServerState(ports As SetupSwitchPorts) As JsonObject
-        Dim state As New JsonObject()
-        state.Add("enabled", ports.FeaturesEnabled.Invoke())
-        state.Add("host", HostToken(ports.HostMode.Invoke()))
+    Private Function ServerState(ports As SetupSwitchPorts) As AppJsonValue
+        Dim state As AppJsonValue = AppJsonValue.NewObject()
+        state.Add("enabled", AppJsonValue.Flag(ports.FeaturesEnabled.Invoke()))
+        state.Add("host", AppJsonValue.Text(HostToken(ports.HostMode.Invoke())))
         Return state
     End Function
 
-    Private Function ViewersState(ports As SetupSwitchPorts) As JsonObject
-        Dim state As New JsonObject()
-        state.Add("enabled", ports.ReadLanViewers.Invoke())
-        state.Add("port", ports.ReadViewerPort.Invoke())
-        state.Add("onAir", ports.OnAir.Invoke())
+    Private Function ViewersState(ports As SetupSwitchPorts) As AppJsonValue
+        Dim state As AppJsonValue = AppJsonValue.NewObject()
+        state.Add("enabled", AppJsonValue.Flag(ports.ReadLanViewers.Invoke()))
+        state.Add("port", AppJsonValue.Number(ports.ReadViewerPort.Invoke()))
+        state.Add("onAir", AppJsonValue.Flag(ports.OnAir.Invoke()))
         Return state
     End Function
 
@@ -260,13 +261,13 @@ Friend Module ShareManagerSetupSwitchesCli
     End Function
 
     Private Function Answer(requestId As String, wanted As Boolean, changed As Boolean, label As String, page As String,
-                            data As JsonObject) As CommandResponse
+                            data As AppJsonValue) As AppCommandResponse
         Dim message As String = Localization.T("Команда выполнена.")
         If changed Then
             message = If(wanted, Localization.TF("Включено командой: «{0}». Выключить можно в настройках, страница «{1}».", label, page),
                                  Localization.TF("Выключено командой: «{0}».", label))
         End If
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
 End Module

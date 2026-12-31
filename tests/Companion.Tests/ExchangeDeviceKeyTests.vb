@@ -169,6 +169,37 @@ Public Class ExchangeDeviceKeyTests
         End Using
     End Function
 
+    ''' <summary>FMSWIN-1445 / DEVICE-EXCHANGE item JM: a device listed without `circle-v1` (the record an older build left) declares itself
+    ''' again on its next start, under the same id and key, and is then linkable. No sign-out, no password.</summary>
+    <Fact>
+    Public Async Function A_device_listed_without_circle_declares_it_again_after_an_update() As Task
+        Using acc As New ExchangeStubAccount()
+            acc.Features = {"directory", "tunnel", "pairing", ExchangeSealedNames.FeatureSealed}
+            acc.ListEnrolledDevices = True
+            Dim keys As New TrackingKeyStore()
+            Using rig As ExchangeDeviceAgentTests.Rig = NewRig(keys)
+                Dim id As String
+                Using first As ExchangeDeviceAgent = rig.NewAgent()
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await first.EnrollAsync(rig.Request(acc), CancellationToken.None)).Outcome)
+                    id = first.GetStatus().DeviceId
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() first.GetStatus().State = ExchangeAgentState.Online))
+                    Await first.StopAsync()
+                End Using
+                acc.ListAsBeforeUpdate(id, ExchangeWire.CapabilityCircle)
+
+                Using updated As ExchangeDeviceAgent = rig.NewAgent()
+                    updated.Start()
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.CountOf("enroll") = 2))
+                    Assert.True(Await updated.EnsureOwnCircleDeclaredAsync(CancellationToken.None))
+                    Assert.Equal({id, id}, acc.EnrollDeviceIdsSeen().ToArray())
+                    Assert.Contains(ExchangeWire.CapabilityCircle, acc.EnrollCapabilitiesSeen().Last().Split(","c))
+                    Assert.Equal(1, keys.Created.Count)
+                    Assert.Equal(2, acc.CountOf("enroll"))
+                End Using
+            End Using
+        End Using
+    End Function
+
     <Fact>
     Public Async Function Registering_carries_the_same_key_member_and_capability() As Task
         Using acc As New ExchangeStubAccount()
@@ -499,6 +530,52 @@ Public Class ExchangeDeviceKeyTests
             End Using
         End Using
     End Function
+
+    <Fact>
+    Public Async Function A_one_time_code_is_sent_once_under_an_id_the_server_will_take() As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As ExchangeDeviceAgentTests.Rig = NewRig(New TrackingKeyStore())
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    ' FMSWIN-1446: a stored id of an unknown account is not offered with a code
+                    Dim foreign As String = ExchangeIds.NewId()
+                    rig.Port.SetValue(ExchangeAccountStore.DeviceIdName, foreign)
+                    Dim byCode As ExchangeEnrollRequest = rig.Request(acc, "", ExchangeStubAccount.PairingCode)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(byCode, CancellationToken.None)).Outcome)
+                    Dim first As String = agent.GetStatus().DeviceId
+                    Assert.Equal({first}, acc.EnrollDeviceIdsSeen().ToArray())
+                    Assert.NotEqual(foreign, first)
+
+                    ' back to the same account by another code: the same device
+                    Await agent.DisconnectAsync()
+                    byCode = rig.Request(acc, "", ExchangeStubAccount.PairingCode)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(byCode, CancellationToken.None)).Outcome)
+                    Assert.Equal(first, agent.GetStatus().DeviceId)
+
+                    ' a collision all the same: the code is not sent twice, and the next link carries another id
+                    Await agent.DisconnectAsync()
+                    Dim seen As Integer = acc.EnrollDeviceIdsSeen().Count()
+                    acc.RefuseNextEnroll("id-collision")
+                    byCode = rig.Request(acc, "", ExchangeStubAccount.PairingCode)
+                    Assert.Equal(ExchangeRefusal.IdCollision, (Await agent.EnrollAsync(byCode, CancellationToken.None)).Refusal)
+                    Assert.Equal(seen + 1, acc.EnrollDeviceIdsSeen().Count())
+                    byCode = rig.Request(acc, "", ExchangeStubAccount.PairingCode)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, (Await agent.EnrollAsync(byCode, CancellationToken.None)).Outcome)
+                    Assert.NotEqual(first, agent.GetStatus().DeviceId)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Each_link_refusal_has_its_own_sentence_and_none_says_the_string_is_damaged()
+        Dim damaged As String = ExchangeJoinText.InputRefusal("", "")
+        Dim sentences As String() = {"bad-credentials", "id-collision", "Network"}.
+            Select(Function(r) LinkJoinFailureText.Text(New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.EnrollmentFailed, refusalReason:=r))).ToArray()
+        Assert.All(sentences, Sub(s) Assert.NotEqual("", s))
+        Assert.DoesNotContain(damaged, sentences)
+        Assert.Equal(sentences.Length, sentences.Distinct().Count())
+        Assert.Equal(sentences(0), LinkJoinFailureText.Text(New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.Expired)))
+    End Sub
 
     ' ---------------------------------------------------------------- DG/DP/DR: the layer wired into the session
 

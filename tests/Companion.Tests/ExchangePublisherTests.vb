@@ -135,7 +135,9 @@ Public Class ExchangePublisherTests
                 .DialWorker = Function(port, ct)
                                   If WorkerDialFails Then Throw New SocketException(10061)
                                   Return ExchangePublisher.DialWorkerLoopbackAsync(Worker.Port, ct)
-                              End Function}
+                              End Function,
+                .IsPersonalCircleActive = Function() False,
+                .ManualSharedFolders = Function() Array.Empty(Of String)()}
             If idle > TimeSpan.Zero Then options.TunnelIdleTimeout = idle
             Publisher = New ExchangePublisher(options)
             Rig.Ports.Producer = Publisher
@@ -246,7 +248,9 @@ Public Class ExchangePublisherTests
             .GetStatus = Function()
                              Interlocked.Increment(calls)
                              Return Task.FromResult(Of WorkerStatus)(Nothing)
-                         End Function})
+                         End Function,
+            .IsPersonalCircleActive = Function() False,
+            .ManualSharedFolders = Function() Array.Empty(Of String)()})
         Assert.Equal(0, calls)
         Assert.Equal(0, port.Writes)
         Assert.False(Directory.Exists(folder))
@@ -1023,6 +1027,99 @@ Public Class ExchangePublisherTests
                 Assert.Contains("ExchangeIds.ForLog(", line, StringComparison.Ordinal)
             End If
         Next
+    End Sub
+
+    <Fact>
+    Public Async Function Whole_drive_publishes_drive_metadata_with_hysteresis_and_folder_omits_it() As Task
+        Const GiB As Long = 1073741824L
+        Const MiB As Long = 1048576L
+        Dim total840 As Long = 901943132160L
+        Dim nowUtc As New DateTime(2026, 12, 29, 8, 0, 0, DateTimeKind.Utc)
+        Dim currentDrive As New ExchangeResourceDrive("D", "sz840gb", "fixed", 200L * GiB, total840)
+        Dim probeCount As Integer = 0
+        Using acc As New ExchangeStubAccount()
+            Using kit As New Kit()
+                kit.Status = New WorkerStatus With {
+                    .Running = True, .ListenPort = 2222, .Username = "fms", .Password = WorkerPassword, .Fingerprint = Fp,
+                    .Roots = New List(Of ShareFolder) From {
+                        New ShareFolder With {.name = "D", .hostPath = "D:\"},
+                        New ShareFolder With {.name = "Photos", .hostPath = "D:\Photos"}
+                    },
+                    .Reachability = New WorkerReachability With {.LanAddress = "192.168.1.50"}}
+                Dim opts As New ExchangePublisherOptions With {
+                    .Settings = kit.Settings, .Store = kit.Store,
+                    .GetStatus = Function() Task.FromResult(kit.Status),
+                    .LanOnly = Function() False, .LanFallback = Function() "10.0.0.2",
+                    .HasPin = Function(h) False,
+                    .LabelFor = Function(h) If(kit.Labels.ContainsKey(h), kit.Labels(h), ""),
+                    .DriveMetadataFor = Function(h)
+                                            Interlocked.Increment(probeCount)
+                                            Return currentDrive
+                                        End Function,
+                    .DriveSpacePollInterval = TimeSpan.FromSeconds(300),
+                    .DriveSpaceCooldown = TimeSpan.FromSeconds(300),
+                    .NowUtc = Function() nowUtc,
+                    .Log = Sub(line) kit.Rig.Log.Enqueue(line),
+                    .DebounceMs = 20, .PollMs = 40, .StatusTimeoutMs = 2000, .PublishTimeoutMs = 4000,
+                    .IsPersonalCircleActive = Function() False,
+                    .ManualSharedFolders = Function() Array.Empty(Of String)()}
+                Using pub As New ExchangePublisher(opts)
+                    kit.Rig.Ports.Producer = pub
+                    kit.Settings.SetPublishShares(True)
+                    Using agent As ExchangeDeviceAgent = Await EnrollOnlineAsync(kit, acc)
+                        Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() pub.Snapshot.Rows.Count = 2 AndAlso pub.Snapshot.Rows.All(Function(r) r.State = ExchangePublishState.Published)))
+                        Dim driveJson As String = Latest(acc, "D")
+                        Dim folderJson As String = Latest(acc, "Photos")
+                        Assert.Contains("""drive"":{""letter"":""D"",""volumeLabel"":""sz840gb"",""driveType"":""fixed"",""freeBytes"":214748364800,""totalBytes"":901943132160}", driveJson, StringComparison.Ordinal)
+                        Assert.DoesNotContain("""drive"":", folderJson, StringComparison.Ordinal)
+                        Dim initialPublishes As Integer = acc.CountOf("publish")
+                        Dim initialProbes As Integer = Volatile.Read(probeCount)
+
+                        ' Routine watch poll inside 300 s must not re-probe OS or republish on small/early space drift.
+                        currentDrive = New ExchangeResourceDrive("D", "sz840gb", "fixed", 198L * GiB, total840)
+                        nowUtc = nowUtc.AddSeconds(120)
+                        Await Task.Delay(180)
+                        Assert.Equal(initialProbes, Volatile.Read(probeCount))
+                        Assert.Equal(initialPublishes, acc.CountOf("publish"))
+
+                        ' Past 300 s cooldown with >= 1 GiB drift -> probes once and republishes.
+                        nowUtc = nowUtc.AddSeconds(200)
+                        Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.CountOf("publish") = initialPublishes + 1))
+                        Assert.Contains("""freeBytes"":212600881152", Latest(acc, "D"), StringComparison.Ordinal)
+                        Dim afterDriftPublishes As Integer = acc.CountOf("publish")
+
+                        ' Non-space rename inside cooldown publishes immediately with fresh space.
+                        currentDrive = New ExchangeResourceDrive("D", "sz840gb", "fixed", 197L * GiB, total840)
+                        nowUtc = nowUtc.AddSeconds(30)
+                        kit.Labels("D:\") = "Media"
+                        pub.Notify()
+                        Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() Latest(acc, "Media") IsNot Nothing))
+                        Assert.Equal(afterDriftPublishes + 1, acc.CountOf("publish"))
+                        Assert.Contains("""freeBytes"":211527139328", Latest(acc, "Media"), StringComparison.Ordinal)
+                    End Using
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Sub Drive_share_records_emit_drive_metadata_and_exclude_freeBytes_from_signature()
+        Dim st As New WorkerStatus With {
+            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = WorkerPassword, .Fingerprint = Fp,
+            .Roots = New List(Of ShareFolder) From {
+                New ShareFolder With {.name = "D", .hostPath = "D:\"},
+                New ShareFolder With {.name = "Photos", .hostPath = "D:\Photos"}
+            }}
+        Dim d1 As New ExchangeResourceDrive("D", "sz840gb", "fixed", 200L * 1073741824L, 901943132160L)
+        Dim d2 As New ExchangeResourceDrive("D", "sz840gb", "fixed", 100L * 1073741824L, 901943132160L)
+        Dim state As ExchangeProducerState = ExchangeProducerState.Empty.
+            WithEntry("D", New ExchangeProducerEntry("EBESExQVFhcYGRobHB0eHw", "")).
+            WithEntry("Photos", New ExchangeProducerEntry("AQIDBAUGBwgJCgsMDQ4PEA", ""))
+        Dim p1 As DriveSharePlan = DriveShareRecords.Plan(st, state, "AAECAwQFBgcICQoLDA0ODw", False, Nothing, Nothing, DateTime.UtcNow, Nothing, Function(h) d1)
+        Dim p2 As DriveSharePlan = DriveShareRecords.Plan(st, state, "AAECAwQFBgcICQoLDA0ODw", False, Nothing, Nothing, DateTime.UtcNow, Nothing, Function(h) d2)
+        Assert.Contains("""drive"":{""letter"":""D"",""volumeLabel"":""sz840gb"",""driveType"":""fixed""", p1.Resources(0).Json, StringComparison.Ordinal)
+        Assert.DoesNotContain("""drive"":", p1.Resources(1).Json, StringComparison.Ordinal)
+        Assert.Equal(p1.Resources(0).Signature, p2.Resources(0).Signature)
     End Sub
 
 End Class

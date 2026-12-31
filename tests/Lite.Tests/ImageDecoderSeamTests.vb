@@ -207,6 +207,140 @@ Public Class ImageDecoderSeamTests
         End Try
     End Sub
 
+    <Fact>
+    Public Sub MagickReadGate_ToBitmap_MatchesPngPathPixelForPixel_OpaqueGrayscaleAndCmyk()
+        Using opaque As New ImageMagick.MagickImage(ImageMagick.MagickColors.Coral, 17UI, 13UI)
+            opaque.Density = New ImageMagick.Density(150, 150, ImageMagick.DensityUnit.PixelsPerInch)
+            Using viaPng As Bitmap = RenderViaPng(opaque)
+                Using viaDirect As Bitmap = MagickReadGate.ToBitmap(opaque)
+                    Assert.NotNull(viaDirect)
+                    Assert.Equal(150.0F, viaDirect.HorizontalResolution, 0.5F)
+                    Assert.Equal(150.0F, viaDirect.VerticalResolution, 0.5F)
+                    AssertBitmapsEqual(viaPng, viaDirect)
+                End Using
+            End Using
+        End Using
+
+        Using gray As New ImageMagick.MagickImage(ImageMagick.MagickColors.Gray, 17UI, 13UI)
+            gray.ColorSpace = ImageMagick.ColorSpace.Gray
+            Using viaPng As Bitmap = RenderViaPng(gray)
+                Using viaDirect As Bitmap = MagickReadGate.ToBitmap(gray)
+                    Assert.NotNull(viaDirect)
+                    AssertBitmapsEqual(viaPng, viaDirect)
+                End Using
+            End Using
+        End Using
+
+        Using cmyk As New ImageMagick.MagickImage(ImageMagick.MagickColors.CornflowerBlue, 17UI, 13UI)
+            cmyk.ColorSpace = ImageMagick.ColorSpace.CMYK
+            Using viaPng As Bitmap = RenderViaPng(cmyk)
+                Using viaDirect As Bitmap = MagickReadGate.ToBitmap(cmyk)
+                    Assert.NotNull(viaDirect)
+                    AssertBitmapsEqual(viaPng, viaDirect)
+                End Using
+            End Using
+        End Using
+
+        Using withAlpha As New ImageMagick.MagickImage(ImageMagick.MagickColors.Transparent, 8UI, 8UI)
+            withAlpha.Alpha(ImageMagick.AlphaAction.On)
+            Using px = withAlpha.GetPixels()
+                px.SetPixel(2, 2, New Byte() {100, 150, 200, 128})
+                px.SetPixel(4, 4, New Byte() {255, 0, 128, 255})
+            End Using
+            Using viaDirect As Bitmap = MagickReadGate.ToBitmap(withAlpha)
+                Assert.NotNull(viaDirect)
+                Assert.Equal(0, viaDirect.GetPixel(0, 0).A)
+                Assert.Equal(128, viaDirect.GetPixel(2, 2).A)
+                Assert.Equal(Color.FromArgb(255, 255, 0, 128).ToArgb(), viaDirect.GetPixel(4, 4).ToArgb())
+            End Using
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ModernDecoder_DirectDecode_AppliesExifOrientationAndMatchesOldPath()
+        Assert.True(Is_Exif_AutoRotate, "This test expects EXIF auto-rotate enabled.")
+        Dim jxlBytes As Byte()
+        Using src As New ImageMagick.MagickImage(ImageMagick.MagickColors.Navy, 16UI, 8UI)
+            Using px = src.GetPixels()
+                px.SetPixel(0, 0, New Byte() {255, 0, 0})
+                px.SetPixel(15, 0, New Byte() {0, 255, 0})
+                px.SetPixel(0, 7, New Byte() {0, 0, 255})
+            End Using
+            src.Orientation = ImageMagick.Orientation.RightTop
+            Using ms As New MemoryStream()
+                src.Write(ms, ImageMagick.MagickFormat.Jxl)
+                jxlBytes = ms.ToArray()
+            End Using
+        End Using
+
+        Dim decoder As New ModernMagickDecoder()
+        Dim payload As DecodedPayload
+        Using ms As New MemoryStream(jxlBytes)
+            payload = decoder.DecodeToPayload(ms)
+        End Using
+        Assert.NotNull(payload)
+
+        Using pngStream As New MemoryStream(payload.Bytes)
+            Using pngImg As Image = Image.FromStream(pngStream)
+                Using viaOld As New Bitmap(pngImg)
+                    Using ms As New MemoryStream(jxlBytes)
+                        Using viaDirect As Bitmap = CType(decoder.DecodeToImage(ms), Bitmap)
+                            Assert.NotNull(viaDirect)
+                            Assert.Equal(New Size(8, 16), viaDirect.Size)
+                            AssertBitmapsEqual(viaOld, viaDirect)
+                        End Using
+                    End Using
+                End Using
+            End Using
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub ModernDecoder_DirectDecode_RefusesDamagedAndOverBudgetFiles()
+        Dim decoder As New ModernMagickDecoder()
+        Dim svg As Byte() = System.Text.Encoding.ASCII.GetBytes("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'/>")
+        Using ms As New MemoryStream(svg)
+            Assert.Null(decoder.DecodeToDirect(ms, "bad.svg"))
+        End Using
+
+        Dim damagedWebp As Byte() = {&H52, &H49, &H46, &H46, 1, 2, 3, 4, &H57, &H45, &H42, &H50}
+        Using ms As New MemoryStream(damagedWebp)
+            Assert.Null(decoder.DecodeToDirect(ms, "damaged.webp"))
+        End Using
+
+        ' VP8X canvas claiming 30000x30000 (900 Mpx > 400 Mpx DecodeBudget.Max_Frame_Pixels).
+        Dim oversize(29) As Byte
+        System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(oversize, 0)
+        BitConverter.GetBytes(22).CopyTo(oversize, 4)
+        System.Text.Encoding.ASCII.GetBytes("WEBPVP8X").CopyTo(oversize, 8)
+        BitConverter.GetBytes(10).CopyTo(oversize, 16)
+        ' 29999 = 0x00752F (little-endian 3 bytes at offsets 24 and 27).
+        oversize(24) = &H2F : oversize(25) = &H75 : oversize(26) = &H0
+        oversize(27) = &H2F : oversize(28) = &H75 : oversize(29) = &H0
+        Using ms As New MemoryStream(oversize)
+            Assert.Null(decoder.DecodeToDirect(ms, "oversize.webp"))
+        End Using
+    End Sub
+
+    Private Shared Function RenderViaPng(source As ImageMagick.MagickImage) As Bitmap
+        Dim pngBytes As Byte() = MagickReadGate.ToPngBytes(source)
+        Using ms As New MemoryStream(pngBytes)
+            Using decoded As System.Drawing.Image = System.Drawing.Image.FromStream(ms)
+                Return New Bitmap(decoded)
+            End Using
+        End Using
+    End Function
+
+    Private Shared Sub AssertBitmapsEqual(expected As Bitmap, actual As Bitmap)
+        Assert.Equal(expected.Width, actual.Width)
+        Assert.Equal(expected.Height, actual.Height)
+        For y As Integer = 0 To expected.Height - 1
+            For x As Integer = 0 To expected.Width - 1
+                Assert.Equal(expected.GetPixel(x, y).ToArgb(), actual.GetPixel(x, y).ToArgb())
+            Next
+        Next
+    End Sub
+
 #End If
 
 #If NETFRAMEWORK Then

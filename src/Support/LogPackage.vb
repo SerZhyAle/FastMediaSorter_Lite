@@ -1514,7 +1514,7 @@ Public Module LogPackage
         "PreferredSubtitleLanguage", "AudioEndAction", "IncludeAudioInNavigation", "IncludeDocumentInNavigation",
         "AudioControlsAlwaysVisible", "AudioVisualiser", "SleepTimerMinutes", "StartupOpenMode",
         "ResumeLastPlayback", "BackgroundPreload", "BackgroundPreloadBufferSize", "RecentFilesLimit", "RecentFoldersLimit", "OcrDiskCacheMaxMb", "DecodeCacheMaxMb",
-        "AnimatedViaVideo", "AnimatedViaVideoFfmpegAsked", "ConfirmReplaceWithVideo", "ArchiveCacheMaxMb", "ArchiveMaxEntryMb", "ArchiveMaxEntries",
+        "AnimatedViaVideo", "AnimatedViaVideoFfmpegAsked", "ConfirmReplaceWithVideo", "ConfirmLargeRemoteDownload", "ArchiveCacheMaxMb", "ArchiveMaxEntryMb", "ArchiveMaxEntries",
         "SecureIncludeInNavigation", "SecureRememberMinutes", "SecureShowTrueName", "CustomHotkeys",
         "OcrEnabled", "OcrAutoMode", "OcrEngine", "OcrSourceLang", "TranslateProvider", "TranslateTargetLang",
         "OverlayVisible", "OverlayOpacity", "OcrDiskCache", "OllamaModel", "OcrModelQuality", "OcrPageMode",

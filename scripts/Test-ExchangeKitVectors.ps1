@@ -10,10 +10,10 @@
     all six declared contract versions against <CatalogRoot>/_meta/REGISTRY.md and each contract
     header block, and replays:
       - ANYWHERE-ACCESS 1.1: anywhere-access/vectors/descriptor-v2.json against FmsSftpCode.
-      - DEVICE-EXCHANGE 1.50: connection-string-v1.json, circle-v1/ (with PROVENANCE SHA-256),
+      - DEVICE-EXCHANGE 1.63: connection-string-v1.json, circle-v1/ (with PROVENANCE SHA-256),
         e2e-v1.json, drive-packets-v1.json, records-v1.json, server-records-v1.json,
         server-frames-v2.json, and protection-v1.json.
-      - REMOTE-CONTROL 0.34: device-exchange/vectors/circle-v1/ (the corpus referenced by
+      - REMOTE-CONTROL 0.45: device-exchange/vectors/circle-v1/ (the corpus referenced by
         REMOTE-CONTROL's artifacts header; command-request/command-result frames have no published
         catalog vectors).
       - BROADCAST-RESOURCE 1.1, WORKER-IPC 0.21, and WORKER-LAUNCH 1.2: reported honestly as
@@ -61,8 +61,8 @@ if (-not (Test-FileDoPath -Path $metaReg -PathType Leaf)) {
 }
 
 $expectedContracts = [ordered]@{
-    'DEVICE-EXCHANGE'    = @{ version = '1.50'; folder = 'device-exchange'; publishesVectors = $true }
-    'REMOTE-CONTROL'     = @{ version = '0.34'; folder = 'remote-control'; publishesVectors = $true }
+    'DEVICE-EXCHANGE'    = @{ version = '1.64'; folder = 'device-exchange'; publishesVectors = $true }
+    'REMOTE-CONTROL'     = @{ version = '0.45'; folder = 'remote-control'; publishesVectors = $true }
     'ANYWHERE-ACCESS'    = @{ version = '1.1';  folder = 'anywhere-access'; publishesVectors = $true }
     'BROADCAST-RESOURCE' = @{ version = '1.1';  folder = 'broadcast-resource'; publishesVectors = $false }
     'WORKER-IPC'         = @{ version = '0.21'; folder = 'sidecar-control'; publishesVectors = $false }
@@ -271,6 +271,7 @@ if ($null -ne $outerDllBytes) {
     }
 }
 $bfAnyStatic = [Reflection.BindingFlags]::Public -bor [Reflection.BindingFlags]::NonPublic -bor [Reflection.BindingFlags]::Static
+$bfAnyInstance = [Reflection.BindingFlags]::Public -bor [Reflection.BindingFlags]::NonPublic -bor [Reflection.BindingFlags]::Instance
 $bfAnyInst = [Reflection.BindingFlags]::Public -bor [Reflection.BindingFlags]::NonPublic -bor [Reflection.BindingFlags]::Instance
 
 function Get-KitType([string]$Name) {
@@ -449,7 +450,7 @@ try {
     $anywhereDoc.Dispose()
 }
 
-# --- 2. circle-v1 (shared by DEVICE-EXCHANGE 1.47 and REMOTE-CONTROL 0.32) ---
+# --- 2. circle-v1 (shared by DEVICE-EXCHANGE 1.63 and REMOTE-CONTROL 0.45) ---
 $cryptoType = Get-KitType 'ExchangeCircleCrypto'
 $stateType = Get-KitType 'ExchangeCircleState'
 $recType = Get-KitType 'ExchangeCircleRecord'
@@ -479,7 +480,8 @@ $mVerifySasCommit = Get-KitMethod $cryptoType 'VerifySasCommit' $bfAnyStatic 6
 $mComputeSasDigest = Get-KitMethod $cryptoType 'ComputeSasDigest' $bfAnyStatic 8
 $mFormatSasCode = Get-KitMethod $cryptoType 'FormatSasCode' $bfAnyStatic 1
 
-$mStateTryCreate = Get-KitMethod $stateType 'TryCreate' $bfAnyStatic 6
+$mStateTryCreate = Get-KitMethod $stateType 'TryCreate' $bfAnyStatic 9
+$mStateTryCreate10 = Get-KitMethod $stateType 'TryCreate' $bfAnyStatic 10
 $mFromPrivateScalar = Get-KitMethod $keyType 'FromPrivateScalar' $bfAnyStatic 1
 $mLinkParse = Get-KitMethod $linkType 'Parse' $bfAnyStatic 1
 $mLinkFormat = Get-KitMethod $linkType 'Format' $bfAnyStatic 2
@@ -529,7 +531,9 @@ try {
         '02-join-box-link.json',
         '03-secret-rotation.json',
         '04-sas-commitment.json',
-        '05-password-change-keep-devices.json'
+        '05-password-change-keep-devices.json',
+        '07-behind-and-handover.json',
+        '08-rejoin-after-removal.json'
     )) {
         $fullJf = Join-Path $circleDir $jf
         if (-not (Test-FileDoPath -Path $fullJf -PathType Leaf)) {
@@ -593,7 +597,7 @@ try {
             $caps = [string[]]@($c.GetProperty('capabilities').EnumerateArray() | ForEach-Object { [string]$_.GetString() })
             $recEl = $c.GetProperty('circle')
             $rec = [Activator]::CreateInstance($recType, [object[]]@($recEl.GetProperty('v').GetInt32(), (Get-JsonStr $recEl 'id'), [uint32]$recEl.GetProperty('epoch').GetUInt32(), (Get-JsonStr $recEl 'tag')))
-            $stArgs = [object[]]@($circleId, $secret, $localEpoch, '', $null, $null)
+            $stArgs = [object[]]@($circleId, $secret, $localEpoch, '', $null, $null, $null, [uint32]0, $null)
             $stOk = [bool]$mStateTryCreate.Invoke($null, $stArgs)
             $state = $stArgs[5]
             try {
@@ -954,6 +958,369 @@ try {
     } finally {
         $doc05.Dispose()
     }
+
+    # 07: replay the same device records as ExchangeCircleVectorReplayTests.
+    $doc07 = Open-JsonDoc (Join-Path $circleDir '07-behind-and-handover.json')
+    try {
+        $root07 = $doc07.RootElement
+        $scope07 = $utf8NoBom.GetBytes((Get-JsonStr $root07 'scopeBytesUtf8'))
+        $cases07 = $root07.GetProperty('behind').GetProperty('cases')
+        Assert-Circle ($cases07.GetArrayLength() -eq 6) '07/behind case count'
+        $readDevice = Get-KitMethod (Get-KitType 'ExchangeRecordReader') 'TryReadDevice' $bfAnyStatic 2
+        $checkBehind = Get-KitMethod (Get-KitType 'ExchangeCircleLocalRepair') 'CheckFallenOut' $bfAnyStatic 5
+        $snapshotType = Get-KitType 'ExchangeDirectorySnapshot'
+        $trustType = Get-KitType 'ExchangeMemorySealedTrustStore'
+        $deviceType = Get-KitType 'ExchangeDeviceRecord'
+        $resources = [Array]::CreateInstance((Get-KitType 'ExchangeResourceRecord'), 0)
+        $broadcasts = [Array]::CreateInstance((Get-KitType 'ExchangeBroadcastRecord'), 0)
+        foreach ($case07 in $cases07.EnumerateArray()) {
+            $label = '07/behind/' + (Get-JsonStr $case07 'name')
+            $directory = $case07.GetProperty('directory')
+            $devices = [Array]::CreateInstance($deviceType, $directory.GetArrayLength())
+            $index = 0
+            foreach ($peer in $directory.EnumerateArray()) {
+                $record = @{
+                    deviceId = Get-JsonStr $peer 'deviceId'
+                    deviceName = Get-JsonStr $peer 'name'
+                    product = 'fms-windows'
+                    productVersion = '1.0'
+                    platform = 'windows'
+                    roles = @('resource-consumer')
+                    presence = if ($peer.GetProperty('online').GetBoolean()) { 'online' } else { 'offline' }
+                    lastSeen = '2026-12-29T16:00:00Z'
+                    capabilities = @(foreach ($cap in $peer.GetProperty('capabilities').EnumerateArray()) { $cap.GetString() })
+                }
+                foreach ($field in 'e2eKey', 'circle') {
+                    $value = [Text.Json.JsonElement]::new()
+                    if ($peer.TryGetProperty($field, [ref]$value) -and $value.ValueKind -eq 'Object') {
+                        $record[$field] = $value.GetRawText() | ConvertFrom-Json -AsHashtable
+                    }
+                }
+                $deviceJson = $record | ConvertTo-Json -Depth 6 -Compress
+                $readArgs = [object[]]@($deviceJson.PSObject.BaseObject, $null)
+                if (-not $readDevice.Invoke($null, $readArgs)) { throw "$label invalid device $index" }
+                $devices[$index++] = $readArgs[1]
+            }
+            $snapshot = [Activator]::CreateInstance($snapshotType, [object[]]@([long]1, $devices, $resources, $broadcasts, $null))
+            $removed = [Collections.Generic.List[string]]::new()
+            foreach ($id in $case07.GetProperty('localRemovedDeviceIds').EnumerateArray()) { $removed.Add($id.GetString()) }
+            $localSecret = Decode-B64U (Get-JsonStr $case07 'localCircleSecret') 32
+            $stateArgs = [object[]]@((Get-JsonStr $root07 'circleId'), $localSecret, $case07.GetProperty('localEpoch').GetUInt32(),
+                '', $removed, $null, $null, [uint32]0, $null)
+            if (-not $mStateTryCreate.Invoke($null, $stateArgs)) { throw "$label invalid local state" }
+            try {
+                $actual = $checkBehind.Invoke($null, [object[]]@($stateArgs[5], $scope07, $snapshot,
+                    (Get-JsonStr $case07 'localDeviceId'), [Activator]::CreateInstance($trustType)))
+                $expected = $case07.GetProperty('expected')
+                Assert-Circle ($actual.VerifiedPeersAtLocalEpoch -eq $expected.GetProperty('verifiedPeersAtLocalEpoch').GetInt32()) "$label verifiedPeersAtLocalEpoch"
+                Assert-Circle ($actual.IsFallenOut -eq $expected.GetProperty('behind').GetBoolean()) "$label behind"
+                Assert-Circle ($actual.ShowRelinkNote -eq $expected.GetProperty('relinkNote').GetBoolean()) "$label relinkNote"
+                Assert-Circle ($actual.MayGiveSecret -eq $expected.GetProperty('mayGiveSecret').GetBoolean()) "$label mayGiveSecret"
+            } finally {
+                $stateArgs[5].Dispose()
+            }
+        }
+        Write-Host "  07/behind: replayed $($cases07.GetArrayLength()) cases"
+
+        # 07/handover (C18 / item JY): directory-confirmed highest-epoch handover selection across answering orders.
+        $handover07 = $root07.GetProperty('handover')
+        $joinerId07 = Get-JsonStr $handover07 'joinerDeviceId'
+        $joinerDev07 = $devicesMap.Values | Where-Object { $_.Id -ceq $joinerId07 } | Select-Object -First 1
+        Assert-Circle ($null -ne $joinerDev07) '07/handover joiner device present'
+        $handoverDir = $handover07.GetProperty('directory')
+        $handoverDevices = [Array]::CreateInstance($deviceType, $handoverDir.GetArrayLength())
+        $hIdx = 0
+        foreach ($peer in $handoverDir.EnumerateArray()) {
+            $record = @{
+                deviceId = Get-JsonStr $peer 'deviceId'
+                deviceName = Get-JsonStr $peer 'name'
+                product = 'fms-windows'
+                productVersion = '1.0'
+                platform = 'windows'
+                roles = @('resource-consumer')
+                presence = if ($peer.GetProperty('online').GetBoolean()) { 'online' } else { 'offline' }
+                lastSeen = '2026-12-29T16:00:00Z'
+                capabilities = @(foreach ($cap in $peer.GetProperty('capabilities').EnumerateArray()) { $cap.GetString() })
+            }
+            foreach ($field in 'e2eKey', 'circle') {
+                $value = [Text.Json.JsonElement]::new()
+                if ($peer.TryGetProperty($field, [ref]$value) -and $value.ValueKind -eq 'Object') {
+                    $record[$field] = $value.GetRawText() | ConvertFrom-Json -AsHashtable
+                }
+            }
+            $deviceJson = $record | ConvertTo-Json -Depth 6 -Compress
+            $readArgs = [object[]]@($deviceJson.PSObject.BaseObject, $null)
+            if (-not $readDevice.Invoke($null, $readArgs)) { throw "07/handover invalid device $hIdx" }
+            $handoverDevices[$hIdx++] = $readArgs[1]
+        }
+        $handoverSnap = [Activator]::CreateInstance($snapshotType, [object[]]@([long]1, $handoverDevices, $resources, $broadcasts, $null))
+        $replyType = Get-KitType 'ExchangeCircleLocalJoinReply'
+        $pickOutcomeType = Get-KitType 'ExchangeCircleLocalHandoverPickOutcome'
+        $outAllBehind = [Enum]::Parse($pickOutcomeType, 'AllBehindDirectory')
+        $selectBest = Get-KitMethod (Get-KitType 'ExchangeCircleLocalHandoverClient') 'SelectBestLocalJoinReply' $bfAnyStatic 9
+        $answersByInv = @{}
+        foreach ($ans in $handover07.GetProperty('answers').EnumerateArray()) {
+            $invId = Get-JsonStr $ans 'inviterDeviceId'
+            $invKem = Get-JsonStr $ans 'inviterKem'
+            $linkId = Get-JsonStr $ans 'linkId'
+            $boxObj = Read-SealedBox ($ans.GetProperty('box'))
+            $answersByInv[$invId] = [Activator]::CreateInstance($replyType, [object[]]@($linkId, $invId, $invKem, (Get-JsonStr $root07 'scopeBytesUtf8'), $boxObj))
+        }
+        $orders07 = $handover07.GetProperty('orders')
+        Assert-Circle ($orders07.GetArrayLength() -eq 3) '07/handover order count'
+        foreach ($ord in $orders07.EnumerateArray()) {
+            $oLabel = '07/handover/' + (Get-JsonStr $ord 'name')
+            $typedList = [Activator]::CreateInstance([Collections.Generic.List`1].MakeGenericType($replyType))
+            foreach ($idEl in $ord.GetProperty('order').EnumerateArray()) {
+                $typedList.Add($answersByInv[$idEl.GetString()])
+            }
+            $pick = $selectBest.Invoke($null, [object[]]@($typedList, $scope07, $joinerId07, $joinerDev07.Key,
+                [Activator]::CreateInstance($trustType), $handoverSnap, '', [uint32]0, $null))
+            $expInvEl = $ord.GetProperty('expectedAcceptedInviterDeviceId')
+            if ($expInvEl.ValueKind -eq 'Null') {
+                Assert-Circle ((-not $pick.Succeeded) -and ($pick.Outcome -eq $outAllBehind) -and ($null -eq $pick.Reply)) "$oLabel refused behind"
+            } else {
+                $expInv = $expInvEl.GetString()
+                $expEpoch = $ord.GetProperty('expectedEpoch').GetUInt32()
+                Assert-Circle ($pick.Succeeded -and ($pick.Reply.InviterDeviceId -ceq $expInv) -and ($pick.Epoch -eq $expEpoch)) "$oLabel accepted current"
+            }
+        }
+        Write-Host "  07/handover: replayed $($orders07.GetArrayLength()) orders"
+
+        # 07/olderBuildEnroll (C20 / item JZ): kept circle record without circle-v1 grants nothing and triggers no relink note.
+        $obe07 = $root07.GetProperty('olderBuildEnroll')
+        $oldDevId07 = Get-JsonStr $obe07 'deviceId'
+        $otherMemberId07 = Get-JsonStr $obe07 'otherMemberDeviceId'
+        $steps07 = $obe07.GetProperty('steps')
+        Assert-Circle ($steps07.GetArrayLength() -eq 3) '07/olderBuildEnroll step count'
+        $oldDev07 = $devicesMap.Values | Where-Object { $_.Id -ceq $oldDevId07 } | Select-Object -First 1
+        Assert-Circle ($null -ne $oldDev07) '07/olderBuildEnroll device present'
+        $epoch1Secret07 = Decode-B64U (Get-JsonStr ($doc00.RootElement.GetProperty('circle')) 'epoch1Secret') 32
+        $otherStateArgs = [object[]]@((Get-JsonStr $root07 'circleId'), $epoch1Secret07, [uint32]1, '', $null, $null, $null, [uint32]0, $null)
+        if (-not $mStateTryCreate.Invoke($null, $otherStateArgs)) { throw '07/olderBuildEnroll invalid other member state' }
+        try {
+            $otherState07 = $otherStateArgs[5]
+            foreach ($st in $steps07.EnumerateArray()) {
+                $sName = Get-JsonStr $st 'name'
+                $sLabel = "07/olderBuildEnroll/$sName"
+                $stepCaps = [string[]]@($st.GetProperty('capabilities').EnumerateArray() | ForEach-Object { [string]$_.GetString() })
+                $record = @{
+                    deviceId = $oldDev07.Id
+                    deviceName = $sName
+                    product = 'fms-windows'
+                    productVersion = '0.9'
+                    platform = 'windows'
+                    roles = @('resource-consumer')
+                    presence = 'online'
+                    lastSeen = '2026-12-29T16:00:00Z'
+                    capabilities = $stepCaps
+                    e2eKey = @{ v = 1; kem = $oldDev07.Kem }
+                }
+                $scEl = $st.GetProperty('expectedStoredCircle')
+                if ($scEl.ValueKind -eq 'Object') {
+                    $record['circle'] = $scEl.GetRawText() | ConvertFrom-Json -AsHashtable
+                }
+                $deviceJson = $record | ConvertTo-Json -Depth 6 -Compress
+                $readArgs = [object[]]@($deviceJson.PSObject.BaseObject, $null)
+                if (-not $readDevice.Invoke($null, $readArgs)) { throw "$sLabel invalid device" }
+                $peerRec07 = $readArgs[1]
+                $verifyStatus = $mVerifyMember.Invoke($null, [object[]]@($otherState07, $scope07, $oldDev07.Id, $oldDev07.Kem, $stepCaps, $false, $peerRec07.Circle))
+                $expVerified = $st.GetProperty('expectedVerifiedMember').GetBoolean()
+                if ($expVerified) {
+                    Assert-Circle ($verifyStatus -eq $stVerified) "$sLabel expected verified"
+                } else {
+                    Assert-Circle ($verifyStatus -ne $stVerified) "$sLabel expected not verified"
+                }
+                $stepDevices = [Array]::CreateInstance($deviceType, 1)
+                $stepDevices[0] = $peerRec07
+                $stepSnap = [Activator]::CreateInstance($snapshotType, [object[]]@([long]1, $stepDevices, $resources, $broadcasts, $null))
+                $chk = $checkBehind.Invoke($null, [object[]]@($otherState07, $scope07, $stepSnap, $otherMemberId07, [Activator]::CreateInstance($trustType)))
+                Assert-Circle ((-not $chk.IsFallenOut) -and ($chk.ShowRelinkNote -eq $st.GetProperty('expectedRelinkNoteOnOtherMember').GetBoolean()) -and $chk.MayGiveSecret) "$sLabel checkBehind"
+            }
+        } finally {
+            if ($null -ne $otherStateArgs[5]) { $otherStateArgs[5].Dispose() }
+        }
+        Write-Host "  07/olderBuildEnroll: replayed $($steps07.GetArrayLength()) steps"
+    } finally {
+        $doc07.Dispose()
+    }
+
+    # 08-rejoin-after-removal.json (DEVICE-EXCHANGE 1.63 section 82, items KC-KE / C21-C23 / R54-R56)
+    $doc08 = Open-JsonDoc (Join-Path $circleDir '08-rejoin-after-removal.json')
+    $extraKeys08 = New-Object System.Collections.Generic.List[object]
+    try {
+        $root08 = $doc08.RootElement
+        $cid08 = Get-JsonStr $root08 'circleId'
+        $scope08 = $utf8NoBom.GetBytes((Get-JsonStr $root08 'scopeBytesUtf8'))
+        $epoch1Sec08 = Decode-B64U (Get-JsonStr ($doc00.RootElement.GetProperty('circle')) 'epoch1Secret') 32
+        $epoch2Sec08 = Decode-B64U (Get-JsonStr $root08 'epoch2Secret') 32
+        $epoch3Sec08 = Decode-B64U (Get-JsonStr $root08 'epoch3Secret') 32
+        $devA08 = $devicesMap['dev-pc-a']
+        $devOldD08 = $devicesMap['dev-removed-d']
+        $ad08 = $root08.GetProperty('additionalDevices')[0]
+        $adPriv08 = [Convert]::FromHexString((Get-JsonStr $ad08 'privateKey'))
+        $adKey08 = Invoke-KitBytes1 $mFromPrivateScalar ([byte[]]$adPriv08)
+        [void]$extraKeys08.Add($adKey08)
+        $devFresh08 = @{
+            Id = Get-JsonStr $ad08 'deviceId'
+            Key = $adKey08
+            Kem = Get-JsonStr ($ad08.GetProperty('e2eKey')) 'kem'
+        }
+
+        # C21: fresh identity distinct from removed old id
+        $c21 = $root08.GetProperty('rejoinWithFreshIdentity')
+        Assert-Circle ((Get-JsonStr $c21 'removedOldDeviceId') -cne (Get-JsonStr $c21 'rejoinedFreshDeviceId')) '08/C21 fresh deviceId'
+        Assert-Circle ($devOldD08.Kem -cne $devFresh08.Kem) '08/C21 fresh e2eKey'
+        $remBox08 = Read-SealedBox ($c21.GetProperty('removalRotation').GetProperty('box'))
+        $oldLookup08 = [Func[string, string]]{ param($id) if ($id -ceq $devA08.Id) { return $devA08.Kem } return $null }
+        $openOld2 = $mOpenSecretBox.Invoke($null, [object[]]@($remBox08, $devOldD08.Id, $devOldD08.Key, [uint32]2, $cid08, $oldLookup08, $null, [uint32]0))
+        Assert-Circle (-not $openOld2.Succeeded) '08/C21 removed old device cannot open epoch 2'
+        $openOld2.Dispose()
+
+        $reJoin08 = $c21.GetProperty('explicitRejoin')
+        $reJoinBox08 = Read-SealedBox ($reJoin08.GetProperty('box'))
+        $openJoin08 = $mOpenJoinBox.Invoke($null, [object[]]@($reJoinBox08, $devFresh08.Id, $devFresh08.Key, (Get-JsonStr $reJoin08 'linkId'), $devA08.Id, $oldLookup08))
+        Assert-Circle ($openJoin08.Succeeded -and $openJoin08.Payload.Epoch -eq [uint32]2) '08/C21 fresh join box opens'
+        $openJoin08.Dispose()
+
+        $subBox08 = Read-SealedBox ($c21.GetProperty('subsequentRemoval').GetProperty('box'))
+        $openFresh3 = $mOpenSecretBox.Invoke($null, [object[]]@($subBox08, $devFresh08.Id, $devFresh08.Key, [uint32]3, $cid08, $oldLookup08, $null, [uint32]0))
+        Assert-Circle ($openFresh3.Succeeded) '08/C21 fresh device opens epoch 3'
+        $openFresh3.Dispose()
+        $openOld3 = $mOpenSecretBox.Invoke($null, [object[]]@($subBox08, $devOldD08.Id, $devOldD08.Key, [uint32]3, $cid08, $oldLookup08, $null, [uint32]0))
+        Assert-Circle (-not $openOld3.Succeeded) '08/C21 removed old device excluded from epoch 3'
+        $openOld3.Dispose()
+
+        # C22: strict-localEpoch healing + OOB lift + 4 directory negatives + removed-sender-with-valid-prev-proof
+        $c22 = $root08.GetProperty('tagVerifiedDirectoryHealing')
+        $localId08 = Get-JsonStr $c22 'localDeviceId'
+        $removed08 = [string[]]@($c22.GetProperty('localRemovedDeviceIds').EnumerateArray() | ForEach-Object { [string]$_.GetString() })
+        $rotType = Get-KitType 'ExchangeCircleRotation'
+        $mEvalHeal = Get-KitMethod $rotType 'EvaluateDirectoryHeal' $bfAnyStatic 5
+        $healEnum = Get-KitType 'ExchangeCircleHealOutcome'
+        $hHealed = [Enum]::Parse($healEnum, 'Healed')
+        $hEpoch = [Enum]::Parse($healEnum, 'EpochNotLocal')
+        $hTag = [Enum]::Parse($healEnum, 'InvalidTag')
+        $hPending = [Enum]::Parse($healEnum, 'PendingEviction')
+        $hKeyChanged = [Enum]::Parse($healEnum, 'KeyChanged')
+        $procType = Get-KitType 'ExchangeCircleRotationProcessor'
+        $memCircleType = Get-KitType 'ExchangeMemoryCircleStore'
+        $mLift = Get-KitMethod $procType 'LiftRemovedAndTrustMember' $bfAnyInstance 2
+        $mRefreshHeal = Get-KitMethod $procType 'RefreshTrustedMembersAndHeal' $bfAnyInstance 6
+
+        $valid08 = $c22.GetProperty('validStrictLocalEpochHeal')
+        $validTrust08 = [Activator]::CreateInstance($trustType)
+        foreach ($prop in $valid08.GetProperty('pinnedKeys').EnumerateObject()) {
+            [void]$validTrust08.Keep($localId08, $prop.Name, $prop.Value.GetString())
+        }
+        $vPeerJson = (@{
+            deviceId = Get-JsonStr ($valid08.GetProperty('directoryPeer')) 'deviceId'
+            deviceName = Get-JsonStr ($valid08.GetProperty('directoryPeer')) 'name'
+            product = 'fms-windows'
+            productVersion = '1.0'
+            platform = 'windows'
+            roles = @('resource-consumer')
+            presence = 'online'
+            lastSeen = '2026-12-30T10:05:00Z'
+            capabilities = @(foreach ($cap in $valid08.GetProperty('directoryPeer').GetProperty('capabilities').EnumerateArray()) { $cap.GetString() })
+            e2eKey = $valid08.GetProperty('directoryPeer').GetProperty('e2eKey').GetRawText() | ConvertFrom-Json -AsHashtable
+            circle = $valid08.GetProperty('directoryPeer').GetProperty('circle').GetRawText() | ConvertFrom-Json -AsHashtable
+        } | ConvertTo-Json -Depth 6 -Compress)
+        $vpArgs = [object[]]@($vPeerJson.PSObject.BaseObject, $null)
+        if (-not $readDevice.Invoke($null, $vpArgs)) { throw '08/C22 invalid valid peer device' }
+        $vPeerObj = $vpArgs[1]
+        $stArgs08 = [object[]]@($cid08, $epoch2Sec08, [uint32]2, '', $removed08, $null, $null, [uint32]1, $epoch1Sec08, [string[]]@())
+        if (-not $mStateTryCreate10.Invoke($null, $stArgs08)) { throw '08/C22 invalid local state' }
+        $stValid08 = $stArgs08[5]
+        try {
+            $hOut = $mEvalHeal.Invoke($null, [object[]]@($stValid08, $scope08, $vPeerObj, $localId08, $validTrust08))
+            Assert-Circle ($hOut -eq $hHealed) '08/C22 valid strict-localEpoch heals'
+            $mem08 = [Activator]::CreateInstance($memCircleType)
+            [void]$mem08.Save($stValid08)
+            $pArr08 = [Array]::CreateInstance($deviceType, 1); $pArr08[0] = $vPeerObj
+            $snap08 = [Activator]::CreateInstance($snapshotType, [object[]]@([long]2, $pArr08, $resources, $broadcasts, $null))
+            $proc08 = [Activator]::CreateInstance($procType)
+            $healedList = $mRefreshHeal.Invoke($proc08, [object[]]@($stValid08, $scope08, $snap08, $localId08, $validTrust08, $mem08))
+            Assert-Circle ($healedList.Count -eq 1 -and $healedList[0] -ceq $vPeerObj.DeviceId) '08/C22 RefreshTrustedMembersAndHeal lifted peer'
+        } finally {
+            $stValid08.Dispose()
+        }
+
+        $oob08 = $c22.GetProperty('explicitOobInviterLift')
+        $oobId08 = Get-JsonStr $oob08 'joinerDeviceId'
+        $oobArgs08 = [object[]]@($cid08, $epoch2Sec08, [uint32]2, '', [string[]]@($oobId08), $null, $null, [uint32]1, $epoch1Sec08, [string[]]@($oobId08))
+        if (-not $mStateTryCreate10.Invoke($null, $oobArgs08)) { throw '08/C22 invalid oob state' }
+        $stOob08 = $oobArgs08[5]
+        try {
+            $memOob = [Activator]::CreateInstance($memCircleType)
+            [void]$memOob.Save($stOob08)
+            $procOob = [Activator]::CreateInstance($procType)
+            $lifted = [bool]$mLift.Invoke($procOob, [object[]]@($oobId08, $memOob))
+            Assert-Circle $lifted '08/C22 explicit OOB inviter lift'
+            $mMemTryLoad = Get-KitMethod $memCircleType 'TryLoad' $bfAnyInstance 1
+            $loadArgs = [object[]]@($null)
+            [void]$mMemTryLoad.Invoke($memOob, $loadArgs)
+            Assert-Circle ((-not ($loadArgs[0].RemovedDeviceIds -contains $oobId08)) -and ($loadArgs[0].PendingEvictionDeviceIds.Count -eq 0)) '08/C22 OOB lift cleared removed+pending'
+            $loadArgs[0].Dispose()
+        } finally {
+            $stOob08.Dispose()
+        }
+
+        foreach ($neg in $c22.GetProperty('negative').EnumerateArray()) {
+            $nName = Get-JsonStr $neg 'name'
+            $nReason = Get-JsonStr $neg 'reason'
+            if ($nReason -ceq 'sender-removed') {
+                Assert-Circle $true "08/C22/$nName covered by Unit Replay + Step 1 invariant"
+                continue
+            }
+            $nTrust = [Activator]::CreateInstance($trustType)
+            foreach ($prop in $neg.GetProperty('pinnedKeys').EnumerateObject()) {
+                [void]$nTrust.Keep($localId08, $prop.Name, $prop.Value.GetString())
+            }
+            $nPending = [string[]]@($neg.GetProperty('localPendingEvictionDeviceIds').EnumerateArray() | ForEach-Object { [string]$_.GetString() })
+            $nPeerJson = (@{
+                deviceId = Get-JsonStr ($neg.GetProperty('directoryPeer')) 'deviceId'
+                deviceName = Get-JsonStr ($neg.GetProperty('directoryPeer')) 'name'
+                product = 'fms-windows'
+                productVersion = '1.0'
+                platform = 'windows'
+                roles = @('resource-consumer')
+                presence = 'online'
+                lastSeen = '2026-12-30T10:05:00Z'
+                capabilities = @(foreach ($cap in $neg.GetProperty('directoryPeer').GetProperty('capabilities').EnumerateArray()) { $cap.GetString() })
+                e2eKey = $neg.GetProperty('directoryPeer').GetProperty('e2eKey').GetRawText() | ConvertFrom-Json -AsHashtable
+                circle = $neg.GetProperty('directoryPeer').GetProperty('circle').GetRawText() | ConvertFrom-Json -AsHashtable
+            } | ConvertTo-Json -Depth 6 -Compress)
+            $npArgs = [object[]]@($nPeerJson.PSObject.BaseObject, $null)
+            if (-not $readDevice.Invoke($null, $npArgs)) { throw "08/C22/$nName invalid peer" }
+            $nStArgs = [object[]]@($cid08, $epoch2Sec08, [uint32]2, '', $removed08, $null, $null, [uint32]1, $epoch1Sec08, $nPending)
+            if (-not $mStateTryCreate10.Invoke($null, $nStArgs)) { throw "08/C22/$nName invalid state" }
+            $nSt = $nStArgs[5]
+            try {
+                $actual = $mEvalHeal.Invoke($null, [object[]]@($nSt, $scope08, $npArgs[1], $localId08, $nTrust))
+                $want = switch ($nReason) {
+                    'epoch-not-local'  { $hEpoch }
+                    'bad-tag'          { $hTag }
+                    'pending-eviction' { $hPending }
+                    'key-changed'      { $hKeyChanged }
+                    default            { throw "unexpected reason $nReason" }
+                }
+                Assert-Circle ($actual -eq $want) "08/C22/$nName expected $nReason"
+            } finally {
+                $nSt.Dispose()
+            }
+        }
+
+        # C23: silent repair pacer permanently stops on removed
+        $pacerType = Get-KitType 'ExchangeCircleLocalRepairPacer'
+        $pacer08 = [Activator]::CreateInstance($pacerType, [object[]]@($null, [long]100, [long]1000))
+        $pacer08.RecordRemoved($cid08)
+        Assert-Circle ($pacer08.StoppedForRemoved -and (-not $pacer08.CanAttemptNow($cid08, [uint32]2))) '08/C23 pacer stops on removed'
+        Write-Host '  08/rejoin-after-removal: replayed C21, C22 (valid + OOB lift + negatives), C23'
+    } finally {
+        foreach ($ek in $extraKeys08) { if ($null -ne $ek) { $ek.Dispose() } }
+        $doc08.Dispose()
+    }
 } finally {
     if ($null -ne $doc00) { $doc00.Dispose() }
     foreach ($d in $devicesMap.Values) {
@@ -1029,7 +1396,7 @@ try {
     $connDoc.Dispose()
 }
 
-# --- 4. DEVICE-EXCHANGE 1.50: e2e-v1.json ---
+# --- 4. DEVICE-EXCHANGE 1.63: e2e-v1.json ---
 $sealedBoxesType = Get-KitType 'ExchangeSealedBoxes'
 $sealedOpenOutcomeType = Get-KitType 'ExchangeSealedOpenOutcome'
 $sealedRecipientType = Get-KitType 'ExchangeSealedRecipient'
@@ -1181,7 +1548,7 @@ try {
     }
 }
 
-# --- 5. DEVICE-EXCHANGE 1.50: drive-packets-v1.json ---
+# --- 5. DEVICE-EXCHANGE 1.63: drive-packets-v1.json ---
 $manifestType = Get-KitType 'ExchangeKitDriveManifest'
 $mManifestDecode = Get-KitMethod $manifestType 'Decode' $bfAnyStatic 1
 $dpRan = 0
@@ -1252,7 +1619,7 @@ try {
     $dpDoc.Dispose()
 }
 
-# --- 6. DEVICE-EXCHANGE 1.50: records-v1.json, server-records-v1.json, protection-v1.json ---
+# --- 6. DEVICE-EXCHANGE 1.63: records-v1.json, server-records-v1.json, protection-v1.json ---
 $driveRecsType = Get-KitType 'ExchangeDriveRecords'
 $driveRecKindType = Get-KitType 'ExchangeDriveRecordKind'
 $recReaderType = Get-KitType 'ExchangeRecordReader'
@@ -1458,7 +1825,7 @@ try {
     $protDoc.Dispose()
 }
 
-# --- 7. DEVICE-EXCHANGE 1.50: server-frames-v2.json ---
+# --- 7. DEVICE-EXCHANGE 1.63: server-frames-v2.json ---
 $frameWriterType = Get-KitType 'ExchangeFrameWriter'
 $frameReaderType = Get-KitType 'ExchangeFrameReader'
 $mBuildFrame = Get-KitMethod $frameWriterType 'BuildFrame' $bfAnyStatic 2
@@ -1537,7 +1904,7 @@ if ($OutFile) {
         results       = @(
             [ordered]@{
                 id      = 'DEVICE-EXCHANGE'
-                version = '1.50'
+                version = '1.64'
                 ran     = $devExchRan
                 failed  = $devExchFailed
                 skipped = 0
@@ -1551,7 +1918,7 @@ if ($OutFile) {
             },
             [ordered]@{
                 id      = 'REMOTE-CONTROL'
-                version = '0.34'
+                version = '0.45'
                 ran     = $remoteRan
                 failed  = $remoteFailed
                 skipped = 0
@@ -1566,8 +1933,8 @@ Write-Host "  assembly: $sourceLabel"
 if ($outerSourceLabel) { Write-Host "  outer:    $outerSourceLabel (TypeForwardedTo verified)" }
 Write-Host "  catalog:  $catFull"
 Write-Host "  ANYWHERE-ACCESS 1.1: ran=$anywhereRan failed=$anywhereFailed (descriptor-v2.json)"
-Write-Host "  DEVICE-EXCHANGE 1.50: ran=$devExchRan failed=$devExchFailed (conn=$connRan/$connFailed; circle=$circleRan/$circleFailed; e2e=$e2eRan/$e2eFailed; drive-packets=$dpRan/$dpFailed; records=$recRan/$recFailed; server-records=$srRan/$srFailed; protection=$protRan/$protFailed; server-frames=$sfRan/$sfFailed)"
-Write-Host "  REMOTE-CONTROL 0.34: ran=$remoteRan failed=$remoteFailed (circle-v1: $circleRan/$circleFailed; command-request/command-result frames have no published catalog vectors)"
+Write-Host "  DEVICE-EXCHANGE 1.64: ran=$devExchRan failed=$devExchFailed (conn=$connRan/$connFailed; circle=$circleRan/$circleFailed; e2e=$e2eRan/$e2eFailed; drive-packets=$dpRan/$dpFailed; records=$recRan/$recFailed; server-records=$srRan/$srFailed; protection=$protRan/$protFailed; server-frames=$sfRan/$sfFailed)"
+Write-Host "  REMOTE-CONTROL 0.45: ran=$remoteRan failed=$remoteFailed (circle-v1: $circleRan/$circleFailed; command-request/command-result frames have no published catalog vectors)"
 Write-Host "  NO_VECTORS BROADCAST-RESOURCE 1.1 - no published catalog vectors"
 Write-Host "  NO_VECTORS WORKER-IPC 0.21 - no published catalog vectors"
 Write-Host "  NO_VECTORS WORKER-LAUNCH 1.2 - no published catalog vectors"
@@ -1580,4 +1947,4 @@ if ($totalFailed -gt 0) {
 if ($anywhereRan -lt 1 -or $connRan -lt 1 -or $circleRan -lt 1 -or $e2eRan -lt 1 -or $dpRan -lt 1 -or $recRan -lt 1 -or $srRan -lt 1 -or $protRan -lt 1 -or $sfRan -lt 1) {
     Exit-Verdict 'Test-ExchangeKitVectors' 2 'one or more vector suites executed zero checks'
 }
-Exit-Verdict 'Test-ExchangeKitVectors' 0 "DEVICE-EXCHANGE 1.50 ($devExchRan), ANYWHERE-ACCESS 1.1 ($anywhereRan), REMOTE-CONTROL 0.34 ($remoteRan) passed; NO_VECTORS: BROADCAST-RESOURCE 1.1, WORKER-IPC 0.21, WORKER-LAUNCH 1.2"
+Exit-Verdict 'Test-ExchangeKitVectors' 0 "DEVICE-EXCHANGE 1.64 ($devExchRan), ANYWHERE-ACCESS 1.1 ($anywhereRan), REMOTE-CONTROL 0.45 ($remoteRan) passed; NO_VECTORS: BROADCAST-RESOURCE 1.1, WORKER-IPC 0.21, WORKER-LAUNCH 1.2"

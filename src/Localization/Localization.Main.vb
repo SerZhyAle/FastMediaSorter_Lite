@@ -21,13 +21,13 @@ Partial Public NotInheritable Class Localization
             "Archivos: {0}", "Fichiers : {0}", "Arquivos: {0}", "الملفات: {0}",
             "फ़ाइलें: {0}", "ফাইল: {0}", "فائلیں: {0}", "文件：{0}")
         Add("Выберите папку с медиафайлами..",
-            "Set folder of media files..", "Виберіть теку з медіафайлами..", "Ordner mit Mediendateien wählen..",
+            "Set folder of media files..", "Виберіть папку з медіафайлами..", "Ordner mit Mediendateien wählen..",
             "Scegli la cartella dei file multimediali..", "Elija la carpeta con archivos multimedia..",
             "Choisissez le dossier des fichiers multimédias..", "Escolha a pasta com arquivos de mídia..",
             "اختر مجلد ملفات الوسائط..", "मीडिया फ़ाइलों का फ़ोल्डर चुनें..", "মিডিয়া ফাইলের ফোল্ডার নির্বাচন করুন..",
             "میڈیا فائلوں کا فولڈر منتخب کریں..", "选择媒体文件夹..")
         Add("выбрана папка",
-            "folder selected", "теку вибрано", "Ordner gewählt", "cartella selezionata", "carpeta seleccionada",
+            "folder selected", "папку вибрано", "Ordner gewählt", "cartella selezionata", "carpeta seleccionada",
             "dossier sélectionné", "pasta selecionada", "تم اختيار المجلد", "फ़ोल्डर चुना गया",
             "ফোল্ডার নির্বাচিত", "فولڈر منتخب ہوا", "已选择文件夹")
         Add("Нет недавних файлов.",
@@ -36,7 +36,7 @@ Partial Public NotInheritable Class Localization
             "Nenhum arquivo recente.", "لا توجد ملفات حديثة.", "कोई हाल की फ़ाइल नहीं।",
             "সাম্প্রতিক কোনো ফাইল নেই।", "کوئی حالیہ فائل نہیں۔", "没有最近的文件。")
         Add("Имя папки скопировано в буфер",
-            "Folder sent to clipboard", "Шлях до теки скопійовано", "Ordnerpfad in die Zwischenablage kopiert",
+            "Folder sent to clipboard", "Шлях до папки скопійовано", "Ordnerpfad in die Zwischenablage kopiert",
             "Percorso cartella copiato negli appunti", "Ruta de la carpeta copiada al portapapeles",
             "Chemin du dossier copié dans le presse-papiers", "Caminho da pasta copiado",
             "تم نسخ مسار المجلد", "फ़ोल्डर पथ क्लिपबोर्ड पर कॉपी हुआ", "ফোল্ডার পাথ ক্লিপবোর্ডে কপি হয়েছে",
@@ -73,14 +73,14 @@ Partial Public NotInheritable Class Localization
 
         ' --- Main_Form.Lifecycle.vb: toolbar tooltips --------------------------
         Add("Выбрать папку с медиафайлами",
-            "Select a folder with media files", "Вибрати теку з медіафайлами", "Ordner mit Mediendateien wählen",
+            "Select a folder with media files", "Вибрати папку з медіафайлами", "Ordner mit Mediendateien wählen",
             "Scegli una cartella con file multimediali", "Seleccionar una carpeta con archivos multimedia",
             "Choisir un dossier de fichiers multimédias", "Selecionar uma pasta com arquivos de mídia",
             "اختيار مجلد به ملفات وسائط", "मीडिया फ़ाइलों वाला फ़ोल्डर चुनें",
             "মিডিয়া ফাইলসহ ফোল্ডার নির্বাচন করুন", "میڈیا فائلوں والا فولڈر منتخب کریں", "选择包含媒体文件的文件夹")
         Add("Обновить текущую папку - вдруг там что-то поменялось за вашей спиной.",
             "Reload the current folder - in case something changed behind your back.",
-            "Оновити поточну теку - раптом там щось змінилося за вашою спиною.",
+            "Оновити поточну папку - раптом там щось змінилося за вашою спиною.",
             "Aktuellen Ordner neu einlesen - falls sich hinter Ihrem Rücken etwas geändert hat.",
             "Rileggi la cartella corrente - nel caso sia cambiato qualcosa alle tue spalle.",
             "Volver a leer la carpeta actual, por si algo cambió a sus espaldas.",
@@ -196,7 +196,7 @@ Partial Public NotInheritable Class Localization
             "停止随机幻灯片（点击或按 Esc）；按 I/F5 将间隔减半")
         Add("Настройки: папки-получатели, OCR и перевод (F2)",
             "Settings: destination folders, OCR & translation (F2)",
-            "Налаштування: теки-отримувачі, OCR і переклад (F2)",
+            "Налаштування: папки-отримувачі, OCR і переклад (F2)",
             "Einstellungen: Zielordner, OCR und Übersetzung (F2)",
             "Impostazioni: cartelle di destinazione, OCR e traduzione (F2)",
             "Configuración: carpetas de destino, OCR y traducción (F2)",
@@ -244,7 +244,7 @@ Partial Public NotInheritable Class Localization
             "ফাইল সাজানোর ক্রম", "فائل ترتیب دینے کی ترتیب", "文件排序方式")
         Add("Текущая папка. Введите путь и нажмите Enter для перехода.",
             "Current folder. Type a path and press Enter to navigate.",
-            "Поточна тека. Введіть шлях і натисніть Enter для переходу.",
+            "Поточна папка. Введіть шлях і натисніть Enter для переходу.",
             "Aktueller Ordner. Pfad eingeben und mit Eingabetaste wechseln.",
             "Cartella corrente. Digita un percorso e premi Invio per aprirlo.",
             "Carpeta actual. Escriba una ruta y pulse Intro para ir allí.",
@@ -257,7 +257,7 @@ Partial Public NotInheritable Class Localization
             "当前文件夹。输入路径后按 Enter 跳转。")
         Add("Нажмите, чтобы скопировать путь к папке (вдруг пригодится).",
             "Click to copy the folder path (just in case).",
-            "Натисніть, щоб скопіювати шлях до теки (раптом знадобиться).",
+            "Натисніть, щоб скопіювати шлях до папки (раптом знадобиться).",
             "Klicken, um den Ordnerpfad zu kopieren (man weiß ja nie).",
             "Fai clic per copiare il percorso della cartella (non si sa mai).",
             "Haga clic para copiar la ruta de la carpeta (por si acaso).",
@@ -310,12 +310,12 @@ Partial Public NotInheritable Class Localization
             "Archivo eliminado: ", "Fichier supprimé : ", "Arquivo excluído: ", "تم حذف الملف: ",
             "फ़ाइल हटा दी गई: ", "ফাইল মুছে ফেলা হয়েছে: ", "فائل حذف ہو گئی: ", "文件已删除：")
         Add("Папка недоступна: ",
-            "Folder is gone: ", "Тека недоступна: ", "Ordner nicht mehr vorhanden: ",
+            "Folder is gone: ", "Папка недоступна: ", "Ordner nicht mehr vorhanden: ",
             "Cartella non più disponibile: ", "La carpeta ya no está: ", "Le dossier a disparu : ",
             "Pasta indisponível: ", "المجلد غير متاح: ", "फ़ोल्डर उपलब्ध नहीं: ",
             "ফোল্ডার আর নেই: ", "فولڈر دستیاب نہیں: ", "文件夹已不存在：")
         Add("Режим -NoBack активен. Ожидание файла/папки.",
-            "NoBack mode active. Awaiting file/folder.", "Режим -NoBack активний. Очікування файлу/теки.",
+            "NoBack mode active. Awaiting file/folder.", "Режим -NoBack активний. Очікування файлу/папки.",
             "NoBack-Modus aktiv. Warte auf Datei/Ordner.", "Modalità NoBack attiva. In attesa di file/cartella.",
             "Modo NoBack activo. Esperando archivo o carpeta.", "Mode NoBack actif. En attente d'un fichier/dossier.",
             "Modo NoBack ativo. Aguardando arquivo/pasta.", "وضع NoBack مفعّل. في انتظار ملف/مجلد.",
@@ -338,7 +338,7 @@ Partial Public NotInheritable Class Localization
             "আরও - যে বোতামগুলো সারিতে ধরেনি।", "مزید - وہ بٹن جو قطار میں نہ سما سکے۔",
             "更多 - 这一行放不下的按钮。")
         Add("Открыть другую папку с медиафайлами",
-            "Open another folder of media files", "Відкрити іншу теку з медіафайлами",
+            "Open another folder of media files", "Відкрити іншу папку з медіафайлами",
             "Einen anderen Ordner mit Mediendateien öffnen", "Apri un'altra cartella di file multimediali",
             "Abrir otra carpeta con archivos multimedia", "Ouvrir un autre dossier de fichiers multimédias",
             "Abrir outra pasta com arquivos de mídia", "فتح مجلد آخر به ملفات وسائط",
@@ -355,7 +355,7 @@ Partial Public NotInheritable Class Localization
             "اختيار ملف وسائط (F, F4)", "मीडिया फ़ाइल चुनें (F, F4)", "মিডিয়া ফাইল নির্বাচন করুন (F, F4)",
             "میڈیا فائل منتخب کریں (F, F4)", "选择媒体文件 (F, F4)")
         Add("Поделиться этой папкой с Android..",
-            "Share this folder with Android..", "Поділитися цією текою з Android..",
+            "Share this folder with Android..", "Поділитися цією папкою з Android..",
             "Diesen Ordner mit Android teilen..", "Condividi questa cartella con Android..",
             "Compartir esta carpeta con Android..", "Partager ce dossier avec Android..",
             "Compartilhar esta pasta com o Android..", "مشاركة هذا المجلد مع أندرويد..",
@@ -363,7 +363,7 @@ Partial Public NotInheritable Class Localization
             "یہ فولڈر Android کے ساتھ شیئر کریں..", "将此文件夹分享到 Android..")
         Add("Открыть Share Manager и раздать эту папку на Android",
             "Open the Share Manager and serve this folder to Android",
-            "Відкрити Share Manager і роздати цю теку на Android",
+            "Відкрити Share Manager і роздати цю папку на Android",
             "Share Manager öffnen und diesen Ordner an Android freigeben",
             "Apri Share Manager e pubblica questa cartella per Android",
             "Abrir Share Manager y publicar esta carpeta para Android",
@@ -377,7 +377,7 @@ Partial Public NotInheritable Class Localization
 
         ' --- video controls / tracks -------------------------------------------
         Add("Запланировать операцию для этой папки..",
-            "Schedule an operation for this folder..", "Запланувати операцію для цієї теки..",
+            "Schedule an operation for this folder..", "Запланувати операцію для цієї папки..",
             "Vorgang für diesen Ordner planen..", "Pianifica un'operazione per questa cartella..",
             "Programar una operación para esta carpeta..", "Planifier une opération pour ce dossier..",
             "Agendar uma operação para esta pasta..", "جدولة عملية لهذا المجلد..",
@@ -385,7 +385,7 @@ Partial Public NotInheritable Class Localization
             "اس فولڈر کے لیے ایک آپریشن شیڈول کریں..", "为此文件夹安排计划操作..")
         Add("Открыть Share Manager: новая операция по расписанию с этой папкой в качестве источника",
             "Open the Share Manager: a new scheduled operation with this folder as the source",
-            "Відкрити Share Manager: нова операція за розкладом із цією текою як джерелом",
+            "Відкрити Share Manager: нова операція за розкладом із цією папкою як джерелом",
             "Share Manager öffnen: neuer geplanter Vorgang mit diesem Ordner als Quelle",
             "Apri Share Manager: nuova operazione pianificata con questa cartella come origine",
             "Abrir Share Manager: nueva operación programada con esta carpeta como origen",
@@ -499,6 +499,73 @@ Partial Public NotInheritable Class Localization
             "Seu navegador não suporta vídeo.", "متصفحك لا يدعم الفيديو.",
             "आपका ब्राउज़र वीडियो का समर्थन नहीं करता।", "আপনার ব্রাউজার ভিডিও সমর্থন করে না।",
             "آپ کا براؤزر ویڈیو کی حمایت نہیں کرتا۔", "您的浏览器不支持视频。")
+
+        ' --- FMSWIN-1460: reaching the other computers --------------------------
+        Add("Ничего не открыто",
+            "Nothing is open", "Нічого не відкрито", "Nichts geöffnet", "Niente di aperto",
+            "No hay nada abierto", "Rien n'est ouvert", "Nada está aberto", "لا يوجد شيء مفتوح",
+            "कुछ भी खुला नहीं है", "কিছুই খোলা নেই", "کچھ بھی کھلا نہیں ہے", "未打开任何内容")
+        Add("Откройте папку с фотографиями и видео или перетащите файл в это окно.",
+            "Open a folder with photos and videos, or drag a file into this window.",
+            "Відкрийте папку з фотографіями та відео або перетягніть файл у це вікно.",
+            "Öffnen Sie einen Ordner mit Fotos und Videos oder ziehen Sie eine Datei in dieses Fenster.",
+            "Apri una cartella con foto e video oppure trascina un file in questa finestra.",
+            "Abra una carpeta con fotos y vídeos o arrastre un archivo a esta ventana.",
+            "Ouvrez un dossier de photos et de vidéos ou faites glisser un fichier dans cette fenêtre.",
+            "Abra uma pasta com fotos e vídeos ou arraste um arquivo para esta janela.",
+            "افتح مجلدًا يحتوي على صور ومقاطع فيديو أو اسحب ملفًا إلى هذه النافذة.",
+            "फ़ोटो और वीडियो वाला फ़ोल्डर खोलें या कोई फ़ाइल इस विंडो में खींचें।",
+            "ছবি ও ভিডিও আছে এমন একটি ফোল্ডার খুলুন অথবা একটি ফাইল এই উইন্ডোতে টেনে আনুন।",
+            "تصاویر اور ویڈیوز والا فولڈر کھولیں یا کوئی فائل اس ونڈو میں گھسیٹ لائیں۔",
+            "打开包含照片和视频的文件夹，或将文件拖到此窗口。")
+        Add("Открыть файлы другого моего компьютера",
+            "Open files of another computer of mine", "Відкрити файли іншого мого комп'ютера",
+            "Dateien eines anderen meiner Computer öffnen", "Apri i file di un altro mio computer",
+            "Abrir archivos de otro de mis equipos", "Ouvrir les fichiers d'un autre de mes ordinateurs",
+            "Abrir arquivos de outro computador meu", "فتح ملفات حاسوب آخر من حواسيبي",
+            "मेरे किसी दूसरे कंप्यूटर की फ़ाइलें खोलें", "আমার অন্য একটি কম্পিউটারের ফাইল খুলুন",
+            "میرے دوسرے کمپیوٹر کی فائلیں کھولیں", "打开我另一台电脑的文件")
+        Add("Сочетания клавиш, F1",
+            "Keyboard shortcuts, F1", "Сполучення клавіш, F1", "Tastenkombinationen, F1", "Scorciatoie da tastiera, F1",
+            "Atajos de teclado, F1", "Raccourcis clavier, F1", "Atalhos de teclado, F1",
+            "اختصارات لوحة المفاتيح، F1", "कीबोर्ड शॉर्टकट, F1", "কীবোর্ড শর্টকাট, F1",
+            "کی بورڈ شارٹ کٹس، F1", "键盘快捷键，F1")
+        Add("Папки моих компьютеров",
+            "Folders of my computers", "Папки моїх комп'ютерів", "Ordner meiner Computer", "Cartelle dei miei computer",
+            "Carpetas de mis equipos", "Dossiers de mes ordinateurs", "Pastas dos meus computadores",
+            "مجلدات حواسيبي", "मेरे कंप्यूटरों के फ़ोल्डर", "আমার কম্পিউটারগুলোর ফোল্ডার",
+            "میرے کمپیوٹرز کے فولڈرز", "我的电脑的文件夹")
+        Add("Войти на другой сервер..",
+            "Sign in to another server..", "Увійти на інший сервер..", "Bei einem anderen Server anmelden..",
+            "Accedi a un altro server..", "Iniciar sesión en otro servidor..", "Se connecter à un autre serveur..",
+            "Entrar em outro servidor..", "تسجيل الدخول إلى خادم آخر..", "किसी दूसरे सर्वर में साइन इन करें..",
+            "অন্য সার্ভারে সাইন ইন করুন..", "دوسرے سرور میں سائن ان کریں..", "登录到其他服务器..")
+        Add("Сейчас ни один связанный компьютер не отдаёт папки. Включите доступ на том компьютере или войдите на другой сервер.",
+            "No linked computer is sharing folders right now. Turn sharing on there, or sign in to another server.",
+            "Зараз жоден пов'язаний комп'ютер не віддає папки. Увімкніть доступ на тому комп'ютері або увійдіть на інший сервер.",
+            "Derzeit gibt kein verknüpfter Computer Ordner frei. Aktivieren Sie dort die Freigabe oder melden Sie sich bei einem anderen Server an.",
+            "Al momento nessun computer collegato condivide cartelle. Attiva la condivisione su quel computer o accedi a un altro server.",
+            "Ahora ningún equipo vinculado comparte carpetas. Active el uso compartido en ese equipo o inicie sesión en otro servidor.",
+            "Aucun ordinateur lié ne partage de dossiers pour le moment. Activez le partage sur cet ordinateur ou connectez-vous à un autre serveur.",
+            "Nenhum computador vinculado está compartilhando pastas agora. Ative o compartilhamento nele ou entre em outro servidor.",
+            "لا يشارك أي حاسوب مرتبط مجلدات الآن. فعّل المشاركة على ذلك الحاسوب أو سجّل الدخول إلى خادم آخر.",
+            "अभी कोई जुड़ा हुआ कंप्यूटर फ़ोल्डर साझा नहीं कर रहा है। उस कंप्यूटर पर साझाकरण चालू करें या किसी दूसरे सर्वर में साइन इन करें।",
+            "এই মুহূর্তে কোনো সংযুক্ত কম্পিউটার ফোল্ডার শেয়ার করছে না। সেই কম্পিউটারে শেয়ার চালু করুন অথবা অন্য সার্ভারে সাইন ইন করুন।",
+            "ابھی کوئی منسلک کمپیوٹر فولڈرز شیئر نہیں کر رہا۔ اس کمپیوٹر پر شیئرنگ آن کریں یا دوسرے سرور میں سائن ان کریں۔",
+            "目前没有已关联的电脑共享文件夹。请在那台电脑上开启共享，或登录到其他服务器。")
+        Add("Сейчас ни один связанный компьютер не отдаёт папки. Включите доступ на том компьютере.",
+            "No linked computer is sharing folders right now. Turn sharing on there.",
+            "Зараз жоден пов'язаний комп'ютер не віддає папки. Увімкніть доступ на тому комп'ютері.",
+            "Derzeit gibt kein verknüpfter Computer Ordner frei. Aktivieren Sie dort die Freigabe.",
+            "Al momento nessun computer collegato condivide cartelle. Attiva la condivisione su quel computer.",
+            "Ahora ningún equipo vinculado comparte carpetas. Active el uso compartido en ese equipo.",
+            "Aucun ordinateur lié ne partage de dossiers pour le moment. Activez le partage sur cet ordinateur.",
+            "Nenhum computador vinculado está compartilhando pastas agora. Ative o compartilhamento nele.",
+            "لا يشارك أي حاسوب مرتبط مجلدات الآن. فعّل المشاركة على ذلك الحاسوب.",
+            "अभी कोई जुड़ा हुआ कंप्यूटर फ़ोल्डर साझा नहीं कर रहा है। उस कंप्यूटर पर साझाकरण चालू करें।",
+            "এই মুহূর্তে কোনো সংযুক্ত কম্পিউটার ফোল্ডার শেয়ার করছে না। সেই কম্পিউটারে শেয়ার চালু করুন।",
+            "ابھی کوئی منسلک کمپیوٹر فولڈرز شیئر نہیں کر رہا۔ اس کمپیوٹر پر شیئرنگ آن کریں۔",
+            "目前没有已关联的电脑共享文件夹。请在那台电脑上开启共享。")
 
         AddMediaStrings()
         AddFileStrings()

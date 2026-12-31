@@ -73,6 +73,7 @@ Friend NotInheritable Class FoldersGate
 
     Friend Shared Function Build(ctx As ManagerPageContext) As SettingsPage
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Groups = New SettingGroup() {
                 New SettingGroup("gate", Localization.T("Функции сервера выключены")) With {
                     .Collapsible = False,

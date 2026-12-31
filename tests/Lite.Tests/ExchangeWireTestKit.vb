@@ -194,6 +194,7 @@ Friend NotInheritable Class ExchangeStubTlsServer
     End Property
 
     Private Async Function AcceptLoopAsync() As Task
+        Dim connected As Integer = 0
         While Not _cts.IsCancellationRequested
             Dim client As TcpClient
             Try
@@ -201,11 +202,15 @@ Friend NotInheritable Class ExchangeStubTlsServer
             Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is ObjectDisposedException OrElse TypeOf ex Is SocketException
                 Return
             End Try
-            Dim t As Task = Task.Run(Function() ServeAsync(client))
+            ' Numbered here, in the order the clients connected: under load the server side of an earlier handshake can end
+            ' after a later one, and a number taken there would swap the two connections.
+            connected += 1
+            Dim index As Integer = connected
+            Dim t As Task = Task.Run(Function() ServeAsync(client, index))
         End While
     End Function
 
-    Private Async Function ServeAsync(client As TcpClient) As Task
+    Private Async Function ServeAsync(client As TcpClient, index As Integer) As Task
         Using client
             Dim ssl As New SslStream(client.GetStream(), False)
             Try
@@ -219,7 +224,7 @@ Friend NotInheritable Class ExchangeStubTlsServer
                 ssl.Dispose()
                 Return
             End Try
-            Dim index As Integer = Interlocked.Increment(_accepted)
+            Interlocked.Increment(_accepted)
             Using ssl
                 Try
                     Await _handler(New ExchangeStubConnection(index, ssl, _cts.Token))

@@ -32,6 +32,7 @@ Partial Public Class Main_Form
             lbl_Help_Info.ForeColor = palette.TextPrimary
             lbl_Help_Info.BorderStyle = If(palette.IsDark, BorderStyle.FixedSingle, BorderStyle.Fixed3D)
         End If
+        If empty_State_Lines.Length > 0 Then PositionEmptyStateActions()
     End Sub
 
 End Class

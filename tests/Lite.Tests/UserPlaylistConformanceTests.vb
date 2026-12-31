@@ -216,10 +216,14 @@ Namespace Lite.Tests
 
         <Fact>
         Public Sub IndexOfTitleComma_skips_commas_inside_quotes()
-            Assert.Equal(-1, M3uPlaylistReader.IndexOfTitleComma("-1 a=""x,y"""))
-            Assert.Equal(-1, M3uPlaylistReader.IndexOfTitleComma("-1 no comma at all"))
-            Assert.Equal(2, M3uPlaylistReader.IndexOfTitleComma("-1,Name"))
-            Assert.Equal(10, M3uPlaylistReader.IndexOfTitleComma("-1 a=""x,y"",N"))
+            Dim noTitle1 = Assert.Single(M3uPlaylistReader.ReadPath(WritePlaylist("comma1.m3u", "#EXTM3U", "#EXTINF:-1 a=""x,y""", "https://station.example.com/live")).Rows)
+            Assert.Equal("station.example.com", noTitle1.Name)
+            Dim noTitle2 = Assert.Single(M3uPlaylistReader.ReadPath(WritePlaylist("comma2.m3u", "#EXTM3U", "#EXTINF:-1 no comma at all", "https://station.example.com/live")).Rows)
+            Assert.Equal("station.example.com", noTitle2.Name)
+            Dim titled1 = Assert.Single(M3uPlaylistReader.ReadPath(WritePlaylist("comma3.m3u", "#EXTM3U", "#EXTINF:-1,Name", "https://station.example.com/live")).Rows)
+            Assert.Equal("Name", titled1.Name)
+            Dim titled2 = Assert.Single(M3uPlaylistReader.ReadPath(WritePlaylist("comma4.m3u", "#EXTM3U", "#EXTINF:-1 a=""x,y"",N", "https://station.example.com/live")).Rows)
+            Assert.Equal("N", titled2.Name)
         End Sub
 
         ' ---------------------------------------------------------- the ceiling ----

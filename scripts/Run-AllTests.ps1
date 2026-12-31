@@ -11,7 +11,8 @@
     2c. File Engine Kit (net48 + net8 + net10) -> tests/FileEngineKit.Tests (dotnet test / xUnit)
     3. SFTP worker (Go)             -> the fms_companion repository (go test ./...)
     3b. Exchange server (Go)        -> exchange-server\ of this repository: its unit suite (and the
-                                       manual-proof tool's module) with a 64-bit Go, plus a
+                                       manual-proof tool's module) with a 64-bit Go (the module runs
+                                       once: under -race with a C compiler, plain without one), plus a
                                        GOOS=linux go vet (no Windows assumption outside the
                                        deployment layer)
     3c. Exchange conformance        -> scripts/Test-ExchangeConformance.ps1 (the generated vectors byte for byte
@@ -56,7 +57,13 @@
     campaign of specification 209 (self-test, control run, measured scenes against an isolated
     profile; hours, injected input), so none of them is ever part of a default run.
 
-    Every suite runs whatever the one before it returned, and the summary names all of them.
+    Every suite runs whatever the one before it returned, and the summary names all of them with its duration.
+
+    Order (FMSWIN-1620): the cheap script gates first, one after another; then three lanes at the same time -
+    .NET (the test projects, the malformed images and the context-help gate, which loads the DLLs those
+    builds write), Go, and the slow script gates - each a child run of this script whose log is printed when
+    it ends; then the opt-in live suites. The lanes run one after another instead with -Serial, or when less
+    than 12 GB of memory is free (no run takes half the host).
 
     UI form checks are NOT part of this run (owner decision 2026-11-13). A test that judges how a form or
     control looks or behaves on screen - layout, scale factors, clicks, keys, focus, painted pixels - carries
@@ -64,6 +71,17 @@
     The UI kit suite also runs without Kind=UiLayout and Kind=UiTiming.
     They run per change instead, only for the forms a change creates or edits:
     the per-change script scripts/Test-UiForms with -Forms <type>[,<type>..]. -UiAll brings every one of them back into this run.
+
+.PARAMETER Only
+    Run only these suites, by the ids the verdict line names (`-Only viewer,site`). The verdict line starts
+    with PARTIAL and says how many of the default suites ran: a partial run is never a full PASS. An unknown id
+    answers COULD NOT VERIFY and lists the known ones. Naming a live suite switches it on.
+
+.PARAMETER Serial
+    Run the lanes one after another in this process.
+
+.PARAMETER LaneResult
+    Internal: a lane child writes its rows to this file and prints no summary.
 
 .PARAMETER Integration
     Also run tests/Integration/WorkerRoundTrip.ps1 (needs a running worker - start the Share
@@ -125,6 +143,7 @@
 .EXAMPLE
     .\scripts\Run-AllTests.ps1
     .\scripts\Run-AllTests.ps1 -Integration -SkipGo
+    .\scripts\Run-AllTests.ps1 -Only share-manager
 #>
 param(
     [switch]$Integration,
@@ -135,7 +154,10 @@ param(
     [switch]$UiAll,
     [switch]$SkipGo,
     [switch]$SkipExchangeGo,
-    [string]$WorkerRepo = ''
+    [string]$WorkerRepo = '',
+    [string[]]$Only = @(),
+    [switch]$Serial,
+    [string]$LaneResult = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -153,18 +175,40 @@ trap {
 if (-not $WorkerRepo) { $WorkerRepo = $env:FMS_WORKER_REPO }
 if (-not $WorkerRepo) { $WorkerRepo = Join-Path (Split-Path $root -Parent) 'fms_companion' }
 
-$plan = @('viewer', 'share-manager', 'fileengine-kit', $(if ($SkipGo) { 'worker-go (skipped)' } else { 'worker-go' }),
-          $(if ($SkipExchangeGo) { 'exchange-go (skipped)' } else { 'exchange-go' }),
-          $(if ($SkipExchangeGo) { 'exchange-conformance (skipped)' } else { 'exchange-conformance' }),
-          'feature-gates-fixture', 'server-share-payload', 'installer-stage-filter',
-          'filedo-cli', 'placement', 'release-visual-gate', 'documentation', 'naming', 'ui-standard', 'kit-theme-keys', 'site', 'site-addresses', 'site-origins', 'site-positioning')
-if ($Integration) { $plan += 'share-identity', 'share-helper-logic', 'worker-ipc' }
-if ($OcrScenes)   { $plan += 'ocr-scenes' }
-if ($HtmlScenes)  { $plan += 'html-scenes' }
-if ($AppCommandScenes) { $plan += 'app-command-scenes' }
-if ($DynAudit)     { $plan += 'dynaudit' }
+# Every suite id and the lane it runs in. A suite added below goes here too.
+$lanes = [ordered]@{
+    cheap  = @('input-freshness', 'server-share-payload', 'installer-stage-filter', 'listing-builder', 'placement',
+               'release-visual-gate', 'documentation', 'ui-standard', 'kit-theme-keys', 'kit-colour-literals',
+               'uikit-consumption', 'site-addresses', 'site-origins', 'product-identity')
+    dotnet = @('viewer', 'share-manager', 'ui-kit', 'fileengine-kit', 'malformed-images', 'context-help')
+    go     = @('worker-go', 'exchange-go', 'exchange-conformance')
+    script = @('feature-gates-fixture', 'installer-component-parity', 'filedo-cli', 'naming', 'site',
+               'site-positioning', 'context-help-drift', 'context-help-drift-fixtures')
+    live   = @()
+}
+$defaultIds = @($lanes.Values | ForEach-Object { $_ })
+$liveSwitched = @()
+if ($Integration) { $liveSwitched += 'share-identity', 'share-helper-logic', 'worker-ipc' }
+if ($OcrScenes)   { $liveSwitched += 'ocr-scenes' }
+if ($HtmlScenes)  { $liveSwitched += 'html-scenes' }
+if ($AppCommandScenes) { $liveSwitched += 'app-command-scenes' }
+if ($DynAudit)     { $liveSwitched += 'dynaudit' }
+$liveIds = @('share-identity', 'share-helper-logic', 'worker-ipc', 'ocr-scenes', 'html-scenes', 'app-command-scenes', 'dynaudit')
+
+# `pwsh -File` hands `-Only a,b` over as one string.
+$Only = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$unknownIds = @($Only | Where-Object { $_ -notin $defaultIds -and $_ -notin $liveIds })
+if ($unknownIds.Count) {
+    Exit-Verdict 'Run-AllTests' 2 "unknown suite $($unknownIds -join ', '); known: $(($defaultIds + $liveIds) -join ', ')"
+}
+$selected = if ($Only.Count) { $Only } else { $defaultIds + $liveSwitched }
+$lanes.live = @($liveIds | Where-Object { $_ -in $selected })
 $uiNote = if ($UiAll) { 'UI form checks included' } else { 'UI form checks left out (they run per change)' }
-Write-Subject 'Run-AllTests' "$($plan -join ', '); $uiNote; $(Get-TreeLabel $root)"
+if (-not $LaneResult) {
+    $partialNote = if ($Only.Count) { 'PARTIAL run; ' } else { '' }
+    Write-Subject 'Run-AllTests' "$partialNote$($selected -join ', '); $uiNote; $(Get-TreeLabel $root)"
+}
+$total = [Diagnostics.Stopwatch]::StartNew()
 
 # One row per suite. Code: 0 / 1 / 2, or $null for a suite the caller switched off. SkippedTests is the
 # number of tests a .NET suite skipped (CHECK-VERDICT rule 13: the verdict line carries it); NotApplicable
@@ -172,10 +216,21 @@ Write-Subject 'Run-AllTests' "$($plan -join ', '); $uiNote; $(Get-TreeLabel $roo
 $results = [System.Collections.Generic.List[object]]::new()
 
 function Add-Result([string]$id, [string]$name, $code, [string]$detail, [int]$skippedTests = 0, [bool]$notApplicable = $false) {
-    $results.Add([pscustomobject]@{ Id = $id; Suite = $name; Code = $code; Detail = $detail; SkippedTests = $skippedTests; NotApplicable = $notApplicable })
+    $seconds = if ($null -eq $code) { $null } else { [Math]::Round($script:suiteWatch.Elapsed.TotalSeconds, 1) }
+    $results.Add([pscustomobject]@{ Id = $id; Suite = $name; Code = $code; Detail = $detail; SkippedTests = $skippedTests; NotApplicable = $notApplicable; Seconds = $seconds })
+}
+
+# Whether the suite belongs to the pass being run; starts its clock when it does.
+$script:active = @()
+$script:suiteWatch = [Diagnostics.Stopwatch]::StartNew()
+function Test-Suite([string]$id) {
+    if ($id -notin $script:active) { return $false }
+    $script:suiteWatch.Restart()
+    return $true
 }
 
 function Invoke-DotnetTest([string]$id, [string]$name, [string]$proj, [string]$extraFilter = '') {
+    if (-not (Test-Suite $id)) { return }
     Write-Host "`n=== $name ($proj) ===" -ForegroundColor Cyan
     if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) { Add-Result $id $name 2 'project not found'; return }
     if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Add-Result $id $name 2 'dotnet not found'; return }
@@ -216,10 +271,22 @@ function Invoke-DotnetTest([string]$id, [string]$name, [string]$proj, [string]$e
 }
 
 function Invoke-ScriptSuite([string]$id, [string]$name, [string]$script, [string[]]$arguments = @()) {
+    if (-not (Test-Suite $id)) { return }
     Write-Host "`n=== $name ($script) ===" -ForegroundColor Cyan
     $r = Invoke-ChildCheck $script $arguments
     Add-Result $id $name $r.Code $r.Verdict 0 $r.NotApplicable
 }
+
+# A stale kit package would be tested in place of its sources: stop before any suite (FMSWIN-1617).
+# A lane child trusts its parent's answer, and a selection that builds nothing does not need one.
+if (-not $LaneResult -and @($selected | Where-Object { $_ -in $lanes.dotnet }).Count) {
+    $fresh = Invoke-ChildCheck (Join-Path $PSScriptRoot 'Test-InputFreshness.ps1')
+    if ($fresh.Code -ne 0) { Exit-Verdict 'Run-AllTests' $fresh.Code $fresh.Verdict }
+}
+
+# Every suite in one place; a pass runs those of them that $script:active names, in this order.
+function Invoke-Suites {
+Invoke-ScriptSuite 'input-freshness' 'Input freshness fixtures (FMSWIN-1617)' (Join-Path $PSScriptRoot 'Test-InputFreshness.ps1') @('-SelfTest')
 
 # --- 1 & 2: .NET suites -------------------------------------------------------
 # The viewer suite is multi-targeted: the same linked sources are tested under BOTH
@@ -244,7 +311,8 @@ function Get-GoSkippedTestCount([string[]]$log) {
 }
 
 # --- 3: Go worker suite -------------------------------------------------------
-if ($SkipGo) {
+if (-not (Test-Suite 'worker-go')) {
+} elseif ($SkipGo) {
     Add-Result 'worker-go' 'SFTP worker (Go)' $null 'skipped by -SkipGo'
 } else {
     Write-Host "`n=== SFTP worker (Go) ($WorkerRepo) ===" -ForegroundColor Cyan
@@ -315,7 +383,8 @@ function Invoke-GoStep([string]$go, [string]$dir, [hashtable]$envVars, [string[]
     }
 }
 
-if ($SkipExchangeGo) {
+if (-not (Test-Suite 'exchange-go')) {
+} elseif ($SkipExchangeGo) {
     Add-Result 'exchange-go' 'Exchange server (Go)' $null 'skipped by -SkipExchangeGo'
 } else {
     $exchangeDir = Join-Path $root 'exchange-server'
@@ -333,7 +402,9 @@ if ($SkipExchangeGo) {
             @{ Name = 'linux vet';    Dir = $exchangeDir;                                  Env = @{ GOOS = 'linux'; GOARCH = 'amd64'; CGO_ENABLED = '0'; GOFLAGS = '' }; Args = @('vet', './...') }
         )
         # The race detector needs cgo and a C compiler (MinGW-w64: `winget install BrechtSanders.WinLibs.POSIX.UCRT`).
-        # With one it is a real step of the suite; without one the detail line says so - never silently absent.
+        # With one the module's only test run is the race run; without one it runs plain and the detail line says
+        # so - never silently absent. Both builds select the same packages and test files (FMSWIN-1628: no
+        # race or cgo build constraint in the module), so a second, plain run would add nothing.
         $gccDir = $null
         $gccCmd = Get-Command gcc -ErrorAction SilentlyContinue
         if ($gccCmd) { $gccDir = Split-Path $gccCmd.Source } else {
@@ -346,7 +417,7 @@ if ($SkipExchangeGo) {
         $raceNote = 'race not run (no C compiler)'
         if ($gccDir) {
             $raceNote = 'race ok'
-            $steps += @{ Name = 'race'; Dir = $exchangeDir; Env = @{ GOARCH = 'amd64'; CGO_ENABLED = '1'; GOFLAGS = ''; PATH = "$gccDir;$($env:PATH)" }; Args = @('test', '-race', '-count=1', './...') }
+            $steps[0] = @{ Name = 'race'; Dir = $exchangeDir; Env = @{ GOARCH = 'amd64'; CGO_ENABLED = '1'; GOFLAGS = ''; PATH = "$gccDir;$($env:PATH)" }; Args = @('test', '-race', '-v', '-count=1', './...') }
         }
         $okCount = 0; $failCount = 0; $skippedGo = 0; $worst = 0; $parts = @()
         foreach ($s in $steps) {
@@ -354,8 +425,7 @@ if ($SkipExchangeGo) {
             $r = Invoke-GoStep $go64 $s.Dir $s.Env $s.Args
             $ok   = @($r.Log | Select-String -Pattern '^ok\s').Count
             $fail = @($r.Log | Select-String -Pattern '^(FAIL|--- FAIL)').Count
-            # The race step reruns the module's tests: counting its skips too would count each twice.
-            if ($s.Args[0] -eq 'test' -and $s.Name -ne 'race') { $okCount += $ok; $failCount += $fail; $skippedGo += (Get-GoSkippedTestCount $r.Log) }
+            if ($s.Args[0] -eq 'test') { $okCount += $ok; $failCount += $fail; $skippedGo += (Get-GoSkippedTestCount $r.Log) }
             if ($r.Exit -ne 0) { $worst = 1; $parts += "$($s.Name) failed" }
             elseif ($s.Args[0] -eq 'test' -and $ok -eq 0) { if ($worst -eq 0) { $worst = 2 }; $parts += "$($s.Name): no package tested" }
         }
@@ -370,7 +440,7 @@ if ($SkipExchangeGo) {
 # its own 64-bit Go resolution and answers COULD NOT VERIFY without one; -SkipExchangeGo switches it
 # off with the suite it belongs to.
 if ($SkipExchangeGo) {
-    Add-Result 'exchange-conformance' 'Exchange conformance' $null 'skipped by -SkipExchangeGo'
+    if (Test-Suite 'exchange-conformance') { Add-Result 'exchange-conformance' 'Exchange conformance' $null 'skipped by -SkipExchangeGo' }
 } else {
     Invoke-ScriptSuite 'exchange-conformance' 'Exchange conformance (vectors, probe)' (Join-Path $root 'scripts\Test-ExchangeConformance.ps1')
 }
@@ -402,23 +472,89 @@ Invoke-ScriptSuite 'context-help-drift' 'Help corpus equals a fresh generation (
 Invoke-ScriptSuite 'context-help-drift-fixtures' 'Help drift check fixtures (L0331)' (Join-Path $root 'tests\Integration\ContextHelpDriftFixtures.ps1')
 Invoke-ScriptSuite 'product-identity' 'Windows picture renditions and their family catalog hash (PRODUCT-IDENTITY section 3.3)' (Join-Path $root 'scripts\Build-ProductIdentity.ps1') @('-Check')
 
-# --- optional live suites -----------------------------------------------------
-if ($Integration) {
+# --- optional live suites (switched on by their switch or by -Only) -------------
     Invoke-ScriptSuite 'share-identity' 'Share identity migration' (Join-Path $root 'tests\Integration\ShareIdentityMigration.ps1')
     Invoke-ScriptSuite 'share-helper-logic' 'Share helper ledger and lock logic' (Join-Path $root 'tests\Integration\ShareServiceHelperLogic.ps1')
     Invoke-ScriptSuite 'worker-ipc'     'Live IPC round-trip'      (Join-Path $root 'tests\Integration\WorkerRoundTrip.ps1')
-}
-if ($OcrScenes) {
     Invoke-ScriptSuite 'ocr-scenes' 'OCR overlay scenes' (Join-Path $root 'tests\Integration\OcrOverlayScenes.ps1')
-}
-if ($HtmlScenes) {
     Invoke-ScriptSuite 'html-scenes' 'HTML viewer scenes' (Join-Path $root 'tests\Integration\HtmlViewerScenes.ps1')
-}
-if ($AppCommandScenes) {
     Invoke-ScriptSuite 'app-command-scenes' 'APP-COMMANDS conformance scenes (live)' (Join-Path $root 'tests\Integration\AppCommandScenes.ps1')
-}
-if ($DynAudit) {
     Invoke-ScriptSuite 'dynaudit' 'Dynamic audit campaign' (Join-Path $root 'scripts\dynaudit\DynAudit.ps1')
+}
+
+# Runs the three lanes at the same time, each as a child of this script, and adds their rows.
+function Invoke-Lanes([string[]]$names) {
+    $dir = Join-Path ([IO.Path]::GetTempPath()) ('fms-run-all-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    [void][IO.Directory]::CreateDirectory($dir)
+    $pwsh = (Get-Process -Id $PID).Path # native: in-memory self-process path for current PID
+    $running = [System.Collections.Generic.List[object]]::new()
+    try {
+        foreach ($name in $names) {
+            $ids = @($lanes[$name] | Where-Object { $_ -in $selected })
+            $lane = @{ Name = $name; Ids = $ids; Log = Join-Path $dir "$name.log"; Err = Join-Path $dir "$name.err"; Result = Join-Path $dir "$name.json" }
+            $childArgs = @('-NoProfile', '-File', "`"$PSCommandPath`"", '-Only', ($ids -join ','), '-LaneResult', "`"$($lane.Result)`"", '-WorkerRepo', "`"$($WorkerRepo.TrimEnd('\'))`"")
+            if ($UiAll)          { $childArgs += '-UiAll' }
+            if ($SkipGo)         { $childArgs += '-SkipGo' }
+            if ($SkipExchangeGo) { $childArgs += '-SkipExchangeGo' }
+            Write-Host "`n>>> lane $name started: $($ids -join ', ')" -ForegroundColor Cyan
+            $lane.Watch = [Diagnostics.Stopwatch]::StartNew()
+            $lane.Process = Start-Process -FilePath $pwsh -ArgumentList $childArgs -NoNewWindow -PassThru -RedirectStandardOutput $lane.Log -RedirectStandardError $lane.Err # native: concurrent child with redirected output
+            $running.Add($lane)
+        }
+        while ($running.Count) {
+            foreach ($lane in @($running)) {
+                if (-not $lane.Process.WaitForExit(500)) { continue }
+                [void]$running.Remove($lane)
+                Write-Host "`n>>> lane $($lane.Name) ended after $([Math]::Round($lane.Watch.Elapsed.TotalSeconds, 1)) s" -ForegroundColor Cyan
+                foreach ($file in $lane.Log, $lane.Err) {
+                    if ([IO.File]::Exists($file)) { Get-Content -LiteralPath $file | ForEach-Object { Write-Host $_ } } # native: streamed echo of a child log
+                }
+                $rows = @()
+                if ([IO.File]::Exists($lane.Result)) { $rows = @(Get-Content -LiteralPath $lane.Result -Raw | ConvertFrom-Json) } # native: own temp file
+                foreach ($row in $rows) { $results.Add($row) }
+                foreach ($id in $lane.Ids) {
+                    if ($id -notin @($rows | ForEach-Object Id)) {
+                        $results.Add([pscustomobject]@{ Id = $id; Suite = $id; Code = 2; Detail = "lane $($lane.Name) ended without a result for it"; SkippedTests = 0; NotApplicable = $false; Seconds = $null })
+                    }
+                }
+            }
+        }
+    } finally {
+        foreach ($lane in $running) { try { $lane.Process.Kill($true) } catch { } }
+        try { [IO.Directory]::Delete($dir, $true) } catch { } # native: own temp folder
+    }
+}
+
+if ($LaneResult) {
+    $script:active = $selected
+    Invoke-Suites
+    [IO.File]::WriteAllText($LaneResult, (ConvertTo-Json -InputObject @($results) -Depth 3)) # native: own temp file
+    exit 0
+}
+
+$script:active = @($lanes.cheap | Where-Object { $_ -in $selected })
+Invoke-Suites
+
+$heavy = @('dotnet', 'go', 'script' | Where-Object { $name = $_; @($lanes[$name] | Where-Object { $_ -in $selected }).Count })
+$parallel = $heavy.Count -gt 0 -and -not $Serial
+if ($parallel) {
+    $freeGb = (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB # native: free physical memory (KB)
+    if ($freeGb -lt 12) {
+        Write-Host ("`nOnly {0:N1} GB of memory is free: the lanes run one after another." -f $freeGb) -ForegroundColor Yellow
+        $parallel = $false
+    }
+}
+if ($parallel) {
+    Invoke-Lanes $heavy
+} else {
+    foreach ($name in $heavy) {
+        $script:active = @($lanes[$name] | Where-Object { $_ -in $selected })
+        Invoke-Suites
+    }
+}
+if ($lanes.live.Count) {
+    $script:active = $lanes.live
+    Invoke-Suites
 }
 
 # --- summary ------------------------------------------------------------------
@@ -426,6 +562,7 @@ Write-Host "`n================ TEST SUMMARY ================" -ForegroundColor Y
 $results | Format-Table -AutoSize @(
     @{ L = 'Suite'; E = { $_.Suite } },
     @{ L = 'Result'; E = { if ($null -eq $_.Code) { 'SKIPPED' } elseif ($_.NotApplicable) { Get-NotApplicableWord } else { Get-VerdictWord $_.Code } } },
+    @{ L = 'Seconds'; E = { $_.Seconds } },
     @{ L = 'Detail'; E = { $_.Detail } }
 ) | Out-String | Write-Host
 
@@ -438,15 +575,23 @@ $skipped = @($results | Where-Object { $null -eq $_.Code -or $_.NotApplicable })
 $skippedTests = @($results | Where-Object { $_.SkippedTests -gt 0 })
 
 $parts = @()
+if ($Only.Count) {
+    $defaultRun = @($results | Where-Object { $_.Id -in $defaultIds }).Count
+    $parts += "PARTIAL run, $defaultRun of $($defaultIds.Count) default suites"
+}
 if ($failed.Count)  { $parts += 'failed: ' + (($failed | ForEach-Object Id) -join ', ') }
 if ($unknown.Count) { $parts += 'not verified: ' + (($unknown | ForEach-Object Id) -join ', ') }
 $parts += "$($passed.Count) passed"
+# Positive evidence for the release preflight (FMSWIN-1627): only a default run whose site suite inspected and passed.
+if (-not $Only.Count -and @($passed | Where-Object { $_.Id -eq 'site' }).Count -eq 1) { $parts += 'site-quality covered' }
 if ($skipped.Count) { $parts += 'skipped: ' + (($skipped | ForEach-Object { if ($_.NotApplicable) { "$($_.Id) (not applicable)" } else { $_.Id } }) -join ', ') }
 # CHECK-VERDICT rule 13: a bare PASS over a skipped test is not a clean verdict, so the count rides on the line.
 if ($skippedTests.Count) {
-    $total = ($skippedTests | Measure-Object SkippedTests -Sum).Sum
-    $parts += "$total $(if ($total -eq 1) { 'test' } else { 'tests' }) skipped ($(($skippedTests | ForEach-Object { "$($_.Id) $($_.SkippedTests)" }) -join ', '))"
+    $skippedSum = ($skippedTests | Measure-Object SkippedTests -Sum).Sum
+    $parts += "$skippedSum $(if ($skippedSum -eq 1) { 'test' } else { 'tests' }) skipped ($(($skippedTests | ForEach-Object { "$($_.Id) $($_.SkippedTests)" }) -join ', '))"
 }
+
+$parts += "$([Math]::Round($total.Elapsed.TotalSeconds, 1)) s"
 
 $code = Get-AggregateCode @($ran | ForEach-Object Code)
 # CHECK-VERDICT 2.14 / 10 A.4: when every suite the run quotes answered NOT APPLICABLE, so does the run.

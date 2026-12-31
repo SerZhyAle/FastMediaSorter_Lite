@@ -177,8 +177,9 @@ type rigOpts struct {
 	files           bool
 	fileTotal       int64
 	fileRetention   time.Duration
-	circle          bool
-	circleTotal     int64
+	circle             bool
+	circleTotal        int64
+	relayListenerCount bool
 	admin           *config.Admin
 	webDir          string
 	verifyConc      int
@@ -262,6 +263,7 @@ func newRig(seed string, o rigOpts) *rig {
 		Tickets: o.tickets, TicketTotalBytes: o.ticketTotal, TicketRetention: o.ticketRetention,
 		Files: o.files, FileTotalBytes: o.fileTotal, FileRetention: o.fileRetention,
 		Circle: o.circle, CircleTotalBytes: o.circleTotal,
+		RelayListenerCount: o.relayListenerCount,
 		WebDir: o.webDir, VerifyConc: o.verifyConc, VerifyWait: o.verifyWait,
 		TLSIdentity: getVectorTLSIdentity(),
 	}

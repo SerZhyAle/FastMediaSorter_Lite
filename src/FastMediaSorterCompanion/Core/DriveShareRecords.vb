@@ -138,7 +138,8 @@ Friend NotInheritable Class DriveShareRecords
     ''' for the first time. False: it only reads, and such a folder waits for the server publisher.</param>
     Public Shared Function Plan(status As WorkerStatus, state As ExchangeProducerState, deviceId As String, mayCreateIds As Boolean,
                                 newId As Func(Of String), hasPin As Func(Of String, Boolean), nowUtc As DateTime,
-                                Optional labelFor As Func(Of String, String) = Nothing) As DriveSharePlan
+                                Optional labelFor As Func(Of String, String) = Nothing,
+                                Optional driveFor As Func(Of String, ExchangeResourceDrive) = Nothing) As DriveSharePlan
         Dim kept As ExchangeProducerState = If(state, ExchangeProducerState.Empty)
         If Not ExchangeIds.IsValidId(deviceId) OrElse status Is Nothing OrElse Not status.Running OrElse status.Roots Is Nothing Then
             Return New DriveSharePlan(New List(Of DrivePlannedResource), kept, False, 0)
@@ -170,19 +171,28 @@ Friend NotInheritable Class DriveShareRecords
 
             Dim rawLabel As String = If(labelFor Is Nothing, "", If(labelFor.Invoke(If(root.hostPath, "")), "")).Trim()
             Dim displayName As String = If(rawLabel.Length > 0, rawLabel, root.name)
+            Dim normHost As String = PersonalOfferedPathGuard.NormalizePath(If(root.hostPath, ""))
+            Dim drive As ExchangeResourceDrive = If(driveFor IsNot Nothing AndAlso PersonalOfferedPathGuard.IsDriveRoot(normHost),
+                                                    driveFor.Invoke(normHost),
+                                                    Nothing)
             Dim json As String = Nothing
             ' no `access`, no shareId, no port request: the record is a listing (item X)
             If Not ExchangeResourceRecordBuilder.TryBuild(entry.ResourceId, deviceId, displayName, "", "", Nothing, nowUtc, json, root.pinProtected,
                                                           "", fingerprint, ExchangeResourceAccess.FallbackRoot(root.name),
-                                                          ExchangeWire.PresenceOnline) Then Continue For
-            planned.Add(New DrivePlannedResource(displayName, entry.ResourceId, json, SignatureOf(entry.ResourceId, displayName, fingerprint, root.pinProtected),
+                                                          ExchangeWire.PresenceOnline, drive:=drive) Then Continue For
+            planned.Add(New DrivePlannedResource(displayName, entry.ResourceId, json, SignatureOf(entry.ResourceId, displayName, fingerprint, root.pinProtected, drive),
                                                  If(root.hostPath, ""), locked))
         Next
         Return New DriveSharePlan(planned, current, changed, waiting)
     End Function
 
-    Private Shared Function SignatureOf(resourceId As String, name As String, fingerprint As String, pinProtected As Boolean) As String
-        Return resourceId & "|" & name & "|" & fingerprint & "|" & If(pinProtected, "pin", "")
+    ''' <summary>Non-space signature for Drive records: excludes `drive.freeBytes` so Drive records are never rewritten solely for space drift (item JV / section 8).</summary>
+    Private Shared Function SignatureOf(resourceId As String, name As String, fingerprint As String, pinProtected As Boolean,
+                                        Optional drive As ExchangeResourceDrive = Nothing) As String
+        Dim baseSig As String = resourceId & "|" & name & "|" & fingerprint & "|" & If(pinProtected, "pin", "")
+        If drive Is Nothing Then Return baseSig
+        Return baseSig & "|drive|" & drive.Letter & "|" & drive.VolumeLabel & "|" & drive.DriveType & "|" &
+               If(drive.TotalBytes.HasValue, drive.TotalBytes.Value.ToString(Globalization.CultureInfo.InvariantCulture), "")
     End Function
 
 End Class

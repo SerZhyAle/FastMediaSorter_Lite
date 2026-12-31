@@ -53,6 +53,8 @@ Friend NotInheritable Class ExternalControlViewerHost
         Return New ExternalControlPorts With {
             .Switch = ExchangeCommandSwitches.Viewer,
             .AccessMode = ExchangeAccessModes.Viewer,
+            .PersonalLinked = Function() ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal AndAlso
+                                         store.Load().Any(Function(e) ExchangeConsumer.HoldsPersonalCircle(e, store)),
             .Entries = Function() EntriesOf(ExchangeViewerCommands.Current(), store),
             .Verbs = Function() Catalogue.Value.Verbs(),
             .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,

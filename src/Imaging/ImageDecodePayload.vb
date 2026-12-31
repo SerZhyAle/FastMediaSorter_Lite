@@ -1,7 +1,9 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Drawing
 Imports System.IO
+Imports ImageMagick
 
 ''' <summary>
 ''' What the modern decoder actually produces, before GDI+ is asked to make an
@@ -103,6 +105,44 @@ Friend Interface IImageDecoderPayload
     ''' A still, and every Magick route, is answered exactly as <see cref="DecodeToPayload"/> would.
     ''' </summary>
     Function DecodeFirstFramePayload(stream As MemoryStream, Optional sourceLabel As String = "") As DecodedPayload
+
+End Interface
+
+''' <summary>
+''' Result of <see cref="IImageDecoderDirect"/>: either a detached GDI+ <see cref="Bitmap"/>
+''' transferred directly from decoded pixels (stills and first-frame previews), or a GIF
+''' <see cref="DecodedPayload"/> for multi-frame animations. When requested for caching, a slow
+''' still transfers ownership of <see cref="SourceImageForCache"/> so PNG encoding happens in the
+''' background without decoding the source file twice.
+''' </summary>
+Friend NotInheritable Class DecodedImageResult
+
+    Public Property Bitmap As Bitmap
+    Public Property Payload As DecodedPayload
+    Friend Property SourceImageForCache As MagickImage
+    Public Property DecodeMs As Long
+    Public Property IsAnimation As Boolean
+    Public Property IsPreview As Boolean
+    Public Property IsTooLong As Boolean
+    Public Property Width As Integer
+    Public Property Height As Integer
+    Public Property Frames As Integer
+    Public Property DurationMs As Long
+    Public Property HasAlpha As Boolean
+
+End Class
+
+''' <summary>
+''' Direct-pixel extension of <see cref="IImageDecoder"/> for the modern decoder. Keeps
+''' <see cref="IImageDecoderPayload"/> intact for callers and tests that ask for encoded bytes.
+''' </summary>
+Friend Interface IImageDecoderDirect
+
+    Function DecodeToDirect(stream As MemoryStream, Optional sourceLabel As String = "",
+                            Optional keepMagickForCache As Boolean = False) As DecodedImageResult
+
+    Function DecodeFirstFrameDirect(stream As MemoryStream, Optional sourceLabel As String = "",
+                                      Optional keepMagickForCache As Boolean = False) As DecodedImageResult
 
 End Interface
 #End If

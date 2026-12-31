@@ -213,5 +213,49 @@ Public Class DialogGlueTests
         Assert.True(readers.Count = 0, "Is_Russian_Language is a derived shim: " & String.Join(", ", readers))
     End Sub
 
+    ''' <summary>FMSWIN-1484: empty-state action buttons must be stored by EmptyStateActionButtons before Controls.Add.</summary>
+    <Fact>
+    Public Sub Empty_state_action_buttons_delegate_to_EmptyStateActionButtons_without_adding_inside_builder()
+        Dim notify As String = Source("Main_Form.Notify.vb")
+        Assert.Contains("empty_State_Buttons.Ensure(", notify)
+        Assert.Contains("empty_State_Buttons.Contains(", notify)
+        Dim builderStart As Integer = notify.IndexOf("Private Function BuildEmptyStateActionButton(", StringComparison.Ordinal)
+        Assert.True(builderStart >= 0, "BuildEmptyStateActionButton not found in Main_Form.Notify.vb")
+        Dim builderEnd As Integer = notify.IndexOf("End Function", builderStart, StringComparison.Ordinal)
+        Assert.True(builderEnd > builderStart, "BuildEmptyStateActionButton closing End Function not found")
+        Dim builderBody As String = notify.Substring(builderStart, builderEnd - builderStart)
+        Assert.DoesNotContain("surface.Controls.Add(", builderBody)
+    End Sub
+
+    ''' <summary>FMSWIN-1495: modern first start shows the start screen with buttons and the F1 shortcuts link.</summary>
+    <Fact>
+    Public Sub First_start_empty_screen_suppresses_legacy_help_wall_and_wires_shortcuts_link()
+        Dim lifecycle As String = Source("Main_Form.Lifecycle.vb")
+        Assert.Contains("ViewerReachPolicy.ShowLegacyFirstRunHelpWall(", lifecycle)
+
+        Dim notify As String = Source("Main_Form.Notify.vb")
+        Assert.Contains("empty_State_Buttons.EnsureShortcutsLink(", notify)
+        Assert.Contains("Localization.T(""Сочетания клавиш, F1"")", notify)
+        Assert.Contains("ShowFirstRunHelp()", notify)
+
+        Dim linkBuilderStart As Integer = notify.IndexOf("Private Function BuildEmptyStateShortcutsLink(", StringComparison.Ordinal)
+        Assert.True(linkBuilderStart >= 0, "BuildEmptyStateShortcutsLink not found in Main_Form.Notify.vb")
+        Dim linkBuilderEnd As Integer = notify.IndexOf("End Function", linkBuilderStart, StringComparison.Ordinal)
+        Assert.True(linkBuilderEnd > linkBuilderStart, "BuildEmptyStateShortcutsLink closing End Function not found")
+        Dim linkBuilderBody As String = notify.Substring(linkBuilderStart, linkBuilderEnd - linkBuilderStart)
+        Assert.DoesNotContain("surface.Controls.Add(", linkBuilderBody)
+
+        Dim keys As String = Source("Main_Form.KeyboardInput.vb")
+        Dim toggleStart As Integer = keys.IndexOf("Private Sub ToggleHelpCard(", StringComparison.Ordinal)
+        Dim toggleEndMatch As Match = Regex.Match(keys.Substring(toggleStart), "(?m)^    End Sub\r?$")
+        Assert.True(toggleEndMatch.Success, "ToggleHelpCard closing End Sub not found")
+        Assert.Contains("PositionEmptyStateActions()", keys.Substring(toggleStart, toggleEndMatch.Index))
+
+        Dim hideStart As Integer = keys.IndexOf("Private Sub HideHelpCard(", StringComparison.Ordinal)
+        Dim hideEndMatch As Match = Regex.Match(keys.Substring(hideStart), "(?m)^    End Sub\r?$")
+        Assert.True(hideEndMatch.Success, "HideHelpCard closing End Sub not found")
+        Assert.Contains("PositionEmptyStateActions()", keys.Substring(hideStart, hideEndMatch.Index))
+    End Sub
+
 End Class
 #End If

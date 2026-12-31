@@ -238,6 +238,7 @@ Friend NotInheritable Class ExchangeEnvelopeTypes
     Public Const BroadcastUpdate As String = "broadcast-update"
     Public Const BroadcastEnd As String = "broadcast-end"
     Public Const BroadcastKeyframeHint As String = "broadcast-keyframe-hint"
+    Public Const BroadcastListeners As String = "broadcast-listeners"
     Public Const Register As String = "register"
     Public Const PasswordChange As String = "password-change"
     Public Const PasswordChanged As String = "password-changed"
@@ -347,14 +348,10 @@ Friend NotInheritable Class ExchangeMessages
     ''' and, for a device that has a key, `e2e-v1` with `e2eKey {v, kem}`. A device without the key sends neither of the two, and
     ''' `command-v1` follows only a key AND the program's switch being on (<see cref="ExchangeDeviceDescription.CarriesCommandCapability"/>).</summary>
     Private Shared Sub DeclareCapabilities(env As ExchangeEnvelope, description As ExchangeDeviceDescription)
-        Dim capabilities As New List(Of String)
-        If description.Roles.Contains(ExchangeWire.RoleResourceConsumer) Then capabilities.Add("pin-v1")
         Dim point As Byte() = Nothing
-        If ExchangeDeviceKey.TryParseKem(description.E2eKem, point) Then
-            capabilities.Add(ExchangeSealedNames.CapabilityE2e)
-            capabilities.Add(ExchangeWire.CapabilitySchedule)
-            ' DEVICE-EXCHANGE 1.43 item IS: circle-v1 is declared only alongside e2e-v1 and widens no access before an explicit link.
-            capabilities.Add(ExchangeWire.CapabilityCircle)
+        Dim hasKey As Boolean = ExchangeDeviceKey.TryParseKem(description.E2eKem, point)
+        Dim capabilities As List(Of String) = ExchangeCapabilityDeclaration.Declarable(description.Roles.Contains(ExchangeWire.RoleResourceConsumer), hasKey)
+        If hasKey Then
             ' FMSWIN-0373 P5, REMOTE-CONTROL 0.6 rule 1: opt-in - only while the program's switch was on, and only beside the key
             If description.CarriesCommandCapability() Then capabilities.Add(ExchangeCommandDeclaration.Capability)
             env.SetRecord("e2eKey", "{""v"":" & ExchangeDeviceKey.E2eKeyVersion.ToString(Globalization.CultureInfo.InvariantCulture) &

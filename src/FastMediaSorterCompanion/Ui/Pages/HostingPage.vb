@@ -105,6 +105,7 @@ Friend NotInheritable Class HostingPage
                 .Commands = New KitCommand() {ServiceCommands.Remove()}}}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Groups = New SettingGroup() {
                 New SettingGroup("status", Localization.T("Текущее состояние")) With {
                     .InitiallyOpen = True,

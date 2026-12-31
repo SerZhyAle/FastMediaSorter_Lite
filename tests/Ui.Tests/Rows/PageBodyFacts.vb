@@ -528,6 +528,35 @@ Public NotInheritable Class PageBodyFacts
             End Sub)
     End Sub
 
+    <Fact>
+    Public Sub SettingsPageBody_applies_scroll_viewport_and_bottom_content_padding()
+        Sta.Run(
+            Sub()
+                For Each factor As Double In New Double() {1.0, 1.5}
+                    Dim host As New ShellFixtureHost(dark:=False, factor:=factor)
+                    Dim session As New FakeSession()
+                    Dim sp As New SettingsPage With {
+                        .Groups = New SettingGroup() {
+                            New SettingGroup("g1", "General") With {
+                                .InitiallyOpen = True,
+                                .Rows = New SettingBase() {
+                                    New BoolSetting("r1", "Option") With {.Read = Function() False, .Write = Sub(v)
+                                                                                                           End Sub}
+                                }
+                            }
+                        }
+                    }
+                    Dim page As New PageNode("acc", "Account", "app.info") With {.Purpose = "Account", .Content = Function() sp}
+                    Dim win As New WindowSpec("pad-win", Function() "Pad", Function() NavTree.Single(page))
+                    Dim bench As RowBench = RowBench.ShowPage(win, "acc", 744.0, 600.0, host, session)
+                    Dim sv As ScrollViewer = RowBench.Descendants(Of ScrollViewer)(bench.Body.Root).First()
+                    Dim panel As StackPanel = Assert.IsType(Of StackPanel)(sv.Content)
+                    Assert.Equal(New Thickness(0.0, 0.0, 0.0, 4.0 * factor), sv.Padding)
+                    Assert.Equal(New Thickness(0.0, 0.0, 0.0, 12.0 * factor), panel.Margin)
+                Next
+            End Sub)
+    End Sub
+
     Private NotInheritable Class WarningProbe
         Inherits TraceListener
 

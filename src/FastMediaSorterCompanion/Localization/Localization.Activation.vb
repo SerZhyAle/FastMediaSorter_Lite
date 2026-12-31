@@ -45,8 +45,8 @@ Partial Public NotInheritable Class Localization
             "Телефоны с доступом к этому компьютеру смогут просматривать её файлы. Открыть папку?",
             "Another program is asking to open a folder on the phone:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
             "Phones that can reach this computer will be able to browse its files. Open the folder?",
-            "Інша програма просить відкрити теку на телефоні:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
-            "Телефони з доступом до цього комп'ютера зможуть переглядати її файли. Відкрити теку?",
+            "Інша програма просить відкрити папку на телефоні:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
+            "Телефони з доступом до цього комп'ютера зможуть переглядати її файли. Відкрити папку?",
             "Ein anderes Programm bittet darum, einen Ordner auf dem Telefon zu öffnen:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
             "Telefone, die diesen Computer erreichen, können seine Dateien durchsuchen. Ordner öffnen?",
             "Un altro programma chiede di aprire una cartella sul telefono:" & vbCrLf & "{0}" & vbCrLf & vbCrLf &
@@ -112,7 +112,7 @@ Partial Public NotInheritable Class Localization
 
         Add("В эту папку могут писать и удалять из неё другие пользователи, а в файле ключ доступа. Выберите папку, доступную только вам.",
             "Other users can write to and delete from this folder, and the file holds an access key. Pick a folder only you can change.",
-            "До цієї теки можуть писати й видаляти з неї інші користувачі, а у файлі ключ доступу. Оберіть теку, доступну лише вам.",
+            "До цієї папки можуть писати й видаляти з неї інші користувачі, а у файлі ключ доступу. Оберіть папку, доступну лише вам.",
             "Andere Benutzer können in diesem Ordner schreiben und daraus löschen, und die Datei enthält einen Zugangsschlüssel. Wählen Sie einen Ordner, den nur Sie ändern können.",
             "Altri utenti possono scrivere in questa cartella ed eliminarne i contenuti, e il file contiene una chiave di accesso. Scegli una cartella modificabile solo da te.",
             "Otros usuarios pueden escribir en esta carpeta y eliminar de ella, y el archivo contiene una clave de acceso. Elija una carpeta que solo usted pueda modificar.",
@@ -126,7 +126,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Share Manager старой версии не умеет безопасно принимать папку отсюда. Обновите его или добавьте папку в нём вручную:" & vbCrLf & "{0}",
             "This Share Manager is an older version and cannot safely accept a folder from here. Update it, or add the folder in it yourself:" & vbCrLf & "{0}",
-            "Share Manager старої версії не вміє безпечно приймати теку звідси. Оновіть його або додайте теку в ньому вручну:" & vbCrLf & "{0}",
+            "Share Manager старої версії не вміє безпечно приймати папку звідси. Оновіть його або додайте папку в ньому вручну:" & vbCrLf & "{0}",
             "Dieser Share Manager ist eine ältere Version und kann einen Ordner von hier nicht sicher entgegennehmen. Aktualisieren Sie ihn oder fügen Sie den Ordner dort selbst hinzu:" & vbCrLf & "{0}",
             "Questo Share Manager è una versione precedente e non può accettare in sicurezza una cartella da qui. Aggiornalo oppure aggiungi tu la cartella al suo interno:" & vbCrLf & "{0}",
             "Este Share Manager es una versión anterior y no puede aceptar una carpeta desde aquí de forma segura. Actualícelo o añada usted mismo la carpeta en él:" & vbCrLf & "{0}",

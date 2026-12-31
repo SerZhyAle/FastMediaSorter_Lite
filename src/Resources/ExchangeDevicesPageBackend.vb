@@ -286,6 +286,12 @@ Friend NotInheritable Class LiveDevicesPageBackend
     End Function
 
     Public Async Function AddAccountAsync(session As IPageSession) As Task Implements IDevicesPageBackend.AddAccountAsync
+        ' FMSWIN-1460: a linked viewer in personal mode already has the folders - show them, not a sign-in form.
+        If ViewerReachPolicy.AddCommandShowsFolders(ExchangeAccessModes.Viewer.Mode, ViewerCircleRuntime.Current.HasAnyActiveCircle()) Then
+            Dim wantsOtherServer As Boolean = Await ViewerPeerFilesDialog.RunLinkedAsync(session.OwnerHandle,
+                Function(spec) session.ShowAsync(spec), Sub() session.CloseWindow(), session.Cancel)
+            If Not wantsOtherServer Then Return
+        End If
         Dim added As ExchangeEntry = ExchangeConnectFlowUi.Run(New OwnerWindow(session.OwnerHandle), String.Empty, Nothing)
         If added Is Nothing Then Return
         _hub.Forget(added.Id)
@@ -578,10 +584,47 @@ Friend NotInheritable Class LiveDevicesPageBackend
         ResourcePinMemory.ForgetEntry(src.Entry.Id)
         ExternalControlOnboardingFile.DeleteIfExists(_entries.TokenStoreFor(src.Entry.Id).FolderPath)
         _entries.Remove(src.Entry.Id)
+        ViewerCircleRuntime.Current.OnEntryRemoved(src.Entry.Id)
         RebuildSources()
         session.Notify(ExchangeEntryText.SignedOut(name), Tone.Ok)
         Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
         Await session.RefreshAsync()
+    End Function
+
+    Public Async Function SignOutThisDeviceAsync(session As IPageSession) As Task Implements IDevicesPageBackend.SignOutThisDeviceAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim hasShareManager As Boolean = ExchangeAccountStore.CreateDefault().IsConfigured()
+        Dim outcome As DialogOutcome = Await effectiveSession.ShowAsync(ExternalControlDialogs.SignOutThisDeviceQuestion(hasShareManager))
+        If outcome Is Nothing Then Return
+        Dim allPrograms As Boolean = String.Equals(outcome.AnswerId, ExternalControlDialogs.SignOutAllProgramsAnswer, StringComparison.Ordinal)
+        Dim thisOnly As Boolean = String.Equals(outcome.AnswerId, ExternalControlDialogs.SignOutThisOnlyAnswer, StringComparison.Ordinal)
+        If Not allPrograms AndAlso Not thisOnly Then Return
+
+        For Each src As ServerSource In _sources.ToArray()
+            If src Is Nothing Then Continue For
+            StopSource(src)
+            _hub.Forget(src.Entry.Id)
+            ResourcePinMemory.ForgetEntry(src.Entry.Id)
+            ExternalControlOnboardingFile.DeleteIfExists(_entries.TokenStoreFor(src.Entry.Id).FolderPath)
+            _entries.Remove(src.Entry.Id)
+            ViewerCircleRuntime.Current.OnEntryRemoved(src.Entry.Id)
+        Next
+        For Each entry As ExchangeEntry In _entries.Load()
+            If entry Is Nothing Then Continue For
+            _hub.Forget(entry.Id)
+            ResourcePinMemory.ForgetEntry(entry.Id)
+            ExternalControlOnboardingFile.DeleteIfExists(_entries.TokenStoreFor(entry.Id).FolderPath)
+            _entries.Remove(entry.Id)
+            ViewerCircleRuntime.Current.OnEntryRemoved(entry.Id)
+        Next
+        ViewerCircleRuntime.Current.MarkSignedOutLocally()
+        RebuildSources()
+        If allPrograms Then
+            Await ViewerCircleRuntime.Current.SignOutShareManagerAsync(effectiveSession.Cancel)
+        End If
+        effectiveSession.Notify(ExternalControlWords.SignedOutThisDeviceNotice(allPrograms), Tone.Ok)
+        Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+        Await effectiveSession.RefreshAsync()
     End Function
 
     Public Async Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As IPageSession) As Task Implements IDevicesPageBackend.SetAutoAttachAsync
@@ -607,32 +650,42 @@ Friend NotInheritable Class LiveDevicesPageBackend
     End Function
 
     Public Function SetAccessMode(mode As RemoteControlAccessMode) As Boolean Implements IDevicesPageBackend.SetAccessMode
+        Dim changed As Boolean = ExchangeAccessModes.Viewer.Mode <> mode
         Dim saved As Boolean = ExchangeAccessModes.Viewer.SetLocally(mode)
+        If saved AndAlso changed Then ViewerCircleRuntime.Current.RememberModeChosenByPerson(mode)
         If saved Then _notifyUi?.Invoke()
         Return saved
     End Function
 
     Public Async Function OpenLinkScreenAsync(session As IPageSession) As Task Implements IDevicesPageBackend.OpenLinkScreenAsync
         Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim snap As ViewerMyDevicesSnapshot = GetMyDevicesSnapshot()
+        Dim isBehind As Boolean = snap.IsFallenOut
+        Dim isLinked As Boolean = snap.AnyCircleActive AndAlso Not isBehind
         Dim actions As New LiveLinkScreenActions(Me, effectiveSession)
-        Dim dlg As EditorDialog = ViewerLinkDeviceDialog.CreateDialog(actions, ownerHandle:=effectiveSession.OwnerHandle)
+        If isLinked Then
+            Await ViewerLinkDeviceDialog.RunAddDeviceFlowAsync(actions, effectiveSession, effectiveSession.OwnerHandle, effectiveSession.Cancel)
+            Return
+        End If
+        Dim dlg As EditorDialog = ViewerLinkDeviceDialog.CreateDialog(actions, ownerHandle:=effectiveSession.OwnerHandle, joinOnly:=isBehind)
         Dim outcome As DialogOutcome = Await effectiveSession.ShowAsync(dlg)
         If outcome IsNot Nothing AndAlso outcome.IsAffirmative Then
             Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Await effectiveSession.RefreshAsync()
+            Await ViewerLinkDeviceDialog.ShowDoneAsync(effectiveSession.OwnerHandle,
+                Function(spec) effectiveSession.ShowAsync(spec),
+                Sub() effectiveSession.CloseWindow(),
+                effectiveSession.Cancel)
             Await effectiveSession.RefreshAsync()
         End If
     End Function
 
     Public Async Function OpenPeerFilesAsync(entryId As String, deviceId As String, session As IPageSession) As Task Implements IDevicesPageBackend.OpenPeerFilesAsync
         Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
-        Dim resource As ResourceDescriptor = Await ViewerCircleRuntime.Current.ResolveOrAttachPeerResourceAsync(entryId, deviceId, effectiveSession.Cancel)
-        If resource Is Nothing Then
-            effectiveSession.Notify(ExchangeResourceText.NoFolders(), Tone.Warning)
-            Return
-        End If
-        Main_Form.ConnectAndEnterResource(resource, "",
-            notifyFailure:=Sub(msg) effectiveSession.Notify(msg, Tone.Danger),
-            onOpened:=Sub() effectiveSession.CloseWindow())
+        Await ViewerPeerFilesDialog.RunAsync(entryId, deviceId, effectiveSession.OwnerHandle,
+            Function(spec) effectiveSession.ShowAsync(spec),
+            Sub() effectiveSession.CloseWindow(),
+            effectiveSession.Cancel)
     End Function
 
     Public Sub OpenPeerControl(deviceId As String) Implements IDevicesPageBackend.OpenPeerControl
@@ -640,15 +693,71 @@ Friend NotInheritable Class LiveDevicesPageBackend
         OpenExternalControl(openedFromSwitchOn:=False)
     End Sub
 
-    Public Async Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As IPageSession) As Task Implements IDevicesPageBackend.RemoveCircleMemberAsync
+    Public Async Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As IPageSession, Optional deviceName As String = Nothing) As Task Implements IDevicesPageBackend.RemoveCircleMemberAsync
         Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
         Dim result As ExchangeKitCircleRotationResult = Await ViewerCircleRuntime.Current.RemoveCircleMemberAsync(entryId, deviceId, effectiveSession.Cancel)
         If result.Succeeded Then
             Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
             Await effectiveSession.RefreshAsync()
+            If Not String.IsNullOrWhiteSpace(deviceName) Then
+                effectiveSession.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Tone.Ok)
+            End If
         Else
             effectiveSession.Notify(Localization.T("Не удалось удалить ресурс"), Tone.Danger)
         End If
+    End Function
+
+    ''' <summary>FMSWIN-1595: removes every program record of one computer in one batch (at most one circle rotation per entry).</summary>
+    Public Async Function RemoveCircleMembersAsync(targets As IReadOnlyList(Of KeyValuePair(Of String, String)), session As IPageSession, Optional computerName As String = Nothing) As Task Implements IDevicesPageBackend.RemoveCircleMembersAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim removed As Integer = Await ViewerCircleRuntime.Current.RemoveAccountDevicesBatchAsync(targets, effectiveSession.Cancel)
+        If removed > 0 Then
+            Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Await effectiveSession.RefreshAsync()
+            If Not String.IsNullOrWhiteSpace(computerName) Then
+                effectiveSession.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(computerName), Tone.Ok)
+            End If
+        Else
+            effectiveSession.Notify(Localization.T("Не удалось удалить ресурс"), Tone.Danger)
+        End If
+    End Function
+
+    Public Async Function RemoveAccountDeviceAsync(entryId As String, deviceId As String, session As IPageSession, Optional deviceName As String = Nothing) As Task Implements IDevicesPageBackend.RemoveAccountDeviceAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim removed As Boolean = Await ViewerCircleRuntime.Current.RemoveAccountDeviceAsync(entryId, deviceId, effectiveSession.Cancel)
+        If removed Then
+            Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Await effectiveSession.RefreshAsync()
+            If Not String.IsNullOrWhiteSpace(deviceName) Then
+                effectiveSession.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Tone.Ok)
+            End If
+        Else
+            effectiveSession.Notify(Localization.T("Не удалось удалить ресурс"), Tone.Danger)
+        End If
+    End Function
+
+    Public Async Function RemoveLongOfflineUnlinkedAsync(targets As IReadOnlyList(Of KeyValuePair(Of String, String)), session As IPageSession) As Task Implements IDevicesPageBackend.RemoveLongOfflineUnlinkedAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim removed As Integer = Await ViewerCircleRuntime.Current.RemoveAccountDevicesBatchAsync(targets, effectiveSession.Cancel)
+        If removed > 0 Then
+            Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            Await effectiveSession.RefreshAsync()
+            effectiveSession.Notify(ExternalControlDialogs.CleanedOldUnlinkedNotice(removed), Tone.Ok)
+        Else
+            effectiveSession.Notify(Localization.T("Не удалось удалить ресурс"), Tone.Danger)
+        End If
+    End Function
+
+    Public Async Function SwitchShareManagerToMyDevicesAsync(session As IPageSession) As Task Implements IDevicesPageBackend.SwitchShareManagerToMyDevicesAsync
+        Dim effectiveSession As IPageSession = If(session, New FallbackDevicesSession(Sub() _notifyUi?.Invoke()))
+        Dim switched As Boolean = Await ViewerCircleRuntime.Current.SwitchShareManagerToMyDevicesAsync(effectiveSession.Cancel)
+        If switched Then
+            Main_Form.ApplyResourceChanges(Array.Empty(Of String)())
+            effectiveSession.Notify(ExternalControlWords.TextF(ExternalControlKeys.NoticeSamePcJoined, ProductNames.ShareManager), Tone.Ok)
+        Else
+            effectiveSession.Notify(Localization.T("Не удалось подключиться к ресурсу"), Tone.Warning)
+        End If
+        Await effectiveSession.RefreshAsync()
     End Function
 
     Public Function SubscribeCircle(onChanged As Action) As IDisposable Implements IDevicesPageBackend.SubscribeCircle
@@ -660,7 +769,6 @@ Friend NotInheritable Class LiveDevicesPageBackend
 
         Private ReadOnly _owner As LiveDevicesPageBackend
         Private ReadOnly _session As IPageSession
-        Private _activeInvite As ViewerLinkInviteSession
 
         Friend Sub New(owner As LiveDevicesPageBackend, session As IPageSession)
             _owner = owner
@@ -669,21 +777,28 @@ Friend NotInheritable Class LiveDevicesPageBackend
 
         Public Async Function CreateInviteAsync(ct As CancellationToken) As Task(Of ViewerLinkInviteResult) Implements IViewerLinkScreenActions.CreateInviteAsync
             Try
-                If _activeInvite IsNot Nothing Then
-                    _activeInvite.Dispose()
-                    _activeInvite = Nothing
+                If ViewerCircleRuntime.Current.BuildMyDevicesSnapshot().IsFallenOut Then
+                    Return New ViewerLinkInviteResult(String.Empty, Nothing, Nothing, ExternalControlWords.Text(ExternalControlKeys.MyDevicesRelinkNote))
                 End If
                 Dim entryId As String = _owner.SoleEntryId()
                 Dim invite As ViewerLinkInviteSession = Await ViewerCircleRuntime.Current.CreateLinkInviteAsync(entryId, ct).ConfigureAwait(False)
-                _activeInvite = invite
                 Dim saveFn As Func(Of String, HandOffReport) =
                     Function(targetPath As String) As HandOffReport
                         If invite.WriteToFile(targetPath) Then
-                            Return New HandOffReport(Localization.TF("Сохранено: {0}", targetPath), Tone.Ok)
+                            Return LinkScreenDialogs.SavedReport(targetPath, invite.ExpiresUtc)
                         End If
                         Return New HandOffReport(Localization.T("Не удалось сохранить файл. Ничего не потеряно: прежний файл остался как был."), Tone.Danger)
                     End Function
-                Return New ViewerLinkInviteResult(invite.LinkText, invite.ExpiresUtc, saveFn, String.Empty)
+                Return New ViewerLinkInviteResult(
+                    invite.LinkText,
+                    invite.ExpiresUtc,
+                    saveFn,
+                    String.Empty,
+                    Sub() ViewerCircleRuntime.Current.DisposeLinkInvite(invite),
+                    AddressOf invite.WaitForUsageAsync)
+            Catch ex As ExchangeCircleNotDeclaredException
+                AppFileLogger.WriteLine("Viewer circle: create invite refused - the server does not list this device as linkable")
+                Return New ViewerLinkInviteResult(String.Empty, Nothing, Nothing, ExchangeCircleNotDeclaredException.UserText())
             Catch ex As Exception
                 AppFileLogger.WriteLine("Viewer circle: create invite failed - " & ex.GetType().Name)
                 Return New ViewerLinkInviteResult(String.Empty, Nothing, Nothing, Localization.T("Не удалось подключиться к ресурсу"))
@@ -697,20 +812,18 @@ Friend NotInheritable Class LiveDevicesPageBackend
                 End Function
             Dim res As ExchangeKitCircleJoinResult = Await ViewerCircleRuntime.Current.JoinByLinkInputAsync(input, confirmTrust, ct).ConfigureAwait(False)
             If res.Succeeded Then Return String.Empty
-            If res.Outcome = ExchangeKitCircleOutcome.Expired Then
-                Return ExchangeEntryText.InputRefusal(ExchangeLinkStringReason.BadExpiry, String.Empty)
-            End If
-            Return Localization.T("Не удалось подключиться к ресурсу")
+            Dim why As String = LinkJoinFailureText.Text(res)
+            Return If(why.Length > 0, why, Localization.T("Не удалось подключиться к ресурсу"))
         End Function
 
         Public Function PickLinkFile(ownerHandle As IntPtr) As String Implements IViewerLinkScreenActions.PickLinkFile
             Return ViewerDialogDoors.PickOpenFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen),
-                                                  "FMSLINK (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg")
+                                                  LinkScreenDialogs.OpenLinkFileFilter())
         End Function
 
         Public Function PickSaveLinkFile(ownerHandle As IntPtr, defaultFileName As String) As String Implements IViewerLinkScreenActions.PickSaveLinkFile
             Return ViewerDialogDoors.PickSaveFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
-                                                  defaultFileName, "FMSLINK (*.fmslink)|*.fmslink", ".fmslink")
+                                                  defaultFileName, LinkScreenDialogs.SaveLinkFileFilter(), ".fmslink")
         End Function
 
         Public Function ConfirmSasAsync(ct As CancellationToken) As Task(Of String) Implements IViewerLinkScreenActions.ConfirmSasAsync

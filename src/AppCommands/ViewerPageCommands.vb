@@ -6,6 +6,7 @@ Option Compare Binary
 
 Imports System
 Imports System.IO
+Imports Sza.AppCommandsKit
 
 ' OCR-INVOCATION 1.3 Part 2 section 4: pure decision and response builders for `page status` and
 ' `page open --in <folder>`. Linked into Lite.Tests (no WinForms/WebView2/Main_Form reference).
@@ -51,11 +52,11 @@ Namespace AppCommands
             Return (False, ReasonForRuntimeOutcome(runtimeOutcome))
         End Function
 
-        Friend Function PageStatusData(available As Boolean, reason As String, recordSchema As Integer) As JsonObject
-            Dim data As New JsonObject()
-            data.Add("available", available)
-            If Not available AndAlso Not String.IsNullOrEmpty(reason) Then data.Add("reason", reason)
-            data.Add("recordSchema", CLng(recordSchema))
+        Friend Function PageStatusData(available As Boolean, reason As String, recordSchema As Integer) As AppJsonValue
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("available", AppJsonValue.Flag(available))
+            If Not available AndAlso Not String.IsNullOrEmpty(reason) Then data.Add("reason", AppJsonValue.Text(reason))
+            data.Add("recordSchema", AppJsonValue.Number(CLng(recordSchema)))
             Return data
         End Function
 
@@ -72,10 +73,10 @@ Namespace AppCommands
         End Function
 
         Friend Function BuildPageStatusResponse(requestId As String, htmlViewerEnabled As Boolean, platformOutcome As HtmlOutcome,
-                                                detectRuntime As Func(Of HtmlOutcome)) As CommandResponse
+                                                detectRuntime As Func(Of HtmlOutcome)) As AppCommandResponse
             Dim availability = ClassifyAvailability(htmlViewerEnabled, platformOutcome, detectRuntime)
-            Dim data As JsonObject = PageStatusData(availability.Available, availability.Reason, DocHtmlResultReader.KnownSchemaVersion)
-            Return CommandResponse.Done(requestId, PageStatusMessage(availability.Available, availability.Reason), data)
+            Dim data As AppJsonValue = PageStatusData(availability.Available, availability.Reason, DocHtmlResultReader.KnownSchemaVersion)
+            Return AppCommandsProtocol.DoneResponse(requestId, PageStatusMessage(availability.Available, availability.Reason), data)
         End Function
 
         Friend Function ResolveFolderArgument(workingDir As String, rawFolder As String, ByRef fullPath As String) As Boolean
@@ -99,62 +100,64 @@ Namespace AppCommands
         End Function
 
         Friend Function RefusalForAvailability(requestId As String, htmlViewerEnabled As Boolean, platformOutcome As HtmlOutcome,
-                                               detectRuntime As Func(Of HtmlOutcome)) As CommandResponse
+                                               detectRuntime As Func(Of HtmlOutcome)) As AppCommandResponse
             Dim availability = ClassifyAvailability(htmlViewerEnabled, platformOutcome, detectRuntime)
             If availability.Available Then Return Nothing
-            Return New CommandResponse With {
+            Return New AppCommandResponse With {
+                .SchemaVersion = AppCommandLines.SchemaVersion,
                 .RequestId = requestId,
-                .Status = CommandStatus.Refused,
-                .ExitCode = CommandExit.NotReady,
+                .Status = AppCommandStatus.Refused,
+                .ExitCode = AppExitCode.NotReady,
                 .Reason = availability.Reason,
                 .Message = PageStatusMessage(False, availability.Reason)
             }
         End Function
 
-        Friend Function RefusalForOutcome(requestId As String, outcome As HtmlOutcome) As CommandResponse
+        Friend Function RefusalForOutcome(requestId As String, outcome As HtmlOutcome) As AppCommandResponse
             If outcome = HtmlOutcome.TimedOut Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.Timeout, Localization.T("Нет ответа за отведённое время."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Timeout, Localization.T("Нет ответа за отведённое время."))
             End If
             Select Case outcome
                 Case HtmlOutcome.Disabled, HtmlOutcome.UnsupportedPlatform, HtmlOutcome.LoaderWrongArchitecture,
                      HtmlOutcome.RuntimeMissing, HtmlOutcome.LoaderMissing, HtmlOutcome.RequiredApiUnavailable,
                      HtmlOutcome.RuntimeBlocked
                     Dim reason As String = ReasonForRuntimeOutcome(outcome)
-                    Return New CommandResponse With {
+                    Return New AppCommandResponse With {
+                        .SchemaVersion = AppCommandLines.SchemaVersion,
                         .RequestId = requestId,
-                        .Status = CommandStatus.Refused,
-                        .ExitCode = CommandExit.NotReady,
+                        .Status = AppCommandStatus.Refused,
+                        .ExitCode = AppExitCode.NotReady,
                         .Reason = reason,
                         .Message = PageStatusMessage(False, reason)
                     }
                 Case Else
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Страницу не удалось показать."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Страницу не удалось показать."))
             End Select
         End Function
 
-        Friend Function RefusalForResult(requestId As String, result As DocHtmlResult) As CommandResponse
+        Friend Function RefusalForResult(requestId As String, result As DocHtmlResult) As AppCommandResponse
             If result IsNot Nothing AndAlso result.State = DocHtmlResultState.Completed Then Return Nothing
             If result Is Nothing OrElse result.State = DocHtmlResultState.Missing Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                     Localization.T("В указанной папке нет готового результата doc-html-translate."))
             End If
             Select Case result.State
                 Case DocHtmlResultState.Incomplete
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                         Localization.T("Результат doc-html-translate в этой папке не завершён."))
                 Case DocHtmlResultState.NewerSchema
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                         Localization.T("Результат записан более новой версией doc-html-translate и не может быть открыт."))
                 Case Else
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                         Localization.T("Результат в этой папке не прошёл проверку и не открыт."))
             End Select
         End Function
 
-        Friend Function PageOpenDoneResponse(requestId As String) As CommandResponse
-            Dim data As New JsonObject()
-            data.Add("shown", True)
-            Return CommandResponse.Done(requestId, Localization.T("Открыто."), data)
+        Friend Function PageOpenDoneResponse(requestId As String) As AppCommandResponse
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("shown", AppJsonValue.Flag(True))
+            Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Открыто."), data)
         End Function
 
         Friend Function DisplayNameForResult(result As DocHtmlResult) As String

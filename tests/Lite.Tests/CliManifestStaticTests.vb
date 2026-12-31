@@ -5,6 +5,7 @@ Imports System.IO
 Imports System.Linq
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Ticket L0320, contract APP-COMMANDS 0.1 rules 2, 18 and 20 and case C13: one static check over the two
@@ -56,12 +57,12 @@ Public Class CliManifestStaticTests
 
     ''' <summary>One line per fault: a spelling of the inventory that is an alias of no verb, of two, or of another verb than
     ''' the inventory says.</summary>
-    Private Shared Function AliasProblems(m As CommandManifest, inventory As IEnumerable(Of KeyValuePair(Of String, String))) As List(Of String)
+    Private Shared Function AliasProblems(m As AppCommandManifest, inventory As IEnumerable(Of KeyValuePair(Of String, String))) As List(Of String)
         Dim problems As New List(Of String)()
         For Each item As KeyValuePair(Of String, String) In inventory
             Dim owners As New List(Of String)()
-            For Each spec As CommandSpec In m.Commands
-                If spec.Aliases.Contains(item.Key) Then owners.Add(spec.Name)
+            For Each spec As AppManifestCommand In m.Commands
+                If spec.Aliases.Any(Function(x) String.Equals(x.Spelling, item.Key, StringComparison.Ordinal)) Then owners.Add(spec.Name)
             Next
             If owners.Count = 0 Then
                 problems.Add("the spelling '" & item.Key & "' is an alias of no verb (the inventory says " & item.Value & ")")
@@ -76,14 +77,14 @@ Public Class CliManifestStaticTests
 
     ''' <summary>An alias the manifest carries and the inventory does not list: a new frozen spelling is added to the inventory
     ''' on purpose, in the same edit.</summary>
-    Private Shared Function UnlistedAliases(m As CommandManifest, inventory As IEnumerable(Of KeyValuePair(Of String, String))) As List(Of String)
+    Private Shared Function UnlistedAliases(m As AppCommandManifest, inventory As IEnumerable(Of KeyValuePair(Of String, String))) As List(Of String)
         Dim known As New HashSet(Of String)(StringComparer.Ordinal)
         For Each item As KeyValuePair(Of String, String) In inventory
             known.Add(item.Key)
         Next
         Dim extra As New List(Of String)()
-        For Each spec As CommandSpec In m.Commands
-            For Each a As String In spec.Aliases
+        For Each spec As AppManifestCommand In m.Commands
+            For Each a As String In spec.Aliases.Select(Function(x) x.Spelling)
                 If Not known.Contains(a) Then extra.Add(spec.Name & ": '" & a & "'")
             Next
         Next
@@ -108,17 +109,17 @@ Public Class CliManifestStaticTests
     Public Sub An_alias_the_inventory_does_not_list_is_named()
         Assert.Equal(0, UnlistedAliases(ViewerCommandTable.Build(), ViewerInventory()).Count)
         Assert.Equal(0, UnlistedAliases(ShareManagerCommandTable.Build(), ShareManagerInventory()).Count)
-        Dim m As CommandManifest = ViewerCommandTable.Build()
-        m.Find("show").Aliases.Add("--new-spelling")
+        Dim m As AppCommandManifest = ViewerCommandTable.Build()
+        m.Find("show").Aliases.Add(New AppManifestAlias("--new-spelling"))
         Assert.Contains("show: '--new-spelling'", UnlistedAliases(m, ViewerInventory()))
     End Sub
 
     <Fact>
     Public Sub No_spelling_is_an_alias_of_two_verbs_in_one_manifest()
-        For Each m As CommandManifest In {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+        For Each m As AppCommandManifest In {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Dim owner As New Dictionary(Of String, String)(StringComparer.Ordinal)
-            For Each spec As CommandSpec In m.Commands
-                For Each a As String In spec.Aliases
+            For Each spec As AppManifestCommand In m.Commands
+                For Each a As String In spec.Aliases.Select(Function(x) x.Spelling)
                     Dim other As String = Nothing
                     Assert.False(owner.TryGetValue(a, other), "'" & a & "' is an alias of both " & other & " and " & spec.Name)
                     owner(a) = spec.Name
@@ -130,19 +131,19 @@ Public Class CliManifestStaticTests
     <Fact>
     Public Sub Removing_a_spelling_from_the_alias_list_is_named_by_the_check()
         ' The negative control of C13: one spelling out of a copy of each table.
-        Dim viewer As CommandManifest = ViewerCommandTable.Build()
-        Assert.True(viewer.Find("phone-code receive").Aliases.Remove("::fms-phone-code-file::"))
+        Dim viewer As AppCommandManifest = ViewerCommandTable.Build()
+        Assert.Equal(1, viewer.Find("phone-code receive").Aliases.RemoveAll(Function(x) x.Spelling = "::fms-phone-code-file::"))
         Dim viewerProblems As List(Of String) = AliasProblems(viewer, ViewerInventory())
         Assert.Single(viewerProblems)
         Assert.Contains("::fms-phone-code-file::", viewerProblems(0))
-        Dim manager As CommandManifest = ShareManagerCommandTable.Build()
-        Assert.True(manager.Find("clipboard get").Aliases.Remove("/clipboard-get"))
+        Dim manager As AppCommandManifest = ShareManagerCommandTable.Build()
+        Assert.Equal(1, manager.Find("clipboard get").Aliases.RemoveAll(Function(x) x.Spelling = "/clipboard-get"))
         Dim managerProblems As List(Of String) = AliasProblems(manager, ShareManagerInventory())
         Assert.Single(managerProblems)
         Assert.Contains("/clipboard-get", managerProblems(0))
         ' A spelling moved to another verb is named too.
-        Dim moved As CommandManifest = ViewerCommandTable.Build()
-        moved.Find("stream-catalog check").Aliases.Add("-build-catalog")
+        Dim moved As AppCommandManifest = ViewerCommandTable.Build()
+        moved.Find("stream-catalog check").Aliases.Add(New AppManifestAlias("-build-catalog"))
         Assert.Contains("-build-catalog", String.Join("; ", AliasProblems(moved, ViewerInventory()).ToArray()))
     End Sub
 
@@ -152,8 +153,8 @@ Public Class CliManifestStaticTests
                                                         "wait", "timeoutMs", "interactive", "idempotent", "exitCodes", "examples", "since"}
 
     Private Shared ReadOnly ColdStartModes As String() = {"start", "oneshot", "refuse"}
-    Private Shared ReadOnly RiskClasses As String() = {CommandRisk.Safe, CommandRisk.ReadsUserData, CommandRisk.WritesUserData,
-                                                       CommandRisk.LeavesMachine, CommandRisk.DevicePower, CommandRisk.RunsCode}
+    Private Shared ReadOnly RiskClasses As String() = {AppCommandRisk.Safe, AppCommandRisk.ReadsUserData, AppCommandRisk.WritesUserData,
+                                                       AppCommandRisk.LeavesMachine, AppCommandRisk.DevicePower, AppCommandRisk.RunsCode}
     Private Shared ReadOnly WaitModes As String() = {"done", "accepted"}
 
     ''' <summary>One line per fault in a manifest document: a missing field of rule 18, an empty summary, synopsis or example list,
@@ -161,43 +162,42 @@ Public Class CliManifestStaticTests
     ''' the manifest.</summary>
     Private Shared Function FieldProblems(jsonText As String) As List(Of String)
         Dim problems As New List(Of String)()
-        Dim value As Object = Nothing
-        If Not CommandJson.TryParse(jsonText, value) Then
+        Dim root As AppJsonValue = Nothing
+        If Not AppJson.TryParse(jsonText, root) Then
             problems.Add("the manifest is not valid JSON")
             Return problems
         End If
-        Dim root As JsonObject = DirectCast(value, JsonObject)
-        Dim commandsValue As Object = Nothing
-        If Not root.TryGet("commands", commandsValue) Then
+        Dim commandsValue As AppJsonValue = root.Find("commands")
+        If commandsValue Is Nothing Then
             problems.Add("the manifest has no commands member")
             Return problems
         End If
         Dim cliVersion As Version = Nothing
-        Version.TryParse(root.GetString("cliVersion"), cliVersion)
+        Version.TryParse(root.TextOf("cliVersion"), cliVersion)
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
-        For Each entry As Object In DirectCast(commandsValue, List(Of Object))
-            Dim o As JsonObject = DirectCast(entry, JsonObject)
-            Dim name As String = o.GetString("name")
+        For Each o As AppJsonValue In commandsValue.Items
+            Dim name As String = o.TextOf("name")
             If Not seen.Add(If(name, String.Empty)) Then problems.Add(name & ": the verb is declared twice")
             For Each field As String In Rule18Fields
-                Dim ignored As Object = Nothing
-                If Not o.TryGet(field, ignored) Then problems.Add(name & ": lacks " & field)
+                If o.Find(field) Is Nothing Then problems.Add(name & ": lacks " & field)
             Next
             If String.IsNullOrWhiteSpace(name) Then problems.Add("a verb has no name")
-            If String.IsNullOrWhiteSpace(o.GetString("summary")) Then problems.Add(name & ": empty summary")
-            If String.IsNullOrWhiteSpace(o.GetString("synopsis")) Then problems.Add(name & ": empty synopsis")
-            If Not ColdStartModes.Contains(o.GetString("coldStart")) Then problems.Add(name & ": coldStart '" & o.GetString("coldStart") & "' is not one of start, oneshot, refuse")
-            If Not RiskClasses.Contains(o.GetString("risk")) Then problems.Add(name & ": risk '" & o.GetString("risk") & "' is not a class of rule 13")
-            If Not WaitModes.Contains(o.GetString("wait")) Then problems.Add(name & ": wait '" & o.GetString("wait") & "' is not done or accepted")
-            Dim timeout As Integer = o.GetInt("timeoutMs", 0)
+            If String.IsNullOrWhiteSpace(o.TextOf("summary")) Then problems.Add(name & ": empty summary")
+            If String.IsNullOrWhiteSpace(o.TextOf("synopsis")) Then problems.Add(name & ": empty synopsis")
+            If Not ColdStartModes.Contains(o.TextOf("coldStart")) Then problems.Add(name & ": coldStart '" & o.TextOf("coldStart") & "' is not one of start, oneshot, refuse")
+            If Not RiskClasses.Contains(o.TextOf("risk")) Then problems.Add(name & ": risk '" & o.TextOf("risk") & "' is not a class of rule 13")
+            If Not WaitModes.Contains(o.TextOf("wait")) Then problems.Add(name & ": wait '" & o.TextOf("wait") & "' is not done or accepted")
+            Dim timeout As Integer = 0
+            Dim timeoutMember As AppJsonValue = o.Find("timeoutMs")
+            If timeoutMember IsNot Nothing AndAlso Not timeoutMember.TryGetInt32(timeout) Then timeout = 0
             If timeout < 1 OrElse timeout > CommandBounds.MaxCompletionMs Then problems.Add(name & ": timeoutMs " & timeout.ToString() & " is outside 1 .. " & CommandBounds.MaxCompletionMs.ToString())
-            Dim examples As Object = Nothing
-            If o.TryGet("examples", examples) AndAlso DirectCast(examples, List(Of Object)).Count = 0 Then problems.Add(name & ": no example")
+            Dim examples As AppJsonValue = o.Find("examples")
+            If examples IsNot Nothing AndAlso examples.Items.Count = 0 Then problems.Add(name & ": no example")
             Dim since As Version = Nothing
-            If Not Version.TryParse(o.GetString("since"), since) Then
-                problems.Add(name & ": since '" & o.GetString("since") & "' is not a version")
+            If Not Version.TryParse(o.TextOf("since"), since) Then
+                problems.Add(name & ": since '" & o.TextOf("since") & "' is not a version")
             ElseIf cliVersion IsNot Nothing AndAlso since > cliVersion Then
-                problems.Add(name & ": since " & o.GetString("since") & " is newer than the manifest " & root.GetString("cliVersion"))
+                problems.Add(name & ": since " & o.TextOf("since") & " is newer than the manifest " & root.TextOf("cliVersion"))
             End If
         Next
         Return problems
@@ -205,9 +205,9 @@ Public Class CliManifestStaticTests
 
     <Fact>
     Public Sub Every_verb_of_both_manifests_has_the_fields_and_the_bounds_of_the_contract()
-        Dim viewer As List(Of String) = FieldProblems(ViewerCommandTable.Build().ToJsonText())
+        Dim viewer As List(Of String) = FieldProblems(ViewerCommandTable.Build().ToJson(AppManifestWriteOptions.Default))
         Assert.True(viewer.Count = 0, "viewer: " & String.Join("; ", viewer.ToArray()))
-        Dim manager As List(Of String) = FieldProblems(ShareManagerCommandTable.Build().ToJsonText())
+        Dim manager As List(Of String) = FieldProblems(ShareManagerCommandTable.Build().ToJson(AppManifestWriteOptions.Default))
         Assert.True(manager.Count = 0, "share manager: " & String.Join("; ", manager.ToArray()))
     End Sub
 
@@ -222,27 +222,27 @@ Public Class CliManifestStaticTests
     <Fact>
     Public Sub A_fault_in_a_table_is_named_by_the_field_check()
         ' The negative controls of rules 8, 10, 13 and 18: one fault per copy, the verb is named.
-        Dim risk As CommandManifest = ViewerCommandTable.Build()
+        Dim risk As AppCommandManifest = ViewerCommandTable.Build()
         risk.Find("show").Risk = "harmless"
-        Assert.Contains("show: risk 'harmless'", String.Join("; ", FieldProblems(risk.ToJsonText()).ToArray()))
+        Assert.Contains("show: risk 'harmless'", String.Join("; ", FieldProblems(risk.ToJson(AppManifestWriteOptions.Default)).ToArray()))
 
-        Dim cold As CommandManifest = ViewerCommandTable.Build()
-        cold.Find("quit").ColdStart = Nothing
-        Assert.Contains("quit: coldStart", String.Join("; ", FieldProblems(cold.ToJsonText()).ToArray()))
+        Dim cold As AppCommandManifest = ViewerCommandTable.Build()
+        cold.Find("quit").ColdStart = String.Empty
+        Assert.Contains("quit: coldStart", String.Join("; ", FieldProblems(cold.ToJson(AppManifestWriteOptions.Default)).ToArray()))
 
-        Dim slow As CommandManifest = ShareManagerCommandTable.Build()
+        Dim slow As AppCommandManifest = ShareManagerCommandTable.Build()
         slow.Find("clipboard get").TimeoutMs = CommandBounds.MaxCompletionMs + 1
-        Assert.Contains("clipboard get: timeoutMs", String.Join("; ", FieldProblems(slow.ToJsonText()).ToArray()))
+        Assert.Contains("clipboard get: timeoutMs", String.Join("; ", FieldProblems(slow.ToJson(AppManifestWriteOptions.Default)).ToArray()))
 
-        Dim empty As CommandManifest = ViewerCommandTable.Build()
+        Dim empty As AppCommandManifest = ViewerCommandTable.Build()
         empty.Find("status").Summary = " "
-        Assert.Contains("status: empty summary", String.Join("; ", FieldProblems(empty.ToJsonText()).ToArray()))
+        Assert.Contains("status: empty summary", String.Join("; ", FieldProblems(empty.ToJson(AppManifestWriteOptions.Default)).ToArray()))
 
-        Dim twice As CommandManifest = ViewerCommandTable.Build()
+        Dim twice As AppCommandManifest = ViewerCommandTable.Build()
         twice.Commands.Add(twice.Find("show"))
-        Assert.Contains("show: the verb is declared twice", String.Join("; ", FieldProblems(twice.ToJsonText()).ToArray()))
+        Assert.Contains("show: the verb is declared twice", String.Join("; ", FieldProblems(twice.ToJson(AppManifestWriteOptions.Default)).ToArray()))
 
-        Dim fields As String = ViewerCommandTable.Build().ToJsonText().Replace("""idempotent""", """idempotent_""")
+        Dim fields As String = ViewerCommandTable.Build().ToJson(AppManifestWriteOptions.Default).Replace("""idempotent""", """idempotent_""")
         Assert.Contains("lacks idempotent", String.Join("; ", FieldProblems(fields).ToArray()))
     End Sub
 
@@ -250,9 +250,9 @@ Public Class CliManifestStaticTests
 
     <Fact>
     Public Sub The_generated_documents_equal_the_tables_in_code()
-        Assert.True(String.Equals(ViewerCommandTable.Build().ToJsonText(), TextOf("docs", "cli-commands.json"), StringComparison.Ordinal),
+        Assert.True(String.Equals(ViewerCommandTable.Build().ToJson(AppManifestWriteOptions.Default), TextOf("docs", "cli-commands.json"), StringComparison.Ordinal),
                     "docs/cli-commands.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
-        Assert.True(String.Equals(ShareManagerCommandTable.Build().ToJsonText(), TextOf("docs", "cli-commands.share-manager.json"), StringComparison.Ordinal),
+        Assert.True(String.Equals(ShareManagerCommandTable.Build().ToJson(AppManifestWriteOptions.Default), TextOf("docs", "cli-commands.share-manager.json"), StringComparison.Ordinal),
                     "docs/cli-commands.share-manager.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
         Assert.True(String.Equals(CliDocument.Markdown(), TextOf("docs", "CLI.md"), StringComparison.Ordinal),
                     "docs/CLI.md is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
@@ -274,9 +274,9 @@ Public Class CliManifestStaticTests
 
     Private Shared Function ExampleLinesOfBothTables() As HashSet(Of String)
         Dim all As New HashSet(Of String)(StringComparer.Ordinal)
-        For Each manifest As CommandManifest In {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
-            For Each spec As CommandSpec In manifest.Commands
-                For Each example As CommandExample In spec.Examples
+        For Each manifest As AppCommandManifest In {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            For Each spec As AppManifestCommand In manifest.Commands
+                For Each example As AppManifestExample In spec.Examples
                     all.Add(example.Line)
                 Next
             Next
@@ -311,12 +311,12 @@ Public Class CliManifestStaticTests
 
     <Fact>
     Public Sub A_one_word_change_in_either_table_is_seen_by_the_comparison()
-        Dim viewer As CommandManifest = ViewerCommandTable.Build()
+        Dim viewer As AppCommandManifest = ViewerCommandTable.Build()
         viewer.Commands(0).Summary &= " changed"
-        Assert.False(String.Equals(viewer.ToJsonText(), TextOf("docs", "cli-commands.json"), StringComparison.Ordinal))
-        Dim manager As CommandManifest = ShareManagerCommandTable.Build()
+        Assert.False(String.Equals(viewer.ToJson(AppManifestWriteOptions.Default), TextOf("docs", "cli-commands.json"), StringComparison.Ordinal))
+        Dim manager As AppCommandManifest = ShareManagerCommandTable.Build()
         manager.Commands(0).Summary &= " changed"
-        Assert.False(String.Equals(manager.ToJsonText(), TextOf("docs", "cli-commands.share-manager.json"), StringComparison.Ordinal))
+        Assert.False(String.Equals(manager.ToJson(AppManifestWriteOptions.Default), TextOf("docs", "cli-commands.share-manager.json"), StringComparison.Ordinal))
     End Sub
 
     ' --- the two builds: what needs no process --------------------------------------------------------------
@@ -358,9 +358,9 @@ Public Class CliManifestStaticTests
         Assert.Contains("If answer = 0 Then sawZero = True", deliver)
         Assert.Contains("Return If(sawZero, Delivery.OlderCopy, Delivery.NoAnswer)", deliver)
         Dim older As String = Slice(client, "Case Delivery.OlderCopy", "Case Delivery.NoAnswer")
-        Assert.Contains("If parsed.Spec.Name = ""show"" Then ForwardLegacyShow()", older)
-        Assert.Contains("If parsed.Spec.Name = ""open"" Then ForwardLegacyOpen(parsed)", older)
-        Assert.Contains("CommandExit.NotProven", older)
+        Assert.Contains("If parsed.Command.Name = ""show"" Then ForwardLegacyShow()", older)
+        Assert.Contains("If parsed.Command.Name = ""open"" Then ForwardLegacyOpen(parsed)", older)
+        Assert.Contains("AppExitCode.NotProven", older)
         Assert.Contains("AppCommandsText.OlderCopy()", older)
         Assert.Contains("Return True", older)
         ' The old spelling of show is the shipped token; the old spelling of open is the text the bare launch always took.
@@ -376,7 +376,7 @@ Public Class CliManifestStaticTests
     Public Sub An_older_share_manager_gets_the_same_answer_and_the_old_alias()
         Dim client As String = TextOf("src", "FastMediaSorterCompanion", "ShareManagerCommandClient.vb")
         Assert.Contains("OlderCopy", client)
-        Assert.Contains("CommandExit.NotProven", client)
+        Assert.Contains("AppExitCode.NotProven", client)
         Assert.Contains("ShareManagerCommandText.OlderCopy()", client)
     End Sub
 

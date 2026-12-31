@@ -42,6 +42,8 @@ payload/filedo/*
 !/packages/diagnosticskit/
 !/packages/clipboardguard/
 !/packages/exchangekitcore/
+!/packages/Sza.StreamsKit/
+!/packages/appcommandskit/
 # Visual Studio per-user project settings
 *.vbproj.user
 

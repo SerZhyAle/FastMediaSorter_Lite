@@ -13,8 +13,8 @@ function Split-UiList {
 
 function Get-UiWindowPrograms {
     [ordered]@{
-        viewer  = @('settings', 'files', 'editor', 'ask', 'hotkeys')
-        manager = @('share-main', 'scheduled-manager', 'scheduled-history', 'exchange-server')
+        viewer  = @('settings', 'files', 'editor', 'ask', 'hotkeys', 'photo-compare', 'my-devices')
+        manager = @('share-main', 'scheduled-manager', 'scheduled-history', 'exchange-server', 'offered-screen')
         fixture = @('kit-fixture')
     }
 }

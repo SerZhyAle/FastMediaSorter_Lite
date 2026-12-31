@@ -6,6 +6,7 @@ Option Compare Binary
 
 Imports System.Collections.Generic
 Imports System.Text.Json
+Imports Sza.AppCommandsKit
 
 Namespace AppCommands
 
@@ -20,28 +21,35 @@ Namespace AppCommands
         ''' <summary>done/0 with the reply's data, accepted/0, busy/11, a refusal by its reason, a failure by its reason. The local
         ''' message is dropped. REMOTE-CONTROL 0.12 rule 27 (FMSWIN-0630): a reply that cut its data to the payload bound
         ''' (`device exec`'s combined output) carries <c>truncated: true</c>.</summary>
-        Friend Shared Function FromResponse(response As CommandResponse) As RemoteControlAnswer
+        Friend Shared Function FromResponse(response As AppCommandResponse) As RemoteControlAnswer
             If response Is Nothing Then Return RemoteControlAnswer.Failed(Nothing, FailedMessage)
+            Dim rawRemoteMsg As String = AppCommandsProtocol.GetRemoteMessage(response)
+            Dim remoteMsg As String = If(String.IsNullOrWhiteSpace(rawRemoteMsg), Nothing, rawRemoteMsg)
+            Dim truncated As Boolean = AppCommandsProtocol.GetTruncated(response)
             Select Case response.Status
-                Case CommandStatus.Done
-                    Dim doneMsg As String = If(String.IsNullOrWhiteSpace(response.RemoteMessage), Nothing, response.RemoteMessage)
-                    Return RemoteControlAnswer.Done(If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data)), response.Truncated, doneMsg)
-                Case CommandStatus.Accepted
-                    Dim dataJson As String = If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data))
-                    Dim remoteMsg As String = If(String.IsNullOrWhiteSpace(response.RemoteMessage), Nothing, response.RemoteMessage)
+                Case AppCommandStatus.Done
+                    Return RemoteControlAnswer.Done(If(response.Data Is Nothing, Nothing, AppCommandsProtocol.ToJsonLine(response.Data)), truncated, remoteMsg)
+                Case AppCommandStatus.Accepted
+                    Dim dataJson As String = If(response.Data Is Nothing, Nothing, AppCommandsProtocol.ToJsonLine(response.Data))
                     Return RemoteControlAnswer.Accepted(dataJson, remoteMsg)
-                Case CommandStatus.Busy
-                    Return FromReason(CommandReasons.Busy)
-                Case CommandStatus.Failed
+                Case AppCommandStatus.Busy
+                    Return FromReason(AppCommandReason.Busy)
+                Case AppCommandStatus.Failed
                     Dim baseAnswer As RemoteControlAnswer = FromReason(response.Reason)
                     If baseAnswer.Status = RemoteControlStatus.Failed AndAlso
-                       (response.Data IsNot Nothing OrElse Not String.IsNullOrWhiteSpace(response.RemoteMessage)) Then
-                        Dim dataJson As String = If(response.Data Is Nothing, Nothing, CommandJson.ToLine(response.Data))
-                        Dim remoteMsg As String = If(String.IsNullOrWhiteSpace(response.RemoteMessage), baseAnswer.Message, response.RemoteMessage)
-                        Return RemoteControlAnswer.Failed(baseAnswer.Reason, remoteMsg, baseAnswer.ExitCode, dataJson)
+                       (response.Data IsNot Nothing OrElse remoteMsg IsNot Nothing) Then
+                        Dim dataJson As String = If(response.Data Is Nothing, Nothing, AppCommandsProtocol.ToJsonLine(response.Data))
+                        Dim failedMsg As String = If(remoteMsg, baseAnswer.Message)
+                        Return RemoteControlAnswer.Failed(baseAnswer.Reason, failedMsg, baseAnswer.ExitCode, dataJson)
                     End If
                     Return baseAnswer
                 Case Else
+                    If String.Equals(response.Status, AppCommandStatus.Refused, StringComparison.Ordinal) AndAlso
+                       RemoteControlPeerCopyReasons.IsKnown(response.Reason) Then
+                        Dim dataJson As String = If(response.Data Is Nothing, Nothing, AppCommandsProtocol.ToJsonLine(response.Data))
+                        Dim refusedMsg As String = If(remoteMsg, FailedMessage)
+                        Return RemoteControlAnswer.Create(RemoteControlStatus.Refused, response.ExitCode, response.Reason, refusedMsg, dataJson)
+                    End If
                     Return FromReason(response.Reason)
             End Select
         End Function
@@ -50,23 +58,23 @@ Namespace AppCommands
         ''' argument, refused/2 for schema, busy/11 for busy and not-running, otherwise failed with the reason's own exit.</summary>
         Friend Shared Function FromReason(reason As String) As RemoteControlAnswer
             Select Case reason
-                Case CommandReasons.Busy, CommandReasons.NotRunning
+                Case AppCommandReason.Busy, AppCommandReason.NotRunning
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.Busy)
-                Case CommandReasons.BadArgument
+                Case AppCommandReason.BadArgument
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
-                Case CommandReasons.UnknownVerb
+                Case AppCommandReason.UnknownVerb
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.UnknownVerb)
-                Case CommandReasons.TooLarge
+                Case AppCommandReason.TooLarge
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.TooLarge)
-                Case CommandReasons.Schema
+                Case AppCommandReason.Schema
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.Schema)
-                Case CommandReasons.SwitchOff, CommandReasons.Elevation
+                Case AppCommandReason.SwitchOff, AppCommandReason.Elevation
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.NotPermitted)
-                Case CommandReasons.PowerCancelled
+                Case AppCommandsProtocol.PowerCancelledReason
                     ' REMOTE-CONTROL 0.11 rule 22: the countdown was cancelled, nothing ran (FMSWIN-0625)
                     Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.PowerCancelled)
                 Case Else
-                    Return RemoteControlAnswer.Failed(reason, FailedMessage, CommandReasons.ExitOf(reason))
+                    Return RemoteControlAnswer.Failed(reason, FailedMessage, AppCommandsProtocol.FmsReasonTable.Resolve(reason).ExitCode)
             End Select
         End Function
 
@@ -97,14 +105,15 @@ Namespace AppCommands
         ''' states, because <c>mute: false</c> is a request of its own and not the same as no <c>mute</c>, and a text that begins with
         ''' <c>--</c> stays a value. False for anything that is not a flat object of such members (the verb then answers bad-argument).</summary>
         Friend Shared Function TryArgWords(argsJson As String, words As List(Of String)) As Boolean
-            Return TryArgWords(argsJson, Nothing, words)
+            Return TryArgWords(argsJson, DirectCast(Nothing, AppManifestCommand), words)
         End Function
 
         ''' <summary>Maps a remote JSON <c>args</c> object into CLI tokens for <paramref name="spec"/>. Named options become
         ''' <c>--name=value</c>; positional arguments (FMSWIN-0726: e.g. <c>open</c>, <c>share add</c>, <c>share remove</c>,
         ''' <c>broadcast stop</c>, <c>schedule remove</c>, <c>schedule run</c>) are placed after <c>--</c> in positional order so
-        ''' values starting with <c>-</c> stay values and never become options.</summary>
-        Friend Shared Function TryArgWords(argsJson As String, spec As CommandSpec, words As List(Of String)) As Boolean
+        ''' values starting with <c>-</c> stay values and never become options. Remote <c>Kind="array"</c> string arguments
+        ''' serialize as a single JSON array string option for <see cref="AppCommandParser"/> with <c>AllowRemoteArrayKind=True</c>.</summary>
+        Friend Shared Function TryArgWords(argsJson As String, spec As AppManifestCommand, words As List(Of String)) As Boolean
             If String.IsNullOrWhiteSpace(argsJson) Then Return True
             Try
                 Using doc As JsonDocument = JsonDocument.Parse(argsJson)
@@ -119,23 +128,39 @@ Namespace AppCommands
                         Return True
                     End If
 
+                    Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
                     Dim positionals As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
                     For Each member As JsonProperty In doc.RootElement.EnumerateObject()
                         If member.Name.Contains("="c) Then Return False
-                        Dim value As String = Nothing
-                        If Not TryScalarValue(member.Value, value) Then Return False
-                        Dim arg As CommandArg = FindArg(spec, member.Name)
+                        If Not seen.Add(member.Name) Then Return False
+                        Dim arg As AppManifestArg = spec.FindArg(member.Name)
                         If arg Is Nothing Then Return False
-                        If arg.Positional Then
-                            positionals(arg.Name) = value
+                        If String.Equals(arg.Kind, AppArgumentKind.Array, StringComparison.Ordinal) Then
+                            ' APP-COMMANDS 0.17 item AQ / REMOTE-CONTROL 0.38 rule 7: remote-only flat string arrays.
+                            If spec.Remote Is Nothing OrElse arg.Positional OrElse Not String.Equals(arg.ItemsKind, AppArgumentKind.String, StringComparison.Ordinal) Then Return False
+                            If member.Value.ValueKind <> JsonValueKind.Array Then Return False
+                            Dim arr As AppJsonValue = AppJsonValue.NewArray()
+                            For Each elem As JsonElement In member.Value.EnumerateArray()
+                                If elem.ValueKind <> JsonValueKind.String Then Return False
+                                Dim itemText As String = elem.GetString()
+                                If itemText Is Nothing Then Return False
+                                arr.Add(AppJsonValue.Text(itemText))
+                            Next
+                            words.Add("--" & member.Name & "=" & AppCommandsProtocol.ToJsonLine(arr))
                         Else
-                            words.Add("--" & member.Name & "=" & value)
+                            Dim value As String = Nothing
+                            If Not TryScalarValue(member.Value, value) Then Return False
+                            If arg.Positional Then
+                                positionals(arg.Name) = value
+                            Else
+                                words.Add("--" & member.Name & "=" & value)
+                            End If
                         End If
                     Next
                     If positionals.Count > 0 Then
                         Dim ordered As New List(Of String)()
                         Dim missingBefore As Boolean = False
-                        For Each a As CommandArg In spec.PositionalArgs()
+                        For Each a As AppManifestArg In spec.PositionalArgs()
                             Dim value As String = Nothing
                             If positionals.TryGetValue(a.Name, value) Then
                                 If missingBefore Then Return False
@@ -154,13 +179,6 @@ Namespace AppCommands
                 Return False
             End Try
             Return True
-        End Function
-
-        Private Shared Function FindArg(spec As CommandSpec, name As String) As CommandArg
-            For Each a As CommandArg In spec.Args
-                If String.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase) Then Return a
-            Next
-            Return Nothing
         End Function
 
         Private Shared Function TryScalarValue(element As JsonElement, ByRef value As String) As Boolean

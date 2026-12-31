@@ -83,9 +83,12 @@ Public Class FileDoDiskManagerTests
 
     <Fact>
     Public Sub Every_other_reason_is_left_exactly_as_the_worker_worded_it()
-        Const reason As String = "bundled FileDO lacks disk-sharing metadata; update FMS for Windows"
-        Assert.False(DiskSharing.IsMountedByFileDo(reason))
-        Assert.Equal(reason, DiskSharing.PlainReason(reason))
+        Const custom As String = "custom worker refusal"
+        Assert.False(DiskSharing.IsMountedByFileDo(custom))
+        Assert.Equal(custom, DiskSharing.PlainReason(custom))
+        Const outdated As String = "bundled FileDO lacks disk-sharing metadata; update FMS for Windows"
+        Assert.False(DiskSharing.IsMountedByFileDo(outdated))
+        Assert.Equal(Localization.T("Встроенный FileDO устарел и не поддерживает раздачу дисков. Обновите программу."), DiskSharing.PlainReason(outdated))
         Assert.Equal("", DiskSharing.PlainReason(Nothing))
         Assert.False(DiskSharing.IsMountedByFileDo(CStr(Nothing)))
     End Sub

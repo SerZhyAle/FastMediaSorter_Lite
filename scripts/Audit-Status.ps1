@@ -70,8 +70,8 @@ $problems = [System.Collections.Generic.List[string]]::new()
 function Test-InlineEvidence([string]$audit) {
     $build = $audit -match 'build\.ps1[^\n]*exit\s*(code\s*)?0\b'
     $tests = $audit -match 'Run-AllTests\.ps1[^\n]*exit\s*(code\s*)?0\b'
-    $releaseBuild = $audit -match '(?im)^\s*[-*]?\s*RELEASE\s*:[^\r\n]*tools[/\\]Release\.ps1[^\r\n]*Build-OfflineRelease\.ps1'
-    $releaseTests = $audit -match '(?im)^\s*[-*]?\s*RELEASE\s*:[^\r\n]*tools[/\\]Release\.ps1[^\r\n]*Run-AllTests\.ps1'
+    $releaseBuild = $audit -match '(?im)^\s*[-*]?\s*RELEASE\s*:[^\r\n]*(?:scripts|tools)[/\\]Release\.ps1[^\r\n]*Build-OfflineRelease\.ps1'
+    $releaseTests = $audit -match '(?im)^\s*[-*]?\s*RELEASE\s*:[^\r\n]*(?:scripts|tools)[/\\]Release\.ps1[^\r\n]*Run-AllTests\.ps1'
     $static = $audit -match '(?im)^\s*[-*]?\s*(FAST|STATIC)\s*:[^\r\n]+exit\s*(code\s*)?0\b'
     return ($build -or $releaseBuild) -and ($tests -or $releaseTests) -and (($build -and $tests) -or $static)
 }

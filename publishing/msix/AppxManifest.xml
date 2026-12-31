@@ -2,9 +2,10 @@
 <!--
   MSIX package manifest for Fast Media Sorter & Sharing for Windows (Microsoft Store / sideload; the Store name stays FastMediaSorter LITE).
 
-  This wraps FastMediaSorter_LITE.exe - the .NET 10 x64 mainline viewer, published self-contained
-  (the runtime is inside the exe) - plus its offline payload (LibVLC, Tesseract tessdata, flag
-  assets) as a FULL-TRUST desktop app. The package is x64-only and carries the mainline ALONE: the
+  This wraps FastMediaSorter_LITE.exe - the .NET 10 x64 mainline viewer (framework-dependent
+  multi-file under app\ sharing one private dotnet\ .NET 10 runtime, launched via a native Win32
+  hostfxr launcher) - plus its offline payload (LibVLC, Tesseract tessdata, flag assets) as a
+  FULL-TRUST desktop app. The package is x64-only and carries the mainline ALONE: the
   net48 FastMediaSorter_x86.exe sibling that ships next to it in the GitHub/winget package exists
   for Windows 7/8.1 and 32-bit machines, which cannot get an MSIX from the Store anyway -
   msix\build-msix.ps1 excludes it from the stage.
@@ -124,11 +125,23 @@
             </uap:SupportedFileTypes>
           </uap:FileTypeAssociation>
         </uap:Extension>
+        <!-- The one-time link file "Add device" saves (FMSWIN-1489): a person carries it to another computer and
+             double-clicks it there. -->
+        <uap:Extension Category="windows.fileTypeAssociation">
+          <uap:FileTypeAssociation Name="fastmediasorterdevicelink">
+            <uap:DisplayName>Device link</uap:DisplayName>
+            <uap:Logo>Assets\Square44x44Logo.png</uap:Logo>
+            <uap:SupportedFileTypes>
+              <uap:FileType ContentType="application/x-fmslink">.fmslink</uap:FileType>
+            </uap:SupportedFileTypes>
+          </uap:FileTypeAssociation>
+        </uap:Extension>
       </Extensions>
     </Application>
 
     <!-- Second app in the SAME package: the Android Folder Share companion
-         ("Share Manager - Fast Media Sorter & Sharing", net10 self-contained exe). One MSIX,
+         ("Share Manager - Fast Media Sorter & Sharing", net10 framework-dependent under app\ with a
+         native Win32 hostfxr launcher sharing the package's dotnet\ runtime). One MSIX,
          one Store product, two Start-menu tiles. The bundled Go SFTP worker
          (companion\fms-share-worker.exe) is just a payload file this app launches. -->
     <Application Id="FastMediaSorterShareManager" Executable="FastMediaSorterCompanion.exe" EntryPoint="Windows.FullTrustApplication">

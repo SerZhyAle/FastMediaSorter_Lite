@@ -143,7 +143,7 @@ Friend NotInheritable Class ServerSetupDialog
         settings.Load()
         If Not settings.KeepAccountPasswords Then Return False
         Dim kept As Boolean = ExchangeAccountPasswordStore.CreateDefault().Save(login, password)
-        If Not kept Then AppFileLogger.WriteLine("Exchange admin: the account password could not be kept")
+        If Not kept Then AppFileLogger.WriteLine("Exchange admin: the account credential could not be kept")
         Return kept
     End Function
 End Class

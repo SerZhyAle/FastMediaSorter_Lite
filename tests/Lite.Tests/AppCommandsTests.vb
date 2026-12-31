@@ -8,6 +8,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Ticket L0315, contract APP-COMMANDS 0.1: the pure profile library the viewer's command line stands on -
@@ -27,50 +28,67 @@ Public Class AppCommandsTests
         Throw New InvalidOperationException("repository root not found above " & AppContext.BaseDirectory)
     End Function
 
-    Private Shared Function Parse(ParamArray args As String()) As ParseRefusal
-        Dim parsed As ParsedCommand = Nothing
-        Return CommandLineParser.Parse(args, ViewerCommandTable.Build(), parsed)
+    Private Shared Function Manifest() As AppCommandManifest
+        Return ViewerCommandTable.Build()
     End Function
 
-    Private Shared Function ParseOk(ParamArray args As String()) As ParsedCommand
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(args, ViewerCommandTable.Build(), parsed)
-        Assert.True(refusal Is Nothing, "refused: " & If(refusal Is Nothing, "", refusal.Detail))
-        Return parsed
+    Private Shared Function Parse(ParamArray args As String()) As AppCommandRefusal
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(Manifest(), args, AppCommandsProtocol.FmsParseOptions)
+        If result.IsRefused Then Return result.Refusal
+        Return Nothing
     End Function
 
-    Private Shared Function WithTestVerb(risk As String) As CommandManifest
-        Dim m As CommandManifest = ViewerCommandTable.Build()
-        m.Commands.Add(New CommandSpec With {.Name = "test-read", .Summary = "test", .Synopsis = "test-read", .Risk = risk,
-                                             .ColdStart = "refuse", .Since = "1.0"})
+    Private Shared Function ParseOk(ParamArray args As String()) As AppParsedCommand
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(Manifest(), args, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(result.IsParsed, "refused: " & If(result.Refusal Is Nothing, "", AppCommandsProtocol.MapParseDetail(result.Refusal)))
+        Return result.Parsed
+    End Function
+
+    Private Shared Function WithTestVerb(risk As String) As AppCommandManifest
+        Dim m As AppCommandManifest = Manifest()
+        m.Commands.Add(New AppManifestCommand With {.Name = "test-read", .Summary = "test", .Synopsis = "test-read", .Risk = risk,
+                                                    .ColdStart = AppColdStart.Refuse, .Since = "1.0"})
         Return m
     End Function
 
     Private Shared Function Req(command As String, Optional origin As String = "cli", Optional callerElevated As Boolean = False,
-                                Optional schema As Integer = 1, Optional args As String() = Nothing) As CommandRequest
-        Dim r As New CommandRequest With {.Command = command, .Origin = origin, .RequestId = Guid.NewGuid().ToString("D"),
-                                          .CallerElevated = callerElevated, .SchemaVersion = schema}
-        If args IsNot Nothing Then r.Args.AddRange(args)
-        Return r
+                                Optional schema As Integer = 1, Optional args As String() = Nothing) As AppCommandRequest
+        Dim argList As List(Of String) = If(args Is Nothing, New List(Of String)(), New List(Of String)(args))
+        Return New AppCommandRequest With {
+            .SchemaVersion = schema,
+            .Command = command,
+            .Origin = origin,
+            .RequestId = Guid.NewGuid().ToString("D"),
+            .Args = argList,
+            .Extra = AppCommandsProtocol.CreateRequestExtra(0, callerElevated)
+        }
+    End Function
+
+    Private Shared Function Decide(request As AppCommandRequest, manifest As AppCommandManifest,
+                                   restrictedAllowed As Boolean, busy As Boolean, receiverElevated As Boolean) As AppDispatchDecision
+        Dim dispatcher As New AppCommandDispatcher(manifest, AppCommandsProtocol.CreateDispatchOptions(restrictedAllowed, busy, receiverElevated))
+        Dim caller As New AppCallerInfo(processId:=AppCommandsProtocol.GetCallerPid(request),
+                                        isElevated:=AppCommandsProtocol.GetCallerElevated(request))
+        Return dispatcher.Evaluate(AppCommandRequestContext.FromRequest(request, caller))
     End Function
 
     ''' <summary>The shortest argument list the parser accepts for a verb: its required options and values.</summary>
-    Private Shared Function ValidArgsOf(spec As CommandSpec) As String()
+    Private Shared Function ValidArgsOf(spec As AppManifestCommand) As String()
         Dim result As New List(Of String)()
         ' Item R.4: the first member of each oneOf group stands in for the group.
         Dim chosen As New HashSet(Of String)(StringComparer.Ordinal)
-        For Each g As String() In spec.OneOf
+        For Each g As IReadOnlyList(Of String) In spec.OneOf
             chosen.Add(g(0))
         Next
-        For Each a As CommandArg In spec.Args
+        For Each a As AppManifestArg In spec.Args
             If Not a.Required AndAlso Not chosen.Contains(a.Name) Then Continue For
-            Dim sample As String = If(String.Equals(a.Kind, "int", StringComparison.Ordinal), "1", "x")
-            If a.Values IsNot Nothing AndAlso a.Values.Length > 0 Then sample = a.Values(0)
+            Dim sample As String = If(String.Equals(a.Kind, AppArgumentKind.Int, StringComparison.Ordinal), "1", "x")
+            If a.Values IsNot Nothing AndAlso a.Values.Count > 0 Then sample = a.Values(0)
             If a.Positional Then
                 result.Add(sample)
             Else
                 result.Add("--" & a.Name)
-                If Not String.Equals(a.Kind, "bool", StringComparison.Ordinal) Then result.Add(sample)
+                If Not String.Equals(a.Kind, AppArgumentKind.Bool, StringComparison.Ordinal) Then result.Add(sample)
             End If
         Next
         Return result.ToArray()
@@ -85,7 +103,7 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub Docs_cli_commands_json_equals_the_table_in_code()
         Dim onDisk As String = Normalized(Path.Combine(RepoRoot(), "docs", "cli-commands.json"))
-        Assert.True(String.Equals(ViewerCommandTable.Build().ToJsonText(), onDisk, StringComparison.Ordinal),
+        Assert.True(String.Equals(Manifest().ToJson(AppManifestWriteOptions.Default), onDisk, StringComparison.Ordinal),
                     "docs/cli-commands.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
     End Sub
 
@@ -100,7 +118,7 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub Docs_share_manager_json_equals_the_table_in_code()
         Dim onDisk As String = Normalized(Path.Combine(RepoRoot(), "docs", "cli-commands.share-manager.json"))
-        Assert.True(String.Equals(ShareManagerCommandTable.Build().ToJsonText(), onDisk, StringComparison.Ordinal),
+        Assert.True(String.Equals(ShareManagerCommandTable.Build().ToJson(AppManifestWriteOptions.Default), onDisk, StringComparison.Ordinal),
                     "docs/cli-commands.share-manager.json is stale: run pwsh -NoProfile -File scripts/Build-CliDocs.ps1")
     End Sub
 
@@ -114,66 +132,66 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub The_comparison_fails_on_a_changed_table()
         ' The negative control of the two facts above: a one-word change must be seen.
-        Dim m As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         m.Commands(0).Summary &= " changed"
         Dim onDisk As String = Normalized(Path.Combine(RepoRoot(), "docs", "cli-commands.json"))
-        Assert.False(String.Equals(m.ToJsonText(), onDisk, StringComparison.Ordinal))
+        Assert.False(String.Equals(m.ToJson(AppManifestWriteOptions.Default), onDisk, StringComparison.Ordinal))
     End Sub
 
     <Fact>
     Public Sub The_manifest_is_valid_json_with_every_verb_and_rule_18_fields()
-        Dim value As Object = Nothing
-        Assert.True(CommandJson.TryParse(ViewerCommandTable.Build().ToJsonText(), value))
-        Dim root As JsonObject = DirectCast(value, JsonObject)
-        Assert.Equal(1, root.GetInt("schemaVersion", 0))
-        Assert.Equal("FastMediaSorter_LITE.exe", root.GetString("exe"))
-        Dim commandsValue As Object = Nothing
-        Assert.True(root.TryGet("commands", commandsValue))
+        Dim root As AppJsonValue = Nothing
+        Assert.True(AppJson.TryParse(Manifest().ToJson(AppManifestWriteOptions.Default), root))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(root, "schemaVersion", 0))
+        Assert.Equal("FastMediaSorter_LITE.exe", AppCommandsProtocol.GetString(root, "exe"))
+        Dim commandsValue As AppJsonValue = AppCommandsProtocol.GetArray(root, "commands")
+        Assert.NotNull(commandsValue)
         Dim names As New List(Of String)()
-        For Each c As Object In DirectCast(commandsValue, List(Of Object))
-            Dim o As JsonObject = DirectCast(c, JsonObject)
-            names.Add(o.GetString("name"))
+        For Each o As AppJsonValue In commandsValue.Items
+            Dim name As String = AppCommandsProtocol.GetString(o, "name")
+            names.Add(name)
             For Each field As String In {"name", "aliases", "summary", "synopsis", "args", "returns", "risk", "coldStart",
                                          "wait", "timeoutMs", "interactive", "idempotent", "exitCodes", "examples", "since"}
-                Dim ignored As Object = Nothing
-                Assert.True(o.TryGet(field, ignored), o.GetString("name") & " lacks " & field)
+                Assert.NotNull(o.Find(field))
             Next
-            Assert.Contains(o.GetString("coldStart"), {"start", "oneshot", "refuse"})
-            Assert.InRange(o.GetInt("timeoutMs", 0), 1, CommandBounds.MaxCompletionMs)
-            Dim expectedRisk As String = If(o.GetString("name").StartsWith("phone-code", StringComparison.Ordinal) OrElse
-                                            o.GetString("name").StartsWith("stream-catalog", StringComparison.Ordinal) OrElse
-                                            o.GetString("name") = "picture crop" OrElse o.GetString("name") = "picture resize" OrElse
-                                            o.GetString("name") = "picture sheet" OrElse o.GetString("name") = "picture compare",
-                                            CommandRisk.WritesUserData, CommandRisk.Safe)
+            Assert.Contains(AppCommandsProtocol.GetString(o, "coldStart"), {AppColdStart.Start, AppColdStart.Oneshot, AppColdStart.Refuse})
+            Assert.InRange(AppCommandsProtocol.GetInt(o, "timeoutMs", 0), 1, CommandBounds.MaxCompletionMs)
+            Dim expectedRisk As String = If(name.StartsWith("phone-code", StringComparison.Ordinal) OrElse
+                                            name.StartsWith("stream-catalog", StringComparison.Ordinal) OrElse
+                                            name = "picture crop" OrElse name = "picture resize" OrElse
+                                            name = "picture sheet" OrElse name = "picture compare",
+                                            AppCommandRisk.WritesUserData, AppCommandRisk.Safe)
             ' L0318 / FMSWIN-0726 / FMSWIN-0802: reading what the window, resource list or picture files hold is reads-user-data.
-            If o.GetString("name") = "file current" OrElse o.GetString("name") = "screenshot window" OrElse
-               o.GetString("name") = "resource list" OrElse o.GetString("name") = "picture info" Then expectedRisk = CommandRisk.ReadsUserData
+            If name = "file current" OrElse name = "screenshot window" OrElse
+               name = "resource list" OrElse name = "picture info" Then expectedRisk = AppCommandRisk.ReadsUserData
             ' FMSWIN-0625: the six Windows power verbs carry REMOTE-CONTROL 0.11 rule 21's class.
-            If o.GetString("name") = "device lock" OrElse o.GetString("name") = "device screen-off" OrElse
-               o.GetString("name") = "device sleep" OrElse o.GetString("name") = "device hibernate" OrElse
-               o.GetString("name") = "device restart" OrElse o.GetString("name") = "device shutdown" Then expectedRisk = CommandRisk.DevicePower
+            If name = "device lock" OrElse name = "device screen-off" OrElse
+               name = "device sleep" OrElse name = "device hibernate" OrElse
+               name = "device restart" OrElse name = "device shutdown" Then expectedRisk = AppCommandRisk.DevicePower
             ' FMSWIN-0630: REMOTE-CONTROL 0.12 rules 26 and 27 add `device screenshot` (reads-user-data) and `device exec` (runs-code).
-            If o.GetString("name") = "device screenshot" Then expectedRisk = CommandRisk.ReadsUserData
-            If o.GetString("name") = "device exec" Then expectedRisk = CommandRisk.RunsCode
+            If name = "device screenshot" Then expectedRisk = AppCommandRisk.ReadsUserData
+            If name = "device exec" Then expectedRisk = AppCommandRisk.RunsCode
             ' FMSWIN-0876 / FMSWIN-1233 / FMSWIN-1320: local exchange account, linking, mode, setup status and sort verbs.
-            If o.GetString("name") = "exchange sign-in" OrElse o.GetString("name") = "exchange sign-out" OrElse
-               o.GetString("name") = "exchange device-remove" OrElse o.GetString("name") = "exchange link" OrElse
-               o.GetString("name") = "exchange mode" Then expectedRisk = CommandRisk.LeavesMachine
-            If o.GetString("name") = "exchange devices" OrElse o.GetString("name") = "setup status" OrElse
-               o.GetString("name") = "sort destinations" OrElse o.GetString("name") = "sort history" Then expectedRisk = CommandRisk.ReadsUserData
-            If o.GetString("name") = "sort set" Then expectedRisk = CommandRisk.WritesUserData
-            Assert.Equal(expectedRisk, o.GetString("risk"))
+            If name = "exchange sign-in" OrElse name = "exchange sign-out" OrElse
+               name = "exchange device-remove" OrElse name = "exchange link" OrElse
+               name = "exchange mode" Then expectedRisk = AppCommandRisk.LeavesMachine
+            If name = "exchange devices" OrElse name = "setup status" OrElse
+               name = "sort destinations" OrElse name = "sort history" Then expectedRisk = AppCommandRisk.ReadsUserData
+            If name = "sort set" Then expectedRisk = AppCommandRisk.WritesUserData
+            If name = "antivirus add" OrElse name = "antivirus remove" Then expectedRisk = AppCommandRisk.WritesUserData
+            Assert.Equal(expectedRisk, AppCommandsProtocol.GetString(o, "risk"))
         Next
         Assert.Equal({"commands", "version", "status", "show", "quit", "open", "phone-code receive",
                       "stream-catalog build", "stream-catalog check",
                       "file current", "file next", "file previous", "file first", "file last", "file goto",
                       "slideshow start", "slideshow stop", "screenshot window", "settings open",
                       "exchange status", "resource list",
-                      "exchange sign-in", "exchange sign-out", "exchange devices", "exchange device-remove", "exchange link", "exchange mode",
+                      "exchange sign-in", "exchange sign-out", "exchange devices", "exchange open-files", "exchange device-remove", "exchange link", "exchange mode",
                       "setup allow-commands", "setup listen", "setup grant", "setup revoke", "setup status",
                       "page status", "page open",
                       "sort destinations", "sort set", "sort history",
                       "picture info", "picture crop", "picture resize", "picture sheet", "picture compare",
+                      "antivirus status", "antivirus add", "antivirus remove",
                       "device status", "device volume-get", "device volume-set", "device media-control",
                       "device lock", "device screen-off", "device keep-awake", "device brightness-set",
                       "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
@@ -182,12 +200,12 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub Show_carries_the_frozen_aliases()
-        Dim show As CommandSpec = ViewerCommandTable.Build().Find("show")
-        Assert.Equal({"", "::fms-show-window::"}, show.Aliases.ToArray())
-        Dim pageArg As CommandArg = show.Args.Single(Function(a) a.Name = "page")
-        Assert.Equal({"external-control"}, pageArg.Values)
-        Dim parsedPage = ParseOk("show", "--page", "external-control")
-        Assert.Equal("show", parsedPage.Spec.Name)
+        Dim show As AppManifestCommand = Manifest().Find("show")
+        Assert.Equal({"", "::fms-show-window::"}, show.Aliases.Select(Function(a) a.Spelling).ToArray())
+        Dim pageArg As AppManifestArg = show.Args.Single(Function(a) a.Name = "page")
+        Assert.Equal({"external-control"}, pageArg.Values.ToArray())
+        Dim parsedPage As AppParsedCommand = ParseOk("show", "--page", "external-control")
+        Assert.Equal("show", parsedPage.Command.Name)
         Assert.Equal("external-control", parsedPage.Value("page"))
     End Sub
 
@@ -244,77 +262,76 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub The_reserved_first_words_are_the_verb_starts_and_nothing_else()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         For Each word As String In {"commands", "version", "status", "show", "quit", "open", "phone-code", "stream-catalog", "file", "slideshow", "screenshot", "settings", "exchange", "resource"}
-            Assert.True(CommandLineParser.IsReservedFirstWord(word, manifest), word)
+            Assert.True(m.IsReservedFirstWord(word), word)
         Next
         For Each word As String In {"photo", "current", "window", "a.jpg", "-NoBack", ""}
-            Assert.False(CommandLineParser.IsReservedFirstWord(word, manifest), word)
+            Assert.False(m.IsReservedFirstWord(word), word)
         Next
-        Assert.False(CommandLineParser.IsReservedFirstWord("status", Nothing))
     End Sub
 
     ' --- rules 1 and 3: the strict parser ------------------------------------------------------------
 
     <Fact>
     Public Sub An_unknown_verb_is_exit_10()
-        Dim r As ParseRefusal = Parse("frobnicate")
-        Assert.Equal(CommandReasons.UnknownVerb, r.Reason)
-        Assert.Equal("frobnicate", r.Token)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(r.Reason))
+        Dim r As AppCommandRefusal = Parse("frobnicate")
+        Assert.Equal(AppCommandReason.UnknownVerb, r.Reason)
+        Assert.Equal("frobnicate", AppCommandsProtocol.NormalizeOffendingWord(r))
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(r.Reason).ExitCode)
     End Sub
 
     <Fact>
     Public Sub An_unknown_option_is_exit_10()
-        Dim r As ParseRefusal = Parse("status", "--frob")
-        Assert.Equal(CommandReasons.BadArgument, r.Reason)
-        Assert.Equal(CommandLineParser.DetailUnknownOption, r.Detail)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(r.Reason))
+        Dim r As AppCommandRefusal = Parse("status", "--frob")
+        Assert.Equal(AppCommandReason.BadArgument, r.Reason)
+        Assert.Equal(AppCommandsProtocol.DetailUnknownOption, AppCommandsProtocol.MapParseDetail(r))
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(r.Reason).ExitCode)
     End Sub
 
     <Fact>
     Public Sub A_single_dash_switch_is_exit_10()
-        Assert.Equal(CommandLineParser.DetailUnknownOption, Parse("status", "-json").Detail)
-        Assert.Equal(CommandLineParser.DetailUnknownOption, Parse("status", "/json").Detail)
+        Assert.Equal(AppCommandsProtocol.DetailUnknownOption, AppCommandsProtocol.MapParseDetail(Parse("status", "-json")))
+        Assert.Equal(AppCommandsProtocol.DetailUnknownOption, AppCommandsProtocol.MapParseDetail(Parse("status", "/json")))
     End Sub
 
     <Fact>
     Public Sub A_bad_bool_value_is_exit_10()
-        Assert.Equal(CommandLineParser.DetailBadValue, Parse("status", "--json=maybe").Detail)
+        Assert.Equal(AppCommandsProtocol.DetailBadValue, AppCommandsProtocol.MapParseDetail(Parse("status", "--json=maybe")))
     End Sub
 
     <Fact>
     Public Sub A_missing_option_value_is_exit_10()
-        Assert.Equal(CommandLineParser.DetailMissingValue, Parse("status", "--result").Detail)
-        Assert.Equal(CommandLineParser.DetailMissingValue, Parse("status", "--result", "--json").Detail)
+        Assert.Equal(AppCommandsProtocol.DetailMissingValue, AppCommandsProtocol.MapParseDetail(Parse("status", "--result")))
+        Assert.Equal(AppCommandsProtocol.DetailMissingValue, AppCommandsProtocol.MapParseDetail(Parse("status", "--result", "--json")))
     End Sub
 
     <Fact>
     Public Sub An_extra_value_is_exit_10()
-        Dim r As ParseRefusal = Parse("quit", "now")
-        Assert.Equal(CommandLineParser.DetailExtraValue, r.Detail)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(r.Reason))
+        Dim r As AppCommandRefusal = Parse("quit", "now")
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(r))
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(r.Reason).ExitCode)
     End Sub
 
     <Fact>
     Public Sub An_argument_over_32_KiB_is_too_large()
-        Dim r As ParseRefusal = Parse("status", "--result", New String("a"c, CommandBounds.MaxArgumentBytes + 1))
-        Assert.Equal(CommandReasons.TooLarge, r.Reason)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(r.Reason))
+        Dim r As AppCommandRefusal = Parse("status", "--result", New String("a"c, CommandBounds.MaxArgumentBytes + 1))
+        Assert.Equal(AppCommandReason.TooLarge, r.Reason)
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(r.Reason).ExitCode)
     End Sub
 
     <Fact>
     Public Sub A_request_over_64_KiB_is_too_large()
         Dim chunk As New String("a"c, 30000)
-        Dim r As ParseRefusal = Parse("status", chunk, chunk, chunk)
-        Assert.Equal(CommandReasons.TooLarge, r.Reason)
-        Assert.Equal(CommandLineParser.DetailRequestTooLarge, r.Detail)
+        Dim r As AppCommandRefusal = Parse("status", chunk, chunk, chunk)
+        Assert.Equal(AppCommandReason.TooLarge, r.Reason)
+        Assert.Equal(AppCommandsProtocol.DetailRequestTooLarge, AppCommandsProtocol.MapParseDetail(r))
     End Sub
 
     <Fact>
     Public Sub Verbs_and_options_ignore_case_values_do_not()
-        Dim p As ParsedCommand = ParseOk("STATUS", "--JSON", "--Result=C:\Out\R.json")
-        Assert.Equal("status", p.Spec.Name)
+        Dim p As AppParsedCommand = ParseOk("STATUS", "--JSON", "--Result=C:\Out\R.json")
+        Assert.Equal("status", p.Command.Name)
         Assert.True(p.Flag("json"))
         Assert.Equal("C:\Out\R.json", p.Value("result"))
     End Sub
@@ -327,7 +344,7 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub Every_base_verb_parses_bare()
         For Each verb As String In {"commands", "version", "status", "show", "quit"}
-            Assert.Equal(verb, ParseOk(verb).Spec.Name)
+            Assert.Equal(verb, ParseOk(verb).Command.Name)
         Next
     End Sub
 
@@ -335,26 +352,26 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub A_refused_request_carries_nothing_to_run()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("status", args:={"--frob"}), ViewerCommandTable.Build(), True, False, False)
-        Assert.Equal(CommandReasons.BadArgument, d.RefusalReason)
+        Dim d As AppDispatchDecision = Decide(Req("status", args:={"--frob"}), Manifest(), True, False, False)
+        Assert.Equal(AppCommandReason.BadArgument, d.Refusal.Reason)
         Assert.Null(d.Parsed)
-        Dim u As DispatchDecision = CommandDispatch.Decide(Req("frobnicate"), ViewerCommandTable.Build(), True, False, False)
-        Assert.Equal(CommandReasons.UnknownVerb, u.RefusalReason)
+        Dim u As AppDispatchDecision = Decide(Req("frobnicate"), Manifest(), True, False, False)
+        Assert.Equal(AppCommandReason.UnknownVerb, u.Refusal.Reason)
         Assert.Null(u.Parsed)
     End Sub
 
     <Fact>
     Public Sub A_restricted_verb_is_switch_off_while_the_setting_is_off()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("test-read"), WithTestVerb(CommandRisk.ReadsUserData), False, False, False)
-        Assert.Equal(CommandReasons.SwitchOff, d.RefusalReason)
-        Assert.Equal(CommandExit.Permission, CommandReasons.ExitOf(d.RefusalReason))
-        Assert.Equal(CommandStatus.Refused, CommandReasons.StatusOf(d.RefusalReason))
+        Dim d As AppDispatchDecision = Decide(Req("test-read"), WithTestVerb(AppCommandRisk.ReadsUserData), False, False, False)
+        Assert.Equal(AppCommandReason.SwitchOff, d.Refusal.Reason)
+        Assert.Equal(AppExitCode.Permission, AppCommandsProtocol.FmsReasonTable.Resolve(d.Refusal.Reason).ExitCode)
+        Assert.Equal(AppCommandStatus.Refused, AppCommandsProtocol.FmsReasonTable.Resolve(d.Refusal.Reason).AnswerStatus)
     End Sub
 
     <Fact>
     Public Sub A_restricted_verb_runs_once_the_setting_is_on()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("test-read"), WithTestVerb(CommandRisk.WritesUserData), True, False, False)
-        Assert.Null(d.RefusalReason)
+        Dim d As AppDispatchDecision = Decide(Req("test-read"), WithTestVerb(AppCommandRisk.WritesUserData), True, False, False)
+        Assert.True(d.IsAllowed)
         Assert.NotNull(d.Parsed)
     End Sub
 
@@ -362,90 +379,90 @@ Public Class AppCommandsTests
     Public Sub A_claimed_sibling_origin_never_lifts_the_setting()
         ' Item T.1: a window message cannot prove its sender, so the origin on the line is read and dropped. The line is
         ' parsed the way the receiver parses it: whatever origin it claims, the request is a command line request.
-        For Each risk As String In {CommandRisk.ReadsUserData, CommandRisk.WritesUserData, CommandRisk.LeavesMachine}
-            Dim line As String = Req("test-read", origin:="sibling").ToLine()
+        For Each risk As String In {AppCommandRisk.ReadsUserData, AppCommandRisk.WritesUserData, AppCommandRisk.LeavesMachine}
+            Dim line As String = AppCommandsProtocol.WriteRequestLine(Req("test-read", origin:="sibling"))
             Assert.Contains("sibling", line)
-            Dim parsed As CommandRequest = Nothing
-            Assert.True(CommandRequest.TryParse(line, parsed))
+            Dim parsed As AppCommandRequest = Nothing
+            Assert.True(AppCommandsProtocol.TryReadRequest(line, parsed))
             Assert.Equal(CommandOrigin.Cli, parsed.Origin)
-            Dim d As DispatchDecision = CommandDispatch.Decide(parsed, WithTestVerb(risk), False, False, False)
-            Assert.Equal(CommandReasons.SwitchOff, d.RefusalReason)
-            Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(Req("test-read", origin:="sibling"), WithTestVerb(risk), False, False, False).RefusalReason)
+            Dim d As AppDispatchDecision = Decide(parsed, WithTestVerb(risk), False, False, False)
+            Assert.Equal(AppCommandReason.SwitchOff, d.Refusal.Reason)
+            Assert.Equal(AppCommandReason.SwitchOff, Decide(Req("test-read", origin:="sibling"), WithTestVerb(risk), False, False, False).Refusal.Reason)
         Next
     End Sub
 
     <Fact>
     Public Sub A_claimed_sibling_origin_does_not_lift_the_setting_for_the_real_restricted_verbs()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         Dim checkedRestricted As Integer = 0
-        For Each spec As CommandSpec In manifest.Commands
-            If String.Equals(spec.Risk, CommandRisk.Safe, StringComparison.Ordinal) Then Continue For
+        For Each spec As AppManifestCommand In m.Commands
+            If String.Equals(spec.Risk, AppCommandRisk.Safe, StringComparison.Ordinal) Then Continue For
             If spec.IsNeverForwarded Then Continue For
             If spec.HasLegacyAlias Then Continue For
             checkedRestricted += 1
-            Dim request As CommandRequest = Req(spec.Name, origin:="sibling", args:=ValidArgsOf(spec))
-            Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(request, manifest, False, False, False).RefusalReason)
+            Dim request As AppCommandRequest = Req(spec.Name, origin:="sibling", args:=ValidArgsOf(spec))
+            Assert.Equal(AppCommandReason.SwitchOff, Decide(request, m, False, False, False).Refusal.Reason)
         Next
         Assert.True(checkedRestricted >= 2, "file current and screenshot window are restricted verbs with no legacy alias")
     End Sub
 
     <Fact>
     Public Sub Legacy_lifts_only_the_setting_and_only_for_a_verb_with_a_legacy_alias()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Dim receive As CommandSpec = manifest.Find("phone-code receive")
+        Dim m As AppCommandManifest = Manifest()
+        Dim receive As AppManifestCommand = m.Find("phone-code receive")
         Assert.True(receive.HasLegacyAlias)
-        Dim legacyRequest As CommandRequest = Req("phone-code receive", args:={"--secret-file", "C:\t\c.txt"})
+        Dim legacyRequest As AppCommandRequest = Req("phone-code receive", args:={"--secret-file", "C:\t\c.txt"})
         legacyRequest.Legacy = True
-        Assert.Null(CommandDispatch.Decide(legacyRequest, manifest, False, False, False).RefusalReason)
+        Assert.True(Decide(legacyRequest, m, False, False, False).IsAllowed)
         ' It lifts rule 13 only: the parser, elevation and busy all still apply.
-        Dim noArgs As CommandRequest = Req("phone-code receive")
+        Dim noArgs As AppCommandRequest = Req("phone-code receive")
         noArgs.Legacy = True
-        Assert.Equal(CommandReasons.BadArgument, CommandDispatch.Decide(noArgs, manifest, False, False, False).RefusalReason)
-        Assert.Equal(CommandReasons.Elevation, CommandDispatch.Decide(legacyRequest, manifest, False, False, True).RefusalReason)
-        Assert.Equal(CommandReasons.Busy, CommandDispatch.Decide(legacyRequest, manifest, False, True, False).RefusalReason)
+        Assert.Equal(AppCommandReason.BadArgument, Decide(noArgs, m, False, False, False).Refusal.Reason)
+        Assert.Equal(AppCommandReason.Elevation, Decide(legacyRequest, m, False, False, True).Refusal.Reason)
+        Assert.Equal(AppCommandReason.Busy, Decide(legacyRequest, m, False, True, False).Refusal.Reason)
         ' A verb with no legacy alias takes no lift from the member.
-        Dim shot As CommandSpec = manifest.Find("screenshot window")
+        Dim shot As AppManifestCommand = m.Find("screenshot window")
         Assert.False(shot.HasLegacyAlias)
-        Dim claim As CommandRequest = Req("screenshot window", args:=ValidArgsOf(shot))
+        Dim claim As AppCommandRequest = Req("screenshot window", args:=ValidArgsOf(shot))
         claim.Legacy = True
-        Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(claim, manifest, False, False, False).RefusalReason)
+        Assert.Equal(AppCommandReason.SwitchOff, Decide(claim, m, False, False, False).Refusal.Reason)
         ' The member rides the line only when true, and a line without it reads false.
-        Dim plain As CommandRequest = Nothing
-        Assert.True(CommandRequest.TryParse(Req("status").ToLine(), plain))
+        Dim plain As AppCommandRequest = Nothing
+        Assert.True(AppCommandsProtocol.TryReadRequest(AppCommandsProtocol.WriteRequestLine(Req("status")), plain))
         Assert.False(plain.Legacy)
-        Assert.DoesNotContain("legacy", Req("status").ToLine())
-        Dim carried As CommandRequest = Nothing
-        Assert.True(CommandRequest.TryParse(legacyRequest.ToLine(), carried))
+        Assert.DoesNotContain("legacy", AppCommandsProtocol.WriteRequestLine(Req("status")))
+        Dim carried As AppCommandRequest = Nothing
+        Assert.True(AppCommandsProtocol.TryReadRequest(AppCommandsProtocol.WriteRequestLine(legacyRequest), carried))
         Assert.True(carried.Legacy)
     End Sub
 
     <Fact>
     Public Sub A_safe_verb_is_never_gated()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("status"), ViewerCommandTable.Build(), False, False, False)
-        Assert.Null(d.RefusalReason)
+        Dim d As AppDispatchDecision = Decide(Req("status"), Manifest(), False, False, False)
+        Assert.True(d.IsAllowed)
     End Sub
 
     <Fact>
     Public Sub A_busy_window_answers_busy_11()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("show"), ViewerCommandTable.Build(), False, True, False)
-        Assert.Equal(CommandReasons.Busy, d.RefusalReason)
-        Assert.Equal(CommandExit.NotReady, CommandReasons.ExitOf(d.RefusalReason))
-        Assert.Equal(CommandStatus.Busy, CommandReasons.StatusOf(d.RefusalReason))
+        Dim d As AppDispatchDecision = Decide(Req("show"), Manifest(), False, True, False)
+        Assert.Equal(AppCommandReason.Busy, d.Refusal.Reason)
+        Assert.Equal(AppExitCode.NotReady, AppCommandsProtocol.FmsReasonTable.Resolve(d.Refusal.Reason).ExitCode)
+        Assert.Equal(AppCommandStatus.Busy, AppCommandsProtocol.FmsReasonTable.Resolve(d.Refusal.Reason).AnswerStatus)
     End Sub
 
     <Fact>
     Public Sub A_newer_schema_is_refused_with_exit_2()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("status", schema:=2), ViewerCommandTable.Build(), True, False, False)
-        Assert.Equal(CommandReasons.Schema, d.RefusalReason)
-        Assert.Equal(CommandExit.NotProven, CommandReasons.ExitOf(d.RefusalReason))
+        Dim d As AppDispatchDecision = Decide(Req("status", schema:=2), Manifest(), True, False, False)
+        Assert.Equal(AppCommandReason.Schema, d.Refusal.Reason)
+        Assert.Equal(AppExitCode.NotProven, AppCommandsProtocol.FmsReasonTable.Resolve(d.Refusal.Reason).ExitCode)
     End Sub
 
     <Fact>
     Public Sub An_elevated_receiver_refuses_a_caller_that_is_not()
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("quit"), ViewerCommandTable.Build(), True, False, True)
-        Assert.Equal(CommandReasons.Elevation, d.RefusalReason)
-        Assert.Equal(CommandExit.Permission, CommandReasons.ExitOf(d.RefusalReason))
-        Assert.Null(CommandDispatch.Decide(Req("quit", callerElevated:=True), ViewerCommandTable.Build(), True, False, True).RefusalReason)
+        Dim d As AppDispatchDecision = Decide(Req("quit"), Manifest(), True, False, True)
+        Assert.Equal(AppCommandReason.Elevation, d.Refusal.Reason)
+        Assert.Equal(AppExitCode.Permission, AppCommandsProtocol.FmsReasonTable.Resolve(d.Refusal.Reason).ExitCode)
+        Assert.True(Decide(Req("quit", callerElevated:=True), Manifest(), True, False, True).IsAllowed)
     End Sub
 
     <Fact>
@@ -460,11 +477,12 @@ Public Class AppCommandsTests
             {"error", Tuple.Create("failed", 1)}, {"no-space", Tuple.Create("failed", 13)},
             {"io-error", Tuple.Create("failed", 14)}, {"network", Tuple.Create("failed", 15)},
             {"response-too-large", Tuple.Create("failed", 1)}, {"exists", Tuple.Create("failed", 11)},
-            {"untrusted-cert", Tuple.Create("refused", 10)}}
+            {"untrusted-cert", Tuple.Create("refused", 10)}, {"needs-person", Tuple.Create("refused", 12)}}
         Assert.Equal(expected.Count, CommandReasons.All.Length)
         For Each reason As String In CommandReasons.All
-            Assert.Equal(expected(reason).Item1, CommandReasons.StatusOf(reason))
-            Assert.Equal(expected(reason).Item2, CommandReasons.ExitOf(reason))
+            Dim entry As AppReasonRow = AppCommandsProtocol.FmsReasonTable.Resolve(reason)
+            Assert.Equal(expected(reason).Item1, entry.AnswerStatus)
+            Assert.Equal(expected(reason).Item2, entry.ExitCode)
         Next
     End Sub
 
@@ -473,67 +491,67 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub An_answer_belongs_to_a_request_only_by_its_own_non_empty_request_id()
         Dim id As String = Guid.NewGuid().ToString("D")
-        Assert.True(CommandResponse.Done(id, "ok").IsAnswerTo(id))
-        Assert.True(CommandResponse.Done(id.ToUpperInvariant(), "ok").IsAnswerTo(id))
-        Assert.False(CommandResponse.Done(String.Empty, "x").IsAnswerTo(id))
-        Assert.False(CommandResponse.Done(Nothing, "x").IsAnswerTo(id))
-        Assert.False(CommandResponse.Done(Guid.NewGuid().ToString("D"), "x").IsAnswerTo(id))
+        Assert.True(AppCommandsProtocol.IsAnswerTo(AppCommandsProtocol.DoneResponse(id, "ok"), id))
+        Assert.True(AppCommandsProtocol.IsAnswerTo(AppCommandsProtocol.DoneResponse(id.ToUpperInvariant(), "ok"), id))
+        Assert.False(AppCommandsProtocol.IsAnswerTo(AppCommandsProtocol.DoneResponse(String.Empty, "x"), id))
+        Assert.False(AppCommandsProtocol.IsAnswerTo(AppCommandsProtocol.DoneResponse(Nothing, "x"), id))
+        Assert.False(AppCommandsProtocol.IsAnswerTo(AppCommandsProtocol.DoneResponse(Guid.NewGuid().ToString("D"), "x"), id))
         ' Both callers read an answer that is not theirs as unreadable (exit 2) and never take its code.
         Dim client As String = SourceText("src", "AppCommands", "ViewerCommandClient.vb")
-        Assert.Contains("response.IsAnswerTo(requestId)", client)
-        Assert.Contains("CommandReasons.Schema, AppCommandsText.ForReason(CommandReasons.Schema)", client)
+        Assert.Contains("AppCommandsProtocol.IsAnswerTo(response, requestId)", client)
+        Assert.Contains("AppCommandReason.Schema, AppCommandsText.ForReason(AppCommandReason.Schema)", client)
     End Sub
 
     <Fact>
     Public Sub A_response_line_over_64_KiB_fails_with_response_too_large_and_keeps_the_request_id()
         Dim id As String = Guid.NewGuid().ToString("D")
-        Dim small As CommandResponse = CommandResponse.Done(id, "ok")
-        Assert.Equal(small.ToLine(), small.ToBoundedLine("too large"))
-        Dim data As New JsonObject()
-        data.Add("blob", New String("x"c, CommandBounds.MaxResponseBytes))
-        Dim big As CommandResponse = CommandResponse.Done(id, "ok", data)
-        Dim line As String = big.ToBoundedLine("too large")
+        Dim small As AppCommandResponse = AppCommandsProtocol.DoneResponse(id, "ok")
+        Assert.Equal(AppCommandsProtocol.WriteResponseLine(small), AppCommandsProtocol.WriteBoundedResponseLine(small, "too large"))
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("blob", AppJsonValue.Text(New String("x"c, CommandBounds.MaxResponseBytes)))
+        Dim big As AppCommandResponse = AppCommandsProtocol.DoneResponse(id, "ok", data)
+        Dim line As String = AppCommandsProtocol.WriteBoundedResponseLine(big, "too large")
         Assert.True(Encoding.UTF8.GetByteCount(line) <= CommandBounds.MaxResponseBytes)
-        Dim back As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse(line, back))
+        Dim back As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse(line, back))
         Assert.Equal(id, back.RequestId)
-        Assert.Equal(CommandStatus.Failed, back.Status)
-        Assert.Equal(CommandReasons.ResponseTooLarge, back.Reason)
-        Assert.Equal(CommandExit.Failed, back.ExitCode)
+        Assert.Equal(AppCommandStatus.Failed, back.Status)
+        Assert.Equal(AppCommandReason.ResponseTooLarge, back.Reason)
+        Assert.Equal(AppExitCode.Failed, back.ExitCode)
         Assert.Null(back.Data)
         ' The one place a reply is finished writes through the bound, in both programs.
-        Assert.Contains("ToBoundedLine(", SourceText("src", "Main_Form.AppCommands.vb"))
-        Assert.Contains("ToBoundedLine(", SourceText("src", "FastMediaSorterCompanion", "TrayContext.AppCommands.vb"))
+        Assert.Contains("WriteBoundedResponseLine(", SourceText("src", "Main_Form.AppCommands.vb"))
+        Assert.Contains("WriteBoundedResponseLine(", SourceText("src", "FastMediaSorterCompanion", "TrayContext.AppCommands.vb"))
     End Sub
 
     <Fact>
     Public Sub A_line_that_cannot_be_read_is_answered_only_into_the_own_reply_file()
         Dim reply As String = CommandFiles.ReplyPathFor(ViewerCommandTable.ReplyFolder, Guid.NewGuid().ToString("D"))
-        Dim noId As New JsonObject()
-        noId.Add("schemaVersion", 1)
-        noId.Add("command", "status")
-        noId.Add("replyPath", reply)
+        Dim noId As AppJsonValue = AppCommandsProtocol.JsonObj()
+        noId.Add("schemaVersion", AppJsonValue.Number(1L))
+        noId.Add("command", AppJsonValue.Text("status"))
+        noId.Add("replyPath", AppJsonValue.Text(reply))
         Dim replyOut As String = Nothing
         Dim reason As String = Nothing
-        Assert.True(CommandDispatch.TryAnswerUnreadable(CommandJson.ToLine(noId), ViewerCommandTable.ReplyFolder, replyOut, reason))
+        Assert.True(AppCommandsProtocol.TryAnswerUnreadable(AppCommandsProtocol.ToJsonLine(noId), ViewerCommandTable.ReplyFolder, replyOut, reason))
         Assert.Equal(reply, replyOut)
-        Assert.Equal(CommandReasons.BadArgument, reason)
+        Assert.Equal(AppCommandReason.BadArgument, reason)
         ' Over the bound of rule 3: too-large.
-        Dim fat As New JsonObject()
-        fat.Add("replyPath", reply)
-        fat.Add("padding", New String("x"c, CommandBounds.MaxRequestBytes))
-        Assert.True(CommandDispatch.TryAnswerUnreadable(CommandJson.ToLine(fat), ViewerCommandTable.ReplyFolder, replyOut, reason))
-        Assert.Equal(CommandReasons.TooLarge, reason)
+        Dim fat As AppJsonValue = AppCommandsProtocol.JsonObj()
+        fat.Add("replyPath", AppJsonValue.Text(reply))
+        fat.Add("padding", AppJsonValue.Text(New String("x"c, CommandBounds.MaxRequestBytes)))
+        Assert.True(AppCommandsProtocol.TryAnswerUnreadable(AppCommandsProtocol.ToJsonLine(fat), ViewerCommandTable.ReplyFolder, replyOut, reason))
+        Assert.Equal(AppCommandReason.TooLarge, reason)
         ' No answer: not JSON, no reply path, a path outside the reply folder, a name that is not a GUID, another program's folder.
-        Assert.False(CommandDispatch.TryAnswerUnreadable("not json", ViewerCommandTable.ReplyFolder, replyOut, reason))
-        Assert.False(CommandDispatch.TryAnswerUnreadable("{""command"":""status""}", ViewerCommandTable.ReplyFolder, replyOut, reason))
-        Dim outside As New JsonObject()
-        outside.Add("replyPath", "C:\Windows\Temp\" & Guid.NewGuid().ToString("D") & ".reply.json")
-        Assert.False(CommandDispatch.TryAnswerUnreadable(CommandJson.ToLine(outside), ViewerCommandTable.ReplyFolder, replyOut, reason))
-        Dim named As New JsonObject()
-        named.Add("replyPath", CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder) & "\a-name.reply.json")
-        Assert.False(CommandDispatch.TryAnswerUnreadable(CommandJson.ToLine(named), ViewerCommandTable.ReplyFolder, replyOut, reason))
-        Assert.False(CommandDispatch.TryAnswerUnreadable(CommandJson.ToLine(noId), ShareManagerCommandTable.ReplyFolder, replyOut, reason))
+        Assert.False(AppCommandsProtocol.TryAnswerUnreadable("not json", ViewerCommandTable.ReplyFolder, replyOut, reason))
+        Assert.False(AppCommandsProtocol.TryAnswerUnreadable("{""command"":""status""}", ViewerCommandTable.ReplyFolder, replyOut, reason))
+        Dim outside As AppJsonValue = AppCommandsProtocol.JsonObj()
+        outside.Add("replyPath", AppJsonValue.Text("C:\Windows\Temp\" & Guid.NewGuid().ToString("D") & ".reply.json"))
+        Assert.False(AppCommandsProtocol.TryAnswerUnreadable(AppCommandsProtocol.ToJsonLine(outside), ViewerCommandTable.ReplyFolder, replyOut, reason))
+        Dim named As AppJsonValue = AppCommandsProtocol.JsonObj()
+        named.Add("replyPath", AppJsonValue.Text(CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder) & "\a-name.reply.json"))
+        Assert.False(AppCommandsProtocol.TryAnswerUnreadable(AppCommandsProtocol.ToJsonLine(named), ViewerCommandTable.ReplyFolder, replyOut, reason))
+        Assert.False(AppCommandsProtocol.TryAnswerUnreadable(AppCommandsProtocol.ToJsonLine(noId), ShareManagerCommandTable.ReplyFolder, replyOut, reason))
         ' Both receivers answer such a line with an empty request id.
         Assert.Contains("TryAnswerUnreadable(", SourceText("src", "Main_Form.AppCommands.vb"))
         Assert.Contains("TryAnswerUnreadable(", SourceText("src", "FastMediaSorterCompanion", "TrayContext.vb"))
@@ -541,13 +559,13 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub Quit_takes_stop_jobs_as_a_bool_option_and_the_busy_refusal_names_it()
-        Dim quit As CommandSpec = ViewerCommandTable.Build().Find("quit")
-        Dim stopJobs As CommandArg = quit.FindOption("stop-jobs")
+        Dim quit As AppManifestCommand = Manifest().Find("quit")
+        Dim stopJobs As AppManifestArg = quit.FindOption("stop-jobs")
         Assert.NotNull(stopJobs)
-        Assert.Equal("bool", stopJobs.Kind)
-        Dim parsed As ParsedCommand = Nothing
-        Assert.Null(CommandLineParser.Parse({"quit", "--stop-jobs"}, ViewerCommandTable.Build(), parsed))
-        Assert.True(parsed.Flag("stop-jobs"))
+        Assert.Equal(AppArgumentKind.Bool, stopJobs.Kind)
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(Manifest(), {"quit", "--stop-jobs"}, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(result.IsParsed)
+        Assert.True(result.Parsed.Flag("stop-jobs"))
         Dim handler As String = SourceText("src", "Main_Form.AppCommands.vb")
         Assert.Contains("parsed.Flag(""stop-jobs"")", handler)
         Assert.Contains("AppCommandsText.QuitWhileJobsRun()", handler)
@@ -559,101 +577,99 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub A_request_line_round_trips_and_has_no_line_break()
-        Dim r As CommandRequest = Req("status", args:={"--result", "C:\out\""x"".json"})
+        Dim r As AppCommandRequest = Req("status", args:={"--result", "C:\out\""x"".json"})
         r.WorkingDir = "C:\work"
         r.ReplyPath = "C:\temp\x.reply.json"
-        r.CallerPid = 4242
-        Dim line As String = r.ToLine()
+        r.Extra = AppCommandsProtocol.CreateRequestExtra(4242, False)
+        Dim line As String = AppCommandsProtocol.WriteRequestLine(r)
         Assert.DoesNotContain(vbLf, line)
         Assert.DoesNotContain(vbCr, line)
-        Dim back As CommandRequest = Nothing
-        Assert.True(CommandRequest.TryParse(line, back))
+        Dim back As AppCommandRequest = Nothing
+        Assert.True(AppCommandsProtocol.TryReadRequest(line, back))
         Assert.Equal("status", back.Command)
         Assert.Equal({"--result", "C:\out\""x"".json"}, back.Args.ToArray())
         Assert.Equal(r.RequestId, back.RequestId)
-        Assert.Equal(4242, back.CallerPid)
+        Assert.Equal(4242, AppCommandsProtocol.GetCallerPid(back))
         Assert.Equal("C:\temp\x.reply.json", back.ReplyPath)
     End Sub
 
     <Fact>
     Public Sub A_malformed_request_is_not_a_request()
-        Dim r As CommandRequest = Nothing
-        Assert.False(CommandRequest.TryParse("{""schemaVersion"":1", r))
-        Assert.False(CommandRequest.TryParse("{""schemaVersion"":1,""command"":""status""}", r))
-        Assert.False(CommandRequest.TryParse("[1,2]", r))
-        Assert.False(CommandRequest.TryParse(New String("["c, 100) & New String("]"c, 100), r))
+        Dim r As AppCommandRequest = Nothing
+        Assert.False(AppCommandsProtocol.TryReadRequest("{""schemaVersion"":1", r))
+        Assert.False(AppCommandsProtocol.TryReadRequest("{""schemaVersion"":1,""command"":""status""}", r))
+        Assert.False(AppCommandsProtocol.TryReadRequest("[1,2]", r))
+        Assert.False(AppCommandsProtocol.TryReadRequest(New String("["c, 100) & New String("]"c, 100), r))
     End Sub
 
     <Fact>
     Public Sub A_response_line_round_trips_and_omits_reason_on_done()
-        Dim data As New JsonObject()
-        data.Add("ready", True)
-        Dim done As CommandResponse = CommandResponse.Done("id-1", "Ready.", data)
-        done.Reason = CommandReasons.Busy
-        Dim line As String = done.ToLine()
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("ready", AppJsonValue.Flag(True))
+        Dim done As AppCommandResponse = AppCommandsProtocol.DoneResponse("id-1", "Ready.", data)
+        done.Reason = AppCommandReason.Busy
+        Dim line As String = AppCommandsProtocol.WriteResponseLine(done)
         Assert.DoesNotContain("""reason""", line)
-        Dim back As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse(line, back))
-        Assert.Equal(CommandStatus.Done, back.Status)
-        Assert.True(back.Data.GetBool("ready", False))
+        Dim back As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse(line, back))
+        Assert.Equal(AppCommandStatus.Done, back.Status)
+        Assert.True(AppCommandsProtocol.GetBool(back.Data, "ready", False))
     End Sub
 
     <Fact>
     Public Sub An_exit_code_outside_the_vocabulary_reads_as_failure()
-        Dim back As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse("{""schemaVersion"":1,""requestId"":""x"",""status"":""failed"",""exitCode"":99}", back))
-        Assert.Equal(CommandExit.Failed, back.ExitCode)
+        Dim back As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse("{""schemaVersion"":1,""requestId"":""x"",""status"":""failed"",""exitCode"":99}", back))
+        Assert.Equal(AppExitCode.Failed, back.ExitCode)
     End Sub
 
     <Fact>
     Public Sub App_commands_0_6_recognizes_container_exit_band_20_to_24_and_optional_command_verdict()
         For Each code As Integer In {0, 1, 2, 10, 11, 12, 13, 14, 15, 16, 20, 21, 22, 23, 24}
-            Assert.True(CommandExit.IsKnown(code), code.ToString())
+            Assert.True(AppExitCode.IsKnown(code), code.ToString())
         Next
         For Each code As Integer In {3, 9, 17, 19, 25, 99}
-            Assert.False(CommandExit.IsKnown(code), code.ToString())
+            Assert.False(AppExitCode.IsKnown(code), code.ToString())
         Next
 
-        Assert.Equal("Done", CommandResponse.VerdictFor(CommandStatus.Done, CommandExit.Done))
-        Assert.Equal("Done", CommandResponse.VerdictFor(CommandStatus.Accepted, CommandExit.Done))
-        Assert.Equal("Failed", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Failed))
-        Assert.Equal("Failed", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerCredentialOrTamper))
-        Assert.Equal("Failed", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerDamaged))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.NotProven))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Usage))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Network))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerUnsupported))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerTransportUnavailable))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.ContainerBusy))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Refused, CommandExit.Usage))
-        Assert.Equal("Not proven", CommandResponse.VerdictFor(CommandStatus.Busy, CommandExit.NotReady))
-        Assert.Equal("Stopped", CommandResponse.VerdictFor(CommandStatus.Failed, CommandExit.Stopped))
+        Assert.Equal("Done", AppCommandVerdict.From(AppCommandStatus.Done, AppExitCode.Done))
+        Assert.Equal("Done", AppCommandVerdict.From(AppCommandStatus.Accepted, AppExitCode.Done))
+        Assert.Equal("Failed", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.Failed))
+        Assert.Equal("Failed", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.ContainerCredentialOrTamper))
+        Assert.Equal("Failed", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.ContainerDamaged))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.NotProven))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.Usage))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.Network))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.ContainerUnsupported))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.ContainerTransportUnavailable))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.ContainerBusy))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Refused, AppExitCode.Usage))
+        Assert.Equal("Not proven", AppCommandVerdict.From(AppCommandStatus.Busy, AppExitCode.NotReady))
+        Assert.Equal("Stopped", AppCommandVerdict.From(AppCommandStatus.Failed, AppExitCode.Stopped))
 
-        Dim resp As CommandResponse = CommandResponse.Done("id-06", "Ready.")
-        resp.Command = "status"
-        Dim line As String = resp.ToLine()
+        Dim resp As AppCommandResponse = AppCommandsProtocol.DoneResponse("id-06", "Ready.", command:="status")
+        Dim line As String = AppCommandsProtocol.WriteResponseLine(resp)
         Assert.Contains("""command"":""status""", line)
         Assert.Contains("""verdict"":""Done""", line)
-        Dim parsed As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse(line, parsed))
+        Dim parsed As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse(line, parsed))
         Assert.Equal("status", parsed.Command)
         Assert.Equal("Done", parsed.Verdict)
 
-        Dim withoutCmd As CommandResponse = CommandResponse.ForReason("id-06b", CommandReasons.BadArgument, "Bad.")
-        Dim noCmdLine As String = withoutCmd.ToLine()
+        Dim withoutCmd As AppCommandResponse = AppCommandsProtocol.ReasonResponse("id-06b", AppCommandReason.BadArgument, "Bad.")
+        Dim noCmdLine As String = AppCommandsProtocol.WriteResponseLine(withoutCmd)
         Assert.DoesNotContain("""command""", noCmdLine)
         Assert.Contains("""verdict"":""Not proven""", noCmdLine)
 
-        Dim data As New JsonObject()
-        data.Add("blob", New String("x"c, CommandBounds.MaxResponseBytes))
-        Dim big As CommandResponse = CommandResponse.Done("id-06c", "ok", data)
-        big.Command = "share list"
-        Dim boundedLine As String = big.ToBoundedLine("too large")
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("blob", AppJsonValue.Text(New String("x"c, CommandBounds.MaxResponseBytes)))
+        Dim big As AppCommandResponse = AppCommandsProtocol.DoneResponse("id-06c", "ok", data, command:="share list")
+        Dim boundedLine As String = AppCommandsProtocol.WriteBoundedResponseLine(big, "too large")
         Assert.Contains("""command"":""share list""", boundedLine)
         Assert.Contains("""verdict"":""Failed""", boundedLine)
 
-        Dim containerResp As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse("{""schemaVersion"":1,""requestId"":""c"",""command"":""fdsec"",""status"":""failed"",""verdict"":""Not proven"",""exitCode"":22}", containerResp))
+        Dim containerResp As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse("{""schemaVersion"":1,""requestId"":""c"",""command"":""fdsec"",""status"":""failed"",""verdict"":""Not proven"",""exitCode"":22}", containerResp))
         Assert.Equal(22, containerResp.ExitCode)
         Assert.Equal("fdsec", containerResp.Command)
         Assert.Equal("Not proven", containerResp.Verdict)
@@ -664,14 +680,14 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub A_reply_path_is_accepted_only_in_the_reply_folder_and_named_by_the_id()
         Dim id As String = Guid.NewGuid().ToString("D")
-        Dim good As New CommandRequest With {.RequestId = id, .ReplyPath = CommandFiles.ReplyPathFor(ViewerCommandTable.ReplyFolder, id)}
+        Dim good As New AppCommandRequest With {.RequestId = id, .ReplyPath = CommandFiles.ReplyPathFor(ViewerCommandTable.ReplyFolder, id)}
         Assert.True(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, good))
-        Dim elsewhere As New CommandRequest With {.RequestId = id, .ReplyPath = "C:\Windows\" & id & ".reply.json"}
+        Dim elsewhere As New AppCommandRequest With {.RequestId = id, .ReplyPath = "C:\Windows\" & id & ".reply.json"}
         Assert.False(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, elsewhere))
-        Dim climbing As New CommandRequest With {.RequestId = id,
+        Dim climbing As New AppCommandRequest With {.RequestId = id,
             .ReplyPath = Path.Combine(CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder), "..", id & ".reply.json")}
         Assert.False(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, climbing))
-        Dim notGuid As New CommandRequest With {.RequestId = "..\evil", .ReplyPath = CommandFiles.ReplyPathFor(ViewerCommandTable.ReplyFolder, "..\evil")}
+        Dim notGuid As New AppCommandRequest With {.RequestId = "..\evil", .ReplyPath = CommandFiles.ReplyPathFor(ViewerCommandTable.ReplyFolder, "..\evil")}
         Assert.False(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, notGuid))
     End Sub
 
@@ -679,9 +695,9 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub The_reply_folder_follows_the_account_and_not_the_process_temporary_folder()
-        Assert.Equal("C:\acc\tmp", CommandFiles.ChooseTempPath("C:\acc\tmp", "C:\acc\temp", "D:\redirected"))
-        Assert.Equal("C:\acc\temp", CommandFiles.ChooseTempPath(Nothing, "C:\acc\temp", "D:\redirected"))
-        Assert.Equal("D:\redirected", CommandFiles.ChooseTempPath("", "%NOWHERE%\temp", "D:\redirected"))
+        Assert.Equal("C:\acc\tmp", AppReplyFile.ChooseTempPath("C:\acc\tmp", "C:\acc\temp", "D:\redirected"))
+        Assert.Equal("C:\acc\temp", AppReplyFile.ChooseTempPath(Nothing, "C:\acc\temp", "D:\redirected"))
+        Assert.Equal("D:\redirected", AppReplyFile.ChooseTempPath("", "%NOWHERE%\temp", "D:\redirected"))
         Assert.Equal(Path.Combine(CommandFiles.AccountTempPath(), ViewerCommandTable.ReplyFolder),
                      CommandFiles.ReplyDirectory(ViewerCommandTable.ReplyFolder))
     End Sub
@@ -689,7 +705,7 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub A_reply_path_under_the_receivers_own_temporary_folder_is_still_accepted()
         Dim id As String = Guid.NewGuid().ToString("D")
-        Dim older As New CommandRequest With {.RequestId = id,
+        Dim older As New AppCommandRequest With {.RequestId = id,
             .ReplyPath = Path.Combine(Path.GetTempPath(), ViewerCommandTable.ReplyFolder, id & ".reply.json")}
         Assert.True(CommandFiles.IsValidReplyPath(ViewerCommandTable.ReplyFolder, older))
         Assert.True(CommandFiles.IsValidReplyFile(ViewerCommandTable.ReplyFolder, older.ReplyPath))
@@ -707,12 +723,12 @@ Public Class AppCommandsTests
         Dim dir As String = ScratchFolder()
         Try
             Dim target As String = Path.Combine(dir, "r.json")
-            Dim data As New JsonObject()
-            data.Add("pid", 7)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("pid", AppJsonValue.Number(7L))
             CommandFiles.WriteResult(target, data)
             Assert.Equal("{""pid"": 7}" & vbLf, File.ReadAllText(target).Replace(vbLf & "  ", "").Replace(vbLf & "}", "}"))
             Assert.Equal(New UTF8Encoding(False).GetBytes("{" & vbLf & "  ""pid"": 7" & vbLf & "}" & vbLf), File.ReadAllBytes(target))
-            CommandFiles.WriteResult(target, Nothing)
+            CommandFiles.WriteResult(target, DirectCast(Nothing, AppJsonValue))
             Assert.Equal("{}" & vbLf, File.ReadAllText(target))
             Assert.Equal(New UTF8Encoding(False).GetBytes("{}" & vbLf), File.ReadAllBytes(target))
             Assert.Single(Directory.GetFiles(dir))
@@ -731,23 +747,21 @@ Public Class AppCommandsTests
             CommandFiles.WriteWhole(target, first)
 
             Dim locked As New ManualResetEventSlim(False)
-            Dim release As New ManualResetEventSlim(False)
-            Dim holder As Task = Task.Run(
+            Dim startedWrite As New ManualResetEventSlim(False)
+            Dim holder As New Thread(
                 Sub()
                     Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
                         locked.Set()
-                        release.Wait(2000)
+                        startedWrite.Wait(5000)
+                        Thread.Sleep(120)
                     End Using
-                End Sub)
-            Assert.True(locked.Wait(2000))
-            Dim releaser As Task = Task.Run(
-                Sub()
-                    Thread.Sleep(120)
-                    release.Set()
-                End Sub)
+                End Sub) With {.IsBackground = True}
+            holder.Start()
+            Assert.True(locked.Wait(10000))
+            startedWrite.Set()
 
             CommandFiles.WriteWhole(target, second)
-            Task.WaitAll(holder, releaser)
+            Assert.True(holder.Join(5000))
 
             Assert.Equal(second, File.ReadAllBytes(target))
             Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
@@ -805,7 +819,7 @@ Public Class AppCommandsTests
             Assert.Empty(Directory.GetFileSystemEntries(dir))
             ' The reply and --result files keep their own rule: those folders are the product's and are created.
             Dim result As String = Path.Combine(dir, "made", "r.json")
-            CommandFiles.WriteResult(result, Nothing)
+            CommandFiles.WriteResult(result, DirectCast(Nothing, AppJsonValue))
             Assert.True(File.Exists(result))
         Finally
             Directory.Delete(dir, True)
@@ -837,9 +851,9 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub The_log_line_keeps_option_names_and_drops_every_value()
-        Dim r As CommandRequest = Req("status", args:={"--result", "C:\Users\secret-name\r.json", "--secret-file=C:\keys\k.txt", "--json"})
-        r.CallerPid = 99
-        Dim line As String = CommandDispatch.DescribeForLog(r, CommandResponse.Done(r.RequestId, "ok"))
+        Dim r As AppCommandRequest = Req("status", args:={"--result", "C:\Users\secret-name\r.json", "--secret-file=C:\keys\k.txt", "--json"})
+        r.Extra = AppCommandsProtocol.CreateRequestExtra(99, False)
+        Dim line As String = AppCommandsProtocol.DescribeForLog(r, AppCommandsProtocol.DoneResponse(r.RequestId, "ok"))
         Assert.Contains("App command: status", line)
         Assert.Contains("origin=cli", line)
         Assert.Contains("caller=99", line)
@@ -855,51 +869,51 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub Open_takes_one_target_and_the_switch_on_either_side()
-        Dim plain As ParsedCommand = ParseOk("open", "D:\Photos\2026")
-        Assert.Equal("open", plain.Spec.Name)
-        Assert.Equal("D:\Photos\2026", plain.Positionals.Single())
+        Dim plain As AppParsedCommand = ParseOk("open", "D:\Photos\2026")
+        Assert.Equal("open", plain.Command.Name)
+        Assert.Equal("D:\Photos\2026", plain.Values.Single())
         Assert.False(plain.Flag("no-back"))
         Assert.True(ParseOk("open", "D:\Photos\2026", "--no-back").Flag("no-back"))
-        Dim before As ParsedCommand = ParseOk("open", "--no-back", "D:\Photos\2026")
+        Dim before As AppParsedCommand = ParseOk("open", "--no-back", "D:\Photos\2026")
         Assert.True(before.Flag("no-back"))
-        Assert.Equal("D:\Photos\2026", before.Positionals.Single())
-        Assert.Equal("open", ParseOk("OPEN", "x.jpg").Spec.Name)
-        Assert.Equal("\\nas\media\clip.mp4", ParseOk("open", "\\nas\media\clip.mp4").Positionals.Single())
-        Assert.Equal("smb://nas/media", ParseOk("open", "smb://nas/media").Positionals.Single())
+        Assert.Equal("D:\Photos\2026", before.Values.Single())
+        Assert.Equal("open", ParseOk("OPEN", "x.jpg").Command.Name)
+        Assert.Equal("\\nas\media\clip.mp4", ParseOk("open", "\\nas\media\clip.mp4").Values.Single())
+        Assert.Equal("smb://nas/media", ParseOk("open", "smb://nas/media").Values.Single())
     End Sub
 
     <Fact>
     Public Sub Open_without_a_target_or_with_two_is_exit_10()
-        Dim missing As ParseRefusal = Parse("open")
-        Assert.Equal(CommandLineParser.DetailMissingArgument, missing.Detail)
-        Assert.Equal("target", missing.Token)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(missing.Reason))
-        Assert.Equal(CommandLineParser.DetailExtraValue, Parse("open", "a.jpg", "b.jpg").Detail)
-        Assert.Equal(CommandLineParser.DetailUnknownOption, Parse("open", "a.jpg", "--frob").Detail)
+        Dim missing As AppCommandRefusal = Parse("open")
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(missing))
+        Assert.Equal("target", AppCommandsProtocol.NormalizeOffendingWord(missing))
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(missing.Reason).ExitCode)
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(Parse("open", "a.jpg", "b.jpg")))
+        Assert.Equal(AppCommandsProtocol.DetailUnknownOption, AppCommandsProtocol.MapParseDetail(Parse("open", "a.jpg", "--frob")))
     End Sub
 
     <Fact>
     Public Sub Open_takes_the_target_or_target_file_and_never_both()
         ' APP-COMMANDS 0.2 items H.2 and R.4.
-        Dim fromFile As ParsedCommand = ParseOk("open", "--target-file", "C:\temp\address.txt")
-        Assert.Empty(fromFile.Positionals)
+        Dim fromFile As AppParsedCommand = ParseOk("open", "--target-file", "C:\temp\address.txt")
+        Assert.Empty(fromFile.Values)
         Assert.Equal("C:\temp\address.txt", fromFile.Value("target-file"))
-        Dim both As ParseRefusal = Parse("open", "smb://nas/media", "--target-file", "C:\temp\address.txt")
-        Assert.Equal(CommandLineParser.DetailExtraValue, both.Detail)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(both.Reason))
+        Dim both As AppCommandRefusal = Parse("open", "smb://nas/media", "--target-file", "C:\temp\address.txt")
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(both))
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(both.Reason).ExitCode)
     End Sub
 
     <Fact>
     Public Sub Open_keeps_repeated_selected_files_in_order_and_resolves_the_requested_start()
-        Dim parsed As ParsedCommand = ParseOk("open", "--file", "a.jpg", "--file", "sub\b.jpg", "--start-file", "sub\b.jpg")
+        Dim parsed As AppParsedCommand = ParseOk("open", "--file", "a.jpg", "--file", "sub\b.jpg", "--start-file", "sub\b.jpg")
         Dim resolved As String() = Nothing
         Dim startIndex As Integer
-        Assert.True(OpenTargets.TryResolveExplicitFiles("C:\work", parsed.Options("file"), parsed.Value("start-file"), resolved, startIndex))
+        Assert.True(OpenTargets.TryResolveExplicitFiles("C:\work", New List(Of String)(parsed.Options("file")), parsed.Value("start-file"), resolved, startIndex))
         Assert.Equal(New String() {"C:\work\a.jpg", "C:\work\sub\b.jpg"}, resolved)
         Assert.Equal(1, startIndex)
 
-        Dim mismatch As ParsedCommand = ParseOk("open", "--file", "a.jpg", "--start-file", "b.jpg")
-        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", mismatch.Options("file"), mismatch.Value("start-file"), resolved, startIndex))
+        Dim mismatch As AppParsedCommand = ParseOk("open", "--file", "a.jpg", "--start-file", "b.jpg")
+        Assert.False(OpenTargets.TryResolveExplicitFiles("C:\work", New List(Of String)(mismatch.Options("file")), mismatch.Value("start-file"), resolved, startIndex))
         Assert.Null(resolved)
         Assert.Equal(-1, startIndex)
 
@@ -915,17 +929,18 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub Open_refuses_mixing_an_explicit_file_list_with_a_single_target()
-        Dim mixed As ParseRefusal = Parse("open", "a.jpg", "--file", "b.jpg")
-        Assert.Equal(CommandLineParser.DetailExtraValue, mixed.Detail)
-        Assert.Equal(CommandExit.Usage, CommandReasons.ExitOf(mixed.Reason))
-        Dim targetFileAndList As ParseRefusal = Parse("open", "--target-file", "target.txt", "--file", "b.jpg")
-        Assert.Equal(CommandLineParser.DetailExtraValue, targetFileAndList.Detail)
+        Dim mixed As AppCommandRefusal = Parse("open", "a.jpg", "--file", "b.jpg")
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(mixed))
+        Assert.Equal(AppExitCode.Usage, AppCommandsProtocol.FmsReasonTable.Resolve(mixed.Reason).ExitCode)
+        Dim targetFileAndList As AppCommandRefusal = Parse("open", "--target-file", "target.txt", "--file", "b.jpg")
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(targetFileAndList))
     End Sub
 
     <Fact>
     Public Sub The_manifest_marks_the_open_target_sensitive_and_names_the_oneOf_group()
-        Dim open As CommandSpec = ViewerCommandTable.Build().Find("open")
-        Dim json As String = CommandJson.ToLine(open.ToJson())
+        Dim open As AppManifestCommand = Manifest().Find("open")
+        Dim wrapper As New AppCommandManifest With {.Commands = New List(Of AppManifestCommand) From {open}}
+        Dim json As String = AppCommandsProtocol.ToJsonLine(wrapper.ToJsonValue(AppManifestWriteOptions.Default).Find("commands").Items(0))
         Assert.Contains("""sensitive"":true", json)
         Assert.Contains("""oneOf"":[[""target"",""target-file"",""file""]]", json)
         Assert.Contains("--target-file", open.Synopsis)
@@ -934,38 +949,46 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub A_target_read_from_a_file_takes_the_place_of_the_option_and_never_reaches_the_log()
-        Dim parsed As ParsedCommand = ParseOk("open", "--target-file", "C:\temp\address.txt", "--no-back")
-        CommandLineParser.InlineFileValue(parsed, "target-file", "smb://user:secret@nas/media")
-        Assert.Equal("smb://user:secret@nas/media", parsed.Positionals.Single())
-        Assert.Equal(New String() {"--no-back", "--", "smb://user:secret@nas/media"}, parsed.RawArgs.ToArray())
+        Dim original As AppParsedCommand = ParseOk("open", "--target-file", "C:\temp\address.txt", "--no-back")
+        Dim inlined As AppParsedCommand = AppCommandsProtocol.InlineFileValue(original, "target-file", "smb://user:secret@nas/media")
+        Assert.NotSame(original, inlined)
+        Assert.True(original.Options.ContainsKey("target-file"))
+        Assert.Empty(original.Values)
+        Assert.Equal(New String() {"--target-file", "C:\temp\address.txt", "--no-back"}, original.ArgumentsAfterVerb.ToArray())
+        Assert.False(inlined.Options.ContainsKey("target-file"))
+        Assert.Equal("smb://user:secret@nas/media", inlined.Values.Single())
+        Assert.Equal(New String() {"--no-back", "--", "smb://user:secret@nas/media"}, inlined.ArgumentsAfterVerb.ToArray())
         ' The first instance parses the rewritten request to the same command.
-        Dim again As ParsedCommand = Nothing
         Dim lineArgs As New List(Of String) From {"open"}
-        lineArgs.AddRange(parsed.RawArgs)
-        Assert.Null(CommandLineParser.Parse(lineArgs.ToArray(), ViewerCommandTable.Build(), again))
-        Assert.Equal("smb://user:secret@nas/media", again.Positionals.Single())
-        Assert.True(again.Flag("no-back"))
-        Dim line As String = CommandDispatch.DescribeForLog(Req("open", args:=parsed.RawArgs.ToArray()),
-                                                           CommandResponse.Done(Guid.NewGuid().ToString("D"), "done"))
+        lineArgs.AddRange(inlined.ArgumentsAfterVerb)
+        Dim againResult As AppCommandParseResult = AppCommandParser.Parse(Manifest(), lineArgs.ToArray(), AppCommandsProtocol.FmsParseOptions)
+        Assert.True(againResult.IsParsed)
+        Assert.Equal("smb://user:secret@nas/media", againResult.Parsed.Values.Single())
+        Assert.True(againResult.Parsed.Flag("no-back"))
+        Dim line As String = AppCommandsProtocol.DescribeForLog(Req("open", args:=inlined.ArgumentsAfterVerb.ToArray()),
+                                                                AppCommandsProtocol.DoneResponse(Guid.NewGuid().ToString("D"), "done"))
         Assert.DoesNotContain("secret", line)
         Assert.DoesNotContain("nas", line)
     End Sub
 
     <Fact>
     Public Sub The_inline_form_of_target_file_is_removed_too()
-        Dim parsed As ParsedCommand = ParseOk("open", "--target-file=C:\temp\address.txt")
-        CommandLineParser.InlineFileValue(parsed, "target-file", "D:\Photos")
-        Assert.Equal(New String() {"--", "D:\Photos"}, parsed.RawArgs.ToArray())
-        Assert.False(parsed.Options.ContainsKey("target-file"))
+        Dim original As AppParsedCommand = ParseOk("open", "--target-file=C:\temp\address.txt")
+        Dim inlined As AppParsedCommand = AppCommandsProtocol.InlineFileValue(original, "target-file", "D:\Photos")
+        Assert.NotSame(original, inlined)
+        Assert.True(original.Options.ContainsKey("target-file"))
+        Assert.Equal(New String() {"--target-file=C:\temp\address.txt"}, original.ArgumentsAfterVerb.ToArray())
+        Assert.Equal(New String() {"--", "D:\Photos"}, inlined.ArgumentsAfterVerb.ToArray())
+        Assert.False(inlined.Options.ContainsKey("target-file"))
     End Sub
 
     <Fact>
     Public Sub The_first_instance_answers_a_request_that_still_carries_target_file_as_a_bad_argument()
         ' The sender reads the file; a request that arrives with the option and no target has none (source check).
         Dim receiver As String = SourceText("src", "Main_Form.AppCommands.vb")
-        Assert.Contains("If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty)", receiver)
+        Assert.Contains("If(parsed.Values.Count > 0, parsed.Values(0), String.Empty)", receiver)
         Dim client As String = SourceText("src", "AppCommands", "ViewerCommandClient.vb")
-        Assert.Contains("CommandLineParser.InlineFileValue(parsed, ""target-file""", client)
+        Assert.Contains("parsed = AppCommandsProtocol.InlineFileValue(parsed, ""target-file""", client)
     End Sub
 
     <Fact>
@@ -974,7 +997,7 @@ Public Class AppCommandsTests
         Assert.False(ViewerCommandTable.IsCommandLine({"-NoBack", "C:\a\b.jpg"}))
         Assert.False(ViewerCommandTable.IsCommandLine({"C:\a\b.jpg", "-NoBack"}))
         Assert.False(ViewerCommandTable.IsCommandLine({"-noback"}))
-        Assert.Equal({"<path>", "-NoBack <path>", "<path> -NoBack"}, ViewerCommandTable.Build().Find("open").Aliases.ToArray())
+        Assert.Equal({"<path>", "-NoBack <path>", "<path> -NoBack"}, Manifest().Find("open").Aliases.Select(Function(a) a.Spelling).ToArray())
         Dim noBack As Boolean
         Assert.Equal("C:\a b\c.jpg", OpenTargets.SplitLegacyArgument("-NoBack C:\a b\c.jpg", noBack))
         Assert.True(noBack)
@@ -1052,133 +1075,137 @@ Public Class AppCommandsTests
     Public Sub Invalid_probe_and_oversized_payload_map_to_usage_exit_10()
         Dim receiver As String = SourceText("src", "Main_Form.AppCommands.vb")
         Assert.Contains("ElseIf probe IsNot Nothing AndAlso probe.Invalid Then", receiver)
-        Assert.Contains("CommandReasons.BadArgument", receiver)
+        Assert.Contains("AppCommandReason.BadArgument", receiver)
         Dim client As String = SourceText("src", "AppCommands", "ViewerCommandClient.vb")
         Assert.Contains("If(refusal = PayloadRefusal.TooLarge, Delivery.TooLarge, Delivery.NoAnswer)", client)
         Assert.Contains("Case Delivery.TooLarge", client)
-        Assert.Contains("CommandReasons.TooLarge", client)
+        Assert.Contains("AppCommandReason.TooLarge", client)
     End Sub
 
     <Fact>
     Public Sub Open_is_safe_starts_the_viewer_and_is_never_gated()
-        Dim spec As CommandSpec = ViewerCommandTable.Build().Find("open")
-        Assert.Equal(CommandRisk.Safe, spec.Risk)
-        Assert.Equal("start", spec.ColdStart)
+        Dim m As AppCommandManifest = Manifest()
+        Dim spec As AppManifestCommand = m.Find("open")
+        Assert.Equal(AppCommandRisk.Safe, spec.Risk)
+        Assert.Equal(AppColdStart.Start, spec.ColdStart)
         Assert.True(spec.Idempotent)
-        Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False))
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("open", args:={"C:\x"}), ViewerCommandTable.Build(), False, False, False)
-        Assert.Null(d.RefusalReason)
-        Assert.Equal("C:\x", d.Parsed.Positionals.Single())
-        Dim busy As DispatchDecision = CommandDispatch.Decide(Req("open", args:={"C:\x"}), ViewerCommandTable.Build(), False, True, False)
-        Assert.Equal(CommandReasons.Busy, busy.RefusalReason)
+        Assert.True(AppCommandsProtocol.IsAdmittedByRisk(spec, False, False))
+        Dim d As AppDispatchDecision = Decide(Req("open", args:={"C:\x"}), m, False, False, False)
+        Assert.True(d.IsAllowed)
+        Assert.Equal("C:\x", d.Parsed.Values.Single())
+        Dim busy As AppDispatchDecision = Decide(Req("open", args:={"C:\x"}), m, False, True, False)
+        Assert.Equal(AppCommandReason.Busy, busy.Refusal.Reason)
     End Sub
 
     <Fact>
     Public Sub Settings_open_takes_a_page_and_an_optional_row()
         ' FMSWIN-0393 30-B2: the deep link of the Settings window, new in 1.4; it starts the viewer and is never gated.
-        Dim parsed As ParsedCommand = ParseOk("settings", "open", "ocr", "--row", "engine")
-        Assert.Equal("settings open", parsed.Spec.Name)
-        Assert.Equal("ocr", parsed.Positionals.Single())
+        Dim parsed As AppParsedCommand = ParseOk("settings", "open", "ocr", "--row", "engine")
+        Assert.Equal("settings open", parsed.Command.Name)
+        Assert.Equal("ocr", parsed.Values.Single())
         Assert.Equal("engine", parsed.Value("row"))
         Assert.False(ParseOk("settings", "open", "general").Has("row"))
-        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("settings", "open").Detail)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("settings").Reason)
-        Dim spec As CommandSpec = parsed.Spec
-        Assert.Equal(CommandRisk.Safe, spec.Risk)
-        Assert.Equal("start", spec.ColdStart)
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(Parse("settings", "open")))
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("settings").Reason)
+        Dim spec As AppManifestCommand = parsed.Command
+        Assert.Equal(AppCommandRisk.Safe, spec.Risk)
+        Assert.Equal(AppColdStart.Start, spec.ColdStart)
         Assert.Equal("1.4", spec.Since)
         Assert.True(spec.Idempotent)
         Assert.Null(spec.Remote)
         Assert.NotNull(spec.FindOption("json"))
         Assert.Equal({"node"}, spec.Returns.Select(Function(r) r.Name).ToArray())
-        Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False))
-        Dim d As DispatchDecision = CommandDispatch.Decide(Req("settings open", args:={"ocr"}), ViewerCommandTable.Build(), False, False, False)
-        Assert.Null(d.RefusalReason)
-        Dim busy As DispatchDecision = CommandDispatch.Decide(Req("settings open", args:={"ocr"}), ViewerCommandTable.Build(), False, True, False)
-        Assert.Equal(CommandReasons.Busy, busy.RefusalReason)
+        Assert.True(AppCommandsProtocol.IsAdmittedByRisk(spec, False, False))
+        Dim m As AppCommandManifest = Manifest()
+        Dim d As AppDispatchDecision = Decide(Req("settings open", args:={"ocr"}), m, False, False, False)
+        Assert.True(d.IsAllowed)
+        Dim busy As AppDispatchDecision = Decide(Req("settings open", args:={"ocr"}), m, False, True, False)
+        Assert.Equal(AppCommandReason.Busy, busy.Refusal.Reason)
     End Sub
 
     <Fact>
     Public Sub Phone_code_receive_reads_a_file_and_is_gated_only_from_a_command_line()
-        Dim parsed As ParsedCommand = ParseOk("phone-code", "receive", "--secret-file", "C:\t\code.txt")
-        Assert.Equal("phone-code receive", parsed.Spec.Name)
+        Dim parsed As AppParsedCommand = ParseOk("phone-code", "receive", "--secret-file", "C:\t\code.txt")
+        Assert.Equal("phone-code receive", parsed.Command.Name)
         Assert.Equal("C:\t\code.txt", parsed.Value("secret-file"))
-        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("phone-code", "receive").Detail)
-        Assert.Equal("--secret-file", Parse("phone-code", "receive").Token)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("phone-code").Reason)
-        Dim spec As CommandSpec = parsed.Spec
-        Assert.Equal(CommandRisk.WritesUserData, spec.Risk)
-        Assert.Equal("start", spec.ColdStart)
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(Parse("phone-code", "receive")))
+        Assert.Equal("--secret-file", AppCommandsProtocol.NormalizeOffendingWord(Parse("phone-code", "receive")))
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("phone-code").Reason)
+        Dim spec As AppManifestCommand = parsed.Command
+        Assert.Equal(AppCommandRisk.WritesUserData, spec.Risk)
+        Assert.Equal(AppColdStart.Start, spec.ColdStart)
         Assert.False(spec.Idempotent)
-        Assert.Equal({"::fms-phone-code::", "::fms-phone-code-file::"}, spec.Aliases.ToArray())
-        Dim cli As DispatchDecision = CommandDispatch.Decide(Req("phone-code receive", args:={"--secret-file", "C:\t\c.txt"}),
-                                                             ViewerCommandTable.Build(), False, False, False)
-        Assert.Equal(CommandReasons.SwitchOff, cli.RefusalReason)
-        Assert.Equal(CommandExit.Permission, CommandReasons.ExitOf(cli.RefusalReason))
+        Assert.Equal({"::fms-phone-code::", "::fms-phone-code-file::"}, spec.Aliases.Select(Function(a) a.Spelling).ToArray())
+        Dim m As AppCommandManifest = Manifest()
+        Dim cli As AppDispatchDecision = Decide(Req("phone-code receive", args:={"--secret-file", "C:\t\c.txt"}), m, False, False, False)
+        Assert.Equal(AppCommandReason.SwitchOff, cli.Refusal.Reason)
+        Assert.Equal(AppExitCode.Permission, AppCommandsProtocol.FmsReasonTable.Resolve(cli.Refusal.Reason).ExitCode)
         ' The Share Manager's relay uses the shipped window-message spellings, never a claimed origin: a line that says
         ' "sibling" is held like any other, and the setting on admits a command line.
-        Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(Req("phone-code receive", "sibling", args:={"--secret-file", "C:\t\c.txt"}),
-                                                                      ViewerCommandTable.Build(), False, False, False).RefusalReason)
-        Assert.Null(CommandDispatch.Decide(Req("phone-code receive", args:={"--secret-file", "C:\t\c.txt"}),
-                                           ViewerCommandTable.Build(), True, False, False).RefusalReason)
+        Assert.Equal(AppCommandReason.SwitchOff, Decide(Req("phone-code receive", "sibling", args:={"--secret-file", "C:\t\c.txt"}),
+                                                        m, False, False, False).Refusal.Reason)
+        Assert.True(Decide(Req("phone-code receive", args:={"--secret-file", "C:\t\c.txt"}),
+                           m, True, False, False).IsAllowed)
         ' The path of a code file is a value: the log keeps the option name and drops it.
-        Dim line As String = CommandDispatch.DescribeForLog(Req("phone-code receive", args:={"--secret-file", "C:\private\code.txt"}),
-                                                            CommandResponse.Done("x", "ok"))
+        Dim line As String = AppCommandsProtocol.DescribeForLog(Req("phone-code receive", args:={"--secret-file", "C:\private\code.txt"}),
+                                                                AppCommandsProtocol.DoneResponse("x", "ok"))
         Assert.Contains("--secret-file", line)
         Assert.DoesNotContain("private", line)
     End Sub
 
     <Fact>
     Public Sub Stream_catalog_build_and_check_parse_with_their_options()
-        Dim build As ParsedCommand = ParseOk("stream-catalog", "build", "D:\lists", "--out", "D:\z.zip", "--overwrite", "--force")
-        Assert.Equal("stream-catalog build", build.Spec.Name)
-        Assert.Equal("D:\lists", build.Positionals.Single())
+        Dim build As AppParsedCommand = ParseOk("stream-catalog", "build", "D:\lists", "--out", "D:\z.zip", "--overwrite", "--force")
+        Assert.Equal("stream-catalog build", build.Command.Name)
+        Assert.Equal("D:\lists", build.Values.Single())
         Assert.Equal("D:\z.zip", build.Value("out"))
         Assert.True(build.Flag("overwrite"))
         Assert.True(build.Flag("force"))
-        Dim bare As ParsedCommand = ParseOk("stream-catalog", "build", "a.m3u")
+        Dim bare As AppParsedCommand = ParseOk("stream-catalog", "build", "a.m3u")
         Assert.False(bare.Flag("overwrite"))
         Assert.False(bare.Flag("force"))
         Assert.Null(bare.Value("out"))
-        Dim check As ParsedCommand = ParseOk("STREAM-CATALOG", "Check", "D:\z.zip")
-        Assert.Equal("stream-catalog check", check.Spec.Name)
-        Assert.Equal("D:\z.zip", check.Positionals.Single())
-        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("stream-catalog", "build").Detail)
-        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("stream-catalog", "check").Detail)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("stream-catalog").Reason)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("stream-catalog", "frob", "x").Reason)
-        Assert.Equal(CommandLineParser.DetailExtraValue, Parse("stream-catalog", "build", "a.m3u", "b.m3u").Detail)
-        Assert.Equal(CommandLineParser.DetailUnknownOption, Parse("stream-catalog", "check", "z.zip", "--out", "x").Detail)
+        Dim check As AppParsedCommand = ParseOk("STREAM-CATALOG", "Check", "D:\z.zip")
+        Assert.Equal("stream-catalog check", check.Command.Name)
+        Assert.Equal("D:\z.zip", check.Values.Single())
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(Parse("stream-catalog", "build")))
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(Parse("stream-catalog", "check")))
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("stream-catalog").Reason)
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("stream-catalog", "frob", "x").Reason)
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(Parse("stream-catalog", "build", "a.m3u", "b.m3u")))
+        Assert.Equal(AppCommandsProtocol.DetailUnknownOption, AppCommandsProtocol.MapParseDetail(Parse("stream-catalog", "check", "z.zip", "--out", "x")))
     End Sub
 
     <Fact>
     Public Sub Stream_catalog_verbs_are_never_forwarded_developer_writers()
         ' APP-COMMANDS 0.3 items C, D and Z: the calling program does them itself, so the setting does not hold them.
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         For Each name As String In {"stream-catalog build", "stream-catalog check"}
-            Dim spec As CommandSpec = manifest.Find(name)
-            Assert.Equal("oneshot", spec.ColdStart)
-            Assert.Equal(CommandRisk.WritesUserData, spec.Risk)
+            Dim spec As AppManifestCommand = m.Find(name)
+            Assert.Equal(AppColdStart.Oneshot, spec.ColdStart)
+            Assert.Equal(AppCommandRisk.WritesUserData, spec.Risk)
             Assert.True(spec.IsNeverForwarded)
             Assert.True(spec.IsForDeveloper)
-            Assert.True(CommandDispatch.IsAdmittedByRisk(spec, False, False))
-            Assert.DoesNotContain(spec.ExitCodes, Function(e) e.Code = CommandExit.Permission)
+            Assert.True(AppCommandsProtocol.IsAdmittedByRisk(spec, False, False))
+            Assert.DoesNotContain(spec.ExitCodes, Function(e) e.Code = AppExitCode.Permission)
             Assert.Contains("-report.txt", spec.Summary)
             Assert.Equal(6, spec.Aliases.Count)
         Next
-        Assert.Equal(ViewerCommandTable.StreamCatalogBuildSpellings, manifest.Find("stream-catalog build").Aliases.ToArray())
-        Assert.Equal(ViewerCommandTable.StreamCatalogCheckSpellings, manifest.Find("stream-catalog check").Aliases.ToArray())
+        Assert.Equal(ViewerCommandTable.StreamCatalogBuildSpellings, m.Find("stream-catalog build").Aliases.Select(Function(a) a.Spelling).ToArray())
+        Assert.Equal(ViewerCommandTable.StreamCatalogCheckSpellings, m.Find("stream-catalog check").Aliases.Select(Function(a) a.Spelling).ToArray())
     End Sub
 
     <Fact>
     Public Sub C16_a_developer_verb_is_listed_on_request_documented_apart_and_always_in_json()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.DoesNotContain("stream-catalog", manifest.ToReadableList())
-        Assert.Contains("stream-catalog build", manifest.ToReadableList(includeDeveloper:=True))
-        Assert.Contains("stream-catalog build", manifest.ToJsonText())
-        Assert.Contains("""audience"":""developer""", CommandJson.ToLine(manifest.Find("stream-catalog check").ToJson()))
-        Assert.DoesNotContain("""audience""", CommandJson.ToLine(manifest.Find("open").ToJson()))
-        Assert.NotNull(manifest.Find("commands").FindOption("developer"))
+        Dim m As AppCommandManifest = Manifest()
+        Assert.DoesNotContain("stream-catalog", AppCommandsProtocol.ToReadableList(m))
+        Assert.Contains("stream-catalog build", AppCommandsProtocol.ToReadableList(m, includeDeveloper:=True))
+        Assert.Contains("stream-catalog build", m.ToJson(AppManifestWriteOptions.Default))
+        Dim checkWrapper As New AppCommandManifest With {.Commands = New List(Of AppManifestCommand) From {m.Find("stream-catalog check")}}
+        Assert.Contains("""audience"":""developer""", AppCommandsProtocol.ToJsonLine(checkWrapper.ToJsonValue(AppManifestWriteOptions.Default).Find("commands").Items(0)))
+        Dim openWrapper As New AppCommandManifest With {.Commands = New List(Of AppManifestCommand) From {m.Find("open")}}
+        Assert.DoesNotContain("""audience""", AppCommandsProtocol.ToJsonLine(openWrapper.ToJsonValue(AppManifestWriteOptions.Default).Find("commands").Items(0)))
+        Assert.NotNull(m.Find("commands").FindOption("developer"))
 
         Dim document As String = ViewerCommandTable.ToMarkdown()
         Dim developerAt As Integer = document.IndexOf("## Developer commands", StringComparison.Ordinal)
@@ -1190,14 +1217,14 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub C20_a_request_taken_after_the_delivery_bound_is_not_run()
         ' Item Y.1: the issue time travels with the request; a request without one is an older sender's and runs.
-        Dim request As CommandRequest = Req("status")
-        request.IssuedAtMs = 50000
-        Assert.False(CommandDispatch.IsPastDelivery(request, 50000 + CommandBounds.DeliveryMs))
-        Assert.True(CommandDispatch.IsPastDelivery(request, 50001 + CommandBounds.DeliveryMs))
-        Dim read As CommandRequest = Nothing
-        Assert.True(CommandRequest.TryParse(request.ToLine(), read))
-        Assert.Equal(50000L, read.IssuedAtMs)
-        Assert.False(CommandDispatch.IsPastDelivery(Req("status"), Long.MaxValue))
+        Dim request As AppCommandRequest = Req("status")
+        request.Extra = AppCommandsProtocol.CreateRequestExtra(0, False, 50000L)
+        Assert.False(AppCommandsProtocol.IsPastDelivery(request, 50000L + CommandBounds.DeliveryMs))
+        Assert.True(AppCommandsProtocol.IsPastDelivery(request, 50001L + CommandBounds.DeliveryMs))
+        Dim read As AppCommandRequest = Nothing
+        Assert.True(AppCommandsProtocol.TryReadRequest(AppCommandsProtocol.WriteRequestLine(request), read))
+        Assert.Equal(50000L, AppCommandsProtocol.GetIssuedAtMs(read))
+        Assert.False(AppCommandsProtocol.IsPastDelivery(Req("status"), Long.MaxValue))
         Assert.NotEqual(0, CommandBounds.LateAnswer)
         Assert.NotEqual(1, CommandBounds.LateAnswer)
 
@@ -1208,37 +1235,39 @@ Public Class AppCommandsTests
             Assert.Contains("IsPastDelivery(request", source)
             Assert.Contains("CommandBounds.LateAnswer", source)
         Next
-        For Each sender As String() In {New String() {"src", "AppCommands", "ViewerCommandClient.vb"},
-                                        New String() {"src", "FastMediaSorterCompanion", "ShareManagerCommandClient.vb"}}
-            Dim source As String = SourceText(sender)
-            Assert.Contains("request.IssuedAtMs = CommandRequest.MonotonicMs()", source)
-            Assert.Contains("If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer", source)
-        Next
+        Dim viewerSender As String = SourceText("src", "AppCommands", "ViewerCommandClient.vb")
+        Assert.Contains("AppCommandsProtocol.MonotonicMs()", viewerSender)
+        Assert.Contains("AppCommandsProtocol.CreateRequestExtra(", viewerSender)
+        Assert.Contains("If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer", viewerSender)
+        Dim managerSender As String = SourceText("src", "FastMediaSorterCompanion", "ShareManagerCommandClient.vb")
+        Assert.Contains("AppCommandsProtocol.MonotonicMs()", managerSender)
+        Assert.Contains("AppCommandsProtocol.CreateRequestExtra(", managerSender)
+        Assert.Contains("If answer = CommandBounds.LateAnswer Then Return Delivery.NoAnswer", managerSender)
     End Sub
 
     <Fact>
     Public Sub A_verb_that_returns_data_offers_json_and_result()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         For Each name As String In {"open", "stream-catalog build", "stream-catalog check",
                                     "file current", "file next", "file previous", "file first", "file last", "file goto",
                                     "slideshow start", "screenshot window", "page status", "page open"}
-            Assert.NotNull(manifest.Find(name).FindOption("json"))
-            Assert.NotNull(manifest.Find(name).FindOption("result"))
-            Assert.True(manifest.Find(name).Returns.Count > 0, name)
+            Assert.NotNull(m.Find(name).FindOption("json"))
+            Assert.NotNull(m.Find(name).FindOption("result"))
+            Assert.True(m.Find(name).Returns.Count > 0, name)
         Next
-        Assert.Equal(0, manifest.Find("phone-code receive").Returns.Count)
-        Assert.Equal(0, manifest.Find("slideshow stop").Returns.Count)
+        Assert.Equal(0, m.Find("phone-code receive").Returns.Count)
+        Assert.Equal(0, m.Find("slideshow stop").Returns.Count)
     End Sub
 
     <Fact>
     Public Sub Every_exit_code_a_verb_lists_is_in_the_table_of_rule_11_once()
-        For Each spec As CommandSpec In ViewerCommandTable.Build().Commands
+        For Each spec As AppManifestCommand In Manifest().Commands
             Dim seen As New HashSet(Of Integer)()
-            For Each e As CommandExitCode In spec.ExitCodes
-                Assert.True(CommandExit.IsKnown(e.Code), spec.Name & " lists " & e.Code)
+            For Each e As AppManifestExitCode In spec.ExitCodes
+                Assert.True(AppExitCode.IsKnown(e.Code), spec.Name & " lists " & e.Code)
                 Assert.True(seen.Add(e.Code), spec.Name & " lists " & e.Code & " twice")
             Next
-            Assert.True(seen.Contains(CommandExit.Done), spec.Name & " has no success code")
+            Assert.True(seen.Contains(AppExitCode.Done), spec.Name & " has no success code")
         Next
     End Sub
 
@@ -1255,7 +1284,7 @@ Public Class AppCommandsTests
 
     <Fact>
     Public Sub The_nine_drive_verbs_are_new_in_1_1_and_refuse_a_cold_start()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         ' 1.2 made the first-slice verbs remote (FMSWIN-0373 P6), 1.3 added `commands --developer` (FMSWIN-0421),
         ' 1.4 added `settings open` (FMSWIN-0393 30-B2), 1.5 added the 15 `device *` verbs (FMSWIN-0625) and
         ' 1.6 marked the viewer's own window verbs remote (FMSWIN-0630), 1.7 the cold-start alias marks (FMSWIN-0720),
@@ -1269,80 +1298,81 @@ Public Class AppCommandsTests
         ' 1.17 adds personal-mode CLI verbs and APP-COMMANDS 0.15 `untrusted-cert` / `--secret-stdin` (FMSWIN-1320);
         ' 1.18 adds `elevated` in `setup grant` and `setup status` (FMSWIN-1379);
         ' 1.19 adds `product` to `setup status` device rows (FMSWIN-1386);
+        ' 1.20 adds local viewer `exchange open-files` (FMSWIN-1452);
         ' the drive verbs still say they are new in 1.1.
-        Assert.Equal("1.19", ViewerCommandTable.CliVersion)
+        Assert.Equal("1.21", ViewerCommandTable.CliVersion)
         For Each name As String In DriveVerbs
-            Dim spec As CommandSpec = manifest.Find(name)
+            Dim spec As AppManifestCommand = m.Find(name)
             Assert.NotNull(spec)
             Assert.Equal("1.1", spec.Since)
-            Assert.Equal("refuse", spec.ColdStart)
-            Assert.Equal("done", spec.Wait)
+            Assert.Equal(AppColdStart.Refuse, spec.ColdStart)
+            Assert.Equal(AppCommandWait.Done, spec.Wait)
             Assert.False(spec.Interactive)
         Next
         ' The bounds of the draft: 2 s for the answer that reads, 5 s for a move, 10 s for a picture.
-        Assert.Equal(2000, manifest.Find("file current").TimeoutMs)
-        Assert.Equal(5000, manifest.Find("file next").TimeoutMs)
-        Assert.Equal(5000, manifest.Find("slideshow start").TimeoutMs)
-        Assert.Equal(10000, manifest.Find("screenshot window").TimeoutMs)
+        Assert.Equal(2000, m.Find("file current").EffectiveTimeoutMs)
+        Assert.Equal(5000, m.Find("file next").EffectiveTimeoutMs)
+        Assert.Equal(5000, m.Find("slideshow start").EffectiveTimeoutMs)
+        Assert.Equal(10000, m.Find("screenshot window").EffectiveTimeoutMs)
     End Sub
 
     <Fact>
     Public Sub Only_file_current_and_screenshot_window_are_held_by_the_setting()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         For Each name As String In DriveVerbs
             Dim restricted As Boolean = name = "file current" OrElse name = "screenshot window"
-            Assert.Equal(If(restricted, CommandRisk.ReadsUserData, CommandRisk.Safe), manifest.Find(name).Risk)
+            Assert.Equal(If(restricted, AppCommandRisk.ReadsUserData, AppCommandRisk.Safe), m.Find(name).Risk)
             Dim args As String() = If(name = "file goto", {"--number", "3"}, If(name = "screenshot window", {"--out", "C:\t\w.png"}, New String() {}))
             Dim verb As String = name
-            Dim off As DispatchDecision = CommandDispatch.Decide(Req(verb, args:=args), manifest, False, False, False)
+            Dim off As AppDispatchDecision = Decide(Req(verb, args:=args), m, False, False, False)
             If restricted Then
-                Assert.Equal(CommandReasons.SwitchOff, off.RefusalReason)
-                Assert.Equal(CommandExit.Permission, CommandReasons.ExitOf(off.RefusalReason))
-                Assert.Null(CommandDispatch.Decide(Req(verb, args:=args), manifest, True, False, False).RefusalReason)
+                Assert.Equal(AppCommandReason.SwitchOff, off.Refusal.Reason)
+                Assert.Equal(AppExitCode.Permission, AppCommandsProtocol.FmsReasonTable.Resolve(off.Refusal.Reason).ExitCode)
+                Assert.True(Decide(Req(verb, args:=args), m, True, False, False).IsAllowed)
             Else
-                Assert.Null(off.RefusalReason)
+                Assert.True(off.IsAllowed)
             End If
         Next
     End Sub
 
     <Fact>
     Public Sub The_drive_verbs_parse_with_their_options_and_refuse_a_bad_one_as_exit_10()
-        Assert.Equal("file current", ParseOk("file", "current").Spec.Name)
+        Assert.Equal("file current", ParseOk("file", "current").Command.Name)
         Assert.Equal("40", ParseOk("file", "goto", "--number", "40").Value("number"))
-        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("file", "goto").Detail)
-        Assert.Equal("--number", Parse("file", "goto").Token)
-        Assert.Equal(CommandLineParser.DetailBadValue, Parse("file", "goto", "--number", "forty").Detail)
-        Assert.Equal(CommandLineParser.DetailUnknownOption, Parse("file", "next", "--number", "2").Detail)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("file").Reason)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("file", "frob").Reason)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("slideshow").Reason)
-        Dim start As ParsedCommand = ParseOk("slideshow", "start", "--random", "--interval-ms", "8000")
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(Parse("file", "goto")))
+        Assert.Equal("--number", AppCommandsProtocol.NormalizeOffendingWord(Parse("file", "goto")))
+        Assert.Equal(AppCommandsProtocol.DetailBadValue, AppCommandsProtocol.MapParseDetail(Parse("file", "goto", "--number", "forty")))
+        Assert.Equal(AppCommandsProtocol.DetailUnknownOption, AppCommandsProtocol.MapParseDetail(Parse("file", "next", "--number", "2")))
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("file").Reason)
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("file", "frob").Reason)
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("slideshow").Reason)
+        Dim start As AppParsedCommand = ParseOk("slideshow", "start", "--random", "--interval-ms", "8000")
         Assert.True(start.Flag("random"))
         Assert.Equal("8000", start.Value("interval-ms"))
         Assert.False(ParseOk("slideshow", "start").Flag("random"))
         Assert.True(Not ParseOk("slideshow", "start").Has("interval-ms"))
-        Assert.Equal(CommandLineParser.DetailBadValue, Parse("slideshow", "start", "--interval-ms", "soon").Detail)
-        Assert.Equal("slideshow stop", ParseOk("slideshow", "stop").Spec.Name)
-        Dim shot As ParsedCommand = ParseOk("screenshot", "window", "--out", "C:\t\w.png", "--overwrite")
+        Assert.Equal(AppCommandsProtocol.DetailBadValue, AppCommandsProtocol.MapParseDetail(Parse("slideshow", "start", "--interval-ms", "soon")))
+        Assert.Equal("slideshow stop", ParseOk("slideshow", "stop").Command.Name)
+        Dim shot As AppParsedCommand = ParseOk("screenshot", "window", "--out", "C:\t\w.png", "--overwrite")
         Assert.Equal("C:\t\w.png", shot.Value("out"))
         Assert.True(shot.Flag("overwrite"))
-        Assert.Equal(CommandLineParser.DetailMissingArgument, Parse("screenshot", "window").Detail)
-        Assert.Equal("--out", Parse("screenshot", "window").Token)
-        Assert.Equal(CommandReasons.UnknownVerb, Parse("screenshot").Reason)
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(Parse("screenshot", "window")))
+        Assert.Equal("--out", AppCommandsProtocol.NormalizeOffendingWord(Parse("screenshot", "window")))
+        Assert.Equal(AppCommandReason.UnknownVerb, Parse("screenshot").Reason)
     End Sub
 
     <Fact>
     Public Sub Every_drive_verb_lists_the_exit_codes_the_draft_names()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Dim goto_ As List(Of Integer) = manifest.Find("file goto").ExitCodes.Select(Function(e) e.Code).ToList()
+        Dim m As AppCommandManifest = Manifest()
+        Dim goto_ As List(Of Integer) = m.Find("file goto").ExitCodes.Select(Function(e) e.Code).ToList()
         Assert.Contains(10, goto_)
         Assert.Contains(11, goto_)
-        Dim shot As List(Of Integer) = manifest.Find("screenshot window").ExitCodes.Select(Function(e) e.Code).ToList()
+        Dim shot As List(Of Integer) = m.Find("screenshot window").ExitCodes.Select(Function(e) e.Code).ToList()
         For Each code As Integer In {0, 10, 11, 12, 13}
             Assert.Contains(code, shot)
         Next
-        Assert.Contains(10, manifest.Find("slideshow start").ExitCodes.Select(Function(e) e.Code).ToList())
-        Assert.Contains(12, manifest.Find("file current").ExitCodes.Select(Function(e) e.Code).ToList())
+        Assert.Contains(10, m.Find("slideshow start").ExitCodes.Select(Function(e) e.Code).ToList())
+        Assert.Contains(12, m.Find("file current").ExitCodes.Select(Function(e) e.Code).ToList())
     End Sub
 
     ' --- the listing arithmetic ---------------------------------------------------------------------------
@@ -1608,12 +1638,12 @@ Public Class AppCommandsTests
     <Fact>
     Public Sub Cli_file_step_verbs_bypass_repeat_throttle_without_weakening_modal_busy_guards()
         ' FMSWIN-1061: modal dialogs still refuse `file next` and `file previous` with exit 11 (Busy).
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim m As AppCommandManifest = Manifest()
         For Each verb As String In {"file next", "file previous"}
             Assert.False(ViewerCommandTable.IgnoresBusy(verb), verb)
-            Dim decision As DispatchDecision = CommandDispatch.Decide(Req(verb), manifest, restrictedAllowed:=True, busy:=True, receiverElevated:=False)
-            Assert.Equal(CommandReasons.Busy, decision.RefusalReason)
-            Assert.Equal(CommandExit.NotReady, CommandResponse.ForReason("r", decision.RefusalReason, "busy").ExitCode)
+            Dim decision As AppDispatchDecision = Decide(Req(verb), m, restrictedAllowed:=True, busy:=True, receiverElevated:=False)
+            Assert.Equal(AppCommandReason.Busy, decision.Refusal.Reason)
+            Assert.Equal(AppExitCode.NotReady, AppCommandsProtocol.ReasonResponse("r", decision.Refusal.Reason, "busy").ExitCode)
         Next
         Dim commands As String = SourceText("src", "Main_Form.AppCommands.vb")
         Assert.Contains("If welcome_Open Then Return True", commands)

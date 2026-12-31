@@ -243,7 +243,7 @@ Microsoft Edge WebView2 SDK (64-bit viewer only)
   License: BSD 3-Clause
   Copyright (C) Microsoft Corporation. All rights reserved.
 
-  Microsoft.Web.WebView2.Core and Microsoft.Web.WebView2.WinForms inside the exe,
+  Microsoft.Web.WebView2.Core and Microsoft.Web.WebView2.WinForms in app\ beside the exe,
   and the x64 WebView2Loader.dll in webview2\win-x64 beside it. Hosts the optional
   EPUB reader and HTML page viewer. The browser engine itself is the Microsoft Edge
   WebView2 Runtime already installed on Windows; this product does not bundle,
@@ -271,21 +271,21 @@ System.Runtime.CompilerServices.Unsafe 6.1.2 (32-bit build only)
   License: MIT
   Copyright (c) .NET Foundation and Contributors
 
-.NET runtime and Windows Forms (embedded in the self-contained 64-bit
-executables)
+.NET runtime and Windows Forms (in the shared dotnet\ folder used by the
+64-bit viewer and Share Manager)
   https://github.com/dotnet/runtime
   License: MIT
   Copyright (c) .NET Foundation and Contributors
 
 Microsoft.Windows.SDK.NET.dll and WinRT.Runtime.dll (the Windows SDK and WinRT
 projections the .NET runtime ships beside a program that targets Windows;
-64-bit Share Manager and modern 64-bit viewer)
+64-bit Share Manager and modern 64-bit viewer, under app\)
   https://github.com/microsoft/CsWinRT
   License: MIT
   Copyright (c) Microsoft Corporation
 
-  Part of the .NET runtime's Windows support, redistributed with the
-  self-contained builds that carry it; not a separate product download.
+  Part of the .NET runtime's Windows support, redistributed with the 64-bit
+  builds that carry it; not a separate product download.
 
 ================================================================================
 5. Folder Share worker (fms-share-worker.exe)

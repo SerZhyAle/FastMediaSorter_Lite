@@ -49,6 +49,7 @@ Friend NotInheritable Class FolderDialogScenes
             New DialogScene("disk-remove", "share-main", Function(state) DisksPage.Question("disk-remove")),
             New DialogScene("disk-autostart-on", "share-main", Function(state) DisksPage.Question("disk-autostart-on")),
             New DialogScene("disk-autostart-off", "share-main", Function(state) DisksPage.Question("disk-autostart-off")),
+            New DialogScene("disk-repair-state", "share-main", Function(state) DisksPage.RepairStateQuestion()),
             New DialogScene("disk-open-failed", "share-main",
                             Function(state) DiskOptionsDialog.OpenFailedNotice(
                                 Localization.T("Диск уже смонтирован в FileDO. Размонтируйте его в менеджере дисков FileDO и повторите."))),

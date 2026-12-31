@@ -92,7 +92,9 @@ Public Class ExchangeEntryGuardTests
             "Main_Form.AppCommands.vb", ' local exchange sign-in/sign-out/setup CLI verbs (FMSWIN-0876)
             "ViewerCircleRuntime.vb", ' viewer's own personal-circle runtime under src/Resources/ behind ExchangeFeatures.IsEnabled() (FMSWIN-1318)
             "ExchangeKitClient.vb", ' Sza.ExchangeKit library entry store host (FMSWIN-0900)
-            "ExchangeKitCircle.vb"} ' Sza.ExchangeKit library circle entry validation (FMSWIN-1289)
+            "ExchangeKitCircle.vb", ' Sza.ExchangeKit library circle entry validation (FMSWIN-1289)
+            "ExchangeKitCommands.vb", ' Sza.ExchangeKit library command host asks whether a device's personal circle is active (FMSWIN-1498)
+            "ExchangeAccountMismatch.vb"} ' dormant read-only account mismatch detector (FMSWIN-1506)
         For Each f As String In Directory.GetFiles(Path.Combine(Root(), "src"), "*.vb", SearchOption.AllDirectories)
             If f.Contains(Path.DirectorySeparatorChar & "obj" & Path.DirectorySeparatorChar) OrElse f.Contains(Path.DirectorySeparatorChar & "bin" & Path.DirectorySeparatorChar) Then Continue For
             If f.Contains(Path.DirectorySeparatorChar & "FastMediaSorterCompanion" & Path.DirectorySeparatorChar) Then Continue For
@@ -172,9 +174,11 @@ Public Class ExchangeEntryGuardTests
 
     <Fact>
     Public Sub The_value_the_entries_own_is_listed_so_a_dormant_run_can_assert_it_wrote_none_and_it_is_not_in_the_log_package()
-        Assert.Equal({ExchangeEntryStore.ValueName}, ExchangeEntryStore.AllNames)
+        Assert.Equal({ExchangeEntryStore.ValueName, ExchangeEntryStore.RetiredDeviceIdsValueName, ExchangeEntryStore.LocalJoinDeclinedValueName}, ExchangeEntryStore.AllNames)
         Dim logPackage As String = Source("Support/LogPackage.vb")
         Assert.DoesNotContain(ExchangeEntryStore.ValueName, logPackage)
+        Assert.DoesNotContain(ExchangeEntryStore.RetiredDeviceIdsValueName, logPackage)
+        Assert.DoesNotContain(ExchangeEntryStore.LocalJoinDeclinedValueName, logPackage)
         Assert.DoesNotContain("Exchange_", logPackage.Substring(Math.Max(0, logPackage.IndexOf("SafeSettingNames", StringComparison.Ordinal))).Split({"End"}, StringSplitOptions.None)(0))
     End Sub
 

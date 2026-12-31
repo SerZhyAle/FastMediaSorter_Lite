@@ -40,7 +40,8 @@ Partial Public Class Main_Form
     Private current_ImageBounds As Rectangle = Rectangle.Empty
 
     ''' <summary>The image currently on screen, or Nothing when none/video. An animation video (spec 242 rule 21)
-    ''' is a video here: it has no zoom, no pan and no OCR, though the first frame it replaces still sits in its box.</summary>
+    ''' is a video here: it has no zoom, no pan and no OCR, though the first frame it replaces still sits in its box.
+    ''' Frame-by-frame WebP streaming keeps returning its picture and stays zoomable and pannable.</summary>
     Private Function ActiveMediaImage() As Image
         If IsAnimationVideoShown() Then Return Nothing
         Return PictureOnScreen()
@@ -199,6 +200,12 @@ Partial Public Class Main_Form
         Picture_Box_2.SourceRect = src
         Picture_Box_2.DestRect = dest
         Picture_Box_2.Invalidate()
+    End Sub
+
+    ''' <summary>Re-applies the active free zoom viewport to a newly swapped frame without resetting zoom or pan.</summary>
+    Friend Sub PreserveZoomViewportForImage(img As Image)
+        If Not zoom_Mode_Free OrElse img Is Nothing Then Return
+        ApplyViewportToBoxes(img)
     End Sub
 
     ''' <summary>Back to Fit: viewport dropped, boxes paint the whole image per

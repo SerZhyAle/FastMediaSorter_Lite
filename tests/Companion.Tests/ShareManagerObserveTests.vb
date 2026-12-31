@@ -5,6 +5,7 @@ Imports System.IO
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
 Imports Xunit
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' The three observe verbs of the Share Manager (ticket L0319, APP-COMMANDS 0.1 rules 1, 9, 12, 13): <c>share list</c>,
@@ -23,27 +24,28 @@ Public Class ShareManagerObserveTests
 
     Private Shared ReadOnly FixedZone As TimeZoneInfo = TimeZoneInfo.CreateCustomTimeZone("fms-observe-test", TimeSpan.FromHours(2), "fms-observe-test", "fms-observe-test")
 
-    Private Shared Function Names(o As JsonObject) As String()
+    Private Shared Function Names(o As AppJsonValue) As String()
         Dim list As New List(Of String)()
-        For Each pair As KeyValuePair(Of String, Object) In o
+        For Each pair As KeyValuePair(Of String, AppJsonValue) In o.Members
             list.Add(pair.Key)
         Next
         Return list.ToArray()
     End Function
 
-    Private Shared Function EntriesOf(data As JsonObject, member As String) As List(Of JsonObject)
-        Dim value As Object = Nothing
-        Assert.True(data.TryGet(member, value), "member missing: " & member)
-        Dim items As List(Of Object) = Assert.IsType(Of List(Of Object))(value)
-        Dim result As New List(Of JsonObject)()
-        For Each item As Object In items
-            result.Add(Assert.IsType(Of JsonObject)(item))
+    Private Shared Function EntriesOf(data As AppJsonValue, member As String) As List(Of AppJsonValue)
+        Dim value As AppJsonValue = data.Find(member)
+        Assert.True(value IsNot Nothing, "member missing: " & member)
+        Assert.Equal(AppJsonKind.Array, value.Kind)
+        Dim result As New List(Of AppJsonValue)()
+        For Each item As AppJsonValue In value.Items
+            Assert.Equal(AppJsonKind.Object, item.Kind)
+            result.Add(item)
         Next
         Return result
     End Function
 
-    Private Shared Function TextOf(data As JsonObject) As String
-        Return CommandJson.ToLine(data)
+    Private Shared Function TextOf(data As AppJsonValue) As String
+        Return AppCommandsProtocol.ToJsonLine(data)
     End Function
 
     Private Shared Sub AssertNoneOf(text As String, ParamArray forbidden As String())
@@ -52,8 +54,8 @@ Public Class ShareManagerObserveTests
         Next
     End Sub
 
-    Private Shared Function ReturnOf(verb As String, member As String) As CommandReturn
-        For Each r As CommandReturn In ShareManagerCommandTable.Build().Find(verb).Returns
+    Private Shared Function ReturnOf(verb As String, member As String) As AppManifestReturn
+        For Each r As AppManifestReturn In ShareManagerCommandTable.Build().Find(verb).Returns
             If String.Equals(r.Name, member, StringComparison.Ordinal) Then Return r
         Next
         Return Nothing
@@ -66,18 +68,18 @@ Public Class ShareManagerObserveTests
         Dim roots As New List(Of ShareFolder) From {
             New ShareFolder With {.name = "Photos-" & Marker, .hostPath = "D:\Photos", .accessPin = Pin, .pinProtected = True, .[readOnly] = False},
             New ShareFolder With {.name = "Docs", .hostPath = "D:\Docs", .[readOnly] = True}}
-        Dim data As JsonObject = ShareManagerObserve.ShareListData(roots, True)
+        Dim data As AppJsonValue = ShareManagerObserve.ShareListData(roots, True)
 
         Assert.Equal(New String() {"shares", "lastStartErrorKind", "lastStartErrorPort", "lastStartError"}, Names(data))
-        Dim rows As List(Of JsonObject) = EntriesOf(data, "shares")
+        Dim rows As List(Of AppJsonValue) = EntriesOf(data, "shares")
         Assert.Equal(2, rows.Count)
-        For Each row As JsonObject In rows
+        For Each row As AppJsonValue In rows
             Assert.Equal(New String() {"folder", "state", "writable"}, Names(row))
         Next
-        Assert.Equal("D:\Photos", rows(0).GetString("folder"))
-        Assert.True(rows(0).GetBool("writable", False))
-        Assert.Equal("D:\Docs", rows(1).GetString("folder"))
-        Assert.False(rows(1).GetBool("writable", True))
+        Assert.Equal("D:\Photos", AppCommandsProtocol.GetString(rows(0), "folder"))
+        Assert.True(AppCommandsProtocol.GetBool(rows(0), "writable", False))
+        Assert.Equal("D:\Docs", AppCommandsProtocol.GetString(rows(1), "folder"))
+        Assert.False(AppCommandsProtocol.GetBool(rows(1), "writable", True))
     End Sub
 
     <Fact>
@@ -91,8 +93,8 @@ Public Class ShareManagerObserveTests
     <Fact>
     Public Sub Share_list_state_says_whether_the_server_serves_now()
         Dim roots As New List(Of ShareFolder) From {New ShareFolder With {.hostPath = "D:\Photos"}}
-        Assert.Equal("serving", EntriesOf(ShareManagerObserve.ShareListData(roots, True), "shares")(0).GetString("state"))
-        Assert.Equal("stopped", EntriesOf(ShareManagerObserve.ShareListData(roots, False), "shares")(0).GetString("state"))
+        Assert.Equal("serving", AppCommandsProtocol.GetString(EntriesOf(ShareManagerObserve.ShareListData(roots, True), "shares")(0), "state"))
+        Assert.Equal("stopped", AppCommandsProtocol.GetString(EntriesOf(ShareManagerObserve.ShareListData(roots, False), "shares")(0), "state"))
         Assert.Equal(ShareManagerCommandTable.ShareServing, "serving")
         Assert.Equal(ShareManagerCommandTable.ShareStopped, "stopped")
     End Sub
@@ -105,15 +107,15 @@ Public Class ShareManagerObserveTests
             New ShareFolder With {.hostPath = "D:\Disk", .owner = "filedo"},
             New ShareFolder With {.hostPath = "", .owner = "fms"},
             Nothing}
-        Dim rows As List(Of JsonObject) = EntriesOf(ShareManagerObserve.ShareListData(roots, True), "shares")
+        Dim rows As List(Of AppJsonValue) = EntriesOf(ShareManagerObserve.ShareListData(roots, True), "shares")
         Assert.Equal(2, rows.Count)
-        Assert.Equal("D:\Mine", rows(0).GetString("folder"))
-        Assert.Equal("D:\AlsoMine", rows(1).GetString("folder"))
+        Assert.Equal("D:\Mine", AppCommandsProtocol.GetString(rows(0), "folder"))
+        Assert.Equal("D:\AlsoMine", AppCommandsProtocol.GetString(rows(1), "folder"))
     End Sub
 
     <Fact>
     Public Sub Share_list_of_no_roots_is_an_empty_array_not_a_missing_member()
-        Dim data As JsonObject = ShareManagerObserve.ShareListData(Nothing, False)
+        Dim data As AppJsonValue = ShareManagerObserve.ShareListData(Nothing, False)
         Assert.Equal(New String() {"shares", "lastStartErrorKind", "lastStartErrorPort", "lastStartError"}, Names(data))
         Assert.Empty(EntriesOf(data, "shares"))
         Assert.Equal("{""shares"":[],""lastStartErrorKind"":"""",""lastStartErrorPort"":0,""lastStartError"":""""}", TextOf(data))
@@ -129,9 +131,9 @@ Public Class ShareManagerObserveTests
         Assert.Equal("excluded-range", failure.Kind)
         Assert.Equal(61423, failure.Port)
         Assert.Equal(status.LastStartError, failure.Text)
-        Dim data As JsonObject = ShareManagerObserve.ShareListData(Nothing, False, failure)
-        Assert.Equal("excluded-range", data.GetString("lastStartErrorKind"))
-        Assert.Equal(status.LastStartError, data.GetString("lastStartError"))
+        Dim data As AppJsonValue = ShareManagerObserve.ShareListData(Nothing, False, failure)
+        Assert.Equal("excluded-range", AppCommandsProtocol.GetString(data, "lastStartErrorKind"))
+        Assert.Equal(status.LastStartError, AppCommandsProtocol.GetString(data, "lastStartError"))
     End Sub
 
     <Fact>
@@ -151,11 +153,11 @@ Public Class ShareManagerObserveTests
         Dim disks As New List(Of SharedDisk) From {
             New SharedDisk With {.ContainerId = Marker, .ContainerPath = "D:\v.fdd", .RootName = "v", .State = "open",
                                  .Holder = "service", .HasStoredKey = True, .ErrorMessage = "a" & ControlChars.Lf & "b"}}
-        Dim data As JsonObject = ShareManagerObserve.DiskListData(True, "", disks)
+        Dim data As AppJsonValue = ShareManagerObserve.DiskListData(True, "", disks)
         Assert.Equal(New String() {"available", "reason", "disks"}, Names(data))
-        Dim row As JsonObject = EntriesOf(data, "disks")(0)
+        Dim row As AppJsonValue = EntriesOf(data, "disks")(0)
         Assert.Equal(New String() {"path", "name", "state", "holder", "readOnly", "autostart", "error"}, Names(row))
-        Assert.Equal("a b", row.GetString("error"))
+        Assert.Equal("a b", AppCommandsProtocol.GetString(row, "error"))
         AssertNoneOf(TextOf(data), Marker, "containerId", "hasStoredKey", "password")
         Assert.Equal("not here", ShareManagerObserve.DiskRefusalReason(New WorkerStatus With {.DiskSharingError = "not here"}))
         Assert.Equal(ShareManagerObserve.DiskReasonNotOffered, ShareManagerObserve.DiskRefusalReason(New WorkerStatus()))
@@ -275,23 +277,23 @@ Public Class ShareManagerObserveTests
     Public Sub Schedule_list_entry_has_expected_members_with_endpoints_and_schedule()
         Dim ops As New List(Of ScheduledOperation) From {
             Op(Guid.NewGuid().ToString("D"), "Nightly photos", ScheduledAction.Copy, True, ScheduledRunOutcome.Ok)}
-        Dim data As JsonObject = ShareManagerObserve.ScheduleListData(ops, New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
+        Dim data As AppJsonValue = ShareManagerObserve.ScheduleListData(ops, New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
 
         Assert.Equal(New String() {"operations"}, Names(data))
-        Dim rows As List(Of JsonObject) = EntriesOf(data, "operations")
+        Dim rows As List(Of AppJsonValue) = EntriesOf(data, "operations")
         Assert.Single(rows)
         Assert.Equal(New String() {"id", "name", "action", "source", "destination", "enabled", "startTime", "intervalMinutes", "nextRun", "lastResult"}, Names(rows(0)))
-        Assert.Equal(ops(0).Id, rows(0).GetString("id"))
-        Assert.Equal("Nightly photos", rows(0).GetString("name"))
-        Assert.Equal("copy", rows(0).GetString("action"))
-        Assert.Equal("D:\Private\Source-" & Marker, rows(0).GetString("source"))
-        Assert.Equal("\\nas\secret-share-" & Marker, rows(0).GetString("destination"))
-        Assert.True(rows(0).GetBool("enabled", False))
-        Assert.Equal("09:00", rows(0).GetString("startTime"))
-        Dim intervalValue As Object = Nothing
-        Assert.True(rows(0).TryGet("intervalMinutes", intervalValue))
-        Assert.Equal(1440L, Assert.IsType(Of Long)(intervalValue))
-        Assert.Equal("ok", rows(0).GetString("lastResult"))
+        Assert.Equal(ops(0).Id, AppCommandsProtocol.GetString(rows(0), "id"))
+        Assert.Equal("Nightly photos", AppCommandsProtocol.GetString(rows(0), "name"))
+        Assert.Equal("copy", AppCommandsProtocol.GetString(rows(0), "action"))
+        Assert.Equal("D:\Private\Source-" & Marker, AppCommandsProtocol.GetString(rows(0), "source"))
+        Assert.Equal("\\nas\secret-share-" & Marker, AppCommandsProtocol.GetString(rows(0), "destination"))
+        Assert.True(AppCommandsProtocol.GetBool(rows(0), "enabled", False))
+        Assert.Equal("09:00", AppCommandsProtocol.GetString(rows(0), "startTime"))
+        Dim intervalValue As AppJsonValue = rows(0).Find("intervalMinutes")
+        Assert.Equal(AppJsonKind.Number, intervalValue.Kind)
+        Assert.Equal(1440L, AppCommandsProtocol.GetLong(rows(0), "intervalMinutes", -1L))
+        Assert.Equal("ok", AppCommandsProtocol.GetString(rows(0), "lastResult"))
     End Sub
 
     <Fact>
@@ -307,20 +309,20 @@ Public Class ShareManagerObserveTests
         delOp.Source.ResourceName = "Pixel 8"
         delOp.Source.Path = "Camera"
 
-        Dim data As JsonObject = ShareManagerObserve.ScheduleListData(New List(Of ScheduledOperation) From {resOp, delOp}, New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
-        Dim rows As List(Of JsonObject) = EntriesOf(data, "operations")
+        Dim data As AppJsonValue = ShareManagerObserve.ScheduleListData(New List(Of ScheduledOperation) From {resOp, delOp}, New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
+        Dim rows As List(Of AppJsonValue) = EntriesOf(data, "operations")
         Assert.Equal(2, rows.Count)
 
-        Assert.Equal("Nas-" & Marker & ": photos/2026", rows(0).GetString("source"))
-        Assert.Equal("\\nas\secret-share-" & Marker, rows(0).GetString("destination"))
-        Assert.Equal("14:05", rows(0).GetString("startTime"))
-        Dim firstInterval As Object = Nothing
-        Assert.True(rows(0).TryGet("intervalMinutes", firstInterval))
-        Assert.Equal(360L, Assert.IsType(Of Long)(firstInterval))
-        Assert.Null(rows(0).GetString("nextRun"))
+        Assert.Equal("Nas-" & Marker & ": photos/2026", AppCommandsProtocol.GetString(rows(0), "source"))
+        Assert.Equal("\\nas\secret-share-" & Marker, AppCommandsProtocol.GetString(rows(0), "destination"))
+        Assert.Equal("14:05", AppCommandsProtocol.GetString(rows(0), "startTime"))
+        Dim firstInterval As AppJsonValue = rows(0).Find("intervalMinutes")
+        Assert.Equal(AppJsonKind.Number, firstInterval.Kind)
+        Assert.Equal(360L, AppCommandsProtocol.GetLong(rows(0), "intervalMinutes", -1L))
+        Assert.Null(AppCommandsProtocol.GetString(rows(0), "nextRun"))
 
-        Assert.Equal("Google Drive: Pixel 8: Camera", rows(1).GetString("source"))
-        Assert.Equal("", rows(1).GetString("destination"))
+        Assert.Equal("Google Drive: Pixel 8: Camera", AppCommandsProtocol.GetString(rows(1), "source"))
+        Assert.Equal("", AppCommandsProtocol.GetString(rows(1), "destination"))
     End Sub
 
     <Fact>
@@ -329,11 +331,11 @@ Public Class ShareManagerObserveTests
             Op(Guid.NewGuid().ToString("D"), "  Nightly photos  ", ScheduledAction.Move, True, ScheduledRunOutcome.Failed)}
         ops(0).Source.Kind = ScheduledLocationKind.Resource
         ops(0).Source.Path = "albums"
-        Dim data As JsonObject = ShareManagerObserve.ScheduleListData(ops, New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
+        Dim data As AppJsonValue = ShareManagerObserve.ScheduleListData(ops, New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
         Dim text As String = TextOf(data)
         AssertNoneOf(text, "denied", "secret-error", "wall-secret", "drive-mark", "res-id-", "password", "token", "resourceId")
         ' The name an owner gave the operation is trimmed, while endpoints and schedule come from the operation definition.
-        Assert.Equal("Nightly photos", EntriesOf(data, "operations")(0).GetString("name"))
+        Assert.Equal("Nightly photos", AppCommandsProtocol.GetString(EntriesOf(data, "operations")(0), "name"))
     End Sub
 
     <Fact>
@@ -353,10 +355,10 @@ Public Class ShareManagerObserveTests
         parked.Halt = ScheduledHalt.InvalidDefinition
         Assert.Null(ShareManagerObserve.NextRunText(parked, now, FixedZone))
 
-        Dim data As JsonObject = ShareManagerObserve.ScheduleListData(New List(Of ScheduledOperation) From {off}, now, FixedZone)
-        Dim value As Object = "unset"
-        Assert.True(EntriesOf(data, "operations")(0).TryGet("nextRun", value), "nextRun is a member even when null")
-        Assert.Null(value)
+        Dim data As AppJsonValue = ShareManagerObserve.ScheduleListData(New List(Of ScheduledOperation) From {off}, now, FixedZone)
+        Dim value As AppJsonValue = EntriesOf(data, "operations")(0).Find("nextRun")
+        Assert.True(value IsNot Nothing, "nextRun is a member even when null")
+        Assert.Equal(AppJsonKind.Null, value.Kind)
     End Sub
 
     <Fact>
@@ -389,24 +391,24 @@ Public Class ShareManagerObserveTests
             store.SaveImported(first)
             store.SaveImported(second)
 
-            Dim data As JsonObject = ShareManagerObserve.ScheduleListData(store.LoadAll(), New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
-            Dim rows As List(Of JsonObject) = EntriesOf(data, "operations")
+            Dim data As AppJsonValue = ShareManagerObserve.ScheduleListData(store.LoadAll(), New DateTime(2026, 11, 14, 10, 0, 0), FixedZone)
+            Dim rows As List(Of AppJsonValue) = EntriesOf(data, "operations")
             Assert.Equal(2, rows.Count)
-            Assert.Equal("Nightly photos", rows(0).GetString("name"))
-            Assert.Equal("copy", rows(0).GetString("action"))
-            Assert.Equal("D:\Private\Source-" & Marker, rows(0).GetString("source"))
-            Assert.Equal("\\nas\secret-share-" & Marker, rows(0).GetString("destination"))
-            Assert.Equal("09:00", rows(0).GetString("startTime"))
-            Assert.Equal("ok", rows(0).GetString("lastResult"))
-            Assert.Equal("2026-11-15T09:00:00+02:00", rows(0).GetString("nextRun"))
-            Assert.Equal("Old downloads", rows(1).GetString("name"))
-            Assert.Equal("delete", rows(1).GetString("action"))
-            Assert.Equal("D:\Private\Source-" & Marker, rows(1).GetString("source"))
-            Assert.Equal("", rows(1).GetString("destination"))
-            Assert.Equal("09:00", rows(1).GetString("startTime"))
-            Assert.False(rows(1).GetBool("enabled", True))
-            Assert.Equal("failed", rows(1).GetString("lastResult"))
-            Assert.Null(rows(1).GetString("nextRun"))
+            Assert.Equal("Nightly photos", AppCommandsProtocol.GetString(rows(0), "name"))
+            Assert.Equal("copy", AppCommandsProtocol.GetString(rows(0), "action"))
+            Assert.Equal("D:\Private\Source-" & Marker, AppCommandsProtocol.GetString(rows(0), "source"))
+            Assert.Equal("\\nas\secret-share-" & Marker, AppCommandsProtocol.GetString(rows(0), "destination"))
+            Assert.Equal("09:00", AppCommandsProtocol.GetString(rows(0), "startTime"))
+            Assert.Equal("ok", AppCommandsProtocol.GetString(rows(0), "lastResult"))
+            Assert.Equal("2026-11-15T09:00:00+02:00", AppCommandsProtocol.GetString(rows(0), "nextRun"))
+            Assert.Equal("Old downloads", AppCommandsProtocol.GetString(rows(1), "name"))
+            Assert.Equal("delete", AppCommandsProtocol.GetString(rows(1), "action"))
+            Assert.Equal("D:\Private\Source-" & Marker, AppCommandsProtocol.GetString(rows(1), "source"))
+            Assert.Equal("", AppCommandsProtocol.GetString(rows(1), "destination"))
+            Assert.Equal("09:00", AppCommandsProtocol.GetString(rows(1), "startTime"))
+            Assert.False(AppCommandsProtocol.GetBool(rows(1), "enabled", True))
+            Assert.Equal("failed", AppCommandsProtocol.GetString(rows(1), "lastResult"))
+            Assert.Null(AppCommandsProtocol.GetString(rows(1), "nextRun"))
             AssertNoneOf(TextOf(data), "denied", "secret-error", "wall-secret", "drive-mark")
         Finally
             If Directory.Exists(folder) Then Directory.Delete(folder, True)
@@ -427,30 +429,30 @@ Public Class ShareManagerObserveTests
         Dim sinceUtc As New DateTimeOffset(2026, 12, 13, 14, 2, 11, TimeSpan.Zero)
         Dim funcs As IReadOnlyList(Of String) = ShareManagerObserve.ActiveExchangeFunctions(
             commandsOn:=True, sharePublishing:=True, broadcasting:=False, casting:=False, clipboardRunning:=False, schedulesEnabled:=True)
-        Dim data As JsonObject = ShareManagerObserve.ExchangeStatusData(Configured(ExchangeAgentState.Online, "exchange.example.org:9443", sinceUtc), 3, funcs)
+        Dim data As AppJsonValue = ShareManagerObserve.ExchangeStatusData(Configured(ExchangeAgentState.Online, "exchange.example.org:9443", sinceUtc), 3, funcs)
         Assert.Equal(New String() {"accountConfigured", "state", "pendingRequests", "connected", "server", "since", "functions"}, Names(data))
-        Assert.True(data.GetBool("accountConfigured", False))
-        Assert.Equal("online", data.GetString("state"))
-        Dim pending As Object = Nothing
-        Assert.True(data.TryGet("pendingRequests", pending))
-        Assert.Equal(3, Assert.IsType(Of Integer)(pending))
-        Assert.True(data.GetBool("connected", False))
-        Assert.Equal("exchange.example.org:9443", data.GetString("server"))
-        Assert.Equal("2026-12-13T14:02:11Z", data.GetString("since"))
-        Assert.Equal("commands,share,schedules", data.GetString("functions"))
+        Assert.True(AppCommandsProtocol.GetBool(data, "accountConfigured", False))
+        Assert.Equal("online", AppCommandsProtocol.GetString(data, "state"))
+        Dim pending As AppJsonValue = data.Find("pendingRequests")
+        Assert.Equal(AppJsonKind.Number, pending.Kind)
+        Assert.Equal(3, AppCommandsProtocol.GetInt(data, "pendingRequests", -1))
+        Assert.True(AppCommandsProtocol.GetBool(data, "connected", False))
+        Assert.Equal("exchange.example.org:9443", AppCommandsProtocol.GetString(data, "server"))
+        Assert.Equal("2026-12-13T14:02:11Z", AppCommandsProtocol.GetString(data, "since"))
+        Assert.Equal("commands,share,schedules", AppCommandsProtocol.GetString(data, "functions"))
         AssertNoneOf(TextOf(data), Marker, "login", "device", "fingerprint", "key", "reason", "public")
     End Sub
 
     <Fact>
     Public Sub Exchange_status_with_no_account_says_not_configured_and_nothing_pending()
-        Dim data As JsonObject = ShareManagerObserve.ExchangeStatusData(DirectCast(Nothing, ExchangeDeviceStatus), 0)
+        Dim data As AppJsonValue = ShareManagerObserve.ExchangeStatusData(DirectCast(Nothing, ExchangeDeviceStatus), 0)
         Assert.Equal(New String() {"accountConfigured", "state", "pendingRequests", "connected", "server", "since", "functions"}, Names(data))
-        Assert.False(data.GetBool("accountConfigured", True))
-        Assert.Equal("not-configured", data.GetString("state"))
-        Assert.False(data.GetBool("connected", True))
-        Assert.Equal("", data.GetString("server"))
-        Assert.Equal("", data.GetString("since"))
-        Assert.Equal("", data.GetString("functions"))
+        Assert.False(AppCommandsProtocol.GetBool(data, "accountConfigured", True))
+        Assert.Equal("not-configured", AppCommandsProtocol.GetString(data, "state"))
+        Assert.False(AppCommandsProtocol.GetBool(data, "connected", True))
+        Assert.Equal("", AppCommandsProtocol.GetString(data, "server"))
+        Assert.Equal("", AppCommandsProtocol.GetString(data, "since"))
+        Assert.Equal("", AppCommandsProtocol.GetString(data, "functions"))
         Assert.Equal("{""accountConfigured"":false,""state"":""not-configured"",""pendingRequests"":0,""connected"":false,""server"":"""",""since"":"""",""functions"":""""}", TextOf(data))
     End Sub
 
@@ -459,28 +461,28 @@ Public Class ShareManagerObserveTests
         Dim localSince As New DateTimeOffset(2026, 12, 13, 16, 2, 11, TimeSpan.FromHours(2))
         For Each v As Object In [Enum].GetValues(GetType(ExchangeAgentState))
             Dim state As ExchangeAgentState = DirectCast(v, ExchangeAgentState)
-            Dim data As JsonObject = ShareManagerObserve.ExchangeStatusData(Configured(state, "exchange.example.org:9443", localSince), 0, {"commands"})
+            Dim data As AppJsonValue = ShareManagerObserve.ExchangeStatusData(Configured(state, "exchange.example.org:9443", localSince), 0, {"commands"})
             Dim expectOnline As Boolean = state = ExchangeAgentState.Online
-            Assert.Equal(expectOnline, data.GetBool("connected", Not expectOnline))
-            Assert.Equal("exchange.example.org:9443", data.GetString("server"))
-            Assert.Equal(If(expectOnline, "2026-12-13T14:02:11Z", ""), data.GetString("since"))
-            Assert.Equal("commands", data.GetString("functions"))
+            Assert.Equal(expectOnline, AppCommandsProtocol.GetBool(data, "connected", Not expectOnline))
+            Assert.Equal("exchange.example.org:9443", AppCommandsProtocol.GetString(data, "server"))
+            Assert.Equal(If(expectOnline, "2026-12-13T14:02:11Z", ""), AppCommandsProtocol.GetString(data, "since"))
+            Assert.Equal("commands", AppCommandsProtocol.GetString(data, "functions"))
 
-            Dim unconfigured As JsonObject = ShareManagerObserve.ExchangeStatusData(False, state, 0, "exchange.example.org:9443", localSince)
-            Assert.False(unconfigured.GetBool("connected", True))
-            Assert.Equal("", unconfigured.GetString("server"))
-            Assert.Equal("", unconfigured.GetString("since"))
+            Dim unconfigured As AppJsonValue = ShareManagerObserve.ExchangeStatusData(False, state, 0, "exchange.example.org:9443", localSince)
+            Assert.False(AppCommandsProtocol.GetBool(unconfigured, "connected", True))
+            Assert.Equal("", AppCommandsProtocol.GetString(unconfigured, "server"))
+            Assert.Equal("", AppCommandsProtocol.GetString(unconfigured, "since"))
         Next
 
-        Dim ipv6 As JsonObject = ShareManagerObserve.ExchangeStatusData(Configured(ExchangeAgentState.Stopped, "[2001:db8::1]:9443", Nothing), 0)
-        Assert.False(ipv6.GetBool("connected", True))
-        Assert.Equal("[2001:db8::1]:9443", ipv6.GetString("server"))
-        Assert.Equal("", ipv6.GetString("since"))
+        Dim ipv6 As AppJsonValue = ShareManagerObserve.ExchangeStatusData(Configured(ExchangeAgentState.Stopped, "[2001:db8::1]:9443", Nothing), 0)
+        Assert.False(AppCommandsProtocol.GetBool(ipv6, "connected", True))
+        Assert.Equal("[2001:db8::1]:9443", AppCommandsProtocol.GetString(ipv6, "server"))
+        Assert.Equal("", AppCommandsProtocol.GetString(ipv6, "since"))
 
-        Dim onlineUnknownSince As JsonObject = ShareManagerObserve.ExchangeStatusData(Configured(ExchangeAgentState.Online, "invalid-server", Nothing), 0)
-        Assert.True(onlineUnknownSince.GetBool("connected", False))
-        Assert.Equal("", onlineUnknownSince.GetString("server"))
-        Assert.Equal("", onlineUnknownSince.GetString("since"))
+        Dim onlineUnknownSince As AppJsonValue = ShareManagerObserve.ExchangeStatusData(Configured(ExchangeAgentState.Online, "invalid-server", Nothing), 0)
+        Assert.True(AppCommandsProtocol.GetBool(onlineUnknownSince, "connected", False))
+        Assert.Equal("", AppCommandsProtocol.GetString(onlineUnknownSince, "server"))
+        Assert.Equal("", AppCommandsProtocol.GetString(onlineUnknownSince, "since"))
     End Sub
 
     <Fact>
@@ -506,9 +508,9 @@ Public Class ShareManagerObserveTests
 
     <Fact>
     Public Sub Pending_requests_never_go_below_zero()
-        Dim value As Object = Nothing
-        Assert.True(ShareManagerObserve.ExchangeStatusData(True, ExchangeAgentState.Online, -5).TryGet("pendingRequests", value))
-        Assert.Equal(0, Assert.IsType(Of Integer)(value))
+        Dim data As AppJsonValue = ShareManagerObserve.ExchangeStatusData(True, ExchangeAgentState.Online, -5)
+        Assert.Equal(AppJsonKind.Number, data.Find("pendingRequests").Kind)
+        Assert.Equal(0, AppCommandsProtocol.GetInt(data, "pendingRequests", -1))
     End Sub
 
     <Fact>
@@ -531,7 +533,7 @@ Public Class ShareManagerObserveTests
     <Fact>
     Public Sub The_manifest_returns_name_the_members_the_builders_write()
         Dim returns As New List(Of String)()
-        For Each r As CommandReturn In ShareManagerCommandTable.Build().Find("share list").Returns
+        For Each r As AppManifestReturn In ShareManagerCommandTable.Build().Find("share list").Returns
             returns.Add(r.Name)
         Next
         Assert.Equal(New String() {"shares", "lastStartErrorKind", "lastStartErrorPort", "lastStartError"}, returns.ToArray())
@@ -541,7 +543,7 @@ Public Class ShareManagerObserveTests
         Next
 
         returns.Clear()
-        For Each r As CommandReturn In ShareManagerCommandTable.Build().Find("schedule list").Returns
+        For Each r As AppManifestReturn In ShareManagerCommandTable.Build().Find("schedule list").Returns
             returns.Add(r.Name)
         Next
         Assert.Equal(New String() {"operations"}, returns.ToArray())
@@ -551,7 +553,7 @@ Public Class ShareManagerObserveTests
         Next
 
         returns.Clear()
-        For Each r As CommandReturn In ShareManagerCommandTable.Build().Find("exchange status").Returns
+        For Each r As AppManifestReturn In ShareManagerCommandTable.Build().Find("exchange status").Returns
             returns.Add(r.Name)
         Next
         Assert.Equal(New String() {"accountConfigured", "state", "pendingRequests", "connected", "server", "since", "functions"}, returns.ToArray())
@@ -560,7 +562,7 @@ Public Class ShareManagerObserveTests
     <Fact>
     Public Sub No_returned_member_is_named_like_a_secret()
         For Each verb As String In New String() {"share list", "disk list", "schedule list", "exchange status"}
-            For Each r As CommandReturn In ShareManagerCommandTable.Build().Find(verb).Returns
+            For Each r As AppManifestReturn In ShareManagerCommandTable.Build().Find(verb).Returns
                 For Each bad As String In New String() {"password", "pin", "token", "secret", "key", "address", "peer", "user", "login", "fingerprint"}
                     Assert.DoesNotContain(bad, r.Name, StringComparison.OrdinalIgnoreCase)
                 Next

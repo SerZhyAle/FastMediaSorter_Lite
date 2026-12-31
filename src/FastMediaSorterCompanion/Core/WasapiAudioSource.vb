@@ -79,9 +79,13 @@ Friend NotInheritable Class WasapiAudioSource
         End Get
     End Property
 
+    Friend Shared Function DefaultDisplayName(loopback As Boolean) As String
+        Return If(loopback, Localization.T("Системный звук"), Localization.T("Микрофон"))
+    End Function
+
     Public Sub New(loopback As Boolean)
         _loopback = loopback
-        _displayName = If(loopback, "system audio", "microphone")
+        _displayName = DefaultDisplayName(loopback)
     End Sub
 
     Public ReadOnly Property DisplayName As String Implements ILiveAudioSource.DisplayName
@@ -198,7 +202,7 @@ Friend NotInheritable Class WasapiAudioSource
                 _bitsPerSample = 16
                 _isFloat = False
                 _exclusionActive = True
-                _displayName = "system audio (48000 Hz, this product's own sound excluded)"
+                _displayName = DefaultDisplayName(_loopback)
             Else
                 Dim enumObj As Object = Nothing
                 hr = CoCreateInstance(GetClsidEnumerator(), IntPtr.Zero, &H17,
@@ -253,7 +257,7 @@ Friend NotInheritable Class WasapiAudioSource
                               " float=" & _isFloat.ToString() & ")")
                     Return
                 End If
-                _displayName = If(_loopback, "system audio", "microphone") & " (" & _sampleRate.ToString(Globalization.CultureInfo.InvariantCulture) & " Hz)"
+                _displayName = DefaultDisplayName(_loopback)
 
                 ' 100 ms of buffer: the contract's latency budget is tenths of a second, and a bigger
                 ' buffer buys nothing a live broadcast can spend. The whole-device loopback is

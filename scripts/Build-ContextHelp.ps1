@@ -232,11 +232,15 @@ function Get-ProductHeadHtml([string]$HeadingHtml) {
 $elementGlyphs = Resolve-HelpElementGlyphs $Root
 $glyphDecl = $elementGlyphs.Declaration
 $inlineGlyphs = @{}
+# One batch read of every declared glyph instead of two filedo processes per glyph (FMSWIN-1625). A missing file is left
+# out of the result and refused by Get-InlineGlyph when a page first asks for it.
+$glyphPaths = [string[]]@($elementGlyphs.Entries.Values | ForEach-Object { $_ } | Sort-Object -Unique |
+    ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Root "assets/glyphs/$_.svg")) })
+$glyphTexts = Read-FileDoTexts -Path $glyphPaths -AllowMissing
 function Get-InlineGlyph([string]$glyphId) {
     if (-not $inlineGlyphs.ContainsKey($glyphId)) {
-        $file = Join-Path $Root "assets/glyphs/$glyphId.svg"
-        if (-not (Test-FileDoPath -Path $file -PathType Leaf)) { throw "help-element-glyphs.json: no vendored glyph assets/glyphs/$glyphId.svg." }
-        $svg = Read-FileDoText -Path $file
+        $svg = $glyphTexts[[IO.Path]::GetFullPath((Join-Path $Root "assets/glyphs/$glyphId.svg"))]
+        if ($null -eq $svg) { throw "help-element-glyphs.json: no vendored glyph assets/glyphs/$glyphId.svg." }
         $m = [regex]::Match($svg, '(?s)^\s*<svg\b[^>]*\bviewBox="([^"]+)"[^>]*>(.*)</svg>\s*$')
         if (-not $m.Success) { throw "assets/glyphs/$glyphId.svg is not one <svg> element with a viewBox." }
         $body = (($m.Groups[2].Value -split "`r?`n") | ForEach-Object { $_.Trim() }) -join ''
@@ -375,6 +379,8 @@ foreach ($locale in $locales) {
     $dir = if ($locale -in @('ar', 'ur')) { 'rtl' } else { 'ltr' }
     $localeDir = Join-Path $helpRoot $locale
     New-FileDoDirectory -Path $localeDir | Out-Null
+    # One batch write per locale instead of one filedo process per page (FMSWIN-1621).
+    $localePages = [ordered]@{}
 
     $helpWord = $helpWords[$locale]
     $purposeHead = $purposeHeadings[$locale]
@@ -512,7 +518,7 @@ $elementDetails
 "@
 
         $htmlPath = Join-Path $localeDir "$pageKey.html"
-        [void](Write-FileDoText -Path $htmlPath -Text $pageHtml -Replace -Encoding 'utf-8' -Bom)
+        $localePages[$htmlPath] = $pageHtml
 
         # Captures
         $lightCap = Join-Path $localeDir "$pageKey-light.png"
@@ -561,7 +567,8 @@ $($indexList.ToString().TrimEnd())
 "@
 
     $indexPath = Join-Path $localeDir 'index.html'
-    [void](Write-FileDoText -Path $indexPath -Text $indexHtml -Replace -Encoding 'utf-8' -Bom)
+    $localePages[$indexPath] = $indexHtml
+    Write-FileDoTexts -Items $localePages -Bom
 }
 
 Write-Host "Done. Generated help corpus in $helpRoot"

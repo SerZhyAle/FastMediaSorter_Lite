@@ -44,7 +44,7 @@ Partial Public NotInheritable Class Localization
             "ملاءمة", "फ़िट करें", "ফিট করুন", "فٹ کریں", "适应窗口")
 
         Add("Запоминать для папки",
-            "Remember per folder", "Запам'ятовувати для теки", "Pro Ordner merken",
+            "Remember per folder", "Запам'ятовувати для папки", "Pro Ordner merken",
             "Ricorda per cartella", "Recordar por carpeta", "Mémoriser par dossier",
             "Memorizar por pasta", "التذكّر لكل مجلد", "प्रति फ़ोल्डर याद रखें",
             "প্রতি ফোল্ডারে মনে রাখুন", "فی فولڈر یاد رکھیں", "按文件夹记住")
@@ -187,7 +187,7 @@ Partial Public NotInheritable Class Localization
             "صفحة البدء", "प्रारंभ पृष्ठ", "শুরুর পাতা", "ابتدائی صفحہ", "起始页")
 
         Add("Последнюю папку",
-            "The last folder", "Останню теку", "Den letzten Ordner", "L'ultima cartella",
+            "The last folder", "Останню папку", "Den letzten Ordner", "L'ultima cartella",
             "La última carpeta", "Le dernier dossier", "A última pasta",
             "آخر مجلد", "अंतिम फ़ोल्डर", "শেষ ফোল্ডার", "آخری فولڈر", "上次的文件夹")
 

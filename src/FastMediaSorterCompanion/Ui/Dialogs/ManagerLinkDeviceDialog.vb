@@ -36,12 +36,14 @@ End Class
 Friend NotInheritable Class ManagerLinkInviteResult
 
     Friend Sub New(linkText As String, expiresUtc As DateTime?, saveFile As Func(Of String, HandOffReport), errorText As String,
-                   Optional disposeInvite As Action = Nothing)
+                   Optional disposeInvite As Action = Nothing,
+                   Optional waitForUsage As Func(Of CancellationToken, Task(Of LinkInviteUsageOutcome)) = Nothing)
         Me.LinkText = If(linkText, String.Empty)
         Me.ExpiresUtc = expiresUtc
         Me.SaveFile = saveFile
         Me.ErrorText = If(errorText, String.Empty)
         Me.DisposeInvite = disposeInvite
+        Me.WaitForUsageAsync = waitForUsage
     End Sub
 
     Friend ReadOnly Property LinkText As String
@@ -49,6 +51,7 @@ Friend NotInheritable Class ManagerLinkInviteResult
     Friend ReadOnly Property SaveFile As Func(Of String, HandOffReport)
     Friend ReadOnly Property ErrorText As String
     Friend ReadOnly Property DisposeInvite As Action
+    Friend ReadOnly Property WaitForUsageAsync As Func(Of CancellationToken, Task(Of LinkInviteUsageOutcome))
 
     Friend ReadOnly Property Succeeded As Boolean
         Get
@@ -69,11 +72,12 @@ Friend Interface IManagerLinkScreenActions
     Function PickLinkFile(ownerHandle As IntPtr) As String
     Function PickSaveLinkFile(ownerHandle As IntPtr, defaultFileName As String) As String
     Function ConfirmSasAsync(ct As CancellationToken) As Task(Of String)
-    Sub ShowQrHandOver(ownerHandle As IntPtr, invite As ManagerLinkInviteResult)
+    Function ScanQrCode(ownerHandle As IntPtr) As String
 End Interface
 
-''' <summary>Single-act `link-screen` dialog (REMOTE-CONTROL 0.29 rule 32 P6/P8; WINDOW.md 0.29 section 4a).
-''' Never asks which mode to use; shows the P8 one-sentence disclosure and auto-routes QR, .fmslink file, or SAS.</summary>
+''' <summary>Guided `link-screen` dialog (REMOTE-CONTROL 0.36 rule 32 P6/P8; WINDOW.md 0.36 section 4a).
+''' Opens on two choices with nothing to type, then shows one numbered step at a time with short button verbs,
+''' a wide `link-code-field` on the join step, and no access-mode question.</summary>
 Friend NotInheritable Class ManagerLinkDeviceDialog
 
     Private Sub New()
@@ -81,36 +85,202 @@ Friend NotInheritable Class ManagerLinkDeviceDialog
 
     Friend Const DefaultLinkFileName As String = "device-link.fmslink"
 
+    Private Shared Function W(key As String) As String
+        Return ExternalControlWords.Text(key)
+    End Function
+
     Friend Shared Function CreateDialog(actions As IManagerLinkScreenActions,
                                         Optional initialLinkText As String = Nothing,
                                         Optional activeSas As ManagerLinkSasState = Nothing,
-                                        Optional ownerHandle As IntPtr = Nothing) As EditorDialog
+                                        Optional ownerHandle As IntPtr = Nothing,
+                                        Optional joinOnly As Boolean = False,
+                                        Optional initialLinkFilePath As String = Nothing,
+                                        Optional hasCamera As Boolean? = Nothing) As EditorDialog
         Dim draft As New DraftValues()
         Dim startLink As String = If(initialLinkText, String.Empty).Trim()
+        Dim startFile As String = If(initialLinkFilePath, String.Empty).Trim()
+        Dim cameraAvailable As Boolean = If(hasCamera.HasValue, hasCamera.Value, CameraPresence.IsCameraPresent())
+        Dim hasSas As Boolean = activeSas IsNot Nothing AndAlso (activeSas.HasDevice OrElse activeSas.HasCode)
+
+        Dim selectedFilePath As String = String.Empty
+        Dim selectedLinkText As String = String.Empty
+        Dim selectedPreview As LinkPreviewInfo = Nothing
+        If Not hasSas AndAlso (startFile.Length > 0 OrElse startLink.Length > 0) Then
+            Dim inspected As LinkPreviewInfo = LinkScreenDialogs.InspectInput(startLink, startFile)
+            If inspected.IsValid Then
+                selectedPreview = inspected
+                selectedFilePath = startFile
+                selectedLinkText = If(startFile.Length > 0, String.Empty, startLink)
+            End If
+        End If
+
+        Dim state As LinkScreenState = If(selectedPreview IsNot Nothing AndAlso selectedPreview.IsValid,
+                                          LinkScreenState.DirectConfirm(joinOnly),
+                                          LinkScreenState.Initial(String.Empty, hasSas, joinOnly))
+
+        Dim refresh As Func(Of CommandContext, Task) =
+            Function(c As CommandContext) As Task
+                If c IsNot Nothing AndAlso c.Session IsNot Nothing Then Return c.Session.RefreshAsync()
+                Return Task.CompletedTask
+            End Function
+
+        ' FMSWIN-1489: the answers belong to the step, so a step change gives the open dialog new ones.
+        Dim dlg As EditorDialog = Nothing
+        Dim moveTo As Func(Of CommandContext, LinkScreenState, Task) =
+            Function(c As CommandContext, target As LinkScreenState) As Task
+                state = target
+                LinkScreenDialogs.ShowStep(dlg, draft, state)
+                Return refresh.Invoke(c)
+            End Function
+
+        Dim notify As Action(Of CommandContext, String, Tone) =
+            Sub(c As CommandContext, text As String, tone As Tone)
+                If c IsNot Nothing AndAlso c.Session IsNot Nothing Then c.Session.Notify(text, tone)
+            End Sub
+
+        Dim resolveOwner As Func(Of CommandContext, IntPtr) =
+            Function(c As CommandContext) As IntPtr
+                If c IsNot Nothing AndAlso c.Session IsNot Nothing AndAlso c.Session.OwnerHandle <> IntPtr.Zero Then
+                    Return c.Session.OwnerHandle
+                End If
+                Return ownerHandle
+            End Function
+
+        Dim choiceGroup As New SettingGroup("link-choice", String.Empty) With {
+            .Collapsible = False,
+            .ShowHeader = False,
+            .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() Not joinOnly AndAlso state.CurrentStep = LinkScreenStep.ChooseRole,
+            .Rows = New SettingBase() {
+                New ActionSetting("link-join-mine-row", W(ExternalControlKeys.LinkJoinMine)) With {
+                    .SearchOnlyCaption = True,
+                    .Commands = New KitCommand() {
+                        New KitCommand(ExternalControlElementIds.LinkJoinMine, W(ExternalControlKeys.LinkJoinMine),
+                            Function(c As CommandContext) As Task
+                                Return moveTo.Invoke(c, state.SelectChoice(LinkScreenChoice.JoinMine))
+                            End Function) With {.Rank = CommandRank.Primary, .Glyph = "nav.forward"}}},
+                New ActionSetting("link-add-mine-row", W(ExternalControlKeys.LinkAddMine)) With {
+                    .SearchOnlyCaption = True,
+                    .Commands = New KitCommand() {
+                        New KitCommand(ExternalControlElementIds.LinkAddMine, W(ExternalControlKeys.LinkAddMine),
+                            Function(c As CommandContext) As Task
+                                If actions Is Nothing OrElse c Is Nothing OrElse c.Session Is Nothing Then
+                                    notify.Invoke(c, ExchangeDeviceText.NoConnectionForAction(), Tone.Danger)
+                                    Return Task.CompletedTask
+                                End If
+                                Return RunAddDeviceFlowAsync(actions, c.Session, resolveOwner.Invoke(c), CancellationToken.None)
+                            End Function) With {.Glyph = "action.add"}}}}}
 
         Dim optInGroup As New SettingGroup("link-opt-in", String.Empty) With {
             .Collapsible = False,
+            .ShowHeader = False,
             .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() state.ShowOptInNote,
             .Rows = New SettingBase() {
                 New InfoSetting(ExternalControlElementIds.LinkOptInNote, String.Empty) With {
-                    .Value = Function() ExternalControlWords.Text(ExternalControlKeys.LinkOptInNote)}}}
+                    .Value = Function() W(ExternalControlKeys.LinkOptInNote)}}}
 
-        Dim methodsGroup As New SettingGroup("link-methods", ExternalControlWords.Text(ExternalControlKeys.LinkScreen)) With {
+        Dim joinOpenGroup As New SettingGroup("link-join-open", String.Empty) With {
             .Collapsible = False,
+            .ShowHeader = False,
             .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() state.Choice = LinkScreenChoice.JoinMine AndAlso state.CurrentStep = LinkScreenStep.OpenOtherDevice,
             .Rows = New SettingBase() {
-                New TextSetting("link-input", ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen)) With {
-                    .LtrValue = True,
-                    .Monospace = True,
-                    .Read = Function() startLink}}}
+                New InfoSetting(ExternalControlElementIds.LinkStepJoinOpen, String.Empty) With {
+                    .Value = Function() LinkScreenState.NumberedStepText(1, ExternalControlWords.Text(ExternalControlKeys.LinkStepJoinOpen))}}}
 
-        Dim sasGroup As New SettingGroup("link-sas", ExternalControlWords.Text(ExternalControlKeys.LinkScreen)) With {
+        Dim acceptPickedLink As Func(Of CommandContext, String, Boolean, Task) =
+            Function(c As CommandContext, value As String, fromFile As Boolean) As Task
+                Dim inspected As LinkPreviewInfo = LinkScreenDialogs.InspectInput(
+                    If(fromFile, String.Empty, value), If(fromFile, value, String.Empty))
+                If Not inspected.IsValid Then
+                    notify.Invoke(c, ExchangeJoinText.InputRefusal(inspected.ErrorReason, String.Empty), Tone.Danger)
+                    Return Task.CompletedTask
+                End If
+                selectedPreview = inspected
+                selectedFilePath = If(fromFile, value, String.Empty)
+                selectedLinkText = If(fromFile, String.Empty, value)
+                Return moveTo.Invoke(c, state.ConfirmPickedLink())
+            End Function
+
+        Dim pickLinkFile As Func(Of CommandContext, Task) =
+            Function(c As CommandContext) As Task
+                If actions Is Nothing Then Return Task.CompletedTask
+                Dim picked As String = actions.PickLinkFile(resolveOwner.Invoke(c))
+                If String.IsNullOrEmpty(picked) Then Return Task.CompletedTask
+                Return acceptPickedLink.Invoke(c, picked, True)
+            End Function
+
+        Dim scanWithCamera As Func(Of CommandContext, Task) =
+            Function(c As CommandContext) As Task
+                If actions Is Nothing Then Return Task.CompletedTask
+                Dim scanned As String = actions.ScanQrCode(resolveOwner.Invoke(c))
+                If String.IsNullOrWhiteSpace(scanned) Then Return Task.CompletedTask
+                Return acceptPickedLink.Invoke(c, scanned.Trim(), False)
+            End Function
+
+        Dim joinExchangeRows As New List(Of SettingBase)()
+        If cameraAvailable Then
+            joinExchangeRows.Add(
+                New ActionSetting(ExternalControlElementIds.LinkStepJoinQr,
+                                  LinkScreenDialogs.FirstWay(2, W(ExternalControlKeys.LinkStepJoinQr))) With {
+                    .Commands = New KitCommand() {
+                        New KitCommand(ExternalControlElementIds.LinkQrScan, W(ExternalControlKeys.LinkQrScan), scanWithCamera) With {
+                            .Glyph = "action.share"}}})
+        End If
+        joinExchangeRows.Add(
+            New ActionSetting(ExternalControlElementIds.LinkStepJoinFile,
+                              If(cameraAvailable,
+                                 LinkScreenDialogs.SecondWay(W(ExternalControlKeys.LinkStepJoinFile)),
+                                 LinkScreenState.NumberedStepText(2, W(ExternalControlKeys.LinkStepJoinFile)))) With {
+                .Commands = New KitCommand() {
+                    New KitCommand(ExternalControlElementIds.LinkFileOpen, W(ExternalControlKeys.LinkFileOpen), pickLinkFile) With {
+                        .Glyph = "action.choose-file"}}})
+        joinExchangeRows.Add(
+            New ActionSetting(LinkScreenDialogs.PasteCodeRowId, LinkScreenDialogs.PasteCodeCaption()) With {
+                .SearchOnlyCaption = True,
+                .VisibleWhen = Function() Not state.ShowLinkCodeField,
+                .Commands = New KitCommand() {
+                    New KitCommand(LinkScreenDialogs.PasteCodeCommandId, LinkScreenDialogs.PasteCodeCaption(),
+                        Function(c As CommandContext) As Task
+                            Return moveTo.Invoke(c, state.OpenPasteCode())
+                        End Function) With {.Glyph = "action.paste"}}})
+        joinExchangeRows.Add(
+            New TextSetting(ExternalControlElementIds.LinkCodeField, W(ExternalControlKeys.LinkCodeField)) With {
+                .LtrValue = True,
+                .Monospace = True,
+                .Lines = 2,
+                .VisibleWhen = Function() state.ShowLinkCodeField,
+                .Read = Function() String.Empty})
+
+        Dim joinExchangeGroup As New SettingGroup("link-join-exchange", String.Empty) With {
             .Collapsible = False,
+            .ShowHeader = False,
             .Flow = GroupFlow.OneColumn,
-            .VisibleWhen = Function() activeSas IsNot Nothing AndAlso (activeSas.HasDevice OrElse activeSas.HasCode),
+            .VisibleWhen = Function() state.Choice = LinkScreenChoice.JoinMine AndAlso state.CurrentStep = LinkScreenStep.ExchangeLink,
+            .Rows = joinExchangeRows.ToArray()}
+
+        Dim confirmGroup As New SettingGroup("link-confirm-group", String.Empty) With {
+            .Collapsible = False,
+            .ShowHeader = False,
+            .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() state.CurrentStep = LinkScreenStep.ConfirmLink AndAlso selectedPreview IsNot Nothing AndAlso selectedPreview.IsValid,
+            .Rows = New SettingBase() {
+                New InfoSetting(LinkScreenDialogs.ConfirmQuestionRowId, String.Empty) With {
+                    .Value = Function() If(selectedPreview Is Nothing, String.Empty, selectedPreview.QuestionText())},
+                New InfoSetting(LinkScreenDialogs.ConfirmServerRowId, LinkScreenDialogs.ServerCaption()) With {
+                    .LtrValue = True,
+                    .Value = Function() If(selectedPreview Is Nothing, String.Empty, selectedPreview.ServerText()),
+                    .VisibleWhen = Function() selectedPreview IsNot Nothing AndAlso selectedPreview.ServerText().Length > 0}}}
+
+        Dim sasGroup As New SettingGroup("link-sas", String.Empty) With {
+            .Collapsible = False,
+            .ShowHeader = False,
+            .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() state.CurrentStep = LinkScreenStep.VerifyCode AndAlso hasSas,
             .Rows = New SettingBase() {
                 New InfoSetting(ExternalControlElementIds.LinkSasPrompt, String.Empty) With {
-                    .Value = Function() ExternalControlWords.TextF(ExternalControlKeys.LinkSasPrompt, If(activeSas?.DeviceName, String.Empty)),
+                    .Value = Function() LinkScreenState.NumberedStepText(3, ExternalControlWords.TextF(ExternalControlKeys.LinkSasPrompt, If(activeSas?.DeviceName, String.Empty))),
                     .VisibleWhen = Function() activeSas IsNot Nothing AndAlso activeSas.HasDevice},
                 New InfoSetting(ExternalControlElementIds.LinkSasCode, String.Empty) With {
                     .Monospace = True,
@@ -118,51 +288,72 @@ Friend NotInheritable Class ManagerLinkDeviceDialog
                     .Value = Function() ExternalControlWords.TextF(ExternalControlKeys.LinkSasCode, If(activeSas?.SasCode, String.Empty)),
                     .VisibleWhen = Function() activeSas IsNot Nothing AndAlso activeSas.HasCode}}}
 
-        Dim commands As EditorCommand() = {
-            New EditorCommand(ExternalControlElementIds.LinkQr, ExternalControlWords.Text(ExternalControlKeys.LinkQr),
-                Async Function(s As IEditorSession) As Task
-                    If actions Is Nothing Then Return
-                    Dim invite As ManagerLinkInviteResult = Await actions.CreateInviteAsync(CancellationToken.None)
-                    If invite Is Nothing OrElse Not invite.Succeeded Then
-                        s.Notify(If(invite?.ErrorText, ExchangeDeviceText.NoConnectionForAction()), Tone.Danger)
-                        Return
-                    End If
-                    actions.ShowQrHandOver(s.OwnerHandle, invite)
-                End Function) With {.Glyph = "action.share"},
-            New EditorCommand(ExternalControlElementIds.LinkFileSave, ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
-                Async Function(s As IEditorSession) As Task
-                    If actions Is Nothing Then Return
-                    Dim targetPath As String = actions.PickSaveLinkFile(s.OwnerHandle, DefaultLinkFileName)
-                    If String.IsNullOrEmpty(targetPath) Then Return
-                    Dim invite As ManagerLinkInviteResult = Await actions.CreateInviteAsync(CancellationToken.None)
-                    If invite Is Nothing OrElse Not invite.Succeeded OrElse invite.SaveFile Is Nothing Then
-                        s.Notify(If(invite?.ErrorText, ExchangeDeviceText.NoConnectionForAction()), Tone.Danger)
-                        Return
-                    End If
-                    Dim report As HandOffReport = invite.SaveFile.Invoke(targetPath)
-                    If report IsNot Nothing Then s.Notify(report.Text, report.Tone)
-                End Function) With {.Glyph = "action.save"},
-            New EditorCommand(ExternalControlElementIds.LinkFileOpen, ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen),
-                Function(s As IEditorSession) As Task
-                    If actions Is Nothing Then Return Task.CompletedTask
-                    Dim picked As String = actions.PickLinkFile(s.OwnerHandle)
-                    If String.IsNullOrEmpty(picked) Then Return Task.CompletedTask
-                    s.Values.SetValue("link-input", picked)
-                    s.Refresh()
-                    Return Task.CompletedTask
-                End Function) With {.Glyph = "action.choose-file"}}
+        Dim navGroup As New SettingGroup("link-nav", String.Empty) With {
+            .Collapsible = False,
+            .ShowHeader = False,
+            .Flow = GroupFlow.OneColumn,
+            .VisibleWhen = Function() state.CanGoBack OrElse state.CanGoNext,
+            .DynamicRows = Function()
+                               Dim cmds As New List(Of KitCommand)()
+                               If state.CanGoBack Then
+                                   cmds.Add(New KitCommand(ExternalControlElementIds.LinkStepBack, W(ExternalControlKeys.LinkStepBack),
+                                       Function(c As CommandContext) As Task
+                                           If state.CurrentStep = LinkScreenStep.ConfirmLink Then
+                                               selectedPreview = Nothing
+                                               selectedFilePath = String.Empty
+                                               selectedLinkText = String.Empty
+                                           End If
+                                           Return moveTo.Invoke(c, state.PreviousStep())
+                                       End Function))
+                               End If
+                               If state.CanGoNext Then
+                                   cmds.Add(New KitCommand(ExternalControlElementIds.LinkStepNext, W(ExternalControlKeys.LinkStepNext),
+                                       Function(c As CommandContext) As Task
+                                           Return moveTo.Invoke(c, state.NextStep())
+                                       End Function) With {.Rank = CommandRank.Primary})
+                               End If
+                               If cmds.Count = 0 Then Return Array.Empty(Of SettingBase)()
+                               Return New SettingBase() {
+                                   New ActionSetting("link-nav-row", String.Empty) With {
+                                       .SearchOnlyCaption = True,
+                                       .Commands = cmds.ToArray()}}
+                           End Function}
 
         Dim save As Func(Of DraftValues, CancellationToken, Task(Of DraftResult)) =
             Async Function(values As DraftValues, ct As CancellationToken) As Task(Of DraftResult)
                 If actions Is Nothing Then Return DraftResult.Refused(ExchangeDeviceText.NoConnectionForAction())
-                Dim typed As String = If(values.Get(Of String)("link-input"), startLink).Trim()
-                If typed.Length = 0 Then
-                    If activeSas IsNot Nothing AndAlso activeSas.HasCode Then
-                        Dim sasErr As String = Await actions.ConfirmSasAsync(ct)
-                        If String.IsNullOrEmpty(sasErr) Then Return DraftResult.Applied
-                        Return DraftResult.Refused(sasErr)
+                If Not state.CanConfirm Then Return DraftResult.Refused(W(ExternalControlKeys.LinkScreen))
+
+                If state.CurrentStep = LinkScreenStep.VerifyCode AndAlso hasSas Then
+                    Dim sasErr As String = Await actions.ConfirmSasAsync(ct)
+                    If String.IsNullOrEmpty(sasErr) Then Return DraftResult.Applied
+                    Return DraftResult.Refused(sasErr)
+                End If
+
+                If state.CurrentStep = LinkScreenStep.ConfirmLink Then
+                    Dim directParsed As ExchangeKitCircleLinkInput = Nothing
+                    If selectedFilePath.Length > 0 Then
+                        directParsed = ExchangeKitCircleLinkInput.FromFile(selectedFilePath)
+                    ElseIf selectedLinkText.Length > 0 Then
+                        directParsed = ExchangeKitCircleLinkInput.FromText(selectedLinkText)
                     End If
-                    Return DraftResult.Refused(ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen), "link-input")
+                    Using directParsed
+                        If directParsed Is Nothing OrElse Not directParsed.IsUsable Then
+                            Return DraftResult.Refused(ExchangeJoinText.InputRefusal(If(directParsed?.ReasonToken, String.Empty), String.Empty))
+                        End If
+                        Dim effectiveOwner As IntPtr = If(ownerHandle <> IntPtr.Zero, ownerHandle, IntPtr.Zero)
+                        Dim err As String = Await actions.JoinFromInputAsync(directParsed, effectiveOwner, ct)
+                        If String.IsNullOrEmpty(err) Then Return DraftResult.Applied
+                        Return DraftResult.Refused(err)
+                    End Using
+                End If
+
+                Dim typed As String = If(values.Get(Of String)(ExternalControlElementIds.LinkCodeField), String.Empty).Trim()
+                If typed.Length = 0 Then
+                    If Not state.ShowLinkCodeField Then
+                        Return DraftResult.Refused(W(ExternalControlKeys.LinkStepJoinFile))
+                    End If
+                    Return DraftResult.Refused(W(ExternalControlKeys.LinkCodeField), ExternalControlElementIds.LinkCodeField)
                 End If
 
                 Dim parsed As ExchangeKitCircleLinkInput = Nothing
@@ -173,59 +364,196 @@ Friend NotInheritable Class ManagerLinkDeviceDialog
                 End If
                 Using parsed
                     If parsed Is Nothing OrElse Not parsed.IsUsable Then
-                        Return DraftResult.Refused(ExchangeJoinText.InputRefusal(If(parsed?.ReasonToken, String.Empty), String.Empty), "link-input")
+                        Return DraftResult.Refused(ExchangeJoinText.InputRefusal(If(parsed?.ReasonToken, String.Empty), String.Empty), ExternalControlElementIds.LinkCodeField)
                     End If
                     Dim effectiveOwner As IntPtr = If(ownerHandle <> IntPtr.Zero, ownerHandle, IntPtr.Zero)
                     Dim err As String = Await actions.JoinFromInputAsync(parsed, effectiveOwner, ct)
                     If String.IsNullOrEmpty(err) Then Return DraftResult.Applied
-                    Return DraftResult.Refused(err, "link-input")
+                    Return DraftResult.Refused(err, ExternalControlElementIds.LinkCodeField)
                 End Using
             End Function
 
-        Return New EditorDialog(ExternalControlElementIds.LinkScreen,
-                                ExternalControlWords.Text(ExternalControlKeys.LinkScreen),
-                                New SettingGroup() {optInGroup, methodsGroup, sasGroup},
-                                save) With {
-            .Width = DialogWidth.Medium,
+        Dim groups As SettingGroup()
+        If state.IsDirectConfirm Then
+            groups = New SettingGroup() {confirmGroup, optInGroup}
+        ElseIf joinOnly Then
+            groups = New SettingGroup() {optInGroup, joinOpenGroup, joinExchangeGroup, confirmGroup, sasGroup, navGroup}
+        Else
+            groups = New SettingGroup() {choiceGroup, optInGroup, joinOpenGroup, joinExchangeGroup, confirmGroup, sasGroup, navGroup}
+        End If
+        dlg = New EditorDialog(ExternalControlElementIds.LinkScreen,
+                               W(ExternalControlKeys.LinkScreen),
+                               groups,
+                               save) With {
+            .Width = If(state.IsDirectConfirm, DialogWidth.Medium, DialogWidth.Wide),
+            .Flow = GroupFlow.OneColumn,
             .HeaderMark = "exchange-mark",
-            .SaveCaption = ExternalControlWords.Text(ExternalControlKeys.LinkConfirm),
-            .Commands = commands,
+            .SaveCaption = W(ExternalControlKeys.LinkConfirm),
+            .Commands = Array.Empty(Of EditorCommand)(),
             .Draft = draft,
-            .Answers = New DialogAnswer() {
-                New DialogAnswer("cancel", ExternalControlWords.Text(ExternalControlKeys.Cancel), AnswerRole.Cancel),
-                New DialogAnswer(ExternalControlElementIds.LinkConfirm, ExternalControlWords.Text(ExternalControlKeys.LinkConfirm), AnswerRole.Affirmative) With {.IsDefault = True}}}
+            .Answers = LinkScreenDialogs.AnswersFor(state)}
+        Return dlg
+    End Function
+
+    ''' <summary>FMSWIN-1560: opens the QR/file invite dialog in one click and displays the result once used.</summary>
+    Friend Shared Async Function RunAddDeviceFlowAsync(actions As IManagerLinkScreenActions,
+                                                       session As IPageSession,
+                                                       ownerHandle As IntPtr,
+                                                       ct As CancellationToken) As Task
+        If actions Is Nothing OrElse session Is Nothing Then Return
+        While Not ct.IsCancellationRequested
+            Dim invite As ManagerLinkInviteResult = Await actions.CreateInviteAsync(ct)
+            If invite Is Nothing OrElse Not invite.Succeeded Then
+                session.Notify(If(Not String.IsNullOrEmpty(invite?.ErrorText), invite.ErrorText, ExchangeDeviceText.NoConnectionForAction()), Tone.Danger)
+                Return
+            End If
+            Dim currentInvite As ManagerLinkInviteResult = invite
+            Dim handedOff As Boolean = False
+            Dim usage As LinkInviteUsageOutcome = Nothing
+            Dim qrOutcome As DialogOutcome = Nothing
+            Try
+                Dim qrDialog As HandOverDialog = CreateQrHandOverDialog(
+                    currentInvite.LinkText,
+                    currentInvite.ExpiresUtc,
+                    currentInvite.SaveFile,
+                    ownerHandle,
+                    actions,
+                    onInviteReplaced:=Sub(nextInvite As ManagerLinkInviteResult)
+                                          Dim previous As ManagerLinkInviteResult = currentInvite
+                                          currentInvite = nextInvite
+                                          handedOff = False
+                                          If previous IsNot Nothing AndAlso Not Object.ReferenceEquals(previous, nextInvite) Then
+                                              previous.DisposeInvite?.Invoke()
+                                          End If
+                                      End Sub,
+                    waitForUsage:=currentInvite.WaitForUsageAsync,
+                    onHandedOff:=Sub() handedOff = True)
+                qrOutcome = Await session.ShowAsync(qrDialog)
+            Finally
+                Dim used As Boolean = qrOutcome IsNot Nothing AndAlso LinkInviteUsageOutcome.TryDecode(qrOutcome.Picked, usage)
+                If used OrElse Not handedOff Then
+                    currentInvite?.DisposeInvite?.Invoke()
+                End If
+            End Try
+            If usage Is Nothing Then Return
+            Await session.RefreshAsync()
+            Dim resOutcome As DialogOutcome = Await session.ShowAsync(LinkScreenDialogs.LinkUsageResultDialog(usage))
+            If usage.Kind = LinkInviteUsageKind.Failed AndAlso
+               resOutcome IsNot Nothing AndAlso
+               String.Equals(resOutcome.AnswerId, LinkScreenDialogs.MakeNewLinkAnswer, StringComparison.Ordinal) Then
+                Continue While
+            End If
+            Return
+        End While
     End Function
 
     Friend Shared Function CreateQrHandOverDialog(linkText As String,
                                                   expiresUtc As DateTime?,
                                                   saveFile As Func(Of String, HandOffReport),
                                                   ownerHandle As IntPtr,
-                                                  actions As IManagerLinkScreenActions) As HandOverDialog
+                                                  actions As IManagerLinkScreenActions,
+                                                  Optional onInviteReplaced As Action(Of ManagerLinkInviteResult) = Nothing,
+                                                  Optional waitForUsage As Func(Of CancellationToken, Task(Of LinkInviteUsageOutcome)) = Nothing,
+                                                  Optional onHandedOff As Action = Nothing) As HandOverDialog
+        Dim switchGate As New Object()
+        Dim currentLink As String = If(linkText, String.Empty)
+        Dim currentExpiresUtc As DateTime? = expiresUtc
+        Dim currentSaveFile As Func(Of String, HandOffReport) = saveFile
+        Dim currentWaitForUsage As Func(Of CancellationToken, Task(Of LinkInviteUsageOutcome)) = waitForUsage
+        Dim usageSwitchCts As New CancellationTokenSource()
+
         Dim handOff As Func(Of HandOffParts, HandOffReport) =
             Function(parts As HandOffParts) As HandOffReport
-                If (parts And HandOffParts.Save) = HandOffParts.Save AndAlso saveFile IsNot Nothing AndAlso actions IsNot Nothing Then
+                If (parts And HandOffParts.Save) = HandOffParts.Save AndAlso currentSaveFile IsNot Nothing AndAlso actions IsNot Nothing Then
                     Dim path As String = actions.PickSaveLinkFile(ownerHandle, DefaultLinkFileName)
                     If String.IsNullOrEmpty(path) Then Return Nothing
-                    Return saveFile.Invoke(path)
+                    Dim report As HandOffReport = currentSaveFile.Invoke(path)
+                    If report IsNot Nothing AndAlso report.Tone = Tone.Ok Then onHandedOff?.Invoke()
+                    Return report
                 End If
-                If SecureClipboard.SetSecret(linkText) Then
+                If SecureClipboard.SetSecret(currentLink) Then
+                    onHandedOff?.Invoke()
                     Return New HandOffReport(Localization.T("Код скопирован."), Tone.Ok)
                 End If
                 Return New HandOffReport(Localization.T("Не удалось скопировать код."), Tone.Danger)
             End Function
 
+        Dim refreshOnExpired As Func(Of CancellationToken, Task(Of String)) = Nothing
+        If actions IsNot Nothing Then
+            refreshOnExpired =
+                Async Function(ct As CancellationToken) As Task(Of String)
+                    Dim nextInvite As ManagerLinkInviteResult = Await actions.CreateInviteAsync(ct)
+                    If nextInvite Is Nothing OrElse Not nextInvite.Succeeded Then
+                        Return If(Not String.IsNullOrEmpty(nextInvite?.ErrorText), nextInvite.ErrorText, ExchangeDeviceText.NoConnectionForAction())
+                    End If
+                    Dim prevCts As CancellationTokenSource = Nothing
+                    SyncLock switchGate
+                        currentLink = nextInvite.LinkText
+                        currentExpiresUtc = nextInvite.ExpiresUtc
+                        currentSaveFile = nextInvite.SaveFile
+                        currentWaitForUsage = nextInvite.WaitForUsageAsync
+                        prevCts = usageSwitchCts
+                        usageSwitchCts = New CancellationTokenSource()
+                    End SyncLock
+                    prevCts?.Cancel()
+                    onInviteReplaced?.Invoke(nextInvite)
+                    Return Nothing
+                End Function
+        End If
+
+        Dim receive As Func(Of CancellationToken, Task(Of String)) = Nothing
+        If waitForUsage IsNot Nothing Then
+            receive =
+                Async Function(ct As CancellationToken) As Task(Of String)
+                    While Not ct.IsCancellationRequested
+                        Dim waiter As Func(Of CancellationToken, Task(Of LinkInviteUsageOutcome)) = Nothing
+                        Dim localSwitch As CancellationTokenSource = Nothing
+                        SyncLock switchGate
+                            waiter = currentWaitForUsage
+                            localSwitch = usageSwitchCts
+                        End SyncLock
+                        If waiter Is Nothing Then Return Nothing
+                        Using linked As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(ct, localSwitch.Token)
+                            Dim outcome As LinkInviteUsageOutcome = Nothing
+                            Try
+                                outcome = Await waiter.Invoke(linked.Token).ConfigureAwait(False)
+                            Catch ex As OperationCanceledException
+                                If ct.IsCancellationRequested Then Return Nothing
+                                localSwitch.Dispose()
+                                Continue While
+                            End Try
+                            If localSwitch.IsCancellationRequested AndAlso Not ct.IsCancellationRequested Then
+                                localSwitch.Dispose()
+                                Continue While
+                            End If
+                            If outcome IsNot Nothing AndAlso outcome.Kind <> LinkInviteUsageKind.Pending Then
+                                Return outcome.Encode()
+                            End If
+                        End Using
+                        If Not ct.IsCancellationRequested Then Return Nothing
+                    End While
+                    Return Nothing
+                End Function
+        End If
+
         Return New HandOverDialog(ExternalControlElementIds.LinkQr,
                                   ExternalControlWords.Text(ExternalControlKeys.LinkScreen),
-                                  ExternalControlWords.Text(ExternalControlKeys.LinkQr),
-                                  Function() linkText) With {
+                                  LinkScreenDialogs.AddOtherDeviceInstruction(),
+                                  Function() currentLink) With {
             .Width = DialogWidth.Medium,
+            .HeaderMark = "exchange-mark",
             .IsSecret = True,
             .ShowQr = True,
             .ValueVisible = False,
             .SaveFileName = DefaultLinkFileName,
             .SaveCaption = ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
+            .Description = LinkScreenDialogs.CarryText(),
             .Warning = ExternalControlWords.Text(ExternalControlKeys.LinkOptInNote),
-            .ExpiresAt = Function() expiresUtc,
+            .ExpiresAt = Function() LinkScreenDialogs.QrExpiry(currentExpiresUtc),
+            .ExpiredText = LinkScreenDialogs.QrExpiredText(),
+            .RefreshCaption = LinkScreenDialogs.NewCodeCaption(),
+            .RefreshOnExpired = refreshOnExpired,
+            .Receive = receive,
             .CopiedLine = Localization.T("Код скопирован."),
             .CopyFailedLine = Localization.T("Не удалось скопировать код."),
             .HandOff = handOff}

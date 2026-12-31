@@ -59,6 +59,7 @@ param(
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\InstallerPayloadSelection.ps1')
+. (Join-Path $PSScriptRoot 'lib\SharedRuntimeStaging.ps1')
 
 $solutionDir   = Split-Path $PSScriptRoot -Parent
 $userStage     = Join-Path $solutionDir ("temp\build\stage\FastMediaSorter-" + $Version + "-windows-x64")
@@ -116,6 +117,8 @@ foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
 
 # Both packages use the same staged sharing files, including the same FileDO release.
 & (Join-Path $PSScriptRoot "Stage-ServerSharePayload.ps1") -UserStage $userStage -Destination $stageDir
+# Shared .NET 10 runtime and Companion app\ files (without duplicating viewer-only assemblies).
+Stage-SharedRuntimeForServerStage -UserStage $userStage -Destination $stageDir
 
 # The options of the pair are the User stage's recorded ones; this run's switches must agree with them.
 $payloadManifest = Read-InstallerPayloadManifest -Stage $userStage -Version $Version

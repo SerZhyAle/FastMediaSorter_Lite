@@ -31,6 +31,12 @@ Partial Friend NotInheritable Class TrayContext
     Private _pendingStartupRequest As LandingRequest
     Private _pendingStartupFolder As String = ""
     Private _pendingStartupWelcomeDue As Boolean
+    Private _pendingCircleSwitch As Boolean
+    Private _pendingCircleOpenDrives As Boolean
+    Private _pendingCircleSignOut As Boolean
+    Private ReadOnly _circleNotifyGate As New Object()
+    Private _circleNotifyTask As Task
+    Private _trackedShellWindow As Sza.UiKit.Shell.KitWindow
     Private _lastRailBroadcastsOffered As Boolean
     Private _lastRailDiskSharingSupported As Boolean
     ''' <summary>Spec 230: the clipboard functions' one coordinator, shared with the main window - one operation at a time holds
@@ -51,10 +57,12 @@ Partial Friend NotInheritable Class TrayContext
     Friend Sub New(initialFolder As String, Optional windowRequested As Boolean = False, Optional silentLaunch As Boolean = False,
                    Optional addResourceRequested As Boolean = False, Optional schedulePayload As String = "",
                    Optional addResourceCameraRequested As Boolean = False, Optional broadcastPayload As String = "",
-                   Optional pageId As String = "", Optional exchangeServerRequested As Boolean = False)
+                   Optional pageId As String = "", Optional exchangeServerRequested As Boolean = False,
+                   Optional circleSwitchRequested As Boolean = False, Optional circleOpenDrivesRequested As Boolean = False,
+                   Optional circleSignOutRequested As Boolean = False)
         ' Capture before resume or a window can write any manager settings. Silent/folder launches only leave the pending marker.
         _freshProfile = ManagerWelcomeStore.CaptureFreshProfile()
-        Dim welcomeDue As Boolean = WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), _freshProfile, silentLaunch, Not String.IsNullOrEmpty(initialFolder))
+        Dim welcomeDue As Boolean = WorkerProcess.IsAvailable() AndAlso ManagerWelcomeModel.ShouldOpen(ManagerWelcomeStore.State(), _freshProfile, silentLaunch OrElse circleSwitchRequested OrElse circleOpenDrivesRequested OrElse circleSignOutRequested, Not String.IsNullOrEmpty(initialFolder))
         _lightTaskbar = ShareIcons.IsLightTaskbar()
         _trayIcon = ShareIcons.CreateTrayIcon(_lightTaskbar, _trayState)
 
@@ -72,6 +80,7 @@ Partial Friend NotInheritable Class TrayContext
         AddHandler _clipboard.StateChanged, AddressOf OnClipboardStateChanged
         AddHandler _clipboard.Finished, AddressOf OnClipboardFinished
         AddHandler ManagerSnapshotService.Instance.Changed, AddressOf OnSnapshotChanged
+        AddHandler ExchangeDeviceHost.AgentChanged, AddressOf OnExchangeAgentChanged
 
         _messageWindow = New MessageWindow()
         _messageWindow.StageFolder = AddressOf StageFolder
@@ -84,17 +93,24 @@ Partial Friend NotInheritable Class TrayContext
         _diskLetterTimer = New System.Windows.Forms.Timer With {.Interval = 30000}
         AddHandler _diskLetterTimer.Tick, AddressOf OnDiskLetterTimerTick
         _diskLetterTimer.Start()
+        StartProgramState()     ' PROGRAM-STATE 0.1 (TrayContext.ProgramState.vb)
 
         ' Resume sharing silently if it was ever started - covers the "dedicated
         ' server" scenario where Companion autostarts into the tray with no window.
-        ResumeShareIfEnabled()
+        Dim resumed As Task = ResumeShareIfEnabled()
 
         ' The device agent of the exchange (ticket 180). Dormant unless the client gate is open AND an account is configured or a Google
         ' Drive sign-in is stored (ticket 269 P2: then the agent only serves the Drive listing, with no connection): with none of
         ' these, no agent is even constructed - no connection, no pipe, no registry value, no file.
         RegisterRemoteCommandHost()     ' FMSWIN-0373 P5: the host of remote commands, registered BEFORE the agent can receive one (TrayContext.RemoteCommand.vb)
         ExchangeDeviceHost.FilesReceivedHandler = AddressOf OnExchangeFilesReceived
+        ' The offered drives and folders of personal mode reach the other devices without a click: after linking, after a switch to
+        ' personal mode and at every start (FMSWIN-1444). Dormant outside a linked personal circle.
+        ExchangeDeviceAgent.PersonalOfferedPublisher = AddressOf PublishPersonalOffered
+        ShareServing.Current.ServedListTaken = AddressOf OnServedListTaken
+        AddHandler ExchangeAccessModes.ShareManager.Changed, AddressOf OnAccessModeChanged
         ExchangeDeviceHost.StartIfConfigured()
+        Dim offered As Task = PublishPersonalOfferedAtStartAsync(resumed)
         ' The Google Drive channel (spec 203 section 5.10). Same dormant rule: with the gate shut, or with no stored sign-in, nothing is
         ' constructed and nothing is asked of Google; with a stored sign-in the poller starts and tells the page if Google lost it.
         If ExchangeFeatures.IsEnabled() Then DriveChannelHosts.StartIfSignedIn()
@@ -110,6 +126,7 @@ Partial Friend NotInheritable Class TrayContext
         ServerWindowSpec.OpenShareManager = AddressOf LandOnOverview
         KitShellSession.OpenServerWindow = Sub(targetPage) ShowExchangeServerKit(targetPage)
         ShellActions.AfterServerFeaturesEnabled = AddressOf OnServerFeaturesEnabledFromShell
+        ShellActions.ConfirmPortRepair = AddressOf ConfirmPortRepairPrompt
         ScheduledHost.Start()
 
         Dim startupFolder As String = ""
@@ -129,8 +146,14 @@ Partial Friend NotInheritable Class TrayContext
             .BroadcastPayload = If(broadcastPayload, ""),
             .Folder = startupFolder,
             .PageId = If(pageId, ""),
-            .ExchangeServerRequested = exchangeServerRequested
+            .ExchangeServerRequested = exchangeServerRequested,
+            .CircleSwitchRequested = circleSwitchRequested,
+            .CircleOpenDrivesRequested = circleOpenDrivesRequested,
+            .CircleSignOutRequested = circleSignOutRequested
         }
+        _pendingCircleSwitch = circleSwitchRequested
+        _pendingCircleOpenDrives = circleOpenDrivesRequested
+        _pendingCircleSignOut = circleSignOutRequested
         _pendingStartupRequest = ShareLanding.ColdStartRequest(startupPlan)
         _pendingStartupFolder = startupFolder
         _pendingStartupWelcomeDue = welcomeDue
@@ -143,6 +166,28 @@ Partial Friend NotInheritable Class TrayContext
 
     ''' <summary>The one on-air case the tray reports itself (structure/sm-broadcasts.md 6.4): the source ended while
     ''' W1 is hidden. Icon, tooltip and rows follow ManagerSnapshotService (10-F) through LiveBroadcastHost.StateChanged.</summary>
+    Private NotInheritable Class HandleOwner
+        Implements IWin32Window
+
+        Private ReadOnly _handle As IntPtr
+
+        Friend Sub New(handle As IntPtr)
+            _handle = handle
+        End Sub
+
+        Public ReadOnly Property Handle As IntPtr Implements IWin32Window.Handle
+            Get
+                Return _handle
+            End Get
+        End Property
+    End Class
+
+    Private Shared Function ConfirmPortRepairPrompt(ownerHandle As IntPtr, prompt As String) As Boolean
+        Dim owner As IWin32Window = If(ownerHandle <> IntPtr.Zero, New HandleOwner(ownerHandle), Nothing)
+        Return ManagerBox.Show(owner, prompt, Localization.T("Брандмауэр Windows"),
+                               MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes
+    End Function
+
     Private Sub OnLiveOnAirChanged(change As LiveOnAirChange)
         If change <> LiveOnAirChange.SourceEnded Then Return
         DispatchSourceEndedNotice(_uiSync, AddressOf ShowLiveSourceEndedNotice)
@@ -824,6 +869,7 @@ Partial Friend NotInheritable Class TrayContext
             pageId,
             rowId)
         If window IsNot Nothing Then
+            TrackShellVisibility(window)
             ManagerPageContext.UseShell(parts, window.Session)
             If ServerAdminContext.Shared.ShowDiagnosis Is Nothing Then
                 ServerAdminContext.Shared.ShowDiagnosis = AddressOf AccountWindows.RunDiagnosisAsync
@@ -832,6 +878,80 @@ Partial Friend NotInheritable Class TrayContext
         End If
         Return window
     End Function
+
+    ''' <summary>FMSWIN-1539: keeps ManagerSnapshotService aware of share-main visibility so the 10 s visible tick runs.</summary>
+    Private Sub TrackShellVisibility(window As Sza.UiKit.Shell.KitWindow)
+        If window Is Nothing Then Return
+        If Not Object.ReferenceEquals(_trackedShellWindow, window) Then
+            DetachShellVisibility()
+            _trackedShellWindow = window
+            AddHandler window.IsVisibleChanged, AddressOf OnTrackedShellVisibleChanged
+            AddHandler window.Closed, AddressOf OnTrackedShellClosed
+        End If
+        ManagerSnapshotService.Instance.SetWindowVisible(window.IsVisible)
+    End Sub
+
+    Private Sub DetachShellVisibility()
+        Dim prev As Sza.UiKit.Shell.KitWindow = _trackedShellWindow
+        _trackedShellWindow = Nothing
+        If prev Is Nothing Then Return
+        Try
+            RemoveHandler prev.IsVisibleChanged, AddressOf OnTrackedShellVisibleChanged
+            RemoveHandler prev.Closed, AddressOf OnTrackedShellClosed
+        Catch
+        End Try
+    End Sub
+
+    Private Sub OnExchangeAgentChanged(sender As Object, e As EventArgs)
+        If _disposed Then Return
+        ManagerSnapshotService.Instance.NotifyExchangeAgentChanged()
+        WithdrawSharingWhenGateCloses()
+    End Sub
+
+    ''' <summary>1 once this process has seen sharing allowed: only the step from allowed to not allowed withdraws the
+    ''' folders, so a copy that never shared leaves another copy's worker alone.</summary>
+    Private _sharingGateSeenOpen As Integer
+
+    ''' <summary>Removed from the person's devices, this computer stops serving its folders too: the window says "off" from
+    ''' that moment, and the worker used to go on with the drives (FMSWIN-1595).</summary>
+    Private Sub WithdrawSharingWhenGateCloses()
+        Try
+            If ServerFeatures.IsEnabled() Then
+                Threading.Interlocked.Exchange(_sharingGateSeenOpen, 1)
+                Return
+            End If
+            If Threading.Interlocked.Exchange(_sharingGateSeenOpen, 0) = 0 Then Return
+            Dim unused As Task = Task.Run(AddressOf WithdrawSharingAsync)
+        Catch ex As Exception
+            AppFileLogger.LogException("Tray: withdraw sharing after unlink", ex)
+        End Try
+    End Sub
+
+    Private Async Function WithdrawSharingAsync() As Task
+        Try
+            ' Linking again replaces the circle state: a gap of a moment is not a removal.
+            Await Task.Delay(1500)
+            If _disposed Then Return
+            If Await ShareController.EnsureDormantIfUnlinkedAsync() Then
+                ManagerSnapshotService.Instance.NotifyExchangeAgentChanged()
+            Else
+                Threading.Interlocked.Exchange(_sharingGateSeenOpen, 1)
+            End If
+        Catch ex As Exception
+            AppFileLogger.LogException("Tray: withdraw sharing after unlink", ex)
+        End Try
+    End Function
+
+    Private Sub OnTrackedShellVisibleChanged(sender As Object, e As System.Windows.DependencyPropertyChangedEventArgs)
+        If _disposed Then Return
+        Dim w As Sza.UiKit.Shell.KitWindow = TryCast(sender, Sza.UiKit.Shell.KitWindow)
+        ManagerSnapshotService.Instance.SetWindowVisible(w IsNot Nothing AndAlso w.IsVisible)
+    End Sub
+
+    Private Sub OnTrackedShellClosed(sender As Object, e As EventArgs)
+        DetachShellVisibility()
+        ManagerSnapshotService.Instance.SetWindowVisible(False)
+    End Sub
 
     ''' <summary>Opens or activates W3 «Сервер обмена» (default on, FMSWIN-0474).</summary>
     Friend Function ShowExchangeServerKit(Optional pageId As String = Nothing, Optional rowId As String = Nothing) As Sza.UiKit.Shell.KitWindow
@@ -906,17 +1026,35 @@ Partial Friend NotInheritable Class TrayContext
         End Try
     End Sub
 
-    Private Sub ResumeShareIfEnabled()
-        If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then Return
+    Private Function ResumeShareIfEnabled() As Task
+        If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then Return Task.CompletedTask
         Dim s As New ShareSettings()
         Try
             s.Load()
         Catch
         End Try
-        If Not s.WorkerEverStarted Then Return
-        ' Fire-and-forget: bring the worker up and reconcile its enforced readOnly
+        If Not s.WorkerEverStarted Then Return Task.CompletedTask
+        ' Not awaited by the start: bring the worker up and reconcile its enforced readOnly
         ' with what the .fmscfg advertises, then refresh the tray.
-        Dim t As Task = ResumeAsync()
+        Return ResumeAsync()
+    End Function
+
+    ''' <summary>After the resume, which starts the worker and reads the same list. Never throws.</summary>
+    Private Shared Async Function PublishPersonalOfferedAtStartAsync(resumed As Task) As Task
+        Await resumed.ConfigureAwait(False)
+        Await Task.Run(Function() PersonalOfferedManager.Current.ApplyEffectiveListAsync(respectUserStop:=True)).ConfigureAwait(False)
+    End Function
+
+    Private Shared Sub PublishPersonalOffered()
+        Dim unused As Task = Task.Run(Function() PersonalOfferedManager.Current.ApplyEffectiveListAsync())
+    End Sub
+
+    Private Shared Sub OnAccessModeChanged(sender As Object, e As EventArgs)
+        If ExchangeAccessModes.ShareManager.Mode = RemoteControlAccessMode.Personal Then PublishPersonalOffered()
+    End Sub
+
+    Private Shared Sub OnServedListTaken(folders As IReadOnlyList(Of ShareFolder))
+        PersonalOfferedManager.Current.TakeServedList(folders)
     End Sub
 
     Private Async Function ResumeAsync() As Task
@@ -1018,10 +1156,140 @@ Partial Friend NotInheritable Class TrayContext
             Case CompanionCommandKind.ClipboardGet
                 BeginClipboard(isSend:=False)
                 Return
+            Case CompanionCommandKind.CircleNotify
+                BeginCircleNotify()
+                Return
+            Case CompanionCommandKind.CircleSwitch
+                BeginCircleSwitch()
+                Return
+            Case CompanionCommandKind.CircleOpenDrives
+                BeginCircleOpenDrives()
+                Return
+            Case CompanionCommandKind.CircleDeclineDrives
+                BeginCircleDeclineDrives()
+                Return
+            Case CompanionCommandKind.CircleSignOut
+                BeginCircleSignOut()
+                Return
         End Select
         Dim folder As String = If(command.Kind = CompanionCommandKind.ShareFolder, command.Folder, "")
         Dim req As LandingRequest = ShareLanding.FromCompanionCommand(command, LandingSource.Marker)
         LandAsync(req, folder)
+    End Sub
+
+    Private Sub BeginCircleNotify()
+        If _disposed OrElse Not ExchangeFeatures.IsEnabled() Then Return
+        Dim run As Task = Task.Run(
+            Async Function() As Task
+                Try
+                    Dim accounts As ExchangeAccountStore = ExchangeAccountStore.CreateDefault()
+                    If Not accounts.IsConfigured() Then
+                        If accounts.LocalJoinDeclined() Then Return
+                        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
+                        If agent IsNot Nothing Then
+                            Await agent.HandleCircleNotifyAsync(CancellationToken.None).ConfigureAwait(False)
+                        End If
+                    Else
+                        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                        If agent IsNot Nothing Then
+                            Await agent.HandleCircleNotifyAsync(CancellationToken.None).ConfigureAwait(False)
+                        End If
+                    End If
+                    Await ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None).ConfigureAwait(False)
+                Catch ex As Exception
+                    AppFileLogger.LogException("Companion circle notify", ex)
+                End Try
+            End Function)
+        SyncLock _circleNotifyGate
+            _circleNotifyTask = run
+        End SyncLock
+    End Sub
+
+    Private Async Function AwaitInFlightCircleNotifyAsync() As Task
+        Dim inflight As Task
+        SyncLock _circleNotifyGate
+            inflight = _circleNotifyTask
+        End SyncLock
+        If inflight IsNot Nothing AndAlso Not inflight.IsCompleted Then
+            Try
+                Await inflight.ConfigureAwait(False)
+            Catch
+            End Try
+        End If
+    End Function
+
+    Private Sub BeginCircleOpenDrives()
+        If _disposed OrElse Not ExchangeFeatures.IsEnabled() Then Return
+        Dim unused As Task = Task.Run(
+            Async Function() As Task
+                Try
+                    Await AwaitInFlightCircleNotifyAsync().ConfigureAwait(False)
+                    Dim accounts As ExchangeAccountStore = ExchangeAccountStore.CreateDefault()
+                    If Not accounts.IsConfigured() AndAlso Not accounts.LocalJoinDeclined() Then
+                        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
+                        If agent IsNot Nothing Then
+                            Await agent.HandleCircleNotifyAsync(CancellationToken.None).ConfigureAwait(False)
+                        End If
+                    End If
+                    Await PersonalOfferedManager.Current.AcceptOwnDrivesOfferAsync().ConfigureAwait(False)
+                    Await ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None).ConfigureAwait(False)
+                Catch ex As Exception
+                    AppFileLogger.LogException("Companion circle open drives", ex)
+                End Try
+            End Function)
+    End Sub
+
+    Private Sub BeginCircleDeclineDrives()
+        If _disposed OrElse Not ExchangeFeatures.IsEnabled() Then Return
+        Dim unused As Task = Task.Run(
+            Async Function() As Task
+                Try
+                    Await AwaitInFlightCircleNotifyAsync().ConfigureAwait(False)
+                    Await PersonalOfferedManager.Current.DeclineOwnDrivesOfferAsync().ConfigureAwait(False)
+                    Await ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None).ConfigureAwait(False)
+                Catch ex As Exception
+                    AppFileLogger.LogException("Companion circle decline drives", ex)
+                End Try
+            End Function)
+    End Sub
+
+    Private Sub BeginCircleSignOut()
+        If _disposed OrElse Not ExchangeFeatures.IsEnabled() Then Return
+        Dim unused As Task = Task.Run(
+            Async Function() As Task
+                Try
+                    Dim accounts As ExchangeAccountStore = ExchangeAccountStore.CreateDefault()
+                    If accounts.IsConfigured() Then
+                        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
+                        If agent IsNot Nothing Then
+                            Await agent.DisconnectAsync().ConfigureAwait(False)
+                        Else
+                            ExchangeCredentialStore.CreateDefault().TryDelete()
+                            accounts.SetLocalJoinDeclined(True)
+                            accounts.Forget()
+                        End If
+                    End If
+                    Await ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None).ConfigureAwait(False)
+                Catch ex As Exception
+                    AppFileLogger.LogException("Companion circle sign-out", ex)
+                End Try
+            End Function)
+    End Sub
+
+    Private Sub BeginCircleSwitch()
+        If _disposed OrElse Not ExchangeFeatures.IsEnabled() Then Return
+        Dim unused As Task = Task.Run(
+            Async Function() As Task
+                Try
+                    Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
+                    If agent IsNot Nothing Then
+                        Await agent.SwitchToViewerAccountAsync(CancellationToken.None).ConfigureAwait(False)
+                    End If
+                    Await ManagerSnapshotService.Instance.RefreshLocalAsync(CancellationToken.None).ConfigureAwait(False)
+                Catch ex As Exception
+                    AppFileLogger.LogException("Companion circle switch", ex)
+                End Try
+            End Function)
     End Sub
 
     ' --- spec 230: the clipboard through the server --------------------------------------------------------
@@ -1132,6 +1400,18 @@ Partial Friend NotInheritable Class TrayContext
         ' APP-COMMANDS item AC (FMSWIN-0720): the tray, the message window and the loop are up, so a command waiting
         ' for this manager may send its request.
         AppCommandsLib.ColdStartHandOff.AnnounceListening()
+        If _pendingCircleSwitch Then
+            _pendingCircleSwitch = False
+            BeginCircleSwitch()
+        End If
+        If _pendingCircleOpenDrives Then
+            _pendingCircleOpenDrives = False
+            BeginCircleOpenDrives()
+        End If
+        If _pendingCircleSignOut Then
+            _pendingCircleSignOut = False
+            BeginCircleSignOut()
+        End If
         Dim req As LandingRequest = _pendingStartupRequest
         Dim folder As String = _pendingStartupFolder
         Dim welcomeDue As Boolean = _pendingStartupWelcomeDue
@@ -1208,6 +1488,8 @@ Partial Friend NotInheritable Class TrayContext
         End If
         If _disposed Then Return
         If result IsNot Nothing Then Await ctx.ShowFolderResultAsync(ctx.Session, result)
+        ' The add takes seconds; a person who went to another page meanwhile stays there (FMSWIN-1518).
+        If w IsNot Nothing AndAlso Not String.Equals(w.CurrentPageId, "folders", StringComparison.Ordinal) Then Return
         Await ctx.SelectFolderAsync(ctx.Session, folder)
     End Function
     ''' <summary>
@@ -1315,12 +1597,17 @@ Partial Friend NotInheritable Class TrayContext
     Protected Overrides Sub Dispose(disposing As Boolean)
         If disposing AndAlso Not _disposed Then
             _disposed = True
+            StopProgramState()
             UnregisterRemoteCommandHost()
             ShellActions.AfterServerFeaturesEnabled = Nothing
+            ShellActions.ConfirmPortRepair = Nothing
             ManagerPageContext.OpenShareManager = Nothing
             ServerWindowSpec.OpenShareManager = Nothing
             KitShellSession.OpenServerWindow = Nothing
             Try
+                DetachShellVisibility()
+                ManagerSnapshotService.Instance.SetWindowVisible(False)
+                RemoveHandler ExchangeDeviceHost.AgentChanged, AddressOf OnExchangeAgentChanged
                 RemoveHandler ManagerSnapshotService.Instance.Changed, AddressOf OnSnapshotChanged
             Catch
             End Try
@@ -1375,6 +1662,9 @@ Partial Friend NotInheritable Class TrayContext
             End Try
             Try
                 ExchangeDeviceHost.FilesReceivedHandler = Nothing
+                RemoveHandler ExchangeAccessModes.ShareManager.Changed, AddressOf OnAccessModeChanged
+                ExchangeDeviceAgent.PersonalOfferedPublisher = Nothing
+                ShareServing.Current.ServedListTaken = Nothing
                 RemoveHandler _clipboard.StateChanged, AddressOf OnClipboardStateChanged
                 RemoveHandler _clipboard.Finished, AddressOf OnClipboardFinished
             Catch
@@ -1422,14 +1712,14 @@ Partial Friend NotInheritable Class TrayContext
         ''' <summary>Ticket L0316: a command request of the profile (tag "FMSC") that was decoded, parsed and whose reply path
         ''' lies in this program's reply folder. Raised from a posted message, never from inside the sender's
         ''' SendMessage: the answer 1 has already been returned, so the work may show windows and wait.</summary>
-        Public Event AppCommandReceived(request As AppCommandsLib.CommandRequest)
+        Public Event AppCommandReceived(request As Sza.AppCommandsKit.AppCommandRequest)
 
         ''' <summary>Stages a validated folder request (the receiver's synchronous half of the
         ''' decision); False means the queue is full and the sender gets ack 0.</summary>
         Public Property StageFolder As Func(Of CompanionCommand, Boolean)
 
         Private Const WM_APP_COMMAND As Integer = &H8000 + 41   ' WM_APP + 41: a taken command waits in the queue
-        Private ReadOnly _taken As New System.Collections.Concurrent.ConcurrentQueue(Of AppCommandsLib.CommandRequest)()
+        Private ReadOnly _taken As New System.Collections.Concurrent.ConcurrentQueue(Of Sza.AppCommandsKit.AppCommandRequest)()
 
         <DllImport("user32.dll", EntryPoint:="PostMessageW", ExactSpelling:=True, SetLastError:=True)>
         Private Shared Function PostMessageW(hWnd As IntPtr, msg As Integer, wParam As IntPtr, lParam As IntPtr) As Boolean
@@ -1450,19 +1740,20 @@ Partial Friend NotInheritable Class TrayContext
                 AppFileLogger.WriteLine("App command: a request with invalid or excessive data - ignored")
                 Return 0
             End If
-            Dim request As AppCommandsLib.CommandRequest = Nothing
-            If Not AppCommandsLib.CommandRequest.TryParse(text, request) Then
+            Dim request As Sza.AppCommandsKit.AppCommandRequest = Nothing
+            If Not AppCommandsLib.AppCommandsProtocol.TryReadRequest(text, request) Then
                 ' APP-COMMANDS 0.2 item I.3: a line that cannot be read as a request is answered `refused` with an empty
                 ' requestId into the reply file it names (only this program's own reply folder), and the message is taken (1).
                 Dim unreadablePath As String = Nothing
                 Dim unreadableReason As String = Nothing
-                If AppCommandsLib.CommandDispatch.TryAnswerUnreadable(text, AppCommandsLib.ShareManagerCommandTable.ReplyFolder,
+                If AppCommandsLib.AppCommandsProtocol.TryAnswerUnreadable(text, AppCommandsLib.ShareManagerCommandTable.ReplyFolder,
                                                                       unreadablePath, unreadableReason) Then
                     AppFileLogger.WriteLine("App command: a request line that could not be read - refused")
                     Try
-                        Dim refused As AppCommandsLib.CommandResponse = AppCommandsLib.CommandResponse.ForReason(
+                        Dim refused As Sza.AppCommandsKit.AppCommandResponse = AppCommandsLib.AppCommandsProtocol.ReasonResponse(
                             String.Empty, unreadableReason, ShareManagerCommandText.ForReason(unreadableReason))
-                        AppCommandsLib.CommandFiles.WriteWholeText(unreadablePath, refused.ToLine() & ControlChars.Lf)
+                        AppCommandsLib.CommandFiles.WriteReplyLine(unreadablePath,
+                            AppCommandsLib.AppCommandsProtocol.WriteResponseLine(refused))
                     Catch ex As Exception
                         AppFileLogger.LogException("App command: writing the answer to an unreadable line", ex)
                     End Try
@@ -1476,14 +1767,14 @@ Partial Friend NotInheritable Class TrayContext
                 AppFileLogger.WriteLine("App command: a request with a reply path outside the reply folder - ignored")
                 Return 0
             End If
-            If AppCommandsLib.CommandDispatch.IsPastDelivery(request, AppCommandsLib.CommandRequest.MonotonicMs()) Then
+            If AppCommandsLib.AppCommandsProtocol.IsPastDelivery(request, AppCommandsLib.AppCommandsProtocol.MonotonicMs()) Then
                 ' APP-COMMANDS item Y.1: this thread was busy past the delivery bound, so the sender has given up.
                 AppFileLogger.WriteLine("App command: a request taken after the delivery bound - not run")
                 Return AppCommandsLib.CommandBounds.LateAnswer
             End If
             _taken.Enqueue(request)
             If Not PostMessageW(Handle, WM_APP_COMMAND, IntPtr.Zero, IntPtr.Zero) Then
-                Dim dropped As AppCommandsLib.CommandRequest = Nothing
+                Dim dropped As Sza.AppCommandsKit.AppCommandRequest = Nothing
                 _taken.TryDequeue(dropped)
                 Return 0
             End If
@@ -1515,7 +1806,7 @@ Partial Friend NotInheritable Class TrayContext
                 End Try
             End If
             If m.Msg = WM_APP_COMMAND Then
-                Dim request As AppCommandsLib.CommandRequest = Nothing
+                Dim request As Sza.AppCommandsKit.AppCommandRequest = Nothing
                 While _taken.TryDequeue(request)
                     Try
                         RaiseEvent AppCommandReceived(request)

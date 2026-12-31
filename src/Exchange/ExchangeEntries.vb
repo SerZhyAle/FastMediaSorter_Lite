@@ -124,12 +124,42 @@ Friend NotInheritable Class ExchangeEntry
 
 End Class
 
+''' <summary>Outcome of deciding which viewer entry a same-PC auto-join should use (DEVICE-EXCHANGE 1.51 item JK).</summary>
+Friend Enum ExchangeSamePcJoinAction
+    EnrollFresh = 0
+    ReuseExisting = 1
+    ReenrollExisting = 2
+    SkipOtherAccounts = 3
+End Enum
+
+''' <summary>Immutable decision for same-PC auto-join. ToString never names server, login, pin, or device id.</summary>
+Friend NotInheritable Class ExchangeSamePcJoinPlan
+
+    Public ReadOnly Action As ExchangeSamePcJoinAction
+    Public ReadOnly Entry As ExchangeEntry
+
+    Public Sub New(action As ExchangeSamePcJoinAction, Optional entry As ExchangeEntry = Nothing)
+        Me.Action = action
+        Me.Entry = entry
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeSamePcJoinPlan"
+    End Function
+
+End Class
+
 ''' <summary>The entries of this Windows user, in one registry value. A pure read creates nothing.</summary>
 Friend NotInheritable Class ExchangeEntryStore
 
-    ''' <summary>The value this store owns, so a test can assert that a dormant run wrote none of it.</summary>
+    ''' <summary>The values this store owns, so a test can assert that a dormant run wrote none of them.</summary>
     Friend Const ValueName As String = "Exchange_ViewerEntries"
-    Friend Shared ReadOnly AllNames As String() = {ValueName}
+    ''' <summary>Device ids removed locally, paired only with SHA-256 digests of the account so relinking can retire them without storing cleartext server/login/pin.</summary>
+    Friend Const RetiredDeviceIdsValueName As String = "Exchange_ViewerRetiredDeviceIds"
+    ''' <summary>"1" once the person undid, signed out or removed this program, or switched it to `strict` (DEVICE-EXCHANGE 1.51 item JK):
+    ''' the same-PC join does not run again by itself, across restarts, until the person links the program by hand. Holds no secret.</summary>
+    Friend Const LocalJoinDeclinedValueName As String = "Exchange_ViewerLocalJoinDeclined"
+    Friend Shared ReadOnly AllNames As String() = {ValueName, RetiredDeviceIdsValueName, LocalJoinDeclinedValueName}
 
     ''' <summary>Few enough that a directory view of all of them stays an answer, not a flood.</summary>
     Friend Const MaxEntries As Integer = 16
@@ -161,6 +191,23 @@ Friend NotInheritable Class ExchangeEntryStore
         Return s & "|" & If(login, "").Trim().ToLowerInvariant()
     End Function
 
+    ''' <summary>SHA-256 digest of the canonical server and login identity (never cleartext).</summary>
+    Friend Shared Function AccountServerDigest(server As String, login As String) As String
+        Dim text As String = IdentityOf(server, login)
+        Using sha As System.Security.Cryptography.SHA256 = System.Security.Cryptography.SHA256.Create()
+            Return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "")
+        End Using
+    End Function
+
+    ''' <summary>SHA-256 digest of the pinned certificate fingerprint and login; empty when no valid pin is supplied.</summary>
+    Friend Shared Function AccountPinDigest(pin As String, login As String) As String
+        If Not ExchangeTrust.IsFingerprint(pin) Then Return ""
+        Dim text As String = pin & "|" & If(login, "").Trim().ToLowerInvariant()
+        Using sha As System.Security.Cryptography.SHA256 = System.Security.Cryptography.SHA256.Create()
+            Return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-", "")
+        End Using
+    End Function
+
     ''' <summary>The token store of one entry: a folder of its own, so removing the entry removes its token and nothing else.</summary>
     Public Function TokenStoreFor(entryId As String) As ExchangeCredentialStore
         If Not IsValidEntryId(entryId) Then Throw New ArgumentException("entry id", NameOf(entryId))
@@ -184,6 +231,12 @@ Friend NotInheritable Class ExchangeEntryStore
     Public Function RetainedPeersFor(entryId As String) As IExchangeRetainedPeersStore
         If Not IsValidEntryId(entryId) Then Throw New ArgumentException("entry id", NameOf(entryId))
         Return New ExchangeRetainedPeersStore(Path.Combine(_tokenRoot, entryId))
+    End Function
+
+    ''' <summary>Local known circle member memory of one entry (REMOTE-CONTROL 0.42 section 4a), beside `sealed-trust.json`.</summary>
+    Friend Function KnownMembersFor(entryId As String) As IExchangeCircleKnownMembersStore
+        If Not IsValidEntryId(entryId) Then Throw New ArgumentException("entry id", NameOf(entryId))
+        Return New ExchangeCircleKnownMembersStore(Path.Combine(_tokenRoot, entryId))
     End Function
 
     ''' <summary>A host's decoration of every circle store handed out (it is told the entry id); Nothing hands out the store itself.</summary>
@@ -271,6 +324,87 @@ Friend NotInheritable Class ExchangeEntryStore
         Return Nothing
     End Function
 
+    ''' <summary>Finds this installation's entry for the same account: exact server+login first, or same login and pinned certificate or key fingerprint.</summary>
+    Public Function FindByAccount(server As String, login As String, Optional pin As String = "", Optional keyPin As String = "") As ExchangeEntry
+        Dim exact As ExchangeEntry = FindByIdentity(server, login)
+        If exact IsNot Nothing Then Return exact
+        Dim hasPin As Boolean = ExchangeTrust.IsFingerprint(pin)
+        Dim hasKeyPin As Boolean = ExchangeTrust.IsFingerprint(keyPin)
+        If Not hasPin AndAlso Not hasKeyPin Then Return Nothing
+        Dim normalizedLogin As String = If(login, "").Trim()
+        For Each e As ExchangeEntry In Load()
+            If String.Equals(e.Login, normalizedLogin, StringComparison.OrdinalIgnoreCase) AndAlso
+               ((hasPin AndAlso String.Equals(e.Pin, pin, StringComparison.Ordinal)) OrElse
+                (hasKeyPin AndAlso String.Equals(e.KeyPin, keyPin, StringComparison.Ordinal))) Then
+                Return e
+            End If
+        Next
+        Return Nothing
+    End Function
+
+    ''' <summary>Finds all entries of this installation belonging to the same account (by canonical server+login or by login+pinned certificate or key fingerprint).</summary>
+    Public Function FindAllByAccount(server As String, login As String, Optional pin As String = "", Optional keyPin As String = "") As List(Of ExchangeEntry)
+        Dim result As New List(Of ExchangeEntry)()
+        Dim key As String = IdentityOf(server, login)
+        Dim hasPin As Boolean = ExchangeTrust.IsFingerprint(pin)
+        Dim hasKeyPin As Boolean = ExchangeTrust.IsFingerprint(keyPin)
+        Dim normalizedLogin As String = If(login, "").Trim()
+        For Each e As ExchangeEntry In Load()
+            If String.Equals(e.IdentityKey, key, StringComparison.Ordinal) OrElse
+               (String.Equals(e.Login, normalizedLogin, StringComparison.OrdinalIgnoreCase) AndAlso
+                ((hasPin AndAlso String.Equals(e.Pin, pin, StringComparison.Ordinal)) OrElse
+                 (hasKeyPin AndAlso String.Equals(e.KeyPin, keyPin, StringComparison.Ordinal)))) Then
+                result.Add(e)
+            End If
+        Next
+        Return result
+    End Function
+
+    ''' <summary>Chooses whether same-PC auto-join should enroll fresh, reuse or re-enroll an existing matching entry,
+    ''' or skip because this viewer holds entries only for other accounts (DEVICE-EXCHANGE 1.51 item JK).</summary>
+    Public Function PlanSamePcAutoJoin(endpoint As String, login As String,
+                                       Optional pin As String = "",
+                                       Optional keyPin As String = "",
+                                       Optional hasUsableToken As Func(Of ExchangeEntry, Boolean) = Nothing) As ExchangeSamePcJoinPlan
+        Dim all As List(Of ExchangeEntry) = Load()
+        If all.Count = 0 Then Return New ExchangeSamePcJoinPlan(ExchangeSamePcJoinAction.EnrollFresh)
+        Dim matches As List(Of ExchangeEntry) = FindAllByAccount(endpoint, login, pin, keyPin)
+        If matches.Count = 0 Then Return New ExchangeSamePcJoinPlan(ExchangeSamePcJoinAction.SkipOtherAccounts)
+        Dim tokenCheck As Func(Of ExchangeEntry, Boolean) = hasUsableToken
+        If tokenCheck Is Nothing Then
+            tokenCheck = Function(e As ExchangeEntry) TokenStoreFor(e.Id).Exists()
+        End If
+        Dim identity As String = IdentityOf(endpoint, login)
+        Dim best As ExchangeEntry = Nothing
+        For Each e As ExchangeEntry In matches
+            If String.Equals(e.IdentityKey, identity, StringComparison.Ordinal) AndAlso Not e.IsGuest AndAlso tokenCheck(e) Then
+                best = e
+                Exit For
+            End If
+        Next
+        If best Is Nothing Then
+            For Each e As ExchangeEntry In matches
+                If Not e.IsGuest AndAlso tokenCheck(e) Then
+                    best = e
+                    Exit For
+                End If
+            Next
+        End If
+        If best Is Nothing Then
+            For Each e As ExchangeEntry In matches
+                If String.Equals(e.IdentityKey, identity, StringComparison.Ordinal) Then
+                    best = e
+                    Exit For
+                End If
+            Next
+        End If
+        If best Is Nothing Then best = matches(0)
+        If Not best.IsGuest AndAlso tokenCheck(best) Then
+            Return New ExchangeSamePcJoinPlan(ExchangeSamePcJoinAction.ReuseExisting, best)
+        End If
+        Return New ExchangeSamePcJoinPlan(ExchangeSamePcJoinAction.ReenrollExisting, best)
+    End Function
+
     Private Shared Function ReadEntry(item As JsonElement) As ExchangeEntry
         If item.ValueKind <> JsonValueKind.Object Then Return Nothing
         Dim id As String = ReadText(item, "id")
@@ -312,9 +446,9 @@ Friend NotInheritable Class ExchangeEntryStore
     ' ---- writing --------------------------------------------------------------------------------------------
 
     ''' <summary>A fresh entry for an enrollment that has not happened yet: nothing is stored until <see cref="Upsert"/>. When
-    ''' the identity is already held, that entry's id and device id are reused (a second add re-enrolls it).</summary>
-    Public Function Propose(server As String, login As String, name As String, deviceName As String) As ExchangeEntry
-        Dim existing As ExchangeEntry = FindByIdentity(server, login)
+    ''' the account is already held (by server+login, login+pin, or login+keyPin), that entry's id and device id are reused (a second add re-enrolls it).</summary>
+    Public Function Propose(server As String, login As String, name As String, deviceName As String, Optional pin As String = "", Optional keyPin As String = "") As ExchangeEntry
+        Dim existing As ExchangeEntry = FindByAccount(server, login, pin, keyPin)
         Dim address As ExchangeServerAddress = Nothing
         Dim canonical As String = If(ExchangeServerAddress.TryParse(server, address), New ExchangeServerAddress(address.Host.ToLowerInvariant(), address.Port).ToString(), If(server, "").Trim())
         If existing IsNot Nothing Then
@@ -373,14 +507,20 @@ Friend NotInheritable Class ExchangeEntryStore
 
     ''' <summary>Forgets the entry with its token, its device key and the keys it kept for other devices - its whole folder. An attached
     ''' resource is NOT touched here (9.3): the caller leaves them in place.</summary>
-    Public Function Remove(id As String) As Boolean
+    Public Function Remove(id As String, Optional rememberForRetire As Boolean = True) As Boolean
         Dim list As List(Of ExchangeEntry) = Load()
+        Dim removedEntry As ExchangeEntry = list.Find(Function(e) String.Equals(e.Id, id, StringComparison.Ordinal))
         Dim removed As Integer = list.RemoveAll(Function(e) String.Equals(e.Id, id, StringComparison.Ordinal))
         If removed = 0 Then Return False
         If list.Count = 0 Then
             _port.DeleteValue(ValueName)
         Else
             Write(list)
+        End If
+        If rememberForRetire AndAlso removedEntry IsNot Nothing Then
+            RememberRetiredDeviceId(removedEntry)
+            ' a removal the person asked for (a dropped duplicate passes False); another own account left here already keeps the join away
+            If Not removedEntry.IsGuest AndAlso Not list.Exists(Function(e) Not e.IsGuest) Then SetLocalJoinDeclined(True)
         End If
         Try
             TokenStoreFor(id).Delete()
@@ -390,6 +530,124 @@ Friend NotInheritable Class ExchangeEntryStore
         End Try
         Return True
     End Function
+
+    Private NotInheritable Class RetiredRecord
+        Public ReadOnly DeviceId As String
+        Public ReadOnly ServerDigest As String
+        Public ReadOnly PinDigest As String
+        Public Sub New(deviceId As String, serverDigest As String, pinDigest As String)
+            Me.DeviceId = deviceId
+            Me.ServerDigest = serverDigest
+            Me.PinDigest = pinDigest
+        End Sub
+    End Class
+
+    Private Function LoadRetiredRecords() As List(Of RetiredRecord)
+        Dim result As New List(Of RetiredRecord)()
+        Dim json As String = _port.GetValue(RetiredDeviceIdsValueName)
+        If json.Length = 0 OrElse json.Length > MaxJsonChars Then Return result
+        Try
+            Using doc As JsonDocument = JsonDocument.Parse(json)
+                If doc.RootElement.ValueKind <> JsonValueKind.Array Then Return result
+                Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+                For Each item As JsonElement In doc.RootElement.EnumerateArray()
+                    If item.ValueKind <> JsonValueKind.Object Then Continue For
+                    Dim d As String = ReadText(item, "d")
+                    Dim s As String = ReadText(item, "s")
+                    Dim p As String = ReadText(item, "p")
+                    If Not ExchangeIds.IsValidId(d) OrElse s.Length = 0 OrElse Not seen.Add(d) Then Continue For
+                    result.Add(New RetiredRecord(d, s, p))
+                Next
+            End Using
+        Catch ex As JsonException
+            Return New List(Of RetiredRecord)()
+        End Try
+        Return result
+    End Function
+
+    Private Sub WriteRetiredRecords(list As List(Of RetiredRecord))
+        If list.Count = 0 Then
+            _port.DeleteValue(RetiredDeviceIdsValueName)
+            Return
+        End If
+        Dim trimmed As List(Of RetiredRecord) = If(list.Count > MaxEntries, list.GetRange(list.Count - MaxEntries, MaxEntries), list)
+        Dim ms As New MemoryStream()
+        Using w As New Utf8JsonWriter(ms)
+            w.WriteStartArray()
+            For Each r As RetiredRecord In trimmed
+                w.WriteStartObject()
+                w.WriteString("d", r.DeviceId)
+                w.WriteString("s", r.ServerDigest)
+                w.WriteString("p", r.PinDigest)
+                w.WriteEndObject()
+            Next
+            w.WriteEndArray()
+        End Using
+        _port.SetValue(RetiredDeviceIdsValueName, Encoding.UTF8.GetString(ms.ToArray()))
+    End Sub
+
+    ''' <summary>True when the person took this program out of the linked devices on purpose: the same-PC join stays out of it.</summary>
+    Public Function LocalJoinDeclined() As Boolean
+        Return String.Equals(_port.GetValue(LocalJoinDeclinedValueName), "1", StringComparison.Ordinal)
+    End Function
+
+    ''' <summary>Writes only on a change, so a program nobody linked keeps no value.</summary>
+    Public Sub SetLocalJoinDeclined(declined As Boolean)
+        If LocalJoinDeclined() = declined Then Return
+        If declined Then _port.SetValue(LocalJoinDeclinedValueName, "1") Else _port.DeleteValue(LocalJoinDeclinedValueName)
+    End Sub
+
+    ''' <summary>The server said `device-revoked` for <paramref name="revoked"/>: the person removed this program from another device. An id that
+    ''' this installation replaced itself, and an account that stays linked through another entry, are not that.</summary>
+    Friend Sub DeclineLocalJoinAfterRevoke(revoked As ExchangeEntry)
+        If revoked Is Nothing OrElse revoked.IsGuest Then Return
+        Dim current As ExchangeEntry = Find(revoked.Id)
+        If current Is Nothing OrElse Not String.Equals(current.DeviceId, revoked.DeviceId, StringComparison.Ordinal) Then Return
+        For Each other As ExchangeEntry In Load()
+            If String.Equals(other.Id, revoked.Id, StringComparison.Ordinal) OrElse other.IsGuest Then Continue For
+            If CircleStoreFor(other.Id).Exists() Then Return
+        Next
+        SetLocalJoinDeclined(True)
+    End Sub
+
+    ''' <summary>Records a removed entry's device id with SHA-256 account digests only so a later relink of this installation can retire it.</summary>
+    Friend Sub RememberRetiredDeviceId(entry As ExchangeEntry)
+        If entry Is Nothing OrElse Not ExchangeIds.IsValidId(entry.DeviceId) Then Return
+        Dim sDigest As String = AccountServerDigest(entry.Server, entry.Login)
+        Dim pDigest As String = AccountPinDigest(entry.Pin, entry.Login)
+        Dim list As List(Of RetiredRecord) = LoadRetiredRecords()
+        list.RemoveAll(Function(r) String.Equals(r.DeviceId, entry.DeviceId, StringComparison.Ordinal))
+        list.Add(New RetiredRecord(entry.DeviceId, sDigest, pDigest))
+        WriteRetiredRecords(list)
+    End Sub
+
+    ''' <summary>Pure read of retired device ids previously owned by this installation for the given account.</summary>
+    Friend Function RetiredDeviceIdsFor(server As String, login As String, Optional pin As String = "") As List(Of String)
+        Dim sDigest As String = AccountServerDigest(server, login)
+        Dim pDigest As String = AccountPinDigest(pin, login)
+        Dim result As New List(Of String)()
+        Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each r As RetiredRecord In LoadRetiredRecords()
+            Dim matchesServer As Boolean = String.Equals(r.ServerDigest, sDigest, StringComparison.Ordinal)
+            Dim matchesPin As Boolean = pDigest.Length > 0 AndAlso r.PinDigest.Length > 0 AndAlso String.Equals(r.PinDigest, pDigest, StringComparison.Ordinal)
+            If (matchesServer OrElse matchesPin) AndAlso seen.Add(r.DeviceId) Then
+                result.Add(r.DeviceId)
+            End If
+        Next
+        Return result
+    End Function
+
+    ''' <summary>Clears retired device ids matching the given account after a successful relink retired them.</summary>
+    Friend Sub ClearRetiredDeviceIdsFor(server As String, login As String, Optional pin As String = "")
+        Dim list As List(Of RetiredRecord) = LoadRetiredRecords()
+        If list.Count = 0 Then Return
+        Dim sDigest As String = AccountServerDigest(server, login)
+        Dim pDigest As String = AccountPinDigest(pin, login)
+        Dim removed As Integer = list.RemoveAll(
+            Function(r) String.Equals(r.ServerDigest, sDigest, StringComparison.Ordinal) OrElse
+                        (pDigest.Length > 0 AndAlso r.PinDigest.Length > 0 AndAlso String.Equals(r.PinDigest, pDigest, StringComparison.Ordinal)))
+        If removed > 0 Then WriteRetiredRecords(list)
+    End Sub
 
     Private Sub Write(list As List(Of ExchangeEntry))
         Dim ms As New MemoryStream()

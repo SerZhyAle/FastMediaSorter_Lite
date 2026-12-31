@@ -1,5 +1,11 @@
 # Sza.ScheduledKit changelog
 
+## Unreleased
+
+- `ScheduledServiceRegistration.StageImage` and `NeedsRefresh` automatically stage and verify shared `.NET 10` runtime hosts (`app\` dependencies from `deps.json`, root native DLLs, and `dotnet\` runtime tree) while leaving non-shared-runtime hosts unchanged.
+- Remote schedules say why (DEVICE-EXCHANGE 1.50 item JJ): the answering side sends `state.haltReason` and `runs[].reason` when it knows the cause, and the remote list and history dialogs name it in the interface language. A token this build does not know is ignored.
+- No public type changed.
+
 ## 26.1228.1406
 
 - The package no longer depends on `Magick.NET-Q8-x64`, `ZXing.Net`, `ZXing.Net.Bindings.Windows.Compatibility` or `Sza.ClipboardGuard`. They served a QR and clipboard intake that no scheduled operation used and that was never public; it is now compiled by the Share Manager, its only user. A host that needs image work references an image library itself.

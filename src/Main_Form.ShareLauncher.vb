@@ -59,6 +59,21 @@ Partial Public Class Main_Form
     Private Const CompanionExchangeCommand As String = "::fms-exchange::"
     ''' <summary>FMSWIN-1140: viewer-originated folder share request prefix so Share Manager shows self-initiated wording.</summary>
     Private Const CompanionViewerShareCommandPrefix As String = "::fms-viewer-share::"
+    ''' <summary>FMSWIN-1507: silent notify to a running Share Manager after viewer joins/bootstraps a circle.</summary>
+    Friend Const CompanionCircleNotifyCommand As String = "::fms-circle-notify::"
+    ''' <summary>FMSWIN-1507: explicit user-triggered switch of Share Manager to the viewer's circle account.</summary>
+    Friend Const CompanionCircleSwitchCommand As String = "::fms-circle-switch::"
+    ''' <summary>FMSWIN-1507: cold-start switch paired with --tray so Share Manager switches in tray without popping a window.</summary>
+    Friend Const CompanionCircleSwitchFlag As String = "--circle-switch"
+    ''' <summary>FMSWIN-1539: silent request asking Share Manager to open this computer's drives after linking.</summary>
+    Friend Const CompanionCircleOpenDrivesCommand As String = "::fms-circle-open-drives::"
+    Friend Const CompanionCircleOpenDrivesFlag As String = "--circle-open-drives"
+    ''' <summary>FMSWIN-1539: silent request telling a running Share Manager the user chose "Not now" for own drives.</summary>
+    Friend Const CompanionCircleDeclineDrivesCommand As String = "::fms-circle-decline-drives::"
+    ''' <summary>FMSWIN-1540: silent request asking Share Manager on this PC to sign out.</summary>
+    Friend Const CompanionCircleSignOutCommand As String = "::fms-circle-sign-out::"
+    Friend Const CompanionCircleSignOutFlag As String = "--circle-sign-out"
+    Friend Const CompanionTrayFlag As String = "--tray"
     ''' <summary>Spec 227 T-3: "this is the phone's connection code the Share Manager read - import it here",
     ''' a prefix plus the code text. The mirror image of the wake above: the Share Manager sends it, only to a
     ''' viewer proven to understand it, and the code is a secret holder - never logged on either side.</summary>
@@ -151,6 +166,144 @@ Partial Public Class Main_Form
             AppFileLogger.LogException("ShareLauncher", ex)
         End Try
     End Sub
+
+    ''' <summary>FMSWIN-1507: best-effort silent notification to an already-running Share Manager after viewer joins or
+    ''' bootstraps a circle. Never cold-starts Companion and never grants foreground activation.</summary>
+    Friend Shared Async Function NotifyShareManagerCircleAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Try
+            Dim running As Boolean? = ProbeCompanionMutex()
+            If running <> True Then Return False
+            Dim receiver As Version = RunningCompanionVersion()
+            If receiver IsNot Nothing AndAlso Not ShareActivationPolicy.IsConsentCapable(receiver) Then Return False
+            Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(CompanionCircleNotifyCommand, allowForeground:=False), ct).ConfigureAwait(False)
+            Return outcome = ForwardOutcome.Delivered
+        Catch ex As OperationCanceledException
+            Return False
+        Catch ex As Exception
+            AppFileLogger.WriteLine("ShareLauncher: circle notify failed - " & ex.GetType().Name)
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>FMSWIN-1507: explicit user-triggered hand-off asking Share Manager to switch to the viewer's circle account.
+    ''' Forwards silently when Companion is running, or cold-starts it with --tray --circle-switch when installed and stopped.
+    ''' Returns False when Companion is not installed or unreachable.</summary>
+    Friend Shared Async Function SwitchShareManagerCircleAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Try
+            Dim exePath As String = CompanionExePath()
+            If String.IsNullOrEmpty(exePath) OrElse Not File.Exists(exePath) Then Return False
+            Dim running As Boolean? = ProbeCompanionMutex()
+            Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
+            If running = True OrElse elsewhere Then
+                Dim receiver As Version = RunningCompanionVersion()
+                If receiver IsNot Nothing AndAlso Not ShareActivationPolicy.IsConsentCapable(receiver) Then Return False
+                Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(CompanionCircleSwitchCommand, allowForeground:=False), ct).ConfigureAwait(False)
+                Return outcome = ForwardOutcome.Delivered
+            End If
+            Dim psi As New ProcessStartInfo(exePath) With {
+                .UseShellExecute = True,
+                .Arguments = CompanionTrayFlag & " " & CompanionCircleSwitchFlag
+            }
+            AppFileLogger.WriteLine("ShareLauncher: cold-starting Companion for circle switch")
+            Dim started As Process = Process.Start(psi)
+            If started IsNot Nothing Then started.Dispose()
+            Return True
+        Catch ex As OperationCanceledException
+            Return False
+        Catch ex As Exception
+            AppFileLogger.LogException("ShareLauncher circle switch", ex)
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>FMSWIN-1539: static probe indicating whether the Share Manager executable exists beside this viewer
+    ''' (or in the Server edition's registered location).</summary>
+    Friend Shared Function IsShareComponentInstalled() As Boolean
+        Try
+            Dim exePath As String = CompanionExePath()
+            Return Not String.IsNullOrEmpty(exePath) AndAlso File.Exists(exePath)
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>FMSWIN-1539: forwards a silent request to Share Manager to open this computer's drives after linking,
+    ''' cold-starting it with --tray --circle-open-drives when installed and not running.</summary>
+    Friend Shared Async Function OpenOwnDrivesInShareManagerAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Try
+            Dim exePath As String = CompanionExePath()
+            If String.IsNullOrEmpty(exePath) OrElse Not File.Exists(exePath) Then Return False
+            Dim running As Boolean? = ProbeCompanionMutex()
+            Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
+            If running = True OrElse elsewhere Then
+                Dim receiver As Version = RunningCompanionVersion()
+                If receiver IsNot Nothing AndAlso Not ShareActivationPolicy.IsConsentCapable(receiver) Then Return False
+                Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(CompanionCircleOpenDrivesCommand, allowForeground:=False), ct).ConfigureAwait(False)
+                Return outcome = ForwardOutcome.Delivered
+            End If
+            Dim psi As New ProcessStartInfo(exePath) With {
+                .UseShellExecute = True,
+                .Arguments = CompanionTrayFlag & " " & CompanionCircleOpenDrivesFlag
+            }
+            AppFileLogger.WriteLine("ShareLauncher: cold-starting Companion to open own drives")
+            Dim started As Process = Process.Start(psi)
+            If started IsNot Nothing Then started.Dispose()
+            Return True
+        Catch ex As OperationCanceledException
+            Return False
+        Catch ex As Exception
+            AppFileLogger.LogException("ShareLauncher open own drives", ex)
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>FMSWIN-1539: notifies an already-running Share Manager that the user declined opening own drives
+    ''' after linking. Never cold-starts Companion just to decline.</summary>
+    Friend Shared Async Function DeclineOwnDrivesInShareManagerAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Try
+            Dim running As Boolean? = ProbeCompanionMutex()
+            If running <> True Then Return False
+            Dim receiver As Version = RunningCompanionVersion()
+            If receiver IsNot Nothing AndAlso Not ShareActivationPolicy.IsConsentCapable(receiver) Then Return False
+            Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(CompanionCircleDeclineDrivesCommand, allowForeground:=False), ct).ConfigureAwait(False)
+            Return outcome = ForwardOutcome.Delivered
+        Catch ex As OperationCanceledException
+            Return False
+        Catch ex As Exception
+            AppFileLogger.WriteLine("ShareLauncher: decline own drives failed - " & ex.GetType().Name)
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>FMSWIN-1540: forwards a silent sign-out request to Share Manager on this PC,
+    ''' cold-starting it with --tray --circle-sign-out when installed and not running.</summary>
+    Friend Shared Async Function SignOutShareManagerCircleAsync(Optional ct As CancellationToken = Nothing) As Task(Of Boolean)
+        Try
+            Dim exePath As String = CompanionExePath()
+            If String.IsNullOrEmpty(exePath) OrElse Not File.Exists(exePath) Then Return False
+            Dim running As Boolean? = ProbeCompanionMutex()
+            Dim elsewhere As Boolean = CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)
+            If running = True OrElse elsewhere Then
+                Dim receiver As Version = RunningCompanionVersion()
+                If receiver IsNot Nothing AndAlso Not ShareActivationPolicy.IsCircleSignOutCapable(receiver) Then Return False
+                Dim outcome As ForwardOutcome = Await Task.Run(Function() ForwardToCompanion(CompanionCircleSignOutCommand, allowForeground:=False), ct).ConfigureAwait(False)
+                Return outcome = ForwardOutcome.Delivered
+            End If
+            Dim psi As New ProcessStartInfo(exePath) With {
+                .UseShellExecute = True,
+                .Arguments = CompanionTrayFlag & " " & CompanionCircleSignOutFlag
+            }
+            AppFileLogger.WriteLine("ShareLauncher: cold-starting Companion for circle sign-out")
+            Dim started As Process = Process.Start(psi)
+            If started IsNot Nothing Then started.Dispose()
+            Return True
+        Catch ex As OperationCanceledException
+            Return False
+        Catch ex As Exception
+            AppFileLogger.LogException("ShareLauncher circle sign-out", ex)
+            Return False
+        End Try
+    End Function
 
     ''' <summary>The Share Manager component is installed beside this program (or in the Server edition's own folder).
     ''' A file probe only - nothing is started or woken (spec 215 rule 3).</summary>
@@ -566,7 +719,7 @@ Partial Public Class Main_Form
     ''' manager was one folder away. Mirrors TrayContext.ViewerExePath() on the
     ''' Companion side, which finds a normally installed viewer exactly this way.
     ''' </summary>
-    Private Function CompanionExePath() As String
+    Private Shared Function CompanionExePath() As String
         Try
             Dim dir As String = Path.GetDirectoryName(Application.ExecutablePath)
             Dim beside As String = Path.Combine(dir, CompanionExeFileName)
@@ -600,7 +753,7 @@ Partial Public Class Main_Form
     ''' Manager. One monotonic 6 s deadline for the whole attempt, each send bounded by what
     ''' remains of it, the first acknowledgement ends it. Blocking: call it off the UI thread.
     ''' A payload that cannot be sent whole is refused, never shortened.</summary>
-    Private Function ForwardToCompanion(payload As String) As ForwardOutcome
+    Private Shared Function ForwardToCompanion(payload As String, Optional allowForeground As Boolean = True) As ForwardOutcome
         Dim bytes As Byte() = Nothing
         Dim refusal As PayloadRefusal
         If Not CopyDataTransport.TryEncode(payload, bytes, refusal) Then
@@ -610,10 +763,10 @@ Partial Public Class Main_Form
         Return CopyDataTransport.RunForward(
             AddressOf MonotonicClock.NowMs,
             Sub(pauseMs) Thread.Sleep(pauseMs),
-            Function(sendTimeoutMs) SendToCompanionOnce(bytes, sendTimeoutMs))
+            Function(sendTimeoutMs) SendToCompanionOnce(bytes, sendTimeoutMs, allowForeground))
     End Function
 
-    Private Function SendToCompanionOnce(bytes As Byte(), sendTimeoutMs As Integer) As ForwardAttempt
+    Private Shared Function SendToCompanionOnce(bytes As Byte(), sendTimeoutMs As Integer, allowForeground As Boolean) As ForwardAttempt
         ' Every Process object is owned (and disposed) by the discovery; a Companion that exits
         ' between the listing and the send costs only that candidate.
         Dim targets As List(Of ViewerProcessTarget) = ViewerProcessDiscovery.Discover(
@@ -631,7 +784,9 @@ Partial Public Class Main_Form
         For Each target As ViewerProcessTarget In targets
             ' Let the (background) Companion pull its window in front of us when
             ' it windowHandles the wake - otherwise the window opens silently behind.
-            Try : AllowSetForegroundWindow(target.Pid) : Catch : End Try
+            If allowForeground Then
+                Try : AllowSetForegroundWindow(target.Pid) : Catch : End Try
+            End If
 
             ' The wake (WM_COPYDATA) is handled ONLY by Companion's hidden MessageWindow, never by
             ' its main form - so send to ALL of the process's top-level windows.
@@ -669,7 +824,7 @@ Partial Public Class Main_Form
     End Function
     ''' <summary>All top-level windows of a process, including hidden ones - a
     ''' tray-resident Companion has MainWindowHandle = Zero.</summary>
-    Private Function GetCompanionTopLevelWindows(processId As Integer) As List(Of IntPtr)
+    Private Shared Function GetCompanionTopLevelWindows(processId As Integer) As List(Of IntPtr)
         Dim result As New List(Of IntPtr)
         Try
             EnumWindowsCompanion(Function(hWnd As IntPtr, lParam As IntPtr) As Boolean

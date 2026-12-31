@@ -29,6 +29,18 @@ Public Class WallpaperHostTests
     End Sub
 
     <Fact>
+    Public Sub Wallpaper_switches_bypass_vb_single_instance_interception()
+        ' FMSWIN-1612: without this the running viewer swallows the About button's child process.
+        Dim folder As New IO.DirectoryInfo(AppContext.BaseDirectory)
+        While folder IsNot Nothing AndAlso Not IO.File.Exists(IO.Path.Combine(folder.FullName, "src", "ApplicationModel.vb"))
+            folder = folder.Parent
+        End While
+        Assert.NotNull(folder)
+        Dim model As String = IO.File.ReadAllText(IO.Path.Combine(folder.FullName, "src", "ApplicationModel.vb"))
+        Assert.Contains("WallpaperCli.ParseCommand(rawCmdArgs) <> WallpaperCliCommand.None", model)
+    End Sub
+
+    <Fact>
     Public Sub ParseCommand_returns_none_for_ordinary_launches_and_other_cli_modes()
         Assert.Equal(WallpaperCliCommand.None, WallpaperCli.ParseCommand(Nothing))
         Assert.Equal(WallpaperCliCommand.None, WallpaperCli.ParseCommand(New String() {}))

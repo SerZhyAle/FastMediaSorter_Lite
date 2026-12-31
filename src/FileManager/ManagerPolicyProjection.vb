@@ -40,7 +40,8 @@ Friend NotInheritable Class ManagerPolicyProjection
         End If
         If Not descriptor.ReadOnlyHint Then Return caps
         Return New ProviderCapabilities(canWrite:=False, canDelete:=False, canRename:=False, canCreateFolder:=False,
-                                        hasRecycleBin:=False, needsMaterialisation:=caps.NeedsMaterialisation, isMetered:=caps.IsMetered, costHint:=caps.CostHint)
+                                        hasRecycleBin:=False, needsMaterialisation:=caps.NeedsMaterialisation, isMetered:=caps.IsMetered, costHint:=caps.CostHint,
+                                        supportsStreamingRead:=caps.SupportsStreamingRead)
     End Function
 
     Friend Shared Function Allows(kind As ManagerCommandKind, policy As ProviderCapabilities, entries As IEnumerable(Of ManagerEntry), location As ManagerLocation) As Boolean

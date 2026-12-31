@@ -11,7 +11,7 @@ Partial Public NotInheritable Class Localization
 
         ' --- Main_Form.MediaLoading.vb -----------------------------------------
         Add("! Нет читаемых файлов в папке",
-            "! No readable files in this folder", "! Немає придатних для читання файлів у теці",
+            "! No readable files in this folder", "! Немає придатних для читання файлів у папці",
             "! Keine lesbaren Dateien in diesem Ordner", "! Nessun file leggibile in questa cartella",
             "! No hay archivos legibles en esta carpeta", "! Aucun fichier lisible dans ce dossier",
             "! Nenhum arquivo legível nesta pasta", "! لا توجد ملفات قابلة للقراءة في هذا المجلد",
@@ -22,7 +22,7 @@ Partial Public NotInheritable Class Localization
         ' it the user's next move is the rescan the whole change exists to make unnecessary.
         Add("Нет связи с папкой, файл оставлен в списке: {0}",
             "No connection to the folder, the file was kept in the list: {0}",
-            "Немає зв'язку з текою, файл залишено у списку: {0}",
+            "Немає зв'язку з папкою, файл залишено у списку: {0}",
             "Keine Verbindung zum Ordner, die Datei bleibt in der Liste: {0}",
             "Nessuna connessione alla cartella, il file resta nell'elenco: {0}",
             "Sin conexión con la carpeta, el archivo permanece en la lista: {0}",
@@ -113,7 +113,7 @@ Partial Public NotInheritable Class Localization
         Add(" из ", " from ", " з ", " von ", " di ", " de ", " sur ", " de ", " من ", " / ", " / ", " از ", " / ")
         Add("Текущий: ", "Current: ", "Поточний: ", "Aktuell: ", "Corrente: ", "Actual: ",
             "Actuel : ", "Atual: ", "الحالي: ", "मौजूदा: ", "বর্তমান: ", "موجودہ: ", "当前：")
-        Add("! Нет файлов в папке", "! No files in folder", "! Немає файлів у теці",
+        Add("! Нет файлов в папке", "! No files in folder", "! Немає файлів у папці",
             "! Keine Dateien im Ordner", "! Nessun file nella cartella", "! No hay archivos en la carpeta",
             "! Aucun fichier dans le dossier", "! Nenhum arquivo na pasta", "! لا توجد ملفات في المجلد",
             "! फ़ोल्डर में कोई फ़ाइल नहीं", "! ফোল্ডারে কোনো ফাইল নেই", "! فولڈر میں کوئی فائل نہیں",

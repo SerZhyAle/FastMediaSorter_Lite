@@ -32,6 +32,7 @@ Namespace Theme
             Next
 
             Dim borderVal As Double = Math.Max(1.0, RoundHalf(metrics.Border))
+            Dim hair2Val As Double = RoundHalf(metrics.Hair2)
             Dim padX As Double = RoundHalf(metrics.ButtonPadX)
             Dim radiusVal As Double = RoundHalf(metrics.Radius)
             Dim factor As Double = If(metrics.Factor > 0.0, metrics.Factor, 1.0)
@@ -49,6 +50,8 @@ Namespace Theme
             dict(Key("TipPadding")) = New Thickness(RoundHalf(metrics.TipPadX), RoundHalf(metrics.TipPadY),
                                                     RoundHalf(metrics.TipPadX), RoundHalf(metrics.TipPadY))
             dict(Key("CornerRadius")) = New CornerRadius(radiusVal)
+            dict(Key("FocusRectMargin")) = New Thickness(hair2Val, borderVal, hair2Val, borderVal)
+            dict(Key("FocusMarkMargin")) = New Thickness(hair2Val)
             ' The gap around the frame of a rail row that is drawn as a button (a Jump row).
             dict(Key("RailButtonMargin")) = New Thickness(RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2),
                                                           RoundHalf(metrics.RailInset), RoundHalf(metrics.Hair2))
@@ -56,6 +59,15 @@ Namespace Theme
             Dim railContentX As Double = RoundHalf(metrics.RailInset) + borderVal
             Dim railContentY As Double = RoundHalf(metrics.Hair2) + borderVal + RoundHalf(metrics.Hair2)
             dict(Key("RailButtonContentMargin")) = New Thickness(railContentX, railContentY, railContentX, railContentY)
+            ' Vertical breathing room and end-side gap for page header subtitles (inline and wrapped below)
+            ' and bottom viewport/content inset for scrollable settings pages.
+            Dim groupGapVal As Double = RoundHalf(metrics.GroupGap)
+            Dim gapVal As Double = RoundHalf(metrics.Gap)
+            Dim gutterVal As Double = RoundHalf(metrics.Gutter)
+            dict(Key("PurposeInlineMargin")) = New Thickness(0.0, groupGapVal, gapVal, groupGapVal)
+            dict(Key("PurposeBelowMargin")) = New Thickness(0.0, hair2Val, 0.0, groupGapVal)
+            dict(Key("ScrollBodyPadding")) = New Thickness(0.0, 0.0, 0.0, groupGapVal)
+            dict(Key("PageBottomPadding")) = New Thickness(0.0, 0.0, 0.0, gutterVal)
 
             For i As Integer = 0 To SpacingSteps.Length - 1
                 dict(Key("Sp" & (i + 1).ToString(Globalization.CultureInfo.InvariantCulture))) = RoundHalf(SpacingSteps(i) * factor)

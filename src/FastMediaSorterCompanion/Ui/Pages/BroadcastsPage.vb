@@ -121,6 +121,7 @@ Friend NotInheritable Class BroadcastsPage
 
         Dim gateway As New SettingGroup("gateway", Localization.T("Шлюз трансляций")) With {
             .InitiallyOpen = True,
+            .ShowRowCount = False,
             .Summary = Function() m.GatewayText(),
             .Rows = New SettingBase() {
                 New BoolSetting("gateway_enabled", Localization.T("Включить HTTP-шлюз для трансляций")) With {

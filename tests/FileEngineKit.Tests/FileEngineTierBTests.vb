@@ -349,6 +349,8 @@ Public NotInheritable Class FileEngineTierBTests
         Public ReadOnly CreatedProcesses As New List(Of FakeSessionProcess)()
         Public OnLine As Action(Of FakeSessionProcess, String)
         Public StartFailure As FileEngineSessionStartResult
+        ' False models a child that stays alive after stdin EOF, so only TryTerminate ends it.
+        Public CloseExitsImmediately As Boolean = True
 
         Public Function Start(request As FileEngineSessionStartRequest) As FileEngineSessionStartResult Implements IFileEngineSessionProcessFactory.Start
             SyncLock StartedRequests
@@ -357,7 +359,7 @@ Public NotInheritable Class FileEngineTierBTests
             If StartFailure IsNot Nothing Then
                 Return StartFailure
             End If
-            Dim proc As New FakeSessionProcess(OnLine)
+            Dim proc As New FakeSessionProcess(OnLine, CloseExitsImmediately)
             SyncLock CreatedProcesses
                 CreatedProcesses.Add(proc)
             End SyncLock
@@ -692,7 +694,7 @@ Public NotInheritable Class FileEngineTierBTests
         End Using
 
         ' 3. Cancel grace expiry terminates child without downgrading to Tier A.
-        Dim factoryHang As New FakeSessionProcessFactory()
+        Dim factoryHang As New FakeSessionProcessFactory With {.CloseExitsImmediately = False}
         Using session As New FileEngineTierBSession(New FileEngineTierBSessionOptions(), factoryHang)
             Using cts As New CancellationTokenSource()
                 cts.CancelAfter(30)
@@ -831,6 +833,7 @@ Public NotInheritable Class FileEngineTierBTests
         ' 2. Child crash (immediate EOF).
         Dim tierACrash As New FakeTierATransport()
         Dim factoryCrash As New FakeSessionProcessFactory With {
+            .CloseExitsImmediately = False,
             .OnLine = Sub(proc, reqLine) proc.Stdout.ClosePipe()
         }
         Using client As New FileEngineClient(New FileEngineClientOptions(), New FileEngineDiscovery(New FakeDiscoveryEnv()), tierACrash, factoryCrash)
@@ -857,7 +860,7 @@ Public NotInheritable Class FileEngineTierBTests
 
         ' 4. Request timeout before mutation.
         Dim tierATimeout As New FakeTierATransport()
-        Dim factoryTimeout As New FakeSessionProcessFactory()
+        Dim factoryTimeout As New FakeSessionProcessFactory With {.CloseExitsImmediately = False}
         Using client As New FileEngineClient(New FileEngineClientOptions(), New FileEngineDiscovery(New FakeDiscoveryEnv()), tierATimeout, factoryTimeout)
             Dim res As FileEngineClientCallResult = client.Execute(
                 New FileEngineRunOptions With {.OperationName = "exists", .Arguments = New String() {"exists", "C:\Work\a.txt"}},

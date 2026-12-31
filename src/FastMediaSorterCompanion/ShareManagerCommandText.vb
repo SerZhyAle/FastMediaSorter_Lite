@@ -1,6 +1,7 @@
 Option Strict On
 
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Every sentence the Share Manager's command line says, in the UI language (ticket L0316). The refusals and reasons are the
@@ -10,7 +11,7 @@ Imports FastMediaSorterCompanion.AppCommands
 ''' </summary>
 Friend Module ShareManagerCommandText
 
-    Friend Function ForRefusal(refusal As ParseRefusal) As String
+    Friend Function ForRefusal(refusal As AppCommandRefusal) As String
         Return AppCommandsText.ForRefusal(refusal, ProductNames.ShareManager)
     End Function
 

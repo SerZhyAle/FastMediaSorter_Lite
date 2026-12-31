@@ -14,6 +14,7 @@ Imports System.Threading
 ''' </summary>
 Friend NotInheritable Class ResourceTestProvider
     Implements IFileSystemProvider
+    Implements ISetLastWriteTimeProvider
 
     Private ReadOnly backing_Root As String
     Private ReadOnly caps As ProviderCapabilities
@@ -29,6 +30,9 @@ Friend NotInheritable Class ResourceTestProvider
     Friend Property DownloadCalls As Integer
     Friend Property UploadCalls As Integer
     Friend Property DeleteCalls As Integer
+    Friend Property SetLastWriteTimeCalls As Integer
+    Friend ReadOnly SetLastWriteTimePaths As New List(Of String)()
+    Friend Property IgnoreSetLastWriteTime As Boolean
     ''' <summary>When set, an upload writes only this many bytes and reports success - the
     ''' truncated file a verification exists to catch.</summary>
     Friend Property TruncateUploadsTo As Long = -1
@@ -118,6 +122,16 @@ Friend NotInheritable Class ResourceTestProvider
         If TruncateUploadsTo >= 0 AndAlso TruncateUploadsTo < bytes.Length Then Array.Resize(bytes, CInt(TruncateUploadsTo))
         PutFile(remotePath, bytes)
         progress?.Report(bytes.Length)
+    End Sub
+
+    Public Sub SetLastWriteTimeUtc(remotePath As String, lastWriteUtc As Date) Implements ISetLastWriteTimeProvider.SetLastWriteTimeUtc
+        SetLastWriteTimeCalls += 1
+        SetLastWriteTimePaths.Add(remotePath)
+        If IgnoreSetLastWriteTime Then Return
+        Dim utc As Date = If(lastWriteUtc.Kind = DateTimeKind.Utc, lastWriteUtc,
+                             If(lastWriteUtc.Kind = DateTimeKind.Local, lastWriteUtc.ToUniversalTime(),
+                                DateTime.SpecifyKind(lastWriteUtc, DateTimeKind.Utc)))
+        File.SetLastWriteTimeUtc(BackingPath(remotePath), utc)
     End Sub
 
     Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile

@@ -131,7 +131,7 @@ Public Class ExternalControlWordsTests
         Cells("g-power", "Power", "Питание", "Живлення"),
         Cells("g-find", "Find and notify", "Найти и сообщить", "Знайти й сповістити"),
         Cells("g-broadcasts", "Broadcasts", "Трансляции", "Трансляції"),
-        Cells("g-shares", "Shared folders", "Общие папки", "Спільні теки"),
+        Cells("g-shares", "Shared folders", "Общие папки", "Спільні папки"),
         Cells("g-schedule", "Schedule", "Расписание", "Розклад"),
         Cells("g-terminal", "Terminal", "Терминал", "Термінал"),
         Cells("more", "More", "Ещё", "Ще"),
@@ -147,6 +147,7 @@ Public Class ExternalControlWordsTests
         Cells("my-devices-update-device", "Update the program on this device to link it", "Обновите программу на этом устройстве, чтобы связать его", "Оновіть програму на цьому пристрої, щоб пов'язати його"),
         Cells("my-devices-server-update", "This server needs an update for personal mode. The program keeps working as before.", "Серверу нужно обновление для личного режима. Программа продолжает работать как раньше.", "Серверу потрібне оновлення для особистого режиму. Програма продовжує працювати як раніше."),
         Cells("my-devices-log", "Recent requests", "Последние запросы", "Останні запити"),
+        Cells("my-devices-unlinked", "Not linked", "Не связаны", "Не пов'язані"),
         Cells("access-mode", "Access mode", "Режим доступа", "Режим доступу"),
         Cells("access-mode.personal", "Personal", "Личный", "Особистий"),
         Cells("access-mode.strict", "Strict", "Строгий", "Суворий"),
@@ -159,15 +160,35 @@ Public Class ExternalControlWordsTests
         Cells("link-sas-prompt", "Add {0} to your devices?", "Добавить {0} в ваши устройства?", "Додати {0} до ваших пристроїв?"),
         Cells("link-sas-code", "Check that both devices show the same 6-digit code: {0}", "Проверьте, что на обоих устройствах один и тот же 6-значный код: {0}", "Перевірте, що на обох пристроях однаковий 6-значний код: {0}"),
         Cells("link-confirm", "Link this device", "Связать это устройство", "Пов'язати цей пристрій"),
+        Cells("link-add-mine", "This device is already mine: add another", "Это устройство уже моё: добавить другое", "Цей пристрій уже мій: додати інший"),
+        Cells("link-join-mine", "Join this device to my devices", "Присоединить это устройство к моим", "Приєднати цей пристрій до моїх"),
+        Cells("link-step-add-open", "On the other device, open My devices, press Add device and choose to join.", "На другом устройстве откройте «Мои устройства», нажмите «Добавить устройство» и выберите присоединение.", "На іншому пристрої відкрийте «Мої пристрої», натисніть «Додати пристрій» і виберіть приєднання."),
+        Cells("link-step-add-qr", "On the other device, scan the code shown here.", "На другом устройстве отсканируйте код, показанный здесь.", "На іншому пристрої відскануйте код, показаний тут."),
+        Cells("link-step-add-file", "Save the link file and open it on the other device.", "Сохраните файл связки и откройте его на другом устройстве.", "Збережіть файл зв'язки та відкрийте його на іншому пристрої."),
+        Cells("link-step-join-open", "On a device that is already linked, open My devices and press Add device - it shows the QR code and the button to save a link file right away.", "На уже связанном устройстве откройте «Мои устройства» и нажмите «Добавить устройство» - сразу откроется QR-код и кнопка сохранения файла связки.", "На вже пов'язаному пристрої відкрийте «Мої пристрої» та натисніть «Додати пристрій» - одразу відкриється QR-код і кнопка збереження файлу зв'язки."),
+        Cells("link-step-join-qr", "With this device, scan the code shown on the other one.", "Этим устройством отсканируйте код, показанный на другом.", "Цим пристроєм відскануйте код, показаний на іншому."),
+        Cells("link-step-join-file", "Here, open the link file saved on the other device.", "Здесь откройте файл связки, сохранённый на другом устройстве.", "Тут відкрийте файл зв'язки, збережений на іншому пристрої."),
+        Cells("link-step-next", "Next", "Далее", "Далі"),
+        Cells("link-step-back", "Back", "Назад", "Назад"),
+        Cells("link-qr-show", "Show QR code", "Показать QR-код", "Показати QR-код"),
+        Cells("link-qr-scan", "Scan QR code", "Сканировать QR-код", "Сканувати QR-код"),
+        Cells("link-code-field", "Link code or file", "Код или файл связки", "Код або файл зв'язки"),
+        Cells("link-way-first", "Either this way. {0}", "Либо так. {0}", "Або так. {0}"),
+        Cells("link-way-second", "Or this way. {0}", "Или так. {0}", "Чи так. {0}"),
+        Cells("link-file-carry", "Take the file to the other device on a USB stick, through a messenger or by mail. On a computer, double-click it there.", "Перенесите файл на другое устройство флешкой, через мессенджер или почтой. На компьютере откройте его там двойным щелчком.", "Перенесіть файл на інший пристрій флешкою, через месенджер або поштою. На комп'ютері відкрийте його там подвійним клацанням."),
+        Cells("link-done", "Done: the device is added", "Готово: устройство добавлено", "Готово: пристрій додано"),
+        Cells("link-done-name", "This computer is now one of your devices. Its name: {0}", "Этот компьютер теперь среди ваших устройств. Его имя: {0}", "Цей комп'ютер тепер серед ваших пристроїв. Його ім'я: {0}"),
+        Cells("link-done-others", "Your other devices", "Ваши другие устройства", "Ваші інші пристрої"),
         Cells("notice-device-added", "{0} was added to your devices.", "Устройство {0} добавлено в ваши устройства.", "Пристрій {0} додано до ваших пристроїв."),
         Cells("notice-devices-added", "Added to your devices: {0}.", "Добавлено в ваши устройства: {0}.", "Додано до ваших пристроїв: {0}."),
         Cells("notice-device-added-remove", "Remove", "Удалить", "Вилучити"),
+        Cells("notice-devices-added-show", "Show", "Показать", "Показати"),
         Cells("notice-same-pc-joined", "{0} on this device joined your devices.", "Программа {0} на этом устройстве присоединилась к вашим устройствам.", "Програма {0} на цьому пристрої приєдналася до ваших пристроїв."),
         Cells("notice-same-pc-undo", "Undo", "Отменить", "Скасувати"),
         Cells("offered-screen", "What is open to my devices", "Что открыто моим устройствам", "Що відкрито моїм пристроям"),
-        Cells("offered-list", "Offered drives and folders", "Открытые диски и папки", "Відкриті диски й теки"),
+        Cells("offered-list", "Offered drives and folders", "Открытые диски и папки", "Відкриті диски й папки"),
         Cells("offered-add-drive", "Add drive", "Добавить диск", "Додати диск"),
-        Cells("offered-add-folder", "Add folder", "Добавить папку", "Додати теку"),
+        Cells("offered-add-folder", "Add folder", "Добавить папку", "Додати папку"),
         Cells("offered-rename", "Rename", "Переименовать", "Перейменувати"),
         Cells("offered-read-only", "Read only", "Только чтение", "Лише читання"),
         Cells("offered-remove", "Remove", "Удалить", "Вилучити"),
@@ -175,7 +196,22 @@ Public Class ExternalControlWordsTests
         Cells("offered-show-all-drives", "Show all drives again", "Снова показывать все диски", "Знову показувати всі диски"),
         Cells("offered-show-all-storages", "Show all storages again", "Снова показывать все хранилища", "Знову показувати всі сховища"),
         Cells("offered-new-drive-offer", "New drive connected: {0}. Add it?", "Подключён новый диск: {0}. Добавить его?", "Під'єднано новий диск: {0}. Додати його?"),
-        Cells("offered-empty", "Nothing is open to your linked devices.", "Вашим связанным устройствам ничего не открыто.", "Вашим пов'язаним пристроям нічого не відкрито.")}).AsReadOnly()
+        Cells("offered-empty", "Nothing is open to your linked devices.", "Вашим связанным устройствам ничего не открыто.", "Вашим пов'язаним пристроям нічого не відкрито."),
+        Cells("offered-cloud-mark", "Cloud drive", "Облачный диск", "Хмарний диск"),
+        Cells("offered-cloud-note", "This is a cloud drive. Your other devices can open it only after you allow it.", "Это облачный диск. Другие ваши устройства откроют его только после вашего разрешения.", "Це хмарний диск. Інші ваші пристрої відкриють його лише після вашого дозволу."),
+        Cells("offered-cloud-allow", "Open to my devices", "Открыть моим устройствам", "Відкрити моїм пристроям"),
+        Cells("my-devices-relink-note", "This device fell out of your linked devices and can no longer open them. Link it again.", "Это устройство выпало из списка ваших связанных устройств и больше не может их открывать. Свяжите его снова.", "Цей пристрій випав зі списку ваших пов'язаних пристроїв і більше не може їх відкривати. Пов'яжіть його знову."),
+        Cells("my-devices-relink", "Link again", "Связать снова", "Пов'язати знову"),
+        Cells("my-devices-remove-title", "Remove {0} from your devices?", "Удалить {0} из ваших устройств?", "Вилучити {0} із ваших пристроїв?"),
+        Cells("my-devices-remove-body", "It will no longer open your files. To bring it back you will have to link it again.", "Оно больше не сможет открывать ваши файлы. Чтобы вернуть его, нужно будет связать его снова.", "Він більше не зможе відкривати ваші файли. Щоб повернути його, потрібно буде пов'язати його знову."),
+        Cells("my-devices-removed-done", "{0} was removed from your devices.", "Устройство {0} удалено из ваших устройств.", "Пристрій {0} вилучено з ваших пристроїв."),
+        Cells("my-devices-account-mismatch-note", "Share Manager on this computer uses another account, so your other devices cannot open files here", "Менеджер общего доступа на этом компьютере использует другую учётную запись, поэтому ваши другие устройства не смогут открыть здесь файлы.", "Менеджер спільного доступу на цьому комп'ютері використовує інший обліковий запис, тому ваші інші пристрої не зможуть відкрити тут файли."),
+        Cells("my-devices-use-here-too", "Use my devices here too", "Использовать мои устройства и здесь", "Використовувати мої пристрої й тут"),
+        Cells("my-devices-duplicates", "Earlier duplicate records", "Повторяющиеся старые записи", "Повторювані старі записи"),
+        Cells("my-devices-clean-old", "Clean up old records", "Очистить старые записи", "Очистити старі записи"),
+        Cells("my-devices-clean-old-title", "Remove {0} old records?", "Удалить старые записи ({0})?", "Вилучити старі записи ({0})?"),
+        Cells("my-devices-clean-old-body", "These records have been offline for a long time and are not linked to your devices. They will be removed from the account.", "Эти записи давно не выходили в сеть и не связаны с вашими устройствами. Они будут удалены из учётной записи.", "Ці записи давно не виходили в мережу й не пов'язані з вашими пристроями. Їх буде вилучено з облікового запису."),
+        Cells("my-devices-clean-old-done", "Removed old records: {0}.", "Удалено старых записей: {0}.", "Вилучено старих записів: {0}.")}).AsReadOnly()
 
     ''' <summary>The outcome words: token, English, Russian, Ukrainian. <c>timeout</c> is the controller's (C3) and is not a target word.</summary>
     Private Shared ReadOnly Outcomes As IReadOnlyList(Of String()) = New List(Of String())({
@@ -211,9 +247,16 @@ Public Class ExternalControlWordsTests
         {"connected-to", New Object() {"exchange.example.net"}},
         {"link-sas-prompt", New Object() {"Laptop"}},
         {"link-sas-code", New Object() {"123 456"}},
+        {"link-way-first", New Object() {"VAL-A"}},
+        {"link-way-second", New Object() {"VAL-A"}},
+        {"link-done-name", New Object() {"STAGING"}},
         {"notice-device-added", New Object() {"Laptop"}},
         {"notice-devices-added", New Object() {3}},
         {"notice-same-pc-joined", New Object() {"FMS Viewer"}},
+        {"my-devices-remove-title", New Object() {"STAGING (FMS Viewer)"}},
+        {"my-devices-removed-done", New Object() {"STAGING (FMS Viewer)"}},
+        {"my-devices-clean-old-title", New Object() {3}},
+        {"my-devices-clean-old-done", New Object() {3}},
         {"offered-new-drive-offer", New Object() {"E:"}}}
 
     Private Shared ReadOnly Cyrillic As New Regex("[Ѐ-ӿ]")
@@ -248,8 +291,8 @@ Public Class ExternalControlWordsTests
     Public Sub TheKeyLists_AreTheCatalogLists_InTheCatalogOrder()
         Assert.Equal(Words.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.TargetKeys.ToArray())
         Assert.Equal(Outcomes.Select(Function(r) r(0)).ToArray(), ExternalControlKeys.OutcomeTokens.ToArray())
-        Assert.Equal(143, ExternalControlKeys.TargetKeys.Count)
-        Assert.Equal(39, ExternalControlKeys.PersonalAccessKeys.Count)
+        Assert.Equal(179, ExternalControlKeys.TargetKeys.Count)
+        Assert.Equal(75, ExternalControlKeys.PersonalAccessKeys.Count)
         Assert.DoesNotContain("timeout", ExternalControlKeys.OutcomeTokens)
         Assert.Equal(ExternalControlKeys.TargetKeys.Count, ExternalControlKeys.TargetKeys.Distinct(StringComparer.Ordinal).Count())
     End Sub
@@ -389,6 +432,9 @@ Public Class ExternalControlWordsTests
                                    Assert.Equal("Runs in 15 s. Cancel to stop it.", ExternalControlWords.TextF("power-countdown", 15))
                                    Assert.Equal("Waiting for the answer via GD, up to 15 min..", ExternalControlWords.TextF("waiting-gd", 15))
                                    Assert.Equal("Restart: Home PC?", ExternalControlWords.TextF("send-title-named", "Restart", "Home PC"))
+                                   Assert.Equal("Either this way. Scan the code.", ExternalControlWords.TextF("link-way-first", "Scan the code."))
+                                   Assert.Equal("Or this way. Open the file.", ExternalControlWords.TextF("link-way-second", "Open the file."))
+                                   Assert.Equal("This computer is now one of your devices. Its name: Home PC", ExternalControlWords.TextF("link-done-name", "Home PC"))
                                End Sub)
     End Sub
 
@@ -503,7 +549,7 @@ Public Class ExternalControlWordsTests
             Cells("minutes", "Minutes", "Минут", "Хвилин"),
             Cells("seconds", "Seconds", "Секунд", "Секунд"),
             Cells("delay-seconds", "In, seconds", "Через, секунд", "Через, секунд"),
-            Cells("folder", "Folder on that device", "Папка на том устройстве", "Тека на тому пристрої"),
+            Cells("folder", "Folder on that device", "Папка на том устройстве", "Папка на тому пристрої"),
             Cells("for", "For whom", "Для кого", "Для кого"),
             Cells("command", "Command", "Команда", "Команда")
         }
@@ -628,6 +674,8 @@ Public Class ExternalControlWordsTests
         Assert.Equal("my-devices-update-device", ExternalControlElementIds.MyDevicesUpdateDevice)
         Assert.Equal("my-devices-server-update", ExternalControlElementIds.MyDevicesServerUpdate)
         Assert.Equal("my-devices-log", ExternalControlElementIds.MyDevicesLog)
+        Assert.Equal("my-devices-unlinked", ExternalControlElementIds.MyDevicesUnlinked)
+        Assert.Equal("my-devices-group.1", ExternalControlElementIds.MyDevicesComputer(1))
         Assert.Equal("my-device.1", ExternalControlElementIds.MyDevice(1))
         Assert.Equal("my-device.1.open-files", ExternalControlElementIds.MyDeviceOpenFiles(1))
         Assert.Equal("my-device.1.control", ExternalControlElementIds.MyDeviceControl(1))
@@ -637,6 +685,19 @@ Public Class ExternalControlWordsTests
         Assert.Equal("access-mode.strict", ExternalControlElementIds.AccessModeStrict)
         Assert.Equal("access-mode-note", ExternalControlElementIds.AccessModeNote)
         Assert.Equal("link-screen", ExternalControlElementIds.LinkScreen)
+        Assert.Equal("link-add-mine", ExternalControlElementIds.LinkAddMine)
+        Assert.Equal("link-join-mine", ExternalControlElementIds.LinkJoinMine)
+        Assert.Equal("link-step-add-open", ExternalControlElementIds.LinkStepAddOpen)
+        Assert.Equal("link-step-add-qr", ExternalControlElementIds.LinkStepAddQr)
+        Assert.Equal("link-step-add-file", ExternalControlElementIds.LinkStepAddFile)
+        Assert.Equal("link-step-join-open", ExternalControlElementIds.LinkStepJoinOpen)
+        Assert.Equal("link-step-join-qr", ExternalControlElementIds.LinkStepJoinQr)
+        Assert.Equal("link-step-join-file", ExternalControlElementIds.LinkStepJoinFile)
+        Assert.Equal("link-step-next", ExternalControlElementIds.LinkStepNext)
+        Assert.Equal("link-step-back", ExternalControlElementIds.LinkStepBack)
+        Assert.Equal("link-qr-show", ExternalControlElementIds.LinkQrShow)
+        Assert.Equal("link-qr-scan", ExternalControlElementIds.LinkQrScan)
+        Assert.Equal("link-code-field", ExternalControlElementIds.LinkCodeField)
         Assert.Equal("link-opt-in-note", ExternalControlElementIds.LinkOptInNote)
         Assert.Equal("link-qr", ExternalControlElementIds.LinkQr)
         Assert.Equal("link-file-save", ExternalControlElementIds.LinkFileSave)
@@ -647,6 +708,7 @@ Public Class ExternalControlWordsTests
         Assert.Equal("notice-device-added", ExternalControlElementIds.NoticeDeviceAdded)
         Assert.Equal("notice-devices-added", ExternalControlElementIds.NoticeDevicesAdded)
         Assert.Equal("notice-device-added-remove", ExternalControlElementIds.NoticeDeviceAddedRemove)
+        Assert.Equal("notice-devices-added-show", ExternalControlElementIds.NoticeDevicesAddedShow)
         Assert.Equal("notice-same-pc-joined", ExternalControlElementIds.NoticeSamePcJoined)
         Assert.Equal("notice-same-pc-undo", ExternalControlElementIds.NoticeSamePcUndo)
         Assert.Equal("offered-screen", ExternalControlElementIds.OfferedScreen)
@@ -662,6 +724,31 @@ Public Class ExternalControlWordsTests
         Assert.Equal("offered-show-all-storages", ExternalControlElementIds.OfferedShowAllStorages)
         Assert.Equal("offered-new-drive-offer", ExternalControlElementIds.OfferedNewDriveOffer)
         Assert.Equal("offered-empty", ExternalControlElementIds.OfferedEmpty)
+        Assert.Equal("offered-entry.2.cloud", ExternalControlElementIds.OfferedEntryCloud(2))
+        Assert.Equal("offered-entry.2.cloud-note", ExternalControlElementIds.OfferedEntryCloudNote(2))
+        Assert.Equal("offered-entry.2.cloud-allow", ExternalControlElementIds.OfferedEntryCloudAllow(2))
+        Assert.Equal("my-devices-relink-note", ExternalControlElementIds.MyDevicesRelinkNote)
+        Assert.Equal("my-devices-relink", ExternalControlElementIds.MyDevicesRelink)
+        Assert.Equal("my-devices-remove-title", ExternalControlElementIds.MyDevicesRemoveTitle)
+        Assert.Equal("my-devices-remove-body", ExternalControlElementIds.MyDevicesRemoveBody)
+        Assert.Equal("my-devices-removed-done", ExternalControlElementIds.MyDevicesRemovedDone)
+        Assert.Equal("my-devices-account-mismatch-note", ExternalControlKeys.MyDevicesAccountMismatchNote)
+        Assert.Equal("my-devices-use-here-too", ExternalControlKeys.MyDevicesUseHereToo)
+        Assert.Equal("my-devices-account-mismatch-note", ExternalControlElementIds.MyDevicesAccountMismatchNote)
+        Assert.Equal("my-devices-use-here-too", ExternalControlElementIds.MyDevicesUseHereToo)
+        Assert.Equal("my-devices-duplicates", ExternalControlElementIds.MyDevicesDuplicates)
+        Assert.Equal("my-devices-clean-old", ExternalControlElementIds.MyDevicesCleanOld)
+        Assert.Equal("my-devices-clean-old-title", ExternalControlElementIds.MyDevicesCleanOldTitle)
+        Assert.Equal("my-devices-clean-old-body", ExternalControlElementIds.MyDevicesCleanOldBody)
+        Assert.Equal("my-devices-clean-old-done", ExternalControlElementIds.MyDevicesCleanOldDone)
+        InEachLanguage({"en"}, Sub(code)
+                                   Assert.Equal("Share Manager on this computer uses another account, so your other devices cannot open files here", ExternalControlWords.Text(ExternalControlKeys.MyDevicesAccountMismatchNote))
+                                   Assert.Equal("Use my devices here too", ExternalControlWords.Text(ExternalControlKeys.MyDevicesUseHereToo))
+                               End Sub)
+        InEachLanguage({"ru"}, Sub(code)
+                                   Assert.Equal("Менеджер общего доступа на этом компьютере использует другую учётную запись, поэтому ваши другие устройства не смогут открыть здесь файлы.", ExternalControlWords.Text(ExternalControlKeys.MyDevicesAccountMismatchNote))
+                                   Assert.Equal("Использовать мои устройства и здесь", ExternalControlWords.Text(ExternalControlKeys.MyDevicesUseHereToo))
+                               End Sub)
 
         InEachLanguage(Localization.Codes, Sub(code)
                                                For Each key As String In ExternalControlKeys.PersonalAccessKeys
@@ -681,6 +768,29 @@ Public Class ExternalControlWordsTests
         Assert.False(ExternalControlModel.ShowsUpgradeOffer(RemoteControlAccessMode.Personal, hasActiveCircle:=True))
         Assert.True(ExternalControlModel.EffectiveListening(False, RemoteControlAccessMode.Personal, hasActiveCircle:=True))
         Assert.False(ExternalControlModel.EffectiveListening(False, RemoteControlAccessMode.Personal, hasActiveCircle:=False))
+    End Sub
+
+    <Fact>
+    Public Sub PendingSecretUpdateOfflineText_is_localized_across_all_13_languages()
+        InEachLanguage({"en"}, Sub(code)
+                                   Assert.Equal("Offline, will update when it is on", ExternalControlWords.PendingSecretUpdateOfflineText())
+                               End Sub)
+        InEachLanguage({"ru"}, Sub(code)
+                                   Assert.Equal("Не в сети, обновится при включении", ExternalControlWords.PendingSecretUpdateOfflineText())
+                               End Sub)
+        InEachLanguage({"uk"}, Sub(code)
+                                   Assert.Equal("Не в мережі, оновиться після ввімкнення", ExternalControlWords.PendingSecretUpdateOfflineText())
+                               End Sub)
+        InEachLanguage(Localization.Codes, Sub(code)
+                                               Dim text As String = ExternalControlWords.PendingSecretUpdateOfflineText()
+                                               Assert.False(String.IsNullOrWhiteSpace(text))
+                                               Assert.DoesNotContain("...", text)
+                                               Assert.DoesNotContain(ChrW(&H2014).ToString(), text)
+                                               Assert.DoesNotContain(ChrW(&H2013).ToString(), text)
+                                               If code <> "ru" AndAlso code <> "uk" Then
+                                                   Assert.DoesNotMatch(Cyrillic, text)
+                                               End If
+                                           End Sub)
     End Sub
 
 End Class

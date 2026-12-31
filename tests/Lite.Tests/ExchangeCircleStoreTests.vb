@@ -229,23 +229,21 @@ Public Class ExchangeCircleStoreTests
             Dim store As New ExchangeCircleStore(dir, ExchangeCircleStateCipher.Instance)
             Using s1 As ExchangeCircleState = MakeState(1UI), s2 As ExchangeCircleState = MakeState(2UI), s3 As ExchangeCircleState = MakeState(3UI)
                 Assert.True(store.Save(s1))
-                Dim locked As New ManualResetEventSlim(False)
-                Dim release As New ManualResetEventSlim(False)
-                Dim holder As Task = Task.Run(
+                Dim locked As New System.Threading.ManualResetEventSlim(False)
+                Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+                Dim holder As New System.Threading.Thread(
                     Sub()
                         Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                             locked.Set()
-                            release.Wait(2000)
+                            startedWrite.Wait(5000)
+                            System.Threading.Thread.Sleep(120)
                         End Using
-                    End Sub)
-                Assert.True(locked.Wait(2000))
-                Dim releaser As Task = Task.Run(
-                    Sub()
-                        Thread.Sleep(120)
-                        release.Set()
-                    End Sub)
+                    End Sub) With {.IsBackground = True}
+                holder.Start()
+                Assert.True(locked.Wait(10000))
+                startedWrite.Set()
                 Assert.True(store.Save(s2))
-                Task.WaitAll(holder, releaser)
+                Assert.True(holder.Join(5000))
                 Dim loaded As ExchangeCircleState = Nothing
                 Assert.True(store.TryLoad(loaded))
                 Using loaded
@@ -259,6 +257,188 @@ Public Class ExchangeCircleStoreTests
                 End Using
                 Assert.Equal(before, File.ReadAllBytes(store.FilePath))
                 Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+            End Using
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub TryLoad_retries_transient_cross_process_lock_and_fails_cleanly_on_persistent_lock()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeCircleStore(dir, ExchangeCircleStateCipher.Instance)
+            Using s5 As ExchangeCircleState = MakeState(5UI)
+                Assert.True(store.Save(s5))
+
+                Dim locked As New ManualResetEventSlim(False)
+                Dim startedRead As New ManualResetEventSlim(False)
+                Dim holder As New Thread(
+                    Sub()
+                        Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                            locked.Set()
+                            startedRead.Wait(5000)
+                            Thread.Sleep(80)
+                        End Using
+                    End Sub) With {.IsBackground = True}
+                holder.Start()
+                Assert.True(locked.Wait(10000))
+                startedRead.Set()
+
+                Dim loaded As ExchangeCircleState = Nothing
+                Assert.True(store.TryLoad(loaded))
+                Assert.True(holder.Join(5000))
+                Using loaded
+                    Assert.Equal(s5.CircleId, loaded.CircleId)
+                    Assert.Equal(5UI, loaded.Epoch)
+                End Using
+
+                Dim failedLoaded As ExchangeCircleState = Nothing
+                Using persistent As New FileStream(store.FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+                    Assert.False(store.TryLoad(failedLoaded))
+                End Using
+                Assert.Null(failedLoaded)
+            End Using
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Trusted_members_and_prev_secret_round_trip_with_dpapi_and_memory_store()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeCircleStore(dir, ExchangeCircleStateCipher.Instance)
+            Dim circleId As String = ExchangeIds.NewId()
+            Dim secret As Byte() = RandomNumberGenerator.GetBytes(32)
+            Dim prevSecret As Byte() = RandomNumberGenerator.GetBytes(32)
+            Dim prevSecretB64 As String = ExchangeCircleCrypto.EncodeBase64Url(prevSecret)
+            Dim boxHash As String = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("box-6"))).ToLowerInvariant()
+
+            Dim original As ExchangeCircleState = Nothing
+            Assert.True(ExchangeCircleState.TryCreate(
+                circleId, secret, 7UI, boxHash,
+                New String() {"dev-removed"}, original,
+                New String() {"peer-a", "peer-b"}, 6UI, prevSecret))
+
+            Using original
+                Assert.True(store.Save(original))
+                Dim rawLatin As String = Encoding.Latin1.GetString(File.ReadAllBytes(store.FilePath))
+                Assert.DoesNotContain(prevSecretB64, rawLatin)
+                Assert.DoesNotContain("peer-a", rawLatin)
+                Assert.DoesNotContain("peer-b", rawLatin)
+
+                Dim loaded As ExchangeCircleState = Nothing
+                Assert.True(store.TryLoad(loaded))
+                Using loaded
+                    Assert.Equal(New String() {"peer-a", "peer-b"}, loaded.TrustedMemberIds)
+                    Assert.Equal(6UI, loaded.PrevEpoch)
+                    Assert.Equal(prevSecret, loaded.CopyPrevSecret())
+
+                    Dim updated As ExchangeCircleState = Nothing
+                    Assert.True(loaded.WithTrustedMembers(New String() {"peer-a", "peer-c"}, updated))
+                    Using updated
+                        Assert.Equal(New String() {"peer-a", "peer-c"}, updated.TrustedMemberIds)
+                        Assert.Equal(6UI, updated.PrevEpoch)
+                        Assert.Equal(prevSecret, updated.CopyPrevSecret())
+                    End Using
+                End Using
+
+                Dim mem As New ExchangeMemoryCircleStore()
+                Assert.True(mem.Save(original))
+                original.Wipe()
+                Assert.Null(original.CopyPrevSecret())
+
+                Dim memLoaded As ExchangeCircleState = Nothing
+                Assert.True(mem.TryLoad(memLoaded))
+                Using memLoaded
+                    Assert.Equal(New String() {"peer-a", "peer-b"}, memLoaded.TrustedMemberIds)
+                    Assert.Equal(6UI, memLoaded.PrevEpoch)
+                    Assert.Equal(prevSecret, memLoaded.CopyPrevSecret())
+                End Using
+                mem.Delete()
+                Assert.False(mem.TryLoad(memLoaded))
+            End Using
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub TryCreate_excludes_removed_from_trusted_rejects_invalid_prev_secret_and_v1_fixture_defaults()
+        Dim circleId As String = ExchangeIds.NewId()
+        Dim secret As Byte() = RandomNumberGenerator.GetBytes(32)
+        Dim prevSecret As Byte() = RandomNumberGenerator.GetBytes(32)
+        Dim state As ExchangeCircleState = Nothing
+
+        Assert.True(ExchangeCircleState.TryCreate(
+            circleId, secret, 2UI, "", New String() {"dev-x"}, state,
+            New String() {"peer-a", "dev-x", "peer-a", "peer-b"}))
+        Using state
+            Assert.Equal(New String() {"peer-a", "peer-b"}, state.TrustedMemberIds)
+            Assert.Equal(0UI, state.PrevEpoch)
+            Assert.Null(state.CopyPrevSecret())
+        End Using
+
+        Assert.False(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", Nothing, state, New String() {"  "}))
+        Assert.False(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", Nothing, state, Nothing, 2UI, prevSecret))
+        Assert.False(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", Nothing, state, Nothing, 0UI, prevSecret))
+        Assert.False(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", Nothing, state, Nothing, 1UI, Nothing))
+        Assert.False(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", Nothing, state, Nothing, 1UI, New Byte(15) {}))
+
+        Dim dir As String = TempDir()
+        Try
+            Directory.CreateDirectory(dir)
+            Dim fixtureBytes As Byte() = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "TestData", "exchangekit-compat-fixtures", "0.10.0", "circle-state.txt"))
+            Dim cipher As New PassthroughCipher()
+            Dim store As New ExchangeCircleStore(dir, cipher)
+            File.WriteAllBytes(store.FilePath, fixtureBytes)
+            Dim loaded As ExchangeCircleState = Nothing
+            Assert.True(store.TryLoad(loaded))
+            Using loaded
+                Assert.Empty(loaded.TrustedMemberIds)
+                Assert.Equal(0UI, loaded.PrevEpoch)
+                Assert.Null(loaded.CopyPrevSecret())
+            End Using
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Pending_eviction_device_ids_round_trip_and_omit_when_empty()
+        Dim dir As String = TempDir()
+        Try
+            Dim cipher As New PassthroughCipher()
+            Dim store As New ExchangeCircleStore(dir, cipher)
+            Dim circleId As String = ExchangeIds.NewId()
+            Dim secret As Byte() = RandomNumberGenerator.GetBytes(32)
+            Dim emptyState As ExchangeCircleState = Nothing
+            Assert.True(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", New String() {"r1"}, emptyState, Nothing, 0UI, Nothing, Array.Empty(Of String)()))
+            Using emptyState
+                Assert.True(store.Save(emptyState))
+                Dim rawEmpty As String = Encoding.UTF8.GetString(File.ReadAllBytes(store.FilePath))
+                Assert.DoesNotContain("pendingEvictionDeviceIds", rawEmpty)
+            End Using
+
+            Dim withPending As ExchangeCircleState = Nothing
+            Assert.True(ExchangeCircleState.TryCreate(circleId, secret, 2UI, "", New String() {"r1"}, withPending, New String() {"t1"}, 0UI, Nothing, New String() {"r1", "p2", "r1"}))
+            Using withPending
+                Assert.Equal(New String() {"r1", "p2"}, withPending.PendingEvictionDeviceIds)
+                Assert.True(store.Save(withPending))
+                Dim loaded As ExchangeCircleState = Nothing
+                Assert.True(store.TryLoad(loaded))
+                Using loaded
+                    Assert.Equal(New String() {"r1", "p2"}, loaded.PendingEvictionDeviceIds)
+                End Using
+
+                Dim mem As New ExchangeMemoryCircleStore()
+                Assert.True(mem.Save(withPending))
+                Dim memLoaded As ExchangeCircleState = Nothing
+                Assert.True(mem.TryLoad(memLoaded))
+                Using memLoaded
+                    Assert.Equal(New String() {"r1", "p2"}, memLoaded.PendingEvictionDeviceIds)
+                End Using
             End Using
         Finally
             If Directory.Exists(dir) Then Directory.Delete(dir, True)

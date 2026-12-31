@@ -542,6 +542,8 @@ Public NotInheritable Class ScheduledRemoteDispatcher
         writer.WriteNumber("lastFailedCount", rec.LastFailedCount)
         writer.WriteBoolean("running", isRunning)
         writer.WriteString("halt", HaltToString(op.Halt))
+        Dim haltReason As String = HaltReasonToken(op)
+        If haltReason.Length > 0 Then writer.WriteString("haltReason", haltReason)
         writer.WriteEndObject() ' state
 
         writer.WriteEndObject() ' operation
@@ -627,6 +629,46 @@ Public NotInheritable Class ScheduledRemoteDispatcher
             Case ScheduledHalt.ResourceRemoved : Return "resource-removed"
             Case ScheduledHalt.Wall, ScheduledHalt.InvalidDefinition : Return "stopped"
             Case Else : Return "none"
+        End Select
+    End Function
+
+    ''' <summary>The cause of a halted operation as a DEVICE-EXCHANGE 1.50 item JJ token; "" when none matches.</summary>
+    Friend Shared Function HaltReasonToken(op As ScheduledOperation) As String
+        Select Case op.Halt
+            Case ScheduledHalt.ResourceRemoved : Return RemoteScheduleReasons.ResourceRemoved
+            Case ScheduledHalt.InvalidDefinition : Return RemoteScheduleReasons.InvalidDefinition
+            Case ScheduledHalt.Wall : Return ReasonToken(op.HaltDetail)
+            Case Else : Return ""
+        End Select
+    End Function
+
+    ''' <summary>A recorded "code|argument" detail as a wire token. Only the code is looked at: the argument is a
+    ''' path or a name and never leaves this device (item JJ).</summary>
+    Friend Shared Function ReasonToken(detail As String) As String
+        Dim code As String = ""
+        Dim argument As String = ""
+        SplitDetail(detail, code, argument)
+        If code.StartsWith("issue-", StringComparison.Ordinal) OrElse
+           code.StartsWith("invalid definition", StringComparison.Ordinal) Then Return RemoteScheduleReasons.InvalidDefinition
+        Select Case code
+            Case "source-unreachable", "source-offline", "source-drive-unavailable"
+                Return RemoteScheduleReasons.SourceUnreachable
+            Case "source-denied"
+                Return RemoteScheduleReasons.SourceDenied
+            Case "destination-unreachable", "destination-offline", "destination-drive-unavailable"
+                Return RemoteScheduleReasons.DestinationUnreachable
+            Case "destination-denied"
+                Return RemoteScheduleReasons.DestinationDenied
+            Case "source-pin-locked", "destination-pin-locked", "pin-locked"
+                Return RemoteScheduleReasons.PinRequired
+            Case "source-no-credential", "destination-no-credential", "source-signed-out", "destination-signed-out",
+                 ScheduledExportPackage.BackupNoPasswordCode
+                Return RemoteScheduleReasons.PermissionRequired
+            Case "disk-full", "source-drive-full", "destination-drive-full"
+                Return RemoteScheduleReasons.DiskFull
+            Case Else
+                ' "resource-removed" and "invalid-definition" are recorded under their wire spelling.
+                Return RemoteScheduleReasons.Known(code)
         End Select
     End Function
 
@@ -1171,9 +1213,12 @@ Public NotInheritable Class ScheduledRemoteDispatcher
                     Dim finUtc As DateTime = startUtc.AddMilliseconds(e.DurationMs)
                     writer.WriteString("finishedAt", finUtc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture))
                     writer.WriteString("trigger", MapJournalTrigger(e.Trigger))
-                    writer.WriteString("outcome", MapJournalOutcome(e.Code))
+                    Dim runOutcome As String = MapJournalOutcome(e.Code)
+                    writer.WriteString("outcome", runOutcome)
                     writer.WriteNumber("files", e.Count)
                     writer.WriteNumber("failed", e.Failed)
+                    Dim runReason As String = If(runOutcome = "ok", "", ReasonToken(e.Detail))
+                    If runReason.Length > 0 Then writer.WriteString("reason", runReason)
                     writer.WriteEndObject()
                 Next
                 writer.WriteEndArray()

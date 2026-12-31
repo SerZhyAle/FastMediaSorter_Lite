@@ -6,7 +6,7 @@
 .DESCRIPTION
     Reads the fixed words of REMOTE-CONTROL `WINDOW.md` section 6 from the contract catalog (English, Russian,
     Ukrainian) and looks each one up in the string tables the programs declare in programs.json. A program owes
-    the words of its roles only (programs.json, "window": target, controller, drive): a controller that is no
+    the words of its roles only (programs.json, "window": target, controller, drive, storageProducer): a controller that is no
     target owes no word of T1 to T5, and a program without the Google Drive carrier owes no word of it. The captions
     of the standardized commands and the names of their fields (0.20) are the controller's; they are printed with
     `do:` and `arg:` before the name, the outcome words with `out:`.
@@ -44,7 +44,8 @@ trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Test-ControlWindowW
 $languages = @('en', 'ru', 'uk')
 
 # Words a role owes. A key in none of the lists is owed by a target and by a controller alike.
-$targetKeys = '^(switch|switch-note|state-.*|open-exchange|sign-in|t[1-5]|t[35]-.*|all-devices|new-devices|sum-.*|col-.*|mixed|row-basics|bulk-.*|undo|no-access|ask|ask-lock-screen(-note)?|always|always-.*|save-failed|asks-here|open-log|prompt-.*|allow|decline|power-.*)$'
+$targetKeys = '^(switch|switch-note|state-.*|open-exchange|sign-in|t[1-5]|t[35]-.*|all-devices|new-devices|sum-.*|col-.*|mixed|row-basics|bulk-.*|undo|no-access|ask|ask-lock-screen(-note)?|always|always-.*|save-failed|asks-here|open-log|prompt-.*|allow|decline|power-.*|offered-.*)$'
+$offeredKeys = '^offered-.*$'                                         # WINDOW.md 0.29/0.36 section 4b P10a: storage-producing targets only
 $askTargetKeys = @('ask-lock-screen', 'ask-lock-screen-note', 't5-asks', 't5-asks-empty') # WINDOW.md 0.24 T1/T5: omitted by targets that do not implement device ask
 $controllerKeys = '^(c[1-3]|c[13]-empty|c1-no-account(-channel|-surface)?|open-exchange-surface|connected-to|send|send-.*|waiting|waiting-gd|g-.*|more|not-allowed-there|do:.*|arg:.*|out:timeout)$'
 $bothRolesKeys = '^view-'                                             # a program with one role has no views to switch
@@ -153,10 +154,12 @@ foreach ($p in $programs) {
         }
     }
     $usesExchangeSurface = ($p.window.PSObject.Properties['exchangeSurface'] -and [bool]$p.window.exchangeSurface)
+    $isStorageProducer = ($p.window.PSObject.Properties['storageProducer'] -and [bool]$p.window.storageProducer)
     $owed = @($words | Where-Object {
         $k = $_.Key
         if ($k -in $retiredKeys) { return $false }
         if ($k -in $askTargetKeys -and -not $implementsAskTarget) { return $false }
+        if ($k -match $offeredKeys -and -not ($p.window.target -and $isStorageProducer)) { return $false }
         if ($k -in $driveKeys -and -not $p.window.drive) { return $false }
         if ($k -in $serverOnlyKeys -and $p.window.drive) { return $false }
         if ($k -in $exchangeSurfaceKeys -and -not $usesExchangeSurface) { return $false }

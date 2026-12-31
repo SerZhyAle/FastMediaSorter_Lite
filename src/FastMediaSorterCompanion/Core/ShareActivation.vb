@@ -63,6 +63,16 @@ Friend Enum CompanionCommandKind
     ExchangeServer = 10
     ''' <summary>FMSWIN-0518: open the Scheduled file operations editor pre-filled with a Backup operation for the folder.</summary>
     ScheduleBackup = 11
+    ''' <summary>FMSWIN-1507: silent notify after viewer joins or bootstraps a circle.</summary>
+    CircleNotify = 12
+    ''' <summary>FMSWIN-1507: explicit user-triggered safe switch of Share Manager to the viewer's circle account.</summary>
+    CircleSwitch = 13
+    ''' <summary>FMSWIN-1539: silent request asking Share Manager to open this computer's drives after linking.</summary>
+    CircleOpenDrives = 14
+    ''' <summary>FMSWIN-1539: silent notice that the user chose "Not now" for own drives after linking.</summary>
+    CircleDeclineDrives = 15
+    ''' <summary>FMSWIN-1540: silent sign-out request forwarded from viewer on the same PC.</summary>
+    CircleSignOut = 16
 End Enum
 
 ''' <summary>What a WM_COPYDATA payload asks of the Share Manager, parsed strictly.</summary>
@@ -76,6 +86,16 @@ Friend NotInheritable Class CompanionCommand
     Public Const ExchangeCommand As String = "::fms-exchange::"
     ''' <summary>FMSWIN-1140: "::fms-viewer-share::" plus a folder marks a share request originating from our own viewer.</summary>
     Public Const ViewerShareCommandPrefix As String = "::fms-viewer-share::"
+    ''' <summary>FMSWIN-1507: "::fms-circle-notify::" silently informs Share Manager that the viewer joined/bootstrapped a circle.</summary>
+    Public Const CircleNotifyCommand As String = "::fms-circle-notify::"
+    ''' <summary>FMSWIN-1507: "::fms-circle-switch::" explicitly asks Share Manager to switch to the viewer's circle account.</summary>
+    Public Const CircleSwitchCommand As String = "::fms-circle-switch::"
+    ''' <summary>FMSWIN-1539: "::fms-circle-open-drives::" silently asks Share Manager to open this computer's drives.</summary>
+    Public Const CircleOpenDrivesCommand As String = "::fms-circle-open-drives::"
+    ''' <summary>FMSWIN-1539: "::fms-circle-decline-drives::" silently records that the user declined opening own drives.</summary>
+    Public Const CircleDeclineDrivesCommand As String = "::fms-circle-decline-drives::"
+    ''' <summary>FMSWIN-1540: "::fms-circle-sign-out::" silently asks Share Manager to sign out on this PC.</summary>
+    Public Const CircleSignOutCommand As String = "::fms-circle-sign-out::"
 
     Friend ReadOnly Property Kind As CompanionCommandKind
     ''' <summary>The canonical folder or target path (fully qualified, no trailing separator) for ShareFolder / Broadcast.</summary>
@@ -125,6 +145,21 @@ Friend NotInheritable Class CompanionCommand
         End If
         If String.Equals(payload, ExchangeCommand, StringComparison.Ordinal) Then
             Return New CompanionCommand(CompanionCommandKind.ExchangeServer, "")
+        End If
+        If String.Equals(payload, CircleNotifyCommand, StringComparison.Ordinal) Then
+            Return New CompanionCommand(CompanionCommandKind.CircleNotify, "")
+        End If
+        If String.Equals(payload, CircleSwitchCommand, StringComparison.Ordinal) Then
+            Return New CompanionCommand(CompanionCommandKind.CircleSwitch, "")
+        End If
+        If String.Equals(payload, CircleOpenDrivesCommand, StringComparison.Ordinal) Then
+            Return New CompanionCommand(CompanionCommandKind.CircleOpenDrives, "")
+        End If
+        If String.Equals(payload, CircleDeclineDrivesCommand, StringComparison.Ordinal) Then
+            Return New CompanionCommand(CompanionCommandKind.CircleDeclineDrives, "")
+        End If
+        If String.Equals(payload, CircleSignOutCommand, StringComparison.Ordinal) Then
+            Return New CompanionCommand(CompanionCommandKind.CircleSignOut, "")
         End If
         If payload.StartsWith(ScheduleBackupCommandPrefix, StringComparison.Ordinal) Then
             Dim rawFolder As String = payload.Substring(ScheduleBackupCommandPrefix.Length).Trim()

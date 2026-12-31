@@ -6,6 +6,7 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports FastMediaSorterCompanion
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -628,6 +629,97 @@ Public Class ShareLandingTests
         AssertOn(ShowPage("external-control", LandingSource.Verb, facts), LandingWindow.W4, "external-control")
         AssertOn(ShowPage("exchange-clipboard", LandingSource.Verb, facts), LandingWindow.W1, "exchange-clipboard")
         AssertNoWindow(ShowPage("exchange-publishing", LandingSource.Verb, facts), LandingAnswer.NotDrawn)
+    End Sub
+
+    <Fact>
+    Public Sub Startup_decision_matrix_shows_window_for_manual_starts_and_keeps_logon_and_programmatic_starts_in_tray()
+        Dim updated As LandingFacts = Everything()
+        updated.FirstStartDue = False
+        updated.OpenWindowAtStart = False
+
+        Dim updatedOpen As LandingFacts = Everything()
+        updatedOpen.FirstStartDue = False
+        updatedOpen.OpenWindowAtStart = True
+
+        Dim fresh As LandingFacts = Everything()
+        fresh.FirstStartDue = True
+        fresh.OpenWindowAtStart = False
+
+        ' 1. Bare manual start (Explorer, taskbar, shortcut without --show, post-update).
+        Dim barePlan As LaunchPlan = LaunchArguments.Classify(New String() {}, isStartupTask:=False)
+        Assert.Equal(Program.ShowWindowCommand, barePlan.ForwardPayload())
+        Dim bareUpdated As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(barePlan), updated)
+        AssertOn(bareUpdated, LandingWindow.W1, "overview")
+        Assert.False(bareUpdated.TrayHint)
+        Assert.False(bareUpdated.WriteLanded)
+        Dim bareFresh As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(barePlan), fresh)
+        AssertOn(bareFresh, LandingWindow.W1, "overview")
+        Assert.False(bareFresh.TrayHint)
+        Assert.True(bareFresh.WriteLanded)
+
+        ' 2. Explicit show spellings (shortcut, Start menu, installer last page).
+        For Each showArg As String In {"--show", "/show", Program.ShowWindowCommand}
+            Dim showPlan As LaunchPlan = LaunchArguments.Classify(New String() {showArg})
+            Assert.Equal(Program.ShowWindowCommand, showPlan.ForwardPayload())
+            Dim showLanding As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(showPlan), updated)
+            AssertOn(showLanding, LandingWindow.W1, "overview")
+            Assert.False(showLanding.TrayHint)
+        Next
+
+        ' 3. Windows logon autostart, unpackaged (--tray, /tray).
+        For Each trayArg As String In {Program.TrayFlag, "/tray"}
+            Dim trayPlan As LaunchPlan = LaunchArguments.Classify(New String() {trayArg})
+            Assert.Equal("", trayPlan.ForwardPayload())
+            For Each f As LandingFacts In {fresh, updatedOpen}
+                Dim trayLanding As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(trayPlan), f)
+                AssertNoWindow(trayLanding, LandingAnswer.None)
+                Assert.False(trayLanding.TrayHint)
+                Assert.False(trayLanding.WriteLanded)
+            Next
+        Next
+
+        ' 4. Windows logon autostart, packaged MSIX (StartupTask, no command-line arguments).
+        Dim startupTaskPlan As LaunchPlan = LaunchArguments.Classify(New String() {}, isStartupTask:=True)
+        Assert.Equal("", startupTaskPlan.ForwardPayload())
+        For Each f As LandingFacts In {fresh, updatedOpen}
+            Dim taskLanding As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(startupTaskPlan), f)
+            AssertNoWindow(taskLanding, LandingAnswer.None)
+            Assert.False(taskLanding.TrayHint)
+            Assert.False(taskLanding.WriteLanded)
+        Next
+
+        ' 5. Start by another program: start --silent.
+        Dim manifest As Sza.AppCommandsKit.AppCommandManifest = FastMediaSorterCompanion.AppCommands.ShareManagerCommandTable.Build()
+        Dim parsedStartSilent As Sza.AppCommandsKit.AppParsedCommand = Sza.AppCommandsKit.AppCommandParser.Parse(
+            manifest, {"start", "--silent"}, FastMediaSorterCompanion.AppCommands.AppCommandsProtocol.FmsParseOptions).Parsed
+        Assert.NotNull(parsedStartSilent)
+        Dim silentCmdPlan As LaunchPlan = LaunchArguments.FromCommand(parsedStartSilent, "")
+        Assert.Equal("", LaunchArguments.LegacyForwardOf(parsedStartSilent, ""))
+        Dim silentCmdLanding As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(silentCmdPlan), updatedOpen)
+        AssertNoWindow(silentCmdLanding, LandingAnswer.None)
+        Assert.False(silentCmdLanding.TrayHint)
+
+        ' 6. Start by another program: start (and ::fms-plain-start:: marker).
+        Dim parsedStart As Sza.AppCommandsKit.AppParsedCommand = Sza.AppCommandsKit.AppCommandParser.Parse(
+            manifest, {"start"}, FastMediaSorterCompanion.AppCommands.AppCommandsProtocol.FmsParseOptions).Parsed
+        Assert.NotNull(parsedStart)
+        Dim startCmdPlan As LaunchPlan = LaunchArguments.FromCommand(parsedStart, "")
+        Assert.Equal(Program.PlainStartCommand, LaunchArguments.LegacyForwardOf(parsedStart, ""))
+        Dim plainMarkerPlan As LaunchPlan = LaunchArguments.Classify(New String() {Program.PlainStartCommand})
+        Assert.Equal(Program.PlainStartCommand, plainMarkerPlan.ForwardPayload())
+        For Each p As LaunchPlan In {startCmdPlan, plainMarkerPlan}
+            Dim stayTray As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(p), updated)
+            AssertNoWindow(stayTray, LandingAnswer.None)
+            Assert.True(stayTray.TrayHint)
+            Dim openBySetting As Landing = ShareLanding.Resolve(ShareLanding.ColdStartRequest(p), updatedOpen)
+            AssertOn(openBySetting, LandingWindow.W1, "overview")
+        Next
+
+        ' 7. Direct ColdStartRequest safety for NoArguments plans.
+        Assert.Equal(LandingIntent.Overview, ShareLanding.ColdStartRequest(New LaunchPlan With {.NoArguments = True}).Intent)
+        Dim directSilent As LandingRequest = ShareLanding.ColdStartRequest(New LaunchPlan With {.NoArguments = True, .SilentTray = True})
+        Assert.Equal(LandingIntent.PlainStart, directSilent.Intent)
+        Assert.True(directSilent.Silent)
     End Sub
 
 End Class

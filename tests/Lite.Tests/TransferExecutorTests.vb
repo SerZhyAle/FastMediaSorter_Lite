@@ -1106,5 +1106,127 @@ Public Class TransferExecutorTests
         End Using
     End Sub
 
+    ' ------------------------------------------------------------- file dates ----
+
+    Private NotInheritable Class DateAwareFaultProvider
+        Implements IFileSystemProvider, ITypedStatProvider, ISetLastWriteTimeProvider
+
+        Friend ReadOnly Inner As ResourceTestProvider
+        Private ReadOnly caps As ProviderCapabilities
+        Friend ReadOnly Renames As New List(Of String)()
+
+        Friend Sub New(root As String, caps As ProviderCapabilities)
+            Inner = New ResourceTestProvider(root, caps)
+            Me.caps = caps
+        End Sub
+
+        Public ReadOnly Property Kind As ResourceKind Implements IFileSystemProvider.Kind
+            Get
+                Return ResourceKind.Sftp
+            End Get
+        End Property
+        Public ReadOnly Property Capabilities As ProviderCapabilities Implements IFileSystemProvider.Capabilities
+            Get
+                Return caps
+            End Get
+        End Property
+        Public Function ListEntries(dirPath As String, ct As CancellationToken) As IReadOnlyList(Of ResourceEntry) Implements IFileSystemProvider.ListEntries
+            Return Inner.ListEntries(dirPath, ct)
+        End Function
+        Public Function TryStat(path As String, ByRef entry As ResourceEntry) As Boolean Implements IFileSystemProvider.TryStat
+            Return Inner.TryStat(path, entry)
+        End Function
+        Public Function Stat(path As String) As StatResult Implements ITypedStatProvider.Stat
+            Dim entry As ResourceEntry = Nothing
+            Return If(Inner.TryStat(path, entry), StatResult.Found(entry), StatResult.Missing())
+        End Function
+        Public Sub Download(remotePath As String, localPath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Download
+            Inner.Download(remotePath, localPath, progress, ct)
+        End Sub
+        Public Sub Upload(localPath As String, remotePath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Upload
+            Inner.Upload(localPath, remotePath, progress, ct)
+        End Sub
+        Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile
+            Inner.DeleteFile(remotePath)
+        End Sub
+        Public Sub Rename(remotePath As String, newRemotePath As String) Implements IFileSystemProvider.Rename
+            Renames.Add(remotePath & " -> " & newRemotePath)
+            Dim target As String = Inner.BackingPath(newRemotePath)
+            Directory.CreateDirectory(Path.GetDirectoryName(target))
+            File.Move(Inner.BackingPath(remotePath), target, overwrite:=caps.SupportsAtomicOverwriteRename)
+        End Sub
+        Public Sub CreateDirectory(remotePath As String) Implements IFileSystemProvider.CreateDirectory
+            Inner.CreateDirectory(remotePath)
+        End Sub
+        Public Sub SetLastWriteTimeUtc(remotePath As String, lastWriteUtc As Date) Implements ISetLastWriteTimeProvider.SetLastWriteTimeUtc
+            Inner.SetLastWriteTimeUtc(remotePath, lastWriteUtc)
+        End Sub
+    End Class
+
+    <Fact>
+    Public Sub Cross_resource_copy_and_move_preserve_modified_time_in_both_directions()
+        Dim localDir As String = Dir()
+        Dim remoteRoot As String = Dir()
+        Dim localSrc As String = Path.Combine(localDir, "to-remote.bin")
+        File.WriteAllBytes(localSrc, Data(512, seed:=9))
+        Dim pushUtc As New Date(2024, 4, 20, 11, 22, 33, DateTimeKind.Utc)
+        File.SetLastWriteTimeUtc(localSrc, pushUtc)
+
+        Dim localProvider As New LocalProvider(Function() False)
+        Dim remote As New DateAwareFaultProvider(remoteRoot, Caps(checkedDelete:=True))
+
+        Dim pushOutcome = TransferExecutor.Execute(New TransferPlan(
+            TransferKind.Copy,
+            New TransferEndpoint(localProvider, localSrc, "LOCAL"),
+            New TransferEndpoint(remote, "/in/to-remote.bin", "R"),
+            ConflictPolicy.Fail, Dir()))
+        Assert.Equal(TransferResult.Completed, pushOutcome.Result)
+        Assert.False(pushOutcome.DateNotKept)
+        Assert.Equal(1, remote.Inner.SetLastWriteTimeCalls)
+        Assert.Contains(".fms-stage", remote.Inner.SetLastWriteTimePaths(0))
+        Dim pushedLandedUtc As Date = File.GetLastWriteTimeUtc(remote.Inner.BackingPath("/in/to-remote.bin"))
+        Assert.True(Math.Abs((pushedLandedUtc - pushUtc).TotalSeconds) <= ResourceTransfer.ModifiedTimeToleranceSeconds,
+                    "Expected " & pushUtc.ToString("O") & " but got " & pushedLandedUtc.ToString("O"))
+
+        Dim pullUtc As New Date(2023, 9, 15, 7, 45, 0, DateTimeKind.Utc)
+        remote.Inner.PutFile("/out/from-remote.bin", Data(256, seed:=11))
+        File.SetLastWriteTimeUtc(remote.Inner.BackingPath("/out/from-remote.bin"), pullUtc)
+        Dim localDst As String = Path.Combine(localDir, "from-remote.bin")
+
+        Dim pullOutcome = TransferExecutor.Execute(New TransferPlan(
+            TransferKind.Move,
+            New TransferEndpoint(remote, "/out/from-remote.bin", "R"),
+            New TransferEndpoint(localProvider, localDst, "LOCAL"),
+            ConflictPolicy.Fail, Dir()))
+        Assert.Equal(TransferResult.Completed, pullOutcome.Result)
+        Assert.False(pullOutcome.DateNotKept)
+        Dim pulledLandedUtc As Date = File.GetLastWriteTimeUtc(localDst)
+        Assert.True(Math.Abs((pulledLandedUtc - pullUtc).TotalSeconds) <= ResourceTransfer.ModifiedTimeToleranceSeconds,
+                    "Expected " & pullUtc.ToString("O") & " but got " & pulledLandedUtc.ToString("O"))
+    End Sub
+
+    <Fact>
+    Public Sub Copy_to_old_server_ignoring_setstat_completes_without_retry_and_flags_DateNotKept()
+        Dim localDir As String = Dir()
+        Dim localSrc As String = Path.Combine(localDir, "ignored.bin")
+        File.WriteAllBytes(localSrc, Data(128, seed:=5))
+        File.SetLastWriteTimeUtc(localSrc, New Date(2023, 1, 10, 6, 0, 0, DateTimeKind.Utc))
+
+        Dim localProvider As New LocalProvider(Function() False)
+        Dim remote As New DateAwareFaultProvider(Dir(), Caps())
+        remote.Inner.IgnoreSetLastWriteTime = True
+
+        Dim outcome = TransferExecutor.Execute(New TransferPlan(
+            TransferKind.Copy,
+            New TransferEndpoint(localProvider, localSrc, "LOCAL"),
+            New TransferEndpoint(remote, "/in/ignored.bin", "R"),
+            ConflictPolicy.Fail, Dir()))
+        Assert.Equal(TransferResult.Completed, outcome.Result)
+        Assert.True(outcome.DateNotKept)
+        Assert.Equal(1, remote.Inner.SetLastWriteTimeCalls)
+        Assert.Equal(1, remote.Inner.UploadCalls)
+        Assert.True(File.Exists(remote.Inner.BackingPath("/in/ignored.bin")))
+    End Sub
+
 End Class
 #End If

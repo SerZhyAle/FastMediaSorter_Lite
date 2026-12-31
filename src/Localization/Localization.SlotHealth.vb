@@ -22,7 +22,7 @@ Partial Public NotInheritable Class Localization
         ' NAS changes, and the one where pressing the key again is the right answer.
         Add("! Каталог {0}: нет связи с папкой. Нажмите клавишу ещё раз, чтобы повторить проверку.",
             "! Folder {0}: no connection. Press the key again to check once more.",
-            "! Каталог {0}: немає зв'язку з текою. Натисніть клавішу ще раз, щоб перевірити знову.",
+            "! Каталог {0}: немає зв'язку з папкою. Натисніть клавішу ще раз, щоб перевірити знову.",
             "! Ordner {0}: keine Verbindung. Taste erneut drücken, um noch einmal zu prüfen.",
             "! Cartella {0}: nessuna connessione. Premi di nuovo il tasto per riprovare.",
             "! Carpeta {0}: sin conexión. Pulse la tecla otra vez para volver a comprobar.",
@@ -154,7 +154,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Если у каталога-получателя нет только последней папки, а та, что над ней, доступна - папка создаётся при первом переносе. Выключено - такой каталог считается ненайденным.",
             "When only the destination's last folder is missing and the one above it answers, that folder is created on the first transfer. Off: such a destination counts as not found.",
-            "Якщо в каталозі-отримувачі бракує лише останньої теки, а та, що над нею, доступна - тека створюється під час першого перенесення. Вимкнено - такий каталог вважається не знайденим.",
+            "Якщо в каталозі-отримувачі бракує лише останньої папки, а та, що над нею, доступна - папка створюється під час першого перенесення. Вимкнено - такий каталог вважається не знайденим.",
             "Fehlt am Ziel nur der letzte Ordner und antwortet der darüber, wird dieser Ordner beim ersten Verschieben angelegt. Aus: Ein solches Ziel gilt als nicht gefunden.",
             "Se alla destinazione manca solo l'ultima cartella e quella superiore risponde, viene creata al primo trasferimento. Disattivato: la destinazione risulta non trovata.",
             "Si al destino solo le falta la última carpeta y la superior responde, esa carpeta se crea en la primera transferencia. Desactivado: el destino se considera no encontrado.",
@@ -169,7 +169,7 @@ Partial Public NotInheritable Class Localization
         ' A click is not a key press: it says "click again" to someone who never pressed a key.
         Add("! Каталог {0}: нет связи с папкой. Нажмите ещё раз, чтобы повторить проверку.",
             "! Folder {0}: no connection. Click again to check once more.",
-            "! Каталог {0}: немає зв'язку з текою. Натисніть ще раз, щоб перевірити знову.",
+            "! Каталог {0}: немає зв'язку з папкою. Натисніть ще раз, щоб перевірити знову.",
             "! Ordner {0}: keine Verbindung. Erneut klicken, um noch einmal zu prüfen.",
             "! Cartella {0}: nessuna connessione. Fai di nuovo clic per riprovare.",
             "! Carpeta {0}: sin conexión. Haga clic otra vez para volver a comprobar.",
@@ -213,7 +213,7 @@ Partial Public NotInheritable Class Localization
 
         Add("! Каталог {0}: общая папка «{1}» не найдена - проверьте имя папки на компьютере.",
             "! Folder {0}: shared folder «{1}» was not found - check the share name on the computer.",
-            "! Каталог {0}: спільну теку «{1}» не знайдено - перевірте назву теки на комп'ютері.",
+            "! Каталог {0}: спільну папку «{1}» не знайдено - перевірте назву папки на комп'ютері.",
             "! Ordner {0}: Freigabe «{1}» wurde nicht gefunden - Freigabenamen auf dem Computer prüfen.",
             "! Cartella {0}: la cartella condivisa «{1}» non è stata trovata - controlla il nome della condivisione sul computer.",
             "! Carpeta {0}: no se encuentra la carpeta compartida «{1}»: compruebe el nombre del recurso en el equipo.",

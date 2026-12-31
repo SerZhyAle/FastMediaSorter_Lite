@@ -262,7 +262,16 @@ Public Class FileDoCliTests
         Assert.IsType(Of FileEngineOperationException)(busyEx)
         Assert.Equal(PathFailure.PathFailureKind.Locked, PathFailure.Classify(busyEx))
         Assert.DoesNotContain(rawSecret, FailureText.Describe(busyEx))
-        Assert.Contains("container", FailureText.Describe(busyEx), StringComparison.OrdinalIgnoreCase)
+        Dim containerKey As String = "Защищённый контейнер занят другой программой. Закройте её и повторите попытку."
+        Dim validContainerTexts As New System.Collections.Generic.HashSet(Of String)(StringComparer.Ordinal) From {containerKey}
+        For Each kv In Localization.All
+            If kv.Key = containerKey Then
+                For Each slot As String In kv.Value
+                    validContainerTexts.Add(slot)
+                Next
+            End If
+        Next
+        Assert.Contains(FailureText.Describe(busyEx), validContainerTexts)
 
         Dim stoppedRes As FileEngineExecutionResult = FileEngineFallbackPolicy.ClassifyOutcome(
             16, "{""schemaVersion"":1,""command"":""copy"",""status"":""stopped"",""verdict"":""Stopped"",""exitCode"":16,""reason"":""cancelled"",""message"":""" & rawSecret & """}")

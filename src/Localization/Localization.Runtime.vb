@@ -20,7 +20,7 @@ Partial Public NotInheritable Class Localization
 
         ' --- file operations -----------------------------------------------------
         Add("! Нет каталога-получателя для клавиши {0}", "! No dest folder set with key {0}",
-            "! Немає теки-отримувача для клавіші {0}", "! Kein Zielordner für Taste {0}",
+            "! Немає папки-отримувача для клавіші {0}", "! Kein Zielordner für Taste {0}",
             "! Nessuna cartella di destinazione per il tasto {0}", "! No hay carpeta de destino para la tecla {0}",
             "! Aucun dossier de destination pour la touche {0}", "! Nenhuma pasta de destino para a tecla {0}",
             "! لا يوجد مجلد وجهة للمفتاح {0}", "! कुंजी {0} के लिए कोई गंतव्य फ़ोल्डर नहीं",
@@ -36,49 +36,49 @@ Partial Public NotInheritable Class Localization
             " (नाम पहले से है, {0} के रूप में सहेजा गया)", " (নাম দখলে, {0} নামে সংরক্ষিত)",
             " (نام پہلے سے موجود، {0} کے طور پر محفوظ)", "（名称已占用，另存为 {0}）")
         Add("!Ждите.. Файл копируется ({0}) в каталог {1}", "!Wait.. File copying ({0}) to {1}",
-            "!Зачекайте.. Файл копіюється ({0}) до теки {1}", "!Warten.. Datei wird kopiert ({0}) nach {1}",
+            "!Зачекайте.. Файл копіюється ({0}) до папки {1}", "!Warten.. Datei wird kopiert ({0}) nach {1}",
             "!Attendi.. copia del file ({0}) in {1}", "!Espere.. copiando el archivo ({0}) a {1}",
             "!Patientez.. copie du fichier ({0}) vers {1}", "!Aguarde.. copiando o arquivo ({0}) para {1}",
             "!انتظر.. جارٍ نسخ الملف ({0}) إلى {1}", "!प्रतीक्षा करें.. फ़ाइल ({0}) {1} में कॉपी हो रही है",
             "!অপেক্ষা করুন.. ফাইল ({0}) {1}-এ কপি হচ্ছে", "!انتظار کریں.. فائل ({0}) {1} میں نقل ہو رہی ہے",
             "!请稍候.. 正在把文件 ({0}) 复制到 {1}")
         Add("файл скопирован ({0}) в каталог {1}", "file copied ({0}) to {1}",
-            "файл скопійовано ({0}) до теки {1}", "Datei kopiert ({0}) nach {1}",
+            "файл скопійовано ({0}) до папки {1}", "Datei kopiert ({0}) nach {1}",
             "file copiato ({0}) in {1}", "archivo copiado ({0}) a {1}",
             "fichier copié ({0}) vers {1}", "arquivo copiado ({0}) para {1}",
             "تم نسخ الملف ({0}) إلى {1}", "फ़ाइल ({0}) {1} में कॉपी हुई",
             "ফাইল ({0}) {1}-এ কপি হয়েছে", "فائل ({0}) {1} میں نقل ہوئی", "文件 ({0}) 已复制到 {1}")
         Add("!Ждите.. Файл переносится ({0}) в каталог {1}", "!Wait.. File moving ({0}) to {1}",
-            "!Зачекайте.. Файл переміщується ({0}) до теки {1}", "!Warten.. Datei wird verschoben ({0}) nach {1}",
+            "!Зачекайте.. Файл переміщується ({0}) до папки {1}", "!Warten.. Datei wird verschoben ({0}) nach {1}",
             "!Attendi.. spostamento del file ({0}) in {1}", "!Espere.. moviendo el archivo ({0}) a {1}",
             "!Patientez.. déplacement du fichier ({0}) vers {1}", "!Aguarde.. movendo o arquivo ({0}) para {1}",
             "!انتظر.. جارٍ نقل الملف ({0}) إلى {1}", "!प्रतीक्षा करें.. फ़ाइल ({0}) {1} में जा रही है",
             "!অপেক্ষা করুন.. ফাইল ({0}) {1}-এ যাচ্ছে", "!انتظار کریں.. فائل ({0}) {1} میں جا رہی ہے",
             "!请稍候.. 正在把文件 ({0}) 移动到 {1}")
         Add("файл перенесён ({0}) в каталог {1}", "file moved ({0}) to {1}",
-            "файл переміщено ({0}) до теки {1}", "Datei verschoben ({0}) nach {1}",
+            "файл переміщено ({0}) до папки {1}", "Datei verschoben ({0}) nach {1}",
             "file spostato ({0}) in {1}", "archivo movido ({0}) a {1}",
             "fichier déplacé ({0}) vers {1}", "arquivo movido ({0}) para {1}",
             "تم نقل الملف ({0}) إلى {1}", "फ़ाइल ({0}) {1} में चली गई",
             "ফাইল ({0}) {1}-এ সরানো হয়েছে", "فائل ({0}) {1} میں منتقل ہوئی", "文件 ({0}) 已移动到 {1}")
         Add("!Ждите. Файл удаляется в каталоге {0}", "!Wait. File deleting in {0}",
-            "!Зачекайте. Файл видаляється в теці {0}", "!Warten. Datei wird gelöscht in {0}",
+            "!Зачекайте. Файл видаляється в папці {0}", "!Warten. Datei wird gelöscht in {0}",
             "!Attendi. Eliminazione del file in {0}", "!Espere. Eliminando el archivo en {0}",
             "!Patientez. Suppression du fichier dans {0}", "!Aguarde. Excluindo o arquivo em {0}",
             "!انتظر. جارٍ حذف الملف في {0}", "!प्रतीक्षा करें। {0} में फ़ाइल हट रही है",
             "!অপেক্ষা করুন। {0}-এ ফাইল মোছা হচ্ছে", "!انتظار کریں۔ {0} میں فائل حذف ہو رہی ہے",
             "!请稍候。正在 {0} 中删除文件")
-        Add("файл удалён в каталоге {0}", "file deleted in {0}", "файл видалено в теці {0}",
+        Add("файл удалён в каталоге {0}", "file deleted in {0}", "файл видалено в папці {0}",
             "Datei gelöscht in {0}", "file eliminato in {0}", "archivo eliminado en {0}",
             "fichier supprimé dans {0}", "arquivo excluído em {0}", "تم حذف الملف في {0}",
             "{0} में फ़ाइल हटा दी गई", "{0}-এ ফাইল মোছা হয়েছে", "{0} میں فائل حذف ہو گئی", "已在 {0} 中删除文件")
         Add("!Ждите. Возвращается в каталог {0}", "!Wait. File back to {0}",
-            "!Зачекайте. Повертається до теки {0}", "!Warten. Datei geht zurück nach {0}",
+            "!Зачекайте. Повертається до папки {0}", "!Warten. Datei geht zurück nach {0}",
             "!Attendi. Il file torna in {0}", "!Espere. El archivo vuelve a {0}",
             "!Patientez. Le fichier revient vers {0}", "!Aguarde. O arquivo volta para {0}",
             "!انتظر. يعود الملف إلى {0}", "!प्रतीक्षा करें। फ़ाइल {0} में लौट रही है",
             "!অপেক্ষা করুন। ফাইল {0}-এ ফিরছে", "!انتظار کریں۔ فائل {0} میں واپس جا رہی ہے", "!请稍候。文件正在退回 {0}")
-        Add("файл возвращён в каталог {0}", "file back to {0}", "файл повернуто до теки {0}",
+        Add("файл возвращён в каталог {0}", "file back to {0}", "файл повернуто до папки {0}",
             "Datei zurück nach {0}", "file tornato in {0}", "archivo devuelto a {0}",
             "fichier revenu vers {0}", "arquivo de volta em {0}", "عاد الملف إلى {0}",
             "फ़ाइल {0} में लौट आई", "ফাইল {0}-এ ফিরেছে", "فائل {0} میں واپس آ گئی", "文件已退回 {0}")
@@ -372,7 +372,7 @@ Partial Public NotInheritable Class Localization
             "不支持这种地址格式。支持的有：" & vbLf & "{0}")
         Add("Двойной клик по номеру клавиши - выполнить действие." & vbCrLf & "Двойной клик по пути к папке - сменить её (одинарный клик она вежливо проигнорирует).",
             "Double-click a key number to run the action." & vbCrLf & "Double-click a folder path to change it (single clicks are politely ignored).",
-            "Подвійний клік по номеру клавіші - виконати дію." & vbCrLf & "Подвійний клік по шляху до теки - змінити її (одинарний клік вона ввічливо проігнорує).",
+            "Подвійний клік по номеру клавіші - виконати дію." & vbCrLf & "Подвійний клік по шляху до папки - змінити її (одинарний клік вона ввічливо проігнорує).",
             "Doppelklick auf eine Tastennummer führt die Aktion aus." & vbCrLf & "Doppelklick auf einen Ordnerpfad ändert ihn (Einfachklicks werden höflich ignoriert).",
             "Doppio clic su un numero di tasto per eseguire l'azione." & vbCrLf & "Doppio clic su un percorso per cambiarlo (i clic singoli vengono garbatamente ignorati).",
             "Doble clic en un número de tecla para ejecutar la acción." & vbCrLf & "Doble clic en una ruta para cambiarla (los clics simples se ignoran cortésmente).",
@@ -387,7 +387,7 @@ Partial Public NotInheritable Class Localization
         ' longer a global mode deciding which one a double-click performs.
         Add("Двойной клик по номеру клавиши - перенести файл, Shift + двойной клик - скопировать." & vbCrLf & "Двойной клик по пути к папке - сменить её (одинарный клик она вежливо проигнорирует).",
             "Double-click a key number to move the file, Shift + double-click to copy it." & vbCrLf & "Double-click a folder path to change it (single clicks are politely ignored).",
-            "Подвійний клік по номеру клавіші - перенести файл, Shift + подвійний клік - скопіювати." & vbCrLf & "Подвійний клік по шляху до теки - змінити її (одинарний клік вона ввічливо проігнорує).",
+            "Подвійний клік по номеру клавіші - перенести файл, Shift + подвійний клік - скопіювати." & vbCrLf & "Подвійний клік по шляху до папки - змінити її (одинарний клік вона ввічливо проігнорує).",
             "Doppelklick auf eine Tastennummer verschiebt die Datei, Shift + Doppelklick kopiert sie." & vbCrLf & "Doppelklick auf einen Ordnerpfad ändert ihn (Einfachklicks werden höflich ignoriert).",
             "Doppio clic su un numero di tasto per spostare il file, Shift + doppio clic per copiarlo." & vbCrLf & "Doppio clic su un percorso per cambiarlo (i clic singoli vengono garbatamente ignorati).",
             "Doble clic en un número de tecla para mover el archivo, Shift + doble clic para copiarlo." & vbCrLf & "Doble clic en una ruta para cambiarla (los clics simples se ignoran cortésmente).",
@@ -440,7 +440,7 @@ Partial Public NotInheritable Class Localization
             "是否安装免费的浏览器图片翻译（doc-html-translate）？" & vbCrLf & "" & vbCrLf & "是 - 用 winget 安装。" & vbCrLf & "否 - 在应用商店打开它的页面。")
         Add("Адрес видеопотока или файла на сервере:" & vbLf & "" & vbLf & "smb://сервер/шара/фильм.mkv" & vbLf & "http://сервер/видео.mp4" & vbLf & "sftp://пользователь@сервер/путь/фильм.mkv" & vbLf & "" & vbLf & "Обычные сетевые папки (\\сервер\шара\..) открываются кнопкой ""Выбрать файл.."" как есть.",
             "Address of a video stream or a file on a server:" & vbLf & "" & vbLf & "smb://server/share/movie.mkv" & vbLf & "http://server/video.mp4" & vbLf & "sftp://user@server/path/movie.mkv" & vbLf & "" & vbLf & "Ordinary network folders (\\server\share\..) open with the ""Choose file.."" button as they are.",
-            "Адреса відеопотоку або файлу на сервері:" & vbLf & "" & vbLf & "smb://сервер/шара/фільм.mkv" & vbLf & "http://сервер/відео.mp4" & vbLf & "sftp://користувач@сервер/шлях/фільм.mkv" & vbLf & "" & vbLf & "Звичайні мережеві теки (\\сервер\шара\..) відкриваються кнопкою ""Вибрати файл.."" як є.",
+            "Адреса відеопотоку або файлу на сервері:" & vbLf & "" & vbLf & "smb://сервер/шара/фільм.mkv" & vbLf & "http://сервер/відео.mp4" & vbLf & "sftp://користувач@сервер/шлях/фільм.mkv" & vbLf & "" & vbLf & "Звичайні мережеві папки (\\сервер\шара\..) відкриваються кнопкою ""Вибрати файл.."" як є.",
             "Adresse eines Videostreams oder einer Datei auf einem Server:" & vbLf & "" & vbLf & "smb://server/freigabe/film.mkv" & vbLf & "http://server/video.mp4" & vbLf & "sftp://benutzer@server/pfad/film.mkv" & vbLf & "" & vbLf & "Normale Netzwerkordner (\\server\freigabe\..) öffnen Sie wie gewohnt mit ""Datei wählen.."".",
             "Indirizzo di uno stream video o di un file su un server:" & vbLf & "" & vbLf & "smb://server/condivisione/film.mkv" & vbLf & "http://server/video.mp4" & vbLf & "sftp://utente@server/percorso/film.mkv" & vbLf & "" & vbLf & "Le cartelle di rete normali (\\server\condivisione\..) si aprono con il pulsante ""Scegli file.."" così come sono.",
             "Dirección de un flujo de vídeo o de un archivo en un servidor:" & vbLf & "" & vbLf & "smb://servidor/recurso/pelicula.mkv" & vbLf & "http://servidor/video.mp4" & vbLf & "sftp://usuario@servidor/ruta/pelicula.mkv" & vbLf & "" & vbLf & "Las carpetas de red normales (\\servidor\carpeta\..) se abren con el botón ""Elegir archivo.."" tal cual.",

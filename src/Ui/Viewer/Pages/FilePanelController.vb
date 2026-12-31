@@ -56,11 +56,12 @@ Partial Friend NotInheritable Class FilePanelController
     ' The three things outside the program a pane reaches; a fact puts its own in their place.
     Private Shared ReadOnly DefaultLogicalDrivesSource As Func(Of String()) = AddressOf SafeLogicalDrives
     Private Shared ReadOnly DefaultDriveInfoSource As Func(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = AddressOf ReadDriveDisplayInfoSafe
+    Private Shared ReadOnly DefaultExchangeSource As Func(Of ManagerExchangePlaces) = Function() ManagerExchangePlaces.CreateDefault()
 
     Friend Property ResourceSource As Func(Of List(Of ResourceDescriptor)) = AddressOf LoadResourcesSafe
     Friend Property LogicalDrivesSource As Func(Of String()) = DefaultLogicalDrivesSource
     Friend Property DriveInfoSource As Func(Of String, FilePanelPlaces.LocalDriveDisplayInfo) = DefaultDriveInfoSource
-    Friend Property ExchangeSource As Func(Of ManagerExchangePlaces) = Function() ManagerExchangePlaces.CreateDefault()
+    Friend Property ExchangeSource As Func(Of ManagerExchangePlaces) = DefaultExchangeSource
     ''' <summary>How a pane connects a place; Nothing is the application's own opener.</summary>
     Friend Property PlaceOpener As Func(Of ManagerPlace, CancellationToken, ManagerOpenResult)
 
@@ -574,7 +575,8 @@ Partial Friend NotInheritable Class FilePanelController
         Try
             Dim adapter As ManagerExchangePlaces = _exchange
             Dim ct As CancellationToken = If(_session IsNot Nothing, _session.Cancel, CancellationToken.None)
-            If ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal AndAlso
+            If Object.ReferenceEquals(ExchangeSource, DefaultExchangeSource) AndAlso
+               ExchangeAccessModes.Viewer.Mode = RemoteControlAccessMode.Personal AndAlso
                ViewerCircleRuntime.Current.HasAnyActiveCircle() Then
                 Await Task.Run(Function() ViewerCircleRuntime.Current.AutoSyncAllActiveCirclesAsync(ct), ct)
             End If

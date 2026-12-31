@@ -53,12 +53,12 @@ Partial Public NotInheritable Class Localization
 
         ' --- the rows that are not catalogue actions ----------------------------------------
         Add("Переместить в папку-получатель",
-            "Move to the destination folder", "Перемістити до теки-одержувача", "In den Zielordner verschieben",
+            "Move to the destination folder", "Перемістити до папки-одержувача", "In den Zielordner verschieben",
             "Sposta nella cartella di destinazione", "Mover a la carpeta de destino", "Déplacer vers le dossier de destination",
             "Mover para a pasta de destino", "النقل إلى المجلد الوجهة", "गंतव्य फ़ोल्डर में ले जाएँ",
             "গন্তব্য ফোল্ডারে সরান", "منزل فولڈر میں منتقل کریں", "移动到目标文件夹")
         Add("Копировать в папку-получатель",
-            "Copy to the destination folder", "Копіювати до теки-одержувача", "In den Zielordner kopieren",
+            "Copy to the destination folder", "Копіювати до папки-одержувача", "In den Zielordner kopieren",
             "Copia nella cartella di destinazione", "Copiar a la carpeta de destino", "Copier vers le dossier de destination",
             "Copiar para a pasta de destino", "النسخ إلى المجلد الوجهة", "गंतव्य फ़ोल्डर में कॉपी करें",
             "গন্তব্য ফোল্ডারে কপি করুন", "منزل فولڈر میں کاپی کریں", "复制到目标文件夹")

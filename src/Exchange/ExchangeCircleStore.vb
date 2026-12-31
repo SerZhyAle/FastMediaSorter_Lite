@@ -5,11 +5,14 @@ Option Infer On
 Option Compare Binary
 
 Imports System
+Imports System.Collections.Concurrent
 Imports System.Collections.Generic
 Imports System.IO
+Imports System.Runtime.CompilerServices
 Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Text.Json
+Imports System.Threading
 
 ' DEVICE-EXCHANGE 1.43 section 67 item IS and item DF (PERSONAL-ACCESS-CIRCLE-2026-12-26.md section 3.1).
 ' DPAPI CurrentUser store for circle state (circle-state.dat beside device-token.dat / device-key-*.dat).
@@ -41,6 +44,37 @@ Friend NotInheritable Class ExchangeCircleStateCipher
 
 End Class
 
+''' <summary>Process-wide lock gates serializing read-modify-save operations on a circle store.
+''' Disk stores share a gate by normalized file path so separate <see cref="ExchangeCircleStore"/> instances over the same file serialize.
+''' Strict lock order: acquire <see cref="GateFor"/> BEFORE any processor <c>_gate</c>; never <c>Await</c> inside a gate.</summary>
+Friend NotInheritable Class ExchangeCircleStoreLock
+
+    Private Shared ReadOnly PathGates As New ConcurrentDictionary(Of String, Object)(StringComparer.OrdinalIgnoreCase)
+    Private Shared ReadOnly ObjectGates As New ConditionalWeakTable(Of IExchangeCircleStore, Object)()
+
+    Private Sub New()
+    End Sub
+
+    Public Shared Function GateFor(store As IExchangeCircleStore) As Object
+        If store Is Nothing Then Return New Object()
+        Dim disk As ExchangeCircleStore = TryCast(store, ExchangeCircleStore)
+        If disk IsNot Nothing Then
+            Dim key As String = NormalizePath(disk.FilePath)
+            Return PathGates.GetOrAdd(key, Function(k) New Object())
+        End If
+        Return ObjectGates.GetValue(store, Function(s) New Object())
+    End Function
+
+    Private Shared Function NormalizePath(filePath As String) As String
+        Try
+            Return Path.GetFullPath(filePath)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is NotSupportedException
+            Return If(filePath, String.Empty)
+        End Try
+    End Function
+
+End Class
+
 ''' <summary>Storage seam for persisted personal access circle state.</summary>
 Friend Interface IExchangeCircleStore
     Function Exists() As Boolean
@@ -61,6 +95,10 @@ Friend NotInheritable Class ExchangeMemoryCircleStore
     Private _epoch As UInteger
     Private _epochBoxHash As String = ""
     Private _removedDeviceIds As String() = Array.Empty(Of String)()
+    Private _pendingEvictionDeviceIds As String() = Array.Empty(Of String)()
+    Private _trustedMemberIds As String() = Array.Empty(Of String)()
+    Private _prevEpoch As UInteger
+    Private _prevCircleSecret As Byte()
 
     Public Function Exists() As Boolean Implements IExchangeCircleStore.Exists
         SyncLock _gate
@@ -72,7 +110,7 @@ Friend NotInheritable Class ExchangeMemoryCircleStore
         state = Nothing
         SyncLock _gate
             If Not _hasState OrElse _circleSecret Is Nothing Then Return False
-            Return ExchangeCircleState.TryCreate(_circleId, _circleSecret, _epoch, _epochBoxHash, _removedDeviceIds, state)
+            Return ExchangeCircleState.TryCreate(_circleId, _circleSecret, _epoch, _epochBoxHash, _removedDeviceIds, state, _trustedMemberIds, _prevEpoch, _prevCircleSecret, _pendingEvictionDeviceIds)
         End SyncLock
     End Function
 
@@ -80,6 +118,11 @@ Friend NotInheritable Class ExchangeMemoryCircleStore
         If state Is Nothing Then Return False
         Dim secretCopy As Byte() = state.CopySecret()
         If secretCopy Is Nothing Then Return False
+        Dim prevSecretCopy As Byte() = state.CopyPrevSecret()
+        If state.PrevEpoch > 0UI AndAlso prevSecretCopy Is Nothing Then
+            CryptographicOperations.ZeroMemory(secretCopy)
+            Return False
+        End If
         SyncLock _gate
             WipeCore()
             _circleId = state.CircleId
@@ -88,6 +131,12 @@ Friend NotInheritable Class ExchangeMemoryCircleStore
             _epochBoxHash = state.EpochBoxHash
             Dim removed As New List(Of String)(state.RemovedDeviceIds)
             _removedDeviceIds = removed.ToArray()
+            Dim pending As New List(Of String)(state.PendingEvictionDeviceIds)
+            _pendingEvictionDeviceIds = pending.ToArray()
+            Dim trusted As New List(Of String)(state.TrustedMemberIds)
+            _trustedMemberIds = trusted.ToArray()
+            _prevEpoch = state.PrevEpoch
+            _prevCircleSecret = prevSecretCopy
             _hasState = True
         End SyncLock
         Return True
@@ -109,10 +158,17 @@ Friend NotInheritable Class ExchangeMemoryCircleStore
             CryptographicOperations.ZeroMemory(_circleSecret)
             _circleSecret = Nothing
         End If
+        If _prevCircleSecret IsNot Nothing Then
+            CryptographicOperations.ZeroMemory(_prevCircleSecret)
+            _prevCircleSecret = Nothing
+        End If
         _circleId = ""
         _epoch = 0UI
         _epochBoxHash = ""
         _removedDeviceIds = Array.Empty(Of String)()
+        _pendingEvictionDeviceIds = Array.Empty(Of String)()
+        _trustedMemberIds = Array.Empty(Of String)()
+        _prevEpoch = 0UI
         _hasState = False
     End Sub
 
@@ -171,6 +227,7 @@ Friend NotInheritable Class ExchangeCircleStore
         If state Is Nothing Then Return False
         Dim secret As Byte() = state.CopySecret()
         If secret Is Nothing OrElse secret.Length <> ExchangeCircleConstants.CircleSecretBytes Then Return False
+        Dim prevSecret As Byte() = state.CopyPrevSecret()
 
         Dim writer As New ExchangeJsonWriter()
         Dim jsonBytes As Byte() = Nothing
@@ -197,6 +254,29 @@ Friend NotInheritable Class ExchangeCircleStore
                 writer.Text(removedId)
             Next
             writer.EndArray()
+            ' Additive fields: emit only when populated so v1 files without them remain byte-identical.
+            If state.TrustedMemberIds.Count > 0 Then
+                writer.Name("trustedMemberIds")
+                writer.BeginArray()
+                For Each trustedId As String In state.TrustedMemberIds
+                    writer.Text(trustedId)
+                Next
+                writer.EndArray()
+            End If
+            If state.PendingEvictionDeviceIds.Count > 0 Then
+                writer.Name("pendingEvictionDeviceIds")
+                writer.BeginArray()
+                For Each pendingId As String In state.PendingEvictionDeviceIds
+                    writer.Text(pendingId)
+                Next
+                writer.EndArray()
+            End If
+            If state.PrevEpoch > 0UI AndAlso prevSecret IsNot Nothing AndAlso prevSecret.Length = ExchangeCircleConstants.CircleSecretBytes Then
+                writer.Name("prevEpoch")
+                writer.Number(CLng(state.PrevEpoch))
+                writer.Name("prevCircleSecret")
+                writer.Text(ExchangeCircleCrypto.EncodeBase64Url(prevSecret))
+            End If
             writer.EndObject()
 
             jsonBytes = writer.ToArray()
@@ -208,8 +288,10 @@ Friend NotInheritable Class ExchangeCircleStore
             Dim blob As Byte() = _cipher.Protect(plain)
             If blob Is Nothing OrElse blob.Length = 0 Then Return False
 
-            Directory.CreateDirectory(_directory)
-            Sza.AtomicFile.AtomicFile.WriteAllBytes(FilePath, blob)
+            SyncLock ExchangeCircleStoreLock.GateFor(Me)
+                Directory.CreateDirectory(_directory)
+                Sza.AtomicFile.AtomicFile.WriteAllBytes(FilePath, blob)
+            End SyncLock
             Return True
         Catch ex As Exception When TypeOf ex Is CryptographicException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
             ExchangeHost.Current.Log("Exchange: the circle file could not be written: " & ex.GetType().Name)
@@ -217,24 +299,52 @@ Friend NotInheritable Class ExchangeCircleStore
         Finally
             writer.Clear()
             If secret IsNot Nothing Then CryptographicOperations.ZeroMemory(secret)
+            If prevSecret IsNot Nothing Then CryptographicOperations.ZeroMemory(prevSecret)
             If jsonBytes IsNot Nothing Then CryptographicOperations.ZeroMemory(jsonBytes)
             If plain IsNot Nothing Then CryptographicOperations.ZeroMemory(plain)
         End Try
     End Function
 
-    ''' <summary>Loads and validates circle state from disk. Pure read: creates nothing.</summary>
+    ''' <summary>Loads and validates circle state from disk. Pure read: creates nothing.
+    ''' Retries briefly on transient cross-process contention during atomic file replacement.</summary>
     Public Function TryLoad(ByRef state As ExchangeCircleState) As Boolean Implements IExchangeCircleStore.TryLoad
+        Const MaxReadAttempts As Integer = 6
+        Dim readRetryDelaysMs As Integer() = {10, 20, 40, 60, 100}
+
         state = Nothing
-        Dim blob As Byte()
-        Try
-            If Not File.Exists(FilePath) Then Return False
-            blob = File.ReadAllBytes(FilePath)
-        Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-            Return False
-        End Try
+        Dim blob As Byte() = Nothing
+        For attempt As Integer = 0 To MaxReadAttempts - 1
+            Dim retryable As Boolean = False
+            Try
+                SyncLock ExchangeCircleStoreLock.GateFor(Me)
+                    If Not File.Exists(FilePath) Then
+                        If attempt = 0 Then Return False
+                        retryable = True
+                    Else
+                        Using fs As New FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                            Using ms As New MemoryStream()
+                                fs.CopyTo(ms)
+                                blob = ms.ToArray()
+                            End Using
+                        End Using
+                        Exit For
+                    End If
+                End SyncLock
+            Catch ex As DirectoryNotFoundException
+                Return False
+            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
+                retryable = True
+            End Try
+            If retryable Then
+                If attempt >= MaxReadAttempts - 1 Then Return False
+                Thread.Sleep(readRetryDelaysMs(attempt))
+            End If
+        Next
+        If blob Is Nothing Then Return False
 
         Dim plain As Byte() = Nothing
         Dim secret As Byte() = Nothing
+        Dim prevSecret As Byte() = Nothing
         Try
             plain = _cipher.Unprotect(blob)
             If plain Is Nothing Then Return False
@@ -288,13 +398,63 @@ Friend NotInheritable Class ExchangeCircleStore
                     Next
                 End If
 
-                Return ExchangeCircleState.TryCreate(circleId, secret, epoch, hashHex, removed, state)
+                Dim trusted As New List(Of String)()
+                Dim trustedEl As JsonElement = Nothing
+                If root.TryGetProperty("trustedMemberIds", trustedEl) Then
+                    If trustedEl.ValueKind = JsonValueKind.Array Then
+                        For Each item As JsonElement In trustedEl.EnumerateArray()
+                            If item.ValueKind <> JsonValueKind.String Then Return False
+                            Dim tId As String = item.GetString()
+                            If String.IsNullOrWhiteSpace(tId) Then Return False
+                            trusted.Add(tId)
+                        Next
+                    ElseIf trustedEl.ValueKind <> JsonValueKind.Null Then
+                        Return False
+                    End If
+                End If
+
+                Dim prevEpoch As UInteger = 0UI
+                Dim prevEpochEl As JsonElement = Nothing
+                If root.TryGetProperty("prevEpoch", prevEpochEl) Then
+                    If prevEpochEl.ValueKind = JsonValueKind.Number Then
+                        If Not prevEpochEl.TryGetUInt32(prevEpoch) Then Return False
+                    ElseIf prevEpochEl.ValueKind <> JsonValueKind.Null Then
+                        Return False
+                    End If
+                End If
+
+                Dim prevSecretEl As JsonElement = Nothing
+                If root.TryGetProperty("prevCircleSecret", prevSecretEl) Then
+                    If prevSecretEl.ValueKind = JsonValueKind.String Then
+                        If Not ExchangeCircleCrypto.TryDecodeBase64Url(prevSecretEl.GetString(), ExchangeCircleConstants.CircleSecretBytes, prevSecret) Then Return False
+                    ElseIf prevSecretEl.ValueKind <> JsonValueKind.Null Then
+                        Return False
+                    End If
+                End If
+
+                Dim pendingEvictions As New List(Of String)()
+                Dim pendingEl As JsonElement = Nothing
+                If root.TryGetProperty("pendingEvictionDeviceIds", pendingEl) Then
+                    If pendingEl.ValueKind = JsonValueKind.Array Then
+                        For Each item As JsonElement In pendingEl.EnumerateArray()
+                            If item.ValueKind <> JsonValueKind.String Then Return False
+                            Dim pId As String = item.GetString()
+                            If String.IsNullOrWhiteSpace(pId) Then Return False
+                            pendingEvictions.Add(pId)
+                        Next
+                    ElseIf pendingEl.ValueKind <> JsonValueKind.Null Then
+                        Return False
+                    End If
+                End If
+
+                Return ExchangeCircleState.TryCreate(circleId, secret, epoch, hashHex, removed, state, trusted, prevEpoch, prevSecret, pendingEvictions)
             End Using
         Catch ex As Exception When TypeOf ex Is CryptographicException OrElse TypeOf ex Is JsonException
             Return False
         Finally
             If plain IsNot Nothing Then CryptographicOperations.ZeroMemory(plain)
             If secret IsNot Nothing Then CryptographicOperations.ZeroMemory(secret)
+            If prevSecret IsNot Nothing Then CryptographicOperations.ZeroMemory(prevSecret)
         End Try
     End Function
 

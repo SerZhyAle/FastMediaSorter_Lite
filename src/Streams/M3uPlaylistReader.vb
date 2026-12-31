@@ -5,9 +5,8 @@ Option Explicit On
 Imports System
 Imports System.Collections.Generic
 Imports System.IO
-Imports System.Net
 Imports System.Text
-Imports System.Text.RegularExpressions
+Imports Sza.StreamsKit
 
 Namespace Streams
 
@@ -24,7 +23,10 @@ Namespace Streams
     End Class
 
     ''' <summary>
-    ''' Robust M3U and M3U8 playlist reader conforming to STREAM-BANK 2.1 producer rules (spec 022).
+    ''' Robust M3U and M3U8 playlist reader conforming to STREAM-BANK producer rules (spec 022).
+    ''' Line parsing, HLS manifest detection, refusal classification, name repair, facet folding, and
+    ''' in-file duplicate detection delegate to <see cref="StreamBankPlaylistReader"/>; bounded file
+    ''' reading, non-carrier JSON refusal, declared-kind heuristics, and report wording stay local.
     ''' </summary>
     Friend Module M3uPlaylistReader
 
@@ -43,11 +45,7 @@ Namespace Streams
         ''' <summary>Leads the reason of a refusal of a whole file that is the structured JSON carrier (`USER-PLAYLIST` section 6 A and section 10 item 2).</summary>
         Friend Const JsonCarrierStatus As String = "JsonCarrierUnread"
 
-        Private Const ExtinfPrefix As String = "#EXTINF:"
         Private Const HlsTagPrefix As String = "#EXT-X-"
-
-        Private ReadOnly SlotPrefixRegex As New Regex("^\s*-\s*\d+\s+[A-Za-z0-9]+\s*-\s*", RegexOptions.Compiled)
-        Private ReadOnly AttributeRegex As New Regex("([a-zA-Z0-9_-]+)\s*=\s*""([^""]*)""", RegexOptions.Compiled)
 
         ''' <summary>
         ''' Reads a single playlist file or all playlist files in a folder recursively.
@@ -90,83 +88,85 @@ Namespace Streams
                 Return
             End If
 
-            Dim lines As List(Of String) = Nothing
+            Dim text As String = Nothing
             Try
-                lines = ReadBoundedLines(filePath)
+                text = ReadBoundedText(filePath)
             Catch ex As Exception
                 result.Refusals.Add(New StreamRefusal(fileName, 0, "", filePath, "Failed to read file: " & FailureText.Describe(ex), True))
                 Return
             End Try
 
-            If lines Is Nothing Then
+            If text Is Nothing Then
                 result.Refusals.Add(New StreamRefusal(fileName, 0, "", filePath,
                     TooLargeStatus & ": the file is larger than " & MaxPlaylistBytes.ToString(Globalization.CultureInfo.InvariantCulture) &
                     " bytes (32 MiB); nothing was imported", True))
                 Return
             End If
 
-            ' `USER-PLAYLIST` rule 3 with section 9: a file that has a line BEGINNING `#EXT-X-` is an HLS media
-            ' manifest and is refused whole, 0 entries. The text inside a title, an attribute or a URL does not
-            ' count - a reader matches at the start of a line, never anywhere in it.
-            Dim manifestLine As Integer = FindHlsManifestTagLine(lines)
-            If manifestLine > 0 Then
-                result.Refusals.Add(New StreamRefusal(fileName, manifestLine, "", "",
-                    HlsManifestStatus & ": line " & manifestLine.ToString(Globalization.CultureInfo.InvariantCulture) &
+            Dim parsed = StreamBankPlaylistReader.Read(text, fileName)
+
+            If parsed.Status = M3uImportStatus.JsonCarrierUnread Then
+                result.Refusals.Add(New StreamRefusal(fileName, 0, "", filePath,
+                    JsonCarrierStatus & ": this is a structured JSON playlist (.sza-playlist.json), which is not read here; " &
+                    "export the playlist as Extended M3U8 (.m3u8) instead; nothing was imported", True))
+                Return
+            End If
+
+            If parsed.Status = M3uImportStatus.HlsManifest Then
+                result.Refusals.Add(New StreamRefusal(fileName, parsed.HlsManifestLine, "", "",
+                    HlsManifestStatus & ": line " & parsed.HlsManifestLine.ToString(Globalization.CultureInfo.InvariantCulture) &
                     " begins with " & HlsTagPrefix & ", so this is an HLS media manifest and not a playlist; 0 entries were imported", True))
                 Return
             End If
 
-            Dim currentExtinf As String = Nothing
-            Dim currentExtinfLine As Integer = 0
-            Dim seenExactKeys As New Dictionary(Of String, StreamCatalogRow)(StringComparer.Ordinal)
+            result.TotalEntriesFound += parsed.AddressCount
+            result.IgnoredHeaderValueCount += parsed.IgnoredHeaderCount
 
-            For lineIndex = 0 To lines.Count - 1
-                Dim lineNumber As Integer = lineIndex + 1
-                Dim rawLine As String = lines(lineIndex).Trim()
+            For Each r In parsed.Refused
+                Dim rawName As String = If(r.Reason = StreamBankLineRefusal.DamagedName, r.Title, String.Empty)
+                result.Refusals.Add(New StreamRefusal(fileName, r.Line, rawName, r.Address, FormatRefusalReason(r), True))
+            Next
 
-                If String.IsNullOrEmpty(rawLine) Then
-                    Continue For
-                End If
+            For Each s In parsed.Skipped
+                result.Skipped.Add(New StreamRefusal(fileName, s.Line, s.Name, s.Address,
+                                                     "Skipped duplicate stream URL", False,
+                                                     StreamIdentity.CanonicalizeUrl(s.First.Entry.Url)))
+            Next
 
-                If rawLine.StartsWith(ExtinfPrefix, StringComparison.OrdinalIgnoreCase) Then
-                    currentExtinf = rawLine
-                    currentExtinfLine = lineNumber
-                    Continue For
-                End If
+            For Each row In parsed.Rows
+                Dim declaredKind As String = Nothing
+                Dim unrecognizedDeclaredKind As String = Nothing
+                Dim finalMediaKind As String = ClassifyMediaKind(row.Attributes, row.Entry.MediaKind, declaredKind, unrecognizedDeclaredKind)
+                Dim rawUrl As String = row.Entry.Url
 
-                If rawLine.StartsWith("#EXTVLCOPT:http-user-agent=", StringComparison.OrdinalIgnoreCase) OrElse
-                   rawLine.StartsWith("#EXTVLCOPT:http-referrer=", StringComparison.OrdinalIgnoreCase) Then
-                    ' FMSWIN-0838: this producer cannot retain per-channel request headers. Count the
-                    ' ignored directives, but never copy their values into the catalog or report.
-                    result.IgnoredHeaderValueCount += 1
-                    Continue For
-                End If
-
-                If rawLine.StartsWith("#"c) Then
-                    ' Ignore other directives/comments (e.g. #EXTM3U, #EXTVLCOPT, etc.)
-                    Continue For
-                End If
-
-                ' We found a stream address line
-                result.TotalEntriesFound += 1
-                Dim entryLineNumber = If(currentExtinfLine > 0, currentExtinfLine, lineNumber)
-                ParseAndAddEntry(fileName, entryLineNumber, currentExtinf, rawLine, result, seenExactKeys)
-
-                currentExtinf = Nothing
-                currentExtinfLine = 0
+                result.Rows.Add(New StreamCatalogRow() With {
+                    .Name = row.Entry.Title,
+                    .Url = StreamIdentity.CanonicalizeUrl(rawUrl),
+                    .MediaKind = finalMediaKind,
+                    .Https = If(rawUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase), "true", String.Empty),
+                    .Country = If(row.Entry.Country, String.Empty),
+                    .Language = If(row.Entry.Language, String.Empty),
+                    .SourceFile = fileName,
+                    .SourceLine = row.Line,
+                    .ExactUrlKey = StreamIdentity.GetExactUrlKey(rawUrl),
+                    .NormalizedIdentity = StreamIdentity.GetIdentityKey(rawUrl),
+                    .DeclaredKind = If(declaredKind, String.Empty),
+                    .UnrecognizedDeclaredKind = If(unrecognizedDeclaredKind, String.Empty)
+                })
             Next
         End Sub
 
         ''' <summary>
-        ''' Reads the file as UTF-8 lines, holding no more than the length it was found to have in memory.
+        ''' Reads the file as lenient UTF-8 text, holding no more than the length it was found to have in memory.
         ''' Returns Nothing - without reading a byte - when that length is over <see cref="MaxPlaylistBytes"/>.
         ''' The buffer is sized from the length that was checked, so a file that grows during the read cannot
         ''' push the read past the ceiling.
         ''' </summary>
-        Private Function ReadBoundedLines(filePath As String) As List(Of String)
+        Private Function ReadBoundedText(filePath As String) As String
             Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
                 Dim length As Long = stream.Length
                 If length > MaxPlaylistBytes Then Return Nothing
+                If length = 0 Then Return String.Empty
 
                 Dim buffer(CInt(length) - 1) As Byte
                 Dim filled As Integer = 0
@@ -176,247 +176,48 @@ Namespace Streams
                     filled += n
                 End While
 
-                Dim lines As New List(Of String)()
                 Using reader As New StreamReader(New MemoryStream(buffer, 0, filled), Encoding.UTF8, True)
-                    Dim line As String = reader.ReadLine()
-                    While line IsNot Nothing
-                        lines.Add(line)
-                        line = reader.ReadLine()
-                    End While
+                    Return reader.ReadToEnd()
                 End Using
-                Return lines
             End Using
         End Function
 
-        ''' <summary>The 1-based number of the first line that begins with the HLS tag prefix, or 0 when none does.</summary>
-        Friend Function FindHlsManifestTagLine(lines As IReadOnlyList(Of String)) As Integer
-            For i As Integer = 0 To lines.Count - 1
-                If lines(i).TrimStart().StartsWith(HlsTagPrefix, StringComparison.Ordinal) Then Return i + 1
-            Next
-            Return 0
-        End Function
-
-        ''' <summary>
-        ''' Splits an `#EXTINF` record body (the text after `#EXTINF:`) at the first comma that is not inside
-        ''' double quotes (`USER-PLAYLIST` section 8 item 2): `-1 group-title="Rock, Pop",Name` splits before
-        ''' `Name`. Returns -1 when no such comma exists, which means the record carries no title.
-        ''' </summary>
-        Friend Function IndexOfTitleComma(body As String) As Integer
-            Dim inQuotes As Boolean = False
-            For i As Integer = 0 To body.Length - 1
-                Dim c As Char = body(i)
-                If c = """"c Then
-                    inQuotes = Not inQuotes
-                ElseIf c = ","c AndAlso Not inQuotes Then
-                    Return i
-                End If
-            Next
-            Return -1
-        End Function
-
-        Private Sub ParseAndAddEntry(fileName As String, lineNumber As Integer, extinfLine As String, rawUrl As String, result As PlaylistParseResult,
-                                     Optional seenExactKeys As Dictionary(Of String, StreamCatalogRow) = Nothing)
-            ' 1. Check URL presence
-            If String.IsNullOrWhiteSpace(rawUrl) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", "", "Missing stream URL", True))
-                Return
-            End If
-
-            Dim cleanedUrl As String = rawUrl.Trim()
-
-            ' 2. Parse URL and check scheme and authority
-            Dim uriObj As Uri = Nothing
-            If Not Uri.TryCreate(cleanedUrl, UriKind.Absolute, uriObj) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", cleanedUrl, "Invalid absolute URL format: " & cleanedUrl, True))
-                Return
-            End If
-
-            Dim scheme As String = uriObj.Scheme.ToLowerInvariant()
-
-            ' Check launchable scheme (http, https, rtsp)
-            If Not StreamCatalogSchema.LaunchableSchemes.Contains(scheme) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", cleanedUrl,
-                    "Non-launchable scheme '" & uriObj.Scheme & "' (allowed: http, https, rtsp)", True))
-                Return
-            End If
-
-            ' Check credentials in URL
-            If Not String.IsNullOrEmpty(uriObj.UserInfo) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", cleanedUrl, "URL contains credentials (user:pass@)", True))
-                Return
-            End If
-
-            ' Check broadcast token pattern (/b/<token>)
-            Dim urlPath As String = uriObj.AbsolutePath
-            If IsBroadcastUrl(uriObj) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", cleanedUrl, "URL contains private broadcast token (/b/...)", True))
-                Return
-            End If
-
-            ' Check nested playlist reference (.m3u, .pls)
-            Dim urlExtension As String = Path.GetExtension(urlPath).ToLowerInvariant()
-            If StreamCatalogSchema.RefusedPlaylistExtensions.Contains(urlExtension) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, "", cleanedUrl, "Nested playlist reference is not admitted into catalog (" & urlExtension & ")", True))
-                Return
-            End If
-
-            ' 3. Parse EXTINF attributes and display name
-            Dim rawName As String = String.Empty
-            Dim attributes As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
-
-            If Not String.IsNullOrEmpty(extinfLine) Then
-                ' The title starts after the first comma outside double quotes; what precedes it is the
-                ' duration and the attributes. No such comma: no title, and the host-name fallback applies.
-                Dim body As String = extinfLine.Substring(ExtinfPrefix.Length)
-                Dim titleComma As Integer = IndexOfTitleComma(body)
-                Dim attrPart As String = If(titleComma >= 0, body.Substring(0, titleComma), body)
-                If titleComma >= 0 Then rawName = body.Substring(titleComma + 1).Trim()
-
-                For Each am As Match In AttributeRegex.Matches(attrPart)
-                    Dim key = am.Groups(1).Value.Trim()
-                    Dim val = am.Groups(2).Value.Trim()
-                    attributes(key) = val
-                Next
-            End If
-
-            ' 4. Name processing & Five Guarantees
-            ' Guarantee 4: U+FFFD stops the row and is reported
-            If rawName.IndexOf(Convert.ToChar(&HFFFD)) >= 0 Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, rawName, cleanedUrl, "Name contains replacement character (U+FFFD)", True))
-                Return
-            End If
-
-            ' Repair name: decode HTML entities (double-encoded shape supported)
-            Dim decodedName As String = WebUtility.HtmlDecode(WebUtility.HtmlDecode(rawName))
-
-            ' Strip serialized encoder-slot prefix (- 1 A - )
-            decodedName = SlotPrefixRegex.Replace(decodedName, "").Trim()
-
-            ' Check if name carries no information or is an encoder default
-            If IsEmptyOrEncoderDefaultName(decodedName) Then
-                decodedName = BuildFallbackNameFromHost(uriObj)
-            End If
-
-            ' Guarantee 5: Clean string
-            decodedName = NormalizeWhitespace(decodedName)
-
-            If String.IsNullOrWhiteSpace(decodedName) Then
-                decodedName = BuildFallbackNameFromHost(uriObj)
-            End If
-
-            If String.IsNullOrWhiteSpace(decodedName) Then
-                result.Refusals.Add(New StreamRefusal(fileName, lineNumber, rawName, cleanedUrl, "No usable name could be derived", True))
-                Return
-            End If
-
-            ' 5. Media Kind Classification
-            Dim declaredKind As String = Nothing
-            Dim unrecognizedDeclaredKind As String = Nothing
-            Dim finalMediaKind As String = ClassifyMediaKind(uriObj, attributes, declaredKind, unrecognizedDeclaredKind)
-
-            ' 6. Facets
-            Dim countryFacet As String = ExtractCountryFacet(attributes)
-            Dim languageFacet As String = ExtractLanguageFacet(attributes)
-
-            ' 7. Build StreamCatalogRow
-            Dim exactKey As String = StreamIdentity.GetExactUrlKey(cleanedUrl)
-            Dim row As New StreamCatalogRow() With {
-                .Name = decodedName,
-                .Url = StreamIdentity.CanonicalizeUrl(cleanedUrl),
-                .MediaKind = finalMediaKind,
-                .Https = If(scheme = "https", "true", String.Empty),
-                .Country = countryFacet,
-                .Language = languageFacet,
-                .SourceFile = fileName,
-                .SourceLine = lineNumber,
-                .ExactUrlKey = exactKey,
-                .NormalizedIdentity = StreamIdentity.GetIdentityKey(cleanedUrl),
-                .DeclaredKind = If(declaredKind, String.Empty),
-                .UnrecognizedDeclaredKind = If(unrecognizedDeclaredKind, String.Empty)
-            }
-
-            ' USER-PLAYLIST rule 4 / section 10 item 1 / section 11: exact-URL in-file duplicate pass.
-            ' Only the first occurrence of an exact normalized URL key is imported; later occurrences
-            ' are counted as skipped and leave the existing row untouched.
-            Dim existingExact As StreamCatalogRow = Nothing
-            If seenExactKeys IsNot Nothing AndAlso seenExactKeys.TryGetValue(exactKey, existingExact) Then
-                result.Skipped.Add(New StreamRefusal(fileName, lineNumber, decodedName, cleanedUrl,
-                                                     "Skipped duplicate stream URL", False, existingExact.Url))
-                Return
-            End If
-            If seenExactKeys IsNot Nothing Then
-                seenExactKeys(exactKey) = row
-            End If
-
-            result.Rows.Add(row)
-        End Sub
-
-        Private Function IsBroadcastUrl(uri As Uri) As Boolean
-            Dim path = uri.AbsolutePath
-            If String.IsNullOrEmpty(path) Then Return False
-            If path.StartsWith("/b/", StringComparison.OrdinalIgnoreCase) Then
-                Return True
-            End If
-            Return False
-        End Function
-
-        Private Function IsEmptyOrEncoderDefaultName(name As String) As Boolean
-            If String.IsNullOrWhiteSpace(name) Then Return True
-
-            Dim trimmed = name.Trim()
-            If String.Equals(trimmed, "(null)", StringComparison.OrdinalIgnoreCase) OrElse
-               String.Equals(trimmed, "null", StringComparison.OrdinalIgnoreCase) OrElse
-               String.Equals(trimmed, "(blank)", StringComparison.OrdinalIgnoreCase) OrElse
-               String.Equals(trimmed, "blank", StringComparison.OrdinalIgnoreCase) OrElse
-               String.Equals(trimmed, "(none)", StringComparison.OrdinalIgnoreCase) OrElse
-               String.Equals(trimmed, "none", StringComparison.OrdinalIgnoreCase) Then
-                Return True
-            End If
-
-            ' Has no letter and no digit
-            Dim hasLetterOrDigit As Boolean = False
-            For Each c In trimmed
-                If Char.IsLetterOrDigit(c) Then
-                    hasLetterOrDigit = True
-                    Exit For
-                End If
-            Next
-            If Not hasLetterOrDigit Then Return True
-
-            ' Known encoder defaults
-            Dim lower = trimmed.ToLowerInvariant()
-            Select Case lower
-                Case "encoder", "stream", "live", "default", "untitled", "no name", "noname",
-                     "channel", "audio", "video", "radio", "test", "broadcast"
-                    Return True
+        Private Function FormatRefusalReason(r As StreamBankRefusedLine) As String
+            Select Case r.Reason
+                Case StreamBankLineRefusal.InvalidAddress
+                    Return "Invalid absolute URL format: " & r.Address
+                Case StreamBankLineRefusal.UnsupportedScheme
+                    Dim sep As Integer = r.Address.IndexOf(":"c)
+                    Dim schemeText As String = If(sep > 0, r.Address.Substring(0, sep), r.Address)
+                    Return "Non-launchable scheme '" & schemeText & "' (allowed: http, https, rtsp)"
+                Case StreamBankLineRefusal.MissingHost
+                    Return "URL has no host: " & r.Address
+                Case StreamBankLineRefusal.Credentials
+                    Return "URL contains credentials (user:pass@)"
+                Case StreamBankLineRefusal.PrivateBroadcast
+                    Return "URL contains private broadcast token (/b/...)"
+                Case StreamBankLineRefusal.NestedPlaylist
+                    Dim uriObj As Uri = Nothing
+                    Dim ext As String = If(Uri.TryCreate(r.Address, UriKind.Absolute, uriObj),
+                                           Path.GetExtension(uriObj.AbsolutePath).ToLowerInvariant(),
+                                           Path.GetExtension(r.Address).ToLowerInvariant())
+                    Return "Nested playlist reference is not admitted into catalog (" & ext & ")"
+                Case StreamBankLineRefusal.DamagedName
+                    Return "Name contains replacement character (U+FFFD)"
+                Case Else
+                    Return r.Reason.ToString()
             End Select
-
-            Return False
         End Function
 
-        Private Function BuildFallbackNameFromHost(uri As Uri) As String
-            If uri Is Nothing Then Return "Stream"
-            Dim host = uri.Host
-            Dim port = uri.Port
-            Dim isDefaultPort = (uri.Scheme = "http" AndAlso port = 80) OrElse
-                                (uri.Scheme = "https" AndAlso port = 443) OrElse
-                                (uri.Scheme = "rtsp" AndAlso port = 554) OrElse
-                                (port <= 0)
-
-            If Not isDefaultPort Then
-                Return host & ":" & port.ToString()
-            Else
-                Return host
-            End If
+        Private Function MapMediaKind(kind As Sza.StreamsKit.MediaKind) As String
+            Select Case kind
+                Case Sza.StreamsKit.MediaKind.Rtsp : Return StreamCatalogSchema.MediaKindRtsp
+                Case Sza.StreamsKit.MediaKind.Video : Return StreamCatalogSchema.MediaKindVideo
+                Case Else : Return StreamCatalogSchema.MediaKindAudio
+            End Select
         End Function
 
-        Private Function NormalizeWhitespace(text As String) As String
-            If String.IsNullOrEmpty(text) Then Return String.Empty
-            Dim parts = text.Split(New Char() {" "c, ControlChars.Tab, ControlChars.Cr, ControlChars.Lf}, StringSplitOptions.RemoveEmptyEntries)
-            Return String.Join(" ", parts).Trim()
-        End Function
-
-        Private Function ClassifyMediaKind(uri As Uri, attributes As Dictionary(Of String, String), ByRef declaredKind As String, ByRef unrecognizedDeclaredKind As String) As String
+        Private Function ClassifyMediaKind(attributes As IReadOnlyDictionary(Of String, String), fallbackKind As Sza.StreamsKit.MediaKind, ByRef declaredKind As String, ByRef unrecognizedDeclaredKind As String) As String
             declaredKind = Nothing
             unrecognizedDeclaredKind = Nothing
 
@@ -451,18 +252,7 @@ Namespace Streams
                 End If
             End If
 
-            ' URL classifier fallback (STREAM-BANK 2.1 / 03 §4)
-            If uri.Scheme.Equals("rtsp", StringComparison.OrdinalIgnoreCase) Then
-                Return StreamCatalogSchema.MediaKindRtsp
-            End If
-
-            Dim path = uri.AbsolutePath
-            Dim ext = System.IO.Path.GetExtension(path).ToLowerInvariant()
-            If StreamCatalogSchema.VideoExtensions.Contains(ext) Then
-                Return StreamCatalogSchema.MediaKindVideo
-            End If
-
-            Return StreamCatalogSchema.MediaKindAudio
+            Return MapMediaKind(fallbackKind)
         End Function
 
         ''' <summary>The maximal runs of letters in <paramref name="text"/> (digits and punctuation separate words).</summary>
@@ -490,27 +280,6 @@ Namespace Streams
 
         Private Function IsRadioWord(word As String) As Boolean
             Return word = "radio" OrElse word = "radios" OrElse (word.Length > 5 AndAlso word.EndsWith("radio", StringComparison.Ordinal))
-        End Function
-
-        Private Function ExtractCountryFacet(attributes As Dictionary(Of String, String)) As String
-            Dim countryVal As String = Nothing
-            If attributes.TryGetValue("tvg-country", countryVal) OrElse
-               attributes.TryGetValue("country", countryVal) Then
-                ' STREAM-BANK rule 14 (item O): one assigned ISO 3166-1 alpha-2 code, or blank - never the text.
-                Return StreamFacetFold.FoldCountry(countryVal)
-            End If
-            Return String.Empty
-        End Function
-
-        Private Function ExtractLanguageFacet(attributes As Dictionary(Of String, String)) As String
-            Dim langVal As String = Nothing
-            If attributes.TryGetValue("tvg-language", langVal) OrElse
-               attributes.TryGetValue("language", langVal) Then
-                ' STREAM-BANK rule 14 (item O): the names of existing languages from the closed vocabulary, comma-joined,
-                ' one entry per language; a non-blank value that names none is "english", a blank one stays blank.
-                Return StreamFacetFold.FoldLanguage(langVal)
-            End If
-            Return String.Empty
         End Function
 
     End Module

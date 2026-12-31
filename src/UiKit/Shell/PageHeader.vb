@@ -372,7 +372,7 @@ Namespace Shell
                                      MeasureOptionalWidth(TryCast(CommandBar, FrameworkElement)) +
                                      MeasureOptionalWidth(TryCast(PairBar, FrameworkElement)) +
                                      If(HasHelp, m.ControlHeight + m.Gap, 0.0)
-            Dim fixedWidth As Double = (2.0 * m.Gutter) + m.HeaderGlyph + (2.0 * m.Gap) + titleWidth + endWidth
+            Dim fixedWidth As Double = (2.0 * m.Gutter) + m.HeaderGlyph + (3.0 * m.Gap) + titleWidth + endWidth
             Dim remaining As Double = totalWidth - fixedWidth
             SetValue(PurposeBelowPropertyKey, remaining < wrapMin)
         End Sub

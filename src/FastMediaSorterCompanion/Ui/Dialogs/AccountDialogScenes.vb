@@ -76,6 +76,9 @@ Friend NotInheritable Class AccountDialogScenes
             New DialogScene("dlg-ec-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlPage.AlwaysQuestion("Pixel 8")) With {
                 .States = New String() {"default"}},
+            New DialogScene(ExternalControlDialogs.RemoveMyDeviceDialogId, ExternalControlPage.WindowId,
+                            Function(state) ExternalControlDialogs.RemoveMyDeviceQuestion("STAGING (FMS Viewer)")) With {
+                .States = New String() {"default"}},
             New DialogScene("dlg-ec-bulk-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlDialogs.BulkAlwaysQuestion("Pixel 8", New String() {Localization.T("Безопасные команды")})) With {
                 .States = New String() {"default"}},
@@ -97,15 +100,35 @@ Friend NotInheritable Class AccountDialogScenes
                             Function(state) ManagerLinkDeviceDialog.CreateQrHandOverDialog(
                                 "FMSLINK1:sample-not-a-working-link", DateTime.UtcNow.AddMinutes(10), Nothing, IntPtr.Zero, Nothing)) With {
                 .States = New String() {"default"}},
+            New DialogScene(LinkScreenDialogs.LinkUsageResultDialogId, "share-main",
+                            Function(state) LinkScreenDialogs.LinkUsageResultDialog(
+                                If(IsState(state, "failed"), LinkInviteUsageOutcome.Failed(), LinkInviteUsageOutcome.Added("Galaxy Tab A")))) With {
+                .States = New String() {"added", "failed"}},
             New DialogScene(ExternalControlElementIds.LinkSasPrompt, "share-main",
                             Function(state) ManagerLinkDeviceDialog.CreateSasPromptQuestion("Pixel 8", "123456")) With {
+                .States = New String() {"default"}},
+            New DialogScene(LinkScreenDialogs.DoneId, "share-main", Function(state) LinkDoneScene(state)) With {
+                .States = New String() {"default", "no-storage", "empty", "offer-drives"}},
+            New DialogScene(LinkScreenDialogs.ChooseComputerId, "share-main",
+                            Function(state) LinkScreenDialogs.SampleChooseComputerDialog()) With {
                 .States = New String() {"default"}}}
+    End Function
+
+    ''' <summary>FMSWIN-1489: the window after a successful link, over made-up computers.</summary>
+    Private Shared Function LinkDoneScene(state As String) As DialogSpec
+        Dim offers As Boolean = Not IsState(state, "no-storage")
+        Dim computers As LinkedComputer(Of String)() = If(IsState(state, "empty"),
+            Array.Empty(Of LinkedComputer(Of String))(),
+            New LinkedComputer(Of String)() {
+                New LinkedComputer(Of String)("Home PC", ExternalControlWords.Text(ExternalControlKeys.Online), offers, "home"),
+                New LinkedComputer(Of String)("Pixel 8", ExternalControlWords.Text(ExternalControlKeys.Online), False, "phone")})
+        Return LinkScreenDialogs.Done(SceneDevice, computers, offerOwnDrives:=IsState(state, "offer-drives"))
     End Function
 
     ''' <summary>FMSWIN-1319: single-act link-screen scene over no live agent or file picker.</summary>
     Private Shared Function LinkScreenScene(state As String) As DialogSpec
         Dim sas As ManagerLinkSasState = If(IsState(state, "sas"), New ManagerLinkSasState("Pixel 8", "123456"), Nothing)
-        Return ManagerLinkDeviceDialog.CreateDialog(Nothing, activeSas:=sas)
+        Return ManagerLinkDeviceDialog.CreateDialog(Nothing, activeSas:=sas, hasCamera:=False)
     End Function
 
     ''' <summary>dlg-ec-log (13-I): twelve sample lines or empty, never reading the machine's log file.</summary>

@@ -87,6 +87,209 @@ Friend Interface IRemoteControlEntryAwareRunner
                               ct As CancellationToken, Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of RemoteControlAnswer)
 End Interface
 
+''' <summary>Tri-state outcome for a live permission watch check (FMSWIN-1597).</summary>
+Friend Enum ExchangeCommandPermissionCheckOutcome
+    Permitted = 0
+    Transient = 1
+    HardRevoked = 2
+End Enum
+
+''' <summary>Live cancellation and recheck handle for a running remote job (REMOTE-CONTROL 0.38 rule 38).
+''' Fires immediately on listening switch-off, controller revocation/key-change, grant removal, mode downgrade away from
+''' personal without a strict grant, or target disposal. Transient contention, directory rebuilds, or epoch skew are
+''' tolerated within a bounded grace window before revoking.</summary>
+Friend NotInheritable Class ExchangeCommandPermissionWatch
+    Implements IDisposable
+
+    Friend Shared ReadOnly DefaultTransientGraceWindow As TimeSpan = TimeSpan.FromSeconds(15)
+
+    Private ReadOnly _target As ExchangeCommandTarget
+    Private ReadOnly _checkOutcome As Func(Of ExchangeCommandPermissionCheckOutcome)
+    Private ReadOnly _clock As Func(Of DateTimeOffset)
+    Private ReadOnly _graceWindow As TimeSpan
+    Private ReadOnly _onRevoked As Action
+    Private ReadOnly _cts As New CancellationTokenSource()
+    Private ReadOnly _stateGate As New Object()
+    Private _transientSinceUtc As Nullable(Of DateTimeOffset)
+    Private _graceTimer As Timer
+    Private _revoked As Integer
+    Private _disposed As Integer
+
+    Friend Sub New(target As ExchangeCommandTarget, check As Func(Of Boolean), onRevoked As Action)
+        Me.New(target,
+               Function() If(check IsNot Nothing AndAlso check.Invoke(),
+                             ExchangeCommandPermissionCheckOutcome.Permitted,
+                             ExchangeCommandPermissionCheckOutcome.HardRevoked),
+               Function() DateTimeOffset.UtcNow,
+               TimeSpan.Zero,
+               onRevoked)
+    End Sub
+
+    Friend Sub New(target As ExchangeCommandTarget,
+                   checkOutcome As Func(Of ExchangeCommandPermissionCheckOutcome),
+                   clock As Func(Of DateTimeOffset),
+                   graceWindow As TimeSpan,
+                   onRevoked As Action)
+        _target = target
+        _checkOutcome = checkOutcome
+        _clock = If(clock, Function() DateTimeOffset.UtcNow)
+        _graceWindow = If(graceWindow < TimeSpan.Zero, TimeSpan.Zero, graceWindow)
+        _onRevoked = onRevoked
+    End Sub
+
+    Public ReadOnly Property Token As CancellationToken
+        Get
+            Return _cts.Token
+        End Get
+    End Property
+
+    Public ReadOnly Property IsRevoked As Boolean
+        Get
+            Return Volatile.Read(_revoked) <> 0
+        End Get
+    End Property
+
+    Public ReadOnly Property IsPermitted As Boolean
+        Get
+            Return EvaluateNow()
+        End Get
+    End Property
+
+    Friend Sub Recheck()
+        EvaluateNow()
+    End Sub
+
+    Private Function EvaluateNow() As Boolean
+        If Volatile.Read(_revoked) <> 0 OrElse Volatile.Read(_disposed) <> 0 Then Return False
+        Dim outcome As ExchangeCommandPermissionCheckOutcome = ExchangeCommandPermissionCheckOutcome.HardRevoked
+        Try
+            If _checkOutcome IsNot Nothing Then outcome = _checkOutcome.Invoke()
+        Catch ex As Exception
+            outcome = ExchangeCommandPermissionCheckOutcome.HardRevoked
+        End Try
+
+        Select Case outcome
+            Case ExchangeCommandPermissionCheckOutcome.Permitted
+                ClearGraceTimer()
+                Return True
+            Case ExchangeCommandPermissionCheckOutcome.Transient
+                If _graceWindow <= TimeSpan.Zero Then
+                    ForceRevoke()
+                    Return False
+                End If
+                Dim nowUtc As DateTimeOffset = _clock.Invoke()
+                Dim expired As Boolean = False
+                SyncLock _stateGate
+                    If Volatile.Read(_revoked) <> 0 OrElse Volatile.Read(_disposed) <> 0 Then Return False
+                    If Not _transientSinceUtc.HasValue Then
+                        _transientSinceUtc = nowUtc
+                        Dim dueMs As Integer = CInt(Math.Min(Integer.MaxValue, Math.Max(50L, CLng(_graceWindow.TotalMilliseconds) + 50L)))
+                        _graceTimer = New Timer(Sub(state As Object) OnGraceTimer(), Nothing, dueMs, Timeout.Infinite)
+                    ElseIf (nowUtc - _transientSinceUtc.Value) >= _graceWindow Then
+                        expired = True
+                    End If
+                End SyncLock
+                If expired Then
+                    ForceRevoke()
+                    Return False
+                End If
+                Return True
+            Case Else
+                ForceRevoke()
+                Return False
+        End Select
+    End Function
+
+    Private Sub OnGraceTimer()
+        If Volatile.Read(_revoked) <> 0 OrElse Volatile.Read(_disposed) <> 0 Then Return
+        Recheck()
+    End Sub
+
+    Private Sub ClearGraceTimer()
+        Dim timerToDispose As Timer = Nothing
+        SyncLock _stateGate
+            _transientSinceUtc = Nothing
+            timerToDispose = _graceTimer
+            _graceTimer = Nothing
+        End SyncLock
+        If timerToDispose IsNot Nothing Then
+            Try
+                timerToDispose.Dispose()
+            Catch ex As ObjectDisposedException
+            End Try
+        End If
+    End Sub
+
+    Friend Sub ForceRevoke()
+        If Interlocked.Exchange(_revoked, 1) <> 0 Then Return
+        ClearGraceTimer()
+        Try
+            _cts.Cancel()
+        Catch ex As ObjectDisposedException
+        End Try
+        If _onRevoked IsNot Nothing Then
+            Try
+                _onRevoked.Invoke()
+            Catch ex As Exception
+            End Try
+        End If
+    End Sub
+
+    Public Sub Dispose() Implements IDisposable.Dispose
+        If Interlocked.Exchange(_disposed, 1) <> 0 Then Return
+        ClearGraceTimer()
+        _target.UnregisterPermissionWatch(Me)
+        Try
+            _cts.Dispose()
+        Catch ex As ObjectDisposedException
+        End Try
+    End Sub
+
+End Class
+
+''' <summary>Execution context handed to <see cref="IRemoteControlContextAwareRunner"/> implementations (REMOTE-CONTROL 0.38 rule 38).</summary>
+Friend NotInheritable Class RemoteControlExecutionContext
+
+    Private ReadOnly _target As ExchangeCommandTarget
+    Private ReadOnly _channel As IExchangeCommandChannel
+
+    Public ReadOnly Property EntryId As String
+    Public ReadOnly Property RequestId As String
+    Public ReadOnly Property Controller As RemoteControlControllerRef
+    Public ReadOnly Property Verb As String
+    Public ReadOnly Property Consent As RemoteControlConsentOutcome
+    Public ReadOnly Property StillPermitted As Func(Of Boolean)
+
+    Friend Sub New(target As ExchangeCommandTarget, channel As IExchangeCommandChannel, entryId As String, requestId As String,
+                   controller As RemoteControlControllerRef, verb As String, consent As RemoteControlConsentOutcome,
+                   stillPermitted As Func(Of Boolean))
+        _target = target
+        _channel = channel
+        Me.EntryId = If(entryId, String.Empty)
+        Me.RequestId = If(requestId, String.Empty)
+        Me.Controller = controller
+        Me.Verb = If(verb, String.Empty)
+        Me.Consent = consent
+        Me.StillPermitted = stillPermitted
+    End Sub
+
+    ''' <summary>Registers a live permission watch for the lifetime of an asynchronous job.</summary>
+    Public Function WatchPermission(Optional onRevoked As Action = Nothing) As ExchangeCommandPermissionWatch
+        Return _target.CreatePermissionWatch(_channel, Controller, Verb, onRevoked)
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return NameOf(RemoteControlExecutionContext)
+    End Function
+
+End Class
+
+''' <summary>Optional runner receiving the full <see cref="RemoteControlExecutionContext"/> (request id, entry id, consent,
+''' live permission recheck, and revocation watch seam; REMOTE-CONTROL 0.38 rule 38).</summary>
+Friend Interface IRemoteControlContextAwareRunner
+    Function RunWithContextAsync(context As RemoteControlExecutionContext, argsJson As String, ct As CancellationToken) As Task(Of RemoteControlAnswer)
+End Interface
+
 ''' <summary>What the program needs to ask the person on this device (rule 10): who asks, which verb, with which arguments and of
 ''' which class. Carries no sentence; the program composes the words in its own language. Its ToString names the type only, because
 ''' the arguments are data of the controller.</summary>
@@ -147,9 +350,15 @@ Friend Interface IExchangeCommandChannel
     Function DirectoryDevices() As IReadOnlyList(Of RemoteControlDirectoryDevice)
 End Interface
 
+''' <summary>Optional diagnostics capability allowing live permission watches to distinguish transient contention/rebuild/skew
+''' from genuine hard revocation (FMSWIN-1597).</summary>
+Friend Interface IExchangeCommandChannelDiagnostics
+    Function EvaluateControllerTrust(deviceId As String, expectedKeyId As String, personalMode As Boolean) As ExchangeCommandPermissionCheckOutcome
+End Interface
+
 ''' <summary>The channel of a live <see cref="ExchangeControlSession"/>.</summary>
 Friend NotInheritable Class ExchangeSessionCommandChannel
-    Implements IExchangeCommandChannel
+    Implements IExchangeCommandChannel, IExchangeCommandChannelDiagnostics
 
     Private ReadOnly _session As ExchangeControlSession
     Private ReadOnly _ownKey As Func(Of ExchangeDeviceKey)
@@ -172,6 +381,11 @@ Friend NotInheritable Class ExchangeSessionCommandChannel
         ' post-link unpinned or terminated non-members return "" and are dropped as sealed-failed.
         ' Retained peers are still judged by strict rules in ExchangeCommandTarget (never personal trust).
         Return _session.Sealed.ManualTrustedKeyOf(deviceId)
+    End Function
+
+    Public Function EvaluateControllerTrust(deviceId As String, expectedKeyId As String,
+                                            personalMode As Boolean) As ExchangeCommandPermissionCheckOutcome Implements IExchangeCommandChannelDiagnostics.EvaluateControllerTrust
+        Return _session.EvaluateControllerPermission(deviceId, expectedKeyId, personalMode)
     End Function
 
     Public Function LoadOwnKey() As ExchangeDeviceKey Implements IExchangeCommandChannel.LoadOwnKey
@@ -241,6 +455,12 @@ Friend NotInheritable Class ExchangeCommandPorts
     ''' Grants are synthesized in memory (never persisted to disk) and strict grants remain untouched.</summary>
     Public Property IsPersonalCircleMember As Func(Of String, Boolean)
 
+    ''' <summary>Optional tri-state personal-circle permission check distinguishing transient skew/contention from hard revocation (FMSWIN-1597).</summary>
+    Public Property EvaluatePersonalCircleMember As Func(Of String, String, ExchangeCommandPermissionCheckOutcome)
+
+    ''' <summary>Grace window during which a live permission watch tolerates transient contention, directory rebuilds, or epoch skew.</summary>
+    Public Property PermissionWatchGraceWindow As TimeSpan = ExchangeCommandPermissionWatch.DefaultTransientGraceWindow
+
     ''' <summary>Optional local-only target access mode store (REMOTE-CONTROL 0.29 rule 32). Nothing reads as Strict.</summary>
     Public Property AccessMode As IExchangeAccessModeStore
 
@@ -273,8 +493,10 @@ Friend NotInheritable Class ExchangeCommandTarget
 
         Public Property RanVerb As Boolean
 
-        ''' <summary>Already looked at for the out-of-band cancel of rule 12. Read and written under the queue's lock.</summary>
-        Public Property LookedAt As Boolean
+        ''' <summary>Already peeked for out-of-band dispatch (rule 12 / rule 38). Read and written under the queue's lock.</summary>
+        Public Property Peeked As Boolean
+        Public Property PeekedVerb As String = String.Empty
+        Public Property OutOfBandClaimed As Boolean
 
         Public Sub New(channel As IExchangeCommandChannel, message As ExchangeEnvelope, ct As CancellationToken)
             Me.Channel = channel
@@ -286,15 +508,24 @@ Friend NotInheritable Class ExchangeCommandTarget
     Private ReadOnly _entryId As String
     Private ReadOnly _ports As ExchangeCommandPorts
     Private ReadOnly _settingsGate As Object
+    Private ReadOnly _ringLoadGate As New Object()
+    Private ReadOnly _watchGate As New Object()
+    Private ReadOnly _watches As New List(Of ExchangeCommandPermissionWatch)()
     Private ReadOnly _queueGate As New Object()
     Private ReadOnly _queue As New LinkedList(Of PendingRequest)()
     Private ReadOnly _lifetime As New CancellationTokenSource()
     Private _draining As Boolean
+    Private _oobRunning As Boolean
+    Private _oobRescan As Boolean
 
     ''' <summary>A power verb of this target is running: its wait may stand for up to 600 seconds (rule 22).</summary>
     Private _powerRunning As Boolean
     Private _disposed As Boolean
     Private _ringLoaded As Boolean
+    Private _latestChannel As IExchangeCommandChannel
+
+    ''' <summary>Raised whenever listening switch, access mode, stored grants, or directory trust may have changed.</summary>
+    Public Event PermissionsChanged As EventHandler
 
     ''' <param name="entryId">The entry this target belongs to: the key of its grants in the store and the entry id the judge sees.</param>
     Public Sub New(entryId As String, ports As ExchangeCommandPorts)
@@ -306,6 +537,156 @@ Friend NotInheritable Class ExchangeCommandTarget
         _entryId = If(entryId, String.Empty)
         _ports = ports
         _settingsGate = If(ports.SettingsGate, New Object())
+        AddHandler _ports.Switch.Changed, AddressOf OnPolicyStateChanged
+        If _ports.AccessMode IsNot Nothing Then AddHandler _ports.AccessMode.Changed, AddressOf OnPolicyStateChanged
+    End Sub
+
+    Private Sub OnPolicyStateChanged(sender As Object, e As EventArgs)
+        NotifyPermissionsChanged()
+    End Sub
+
+    ''' <summary>Rechecks every live permission watch and notifies subscribers (REMOTE-CONTROL 0.38 rule 38).</summary>
+    Public Sub NotifyPermissionsChanged()
+        Dim snapshot As ExchangeCommandPermissionWatch()
+        SyncLock _watchGate
+            snapshot = _watches.ToArray()
+        End SyncLock
+        For Each watch As ExchangeCommandPermissionWatch In snapshot
+            watch.Recheck()
+        Next
+        RaiseEvent PermissionsChanged(Me, EventArgs.Empty)
+    End Sub
+
+    ''' <summary>Re-evaluates rules 8 and 9, trusted key identity, and access mode for an active job (REMOTE-CONTROL 0.38 rule 38).</summary>
+    Public Function IsStillPermitted(channel As IExchangeCommandChannel, controller As RemoteControlControllerRef, verbName As String) As Boolean
+        If _disposed OrElse channel Is Nothing OrElse controller Is Nothing OrElse String.IsNullOrEmpty(verbName) Then Return False
+        Dim verb As RemoteControlVerbInfo = _ports.Catalogue.TryGet(verbName)
+        If verb Is Nothing Then Return False
+        Dim inbound As New RemoteControlInbound(_entryId, controller, String.Empty,
+            RemoteControlParseOutcome.Ok(New RemoteControlRequest(verbName, _ports.Clock.Invoke(), RemoteControlLimits.TtlDefaultSeconds, Array.Empty(Of RemoteControlArg)())))
+        Return StillPermitted(channel, inbound, verb)
+    End Function
+
+    ''' <summary>Evaluates live permission watch status for an active job, distinguishing transient contention/rebuild/skew
+    ''' from hard revocation (FMSWIN-1597).</summary>
+    Friend Function EvaluatePermissionForWatch(channel As IExchangeCommandChannel, controller As RemoteControlControllerRef,
+                                               verbName As String) As ExchangeCommandPermissionCheckOutcome
+        If _disposed OrElse channel Is Nothing OrElse controller Is Nothing OrElse String.IsNullOrEmpty(verbName) Then
+            Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+        End If
+        Dim verb As RemoteControlVerbInfo = _ports.Catalogue.TryGet(verbName)
+        If verb Is Nothing Then Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+
+        Dim snap As RemoteControlSettings = Snapshot()
+        Dim inbound As New RemoteControlInbound(_entryId, controller, String.Empty,
+            RemoteControlParseOutcome.Ok(New RemoteControlRequest(verbName, _ports.Clock.Invoke(), RemoteControlLimits.TtlDefaultSeconds, Array.Empty(Of RemoteControlArg)())))
+        Dim strictAllowed As Boolean = RemoteControlJudge.StillPermitted(snap, inbound, verb, _ports.Catalogue)
+
+        If snap.AccessMode <> RemoteControlAccessMode.Personal Then
+            If Not strictAllowed Then Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            Return EvaluateChannelKeyTrust(channel, controller, personalMode:=False)
+        End If
+
+        Dim directTrustedKey As String = channel.TrustedKeyOf(controller.DeviceId)
+        If directTrustedKey.Length > 0 AndAlso Not String.Equals(directTrustedKey, controller.KeyId, StringComparison.Ordinal) Then
+            Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+        End If
+
+        Dim personalOutcome As ExchangeCommandPermissionCheckOutcome
+        If _ports.EvaluatePersonalCircleMember IsNot Nothing Then
+            personalOutcome = _ports.EvaluatePersonalCircleMember.Invoke(controller.DeviceId, controller.KeyId)
+        Else
+            Dim diag As IExchangeCommandChannelDiagnostics = TryCast(channel, IExchangeCommandChannelDiagnostics)
+            If diag IsNot Nothing Then
+                personalOutcome = diag.EvaluateControllerTrust(controller.DeviceId, controller.KeyId, personalMode:=True)
+            Else
+                Dim isMember As Boolean = IsVerifiedPersonalMember(snap, controller)
+                Dim devices As IReadOnlyList(Of RemoteControlDirectoryDevice) = channel.DirectoryDevices()
+                If isMember AndAlso String.Equals(directTrustedKey, controller.KeyId, StringComparison.Ordinal) Then
+                    personalOutcome = ExchangeCommandPermissionCheckOutcome.Permitted
+                ElseIf directTrustedKey.Length = 0 AndAlso (devices Is Nothing OrElse devices.Count = 0) Then
+                    personalOutcome = ExchangeCommandPermissionCheckOutcome.Transient
+                ElseIf isMember AndAlso devices IsNot Nothing AndAlso devices.Count > 0 Then
+                    Dim found As RemoteControlDirectoryDevice = Nothing
+                    For Each d As RemoteControlDirectoryDevice In devices
+                        If d IsNot Nothing AndAlso String.Equals(d.DeviceId, controller.DeviceId, StringComparison.Ordinal) Then
+                            found = d
+                            Exit For
+                        End If
+                    Next
+                    If found IsNot Nothing AndAlso found.HoldsE2e AndAlso String.Equals(found.KeyId, controller.KeyId, StringComparison.Ordinal) Then
+                        personalOutcome = ExchangeCommandPermissionCheckOutcome.Transient
+                    Else
+                        personalOutcome = ExchangeCommandPermissionCheckOutcome.HardRevoked
+                    End If
+                Else
+                    personalOutcome = ExchangeCommandPermissionCheckOutcome.HardRevoked
+                End If
+            End If
+        End If
+
+        If personalOutcome = ExchangeCommandPermissionCheckOutcome.Permitted Then
+            Return ExchangeCommandPermissionCheckOutcome.Permitted
+        End If
+        If personalOutcome = ExchangeCommandPermissionCheckOutcome.Transient Then
+            Return ExchangeCommandPermissionCheckOutcome.Transient
+        End If
+        If strictAllowed AndAlso String.Equals(directTrustedKey, controller.KeyId, StringComparison.Ordinal) Then
+            Return ExchangeCommandPermissionCheckOutcome.Permitted
+        End If
+        Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+    End Function
+
+    Private Shared Function EvaluateChannelKeyTrust(channel As IExchangeCommandChannel, controller As RemoteControlControllerRef,
+                                                    personalMode As Boolean) As ExchangeCommandPermissionCheckOutcome
+        Dim diag As IExchangeCommandChannelDiagnostics = TryCast(channel, IExchangeCommandChannelDiagnostics)
+        If diag IsNot Nothing Then
+            Return diag.EvaluateControllerTrust(controller.DeviceId, controller.KeyId, personalMode)
+        End If
+        Dim trustedKey As String = channel.TrustedKeyOf(controller.DeviceId)
+        If String.Equals(trustedKey, controller.KeyId, StringComparison.Ordinal) Then
+            Return ExchangeCommandPermissionCheckOutcome.Permitted
+        End If
+        If trustedKey.Length > 0 Then
+            Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+        End If
+        Dim devices As IReadOnlyList(Of RemoteControlDirectoryDevice) = channel.DirectoryDevices()
+        If devices Is Nothing OrElse devices.Count = 0 Then
+            Return ExchangeCommandPermissionCheckOutcome.Transient
+        End If
+        Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+    End Function
+
+    ''' <summary>Registers a live permission watch that cancels immediately when the caller loses permission or this target disposes.</summary>
+    Public Function CreatePermissionWatch(channel As IExchangeCommandChannel, controller As RemoteControlControllerRef, verbName As String,
+                                          Optional onRevoked As Action = Nothing) As ExchangeCommandPermissionWatch
+        Dim watch As New ExchangeCommandPermissionWatch(
+            Me,
+            Function() EvaluatePermissionForWatch(If(Volatile.Read(_latestChannel), channel), controller, verbName),
+            _ports.Clock,
+            _ports.PermissionWatchGraceWindow,
+            onRevoked)
+        Dim disposedNow As Boolean = False
+        SyncLock _watchGate
+            If _disposed Then
+                disposedNow = True
+            Else
+                _watches.Add(watch)
+            End If
+        End SyncLock
+        If disposedNow Then
+            watch.ForceRevoke()
+        Else
+            watch.Recheck()
+        End If
+        Return watch
+    End Function
+
+    Friend Sub UnregisterPermissionWatch(watch As ExchangeCommandPermissionWatch)
+        If watch Is Nothing Then Return
+        SyncLock _watchGate
+            _watches.Remove(watch)
+        End SyncLock
     End Sub
 
     Public ReadOnly Property EntryId As String
@@ -337,6 +718,8 @@ Friend NotInheritable Class ExchangeCommandTarget
     ''' False when the store could not be written.</summary>
     Public Function UpdateSettings(change As Func(Of RemoteControlSettings, RemoteControlSettings)) As Boolean
         If change Is Nothing Then Throw New ArgumentNullException(NameOf(change))
+        Dim didSave As Boolean = False
+        Dim result As Boolean = True
         SyncLock _settingsGate
             Dim current As RemoteControlSettings = _ports.Store.Load()
             If current Is Nothing Then current = RemoteControlSettings.Off
@@ -347,12 +730,14 @@ Friend NotInheritable Class ExchangeCommandTarget
             If cat IsNot Nothing Then changed = changed.MigrateForCatalogue(cat.Verbs())
             Try
                 _ports.Store.Save(changed)
-                Return True
+                didSave = True
             Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
                 _ports.Log.Invoke("Remote command grants could not be saved")
-                Return False
+                result = False
             End Try
         End SyncLock
+        If didSave Then NotifyPermissionsChanged()
+        Return result
     End Function
 
     ''' <summary>Rule 9: the account's directory changed. A controller that is gone from the account, no longer holds `e2e-v1` or
@@ -365,6 +750,7 @@ Friend NotInheritable Class ExchangeCommandTarget
 
     Public Function OnDirectoryChanged(channel As IExchangeCommandChannel) As Boolean
         If channel Is Nothing Then Throw New ArgumentNullException(NameOf(channel))
+        Volatile.Write(_latestChannel, channel)
         Dim devices As IReadOnlyList(Of RemoteControlDirectoryDevice) = channel.DirectoryDevices()
         If devices Is Nothing Then Return False
         Dim cat As RemoteControlVerbCatalogue = TryCast(_ports.Catalogue, RemoteControlVerbCatalogue)
@@ -387,6 +773,7 @@ Friend NotInheritable Class ExchangeCommandTarget
             Next
             _ports.OnInheritedDevices?.Invoke(inherited)
         End If
+        NotifyPermissionsChanged()
         Return saved
     End Function
 
@@ -424,16 +811,17 @@ Friend NotInheritable Class ExchangeCommandTarget
         Dim item As New PendingRequest(channel, message, ct)
         Dim startConsumer As Boolean = False
         Dim refused As Boolean = False
-        Dim lookForCancel As Boolean = False
+        Dim startOob As Boolean = False
         SyncLock _queueGate
             If _disposed OrElse _queue.Count >= MaxQueued Then
                 refused = True
             Else
                 _queue.AddLast(item)
-                lookForCancel = _powerRunning
                 If Not _draining Then
                     _draining = True
                     startConsumer = True
+                Else
+                    startOob = ScheduleOutOfBandScanLocked()
                 End If
             End If
         End SyncLock
@@ -443,8 +831,19 @@ Friend NotInheritable Class ExchangeCommandTarget
             Return item.Done.Task
         End If
         If startConsumer Then Task.Run(Function() DrainAsync())
-        If lookForCancel Then Task.Run(Function() ServePowerCancelsAsync())
+        If startOob Then Task.Run(Function() ServeOutOfBandAsync())
         Return item.Done.Task
+    End Function
+
+    Private Function ScheduleOutOfBandScanLocked() As Boolean
+        If _disposed Then Return False
+        If _oobRunning Then
+            _oobRescan = True
+            Return False
+        End If
+        _oobRunning = True
+        _oobRescan = False
+        Return True
     End Function
 
     Private Async Function DrainAsync() As Task
@@ -475,31 +874,104 @@ Friend NotInheritable Class ExchangeCommandTarget
         End Try
     End Function
 
-    ' --- rule 12: `device power-cancel` does not wait behind the power action it stops ---
+    ' --- rules 12 and 38: out-of-band bypass for `device power-cancel`, `share peer-copy-status`, and `share peer-copy-cancel` ---
 
-    ''' <summary>Takes every `device power-cancel` out of the queue while a power verb runs and handles it at once, under all the
-    ''' rules of any other request. Every other request stays where it is.</summary>
-    Private Async Function ServePowerCancelsAsync() As Task
+    ''' <summary>True for verbs eligible to bypass the serial queue while slow verbs or consent prompts are active.</summary>
+    Friend Shared Function IsOutOfBandVerb(verb As String) As Boolean
+        Return String.Equals(verb, PowerCancelVerb, StringComparison.Ordinal) OrElse
+               IsImmediateOutOfBandVerb(verb)
+    End Function
+
+    ''' <summary>True for rule 38 status/cancel verbs that bypass any occupied serial queue slot without waiting for a countdown.</summary>
+    Private Shared Function IsImmediateOutOfBandVerb(verb As String) As Boolean
+        Return String.Equals(verb, RemoteControlPeerCopyVerbs.Status, StringComparison.Ordinal) OrElse
+               String.Equals(verb, RemoteControlPeerCopyVerbs.Cancel, StringComparison.Ordinal)
+    End Function
+
+    ''' <summary>Scans waiting queue entries and dispatches eligible out-of-band verbs immediately under all protocol rules
+    ''' (rules 4, 8, 9, 10, 11, time window, and replay ring). Every other verb stays strictly in arrival order.</summary>
+    Private Async Function ServeOutOfBandAsync() As Task
         Do
             Dim item As PendingRequest = Nothing
+            Dim needsPeek As Boolean = False
+            Dim claimPowerCancel As Boolean = False
             SyncLock _queueGate
-                If _disposed OrElse Not _powerRunning Then Return
+                If _disposed Then
+                    _oobRunning = False
+                    _oobRescan = False
+                    Return
+                End If
                 For Each waiting As PendingRequest In _queue
-                    If Not waiting.LookedAt Then
-                        waiting.LookedAt = True
+                    If Not waiting.Peeked Then
+                        waiting.Peeked = True
                         item = waiting
+                        needsPeek = True
+                        Exit For
+                    End If
+                    If _powerRunning AndAlso Not waiting.OutOfBandClaimed AndAlso
+                       String.Equals(waiting.PeekedVerb, PowerCancelVerb, StringComparison.Ordinal) Then
+                        waiting.OutOfBandClaimed = True
+                        item = waiting
+                        claimPowerCancel = True
                         Exit For
                     End If
                 Next
+                If item Is Nothing Then
+                    If _oobRescan Then
+                        _oobRescan = False
+                        Continue Do
+                    End If
+                    _oobRunning = False
+                    Return
+                End If
             End SyncLock
-            If item Is Nothing Then Return
-            If Not AsksPowerCancel(item) Then Continue Do
-            Await UntilCountdownStandsAsync().ConfigureAwait(False)
-            SyncLock _queueGate
-                If _disposed OrElse Not _queue.Remove(item) Then Continue Do      ' its own turn came meanwhile
-            End SyncLock
-            Await HandleOneAsync(item).ConfigureAwait(False)
+
+            Dim verb As String = item.PeekedVerb
+            If needsPeek Then
+                verb = TryPeekOutOfBandVerb(item)
+                SyncLock _queueGate
+                    item.PeekedVerb = verb
+                    If _disposed Then
+                        _oobRunning = False
+                        _oobRescan = False
+                        Return
+                    End If
+                End SyncLock
+            End If
+
+            If IsImmediateOutOfBandVerb(verb) Then
+                Dim removed As Boolean = False
+                SyncLock _queueGate
+                    If Not _disposed Then removed = _queue.Remove(item)
+                End SyncLock
+                If removed Then
+                    Dim dispatched As PendingRequest = item
+                    Dim ignored As Task = Task.Run(Function() HandleOneAsync(dispatched))
+                End If
+            ElseIf claimPowerCancel OrElse (String.Equals(verb, PowerCancelVerb, StringComparison.Ordinal) AndAlso IsPowerRunning()) Then
+                If Not claimPowerCancel Then
+                    SyncLock _queueGate
+                        If item.OutOfBandClaimed Then Continue Do
+                        item.OutOfBandClaimed = True
+                    End SyncLock
+                End If
+                Await UntilCountdownStandsAsync().ConfigureAwait(False)
+                Dim removed As Boolean = False
+                SyncLock _queueGate
+                    If Not _disposed Then removed = _queue.Remove(item)
+                End SyncLock
+                If removed Then
+                    Dim dispatched As PendingRequest = item
+                    Dim ignored As Task = Task.Run(Function() HandleOneAsync(dispatched))
+                End If
+            End If
         Loop
+    End Function
+
+    Private Function IsPowerRunning() As Boolean
+        SyncLock _queueGate
+            Return _powerRunning
+        End SyncLock
     End Function
 
     ''' <summary>A cancel that was already waiting when the power verb got its turn must find the countdown, not the moment before
@@ -514,29 +986,33 @@ Friend NotInheritable Class ExchangeCommandTarget
         Next
     End Function
 
-    ''' <summary>Whether the sealed request names `device power-cancel`. It is opened here only to read the verb; who may ask it is
-    ''' judged when it is handled.</summary>
-    Private Shared Function AsksPowerCancel(item As PendingRequest) As Boolean
+    ''' <summary>Opens the sealed request only to inspect whether it names an out-of-band verb; who may ask it is judged
+    ''' when ProcessAsync handles it. Returns empty string on any malformed or untrusted frame.</summary>
+    Private Shared Function TryPeekOutOfBandVerb(item As PendingRequest) As String
         Dim requestId As String = If(item.Message.Text("requestId"), String.Empty)
         Dim box As ExchangeSealedBox = Nothing
-        If Not IsValidRequestId(requestId) OrElse Not ExchangeSealedBox.TryParse(If(item.Message.Record("box"), String.Empty), box) Then Return False
+        If Not IsValidRequestId(requestId) OrElse Not ExchangeSealedBox.TryParse(If(item.Message.Record("box"), String.Empty), box) Then Return String.Empty
         Dim clear As Byte() = Nothing
         Try
             clear = OpenBox(item.Channel, box, requestId, item.Channel.TrustedKeyOf(box.FromDeviceId))
-            If clear Is Nothing Then Return False
+            If clear Is Nothing Then Return String.Empty
             Dim request As RemoteControlRequest = RemoteControlRequestParser.Parse(clear).Request
-            Return request IsNot Nothing AndAlso String.Equals(request.Verb, PowerCancelVerb, StringComparison.Ordinal)
+            If request IsNot Nothing AndAlso IsOutOfBandVerb(request.Verb) Then Return request.Verb
+            Return String.Empty
         Catch ex As Exception
-            Return False      ' its own turn decides what it is
+            Return String.Empty      ' its own turn decides what it is
         Finally
             If clear IsNot Nothing Then Array.Clear(clear, 0, clear.Length)
         End Try
     End Function
 
     Private Sub SetPowerRunning(running As Boolean)
+        Dim startOob As Boolean = False
         SyncLock _queueGate
             _powerRunning = running
+            If running Then startOob = ScheduleOutOfBandScanLocked()
         End SyncLock
+        If startOob Then Task.Run(Function() ServeOutOfBandAsync())
     End Sub
 
     ' --- one request ---
@@ -769,27 +1245,30 @@ Friend NotInheritable Class ExchangeCommandTarget
                 If runner IsNot Nothing Then
                     Dim risk As RemoteControlRisk = decision.Verb.Risk
                     Dim waits As Boolean = risk = RemoteControlRisk.DevicePower
-                    If waits Then
-                        SetPowerRunning(True)
-                        Dim cancels As Task = Task.Run(Function() ServePowerCancelsAsync())
-                    End If
+                    If waits Then SetPowerRunning(True)
                     Try
                         Dim commandsRunner As IRemoteControlCommandsWithAccess = If(String.Equals(request.Verb, "commands", StringComparison.Ordinal),
                                                                                   TryCast(runner, IRemoteControlCommandsWithAccess), Nothing)
+                        Dim contextRunner As IRemoteControlContextAwareRunner = TryCast(runner, IRemoteControlContextAwareRunner)
                         Dim awareRunner As IRemoteControlConsentAwareRunner = TryCast(runner, IRemoteControlConsentAwareRunner)
                         Dim entryRunner As IRemoteControlEntryAwareRunner = TryCast(runner, IRemoteControlEntryAwareRunner)
+                        Dim stillAllowed As Func(Of Boolean) = Function() StillPermitted(If(Volatile.Read(_latestChannel), item.Channel), inbound, decision.Verb)
                         If commandsRunner IsNot Nothing Then
                             answer = Await commandsRunner.RunCommandsAsync(ArgsJson(request), inbound.Controller,
                                                                            BuildAccessLookup(inbound.Controller), ct).ConfigureAwait(False)
+                        ElseIf contextRunner IsNot Nothing Then
+                            Dim execContext As New RemoteControlExecutionContext(Me, item.Channel, _entryId, inbound.RequestId,
+                                                                                 inbound.Controller, request.Verb, consentOutcome, stillAllowed)
+                            answer = Await contextRunner.RunWithContextAsync(execContext, ArgsJson(request), ct).ConfigureAwait(False)
                         ElseIf awareRunner IsNot Nothing Then
                             answer = Await awareRunner.RunWithConsentAsync(request.Verb, ArgsJson(request), inbound.Controller, consentOutcome, ct,
-                                                                           Function() StillPermitted(item.Channel, inbound, decision.Verb)).ConfigureAwait(False)
+                                                                           stillAllowed).ConfigureAwait(False)
                         ElseIf entryRunner IsNot Nothing Then
                             answer = Await entryRunner.RunForEntryAsync(_entryId, request.Verb, ArgsJson(request), inbound.Controller, ct,
-                                                                        Function() StillPermitted(item.Channel, inbound, decision.Verb)).ConfigureAwait(False)
+                                                                        stillAllowed).ConfigureAwait(False)
                         Else
                             answer = Await runner.RunAsync(request.Verb, ArgsJson(request), inbound.Controller, ct,
-                                                           Function() StillPermitted(item.Channel, inbound, decision.Verb)).ConfigureAwait(False)
+                                                           stillAllowed).ConfigureAwait(False)
                         End If
                     Catch ex As OperationCanceledException
                         Throw
@@ -854,9 +1333,11 @@ Friend NotInheritable Class ExchangeCommandTarget
     End Sub
 
     Private Sub EnsureRingLoaded()
-        If _ringLoaded Then Return
-        _ringLoaded = True
-        If Not _ports.Ring.Load(_ports.Clock.Invoke()) Then _ports.Log.Invoke("Remote command ring is unreadable. Remote verbs are disabled for this entry.")
+        SyncLock _ringLoadGate
+            If _ringLoaded Then Return
+            _ringLoaded = True
+            If Not _ports.Ring.Load(_ports.Clock.Invoke()) Then _ports.Log.Invoke("Remote command ring is unreadable. Remote verbs are disabled for this entry.")
+        End SyncLock
     End Sub
 
     ''' <summary>The request id of the frame: 1 to 64 characters of a-z, A-Z, 0-9, _ and - (the Go relay's rule).</summary>
@@ -884,7 +1365,7 @@ Friend NotInheritable Class ExchangeCommandTarget
         End Using
     End Function
 
-    ''' <summary>Stops the consumer: the request in progress is cancelled and the frames waiting are dropped unanswered.</summary>
+    ''' <summary>Stops the consumer: the request in progress is cancelled, live permission watches revoke, and the frames waiting are dropped unanswered.</summary>
     Public Sub Dispose() Implements IDisposable.Dispose
         Dim pending As New List(Of PendingRequest)()
         SyncLock _queueGate
@@ -892,7 +1373,18 @@ Friend NotInheritable Class ExchangeCommandTarget
             _disposed = True
             pending.AddRange(_queue)
             _queue.Clear()
+            _oobRescan = False
         End SyncLock
+        RemoveHandler _ports.Switch.Changed, AddressOf OnPolicyStateChanged
+        If _ports.AccessMode IsNot Nothing Then RemoveHandler _ports.AccessMode.Changed, AddressOf OnPolicyStateChanged
+        Dim watches As ExchangeCommandPermissionWatch()
+        SyncLock _watchGate
+            watches = _watches.ToArray()
+            _watches.Clear()
+        End SyncLock
+        For Each watch As ExchangeCommandPermissionWatch In watches
+            watch.ForceRevoke()
+        Next
         _lifetime.Cancel()
         For Each item As PendingRequest In pending
             item.Done.TrySetResult(False)

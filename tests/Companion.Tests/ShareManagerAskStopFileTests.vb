@@ -11,10 +11,18 @@ Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
 Imports Xunit
+Imports Sza.AppCommandsKit
 
 ''' <summary>`exchange ask --stop-file` (FMSWIN-1360): what the watch does today, frozen before the shared command
 ''' library's watcher replaces it. The method is reached by name, so the swap keeps that name over the library.</summary>
 Public Class ShareManagerAskStopFileTests
+
+    Private Shared Function ParseKit(words As String(), ByRef parsed As AppParsedCommand) As AppCommandRefusal
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(
+            ShareManagerCommandTable.BuildForParse(), words, AppCommandsProtocol.FmsParseOptions)
+        parsed = result.Parsed
+        Return result.Refusal
+    End Function
 
     Private Const LimitMs As Integer = 3000
 
@@ -84,11 +92,11 @@ Public Class ShareManagerAskStopFileTests
 
     <Fact>
     Public Sub A_blank_stop_file_is_refused_as_a_bad_value()
-        Dim parsed As ParsedCommand = Nothing
-        Assert.Null(CommandLineParser.Parse({"exchange", "ask", "--device", "Phone", "--question", "Go?", "--option", "yes",
-                                             "--option", "no", "--stop-file", "  "}, ShareManagerCommandTable.Build(), parsed))
-        Dim refusal As ParseRefusal = Nothing
+        Dim parsed As AppParsedCommand = Nothing
+        Assert.Null(ParseKit({"exchange", "ask", "--device", "Phone", "--question", "Go?", "--option", "yes",
+                                             "--option", "no", "--stop-file", "  "}, parsed))
+        Dim refusal As AppCommandRefusal = Nothing
         Assert.False(ShareManagerAskCli.ValidateArguments(parsed, refusal))
-        Assert.Equal("bad-argument/bad-value/--stop-file", refusal.Reason & "/" & refusal.Detail & "/" & refusal.Token)
+        Assert.Equal("bad-argument/bad-value/--stop-file", refusal.Reason & "/" & AppCommandsProtocol.MapParseDetail(refusal) & "/" & refusal.OffendingWord)
     End Sub
 End Class

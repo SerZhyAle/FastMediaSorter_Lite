@@ -214,7 +214,9 @@ Namespace Dialogs
                     _host.PrepareDialog(hwnd, _ownerHandle)
                 End If
                 Dim refHwnd As IntPtr = If(_ownerHandle <> IntPtr.Zero, _ownerHandle, hwnd)
-                ApplyWorkAreaLimits(_spec.Width, CurrentMetrics(), refHwnd, 0.0, applyWidth:=Not (TypeOf _view Is HandOverView))
+                If Not (TypeOf _view Is HandOverView AndAlso _view.Resizable) Then
+                    ApplyWorkAreaLimits(_spec.Width, CurrentMetrics(), refHwnd, 0.0, applyWidth:=True)
+                End If
                 CenterOverOwner()
             End If
         End Sub

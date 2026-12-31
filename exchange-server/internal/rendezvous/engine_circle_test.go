@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -122,6 +123,8 @@ func TestCircleRecordPutPersistsAndClears(t *testing.T) {
 	if err := bc.Send(&wire.Subscribe{}); err != nil {
 		t.Fatal(err)
 	}
+	// subscribe has no answer: without this wait the put below can win and push to nobody
+	eventually(t, "the second device to subscribe", func() bool { return env.Dir.Counts().Subscribers == 1 })
 
 	circleJSON := json.RawMessage(fmt.Sprintf(`{"v":1,"id":%q,"epoch":1,"tag":%q,"extra":"keep"}`, b64urlRand(t, 16), b64urlRand(t, 32)))
 	ans, err := ac.Request(&wire.CircleRecordPut{Circle: circleJSON}, 2*time.Second, wire.TypeCircleOK, wire.TypeRefused)
@@ -238,10 +241,11 @@ func TestCircleLiveRelaysStampFromAndDropOfflineAbort(t *testing.T) {
 }
 
 func TestCircleSASRateLimitAndCheckOrder(t *testing.T) {
+	var nowMu sync.Mutex
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	o := looseOpts("alice", "bob", "guest1")
 	o.Sealed, o.Circle = true, true
-	o.Now = func() time.Time { return now }
+	o.Now = func() time.Time { nowMu.Lock(); defer nowMu.Unlock(); return now }
 	p := testkit.TestParams()
 	p.CircleBoxesPerAccount = 2
 	p.CircleBytesPerAccount = 1024
@@ -300,7 +304,9 @@ func TestCircleSASRateLimitAndCheckOrder(t *testing.T) {
 	_, _ = bc.Await(2*time.Second, wire.TypeCircleSASStart)
 
 	// Advance clock by 10 minutes -> alice allowed again.
+	nowMu.Lock()
 	now = now.Add(10 * time.Minute)
+	nowMu.Unlock()
 	ans, _ = a1c.Request(&wire.CircleSASStart{ToDeviceID: a2.ID, SessionID: b64urlRand(t, 16), Commit: b64urlRand(t, 32)}, 2*time.Second, wire.TypeCircleOK)
 	if ans.TypeName() != wire.TypeCircleOK {
 		t.Fatalf("alice should recover after 10 min: %+v", ans)
@@ -468,10 +474,11 @@ func TestCircleStrictLogRedaction(t *testing.T) {
 }
 
 func TestCircleOfflinePickupMultiRecipientPagingAndExpiry(t *testing.T) {
+	var nowMu sync.Mutex
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
 	o := looseOpts("alice")
 	o.Sealed, o.Circle = true, true
-	o.Now = func() time.Time { return now }
+	o.Now = func() time.Time { nowMu.Lock(); defer nowMu.Unlock(); return now }
 	p := testkit.TestParams()
 	p.SweepInterval = time.Hour
 	o.Params = &p
@@ -564,13 +571,19 @@ func TestCircleOfflinePickupMultiRecipientPagingAndExpiry(t *testing.T) {
 		ToDeviceIDs: []string{b.ID}, Box: json.RawMessage(`{"ct":"j"}`),
 	}, 2*time.Second, wire.TypeCircleOK)
 	_, _ = bc.Await(2*time.Second, wire.TypeCircleBoxArrived)
+	nowMu.Lock()
 	now = now.Add(circle.RetentionJoin)
-	env.Engine.Sweep(now)
+	cur := now
+	nowMu.Unlock()
+	env.Engine.Sweep(cur)
 	if boxes, _ := env.Circle.Usage("alice"); boxes != 4 {
 		t.Fatalf("expected join box expired and 4 secret boxes kept, got %d", boxes)
 	}
+	nowMu.Lock()
 	now = now.Add(circle.RetentionSecret - circle.RetentionJoin)
-	env.Engine.Sweep(now)
+	cur = now
+	nowMu.Unlock()
+	env.Engine.Sweep(cur)
 	if boxes, _ := env.Circle.Usage("alice"); boxes != 0 {
 		t.Fatalf("expected all secret boxes expired at 30d, got %d", boxes)
 	}
@@ -631,6 +644,137 @@ func TestCirclePasswordChangeKeepDevicesAndOperatorReset(t *testing.T) {
 	}
 	if _, st := env.Accounts.Hello(a.ID, pcAns2.(*wire.PasswordChanged).DeviceToken); st != accounts.HelloSignedOut {
 		t.Fatalf("caller should be signed-out after operator reset, got %v", st)
+	}
+}
+
+func TestCircleOlderBuildEnrollKeepsRecordAndGuestDowngradeClearsIt(t *testing.T) {
+	o := looseOpts("alice")
+	o.Sealed, o.Circle = true, true
+	env := testkit.StartServer(t, o)
+
+	a := env.NewDevice("alice")
+	ac, _ := startCircleControl(t, a, true)
+	defer a.Close()
+	b := env.NewDevice("alice")
+	bc, _ := startCircleControl(t, b, true)
+	defer b.Close()
+
+	circleRec := json.RawMessage(fmt.Sprintf(`{"v":1,"id":%q,"epoch":1,"tag":%q}`, b64urlRand(t, 16), b64urlRand(t, 32)))
+	ans, err := ac.Request(&wire.CircleRecordPut{Circle: circleRec}, 2*time.Second, wire.TypeCircleOK, wire.TypeRefused)
+	if err != nil || ans.TypeName() != wire.TypeCircleOK {
+		t.Fatalf("circle-record-put: %v %+v", err, ans)
+	}
+
+	// Older build re-enrolls same deviceId & e2eKey without circle and without circle-v1.
+	a.Capabilities = []string{wire.E2ECapability}
+	enOld, err := a.Enroll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := enOld.(*wire.Enrolled); !ok {
+		t.Fatalf("older enroll got %T (%+v)", enOld, enOld)
+	}
+	if _, err := a.OnlineQuietly(); err != nil {
+		t.Fatal(err)
+	}
+	snapOld, err := bc.ListDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var devAOld struct {
+		Capabilities []string        `json:"capabilities"`
+		Circle       json.RawMessage `json:"circle"`
+	}
+	foundOld := false
+	for _, raw := range snapOld.Devices {
+		var hdr struct {
+			DeviceID string `json:"deviceId"`
+		}
+		_ = json.Unmarshal(raw, &hdr)
+		if hdr.DeviceID == a.ID {
+			if err := json.Unmarshal(raw, &devAOld); err != nil {
+				t.Fatal(err)
+			}
+			foundOld = true
+		}
+	}
+	if !foundOld {
+		t.Fatal("devA missing after older-build enroll")
+	}
+	if string(devAOld.Circle) != string(circleRec) {
+		t.Fatalf("circle not preserved after older-build enroll: got %s want %s", devAOld.Circle, circleRec)
+	}
+	if slices.Contains(devAOld.Capabilities, wire.CapabilityCircle) {
+		t.Fatalf("expected circle-v1 absent after older-build enroll, got %v", devAOld.Capabilities)
+	}
+
+	// Kept record grants nothing: join-request and box-put are refused no-receiver.
+	lid, proof := b64urlRand(t, 16), b64urlRand(t, 32)
+	ans, _ = bc.Request(&wire.CircleJoinRequest{ToDeviceID: a.ID, LinkID: lid, Proof: proof}, 2*time.Second, wire.TypeRefused)
+	refusedWith(t, ans, wire.ReasonNoReceiver)
+	ans, _ = bc.Request(&wire.CircleBoxPut{
+		BoxID: b64urlRand(t, 16), Kind: wire.CircleBoxKindSecret, ContextRef: "1", Epoch: u32p(1),
+		ToDeviceIDs: []string{a.ID}, Box: json.RawMessage(`{"ct":"AA"}`),
+	}, 2*time.Second, wire.TypeRefused)
+	refusedWith(t, ans, wire.ReasonNoReceiver)
+
+	// hello with another productVersion leaves circle untouched.
+	conn, err := testkit.DialTLS(a.Addr, a.Pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Send(&wire.Hello{DeviceID: a.ID, DeviceToken: a.Token, ProductVersion: "26.12.20.1851"}); err != nil {
+		conn.Close()
+		t.Fatal(err)
+	}
+	if r, err := conn.Recv(5 * time.Second); err != nil || r.TypeName() != wire.TypeWelcome {
+		conn.Close()
+		t.Fatalf("hello: %v %+v", err, r)
+	}
+	conn.Close()
+	snapHello, err := bc.ListDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bytesJoinDevices(snapHello.Devices)), string(circleRec)) {
+		t.Fatalf("hello wiped circle record: %s", bytesJoinDevices(snapHello.Devices))
+	}
+
+	// Newer build returns with circle-v1 and no circle: record stays intact and join-request succeeds.
+	a.Capabilities = []string{wire.E2ECapability, wire.CapabilityCircle}
+	if enNew, err := a.Enroll(); err != nil {
+		t.Fatal(err)
+	} else if _, ok := enNew.(*wire.Enrolled); !ok {
+		t.Fatalf("newer enroll got %T (%+v)", enNew, enNew)
+	}
+	if _, err := a.OnlineQuietly(); err != nil {
+		t.Fatal(err)
+	}
+	snapNew, err := bc.ListDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(bytesJoinDevices(snapNew.Devices)), string(circleRec)) {
+		t.Fatalf("circle record lost on newer-build return: %s", bytesJoinDevices(snapNew.Devices))
+	}
+	ans, err = bc.Request(&wire.CircleJoinRequest{ToDeviceID: a.ID, LinkID: lid, Proof: proof}, 2*time.Second, wire.TypeCircleOK, wire.TypeRefused)
+	if err != nil || ans.TypeName() != wire.TypeCircleOK {
+		t.Fatalf("join-request after newer-build return: %v %+v", err, ans)
+	}
+
+	// Guest downgrade clears circle from both live directory and accounts store.
+	if _, err := env.Ops.SetKind("alice", accounts.KindGuest); err != nil {
+		t.Fatal(err)
+	}
+	snapGuest, err := bc.ListDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(bytesJoinDevices(snapGuest.Devices)), `"circle"`) {
+		t.Fatalf("circle still in live directory after guest downgrade: %s", bytesJoinDevices(snapGuest.Devices))
+	}
+	if d, ok := env.Accounts.Device("alice", a.ID); !ok || len(d.Circle) != 0 {
+		t.Fatalf("circle still in accounts store after guest downgrade: %s", d.Circle)
 	}
 }
 

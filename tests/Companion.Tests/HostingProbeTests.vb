@@ -15,16 +15,37 @@ Public Class HostingProbeTests
     Implements IDisposable
 
     Private ReadOnly _manage As Func(Of ServiceControl.ManageAction, List(Of String), List(Of String), ServiceControl.ManageResult)
+    Private ReadOnly _resume As Func(Of Task)
 
     Public Sub New()
         _manage = ServiceCommandRunner.Manage
+        _resume = ServiceCommandRunner.Resume
         HostingProbe.Override = Nothing
     End Sub
 
     Public Sub Dispose() Implements IDisposable.Dispose
         HostingProbe.Override = Nothing
         ServiceCommandRunner.Manage = _manage
+        ServiceCommandRunner.Resume = _resume
     End Sub
+
+    <Fact>
+    Public Async Function Returning_from_the_service_starts_this_programs_own_sharing_again() As Task
+        Dim resumed As Integer = 0
+        ServiceCommandRunner.Resume = Function()
+                                          resumed += 1
+                                          Return Task.CompletedTask
+                                      End Function
+        ServiceCommandRunner.Manage = Function(a, r, ro) ServiceControl.ManageResult.Declined
+        Await ServiceCommandRunner.RunAsync(ServiceControl.ManageAction.MigrateToUser, Nothing, Nothing)
+        Assert.Equal(0, resumed)
+
+        ServiceCommandRunner.Manage = Function(a, r, ro) ServiceControl.ManageResult.Succeeded
+        Await ServiceCommandRunner.RunAsync(ServiceControl.ManageAction.Repair, Nothing, Nothing)
+        Assert.Equal(0, resumed)
+        Await ServiceCommandRunner.RunAsync(ServiceControl.ManageAction.MigrateToUser, Nothing, Nothing)
+        Assert.Equal(1, resumed)
+    End Function
 
     Private Shared Function StatusWith(ParamArray roots As ShareFolder()) As WorkerStatus
         Return New WorkerStatus With {.Running = True, .Roots = New List(Of ShareFolder)(roots)}

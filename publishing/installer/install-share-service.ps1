@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     The single elevated, auditable helper for the Fast Media Sorter & Sharing: Folder Share Server edition
     (SPECIFICATION_SHARE_SYSTEM_SERVICE.md §3.2, §3.3, §3.4, §4.3).
@@ -49,13 +49,13 @@
     names each cause, and the closing line says "completed WITH WARNINGS".
 
 .PARAMETER Action
-    install | repair | remove | start | stop | migrate-to-server | migrate-to-user |
-    grant-roots
+    install | repair | remove | start | stop | restart | migrate-to-server | migrate-to-user |
+    grant-roots | repair-disk-state
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('install', 'repair', 'remove', 'start', 'stop', 'restart', 'migrate-to-server', 'migrate-to-user', 'grant-roots')]
+    [ValidateSet('install', 'repair', 'remove', 'start', 'stop', 'restart', 'migrate-to-server', 'migrate-to-user', 'grant-roots', 'repair-disk-state')]
     [string]$Action,
 
     # Absolute path of companion\fms-share-worker.exe in the installed folder.
@@ -841,14 +841,63 @@ function Set-MachineDataDirAcl {
 # followed or deleted, since its owner may have put a link inside - and the worker
 # creates a fresh one with its own ACL.
 function Move-UntrustedWorkerStateAside {
-    $dir = Join-Path $DataDir 'filedo-state'
-    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { return }
-    $owner = Get-OwnerSid $dir
-    if (-not $owner) { return }
-    if ($owner -eq $SidSystem -or $owner -eq $SidAdmins) { return }
-    $aside = '{0}.untrusted-{1:yyyyMMddHHmmss}' -f $dir, (Get-Date)
-    Write-Log "moving '$dir' (owned by $owner) aside to '$aside'"
-    Move-Item -LiteralPath $dir -Destination $aside -Force
+    foreach ($name in @('filedo-state', 'disk-credentials')) {
+        $dir = Join-Path $DataDir $name
+        $attr = Get-RawAttributes $dir
+        if ($null -eq $attr) { continue }
+        if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -or -not ($attr -band [System.IO.FileAttributes]::Directory)) {
+            Write-Log "skipping '$dir': it is not a plain directory"
+            continue
+        }
+        $owner = Get-OwnerSid $dir
+        if (-not $owner) { continue }
+        if ($owner -eq $SidSystem -or $owner -eq $SidAdmins) { continue }
+        $base = '{0}.untrusted-{1:yyyyMMddHHmmss}' -f $dir, (Get-Date)
+        $aside = $base
+        $n = 1
+        while ($null -ne (Get-RawAttributes $aside)) {
+            $aside = '{0}-{1}' -f $base, $n
+            $n++
+        }
+        Write-Log "moving '$dir' (owned by $owner) aside to '$aside'"
+        [System.IO.Directory]::Move($dir, $aside)
+    }
+}
+
+# The opposite transition (service -> ordinary mode): the service created
+# <DataDir>\filedo-state and <DataDir>\disk-credentials with SYSTEM-only DACLs,
+# so a foreground worker cannot enter them. Rename them aside WITHOUT loosening
+# their DACL so saved service credentials remain protected from ordinary users
+# and the ordinary-mode worker creates fresh folders (asking for passwords again
+# where needed).
+function Move-ServiceWorkerStateAside {
+    foreach ($name in @('filedo-state', 'disk-credentials')) {
+        $dir = Join-Path $DataDir $name
+        $attr = Get-RawAttributes $dir
+        if ($null -eq $attr) { continue }
+        if (($attr -band [System.IO.FileAttributes]::ReparsePoint) -or -not ($attr -band [System.IO.FileAttributes]::Directory)) {
+            Write-Log "skipping '$dir': it is not a plain directory"
+            continue
+        }
+        $owner = Get-OwnerSid $dir
+        if ($owner -and $owner -ne $SidSystem -and $owner -ne $SidAdmins) { continue }
+        $base = '{0}.service-{1:yyyyMMddHHmmss}' -f $dir, (Get-Date)
+        $aside = $base
+        $n = 1
+        while ($null -ne (Get-RawAttributes $aside)) {
+            $aside = '{0}-{1}' -f $base, $n
+            $n++
+        }
+        Write-Log ("moving service state '{0}' (owner: {1}) aside to '{2}'" -f $dir, $(if ($owner) { $owner } else { 'restricted' }), $aside)
+        # Tidying, not a condition: the SYSTEM-only DACL can refuse an administrator the rename,
+        # and the ordinary-mode worker then keeps its state in <name>.<SID> beside it. Everything
+        # else is done by now, so a refusal here must not report the whole return as failed.
+        try {
+            [System.IO.Directory]::Move($dir, $aside)
+        } catch {
+            Write-Log "WARNING: '$dir' stays where it is ($($_.Exception.Message.Trim())) - the worker uses its own folder beside it"
+        }
+    }
 }
 
 # The one way the machine state directory comes into use by an action that writes to it
@@ -1812,6 +1861,9 @@ function Set-FirewallRule([bool]$enable) {
     & netsh.exe advfirewall firewall add rule name="$FirewallRule" dir=in action=allow `
         program="$script:ServiceExePath" protocol=TCP profile=domain,private,public enable=yes | Out-Null
     if ($LASTEXITCODE -ne 0) { Fail "could not add the firewall rule (netsh exit $LASTEXITCODE)" 8 }
+    & netsh.exe advfirewall firewall add rule name="$FirewallRule" dir=in action=allow `
+        program="$script:ServiceExePath" protocol=UDP profile=domain,private,public enable=yes | Out-Null
+    if ($LASTEXITCODE -ne 0) { Fail "could not add the UDP firewall rule (netsh exit $LASTEXITCODE)" 8 }
     Write-Log "firewall rule in place for $script:ServiceExePath"
     Remove-StaleWorkerRules
 }
@@ -1937,6 +1989,7 @@ switch ($Action) {
         }
         Revoke-Roots
         Remove-ServiceBinaries
+        Move-ServiceWorkerStateAside
         # The state directory is deliberately LEFT in place: it holds the identity the
         # phones pinned. Deleting it is a separate, explicit choice.
         if ($script:RevokeIncomplete) {
@@ -1983,7 +2036,11 @@ switch ($Action) {
             Write-Log ("stopping worker pid {0} (session {1}, '{2}')" -f $_.Id, $_.SessionId, $procPath)
             try { $_.Kill(); [void]$_.WaitForExit(5000) } catch { }
         }
-        $sourceDir = Resolve-UserDataDir $UserDataDir
+        # With an explicit -ManageSid the caller is the Share Manager of that very user (never
+        # Setup, which does not know the user), so -UserDataDir is a fact and not a hint. An
+        # empty one means there is nothing to migrate: scanning the profiles here adopted the
+        # forgotten state of ANOTHER Windows account and stopped on its foreign host key.
+        $sourceDir = if ($ManageSid) { $UserDataDir } else { Resolve-UserDataDir $UserDataDir }
         # Resolved from the state directory that actually holds the identity, not from
         # the elevating administrator's profile - see Resolve-ManagementSid.
         $ManageSid = Resolve-ManagementSid $ManageSid $sourceDir
@@ -2050,7 +2107,21 @@ switch ($Action) {
         $script:ServiceExePath = $ExePath
         Set-FirewallRule $true
         Remove-ServiceBinaries
+        if (-not $script:DataDirDistrust) {
+            Move-ServiceWorkerStateAside
+        }
         Write-Log 'returned to User edition hosting. Start the Share Manager to resume sharing.'
+    }
+
+    'repair-disk-state' {
+        Assert-DataDir
+        if ($null -eq (Get-RawAttributes $DataDir)) {
+            Write-Log "state directory '$DataDir' does not exist - nothing to repair"
+        } elseif (Get-ServiceOrNull) {
+            Move-UntrustedWorkerStateAside
+        } else {
+            Move-ServiceWorkerStateAside
+        }
     }
 
     'grant-roots' {

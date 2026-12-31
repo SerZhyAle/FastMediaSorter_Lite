@@ -50,8 +50,10 @@ Public Class ManagerCommandQueueTests
                 Dim done As New TaskCompletionSource(Of Exception)(TaskCreationOptions.RunContinuationsAsynchronously)
                 AddHandler queue.OpCompleted, Sub(s, e) done.TrySetResult(e.Error_Info)
                 Assert.True(queue.Enqueue(op))
-                Assert.Null(Await done.Task.WaitAsync(TimeSpan.FromSeconds(10)))
-                Assert.True(Await queue.WaitForQuiescenceAsync(TimeSpan.FromSeconds(10)))
+                ' The queue's reader waits for a pool thread, and at the start of the full suite the parallel tests hold them all:
+                ' this bound only tells a hang from a wait.
+                Assert.Null(Await done.Task.WaitAsync(TimeSpan.FromSeconds(60)))
+                Assert.True(Await queue.WaitForQuiescenceAsync(TimeSpan.FromSeconds(60)))
                 queue.CompleteAdmission()
                 Assert.Equal(StatOutcome.Found, request.Destination.Directory.StatEntry(op.Destination).Outcome)
                 Assert.Equal(StatOutcome.Found, request.Source.Directory.StatEntry(op.Source).Outcome)

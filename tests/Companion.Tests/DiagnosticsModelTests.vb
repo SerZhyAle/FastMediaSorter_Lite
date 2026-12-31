@@ -270,14 +270,14 @@ Public Class DiagnosticsModelTests
     ' --- folders for the phone -----------------------------------------------------------------------------
 
     <Fact>
-    Public Sub Server_features_off_fails_and_the_rest_waits_for_them()
+    Public Sub Server_features_off_is_neutral_and_the_rest_waits_for_them()
         Dim r As DiagnosticReadings = SftpOnly()
         r.ServerFeaturesOn = False
         Dim lines As List(Of DiagnosticLine) = DiagnosticsModel.Checks(r).Where(Function(l) l.Part = DiagnosticPart.Sftp).ToList()
         Assert.Equal(New DiagnosticCheck() {DiagnosticCheck.ServerFeatures, DiagnosticCheck.Worker,
                                             DiagnosticCheck.Listener, DiagnosticCheck.Firewall},
                      lines.Select(Function(l) l.Check).ToArray())
-        Assert.Equal(DiagnosticVerdict.Fails, lines(0).Verdict)
+        Assert.Equal(DiagnosticVerdict.NotChecked, lines(0).Verdict)
         Assert.Equal(DiagnosticAction.EnableServerFeatures, lines(0).Action)
         Assert.All(lines.Skip(1), Sub(l) Assert.Equal(DiagnosticVerdict.NotChecked, l.Verdict))
     End Sub
@@ -335,6 +335,30 @@ Public Class DiagnosticsModelTests
         Assert.Equal(DiagnosticVerdict.Fails, stoppedLine.Verdict)
         Assert.Equal(DiagnosticAction.RevealNetworkPort, stoppedLine.Action)
         Assert.Contains("2222", stoppedLine.Reason)
+    End Sub
+
+    <Theory>
+    <InlineData(False, False, False, False, "", "server-features", "not-checked")>
+    <InlineData(True, True, False, False, "", "listener", "not-checked")>
+    <InlineData(True, True, True, True, "", "listener", "works")>
+    <InlineData(True, True, True, False, "", "listener", "fails")>
+    <InlineData(True, True, False, False, "port busy", "listener", "fails")>
+    Public Sub Personal_mode_listener_states_follow_whether_local_server_was_switched_on_or_failed(
+            featuresOn As Boolean, personalActive As Boolean, strictOn As Boolean,
+            sftpRunning As Boolean, portWarning As String,
+            expectedCheck As String, expectedVerdict As String)
+        Dim r As DiagnosticReadings = SftpOnly()
+        r.ServerFeaturesOn = featuresOn
+        r.PersonalCircleActive = personalActive
+        r.StrictServerFeaturesOn = strictOn
+        r.SftpRunning = sftpRunning
+        r.PortWarning = portWarning
+        Dim line As DiagnosticLine = DiagnosticsModel.Checks(r).Single(Function(l) String.Equals(DiagnosticsModel.CheckToken(l.Check), expectedCheck, StringComparison.Ordinal))
+        Assert.Equal(expectedVerdict, DiagnosticsModel.VerdictToken(line.Verdict))
+        If personalActive AndAlso Not strictOn AndAlso Not sftpRunning AndAlso portWarning.Length = 0 Then
+            Assert.Equal("Не нужен: устройства подключаются через сервер обмена.", line.Reason)
+            Assert.Equal(DiagnosticAction.None, line.Action)
+        End If
     End Sub
 
     <Fact>
@@ -811,6 +835,23 @@ Public Class DiagnosticsModelTests
         For Each text As String In texts
             Assert.False(Cyrillic.IsMatch(text), "an English line still carries the Russian source: " & text)
         Next
+    End Sub
+
+    <Fact>
+    Public Sub Explicit_block_rule_fails_firewall_check_even_when_stopped_or_features_off()
+        Dim stopped As DiagnosticReadings = SftpOnly()
+        stopped.SftpRunning = False
+        stopped.FirewallBlockRuleFound = True
+        Dim stoppedLine As DiagnosticLine = One(DiagnosticsModel.Checks(stopped), DiagnosticCheck.Firewall)
+        Assert.Equal(DiagnosticVerdict.Fails, stoppedLine.Verdict)
+        Assert.Equal(DiagnosticAction.PortRepair, stoppedLine.Action)
+
+        Dim off As DiagnosticReadings = SftpOnly()
+        off.ServerFeaturesOn = False
+        off.FirewallBlockRuleFound = True
+        Dim offLine As DiagnosticLine = One(DiagnosticsModel.Checks(off), DiagnosticCheck.Firewall)
+        Assert.Equal(DiagnosticVerdict.Fails, offLine.Verdict)
+        Assert.Equal(DiagnosticAction.PortRepair, offLine.Action)
     End Sub
 
 End Class

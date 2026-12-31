@@ -45,12 +45,30 @@ Friend Module SettingsWindowViewerOpener
         If Not wasOpen Then AddHandler opened.Closed, Sub() viewer.ReleaseAlwaysOnTop()
     End Sub
 
-    ''' <summary>FMSWIN-0778 (REMOTE-CONTROL 0.21, WINDOW.md section 3): opens the standalone External control window
-    ''' (one instance, 720x600 default, 560x480 minimum). Turning the switch on from Settings opens it on view-this at T3.</summary>
-    Friend Sub OpenExternalControl(Optional openedFromSwitchOn As Boolean = False)
+    ''' <summary>FMSWIN-1488: opens the standalone My devices window (one instance, 720x600 default, 560x480 minimum).</summary>
+    Friend Sub OpenMyDevicesWindow()
         Dim viewer As Main_Form = Main_Form
         If viewer.InvokeRequired Then
-            viewer.BeginInvoke(New MethodInvoker(Sub() OpenExternalControl(openedFromSwitchOn)))
+            viewer.BeginInvoke(New MethodInvoker(Sub() OpenMyDevicesWindow()))
+            Return
+        End If
+        Dim spec As WindowSpec = ViewerUiCatalog.MyDevices(SettingsWindowOpener.SettingsContext())
+        If Main_Form.SyncKitTopMost Is Nothing Then
+            Main_Form.SyncKitTopMost = AddressOf KitWindows.SyncTopMost
+        End If
+        Dim wasOpen As Boolean = KitWindows.Find(MyDevicesPage.WindowId) IsNot Nothing
+        Dim opened As Sza.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, MyDevicesPage.WindowId, Nothing)
+        If opened Is Nothing Then Return
+        viewer.HoldAlwaysOnTop()
+        If Not wasOpen Then AddHandler opened.Closed, Sub() viewer.ReleaseAlwaysOnTop()
+    End Sub
+
+    ''' <summary>FMSWIN-0778 (REMOTE-CONTROL 0.21, WINDOW.md section 3): opens the standalone External control window
+    ''' (one instance, 720x600 default, 560x480 minimum). Turning the switch on from Settings opens it on view-this at T3.</summary>
+    Friend Sub OpenExternalControl(Optional openedFromSwitchOn As Boolean = False, Optional targetRow As String = Nothing)
+        Dim viewer As Main_Form = Main_Form
+        If viewer.InvokeRequired Then
+            viewer.BeginInvoke(New MethodInvoker(Sub() OpenExternalControl(openedFromSwitchOn, targetRow)))
             Return
         End If
         If openedFromSwitchOn Then ExternalControlViewerHost.MarkOpenedFromSwitchOn()
@@ -59,8 +77,10 @@ Friend Module SettingsWindowViewerOpener
             Main_Form.SyncKitTopMost = AddressOf KitWindows.SyncTopMost
         End If
         Dim wasOpen As Boolean = KitWindows.Find(ExternalControlPage.WindowId) IsNot Nothing
-        Dim targetRow As String = If(openedFromSwitchOn, ExternalControlKeys.T3, Nothing)
-        Dim opened As Sza.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, ExternalControlPage.WindowId, targetRow)
+        Dim resolvedTarget As String = If(String.IsNullOrEmpty(targetRow),
+                                          If(openedFromSwitchOn, ExternalControlKeys.T3, Nothing),
+                                          targetRow)
+        Dim opened As Sza.UiKit.Shell.KitWindow = KitWindows.Open(viewer, spec, ExternalControlPage.WindowId, resolvedTarget)
         If opened Is Nothing Then Return
         viewer.HoldAlwaysOnTop()
         If Not wasOpen Then AddHandler opened.Closed, Sub() viewer.ReleaseAlwaysOnTop()
@@ -566,6 +586,10 @@ Friend NotInheritable Class MainFormSettingsHost
     Public Sub OpenExternalControlForDevice(deviceId As String) Implements ISettingsViewerHost.OpenExternalControlForDevice
         ExternalControlViewerHost.SelectDeviceForControl(deviceId)
         OpenExternalControl(openedFromSwitchOn:=False)
+    End Sub
+
+    Public Sub OpenMyDevices() Implements ISettingsViewerHost.OpenMyDevices
+        OpenMyDevicesWindow()
     End Sub
 
     Public Sub OpenDevicesSettings() Implements ISettingsViewerHost.OpenDevicesSettings

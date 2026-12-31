@@ -81,6 +81,7 @@ trap {
 }
 
 $exeName = 'FastMediaSorterCompanion.exe'
+$dllName = 'FastMediaSorterCompanion.dll'
 $idKey = 'FmsDriveClientId'
 $secretKey = 'FmsDriveClientSecret'
 $codeMarker = 'ExchangeDriveClientConfig'
@@ -152,15 +153,50 @@ function Measure-Artifact([string]$Name, [byte[]]$Bytes) {
     return [pscustomobject]@{ Name = $Name; Code = $code; Note = 'client pair present'; Hash = (Get-PairHash $id $secret) }
 }
 
+function Resolve-PairedCompanionDll([string]$ExePath) {
+    $dir = [IO.Path]::GetDirectoryName($ExePath)
+    if ([string]::IsNullOrWhiteSpace($dir)) { return $null }
+    foreach ($candidate in @(
+        (Join-Path $dir "app\$dllName"),
+        (Join-Path $dir $dllName)
+    )) {
+        if (Test-FileDoPath -Path $candidate -PathType Leaf) { return $candidate }
+    }
+    return $null
+}
+
 $results = [Collections.Generic.List[object]]::new()
 foreach ($t in $targets) {
     $full = Resolve-FileDoPath -Path $t
     if (Test-FileDoPath -Path $full -PathType Container) {
-        $found = @(Get-FileDoFiles -Path $full -Name $exeName)
-        $found += @(Get-FileDoFiles -Path $full -Name 'FastMediaSorterCompanion.previous-*.exe' | Where-Object { -not $AllowRollbackCopies })
-        if ($found.Count -eq 0) { $results.Add([pscustomobject]@{ Name = $full; Code = 2; Note = "no $exeName in the folder"; Hash = $null }); continue }
-        # Native binary read: scans raw PE/managed bytes for serialized AssemblyMetadata blobs.
-        foreach ($f in $found) { $results.Add((Measure-Artifact $f.fullPath ([IO.File]::ReadAllBytes($f.fullPath)))) }
+        $dlls = @(Get-FileDoFiles -Path $full -Name $dllName)
+        $exes = @(Get-FileDoFiles -Path $full -Name $exeName)
+        $rollbacks = @(Get-FileDoFiles -Path $full -Name 'FastMediaSorterCompanion.previous-*.exe' | Where-Object { -not $AllowRollbackCopies })
+        if ($dlls.Count -eq 0 -and $exes.Count -eq 0 -and $rollbacks.Count -eq 0) {
+            $results.Add([pscustomobject]@{ Name = $full; Code = 2; Note = "no $exeName or $dllName in the folder"; Hash = $null })
+            continue
+        }
+        $pairedExes = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($d in $dlls) {
+            # Native binary read: scans raw PE/managed bytes for serialized AssemblyMetadata blobs.
+            $results.Add((Measure-Artifact $d.fullPath ([IO.File]::ReadAllBytes($d.fullPath))))
+            $dDir = [IO.Path]::GetDirectoryName($d.fullPath)
+            if ($dDir) {
+                $dLeaf = [IO.Path]::GetFileName($dDir)
+                $ownerDir = if ($dLeaf -ieq 'app') { [IO.Path]::GetDirectoryName($dDir) } else { $dDir }
+                if ($ownerDir) { [void]$pairedExes.Add((Join-Path $ownerDir $exeName)) }
+            }
+        }
+        foreach ($f in $exes) {
+            $bytes = [IO.File]::ReadAllBytes($f.fullPath)
+            if ($pairedExes.Contains($f.fullPath) -and $latin1.GetString($bytes).IndexOf($codeMarker, [StringComparison]::Ordinal) -lt 0) {
+                continue
+            }
+            $results.Add((Measure-Artifact $f.fullPath $bytes))
+        }
+        foreach ($r in $rollbacks) {
+            $results.Add((Measure-Artifact $r.fullPath ([IO.File]::ReadAllBytes($r.fullPath))))
+        }
         continue
     }
     $ext = [IO.Path]::GetExtension($full).ToLowerInvariant()
@@ -169,9 +205,37 @@ foreach ($t in $targets) {
         # Native zip on purpose: the binary carries the client pair, so it is read in memory and never extracted to disk.
         $zip = [IO.Compression.ZipFile]::OpenRead($full)
         try {
-            $entries = @($zip.Entries | Where-Object { $_.Name -eq $exeName -or ($_.Name -like 'FastMediaSorterCompanion.previous-*.exe' -and -not $AllowRollbackCopies) })
-            if ($entries.Count -eq 0) { $results.Add([pscustomobject]@{ Name = $full; Code = 2; Note = "no $exeName in the archive"; Hash = $null }) }
-            foreach ($e in $entries) {
+            $dllEntries = @($zip.Entries | Where-Object { $_.Name -ieq $dllName })
+            $exeEntries = @($zip.Entries | Where-Object { $_.Name -ieq $exeName })
+            $rollbackEntries = @($zip.Entries | Where-Object { $_.Name -like 'FastMediaSorterCompanion.previous-*.exe' -and -not $AllowRollbackCopies })
+            if ($dllEntries.Count -eq 0 -and $exeEntries.Count -eq 0 -and $rollbackEntries.Count -eq 0) {
+                $results.Add([pscustomobject]@{ Name = $full; Code = 2; Note = "no $exeName or $dllName in the archive"; Hash = $null })
+            }
+            $pairedZipExes = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($e in $dllEntries) {
+                $ms = [IO.MemoryStream]::new()
+                $s = $e.Open(); try { $s.CopyTo($ms) } finally { $s.Dispose() }
+                $results.Add((Measure-Artifact "$full!$($e.FullName)" $ms.ToArray()))
+                $norm = ($e.FullName -replace '\\', '/')
+                $slash = $norm.LastIndexOf('/')
+                $entryDir = if ($slash -ge 0) { $norm.Substring(0, $slash) } else { '' }
+                $dirSlash = $entryDir.LastIndexOf('/')
+                $dirLeaf = if ($dirSlash -ge 0) { $entryDir.Substring($dirSlash + 1) } else { $entryDir }
+                $ownerDir = if ($dirLeaf -ieq 'app') { if ($dirSlash -ge 0) { $entryDir.Substring(0, $dirSlash) } else { '' } } else { $entryDir }
+                $ownerExe = if ($ownerDir) { "$ownerDir/$exeName" } else { $exeName }
+                [void]$pairedZipExes.Add($ownerExe)
+            }
+            foreach ($e in $exeEntries) {
+                $ms = [IO.MemoryStream]::new()
+                $s = $e.Open(); try { $s.CopyTo($ms) } finally { $s.Dispose() }
+                $bytes = $ms.ToArray()
+                $normExe = ($e.FullName -replace '\\', '/')
+                if ($pairedZipExes.Contains($normExe) -and $latin1.GetString($bytes).IndexOf($codeMarker, [StringComparison]::Ordinal) -lt 0) {
+                    continue
+                }
+                $results.Add((Measure-Artifact "$full!$($e.FullName)" $bytes))
+            }
+            foreach ($e in $rollbackEntries) {
                 $ms = [IO.MemoryStream]::new()
                 $s = $e.Open(); try { $s.CopyTo($ms) } finally { $s.Dispose() }
                 $results.Add((Measure-Artifact "$full!$($e.FullName)" $ms.ToArray()))
@@ -184,7 +248,16 @@ foreach ($t in $targets) {
         continue
     }
     # Native binary read: scans raw PE/managed bytes for serialized AssemblyMetadata blobs.
-    $results.Add((Measure-Artifact $full ([IO.File]::ReadAllBytes($full))))
+    $leaf = [IO.Path]::GetFileName($full)
+    $bytes = [IO.File]::ReadAllBytes($full)
+    if ($leaf -ieq $exeName -and $latin1.GetString($bytes).IndexOf($codeMarker, [StringComparison]::Ordinal) -lt 0) {
+        $pairedDll = Resolve-PairedCompanionDll $full
+        if ($pairedDll) {
+            $results.Add((Measure-Artifact $pairedDll ([IO.File]::ReadAllBytes($pairedDll))))
+            continue
+        }
+    }
+    $results.Add((Measure-Artifact $full $bytes))
 }
 
 # 5. one client across every configured artifact of the run

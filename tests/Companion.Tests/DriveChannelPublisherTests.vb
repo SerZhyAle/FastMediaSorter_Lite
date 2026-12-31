@@ -784,9 +784,9 @@ Public Class DriveChannelPublisherTests
                 Assert.Equal(0, Await restartedService.Records.DeleteOwnExpiredAsync(CancellationToken.None))
                 Assert.Equal(1, drive2.CountNamed(ExchangeDriveRecords.FileName(ExchangeDriveRecordKind.Device, DeviceA)))
                 Await Assert.ThrowsAsync(Of ExchangeDriveException)(Function() restartedPublisher.PassAsync(CancellationToken.None))
+                drive2.ClearFailures()
                 Assert.Equal("MARK", Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
 
-                drive2.ClearFailures()
                 Await restartedPublisher.PassAsync(CancellationToken.None)
                 Assert.Equal("MARK", Assert.Single((Await ReadAs(reader)).Devices).DeviceName)
                 Assert.Equal("MARK", restartedService.OwnDeviceName)

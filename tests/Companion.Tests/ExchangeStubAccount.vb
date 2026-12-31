@@ -221,6 +221,20 @@ Friend NotInheritable Class ExchangeStubAccount
         Return token
     End Function
 
+    ''' <summary>The server's record of an enrolled device becomes what an older build left: without the capabilities it did not know
+    ''' (FMSWIN-1445). The next `enroll` lists what that frame declares again.</summary>
+    Public Sub ListAsBeforeUpdate(deviceId As String, ParamArray unknownThen As String())
+        SyncLock _gate
+            Dim o As System.Text.Json.Nodes.JsonNode = System.Text.Json.Nodes.JsonNode.Parse(_enrolledRecords(deviceId))
+            Dim kept As New System.Text.Json.Nodes.JsonArray()
+            For Each c As System.Text.Json.Nodes.JsonNode In o("capabilities").AsArray()
+                If Not unknownThen.Contains(c.GetValue(Of String)()) Then kept.Add(System.Text.Json.Nodes.JsonValue.Create(c.GetValue(Of String)()))
+            Next
+            o("capabilities") = kept
+            _enrolledRecords(deviceId) = o.ToJsonString()
+        End SyncLock
+    End Sub
+
     ''' <summary>Another device of the account revokes this one: its token dies, and the next `hello` with it is `device-revoked`.</summary>
     Public Sub RevokeFromServer(deviceId As String)
         SyncLock _gate
@@ -533,6 +547,7 @@ Friend NotInheritable Class ExchangeStubAccount
     Private ReadOnly _broadcastLog As New List(Of String)             ' every broadcast-start / broadcast-update: "type|raw record JSON", in arrival order
     Private ReadOnly _verifiersLog As New List(Of String)             ' ticket 263 T-3: the `verifiers` member of each of those, in the same order: "type|[..]" or "type|absent"
     Private ReadOnly _keyframeHintLog As New List(Of String)
+    Private ReadOnly _listenerCountLog As New List(Of String)
     Private ReadOnly _broadcastCaps As New List(Of Long)()
     Private ReadOnly _publishRefusals As New ConcurrentQueue(Of String)
     Private ReadOnly _broadcastStartAnswers As New ConcurrentQueue(Of String)    ' ticket 263 T-6: one per broadcast-start; "" = broadcast-started, a reason = refused
@@ -585,6 +600,12 @@ Friend NotInheritable Class ExchangeStubAccount
     Public Function BroadcastKeyframeHintsLog() As List(Of String)
         SyncLock _gate
             Return New List(Of String)(_keyframeHintLog)
+        End SyncLock
+    End Function
+
+    Public Function BroadcastListenerCountsLog() As List(Of String)
+        SyncLock _gate
+            Return New List(Of String)(_listenerCountLog)
         End SyncLock
     End Function
 
@@ -711,6 +732,7 @@ Friend NotInheritable Class ExchangeStubAccount
                             _broadcastLog.Add(env.Type & "|" & env.Record("broadcast"))
                             _verifiersLog.Add(env.Type & "|" & If(env.Has("verifiers"), "[" & String.Join(",", env.Records("verifiers")) & "]", "absent"))
                             _keyframeHintLog.Add(env.Type & "|" & If(env.Has("keyframeHint"), If(env.Flag("keyframeHint"), "true", "false"), "absent"))
+                            _listenerCountLog.Add(env.Type & "|" & If(env.Has("listenerCount"), If(env.Flag("listenerCount"), "true", "false"), "absent"))
                             _broadcastCaps.Add(env.Number("maxListeners", -1))
                         End SyncLock
                         Dim startAnswer As String = Nothing
@@ -735,6 +757,12 @@ Friend NotInheritable Class ExchangeStubAccount
                         If EchoKeepalive Then Await c.WriteAsync(New ExchangeEnvelope("keepalive"))
                     Case "list"
                         Await c.WriteAsync(DirectoryEnvelope())
+                    Case ExchangeEnvelopeTypes.CircleRecordPut
+                        Await c.WriteAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleOk))
+                    Case ExchangeEnvelopeTypes.CircleBoxList
+                        Await c.WriteAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.CircleBoxQueue).
+                            SetRecords("records", Array.Empty(Of String)()).
+                            SetFlag("more", False))
                     Case ExchangeEnvelopeTypes.FileList
                         Await c.WriteAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.FileQueue).
                             SetRecords("records", Array.Empty(Of String)()).

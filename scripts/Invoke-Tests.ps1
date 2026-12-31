@@ -40,6 +40,11 @@
 .PARAMETER Tfm
     net10 (default), net48 or both - the viewer suite only; the Companion suite has one target.
 
+.PARAMETER UiAll
+    Also include UI form checks (Kind=UiForm) for -Suite lite or -Suite companion. By default both
+    suites exclude Kind=UiForm (matching scripts\Run-AllTests.ps1 and .claude\rules\build-release.md);
+    an explicit -Trait naming Kind=UiForm or Form= also opts them in.
+
 .EXAMPLE
     pwsh -NoProfile -File scripts\Invoke-Tests.ps1 -Build modern
     pwsh -NoProfile -File scripts\Invoke-Tests.ps1 -Suite lite -Filter OcrOverlayFit
@@ -62,6 +67,7 @@ param(
     [string]$Trait = '',
     [ValidateSet('net10', 'net48', 'both')][string]$Tfm = 'net10',
     [switch]$NoRestore,
+    [switch]$UiAll,
     [int]$MaxLines = 40,
     [switch]$Fast,
     [string]$Area = ''
@@ -84,7 +90,7 @@ function Stop-Run([int]$code, [string]$detail) {
 }
 
 if ($Fast) {
-    if ($Build -or $Suite -or $Filter -or $NoRestore -or $Tfm -ne 'net10' -or $Area -notin 'engineering', 'ui', 'filedo', 'release') {
+    if ($Build -or $Suite -or $Filter -or $Trait -or $NoRestore -or $UiAll -or $Tfm -ne 'net10' -or $Area -notin 'engineering', 'ui', 'filedo', 'release') {
         Stop-Run 2 'fast checks require -Area engineering, -Area ui, -Area filedo, or -Area release alone; other areas have no measured fast check'
     }
     if ($Area -eq 'ui') {
@@ -119,6 +125,7 @@ if ($Fast) {
 }
 if ($Area) { Stop-Run 2 '-Area requires -Fast' }
 if ($Trait -and -not $Suite) { Stop-Run 2 '-Trait requires -Suite' }
+if ($UiAll -and -not $Suite) { Stop-Run 2 '-UiAll requires -Suite' }
 if ($Trait) {
     foreach ($el in ($Trait -split '\|')) {
         $trimmed = $el.Trim()
@@ -144,7 +151,12 @@ $kind = if ($Build) { 'build' } else { 'test' }
 $name = if ($Build) { $Build } else { $Suite }
 $proj = Join-Path $root $projects["${kind}:${name}"]
 # BUILD-EVIDENCE rule 1: say what this run judges before it judges it.
-Write-Subject 'Invoke-Tests' "$kind $name ($($projects["${kind}:${name}"])); $(Get-TreeLabel $root)"
+$uiNote = if ($kind -eq 'test' -and $name -in 'lite', 'companion') {
+    if ($UiAll) { '; UI form checks included (-UiAll)' }
+    elseif ($Trait -match '(^|\|)\s*(Kind=UiForm|Form=)') { '; UI form checks included (explicit -Trait)' }
+    else { '; UI form checks excluded (Kind!=UiForm)' }
+} else { '' }
+Write-Subject 'Invoke-Tests' "$kind $name ($($projects["${kind}:${name}"]))$uiNote; $(Get-TreeLabel $root)"
 
 $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
 if (-not $dotnet -and (Test-FileDoPath -Path 'C:\Program Files\dotnet\dotnet.exe' -PathType Leaf)) { $dotnet = 'C:\Program Files\dotnet\dotnet.exe' }
@@ -175,11 +187,23 @@ function Invoke-One([string]$framework) {
     if ($framework) { $a.Add('-f'); $a.Add($framework) }
     $a.Add('--nologo'); $a.Add('-v'); $a.Add('q'); $a.Add('-p:NuGetAudit=false')
     if ($NoRestore) { $a.Add('--no-restore') }
-    if ($kind -eq 'test' -and ($Filter -or $Trait)) {
-        $nameFilter = if ($Filter) { ($Filter -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { 'FullyQualifiedName~' + $_.Trim() }) -join '|' } else { '' }
-        $traitFilter = if ($Trait) { (@($Trait -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })) -join '|' } else { '' }
-        $f = if ($nameFilter -and $traitFilter) { "($nameFilter)&($traitFilter)" } elseif ($nameFilter) { $nameFilter } else { $traitFilter }
-        $a.Add('--filter'); $a.Add($f)
+    if ($kind -eq 'test') {
+        $filterClauses = [System.Collections.Generic.List[string]]::new()
+        $explicitUiForm = ($Trait -match '(^|\|)\s*(Kind=UiForm|Form=)')
+        if ($name -in 'lite', 'companion' -and -not $UiAll -and -not $explicitUiForm) {
+            $filterClauses.Add('Kind!=UiForm')
+        }
+        if ($Filter) {
+            $nameFilter = ($Filter -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { 'FullyQualifiedName~' + $_.Trim() }) -join '|'
+            if ($nameFilter) { $filterClauses.Add("($nameFilter)") }
+        }
+        if ($Trait) {
+            $traitFilter = (@($Trait -split '\|' | Where-Object { $_.Trim() } | ForEach-Object { $_.Trim() })) -join '|'
+            if ($traitFilter) { $filterClauses.Add("($traitFilter)") }
+        }
+        if ($filterClauses.Count -gt 0) {
+            $a.Add('--filter'); $a.Add(($filterClauses -join '&'))
+        }
     }
 
     $sw = [Diagnostics.Stopwatch]::StartNew()

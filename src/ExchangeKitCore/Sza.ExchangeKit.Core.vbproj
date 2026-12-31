@@ -21,7 +21,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>EXCHANGEKIT_CORE=True</DefineConstants>
     <!-- Date-time YY.MMDD.HHmm release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4). -->
-    <Version>26.1228.1943</Version>
+    <Version>26.1230.2059</Version>
     <PackageId>Sza.ExchangeKit.Core</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>WinForms-free, QR-decoder-free, worker-free core of the SZA device exchange client: protocol, wire codec, RFC 9180 sealed boxes, device keys, Drive channel, remote-control vocabulary, and connection diagnosis.</Description>

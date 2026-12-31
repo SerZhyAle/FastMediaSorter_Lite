@@ -136,6 +136,9 @@ Partial Public Class Main_Form
         AddMenuItem(video_Menu.Items, Localization.T("Открыть URL.."), Sub() ShowOpenUrlPrompt())
 
         video_Menu.Items.Add(New ToolStripSeparator())
+        If ExchangeFeatures.IsEnabled() Then
+            AddMenuItem(video_Menu.Items, ExternalControlWords.Text(ExternalControlKeys.MyDevices), Sub() OpenMyDevicesWindow())
+        End If
         AddHelpItem(video_Menu.Items)
     End Sub
 

@@ -99,6 +99,21 @@ Public Class ExchangeConsumerTests
     End Function
 
     <Fact>
+    Public Async Function The_same_account_under_another_spelling_of_the_address_keeps_the_device_name() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim store As ExchangeEntryStore = MakeStore()
+            Assert.True(store.Upsert(New ExchangeEntry(store.Propose("localhost:1", ExchangeStubAccount.Login, "", "").Id, "localhost:1",
+                                                       ExchangeStubAccount.Login, acc.Fingerprint, ExchangeCertificateKind.Pinned,
+                                                       ExchangeIds.NewId(), "Office PC", "", False)))
+
+            Dim result As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), MakePorts(store), CancellationToken.None)
+
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, result.Outcome)
+            Assert.Equal("Office PC", result.Entry.DeviceName)
+        End Using
+    End Function
+
+    <Fact>
     Public Async Function A_leaf_that_is_not_the_strings_fp_is_refused_with_both_fingerprints_nothing_pinned_and_no_password_sent() As Task
         Using acc As New ExchangeStubAccount()
             Dim store As ExchangeEntryStore = MakeStore()
@@ -217,6 +232,50 @@ Public Class ExchangeConsumerTests
             Assert.DoesNotContain(acc.Fingerprint & "|alice", AllStoredText())
             Assert.True(store.Remove(b.Entry.Id))
             Assert.Equal("", _port.GetValue(ExchangeEntryStore.ValueName))       ' the last one leaves no value behind
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Relinking_with_existing_own_record_reuses_id_and_never_touches_foreign_same_name() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim foreignId As String = ExchangeIds.NewId()
+            acc.PreEnroll(foreignId)
+            acc.Devices.Add("{""deviceId"":""" & foreignId & """,""deviceName"":""OFFICE-PC (FMS Viewer)"",""product"":""fms-windows"",""presence"":""online""}")
+
+            Dim store As ExchangeEntryStore = MakeStore()
+            Dim ports As ExchangeConsumerPorts = MakePorts(store)
+            Dim first As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, first.Outcome)
+
+            Dim second As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, second.Outcome)
+            Assert.Equal(first.Entry.DeviceId, second.Entry.DeviceId)
+            Assert.Equal(1, store.Count())
+            Assert.Contains(foreignId, acc.Enrolled())
+            Assert.DoesNotContain(foreignId, acc.RevokedDevices())
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Relinking_after_local_removal_retires_own_old_record_only_and_keeps_foreign_same_name() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim foreignId As String = ExchangeIds.NewId()
+            acc.PreEnroll(foreignId)
+            acc.Devices.Add("{""deviceId"":""" & foreignId & """,""deviceName"":""OFFICE-PC (FMS Viewer)"",""product"":""fms-windows"",""presence"":""online""}")
+
+            Dim store As ExchangeEntryStore = MakeStore()
+            Dim ports As ExchangeConsumerPorts = MakePorts(store)
+            Dim first As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, first.Outcome)
+            Dim oldOwnId As String = first.Entry.DeviceId
+            Assert.True(store.Remove(first.Entry.Id))
+
+            Dim second As ExchangeConsumerEnrollResult = Await ExchangeConsumer.EnrollAsync(Request(acc), ports, CancellationToken.None)
+            Assert.Equal(ExchangeConsumerEnrollOutcome.Enrolled, second.Outcome)
+            Assert.NotEqual(oldOwnId, second.Entry.DeviceId)
+            Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.RevokedDevices().Contains(oldOwnId)))
+            Assert.Contains(foreignId, acc.Enrolled())
+            Assert.DoesNotContain(foreignId, acc.RevokedDevices())
         End Using
     End Function
 

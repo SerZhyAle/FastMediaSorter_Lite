@@ -92,6 +92,7 @@ if ($SkipOcr -and $IncludeBest) {
 }
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\InstallerPayloadSelection.ps1')
+. (Join-Path $PSScriptRoot 'lib\SharedRuntimeStaging.ps1')
 
 $solutionDir  = Split-Path $PSScriptRoot -Parent
 $solutionFile = Join-Path $solutionDir "FastMediaSorter.sln"
@@ -222,6 +223,8 @@ Get-FileDoFiles -Path $releaseDir -ExcludeHidden |
         # development copy that build.ps1 deployed into bin\Release must not ride into a setup.exe
         # by luck. With the gate open the tree is staged below by scripts\Stage-ExchangePayload.ps1
         # (exactly five files, checked); with it shut there is no exchange\ in the stage at all.
+        # Shared .NET 10 runtime and app\ assemblies are staged fresh below (never stale bin\Release).
+        if ($relative -like 'app\*' -or $relative -like 'dotnet\*') { return }
         if (-not (Test-InstallerStageFile -RelativePath $relative -SkipOcr:$SkipOcr)) { return }
         $destination = Join-Path $stageDir $relative
         $destParent = Split-Path $destination -Parent
@@ -251,57 +254,44 @@ if (Test-FileDoPath -Path (Join-Path $payloadDir 'fms-share-worker.exe') -PathTy
     throw "SFTP worker not found at '$payloadDir\fms-share-worker.exe'. Restore the required payload before packaging."
 }
 
-# The .NET 10 x64 mainline viewer - the exe that carries the frozen name and
-# replaces the installed one. msbuild above only built its net48 x86 sibling.
-# The support trees it needs (libvlc\win-x64, x64\ tesseract natives, flags\) already
-# came from the staged bin\Release tree - but the whole publish output is staged, not
-# the exe alone: IncludeNativeLibrariesForSelfExtract is false, so the loose
-# Magick.Native-Q8-x64.dll beside it is what decodes AVIF/HEIC/HEIF.
+# The .NET 10 x64 mainline viewer - framework-dependent multi-file into app\, native
+# libraries in root, WebView2 loader in webview2\win-x64\, LGPL bindings in lib\net10\,
+# and the compiled Win32 hostfxr launcher exe sharing dotnet\ with the Share Manager.
 $modernProj = Join-Path $solutionDir "src\Modern\FastMediaSorter.Modern.vbproj"
 if (Test-FileDoPath -Path $modernProj) {
     $modernPub = Join-Path $stageDir "modern-publish-tmp"
-    Write-Host "Publishing the .NET 10 x64 viewer (self-contained single-file).."
+    Write-Host "Publishing the .NET 10 x64 viewer (framework-dependent shared runtime).."
     & dotnet publish $modernProj -c Release -r win-x64 -p:ReleaseVersion=$Version -o $modernPub -v minimal --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish (modern viewer) failed with exit code $LASTEXITCODE." }
     $modernExe = Join-Path $modernPub $exeName
-    if (-not (Test-FileDoPath -Path $modernExe)) { throw "Modern viewer exe not found at $modernExe after publish." }
-    Get-FileDoFiles -Path $modernPub -Depth 1 -ExcludeHidden |
-        Where-Object { [IO.Path]::GetExtension($_.name) -notin ".pdb", ".xml" } |
-        ForEach-Object { Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $stageDir $_.name) -Replace -Permanent }
-    # Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
-    $loader = Join-Path $modernPub "webview2\win-x64\WebView2Loader.dll"
-    if (-not (Test-FileDoPath -Path $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
-    [void](New-FileDoDirectory -Path (Join-Path $stageDir "webview2\win-x64"))
-    Copy-FileDoItem -Source $loader -Destination (Join-Path $stageDir "webview2\win-x64") -Replace -Permanent
-    # FMSWIN-1266: keep LGPL LibVLCSharp bindings as separate loose files under lib\net10\.
-    [void](New-FileDoDirectory -Path (Join-Path $stageDir "lib\net10"))
-    foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
-        $bindingSrc = Join-Path $modernPub "lib\net10\$binding"
-        if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The modern publish output has no lib\net10\$binding." }
-        Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $stageDir "lib\net10\$binding") -Replace -Permanent
-    }
+    Build-SharedHostLauncher -RepoRoot $solutionDir -App Viewer -Version $Version -OutputExe $modernExe
+    Copy-SharedManagedPublish -PublishDir $modernPub -TargetDir $stageDir -App Viewer
+    Copy-FileDoItem -Source $modernExe -Destination (Join-Path $stageDir $exeName) -Replace -Permanent
     Remove-FileDoItem -Path $modernPub -Permanent -IgnoreErrors
-    Write-Host "Bundled the x64 mainline viewer -> $exeName"
+    Write-Host "Bundled the x64 mainline viewer -> $exeName (+ app\)"
 } else {
     throw "Modern viewer project not found ($modernProj) - the package would ship without its mainline exe."
 }
 
-# The Companion app itself (Share Manager, net10) - published self-contained next
-# to the viewer exe, so the installer's `share` component can ship it.
+# The Companion app itself (Share Manager, net10) - framework-dependent multi-file into app\
+# plus the Win32 hostfxr launcher sharing dotnet\ with the viewer.
 $companionProj = Join-Path $solutionDir "src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj"
 if (Test-FileDoPath -Path $companionProj) {
     $companionPub = Join-Path $stageDir "companion-publish-tmp"
-    Write-Host "Publishing Companion (Share Manager, net10 self-contained).."
+    Write-Host "Publishing Companion (Share Manager, net10 shared runtime).."
     & dotnet publish $companionProj -c Release -r win-x64 -p:ReleaseVersion=$Version -o $companionPub -v minimal --nologo
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish (Companion) failed with exit code $LASTEXITCODE." }
     $companionExe = Join-Path $companionPub "FastMediaSorterCompanion.exe"
-    if (-not (Test-FileDoPath -Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
-    Copy-FileDoItem -Source $companionExe -Destination $stageDir -Replace -Permanent
+    Build-SharedHostLauncher -RepoRoot $solutionDir -App Companion -Version $Version -OutputExe $companionExe
+    Copy-SharedManagedPublish -PublishDir $companionPub -TargetDir $stageDir -App Companion
+    Copy-FileDoItem -Source $companionExe -Destination (Join-Path $stageDir "FastMediaSorterCompanion.exe") -Replace -Permanent
     Remove-FileDoItem -Path $companionPub -Permanent -IgnoreErrors
-    Write-Host "Bundled Companion exe -> FastMediaSorterCompanion.exe"
+    Write-Host "Bundled Companion exe -> FastMediaSorterCompanion.exe (+ app\)"
 } else {
     throw "Companion project not found ($companionProj). Restore the required project before packaging."
 }
+
+Stage-SharedDotNetRuntime -Destination $stageDir | Out-Null
 
 # --- OCR offline payload ----------------------------------------------------
 if ($SkipOcr) {
@@ -322,6 +312,8 @@ if ($SkipOcr) {
 if ($LASTEXITCODE -ne 0) { throw "The installer stage does not hold the WebView2 host of specification 275 (exit $LASTEXITCODE)." }
 & (Join-Path $PSScriptRoot "Test-LibVlcComplianceArtifacts.ps1") -Path $stageDir
 if ($LASTEXITCODE -ne 0) { throw "The installer stage does not hold the LibVLC compliance rules of FMSWIN-1266 (exit $LASTEXITCODE)." }
+& (Join-Path $PSScriptRoot "Test-ViewerStartGate.ps1") -Path $stageDir
+if ($LASTEXITCODE -ne 0) { throw "The staged viewer failed the startup gate of FMSWIN-1484 (exit $LASTEXITCODE)." }
 
 # --- judge and record the stage (L0307) ---------------------------------------
 # One User stage feeds BOTH setups. It is judged against the options this run was given - the

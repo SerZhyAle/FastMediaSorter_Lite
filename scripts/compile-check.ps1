@@ -45,21 +45,22 @@ $root = Split-Path $PSScriptRoot -Parent
 $stateDir = Join-Path $root 'temp\compile-check'
 $stateFile = Join-Path $stateDir 'state.json'
 
-$sourceExt = '.vb', '.vbproj', '.resx', '.xaml', '.config', '.props', '.targets', '.go', '.mod', '.sum'
+$sourceExt = '.vb', '.vbproj', '.resx', '.xaml', '.config', '.props', '.targets', '.go', '.mod', '.sum', '.c', '.rc', '.manifest'
 
 # Inputs are folders or single files; 'skip' is a path regex relative to the root. Over-approximating is safe
 # (one extra compile), missing an input is not.
 $parts = [ordered]@{
     'go'              = @{ inputs = @('exchange-server') }
+    'shared-host'     = @{ inputs = @('src\SharedHost', 'src\FastMediaSorterCompanion\app.manifest', 'scripts\lib\SharedRuntimeStaging.ps1') }
     'uikit'           = @{ inputs = @('src\UiKit', 'src\UiKitGallery', 'src\UiKitTokens') }
     'fileenginekit'   = @{ inputs = @('src\FileEngineKit', 'tests\FileEngineKit.Tests', 'nuget.config') }
     'exchangekit-core' = @{ inputs = @('src\ExchangeKitCore', 'src\Exchange', 'src\RemoteControl', 'src\ExchangeKit\ExchangeKitDrive.vb', 'src\ExchangeKit\ExchangeKitMemoryDrive.vb', 'nuget.config') }
-    'x86'             = @{ inputs = @('src'); skip = '^src\\(Modern|FastMediaSorterCompanion|UiKit\w*|ScheduledKit|FileEngineKit|ExchangeKitCore)\\' }
-    'modern'          = @{ inputs = @('src', 'help-map.json', 'nuget.config'); skip = '^src\\(FastMediaSorterCompanion|UiKit(Gallery|Tokens)?|ScheduledKit)\\' }
-    'companion'       = @{ inputs = @('src', 'nuget.config'); skip = '^src\\(Modern|UiKit(Gallery|Tokens)?)\\' }
-    'lite-tests'      = @{ inputs = @('tests\Lite.Tests', 'src', 'nuget.config'); skip = '^src\\(UiKit(Gallery|Tokens)?)\\' }
-    'companion-tests' = @{ inputs = @('tests\Companion.Tests', 'src', 'nuget.config'); skip = '^src\\(Modern|UiKit(Gallery|Tokens)?)\\' }
-    'ui-tests'        = @{ inputs = @('tests\Ui.Tests', 'tests\UiKit.NativeConsumer', 'src', 'nuget.config'); skip = '^src\\(UiKit(Gallery|Tokens)?)\\' }
+    'x86'             = @{ inputs = @('src'); skip = '^src\\(Modern|FastMediaSorterCompanion|SharedHost|UiKit\w*|ScheduledKit|FileEngineKit|ExchangeKitCore)\\' }
+    'modern'          = @{ inputs = @('src', 'help-map.json', 'nuget.config'); skip = '^src\\(FastMediaSorterCompanion|SharedHost|UiKit(Gallery|Tokens)?|ScheduledKit)\\' }
+    'companion'       = @{ inputs = @('src', 'nuget.config'); skip = '^src\\(Modern|SharedHost|UiKit(Gallery|Tokens)?)\\' }
+    'lite-tests'      = @{ inputs = @('tests\Lite.Tests', 'src', 'nuget.config'); skip = '^src\\(SharedHost|UiKit(Gallery|Tokens)?)\\' }
+    'companion-tests' = @{ inputs = @('tests\Companion.Tests', 'src', 'nuget.config'); skip = '^src\\(Modern|SharedHost|UiKit(Gallery|Tokens)?)\\' }
+    'ui-tests'        = @{ inputs = @('tests\Ui.Tests', 'tests\UiKit.NativeConsumer', 'src', 'nuget.config'); skip = '^src\\(SharedHost|UiKit(Gallery|Tokens)?)\\' }
 }
 
 $selected = @($parts.Keys)
@@ -161,9 +162,35 @@ function Invoke-Go {
     } finally { $env:GOARCH, $env:GOFLAGS = $saved }
 }
 
+function Invoke-SharedHost {
+    $lib = Join-Path $PSScriptRoot 'lib\SharedRuntimeStaging.ps1'
+    if (-not (Test-FileDoPath -Path $lib -PathType Leaf)) {
+        return [pscustomobject]@{ code = -1; lines = @("missing $lib") }
+    }
+    . $lib
+    $outDir = Join-Path $stateDir 'shared-host'
+    try {
+        [void](New-FileDoDirectory -Path $outDir)
+        $stamp = '26.1.1.0000'
+        Build-SharedHostLauncher -RepoRoot $root -App Viewer -Version $stamp -OutputExe (Join-Path $outDir 'FastMediaSorter_LITE.exe')
+        Build-SharedHostLauncher -RepoRoot $root -App Companion -Version $stamp -OutputExe (Join-Path $outDir 'FastMediaSorterCompanion.exe')
+        return [pscustomobject]@{ code = 0; lines = @() }
+    } catch {
+        $msg = $_.Exception.Message
+        $lines = @($msg -split "`r?`n")
+        if ($msg -match 'vcvars64\.bat.*not found') {
+            return [pscustomobject]@{ code = -1; lines = $lines }
+        }
+        return [pscustomobject]@{ code = 1; lines = $lines }
+    } finally {
+        Remove-FileDoItem -Path $outDir -Permanent -IgnoreErrors
+    }
+}
+
 function Invoke-Part([string]$name) {
     $runs = switch ($name) {
         'go'              { Invoke-Go }
+        'shared-host'     { Invoke-SharedHost }
         'uikit'           { Invoke-Dotnet 'src\UiKitGallery\UiKitGallery.vbproj'; Invoke-Dotnet 'src\UiKitTokens\UiKitTokens.vbproj' }
         'fileenginekit'   {
             Invoke-Dotnet 'src\FileEngineKit\Sza.FileEngineKit.vbproj' 'net48'

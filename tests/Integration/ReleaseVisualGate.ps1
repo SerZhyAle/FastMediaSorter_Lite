@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
     Runs and records the release UI checks on a stage machine, or self-tests the release gate wiring.
 
@@ -10,6 +10,11 @@
     A full run takes close to an hour. A caller that cannot wait that long in one call starts it with
     -Run -Detach (a scheduled task on the stage, the lease held) and calls -Collect with the same
     -EvidenceDir until the verdict is no longer "still running"; -Collect releases the lease.
+
+    A second -Run with the same -EvidenceDir resumes it: <EvidenceDir>.ledger.json records what passed for the
+    hash of the candidate build, only the rest runs (evidence in <EvidenceDir>-r2, -r3 ..), and the verdict covers
+    every attempt. A changed build discards the ledger. -Step (forms, layout, captures), -Window and -Entry narrow
+    an attempt; -Entry is a page id or dialog:<id>. A narrowed attempt passes the gate only when nothing else is left.
 #>
 [CmdletBinding(DefaultParameterSetName = 'SelfTest')]
 param(
@@ -23,12 +28,17 @@ param(
     [Parameter(ParameterSetName = 'Run', Mandatory)][Parameter(ParameterSetName = 'Collect', Mandatory)][string]$EvidenceDir,
     # One stage of the windows-stage pool for every call; default the first ready one that nobody holds.
     [Parameter(ParameterSetName = 'Run')][string]$Stage = '',
+    [Parameter(ParameterSetName = 'Run')][string[]]$Step = @(),
+    [Parameter(ParameterSetName = 'Run')][string[]]$Window = @(),
+    [Parameter(ParameterSetName = 'Run')][string[]]$Entry = @(),
     [string]$StageScript = $(if ($env:SZA_WINDOWS_STAGE_SCRIPT) { $env:SZA_WINDOWS_STAGE_SCRIPT } else { 'P:\WEB\sza-unified-rules\tools\harness\devices\windows-stage.ps1' })
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 . (Join-Path $repoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $repoRoot 'scripts\lib\Freshness.ps1')
+. (Join-Path $repoRoot 'scripts\lib\VisualGateLedger.ps1')
 
 function Convert-StageExitToCheckCode([int]$ExitCode) {
     if ($ExitCode -eq 0) { return 0 }
@@ -97,7 +107,7 @@ function Complete-VisualRun($State, [int]$StageExit, [string[]]$StageOutput) {
         stage = [ordered]@{ id = "node:$($State.stage)"; computer = $State.computer; width = $State.width; height = $State.height; scale = $State.scale }
         checkScope = [ordered]@{
             uiForms = 'All Kind=UiForm tests from viewer net10 and Share Manager'
-            layout = 'All kit windows; languages ru,ar; scales 100,175; themes light,dark'
+            layout = 'All kit windows; languages ru,ar; scales 100,175; themes light and contrast'
             captures = "Targets of scripts/ui-standard-gallery.json, shown live app, 100 %; left out: $($State.excludeWindow)"
         }
         stageCommandExitCode = $StageExit
@@ -110,6 +120,20 @@ function Complete-VisualRun($State, [int]$StageExit, [string[]]$StageOutput) {
     [void](Write-FileDoText -Path (Join-Path (Split-Path -Parent $State.evidenceDir) 'release-visual-summary.json') -Text ($summaryJson + "`n") -Replace)
 
     $verdict = Resolve-VisualRunVerdict -StageExit $StageExit -Commands $commands -Stage $State.stage -Width $State.width -Height $State.height -Scale $State.scale -EvidenceDir $State.evidenceDir
+
+    $ledger = Read-VisualLedger $State.ledgerPath $State.build
+    $rowsPath = Join-Path $State.evidenceDir 'layout-summary.jsonl'
+    $rows = @(if (Test-FileDoPath -Path $rowsPath -PathType Leaf) { Read-FileDoLines -Path $rowsPath -MaxBytes '16MB' | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } })
+    $entriesPath = Join-Path $State.evidenceDir 'layout-entries.json'
+    $discovered = if (Test-FileDoPath -Path $entriesPath -PathType Leaf) { Read-FileDoText -Path $entriesPath -MaxBytes '8MB' | ConvertFrom-Json } else { $null }
+    $unprovenPath = Join-Path $State.evidenceDir 'layout-unproven.txt'
+    $unproven = @(if (Test-FileDoPath -Path $unprovenPath -PathType Leaf) { Read-FileDoLines -Path $unprovenPath -MaxBytes '8MB' | Where-Object { $_ } })
+    Add-VisualResult -Ledger $ledger -Commands $commands -Rows $rows -Discovered $discovered -Unproven $unproven -PartialCaptures:([bool]$State.partialCaptures)
+    Save-VisualLedger $State.ledgerPath $ledger
+    $missing = @(Get-VisualMissing $ledger -Exclude ([string]$State.excludeWindow))
+    if ($verdict.Code -eq 0 -and $missing.Count) {
+        Write-VisualVerdict 2 "what ran passed, but not yet passed on this build: $($missing -join ', '); run again with the same -EvidenceDir"
+    }
     Write-VisualVerdict $verdict.Code $verdict.Detail
 }
 
@@ -245,6 +269,71 @@ if (-not $Run -and -not $Collect) {
         }
     }
 
+    # --- Layer B2: resume ledger (FMSWIN-1618) ---
+    $ledgerScratch = Join-Path ([IO.Path]::GetTempPath()) ("fms-rvg-ledger-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    try {
+        [void](New-FileDoDirectory -Path $ledgerScratch)
+        $binary = Join-Path $ledgerScratch 'app.dll'
+        $ledgerFile = Join-Path $ledgerScratch 'evidence.ledger.json'
+        [void](Write-FileDoText -Path $binary -Text 'one' -Replace)
+        $buildOne = Get-VisualBuildHash -Directories @($ledgerScratch)
+        $ledger = Read-VisualLedger $ledgerFile $buildOne
+        $first = Get-VisualPlan -Ledger $ledger
+        if ($first.forms.Count -ne 2 -or $first.layoutWindows.Count -ne 12 -or -not $first.captures) { $failures.Add('ledger: a fresh plan does not run everything') }
+
+        # Everything passes except one settings entry.
+        $commands = @($VisualCommandUnits.Values | ForEach-Object { [pscustomobject]@{ name = $_; verdict = 'PASS' } })
+        $discovered = [ordered]@{}
+        # Not $window: that is the typed -Window parameter of this script.
+        $rows = @(foreach ($id in $VisualLayoutWindows) {
+            $discovered[$id] = @('one', 'two')
+            foreach ($name in 'one', 'two') {
+                [pscustomobject]@{ window = $id; entry = $name; scenes = 4; faults = [int]($id -eq 'settings' -and $name -eq 'two'); notApplicable = 0 }
+            }
+        })
+        Add-VisualResult -Ledger $ledger -Commands $commands -Rows $rows -Discovered ([pscustomobject]$discovered)
+        Save-VisualLedger $ledgerFile $ledger
+        $ledger = Read-VisualLedger $ledgerFile $buildOne
+        $retry = Get-VisualPlan -Ledger $ledger
+        if ($retry.forms.Count -or $retry.captures -or ($retry.layoutWindows -join ',') -ne 'settings' -or
+            @($retry.passed) -cnotcontains 'layout/settings/one' -or @($retry.passed) -ccontains 'layout/settings/two') {
+            $failures.Add('ledger: the retry does not run the failed entry only')
+        }
+        if ((@(Get-VisualMissing $ledger) -join ',') -ne 'layout/settings') { $failures.Add('ledger: missing units are wrong after one failed entry') }
+
+        # The retry passes and merges into the verdict of the run.
+        Add-VisualResult -Ledger $ledger -Rows @([pscustomobject]@{ window = 'settings'; entry = 'two'; scenes = 4; faults = 0; notApplicable = 0 })
+        if (@(Get-VisualMissing $ledger).Count) { $failures.Add('ledger: a passed retry leaves units missing') }
+        if (-not (Get-VisualPlan -Ledger $ledger).empty) { $failures.Add('ledger: a fully passed run still plans work') }
+
+        Add-VisualResult -Ledger $ledger -Unproven @('files/one')
+        if ((@(Get-VisualMissing $ledger) -join ',') -ne 'layout/files') { $failures.Add('ledger: an unproven entry stays passed') }
+        $narrow = Get-VisualPlan -Ledger (New-VisualLedger $buildOne) -Entry @('one') -Window @('files')
+        if ($narrow.forms.Count -or $narrow.captures -or ($narrow.layoutWindows -join ',') -ne 'files') { $failures.Add('ledger: -Window with -Entry does not narrow to layout') }
+        $partial = New-VisualLedger $buildOne
+        Add-VisualResult -Ledger $partial -Commands $commands -PartialCaptures
+        if (@($partial.passed) -ccontains 'captures') { $failures.Add('ledger: narrowed captures were recorded as passed') }
+
+        # A changed build is never reused.
+        [void](Write-FileDoText -Path $binary -Text 'two' -Replace)
+        $buildTwo = Get-VisualBuildHash -Directories @($ledgerScratch)
+        $changed = Read-VisualLedger $ledgerFile $buildTwo
+        if ($buildTwo -ceq $buildOne -or @($changed.passed).Count -or (Get-VisualPlan -Ledger $changed).layoutWindows.Count -ne 12) {
+            $failures.Add('ledger: results of a different build are reused')
+        }
+    } catch {
+        $failures.Add("ledger self-test threw: $($_.Exception.Message) at line $($_.InvocationInfo.ScriptLineNumber)")
+    } finally {
+        if (Test-FileDoPath -Path $ledgerScratch) { Remove-FileDoItem -Path $ledgerScratch -Permanent -IgnoreErrors }
+    }
+
+    # The stage runner is text until it runs on a stage: parse it here.
+    if ($runnerAt -ge 0) {
+        $runnerErrors = $null
+        [void][System.Management.Automation.Language.Parser]::ParseInput($runnerText.Substring($runnerText.IndexOf("@'") + 2), [ref]$null, [ref]$runnerErrors)
+        if ($runnerErrors.Count) { $failures.Add("stage runner parse errors: $($runnerErrors[0].Message)") }
+    }
+
     # --- Layer C: end-to-end execution of real scripts/Release.ps1 in an isolated scratch root ---
     $prevRequireBinary = $env:FMS_REQUIRE_BINARY
     $scratch = Join-Path ([IO.Path]::GetTempPath()) ("fms-rvg-selftest-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -256,6 +345,9 @@ if (-not $Run -and -not $Collect) {
         [void](New-FileDoDirectory -Path @($scratchLib, $scratchMyProj))
         $scratchRelease = Join-Path $scratchScripts 'Release.ps1'
         [void](Copy-FileDoItem -Source $releasePath -Destination $scratchRelease -Replace -Permanent)
+        [void](Copy-FileDoItem -Source (Join-Path (Split-Path -Parent $releasePath) 'lib\ReleaseReceipt.ps1') -Destination (Join-Path $scratchLib 'ReleaseReceipt.ps1') -Replace -Permanent)
+        $inputStub = Join-Path $scratch 'input.txt'
+        [void](Write-FileDoText -Path $inputStub -Text 'one' -Replace)
         $versionStub = '26.12.25.1500'
         [void](Write-FileDoText -Path (Join-Path $scratchMyProj 'VersionInfo.vb') -Text "<Assembly: AssemblyVersion(`"$versionStub`")>`r`n<Assembly: AssemblyFileVersion(`"$versionStub`")>`r`n" -Replace)
 
@@ -277,6 +369,11 @@ function Write-Host {
 function Invoke-ChildCheck([string]`$Script, [string[]]`$Arguments = @()) {
     `$name = [IO.Path]::GetFileNameWithoutExtension(`$Script)
     `$global:RvgHarnessState.Steps.Add([pscustomobject]@{ Name = `$name; Script = `$Script; Args = @(`$Arguments) })
+    if (`$name -eq 'Build-OfflineRelease' -and -not `$global:RvgHarnessState.Overrides.ContainsKey(`$name)) {
+        `$outputs = Get-ReceiptPackageOutputs (Split-Path (Split-Path `$Script -Parent) -Parent) `$Arguments[1]
+        foreach (`$dir in `$outputs.Stages) { [void][IO.Directory]::CreateDirectory(`$dir); [IO.File]::WriteAllText((Join-Path `$dir 'app.exe'), 'stub') }
+        foreach (`$file in `$outputs.Files) { [void][IO.Directory]::CreateDirectory((Split-Path `$file -Parent)); [IO.File]::WriteAllText(`$file, 'stub') }
+    }
     if (`$global:RvgHarnessState.Overrides.ContainsKey(`$name)) {
         `$ov = `$global:RvgHarnessState.Overrides[`$name]
         `$c = [int]`$ov.Code
@@ -284,7 +381,8 @@ function Invoke-ChildCheck([string]`$Script, [string[]]`$Arguments = @()) {
         `$v = if (`$ov.Verdict) { [string]`$ov.Verdict } else { "`${name}: `$(if (`$na) { 'NOT APPLICABLE' } else { Get-VerdictWord `$c }) (stub)" }
         return [pscustomobject]@{ Name = `$name; Code = `$c; Verdict = `$v; NotApplicable = `$na }
     }
-    return [pscustomobject]@{ Name = `$name; Code = 0; Verdict = "`${name}: PASS (stub)"; NotApplicable = `$false }
+    `$detail = if (`$name -eq 'Run-AllTests') { 'site-quality covered' } else { 'stub' }
+    return [pscustomobject]@{ Name = `$name; Code = 0; Verdict = "`${name}: PASS (`$detail)"; NotApplicable = `$false }
 }
 "@
         [void](Write-FileDoText -Path (Join-Path $scratchLib 'Verdict.ps1') -Text $verdictStub -Replace)
@@ -323,6 +421,7 @@ function git {
             if ($rest -contains '--verify') { return '0000000000000000000000000000000000000000' }
         }
         'status' { return $null }
+        'ls-files' { if ($global:RvgHarnessState.NoFingerprint) { $global:LASTEXITCODE = 1; return $null }; return 'input.txt' }
         'tag' {
             if ($rest -contains '--list') { return $null }
             if ($rest -contains '-a') {
@@ -352,7 +451,7 @@ function git {
                 Args = @{ Version = $versionStub; Push = $true }
                 Overrides = @{ ReleaseVisualGate = @{ Code = (Convert-StageExitToCheckCode 0); NotApplicable = $false } }
                 ExpectedExit = 0
-                VerdictPattern = '^Release-Preflight: PASS \(v26\.12\.25\.1500; 14 of 14 steps passed\)$'
+                VerdictPattern = '^Release-Preflight: PASS \(v26\.12\.25\.1500; 16 of 16 steps passed\)$'
                 ExpectTag = $true; ExpectPush = $true; ExpectVisualStep = $true; CheckOrder = $true
             },
             @{
@@ -360,7 +459,7 @@ function git {
                 Args = @{ Version = $versionStub }
                 Overrides = @{ ReleaseVisualGate = @{ Code = (Convert-StageExitToCheckCode 0); NotApplicable = $false } }
                 ExpectedExit = 0
-                VerdictPattern = '^Release-Preflight: PASS \(v26\.12\.25\.1500; 14 of 14 steps passed\)$'
+                VerdictPattern = '^Release-Preflight: PASS \(v26\.12\.25\.1500; 16 of 16 steps passed\)$'
                 ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $true
             },
             @{
@@ -422,10 +521,12 @@ function git {
             @{
                 Name = 'earlier-step-fail'
                 Args = @{ Version = $versionStub; Push = $true }
-                Overrides = @{ 'Test-SiteQuality' = @{ Code = 1; NotApplicable = $false } }
+                Overrides = @{ 'Build-SitePages' = @{ Code = 1; NotApplicable = $false } }
                 ExpectedExit = 1
-                VerdictPattern = '^Release-Preflight: FAIL \(.*failed: Test-SiteQuality.*not run:.*ReleaseVisualGate'
+                VerdictPattern = '^Release-Preflight: FAIL \(.*failed: Build-SitePages.*not run:.*ReleaseVisualGate'
                 ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false; ForbidBuild = $true
+                # A red cheap gate stops before the tests (FMSWIN-1616).
+                ExpectSteps = @('Test-InputFreshness', 'Build-SitePages', 'Sync-IconGlyphs', 'Sync-ExchangeMark', 'Test-FeatureGates', 'Test-SiteQuality')
             },
             @{
                 Name = 'build-fail'
@@ -442,6 +543,104 @@ function git {
                 ExpectedExit = 1
                 VerdictPattern = '^Release-Preflight: FAIL \(.*failed: Test-RemoteConformanceAbsent.*not run:.*ReleaseVisualGate'
                 ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false
+            },
+            # --- receipt and resume (FMSWIN-1619): each KeepReceipt row continues the one before ---
+            @{
+                Name = 'receipt-dryrun-gate-fail'
+                Args = @{ Version = $versionStub }
+                Overrides = @{ 'Test-ViewerStartGate' = @{ Code = 1; NotApplicable = $false } }
+                ExpectedExit = 1
+                VerdictPattern = '^Release-Preflight: FAIL \(.*failed: Test-ViewerStartGate'
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false
+            },
+            @{
+                Name = 'receipt-failed-step-alone'
+                Args = @{ Version = $versionStub }
+                Overrides = @{}
+                KeepReceipt = $true
+                ExpectedExit = 0
+                VerdictPattern = '^Release-Preflight: PASS \(.*16 of 16 steps passed'
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $true
+                ExpectSteps = @('Test-InputFreshness', 'Test-ViewerStartGate', 'ReleaseVisualGate')
+            },
+            @{
+                Name = 'receipt-push-reuses-candidate'
+                Args = @{ Version = $versionStub; Push = $true }
+                Overrides = @{}
+                KeepReceipt = $true
+                ExpectedExit = 0
+                VerdictPattern = '^Release-Preflight: PASS \(.*16 of 16 steps passed; 14 reused from the receipt\)$'
+                ExpectTag = $true; ExpectPush = $true; ExpectVisualStep = $false
+                ExpectSteps = @('Test-InputFreshness')
+            },
+            @{
+                Name = 'receipt-changed-input'
+                Args = @{ Version = $versionStub }
+                Overrides = @{}
+                KeepReceipt = $true
+                ChangeInput = $true
+                ExpectedExit = 0
+                VerdictPattern = '^Release-Preflight: PASS \(v26\.12\.25\.1500; 16 of 16 steps passed\)$'
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $true
+                SiteAlone = 0; SiteSource = 'covered by Run-AllTests)'
+            },
+            # --- site evidence (FMSWIN-1627): anything short of a named covered suite runs the gate on its own ---
+            @{
+                Name = 'site-resume'
+                Args = @{ Version = $versionStub }
+                Overrides = @{}
+                KeepReceipt = $true
+                ExpectedExit = 0
+                VerdictPattern = '^Release-Preflight: PASS '
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false
+                ExpectSteps = @('Test-InputFreshness')
+                SiteAlone = 0; SiteSource = 'reused from the receipt)'
+            },
+            @{
+                Name = 'site-not-covered'
+                Args = @{ Version = $versionStub }
+                Overrides = @{ 'Run-AllTests' = @{ Code = 0; Verdict = 'Run-AllTests: PASS (1 passed, skipped: site (not applicable))' } }
+                ExpectedExit = 0
+                VerdictPattern = '^Release-Preflight: PASS '
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $true
+                SiteAlone = 1
+            },
+            @{
+                Name = 'site-no-fingerprint'
+                Args = @{ Version = $versionStub }
+                Overrides = @{}
+                NoFingerprint = $true
+                ExpectedExit = 0
+                VerdictPattern = '^Release-Preflight: PASS '
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $true
+                SiteAlone = 1
+            },
+            @{
+                Name = 'site-seeded-defect'
+                Args = @{ Version = $versionStub; Push = $true }
+                Overrides = @{ 'Run-AllTests' = @{ Code = 1 }; 'Test-SiteQuality' = @{ Code = 1 } }
+                ExpectedExit = 1
+                VerdictPattern = '^Release-Preflight: FAIL \(.*failed: Run-AllTests, Test-SiteQuality'
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false; ForbidBuild = $true
+                SiteAlone = 1
+            },
+            @{
+                Name = 'site-seeded-defect-skip-tests'
+                Args = @{ Version = $versionStub; SkipTests = $true; Push = $true }
+                Overrides = @{ 'Test-SiteQuality' = @{ Code = 1 } }
+                ExpectedExit = 1
+                VerdictPattern = '^Release-Preflight: FAIL \(.*failed: Test-SiteQuality'
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false; ForbidBuild = $true
+                SiteAlone = 1
+            },
+            @{
+                Name = 'site-unverifiable'
+                Args = @{ Version = $versionStub; Push = $true }
+                Overrides = @{ 'Run-AllTests' = @{ Code = 2 }; 'Test-SiteQuality' = @{ Code = 2 } }
+                ExpectedExit = 2
+                VerdictPattern = '^Release-Preflight: COULD NOT VERIFY \(.*not verified: Run-AllTests, Test-SiteQuality'
+                ExpectTag = $false; ExpectPush = $false; ExpectVisualStep = $false; ForbidBuild = $true
+                SiteAlone = 1
             }
         )
 
@@ -455,8 +654,16 @@ function git {
                 TagCreated = $false
                 TagPushed  = $false
                 ExitCode   = $null
+                NoFingerprint = [bool]$sc.NoFingerprint
             }
             $rs.SessionStateProxy.SetVariable('RvgHarnessState', $state)
+            if (-not $sc.KeepReceipt) {
+                foreach ($dir in 'dist', 'temp') {
+                    $leftover = Join-Path $scratch $dir
+                    if (Test-FileDoPath -Path $leftover) { Remove-FileDoItem -Path $leftover -Permanent }
+                }
+            }
+            if ($sc.ChangeInput) { [void](Write-FileDoText -Path $inputStub -Text 'two' -Replace) }
             $ps = [PowerShell]::Create()
             $ps.Runspace = $rs
             try {
@@ -490,6 +697,16 @@ function git {
             if (-not $sc.ExpectVisualStep -and $visualStep) {
                 $failures.Add("scenario '$($sc.Name)' unexpectedly invoked ReleaseVisualGate")
             }
+            if ($sc.ExpectSteps -and ($stepNames -join ',') -ne ($sc.ExpectSteps -join ',')) {
+                $failures.Add("scenario '$($sc.Name)' ran '$($stepNames -join ',')', expected '$($sc.ExpectSteps -join ',')'")
+            }
+            $siteAlone = @($stepNames | Where-Object { $_ -eq 'Test-SiteQuality' }).Count
+            if ($null -ne $sc.SiteAlone -and $siteAlone -ne $sc.SiteAlone) {
+                $failures.Add("scenario '$($sc.Name)' ran the site gate on its own $siteAlone times, expected $($sc.SiteAlone)")
+            }
+            if ($sc.SiteSource -and -not @($state.Lines | Where-Object { $_ -match 'Test-SiteQuality: PASS \(covered by ' -and $_.Contains($sc.SiteSource) }).Count) {
+                $failures.Add("scenario '$($sc.Name)' summary does not name the site source '$($sc.SiteSource)'")
+            }
             if ($sc.ForbidBuild -and ($stepNames -contains 'Build-OfflineRelease')) {
                 $failures.Add("scenario '$($sc.Name)' unexpectedly invoked Build-OfflineRelease after earlier failure")
             }
@@ -499,7 +716,7 @@ function git {
                         $failures.Add("scenario '$($sc.Name)' ReleaseVisualGate missing argument $reqArg")
                     }
                 }
-                $ordered = @('Run-AllTests', 'Build-OfflineRelease', 'Test-ArtifactVersion', 'Test-ImageBackendArtifacts', 'Test-HtmlHostArtifacts', 'Test-RemoteConformanceAbsent', 'ReleaseVisualGate')
+                $ordered = @('Build-SitePages', 'Test-FeatureGates', 'Run-AllTests', 'Build-OfflineRelease', 'Test-ArtifactVersion', 'Test-ImageBackendArtifacts', 'Test-HtmlHostArtifacts', 'Test-RemoteConformanceAbsent', 'Test-ViewerStartGate', 'ReleaseVisualGate')
                 $prevIdx = -1
                 foreach ($name in $ordered) {
                     $idx = [Array]::IndexOf($stepNames, $name)
@@ -527,7 +744,7 @@ function git {
     if ($failures.Count -gt 0) {
         Write-VisualVerdict 1 ($failures -join '; ')
     }
-    Write-VisualVerdict 0 '12 release preflight scenarios, stage-exit/summary verdicts, and AST/runner checks passed; visual PASS is required and non-PASS/skipped/not-run paths block tag creation'
+    Write-VisualVerdict 0 "$($scenarios.Count) release preflight scenarios, stage-exit/summary verdicts, and AST/runner checks passed; visual PASS is required and non-PASS/skipped/not-run paths block tag creation"
 }
 
 $evidenceFull = [IO.Path]::GetFullPath($EvidenceDir, $repoRoot)
@@ -578,7 +795,14 @@ exit $runnerExit
 $productFull = [IO.Path]::GetFullPath($ProductDir, $repoRoot)
 if (-not (Test-FileDoPath -Path $StageScript -PathType Leaf)) { Write-VisualVerdict 2 "windows-stage.ps1 missing: $StageScript" }
 if (-not (Test-FileDoPath -Path (Join-Path $productFull 'FastMediaSorter_LITE.exe') -PathType Leaf)) { Write-VisualVerdict 2 "release viewer missing from $productFull" }
-if (Test-FileDoPath -Path $evidenceFull) { Write-VisualVerdict 2 "evidence directory already exists and is preserved: $evidenceFull" }
+$ledgerPath = "$evidenceFull.ledger.json"
+if ((Test-FileDoPath -Path $evidenceFull) -and -not (Test-FileDoPath -Path $ledgerPath -PathType Leaf)) { Write-VisualVerdict 2 "evidence directory already exists without a resume ledger and is preserved: $evidenceFull" }
+if (Test-FileDoPath -Path $statePath -PathType Leaf) { Write-VisualVerdict 2 "a detached run is still recorded in $statePath; collect it first" }
+$stepList = @($Step -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$windowList = @($Window -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$entryList = @($Entry -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$badSteps = @($stepList | Where-Object { $_ -notin 'forms', 'layout', 'captures' })
+if ($badSteps.Count) { Write-VisualVerdict 2 "-Step takes forms, layout, captures; got $($badSteps -join ', ')" }
 
 $liteTests = Resolve-TestOutput @(
     'tests\Lite.Tests\bin\Release\net10.0-windows\Lite.Tests.dll',
@@ -597,6 +821,29 @@ foreach ($required in @($liteTests, $managerTests, $uiTests)) {
         Write-VisualVerdict 2 "required prebuilt UI test input is missing: $required"
     }
 }
+# A test output older than its sources proves nothing about them (FMSWIN-1617).
+$stale = @(
+    Get-KitPackageProblems $repoRoot
+    Get-TestOutputProblems $repoRoot 'tests\Lite.Tests\Lite.Tests.vbproj' $liteTests
+    Get-TestOutputProblems $repoRoot 'tests\Companion.Tests\Companion.Tests.vbproj' $managerTests
+    Get-TestOutputProblems $repoRoot 'tests\Ui.Tests\Ui.Tests.vbproj' $uiTests
+)
+if ($stale.Count) { Write-VisualVerdict 2 "stale input, rebuild first: $($stale -join '; ')" }
+
+$build = Get-VisualBuildHash -Directories @($productFull, (Split-Path -Parent $liteTests), (Split-Path -Parent $managerTests), (Split-Path -Parent $uiTests)) -Files @(Join-Path $repoRoot 'scripts\ui-standard-gallery.json')
+$ledger = Read-VisualLedger $ledgerPath $build
+# A package built without the exchange server has no exchange-server window to lay out or capture.
+$excludeWindow = ''
+if ((Read-FileDoText -Path (Join-Path $repoRoot '.github\workflows\release.yml') -MaxBytes '8MB') -match "(?m)^\s*INCLUDE_EXCHANGE\s*:\s*'?false'?") { $excludeWindow = 'exchange-server' }
+$plan = Get-VisualPlan -Ledger $ledger -Step $stepList -Window $windowList -Entry $entryList -Exclude $excludeWindow
+if ($plan.empty) {
+    $missing = @(Get-VisualMissing $ledger -Exclude $excludeWindow)
+    if ($missing.Count) { Write-VisualVerdict 2 "the selection has nothing left to run; not yet passed on this build: $($missing -join ', ')" }
+    Write-VisualVerdict 0 "every unit already passed on this build; ledger $ledgerPath"
+}
+# Each attempt keeps its own evidence; the ledger stays beside the first one.
+$attemptBase = $evidenceFull
+for ($n = 2; Test-FileDoPath -Path $evidenceFull; $n++) { $evidenceFull = "$attemptBase-r$n" }
 
 [void](New-FileDoDirectory -Path (Split-Path -Parent $evidenceFull))
 $workName = "fms-release-visual-$Version-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -607,7 +854,7 @@ $localRunner = Join-Path (Split-Path -Parent $evidenceFull) 'Run-VisualChecks.ps
 if (Test-FileDoPath -Path $localRunner) { Write-VisualVerdict 2 "stage runner already exists and is preserved: $localRunner" }
 
 $stageRunner = @'
-param([string]$ProductDir, [string]$EvidenceDir, [string]$Version, [string]$UiTestAssembly, [string]$LiteTestAssembly, [string]$CompanionTestAssembly, [string]$ExcludeWindow = '')
+param([string]$ProductDir, [string]$EvidenceDir, [string]$Version, [string]$UiTestAssembly, [string]$LiteTestAssembly, [string]$CompanionTestAssembly, [string]$ExcludeWindow = '', [string]$PlanPath = '')
 $ErrorActionPreference = 'Continue'
 $env:DOTNET_CLI_UI_LANGUAGE = 'en'
 $env:VSLANG = '1033'
@@ -639,42 +886,43 @@ function Invoke-Recorded([string]$Name, [string]$Command, [scriptblock]$Action, 
 }
 
 New-FileDoDirectory -Path $EvidenceDir | Out-Null
+# What this attempt runs; units that already passed on this build are not in it.
+$plan = Read-FileDoText -Path ([IO.Path]::GetFullPath($PlanPath, $workRoot)) -MaxBytes '8MB' | ConvertFrom-Json
 $liteDll = [IO.Path]::GetFullPath($LiteTestAssembly, $workRoot)
-Invoke-Recorded 'Viewer UI forms (Kind=UiForm)' 'dotnet vstest Lite.Tests.dll /TestCaseFilter:Kind=UiForm' {
+if (@($plan.forms) -contains 'forms/viewer') { Invoke-Recorded 'Viewer UI forms (Kind=UiForm)' 'dotnet vstest Lite.Tests.dll /TestCaseFilter:Kind=UiForm' {
     if (-not (Test-FileDoPath -Path $liteDll -PathType Leaf)) { [Console]::WriteLine('Lite.Tests.dll missing'); $global:LASTEXITCODE = 2; return }
     & dotnet vstest $liteDll '/TestCaseFilter:Kind=UiForm'
-} -RequireTestCount
+} -RequireTestCount }
 
 $companionDll = [IO.Path]::GetFullPath($CompanionTestAssembly, $workRoot)
-Invoke-Recorded 'Share Manager UI forms (Kind=UiForm)' 'dotnet vstest Companion.Tests.dll /TestCaseFilter:Kind=UiForm' {
+if (@($plan.forms) -contains 'forms/manager') { Invoke-Recorded 'Share Manager UI forms (Kind=UiForm)' 'dotnet vstest Companion.Tests.dll /TestCaseFilter:Kind=UiForm' {
     if (-not (Test-FileDoPath -Path $companionDll -PathType Leaf)) { [Console]::WriteLine('Companion.Tests.dll missing'); $global:LASTEXITCODE = 2; return }
     & dotnet vstest $companionDll '/TestCaseFilter:Kind=UiForm'
-} -RequireTestCount
+} -RequireTestCount }
 
-$layoutRequest = Join-Path $EvidenceDir 'layout-request.json'
 $layoutFaults = Join-Path $EvidenceDir 'layout-faults.txt'
 $layoutSummary = Join-Path $EvidenceDir 'layout-summary.jsonl'
 $layoutBase = [ordered]@{
     pages = @(); dialogs = @(); languages = @('ru', 'ar'); scales = @(100, 175)
-    sets = @(); states = @(); themes = @('light', 'dark'); profile = 'compact'
+    # An empty theme list means light plus the probe's high-contrast block; naming any theme drops that block.
+    # Dark is left out: no geometry or accessibility rule reads colour (scripts/Test-KitThemeKeys.ps1 holds the keys).
+    sets = @(); states = @(); themes = @(); profile = 'compact'
     extended = $false; faultFile = $layoutFaults; summaryFile = $layoutSummary
 }
-[void](Write-FileDoText -Path $layoutRequest -Text (($layoutBase | ConvertTo-Json) + "`n") -Replace)
-$layoutWindows = @('settings', 'files', 'editor', 'ask', 'share-main', 'scheduled-manager', 'scheduled-history', 'exchange-server')
+$layoutWindows = @($plan.layoutWindows)
 # Batch large windows across multiple testhost processes: STAGING2 (1.9 GB RAM) hits OutOfMemoryException
 # around entry 26 of settings in a single process (FMSWIN-1163). Discovery via /ListTests keeps every
 # entry covered automatically with zero hardcoded page or dialog lists.
 $batchedWindows = @{ settings = 6 }
-Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout, eight kit windows (settings batched per 6 entries), ru/ar, 100/175%, light/dark' {
+if ($layoutWindows.Count) { Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout, the planned kit windows and entries (settings batched per 6 entries), ru/ar, 100/175%, light and contrast' {
     # One testhost per window, and smaller entry batches for settings (FMSWIN-1117, FMSWIN-1163).
     # The fault and summary files are appended to, so the verdict below covers every process.
     $failedWindows = @()
     $missingWindows = @()
     $expectedEntries = [ordered]@{}
+    $discoveredEntries = [ordered]@{}
     try {
         foreach ($window in $layoutWindows) {
-            if ($batchedWindows.ContainsKey($window)) {
-                $batchSize = [int]$batchedWindows[$window]
                 $listLines = @(& dotnet vstest $UiTestAssembly /ListTests "/TestCaseFilter:Kind=UiLayout&Window=$window" 2>&1 | ForEach-Object { "$_" })
                 $listExit = $LASTEXITCODE
                 $discovered = [Collections.Generic.List[string]]::new()
@@ -700,6 +948,17 @@ Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout, eight k
                     $missingWindows += $window
                     continue
                 }
+                $discoveredEntries[$window] = @($discovered)
+                [void](Write-FileDoText -Path (Join-Path $EvidenceDir 'layout-entries.json') -Text (($discoveredEntries | ConvertTo-Json) + "`n") -Replace)
+                $selected = [Collections.Generic.List[string]]::new()
+                foreach ($name in $discovered) {
+                    if (@($plan.passed) -ccontains "layout/$window/$name") { continue }
+                    if (@($plan.entries).Count -and @($plan.entries) -cnotcontains $name) { continue }
+                    $selected.Add($name)
+                }
+                if (-not $selected.Count) { continue }
+                $discovered = $selected
+                $batchSize = if ($batchedWindows.ContainsKey($window)) { [int]$batchedWindows[$window] } else { $discovered.Count }
                 $expectedEntries[$window] = @($discovered)
                 $totalBatches = [int][Math]::Ceiling($discovered.Count / [double]$batchSize)
                 [Console]::WriteLine("Layout batches for $window`: $($discovered.Count) entries in $totalBatches batches (size $batchSize)")
@@ -722,17 +981,11 @@ Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout, eight k
                     if ($LASTEXITCODE -ne 0) {
                         [Console]::WriteLine("Layout process failed: $window batch $($bi + 1)/$totalBatches (exit $LASTEXITCODE)")
                         $failedWindows += "$window batch $($bi + 1)/$totalBatches"
+                        $faulty = @(if (Test-FileDoPath -Path $layoutSummary -PathType Leaf) { Read-FileDoLines -Path $layoutSummary -MaxBytes '16MB' | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.window -ceq $window -and $chunk -ccontains $_.entry -and $_.faults -gt 0 } })
+                        # A failure that names no entry proves none of the batch.
+                        if (-not $faulty.Count) { [void](Add-FileDoText -Path (Join-Path $EvidenceDir 'layout-unproven.txt') -Text ((($chunk | ForEach-Object { "$window/$_" }) -join "`n") + "`n")) }
                     }
                 }
-            }
-            else {
-                $env:FMS_UI_PROBE_REQUEST = $layoutRequest
-                & dotnet vstest $UiTestAssembly "/TestCaseFilter:Kind=UiLayout&Window=$window"
-                if ($LASTEXITCODE -ne 0) {
-                    [Console]::WriteLine("Layout process failed: $window (exit $LASTEXITCODE)")
-                    $failedWindows += $window
-                }
-            }
         }
     }
     finally {
@@ -743,19 +996,21 @@ Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout, eight k
     if (Test-FileDoPath -Path $layoutSummary -PathType Leaf) { $rows = @(Read-FileDoLines -Path $layoutSummary -MaxBytes '16MB' | Where-Object { $_ -and $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json }) }
     $faults = @(if (Test-FileDoPath -Path $layoutFaults -PathType Leaf) { Read-FileDoLines -Path $layoutFaults -MaxBytes '16MB' | Where-Object { $_ } })
     $scenes = [int](($rows | Measure-Object -Property scenes -Sum).Sum)
-    $missingWindows = @(@($missingWindows) + @($layoutWindows | Where-Object { $window = $_; [int](($rows | Where-Object { $_.window -ceq $window } | Measure-Object -Property scenes -Sum).Sum) -lt 1 }) | Select-Object -Unique)
+    $missingWindows = @(@($missingWindows) + @($expectedEntries.Keys | Where-Object { $window = $_; -not @($plan.entries).Count -and [int](($rows | Where-Object { $_.window -ceq $window } | Measure-Object -Property scenes -Sum).Sum) -lt 1 }) | Select-Object -Unique)
     $missingEntries = @()
     foreach ($window in @($expectedEntries.Keys)) {
         foreach ($entry in $expectedEntries[$window]) {
             $entryRows = @($rows | Where-Object { $_.window -ceq $window -and $_.entry -ceq $entry })
             $entryScenes = [int](($entryRows | Measure-Object -Property scenes -Sum).Sum)
-            if ($entryRows.Count -lt 1 -or $entryScenes -lt 1) {
+            $notApplicable = [int](($entryRows | Measure-Object -Property notApplicable -Sum).Sum)
+            if ($entryRows.Count -lt 1 -or ($entryScenes -lt 1 -and ($batchedWindows.ContainsKey($window) -or $notApplicable -lt 1))) {
                 $missingEntries += "$window/$entry"
             }
         }
     }
     if ($faults.Count -gt 0) { $faults | ForEach-Object { [Console]::WriteLine("LAYOUT FAULT: $_") }; $global:LASTEXITCODE = 1 }
     elseif ($failedWindows.Count -gt 0) { $global:LASTEXITCODE = 1 }
+    elseif (-not $expectedEntries.Count -and @($plan.entries).Count) { [Console]::WriteLine("Layout evidence incomplete: no entry matches $(@($plan.entries) -join ', ')"); $global:LASTEXITCODE = 2 }
     elseif ($missingWindows.Count -gt 0 -or $missingEntries.Count -gt 0) {
         if ($missingWindows.Count -gt 0) { [Console]::WriteLine("Layout evidence incomplete: no scenes for $($missingWindows -join ', '); $scenes scenes") }
         if ($missingEntries.Count -gt 0) { [Console]::WriteLine("Layout evidence incomplete: missing entries $($missingEntries -join ', '); $scenes scenes") }
@@ -764,10 +1019,10 @@ Invoke-Recorded 'Kit-window layout' 'Test-UiLayout probe; Kind=UiLayout, eight k
     else {
         $entryCounts = (@($expectedEntries.Keys) | ForEach-Object { "$($expectedEntries[$_].Count) $_ entries" }) -join ', '
         $suffix = if ($entryCounts) { "; $entryCounts" } else { '' }
-        [Console]::WriteLine("Layout evidence: $($layoutWindows.Count) windows$suffix, $scenes scenes, 0 faults")
+        [Console]::WriteLine("Layout evidence: $($expectedEntries.Count) windows$suffix, $scenes scenes, 0 faults")
         $global:LASTEXITCODE = 0
     }
-}
+} }
 
 $captureArgs = @{
     Manifest     = (Join-Path $workRoot 'scripts\ui-standard-gallery.json')
@@ -778,8 +1033,15 @@ $captureArgs = @{
     OutDir       = $EvidenceDir
     # STAGING stands at 100 % only; the manifest's 175 % belongs to a multi-monitor lab run.
     Scale        = '100'
+    # No release step reads the pictures: one launch per language direction and theme is enough.
+    Pairs        = @('ru:light', 'ar:dark')
 }
-if ($ExcludeWindow) { $captureArgs.ExcludeWindow = $ExcludeWindow }
+$excluded = @($ExcludeWindow | Where-Object { $_ })
+if (@($plan.captureWindows).Count) {
+    $manifestWindows = @((Read-FileDoText -Path $captureArgs.Manifest -MaxBytes '8MB' | ConvertFrom-Json).targets | ForEach-Object { [string]$_.window } | Select-Object -Unique)
+    $excluded += @($manifestWindows | Where-Object { @($plan.captureWindows) -notcontains $_ })
+}
+if ($excluded.Count) { $captureArgs.ExcludeWindow = $excluded }
 # The installer lays this helper beside the programs; without it the Share Manager offers no hosting page.
 $serviceHelper = Join-Path $ProductDir 'install-share-service.ps1'
 if (-not (Test-FileDoPath -Path $serviceHelper -PathType Leaf)) {
@@ -789,9 +1051,9 @@ if (-not (Test-FileDoPath -Path $serviceHelper -PathType Leaf)) {
 # copy carries the machine marker the installer writes; nothing in the account's own settings changes.
 $serverMarker = Join-Path $ProductDir 'companion\server-features.enabled'
 if (-not (Test-FileDoPath -Path $serverMarker -PathType Leaf)) { [void](Write-FileDoText -Path $serverMarker -Text '' -Replace) }
-Invoke-Recorded 'Shown kit-window captures' 'scripts/Capture-UiWindow.ps1 -Manifest ui-standard-gallery.json' {
+if ($plan.captures) { Invoke-Recorded 'Shown kit-window captures' 'scripts/Capture-UiWindow.ps1 -Manifest ui-standard-gallery.json' {
     & (Join-Path $workRoot 'scripts\Capture-UiWindow.ps1') @captureArgs
-}
+} }
 
 $code = if ($script:failed) { 1 } elseif ($script:unverified) { 2 } else { 0 }
 $summary = [ordered]@{
@@ -800,8 +1062,8 @@ $summary = [ordered]@{
     stageWork = (Get-Location).Path
     scope = [ordered]@{
         uiForms = 'All Kind=UiForm tests from viewer net10 and Share Manager'
-        layout = 'All kit windows; languages ru,ar; scales 100,175; themes light,dark'
-        captures = "Targets of scripts/ui-standard-gallery.json; shown live app; light,dark; 100 %; ru,ar; left out: $ExcludeWindow"
+        layout = 'All kit windows; languages ru,ar; scales 100,175; themes light and contrast'
+        captures = "Targets of scripts/ui-standard-gallery.json; shown live app; ru light and ar dark; 100 %; left out: $ExcludeWindow"
     }
     commands = @($records)
     exitCode = $code
@@ -843,11 +1105,16 @@ $relativeProduct = [IO.Path]::GetRelativePath($repoRoot, $productFull).Replace('
 $relativeUiTests = [IO.Path]::GetRelativePath($repoRoot, $uiTests).Replace('\', '/')
 $relativeLiteTests = [IO.Path]::GetRelativePath($repoRoot, $liteTests).Replace('\', '/')
 $relativeManagerTests = [IO.Path]::GetRelativePath($repoRoot, $managerTests).Replace('\', '/')
+$localPlan = Join-Path $evidenceParent 'visual-plan.json'
+[void](Write-FileDoText -Path $localPlan -Text (($plan | ConvertTo-Json -Depth 5) + "`n") -Replace)
+$relativePlan = [IO.Path]::GetRelativePath($repoRoot, $localPlan).Replace('\', '/')
 $push = @(
+    $relativePlan,
     $relativeProduct,
-    'tests/Lite.Tests/bin',
-    'tests/Companion.Tests/bin',
-    'tests/Ui.Tests/bin',
+    # Only the output folder of each chosen test DLL: the other configurations are never run.
+    [IO.Path]::GetDirectoryName($relativeLiteTests).Replace('\', '/'),
+    [IO.Path]::GetDirectoryName($relativeManagerTests).Replace('\', '/'),
+    [IO.Path]::GetDirectoryName($relativeUiTests).Replace('\', '/'),
     'scripts/lib',
     'scripts/Capture-UiWindow.ps1',
     'scripts/ui-standard-gallery.json',
@@ -858,10 +1125,7 @@ $push = @(
     'publishing/installer/install-share-service.ps1',
     ([IO.Path]::GetRelativePath($repoRoot, $localRunner).Replace('\', '/'))
 )
-# A package built without the exchange server has no exchange-server window to capture.
-$excludeWindow = ''
-if ((Read-FileDoText -Path (Join-Path $repoRoot '.github\workflows\release.yml') -MaxBytes '8MB') -match "(?m)^\s*INCLUDE_EXCHANGE\s*:\s*'?false'?") { $excludeWindow = 'exchange-server' }
-$runnerCall = "& .\$(([IO.Path]::GetRelativePath($repoRoot, $localRunner).Replace('\', '/'))) -ProductDir '.\$relativeProduct' -EvidenceDir '.\$workEvidence' -Version '$Version' -UiTestAssembly '.\$relativeUiTests' -LiteTestAssembly '.\$relativeLiteTests' -CompanionTestAssembly '.\$relativeManagerTests' -ExcludeWindow '$excludeWindow'"
+$runnerCall = "& .\$(([IO.Path]::GetRelativePath($repoRoot, $localRunner).Replace('\', '/'))) -ProductDir '.\$relativeProduct' -EvidenceDir '.\$workEvidence' -Version '$Version' -UiTestAssembly '.\$relativeUiTests' -LiteTestAssembly '.\$relativeLiteTests' -CompanionTestAssembly '.\$relativeManagerTests' -ExcludeWindow '$excludeWindow' -PlanPath '.\$relativePlan'"
 $runArgs = @(
     'run', '-Stage', $Stage, '-Base', $repoRoot, '-Work', $workName,
     '-Push', ($push -join ','),
@@ -903,7 +1167,11 @@ if ($stageFirewall.Code -ne 0) {
 $state = [pscustomobject]@{
     version = $Version; stage = $Stage; computer = $computer; width = $display.width; height = $display.height; scale = $display.scale
     work = $workName; evidenceDir = $evidenceFull; excludeWindow = $excludeWindow; sdkExit = $stageSdk.Code; sdkLines = @($stageSdk.Lines)
+    ledgerPath = $ledgerPath; build = $build; partialCaptures = [bool]$windowList.Count
 }
+# Written before the run, so an attempt that dies still leaves an evidence directory that can be resumed.
+$ledger.attempts = [int]$ledger.attempts + 1
+Save-VisualLedger $ledgerPath $ledger
 
 if ($Detach) {
     $localStarter = Join-Path $evidenceParent 'Start-VisualChecks.ps1'

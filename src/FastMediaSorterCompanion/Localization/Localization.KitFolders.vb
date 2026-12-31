@@ -131,7 +131,7 @@ Partial Public NotInheritable Class Localization
             "将发生什么")
         Add("Программа запустит небольшую фоновую службу и добавит для неё разрешение сетевого доступа Windows. Windows один раз спросит подтверждения администратора. Пока раздача включена, отмеченные папки доступны по сети для чтения, а папки с разрешённой записью - и для записи. Если не отмечено «Только локальная сеть», программа также автоматически открывает доступ из интернета и проверяет его через внешний сервис.",
             "The program starts a small background service and adds a Windows network-access permission for it. Windows asks for administrator confirmation once. While sharing is on, the ticked folders can be read over the network, and the ones opened for writing can be written too. Unless «LAN only» is ticked, the program also opens access from the internet automatically and checks reachability through an external service.",
-            "Програма запустить невелику фонову службу й додасть для неї дозвіл мережевого доступу Windows. Windows один раз запитає підтвердження адміністратора. Поки роздача ввімкнена, позначені теки доступні мережею для читання, а теки з дозволеним записом - і для запису. Якщо не позначено «Лише локальна мережа», програма також автоматично відкриває доступ з інтернету й перевіряє його через зовнішній сервіс.",
+            "Програма запустить невелику фонову службу й додасть для неї дозвіл мережевого доступу Windows. Windows один раз запитає підтвердження адміністратора. Поки роздача ввімкнена, позначені папки доступні мережею для читання, а папки з дозволеним записом - і для запису. Якщо не позначено «Лише локальна мережа», програма також автоматично відкриває доступ з інтернету й перевіряє його через зовнішній сервіс.",
             "Das Programm startet einen kleinen Hintergrunddienst und fügt dafür eine Windows-Netzwerkfreigabe hinzu. Windows fragt einmal nach der Bestätigung durch den Administrator. Solange die Freigabe läuft, sind die markierten Ordner im Netzwerk lesbar, und Ordner mit erlaubtem Schreibzugriff auch beschreibbar. Ist «Nur lokales Netzwerk» nicht markiert, öffnet das Programm außerdem automatisch den Zugriff aus dem Internet und prüft die Erreichbarkeit über einen externen Dienst.",
             "Il programma avvia un piccolo servizio in background e aggiunge per esso un'autorizzazione di accesso di rete di Windows. Windows chiede una volta la conferma dell'amministratore. Finché la condivisione è attiva, le cartelle selezionate sono leggibili in rete e quelle con scrittura consentita anche scrivibili. Se «Solo rete locale» non è selezionato, il programma apre automaticamente anche l'accesso da Internet e ne verifica la raggiungibilità tramite un servizio esterno.",
             "El programa inicia un pequeño servicio en segundo plano y añade para él un permiso de acceso de red de Windows. Windows pide una vez la confirmación de administrador. Mientras se comparte, las carpetas marcadas se pueden leer por la red y las que tienen la escritura permitida también se pueden escribir. Si «Solo red local» no está marcado, el programa también abre automáticamente el acceso desde internet y comprueba si es accesible mediante un servicio externo.",
@@ -157,7 +157,7 @@ Partial Public NotInheritable Class Localization
             "如何收回")
         Add("Выключить функции сервера можно в любой момент: Настройки - «Сеть и Wi-Fi» - «Выключить функции сервера..». Список папок и пароль сохранятся.",
             "You can switch server features off at any time: Settings - «Network and Wi-Fi» - «Switch off server features..». The folder list and the password are kept.",
-            "Вимкнути функції сервера можна будь-коли: Налаштування - «Мережа та Wi-Fi» - «Вимкнути функції сервера..». Список тек і пароль збережуться.",
+            "Вимкнути функції сервера можна будь-коли: Налаштування - «Мережа та Wi-Fi» - «Вимкнути функції сервера..». Список папок і пароль збережуться.",
             "Die Serverfunktionen lassen sich jederzeit ausschalten: Einstellungen - «Netzwerk und WLAN» - «Serverfunktionen ausschalten..». Ordnerliste und Kennwort bleiben erhalten.",
             "Puoi disattivare le funzioni server in qualsiasi momento: Impostazioni - «Rete e Wi-Fi» - «Disattiva le funzioni server..». L'elenco delle cartelle e la password restano.",
             "Puede desactivar las funciones de servidor en cualquier momento: Configuración - «Red y Wi-Fi» - «Desactivar las funciones de servidor..». La lista de carpetas y la contraseña se conservan.",
@@ -170,10 +170,10 @@ Partial Public NotInheritable Class Localization
             "可以随时关闭服务器功能：设置 - 「网络和 Wi-Fi」 - 「关闭服务器功能..」。文件夹列表和密码会保留。")
 
         ' ---- 11-D2: the page «Папки» ----
-        Add("Папки", "Folders", "Теки", "Ordner", "Cartelle", "Carpetas", "Dossiers", "Pastas", "المجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
+        Add("Папки", "Folders", "Папки", "Ordner", "Cartelle", "Carpetas", "Dossiers", "Pastas", "المجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
         Add("Папки этого ПК, которые телефон видит по сети. Отмеченная папка раздаётся; без отметки она остаётся в списке, но телефон её не видит.",
             "The folders of this PC that the phone sees over the network. A ticked folder is shared; without the tick it stays in the list, but the phone does not see it.",
-            "Теки цього ПК, які телефон бачить мережею. Позначена тека роздається; без позначки вона лишається у списку, але телефон її не бачить.",
+            "Папки цього ПК, які телефон бачить мережею. Позначена папка роздається; без позначки вона лишається у списку, але телефон її не бачить.",
             "Die Ordner dieses PCs, die das Telefon im Netzwerk sieht. Ein angehakter Ordner ist freigegeben; ohne Haken bleibt er in der Liste, aber das Telefon sieht ihn nicht.",
             "Le cartelle di questo PC che il telefono vede in rete. Una cartella selezionata è condivisa; senza la spunta resta nell'elenco, ma il telefono non la vede.",
             "Las carpetas de este PC que el teléfono ve por la red. Una carpeta marcada se comparte; sin la marca sigue en la lista, pero el teléfono no la ve.",
@@ -184,18 +184,18 @@ Partial Public NotInheritable Class Localization
             "এই PC-র যেসব ফোল্ডার ফোন নেটওয়ার্কে দেখে। টিক দেওয়া ফোল্ডার শেয়ার হয়; টিক ছাড়া সেটি তালিকায় থাকে, কিন্তু ফোন সেটি দেখে না।",
             "اس PC کے وہ فولڈرز جنہیں فون نیٹ ورک پر دیکھتا ہے۔ نشان زدہ فولڈر شیئر ہوتا ہے؛ نشان کے بغیر وہ فہرست میں رہتا ہے، لیکن فون اسے نہیں دیکھتا۔",
             "手机通过网络看到的本机文件夹。勾选的文件夹会被共享；取消勾选后它仍在列表中，但手机看不到它。")
-        Add("папки", "folders", "теки", "Ordner", "cartelle", "carpetas", "dossiers", "pastas", "مجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
+        Add("папки", "folders", "папки", "Ordner", "cartelle", "carpetas", "dossiers", "pastas", "مجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
         Add("ресурсы", "resources", "ресурси", "Ressourcen", "risorse", "recursos", "ressources", "recursos", "موارد", "संसाधन", "রিসোর্স", "وسائل", "资源")
         Add("раздача", "sharing", "роздавання", "Freigabe", "condivisione", "uso compartido", "partage", "compartilhamento", "مشاركة", "साझाकरण", "শেয়ারিং", "اشتراک", "共享")
         Add("общий доступ", "shared access", "спільний доступ", "gemeinsamer Zugriff", "accesso condiviso", "acceso compartido", "accès partagé", "acesso compartilhado", "وصول مشترك", "साझा पहुँच", "শেয়ার করা অ্যাক্সেস", "مشترکہ رسائی", "共享访问")
         Add("пароль", "password", "пароль", "Kennwort", "password", "contraseña", "mot de passe", "senha", "كلمة المرور", "पासवर्ड", "পাসওয়ার্ড", "پاس ورڈ", "密码")
-        Add("Папок для раздачи пока нет.", "There are no folders to share yet.", "Тек для роздавання ще немає.", "Noch keine Ordner zum Freigeben.",
+        Add("Папок для раздачи пока нет.", "There are no folders to share yet.", "Папок для роздавання ще немає.", "Noch keine Ordner zum Freigeben.",
             "Non ci sono ancora cartelle da condividere.", "Todavía no hay carpetas para compartir.", "Aucun dossier à partager pour le moment.",
             "Ainda não há pastas para compartilhar.", "لا توجد مجلدات للمشاركة بعد.", "अभी साझा करने के लिए कोई फ़ोल्डर नहीं है।",
             "শেয়ার করার মতো কোনো ফোল্ডার এখনও নেই।", "شیئر کرنے کے لیے ابھی کوئی فولڈر نہیں ہے۔", "还没有要共享的文件夹。")
         Add("Откройте папки этого ПК на телефоне - по Wi-Fi или через интернет. Добавьте папку, отметьте её галочкой и включите общий доступ.",
             "Open the folders of this PC on your phone - over Wi-Fi or the internet. Add a folder, tick it and switch sharing on.",
-            "Відкрийте теки цього ПК на телефоні - через Wi-Fi або інтернет. Додайте теку, позначте її та ввімкніть спільний доступ.",
+            "Відкрийте папки цього ПК на телефоні - через Wi-Fi або інтернет. Додайте папку, позначте її та ввімкніть спільний доступ.",
             "Öffnen Sie die Ordner dieses PCs auf dem Telefon - per WLAN oder über das Internet. Ordner hinzufügen, anhaken und die Freigabe einschalten.",
             "Apri le cartelle di questo PC sul telefono - via Wi-Fi o tramite Internet. Aggiungi una cartella, selezionala e attiva la condivisione.",
             "Abra las carpetas de este PC en el teléfono: por Wi-Fi o por internet. Añada una carpeta, márquela y active el uso compartido.",
@@ -216,7 +216,7 @@ Partial Public NotInheritable Class Localization
             "Accès depuis l'extérieur..", "Acesso externo..", "الوصول من الخارج..", "बाहर से पहुँच..", "বাইরে থেকে অ্যাক্সেস..", "باہر سے رسائی..", "外部访问..")
         Add("Включает общий доступ к отмеченным папкам и выключает его. Телефоны подключаются, пока он включён. Чтобы включить, отметьте хотя бы одну папку в списке.",
             "Switches sharing for the ticked folders on and off. Phones connect while it is on. To switch it on, tick at least one folder in the list.",
-            "Вмикає та вимикає спільний доступ до позначених тек. Телефони підключаються, доки він увімкнений. Щоб увімкнути, позначте принаймні одну теку в списку.",
+            "Вмикає та вимикає спільний доступ до позначених папок. Телефони підключаються, доки він увімкнений. Щоб увімкнути, позначте принаймні одну папку в списку.",
             "Schaltet die Freigabe für die angehakten Ordner ein und aus. Telefone verbinden sich, solange sie läuft. Zum Einschalten mindestens einen Ordner in der Liste anhaken.",
             "Attiva e disattiva la condivisione per le cartelle selezionate. I telefoni si connettono finché è attiva. Per attivarla, seleziona almeno una cartella nell'elenco.",
             "Enciende y apaga el uso compartido de las carpetas marcadas. Los teléfonos se conectan mientras está encendido. Para encenderlo, marque al menos una carpeta de la lista.",
@@ -229,7 +229,7 @@ Partial Public NotInheritable Class Localization
             "为勾选的文件夹开启或关闭共享。开启时手机可以连接。要开启它，请在列表中至少勾选一个文件夹。")
         Add("Файлы в папке останутся на месте. Телефоны перестанут её видеть, а её настройки (PIN, фильтры, папка назначения) будут удалены.",
             "The files in the folder stay where they are. Phones will stop seeing it, and its settings (PIN, filters, destination folder) will be deleted.",
-            "Файли в теці залишаться на місці. Телефони перестануть її бачити, а її налаштування (PIN, фільтри, тека призначення) буде видалено.",
+            "Файли в папці залишаться на місці. Телефони перестануть її бачити, а її налаштування (PIN, фільтри, папка призначення) буде видалено.",
             "Die Dateien im Ordner bleiben erhalten. Telefone sehen ihn dann nicht mehr, und seine Einstellungen (PIN, Filter, Zielordner) werden gelöscht.",
             "I file nella cartella restano al loro posto. I telefoni non la vedranno più e le sue impostazioni (PIN, filtri, cartella di destinazione) saranno eliminate.",
             "Los archivos de la carpeta se quedan donde están. Los teléfonos dejarán de verla y se eliminarán sus ajustes (PIN, filtros, carpeta de destino).",
@@ -240,11 +240,11 @@ Partial Public NotInheritable Class Localization
             "ফোল্ডারের ফাইলগুলি যেখানে আছে সেখানেই থাকবে। ফোনগুলি এটি আর দেখবে না এবং এর সেটিংস (PIN, ফিল্টার, গন্তব্য ফোল্ডার) মুছে যাবে।",
             "فولڈر کی فائلیں اپنی جگہ رہیں گی۔ فون اسے دیکھنا بند کر دیں گے اور اس کی ترتیبات (PIN، فلٹرز، منزل فولڈر) حذف کر دی جائیں گی۔",
             "文件夹中的文件会保留在原处。手机将看不到它，其设置（PIN、筛选条件、目标文件夹）也会被删除。")
-        Add("Убрать папку из раздачи?", "Remove the folder from sharing?", "Прибрати теку з роздавання?", "Ordner aus der Freigabe entfernen?",
+        Add("Убрать папку из раздачи?", "Remove the folder from sharing?", "Прибрати папку з роздавання?", "Ordner aus der Freigabe entfernen?",
             "Rimuovere la cartella dalla condivisione?", "¿Quitar la carpeta del uso compartido?", "Retirer le dossier du partage ?",
             "Remover a pasta do compartilhamento?", "هل تريد إزالة المجلد من المشاركة؟", "फ़ोल्डर को साझाकरण से हटाएँ?",
             "শেয়ারিং থেকে ফোল্ডারটি সরাবেন?", "فولڈر کو اشتراک سے ہٹائیں؟", "要从共享中移除该文件夹吗？")
-        Add("Убрать папку «{0}» из раздачи?", "Remove the folder «{0}» from sharing?", "Прибрати теку «{0}» з роздачі?",
+        Add("Убрать папку «{0}» из раздачи?", "Remove the folder «{0}» from sharing?", "Прибрати папку «{0}» з роздачі?",
             "Den Ordner «{0}» aus der Freigabe entfernen?", "Rimuovere la cartella «{0}» dalla condivisione?",
             "¿Quitar la carpeta «{0}» del uso compartido?", "Retirer le dossier «{0}» du partage ?",
             "Remover a pasta «{0}» do compartilhamento?", "إزالة المجلد «{0}» من المشاركة؟", "फ़ोल्डर «{0}» को साझा करने से हटाएँ?",
@@ -256,7 +256,7 @@ Partial Public NotInheritable Class Localization
             "إلغاء التحديد", "चिह्न हटाएँ", "টিক সরান", "نشان ہٹائیں", "取消勾选")
 
         ' ---- 11-D2: the details pane and the dialog `resource-params` ----
-        Add("Папка на этом ПК", "Folder on this PC", "Тека на цьому ПК", "Ordner auf diesem PC", "Cartella su questo PC", "Carpeta en este PC",
+        Add("Папка на этом ПК", "Folder on this PC", "Папка на цьому ПК", "Ordner auf diesem PC", "Cartella su questo PC", "Carpeta en este PC",
             "Dossier sur ce PC", "Pasta neste PC", "المجلد على هذا الكمبيوتر", "इस PC पर फ़ोल्डर", "এই PC-র ফোল্ডার", "اس PC پر فولڈر", "本机上的文件夹")
         Add("Тип ресурса", "Resource type", "Тип ресурсу", "Ressourcentyp", "Tipo di risorsa", "Tipo de recurso", "Type de ressource",
             "Tipo de recurso", "نوع المورد", "संसाधन का प्रकार", "রিসোর্সের ধরন", "وسیلے کی قسم", "资源类型")
@@ -270,21 +270,21 @@ Partial Public NotInheritable Class Localization
         Add("Дать доступ службе..", "Grant the service access..", "Надати службі доступ..", "Dem Dienst Zugriff geben..", "Concedi l'accesso al servizio..",
             "Dar acceso al servicio..", "Donner l'accès au service..", "Conceder acesso ao serviço..", "منح الخدمة حق الوصول..",
             "सेवा को पहुँच दें..", "পরিষেবাকে অ্যাক্সেস দিন..", "سروس کو رسائی دیں..", "授予服务访问权限..")
-        Add("Папка «{0}» добавлена.", "Folder «{0}» added.", "Теку «{0}» додано.", "Ordner «{0}» hinzugefügt.", "Cartella «{0}» aggiunta.",
+        Add("Папка «{0}» добавлена.", "Folder «{0}» added.", "Папку «{0}» додано.", "Ordner «{0}» hinzugefügt.", "Cartella «{0}» aggiunta.",
             "Carpeta «{0}» añadida.", "Dossier «{0}» ajouté.", "Pasta «{0}» adicionada.", "تمت إضافة المجلد «{0}».",
             "फ़ोल्डर «{0}» जोड़ा गया।", "ফোল্ডার «{0}» যোগ করা হয়েছে।", "فولڈر «{0}» شامل ہو گیا۔", "已添加文件夹「{0}」。")
-        Add("Папка недоступна службе", "The service cannot reach the folder", "Тека недоступна службі", "Der Dienst erreicht den Ordner nicht",
+        Add("Папка недоступна службе", "The service cannot reach the folder", "Папка недоступна службі", "Der Dienst erreicht den Ordner nicht",
             "Il servizio non può accedere alla cartella", "El servicio no puede acceder a la carpeta", "Le service n'a pas accès au dossier",
             "O serviço não acessa a pasta", "المجلد غير متاح للخدمة", "सेवा इस फ़ोल्डर तक नहीं पहुँच सकती",
             "পরিষেবা ফোল্ডারটি অ্যাক্সেস করতে পারে না", "سروس فولڈر تک رسائی نہیں رکھتی", "服务无法访问该文件夹")
         Add("Добавить", "Add", "Додати", "Hinzufügen", "Aggiungi", "Añadir", "Ajouter", "Adicionar", "إضافة", "जोड़ें", "যোগ করুন", "شامل کریں", "添加")
-        Add("Папка, которую увидит телефон.", "The folder the phone will see.", "Тека, яку побачить телефон.", "Der Ordner, den das Telefon sehen wird.",
+        Add("Папка, которую увидит телефон.", "The folder the phone will see.", "Папка, яку побачить телефон.", "Der Ordner, den das Telefon sehen wird.",
             "La cartella che il telefono vedrà.", "La carpeta que verá el teléfono.", "Le dossier que le téléphone verra.",
             "A pasta que o celular verá.", "المجلد الذي سيراه الهاتف.", "वह फ़ोल्डर जिसे फ़ोन देखेगा।", "যে ফোল্ডারটি ফোন দেখবে।",
             "وہ فولڈر جسے فون دیکھے گا۔", "手机将看到的文件夹。")
         Add("Путь нельзя изменить: чтобы раздать другую папку, добавьте её и уберите эту.",
             "The path cannot be changed: to share another folder, add it and remove this one.",
-            "Шлях змінити не можна: щоб роздати іншу теку, додайте її та приберіть цю.",
+            "Шлях змінити не можна: щоб роздати іншу папку, додайте її та приберіть цю.",
             "Der Pfad lässt sich nicht ändern: Um einen anderen Ordner freizugeben, fügen Sie ihn hinzu und entfernen diesen.",
             "Il percorso non si può cambiare: per condividere un'altra cartella, aggiungila e rimuovi questa.",
             "La ruta no se puede cambiar: para compartir otra carpeta, añádala y quite esta.",
@@ -309,7 +309,7 @@ Partial Public NotInheritable Class Localization
             "وسیلے پر نوٹ؛ یہ کنکشن کوڈ اور .fmscfg فائل میں فون تک جاتا ہے۔",
             "资源备注；它会随连接代码和 .fmscfg 文件发送到手机。")
         Add("Вложенные папки показываются отдельными элементами списка.", "Nested folders are shown as separate list items.",
-            "Вкладені теки показуються окремими елементами списку.", "Unterordner erscheinen als eigene Listeneinträge.",
+            "Вкладені папки показуються окремими елементами списку.", "Unterordner erscheinen als eigene Listeneinträge.",
             "Le sottocartelle compaiono come elementi separati dell'elenco.", "Las subcarpetas aparecen como elementos separados de la lista.",
             "Les sous-dossiers apparaissent comme des éléments distincts de la liste.", "As subpastas aparecem como itens separados da lista.",
             "تظهر المجلدات الفرعية كعناصر منفصلة في القائمة.", "भीतरी फ़ोल्डर सूची में अलग प्रविष्टियों के रूप में दिखते हैं।",
@@ -317,7 +317,7 @@ Partial Public NotInheritable Class Localization
             "子文件夹作为单独的列表项显示。")
         Add("Что показывать", "What to show", "Що показувати", "Was angezeigt wird", "Cosa mostrare", "Qué mostrar", "Ce qu'il faut afficher",
             "O que mostrar", "ما الذي يُعرض", "क्या दिखाएँ", "কী দেখাবে", "کیا دکھایا جائے", "显示内容")
-        Add("Телефон видит файлы и во вложенных папках.", "The phone sees the files in nested folders too.", "Телефон бачить файли й у вкладених теках.",
+        Add("Телефон видит файлы и во вложенных папках.", "The phone sees the files in nested folders too.", "Телефон бачить файли й у вкладених папках.",
             "Das Telefon sieht auch die Dateien in Unterordnern.", "Il telefono vede anche i file nelle sottocartelle.",
             "El teléfono ve también los archivos de las subcarpetas.", "Le téléphone voit aussi les fichiers des sous-dossiers.",
             "O celular também vê os arquivos das subpastas.", "يرى الهاتف الملفات في المجلدات الفرعية أيضًا.",
@@ -332,7 +332,7 @@ Partial Public NotInheritable Class Localization
             "«پوشیدہ» وصف والی فائلیں بھی فون کو نظر آتی ہیں۔", "带有「隐藏」属性的文件手机也能看到。")
         Add("Телефон видит любые файлы папки, а не только изображения, видео и другие медиа.",
             "The phone sees every file of the folder, not only images, video and other media.",
-            "Телефон бачить будь-які файли теки, а не лише зображення, відео та інші медіа.",
+            "Телефон бачить будь-які файли папки, а не лише зображення, відео та інші медіа.",
             "Das Telefon sieht alle Dateien des Ordners, nicht nur Bilder, Videos und andere Medien.",
             "Il telefono vede tutti i file della cartella, non solo immagini, video e altri contenuti multimediali.",
             "El teléfono ve todos los archivos de la carpeta, no solo imágenes, vídeos y otros contenidos multimedia.",
@@ -353,7 +353,7 @@ Partial Public NotInheritable Class Localization
             "عدد مرات الانتقال بين الصور في عرض الشرائح على الهاتف.", "फ़ोन के स्लाइडशो में फ़ोटो कितनी देर में बदलें।",
             "ফোনের স্লাইডশোতে কত পরপর ছবি বদলাবে।", "فون کے سلائیڈ شو میں تصویر کتنی دیر بعد بدلے۔", "手机上幻灯片切换照片的间隔。")
         Add("с", "s", "с", "s", "s", "s", "s", "s", "ث", "से", "সে", "سیکنڈ", "秒")
-        Add("Доступ телефона к папке", "Phone access to the folder", "Доступ телефону до теки", "Zugriff des Telefons auf den Ordner",
+        Add("Доступ телефона к папке", "Phone access to the folder", "Доступ телефону до папки", "Zugriff des Telefons auf den Ordner",
             "Accesso del telefono alla cartella", "Acceso del teléfono a la carpeta", "Accès du téléphone au dossier",
             "Acesso do celular à pasta", "وصول الهاتف إلى المجلد", "फ़ोल्डर तक फ़ोन की पहुँच", "ফোল্ডারে ফোনের অ্যাক্সেস",
             "فولڈر تک فون کی رسائی", "手机对文件夹的访问权限")
@@ -361,7 +361,7 @@ Partial Public NotInheritable Class Localization
             "PIN de la ressource", "PIN do recurso", "رمز PIN للمورد", "संसाधन का PIN", "রিসোর্সের PIN", "وسیلے کا PIN", "资源 PIN")
         Add("Если задан PIN, другие устройства попросят его перед открытием папки.",
             "If a PIN is set, other devices will ask for it before opening the folder.",
-            "Якщо задано PIN, інші пристрої попросять його перед відкриттям теки.",
+            "Якщо задано PIN, інші пристрої попросять його перед відкриттям папки.",
             "Wenn eine PIN festgelegt ist, fragen andere Geräte vor dem Öffnen des Ordners danach.",
             "Se è impostato un PIN, gli altri dispositivi lo chiederanno prima di aprire la cartella.",
             "Si se establece un PIN, los otros dispositivos lo pedirán antes de abrir la carpeta.",
@@ -375,7 +375,7 @@ Partial Public NotInheritable Class Localization
         Add("Точный набор типов", "Exact set of types", "Точний набір типів", "Genaue Typauswahl", "Insieme esatto di tipi",
             "Conjunto exacto de tipos", "Sélection précise des types", "Conjunto exato de tipos", "مجموعة الأنواع بدقة",
             "प्रकारों का सटीक समूह", "ধরনের নির্দিষ্ট সেট", "اقسام کا درست مجموعہ", "精确的类型组合")
-        Add("Укажите папку.", "Choose a folder.", "Укажіть теку.", "Geben Sie einen Ordner an.", "Indica una cartella.", "Indique una carpeta.",
+        Add("Укажите папку.", "Choose a folder.", "Укажіть папку.", "Geben Sie einen Ordner an.", "Indica una cartella.", "Indique una carpeta.",
             "Indiquez un dossier.", "Informe uma pasta.", "حدد مجلدًا.", "कोई फ़ोल्डर बताएँ।", "একটি ফোল্ডার দিন।", "ایک فولڈر بتائیں۔", "请指定文件夹。")
         Add("Не удалось сохранить ресурс.", "The resource could not be saved.", "Не вдалося зберегти ресурс.", "Die Ressource konnte nicht gespeichert werden.", "Impossibile salvare la risorsa.", "No se pudo guardar el recurso.", "Impossible d'enregistrer la ressource.", "Não foi possível salvar o recurso.", "تعذّر حفظ المورد.", "संसाधन सहेजा नहीं जा सका।", "রিসোর্স সংরক্ষণ করা যায়নি।", "وسیلہ محفوظ نہیں ہو سکا۔", "无法保存资源。")
         Add("Телефон может добавлять, переименовывать и удалять файлы.", "The phone can add, rename and delete files.",
@@ -389,11 +389,11 @@ Partial Public NotInheritable Class Localization
             "Lecture seule - le serveur interdit les modifications", "Somente leitura - o servidor proíbe alterações",
             "للقراءة فقط - يمنع الخادم أي تغيير", "केवल पढ़ना - सर्वर बदलाव रोकता है", "শুধু পড়া - সার্ভার পরিবর্তন নিষেধ করে",
             "صرف پڑھنا - سرور تبدیلی سے روکتا ہے", "只读 - 服务器禁止更改")
-        Add("Папка-получатель", "Destination folder", "Тека-отримувач", "Zielordner", "Cartella di destinazione", "Carpeta de destino",
+        Add("Папка-получатель", "Destination folder", "Папка-отримувач", "Zielordner", "Cartella di destinazione", "Carpeta de destino",
             "Dossier de destination", "Pasta de destino", "مجلد الوجهة", "गंतव्य फ़ोल्डर", "গন্তব্য ফোল্ডার", "منزل فولڈر", "目标文件夹")
         Add("В неё можно копировать и переносить с телефона. Папка станет доступна на запись; ресурс попадёт в список получателей. Цвет метки выберет приложение.",
             "Files can be copied and moved into it from the phone. The folder becomes writable; the resource joins the list of destinations. The app picks the label colour.",
-            "У неї можна копіювати та переносити з телефону. Тека стане доступною для запису; ресурс потрапить до списку отримувачів. Колір мітки вибере застосунок.",
+            "У неї можна копіювати та переносити з телефону. Папка стане доступною для запису; ресурс потрапить до списку отримувачів. Колір мітки вибере застосунок.",
             "Vom Telefon aus lässt sich hineinkopieren und hineinverschieben. Der Ordner wird beschreibbar; die Ressource kommt in die Liste der Ziele. Die Farbe der Markierung wählt die App.",
             "Dal telefono vi si può copiare e spostare. La cartella diventa scrivibile; la risorsa entra nell'elenco delle destinazioni. Il colore dell'etichetta lo sceglie l'app.",
             "Desde el teléfono se puede copiar y mover a ella. La carpeta admitirá escritura; el recurso entra en la lista de destinos. La aplicación elige el color de la etiqueta.",
@@ -404,7 +404,7 @@ Partial Public NotInheritable Class Localization
             "ফোন থেকে এতে কপি ও সরানো যায়। ফোল্ডারটি লেখার যোগ্য হবে; রিসোর্সটি গন্তব্য তালিকায় যাবে। লেবেলের রং অ্যাপ বেছে নেবে।",
             "فون سے اس میں کاپی اور منتقلی ہو سکتی ہے۔ فولڈر میں لکھا جا سکے گا؛ وسیلہ منزلوں کی فہرست میں شامل ہوگا۔ لیبل کا رنگ ایپ چنے گی۔",
             "可以从手机向其中复制和移动文件。该文件夹将可写入；资源会加入目标列表。标记颜色由应用选择。")
-        Add("Раздача работает - папок: {0}", "Sharing is on - folders: {0}", "Роздавання працює - тек: {0}",
+        Add("Раздача работает - папок: {0}", "Sharing is on - folders: {0}", "Роздавання працює - папок: {0}",
             "Freigabe läuft - Ordner: {0}", "Condivisione attiva - cartelle: {0}",
             "Uso compartido activo - carpetas: {0}", "Partage actif - dossiers : {0}",
             "Compartilhamento ativo - pastas: {0}", "المشاركة تعمل - المجلدات: {0}",
@@ -424,6 +424,33 @@ Partial Public NotInheritable Class Localization
             "إصلاح", "ठीक करें", "মেরামত করুন", "مرمت کریں", "修复")
         Add("Открыть порт", "Open the port", "Відкрити порт", "Port öffnen", "Apri la porta", "Abrir el puerto",
             "Ouvrir le port", "Abrir a porta", "فتح المنفذ", "पोर्ट खोलें", "পোর্ট খুলুন", "پورٹ کھولیں", "开放端口")
+        ' FMSWIN-1594: portless firewall repair prompts when the worker is stopped or in personal relay mode.
+        Add("Восстановить регистрацию службы раздачи и правила брандмауэра? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора.",
+            "Repair the sharing service registration and firewall rules? The service restarts and sharing pauses for a few seconds. Windows asks for administrator confirmation.",
+            "Відновити реєстрацію служби роздачі та правила брандмауера? Служба перезапуститься, роздача перерветься на кілька секунд. Windows попросить підтвердження адміністратора.",
+            "Registrierung des Freigabedienstes und Firewall-Regeln reparieren? Der Dienst wird neu gestartet, die Freigabe pausiert kurz. Windows bittet um Administratorbestätigung.",
+            "Ripristinare la registrazione del servizio di condivisione e le regole del firewall? Il servizio si riavvia e la condivisione si interrompe per alcuni secondi. Windows chiederà la conferma dell'amministratore.",
+            "¿Reparar el registro del servicio de uso compartido y las reglas del firewall? El servicio se reinicia y el uso compartido se detiene unos segundos. Windows pedirá confirmación de administrador.",
+            "Réparer l'enregistrement du service de partage et les règles du pare-feu ? Le service redémarre et le partage s'interrompt quelques secondes. Windows demandera la confirmation de l'administrateur.",
+            "Reparar o registro do serviço de compartilhamento e as regras do firewall? O serviço é reiniciado e o compartilhamento pausa por alguns segundos. O Windows pedirá confirmação de administrador.",
+            "هل تريد إصلاح تسجيل خدمة المشاركة وقواعد جدار الحماية؟ ستُعاد تشغيل الخدمة وتتوقف المشاركة لبضع ثوانٍ. سيطلب Windows تأكيد المسؤول.",
+            "साझाकरण सेवा का पंजीकरण और फ़ायरवॉल नियम ठीक करें? सेवा फिर से शुरू होगी और साझाकरण कुछ सेकंड के लिए रुकेगा। Windows व्यवस्थापक की पुष्टि माँगेगा।",
+            "শেয়ারিং পরিষেবার নিবন্ধন ও ফায়ারওয়াল নিয়ম মেরামত করবেন? পরিষেবাটি পুনরায় চালু হবে এবং শেয়ারিং কয়েক সেকেন্ডের জন্য থামবে। Windows প্রশাসকের নিশ্চিতকরণ চাইবে।",
+            "شیئرنگ سروس کی رجسٹریشن اور فائر وال اصولوں کی مرمت کریں؟ سروس دوبارہ شروع ہوگی اور شیئرنگ چند سیکنڈ کے لیے رکے گی۔ Windows ایڈمنسٹریٹر کی تصدیق مانگے گا۔",
+            "要修复共享服务注册和防火墙规则吗？服务将重启，共享会暂停几秒钟。Windows 会请求管理员确认。")
+        Add("Убрать запрещающие правила и разрешить программе раздачи доступ в брандмауэре Windows? Windows попросит подтверждения администратора.",
+            "Remove blocking rules and allow the sharing program in Windows Firewall? Windows asks for administrator confirmation.",
+            "Прибрати заборонні правила й дозволити програмі роздачі доступ у брандмауері Windows? Windows попросить підтвердження адміністратора.",
+            "Blockierungsregeln entfernen und dem Freigabeprogramm Zugriff in der Windows-Firewall erlauben? Windows bittet um Administratorbestätigung.",
+            "Rimuovere le regole di blocco e consentire al programma di condivisione l'accesso in Windows Firewall? Windows chiederà la conferma dell'amministratore.",
+            "¿Quitar las reglas de bloqueo y permitir el acceso del programa de uso compartido en el Firewall de Windows? Windows pedirá confirmación de administrador.",
+            "Supprimer les règles de blocage et autoriser le programme de partage dans le pare-feu Windows ? Windows demandera la confirmation de l'administrateur.",
+            "Remover as regras de bloqueio e permitir que o programa de compartilhamento acesse a rede no Firewall do Windows? O Windows pedirá confirmação de administrador.",
+            "هل تريد إزالة قواعد الحظر والسماح لبرنامج المشاركة بالوصول في جدار حماية Windows؟ سيطلب Windows تأكيد المسؤول.",
+            "अवरोध नियम हटाकर साझाकरण प्रोग्राम को Windows फ़ायरवॉल में अनुमति दें? Windows व्यवस्थापक की पुष्टि माँगेगा।",
+            "ব্লক নিয়ম সরিয়ে শেয়ারিং প্রোগ্রামকে Windows ফায়ারওয়ালে অনুমতি দেবেন? Windows প্রশাসকের নিশ্চিতকরণ চাইবে।",
+            "بلاک اصول ہٹا کر شیئرنگ پروگرام کو Windows فائر وال میں اجازت دیں؟ Windows ایڈمنسٹریٹر کی تصدیق مانگے گا۔",
+            "要移除阻止规则并在 Windows 防火墙中允许共享程序吗？Windows 会请求管理员确认。")
 
         ' Part 11-F1: the rows of the page «Доступ из интернета» (InternetAccessModel, InternetProbe).
         Add("{0}, автоматически (UPnP)", "{0}, automatically (UPnP)", "{0}, автоматично (UPnP)", "{0}, automatisch (UPnP)",
@@ -655,13 +682,13 @@ Partial Public NotInheritable Class Localization
         Add("Диски FileDO: {0} в раздаче, открыто {1}", "FileDO disks: {0} shared, {1} open", "Диски FileDO: {0} у роздачі, відкрито {1}", "FileDO-Datenträger: {0} freigegeben, {1} geöffnet", "Dischi FileDO: {0} condivisi, aperti {1}", "Discos FileDO: {0} compartidos, abiertos {1}", "Disques FileDO : {0} partagés, ouverts {1}", "Discos FileDO: {0} compartilhados, abertos {1}", "أقراص FileDO: المشاركة {0}، المفتوحة {1}", "FileDO डिस्क: साझा {0}, खुली {1}", "FileDO ডিস্ক: শেয়ার করা {0}, খোলা {1}", "FileDO ڈسکیں: شیئر کی گئی {0}، کھلی {1}", "FileDO 磁盘：共享 {0}，已打开 {1}")
 
         ' ---- 11-D3: folder proposal dialog ----
-        Add("Открыть папку на телефоне?", "Open the folder on the phone?", "Відкрити теку на телефоні?", "Ordner auf dem Telefon öffnen?",
+        Add("Открыть папку на телефоне?", "Open the folder on the phone?", "Відкрити папку на телефоні?", "Ordner auf dem Telefon öffnen?",
             "Aprire la cartella sul telefono?", "¿Abrir la carpeta en el teléfono?", "Ouvrir le dossier sur le téléphone ?",
             "Abrir a pasta no celular?", "هل تريد فتح المجلد على الهاتف؟", "फ़ोल्डर फ़ोन पर खोलें?",
             "ফোনে ফোল্ডারটি খুলবেন?", "فون پر فولڈر کھولیں؟", "要在手机上打开该文件夹吗？")
         Add("Другая программа просит открыть папку на телефоне:",
             "Another program asks to open a folder on the phone:",
-            "Інша програма просить відкрити теку на телефоні:",
+            "Інша програма просить відкрити папку на телефоні:",
             "Ein anderes Programm möchte einen Ordner auf dem Telefon öffnen:",
             "Un altro programma chiede di aprire una cartella sul telefono:",
             "Otro programa pide abrir una carpeta en el teléfono:",
@@ -674,7 +701,7 @@ Partial Public NotInheritable Class Localization
             "另一个程序请求在手机上打开文件夹：")
         Add("Вы собираетесь открыть эту папку для ваших телефонов:",
             "You are about to open this folder to your phones:",
-            "Ви збираєтеся відкрити цю теку для ваших телефонів:",
+            "Ви збираєтеся відкрити цю папку для ваших телефонів:",
             "Sie sind dabei, diesen Ordner für Ihre Telefone freizugeben:",
             "Stai per aprire questa cartella ai tuoi telefoni:",
             "Vas a abrir esta carpeta para tus teléfonos:",
@@ -687,7 +714,7 @@ Partial Public NotInheritable Class Localization
             "你即将向你的手机开放此文件夹：")
         Add("Телефоны с доступом к этому компьютеру смогут просматривать её файлы. Открыть папку?",
             "Phones with access to this computer will be able to view its files. Open the folder?",
-            "Телефони з доступом до цього комп'ютера зможуть переглядати її файли. Відкрити теку?",
+            "Телефони з доступом до цього комп'ютера зможуть переглядати її файли. Відкрити папку?",
             "Telefone mit Zugriff auf diesen Computer können ihre Dateien ansehen. Ordner öffnen?",
             "I telefoni con accesso a questo computer potranno vederne i file. Aprire la cartella?",
             "Los teléfonos con acceso a este equipo podrán ver sus archivos. ¿Abrir la carpeta?",
@@ -803,11 +830,11 @@ Partial Public NotInheritable Class Localization
         Add("Код и QR для телефона", "Code and QR for the phone", "Код і QR для телефону", "Code und QR für das Telefon",
             "Codice e QR per il telefono", "Código y QR para el teléfono", "Code et QR pour le téléphone", "Código e QR para o celular",
             "الرمز ورمز QR للهاتف", "फ़ोन के लिए कोड और QR", "ফোনের জন্য কোড ও QR", "فون کے لیے کوڈ اور QR", "手机连接码与二维码")
-        Add("Папки в коде", "Folders in the code", "Теки в коді", "Ordner im Code", "Cartelle nel codice", "Carpetas en el código",
+        Add("Папки в коде", "Folders in the code", "Папки в коді", "Ordner im Code", "Cartelle nel codice", "Carpetas en el código",
             "Dossiers dans le code", "Pastas no código", "المجلدات في الرمز", "कोड में फ़ोल्डर", "কোডে থাকা ফোল্ডার", "کوڈ میں فولڈرز", "代码中的文件夹")
         Add("В код входят папки, отмеченные на странице «Папки». Параметры каждой папки (PIN, фильтры, запись) берутся из её настроек.",
             "The code includes the folders ticked on the «Folders» page. Each folder's options (PIN, filters, writing) come from its settings.",
-            "До коду входять теки, позначені на сторінці «Теки». Параметри кожної теки (PIN, фільтри, запис) беруться з її налаштувань.",
+            "До коду входять папки, позначені на сторінці «Папки». Параметри кожної папки (PIN, фільтри, запис) беруться з її налаштувань.",
             "Der Code enthält die auf der Seite «Ordner» angehakten Ordner. Die Optionen jedes Ordners (PIN, Filter, Schreiben) stammen aus seinen Einstellungen.",
             "Il codice include le cartelle selezionate nella pagina «Cartelle». I parametri di ogni cartella (PIN, filtri, scrittura) provengono dalle sue impostazioni.",
             "El código incluye las carpetas marcadas en la página «Carpetas». Los parámetros de cada carpeta (PIN, filtros, escritura) se toman de sus ajustes.",
@@ -818,10 +845,10 @@ Partial Public NotInheritable Class Localization
             "কোডে «ফোল্ডার» পৃষ্ঠায় টিক দেওয়া ফোল্ডারগুলি থাকে। প্রতিটি ফোল্ডারের সেটিংস (PIN, ফিল্টার, লেখা) তার নিজস্ব বিকল্প থেকে নেওয়া হয়।",
             "کوڈ میں «فولڈرز» صفحے پر نشان زدہ فولڈرز شامل ہوتے ہیں۔ ہر فولڈر کی ترتیبات (PIN، فلٹرز، لکھائی) اس کے اختیارات سے لی جاتی ہیں۔",
             "连接码包含在「文件夹」页面勾选的文件夹。每个文件夹的参数（PIN、筛选条件、写入权限）均取自其自身设置。")
-        Add("Нет раздаваемых папок.", "No shared folders.", "Немає тек, що роздаються.", "Keine freigegebenen Ordner.",
+        Add("Нет раздаваемых папок.", "No shared folders.", "Немає папок, що роздаються.", "Keine freigegebenen Ordner.",
             "Nessuna cartella condivisa.", "No hay carpetas compartidas.", "Aucun dossier partagé.", "Nenhuma pasta compartilhada.",
             "لا توجد مجلدات مشتركة.", "कोई साझा फ़ोल्डर नहीं है।", "কোনো শেয়ার করা ফোল্ডার নেই।", "کوئی شیئر کردہ فولڈر نہیں ہے۔", "没有正在共享的文件夹。")
-        Add("Все раздаваемые папки: {0}.", "All shared folders: {0}.", "Усі теки в роздачі: {0}.", "Alle freigegebenen Ordner: {0}.",
+        Add("Все раздаваемые папки: {0}.", "All shared folders: {0}.", "Усі папки в роздачі: {0}.", "Alle freigegebenen Ordner: {0}.",
             "Tutte le cartelle condivise: {0}.", "Todas las carpetas compartidas: {0}.", "Tous les dossiers partagés : {0}.",
             "Todas as pastas compartilhadas: {0}.", "جميع المجلدات المشتركة: {0}.", "सभी साझा फ़ोल्डर: {0}।",
             "সব শেয়ার করা ফোল্ডার: {0}।", "تمام شیئر کردہ فولڈرز: {0}۔", "所有正在共享的文件夹：{0}。")
@@ -868,7 +895,7 @@ Partial Public NotInheritable Class Localization
             "包含与二维码相同数据的文件。请在 Android 应用中打开它。")
         Add("Откроет почтовую программу с файлом .fmscfg во вложении. Файл открывает доступ к папкам: не пересылайте его и удалите после импорта.",
             "Opens the mail client with the .fmscfg file attached. The file grants access to the folders: do not forward it and delete it after import.",
-            "Відкриє поштову програму з файлом .fmscfg у вкладенні. Файл відкриває доступ до тек: не пересилайте його й видаліть після імпорту.",
+            "Відкриє поштову програму з файлом .fmscfg у вкладенні. Файл відкриває доступ до папок: не пересилайте його й видаліть після імпорту.",
             "Öffnet das E-Mail-Programm mit der Datei .fmscfg als Anhang. Die Datei gewährt Zugriff auf die Ordner: nicht weiterleiten und nach dem Import löschen.",
             "Apre il programma di posta con il file .fmscfg allegato. Il file dà accesso alle cartelle: non inoltrarlo ed eliminalo dopo l'importazione.",
             "Abre el cliente de correo con el archivo .fmscfg adjunto. El archivo da acceso a las carpetas: no lo reenvíe y bórrelo tras importarlo.",
@@ -888,7 +915,7 @@ Partial Public NotInheritable Class Localization
             "ফোন থেকে কোড", "فون سے کوڈ", "来自手机的代码")
         Add("Вставьте код, показанный телефоном. Код добавит папку телефона в список ресурсов {0} на этом компьютере.",
             "Paste the code shown by the phone. The code adds the phone's folder to the {0} resource list on this computer.",
-            "Вставте код, показаний телефоном. Код додасть теку телефону до списку ресурсів {0} на цьому комп'ютері.",
+            "Вставте код, показаний телефоном. Код додасть папку телефону до списку ресурсів {0} на цьому комп'ютері.",
             "Fügen Sie den vom Telefon gezeigten Code ein. Der Code fügt den Ordner des Telefons der Ressourcenliste von {0} auf diesem Computer hinzu.",
             "Incolla il codice mostrato dal telefono. Il codice aggiunge la cartella del telefono all'elenco risorse di {0} su questo computer.",
             "Pegue el código mostrado por el teléfono. El código añade la carpeta del teléfono a la lista de recursos de {0} en este equipo.",
@@ -1076,7 +1103,7 @@ Partial Public NotInheritable Class Localization
             "Disques FileDO", "Discos FileDO", "أقراص FileDO", "FileDO डिस्क", "FileDO ডিস্ক", "FileDO ڈسکیں", "FileDO 磁盘")
         Add("Виртуальные диски FileDO (.fdd), которые телефон видит рядом с папками: подключить, открыть, закрыть, убрать, включить автозапуск.",
             "Virtual FileDO disks (.fdd) that the phone sees beside folders: attach, open, close, remove, enable autostart.",
-            "Віртуальні диски FileDO (.fdd), які телефон бачить поруч із теками: підключити, відкрити, закрити, прибрати, увімкнути автозапуск.",
+            "Віртуальні диски FileDO (.fdd), які телефон бачить поруч із папками: підключити, відкрити, закрити, прибрати, увімкнути автозапуск.",
             "Virtuelle FileDO-Datenträger (.fdd), die das Telefon neben den Ordnern sieht: einbinden, öffnen, schließen, entfernen, Autostart einschalten.",
             "Dischi virtuali FileDO (.fdd) che il telefono vede accanto alle cartelle: collega, apri, chiudi, rimuovi, attiva avvio automatico.",
             "Discos virtuales FileDO (.fdd) que el teléfono ve junto a las carpetas: conectar, abrir, cerrar, quitar, activar inicio automático.",
@@ -1096,7 +1123,7 @@ Partial Public NotInheritable Class Localization
             "lettre de lecteur", "letra da unidade", "حرف محرك الأقراص", "ड्राइव अक्षर", "ড্রাইভ অক্ষর", "ڈرائیو حرف", "盘符")
         Add("Подключите файл .fdd - телефон увидит его как отдельный ресурс рядом с папками.",
             "Attach a .fdd file - the phone will see it as a separate resource beside the folders.",
-            "Підключіть файл .fdd - телефон побачить його як окремий ресурс поруч із теками.",
+            "Підключіть файл .fdd - телефон побачить його як окремий ресурс поруч із папками.",
             "Binden Sie eine .fdd-Datei ein - das Telefon sieht sie als eigene Ressource neben den Ordnern.",
             "Collega un file .fdd: il telefono lo vedrà come risorsa separata accanto alle cartelle.",
             "Conecte un archivo .fdd: el teléfono lo verá como un recurso independiente junto a las carpetas.",
@@ -1115,7 +1142,7 @@ Partial Public NotInheritable Class Localization
             "إيقاف البدء التلقائي", "ऑटोस्टार्ट बंद करें", "অটোস্টার্ট বন্ধ করুন", "آٹو اسٹارٹ بند کریں", "禁用自动启动")
         Add("Диски FileDO (.fdd) раздаются по SFTP рядом с папками. Телефон видит только открытый диск: у закрытого диска нет файлов.",
             "FileDO disks (.fdd) are shared over SFTP beside folders. The phone sees only an open disk: a closed disk has no files.",
-            "Диски FileDO (.fdd) роздаються через SFTP поруч із теками. Телефон бачить лише відкритий диск: у закритого диска немає файлів.",
+            "Диски FileDO (.fdd) роздаються через SFTP поруч із папками. Телефон бачить лише відкритий диск: у закритого диска немає файлів.",
             "FileDO-Datenträger (.fdd) werden per SFTP neben Ordnern freigegeben. Das Telefon sieht nur einen geöffneten Datenträger: Ein geschlossener hat keine Dateien.",
             "I dischi FileDO (.fdd) sono condivisi via SFTP accanto alle cartelle. Il telefono vede solo un disco aperto: un disco chiuso non ha file.",
             "Los discos FileDO (.fdd) se comparten por SFTP junto a las carpetas. El teléfono solo ve un disco abierto: un disco cerrado no tiene archivos.",
@@ -1302,7 +1329,7 @@ Partial Public NotInheritable Class Localization
             "Disco montado", "Disque monté", "Disco montado", "قرص موصَّل", "माउंट की गई डिस्क", "মাউন্ট করা ডিস্ক", "ماؤنٹ شدہ ڈسک", "已挂载的磁盘")
         Add("Выберите диск, который уже смонтирован в Windows, например .fdd, открытый в FileDO. Его корень добавится в список папок.",
             "Choose a drive already mounted in Windows, for example a .fdd opened in FileDO. Its root will be added to the folder list.",
-            "Виберіть диск, уже змонтований у Windows, наприклад .fdd, відкритий у FileDO. Його корінь додасться до списку тек.",
+            "Виберіть диск, уже змонтований у Windows, наприклад .fdd, відкритий у FileDO. Його корінь додасться до списку папок.",
             "Wählen Sie ein bereits in Windows eingebundenes Laufwerk, z. B. eine in FileDO geöffnete .fdd-Datei. Sein Stammverzeichnis wird der Ordnerliste hinzugefügt.",
             "Scegli un'unità già montata in Windows, ad esempio un .fdd aperto in FileDO. La sua radice verrà aggiunta all'elenco delle cartelle.",
             "Elija una unidad ya montada en Windows, por ejemplo un .fdd abierto en FileDO. Su raíz se añadirá a la lista de carpetas.",
@@ -1323,11 +1350,11 @@ Partial Public NotInheritable Class Localization
             "حدد ملف .fdd.", "एक .fdd फ़ाइल बताएँ।", "একটি .fdd ফাইল দিন।", "ایک .fdd فائل بتائیں۔", "请指定 .fdd 文件。")
 
         ' ---- 11-H: access preflight D1 titles ----
-        Add("Доступ службы к папкам", "Service access to folders", "Доступ служби до тек", "Dienstzugriff auf Ordner",
+        Add("Доступ службы к папкам", "Service access to folders", "Доступ служби до папок", "Dienstzugriff auf Ordner",
             "Accesso del servizio alle cartelle", "Acceso del servicio a las carpetas", "Accès du service aux dossiers",
             "Acesso do serviço às pastas", "وصول الخدمة إلى المجلدات", "फ़ोल्डरों तक सेवा की पहुँच", "ফোল্ডারে পরিষেবার অ্যাক্সেস",
             "فولڈرز تک سروس کی رسائی", "服务的文件夹访问权限")
-        Add("Доступ службы к подпапкам", "Service access to subfolders", "Доступ служби до підтек", "Dienstzugriff auf Unterordner",
+        Add("Доступ службы к подпапкам", "Service access to subfolders", "Доступ служби до підпапок", "Dienstzugriff auf Unterordner",
             "Accesso del servizio alle sottocartelle", "Acceso del servicio a las subcarpetas", "Accès du service aux sous-dossiers",
             "Acesso do serviço às subpastas", "وصول الخدمة إلى المجلدات الفرعية", "उपफ़ोल्डरों तक सेवा की पहुँच", "সাবফোল্ডারে পরিষেবার অ্যাক্সেস",
             "ذیلی فولڈرز تک سروس کی رسائی", "服务的子文件夹访问权限")
@@ -1337,7 +1364,7 @@ Partial Public NotInheritable Class Localization
         ' ---- FMSWIN-1317: personal offered folders (P10a) ----
         Add("Эту папку нельзя открыть: она хранит ключи и настройки программы.",
             "This folder cannot be opened: it stores the program's keys and settings.",
-            "Цю теку не можна відкрити: вона зберігає ключі й налаштування програми.",
+            "Цю папку не можна відкрити: вона зберігає ключі й налаштування програми.",
             "Dieser Ordner kann nicht geöffnet werden: Er speichert Schlüssel und Einstellungen des Programms.",
             "Questa cartella non può essere aperta: contiene chiavi e impostazioni del programma.",
             "No se puede abrir esta carpeta: guarda las claves y los ajustes del programa.",
@@ -1350,7 +1377,7 @@ Partial Public NotInheritable Class Localization
             "无法打开此文件夹：它保存着程序的密钥和设置。")
         Add("Не удалось прочитать путь. Выберите другую папку.",
             "Could not read this path. Choose another folder.",
-            "Не вдалося прочитати шлях. Виберіть іншу теку.",
+            "Не вдалося прочитати шлях. Виберіть іншу папку.",
             "Der Pfad konnte nicht gelesen werden. Wählen Sie einen anderen Ordner.",
             "Impossibile leggere il percorso. Scegli un'altra cartella.",
             "No se pudo leer la ruta. Elija otra carpeta.",
@@ -1402,7 +1429,7 @@ Partial Public NotInheritable Class Localization
             "新名称")
         Add("Имя, которое увидят ваши связанные устройства. Пусто = имя папки или диска.",
             "The name your linked devices will see. Empty = folder or drive name.",
-            "Назва, яку побачать ваші пов'язані пристрої. Порожньо = назва теки або диска.",
+            "Назва, яку побачать ваші пов'язані пристрої. Порожньо = назва папки або диска.",
             "Der Name, den Ihre verknüpften Geräte sehen. Leer = Ordner- oder Laufwerksname.",
             "Il nome che vedranno i tuoi dispositivi collegati. Vuoto = nome della cartella o dell'unità.",
             "El nombre que verán tus dispositivos vinculados. Vacío = nombre de la carpeta o unidad.",

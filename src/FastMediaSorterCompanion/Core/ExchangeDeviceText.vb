@@ -208,6 +208,11 @@ Friend Module ExchangeDeviceText
         Return Localization.T("Не удалось выполнить действие: нет связи с сервером.")
     End Function
 
+    ''' <summary>No link was made: the server does not yet list this device with `circle-v1`.</summary>
+    Friend Function NotYetLinkable() As String
+        Return Localization.T("Сервер ещё не знает, что это устройство можно связать. Подождите минуту или перезапустите программу и создайте ссылку снова.")
+    End Function
+
     ''' <summary>The device's name, marked when it is this one.</summary>
     Friend Function DeviceName(name As String, isThisDevice As Boolean) As String
         Return If(isThisDevice, Localization.TF("{0} (это устройство)", name), name)

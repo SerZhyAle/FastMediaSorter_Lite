@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- FMSWIN-1280 (FMSWIN-1279 part 1): shared Windows FileDO engine client library for the SZA product family.
-       Implements WINDOWS-FILE-ENGINE v0.1 and SIBLING-INVOCATION 0.7 across net48, net8.0-windows, and net10.0-windows
+       Implements WINDOWS-FILE-ENGINE v0.3 and SIBLING-INVOCATION 0.7 across net48, net8.0-windows, and net10.0-windows
        with zero WinForms/WPF references and zero external NuGet dependencies. -->
   <PropertyGroup>
     <TargetFrameworks>net48;net8.0-windows;net10.0-windows</TargetFrameworks>
@@ -13,10 +13,10 @@
     <OptionCompare>Binary</OptionCompare>
     <OptionInfer>On</OptionInfer>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>26.1227.1036</Version>
+    <Version>26.1228.2358</Version>
     <PackageId>Sza.FileEngineKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
-    <Description>Shared Windows FileDO engine client of the SZA product family: hybrid discovery, capability manifest cache, isolated state, Tier A CLI and Tier B resident NDJSON sessions (WINDOWS-FILE-ENGINE v0.1); per-user install record writer and read-only finder of the portfolio programs (SIBLING-INVOCATION 0.7).</Description>
+    <Description>Shared Windows FileDO engine client of the SZA product family: hybrid discovery, capability manifest cache, isolated state, Tier A CLI and Tier B resident NDJSON sessions (WINDOWS-FILE-ENGINE v0.3); per-user install record writer and read-only finder of the portfolio programs (SIBLING-INVOCATION 0.7).</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <EnablePackageValidation>true</EnablePackageValidation>
     <WarningsAsErrors>41999,42016,42017,42018,42019,42020,42021,42022,42032,42036</WarningsAsErrors>

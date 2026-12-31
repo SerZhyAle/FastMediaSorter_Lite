@@ -6,6 +6,9 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.IO
 Imports System.Linq
+Imports System.Net
+Imports System.Net.NetworkInformation
+Imports System.Net.Sockets
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports Xunit
@@ -143,13 +146,14 @@ Public Class ConnectionDiagnosisTests
         New String() {"version-incompatible", "wire", "operator", "The server does not support this version of the settings format.", "Сервер не поддерживает эту версию формата настроек.", "Сервер не підтримує цю версію формату налаштувань."},
         New String() {"settings-not-addressed", "local", "-", "This device was added after the settings standard was saved, so it cannot open it. Save the settings standard again from a device that already has those settings.", "Это устройство добавили после сохранения стандартных настроек, поэтому оно не может их открыть. Сохраните стандартные настройки заново с устройства, на котором они уже есть.", "Цей пристрій додали після збереження стандартних налаштувань, тому він не може їх відкрити. Збережіть стандартні налаштування знову з пристрою, на якому вони вже є."},
         New String() {"no-receiver-file", "file", "-", "The target device does not accept incoming files. Turn on receiving files on that device.", "Целевое устройство не принимает входящие файлы. Включите приём файлов на этом устройстве.", "Цільовий пристрій не приймає вхідні файли. Увімкніть приймання файлів на цьому пристрої."},
-        New String() {"limit-reached-file", "file", "-", "The server cannot hold these files: they exceed its size limit or the transfer queue is full.", "Сервер не может принять эти файлы: превышен лимит размера или очередь передачи заполнена.", "Сервер не може прийняти ці файли: перевищено ліміт розміру або черга передавання заполнена."},
+        New String() {"limit-reached-file", "file", "-", "The server cannot hold these files: they exceed its size limit or the transfer queue is full.", "Сервер не может принять эти файлы: превышен лимит размера или очередь передачи заполнена.", "Сервер не може прийняти ці файли: перевищено ліміт розміру або черга передавання заповнена."},
         New String() {"capacity-file", "file", "-", "The server is busy right now. Try sending the files again later.", "Сервер сейчас занят. Попробуйте отправить файлы позже.", "Сервер зараз зайнятий. Спробуйте надіслати файли пізніше."},
+        New String() {"ended", "wire", "-", "The broadcast has ended.", "Трансляция закончилась.", "Трансляція закінчилася."},
         New String() {"refused", "wire", "operator", "The server refused this.", "Сервер отказал в этом.", "Сервер відмовив у цьому."}}
 
     <Fact>
     Public Sub EveryRowOfTheMessageTablesIsPinnedVerbatimWithItsKindAndStep()
-        Assert.Equal(50, MessageRows.Length)
+        Assert.Equal(51, MessageRows.Length)
         Dim seen As New HashSet(Of String)()
         For Each row As String() In MessageRows
             Dim code As String = row(0)
@@ -171,7 +175,7 @@ Public Class ConnectionDiagnosisTests
         New String() {"guest-network", "network", "Join the main Wi-Fi network, not the router's guest network: in a guest network devices often cannot see each other.", "Подключитесь к основной сети Wi-Fi, а не к гостевой сети роутера: в гостевой сети устройства часто не видят друг друга.", "Підключіться до основної мережі Wi-Fi, а не до гостьової мережі роутера: у гостьовій мережі пристрої часто не бачать одне одного."},
         New String() {"vpn", "any", "Turn the VPN off on this device for a moment and try again.", "Ненадолго выключите VPN на этом устройстве и попробуйте ещё раз.", "На хвилину вимкніть VPN на цьому пристрої й спробуйте ще раз."},
         New String() {"windows-public-network", "network", "On the Windows computer, set this network to private: Windows keeps other devices out of a public network.", "На компьютере с Windows переключите эту сеть на «Частная»: из общедоступной сети Windows не пускает другие устройства.", "На комп'ютері з Windows перемкніть цю мережу на «Приватна»: до загальнодоступної мережі Windows не пускає інші пристрої."},
-        New String() {"ip-family", "any", "Try another network, for example mobile data: the server may be reachable only by a kind of address (IPv4 or IPv6) that this network does not give you.", "Попробуйте другую сеть, например мобильный интернет: возможно, сервер доступен только по такому виду адреса (IPv4 или IPv6), которого эта сеть вам не даёт.", "Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, сервер доступний лише за таким видом адреси (IPv4 або IPv6), якого ця мережа вам не дає."},
+        New String() {"ip-family", "any", "Try another network, for example mobile data: this network may not support the kind of network address the server uses.", "Попробуйте другую сеть, например мобильный интернет: возможно, эта сеть не поддерживает тот вид сетевого адреса, который использует сервер.", "Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, ця мережа не підтримує той вид мережевої адреси, який використовує сервер."},
         New String() {"server-internet", "internet", "From another network, for example mobile data, check that the server answers from the internet.", "Из другой сети, например через мобильный интернет, проверьте, отвечает ли сервер из интернета.", "З іншої мережі, наприклад через мобільний інтернет, перевірте, чи відповідає сервер з інтернету."},
         New String() {"port-forward", "internet", "In the router's settings, forward the server's port to the computer that runs it.", "В настройках роутера пробросьте порт сервера на компьютер, на котором он работает.", "У налаштуваннях роутера пробросіть порт сервера на комп'ютер, на якому він працює."},
         New String() {"device-clock", "any", "Set the right date and time on this device, or turn on automatic time, and try again.", "Установите на этом устройстве правильные дату и время или включите автоматическую настройку времени и попробуйте ещё раз.", "Встановіть на цьому пристрої правильні дату й час або ввімкніть автоматичне налаштування часу й спробуйте ще раз."},
@@ -207,7 +211,7 @@ Public Class ConnectionDiagnosisTests
             "limit-reached-clipboard", "not-permitted", "declined", "timeout", "unsupported",
             "unreachable-server", "unreachable-device", "unanswered", "tls-failed", "certificate-changed", "certificate-not-named",
             "empty-credential", "server-offline", "resource-locked", "clipboard-empty",
-            "share-paused", "session-replaced", "e2e-missing", "no-other-device", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "refused"
+            "share-paused", "session-replaced", "e2e-missing", "no-other-device", "e2e-missing-peer", "key-changed", "server-no-e2e", "sealed-failed", "format-unsupported", "settings-not-addressed", "admin-disabled", "ended", "refused"
         }
 
         For Each code In codes
@@ -420,6 +424,135 @@ Public Class ConnectionDiagnosisTests
         Assert.Equal(ConnectionDiagnosisApplies.Internet, ConnectionDiagnosisEngine.RouteOf("example.com"))
         Assert.Equal(ConnectionDiagnosisApplies.Internet, ConnectionDiagnosisEngine.RouteOf("share.mydomain.org"))
     End Sub
+
+    <Fact>
+    Public Sub EndedRowMatchesContractDY()
+        Dim msg As ConnectionDiagnosisMessage = ConnectionDiagnosisMessages.OfCode("ended")
+        Assert.Same(ConnectionDiagnosisMessages.Ended, msg)
+        Assert.Same(ConnectionDiagnosisMessages.Ended, ConnectionDiagnosisMessages.OfWire("ended"))
+        Assert.Equal("ended", msg.Code)
+        Assert.Equal(ConnectionDiagnosisKind.Wire, msg.Kind)
+        Assert.False(msg.StepValue.HasValue)
+        Assert.False(msg.IsWalked)
+
+        Dim columns As String() = {"en", "ru", "uk", "de", "es", "fr", "it", "ja", "ko", "pl", "pt", "tr", "zh", "ar", "hi", "bn", "ur"}
+        Dim english As String = ConnectionDiagnosisLocalization.GetMessageText("ended", "en")
+        Assert.Equal("The broadcast has ended.", english)
+        For Each code As String In columns
+            Dim text As String = ConnectionDiagnosisLocalization.GetMessageText("ended", code)
+            Assert.False(String.IsNullOrWhiteSpace(text), "ended missing for " & code)
+            Assert.NotEqual("ended", text)
+            If code <> "en" Then Assert.NotEqual(english, text)
+            Assert.DoesNotContain("{0}", text)
+            Assert.DoesNotContain(ChrW(&H201C).ToString(), text)
+            Assert.DoesNotContain(ChrW(&H201D).ToString(), text)
+            Assert.DoesNotContain("...", text)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub RouteOfAndFamilyOfHandleTrailingDotAndIpv4MappedIpv6()
+        Assert.Equal(ConnectionDiagnosisApplies.Network, ConnectionDiagnosisEngine.RouteOf("studio."))
+        Assert.Equal(ConnectionDiagnosisApplies.Network, ConnectionDiagnosisEngine.RouteOf("nas.local."))
+        Assert.Equal(ConnectionDiagnosisApplies.Network, ConnectionDiagnosisEngine.RouteOf("192.168.1.1."))
+        Assert.Equal(ConnectionDiagnosisApplies.Network, ConnectionDiagnosisEngine.RouteOf("::ffff:192.168.1.5"))
+        Assert.Equal(ConnectionDiagnosisApplies.Network, ConnectionDiagnosisEngine.RouteOf("[::ffff:192.168.1.5]."))
+        Assert.Equal(ConnectionDiagnosisApplies.Network, ConnectionDiagnosisEngine.RouteOf("::ffff:127.0.0.1"))
+        Assert.Equal(ConnectionDiagnosisApplies.Internet, ConnectionDiagnosisEngine.RouteOf("::ffff:8.8.8.8"))
+
+        Assert.Equal(Of AddressFamily?)(AddressFamily.InterNetwork, ConnectionDiagnosisEngine.FamilyOf("192.168.1.1."))
+        Assert.Equal(Of AddressFamily?)(AddressFamily.InterNetworkV6, ConnectionDiagnosisEngine.FamilyOf("[::1]."))
+        Assert.Null(ConnectionDiagnosisEngine.FamilyOf("studio."))
+    End Sub
+
+    <Fact>
+    Public Sub ApplicableStepsRespectsIncludeInvitationStep()
+        Dim withInvite As List(Of ConnectionDiagnosisStep) = ConnectionDiagnosisEngine.ApplicableSteps(
+            ConnectionDiagnosisMessages.UnreachableServer, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisApplies.Network)
+        Assert.Contains(ConnectionDiagnosisStep.Invitation, withInvite)
+
+        Dim withoutInvite As List(Of ConnectionDiagnosisStep) = ConnectionDiagnosisEngine.ApplicableSteps(
+            ConnectionDiagnosisMessages.UnreachableServer, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisApplies.Network, includeInvitationStep:=False)
+        Assert.DoesNotContain(ConnectionDiagnosisStep.Invitation, withoutInvite)
+        Assert.Equal(withInvite.Count - 1, withoutInvite.Count)
+    End Sub
+
+    <Fact>
+    Public Async Function DiagnoseAsyncSkipsProbeOnNonWalkedWireRefusals() As Task
+        Dim probes As New MockProbeProvider(New Dictionary(Of ConnectionDiagnosisStep, ProbeOutcome) From {
+            {ConnectionDiagnosisStep.Credentials, ProbeOutcome.CouldNotCheck},
+            {ConnectionDiagnosisStep.Operator, ProbeOutcome.Passed}
+        })
+        Dim engine As New ConnectionDiagnosisEngine(probes)
+
+        Dim signedOut As ConnectionDiagnosisResult = Await engine.DiagnoseAsync(
+            New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.SignedOut),
+            CancellationToken.None)
+        Assert.Empty(probes.ExecutedSteps)
+        Assert.Equal(ConnectionDiagnosisStep.Credentials, signedOut.FirstFailedStep)
+        Assert.Equal("msg=signed-out;target=server;route=network;fail=credentials;walk=credentials:failed", signedOut.ToRedactedDiagnosticString())
+
+        Dim refused As ConnectionDiagnosisResult = Await engine.DiagnoseAsync(
+            New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.Refused),
+            CancellationToken.None)
+        Assert.Empty(probes.ExecutedSteps)
+        Assert.Equal(ConnectionDiagnosisStep.Operator, refused.FirstFailedStep)
+        Assert.Equal("msg=refused;target=server;route=network;fail=operator;walk=operator:failed", refused.ToRedactedDiagnosticString())
+
+        Dim ended As ConnectionDiagnosisResult = Await engine.DiagnoseAsync(
+            New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.Ended),
+            CancellationToken.None)
+        Assert.Empty(probes.ExecutedSteps)
+        Assert.Null(ended.FirstFailedStep)
+        Assert.Equal("msg=ended;target=server;route=network;fail=none;walk=", ended.ToRedactedDiagnosticString())
+    End Function
+
+    <Fact>
+    Public Async Function DefaultProbesCertificateCredentialsVpnLocalAddressAndSubnet() As Task
+        Dim provider As New DefaultConnectionDiagnosisProbeProvider()
+
+        Dim certCtx As New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.CertificateChanged) With {
+            .PlatformValid = Nothing
+        }
+        Assert.Equal(ProbeOutcome.CouldNotCheck, Await provider.ProbeAsync(ConnectionDiagnosisStep.Certificate, certCtx, CancellationToken.None))
+        certCtx.PlatformValid = False
+        Assert.Equal(ProbeOutcome.Failed, Await provider.ProbeAsync(ConnectionDiagnosisStep.Certificate, certCtx, CancellationToken.None))
+        certCtx.PlatformValid = True
+        Assert.Equal(ProbeOutcome.Passed, Await provider.ProbeAsync(ConnectionDiagnosisStep.Certificate, certCtx, CancellationToken.None))
+
+        Dim signedOutCtx As New ConnectionDiagnosisContext("192.168.1.50", 443, ConnectionDiagnosisTarget.Server, ConnectionDiagnosisMessages.SignedOut)
+        Assert.Equal(ProbeOutcome.Failed, Await provider.ProbeAsync(ConnectionDiagnosisStep.Credentials, signedOutCtx, CancellationToken.None))
+
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Tunnel, "Teredo Tunneling Pseudo-Interface", "Teredo Tunneling Pseudo-Interface"))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Tunnel, "isatap.{1234}", "Microsoft ISATAP Adapter"))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Tunnel, "6to4", "Microsoft 6to4 Adapter"))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Ethernet, "Ethernet", "Realtek PCIe GbE Family Controller"))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Unknown, "My Tunnel", "Generic Tunneling Interface"))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Ppp, "Corp", "WAN Miniport (IKEv2)"))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Unknown, "WireGuard", "WireGuard Tunnel"))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Unknown, "Tailscale", "Tailscale Tunnel"))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Unknown, "tun0", "Userspace Interface"))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Unknown, "utun2", "Tunnel"))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsVpnAdapter(NetworkInterfaceType.Ethernet, "OpenVPN", "TAP-Windows Adapter V9"))
+
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("127.0.0.1")))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("::1")))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("0.0.0.0")))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("::")))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("169.254.12.34")))
+        Assert.False(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("fe80::1")))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("192.168.1.25")))
+        Assert.True(DefaultConnectionDiagnosisProbeProvider.IsUsableLocalAddress(IPAddress.Parse("2001:db8::1")))
+
+        Dim locals As New List(Of Tuple(Of IPAddress, IPAddress)) From {
+            Tuple.Create(IPAddress.Parse("192.168.1.25"), IPAddress.Parse("255.255.255.0"))
+        }
+        Assert.Equal(Of Boolean?)(True, DefaultConnectionDiagnosisProbeProvider.IsOnAnyLocalIpv4Subnet(IPAddress.Parse("192.168.1.50"), locals))
+        Assert.Equal(Of Boolean?)(True, DefaultConnectionDiagnosisProbeProvider.IsOnAnyLocalIpv4Subnet(IPAddress.Parse("::ffff:192.168.1.50"), locals))
+        Assert.Equal(Of Boolean?)(False, DefaultConnectionDiagnosisProbeProvider.IsOnAnyLocalIpv4Subnet(IPAddress.Parse("192.168.2.50"), locals))
+        Assert.Null(DefaultConnectionDiagnosisProbeProvider.IsOnAnyLocalIpv4Subnet(IPAddress.Parse("8.8.8.8"), locals))
+        Assert.Null(DefaultConnectionDiagnosisProbeProvider.IsOnAnyLocalIpv4Subnet(IPAddress.Parse("192.168.2.50"), New List(Of Tuple(Of IPAddress, IPAddress))()))
+    End Function
 
     Private Class MockProbeProvider
         Implements IConnectionDiagnosisProbeProvider

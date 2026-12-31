@@ -234,6 +234,32 @@ Public NotInheritable Class HostTypeFacts
     End Sub
 
     <Fact>
+    Public Sub MetricResources_publishes_focus_rect_and_mark_margins()
+        Dim d1 As ResourceDictionary = MetricResources.Build(KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+        Assert.Equal(New Thickness(2.0, 1.0, 2.0, 1.0), Assert.IsType(Of Thickness)(d1(MetricResources.Key("FocusRectMargin"))))
+        Assert.Equal(New Thickness(2.0), Assert.IsType(Of Thickness)(d1(MetricResources.Key("FocusMarkMargin"))))
+
+        Dim d15 As ResourceDictionary = MetricResources.Build(KitMetrics.ForProfile(KitProfile.Compact, 1.5))
+        Assert.Equal(New Thickness(3.0, 1.0, 3.0, 1.0), Assert.IsType(Of Thickness)(d15(MetricResources.Key("FocusRectMargin"))))
+        Assert.Equal(New Thickness(3.0), Assert.IsType(Of Thickness)(d15(MetricResources.Key("FocusMarkMargin"))))
+    End Sub
+
+    <Fact>
+    Public Sub MetricResources_publishes_purpose_and_scroll_body_margins()
+        Dim d1 As ResourceDictionary = MetricResources.Build(KitMetrics.ForProfile(KitProfile.Compact, 1.0))
+        Assert.Equal(New Thickness(0.0, 4.0, 8.0, 4.0), Assert.IsType(Of Thickness)(d1(MetricResources.Key("PurposeInlineMargin"))))
+        Assert.Equal(New Thickness(0.0, 2.0, 0.0, 4.0), Assert.IsType(Of Thickness)(d1(MetricResources.Key("PurposeBelowMargin"))))
+        Assert.Equal(New Thickness(0.0, 0.0, 0.0, 4.0), Assert.IsType(Of Thickness)(d1(MetricResources.Key("ScrollBodyPadding"))))
+        Assert.Equal(New Thickness(0.0, 0.0, 0.0, 12.0), Assert.IsType(Of Thickness)(d1(MetricResources.Key("PageBottomPadding"))))
+
+        Dim d15 As ResourceDictionary = MetricResources.Build(KitMetrics.ForProfile(KitProfile.Compact, 1.5))
+        Assert.Equal(New Thickness(0.0, 6.0, 12.0, 6.0), Assert.IsType(Of Thickness)(d15(MetricResources.Key("PurposeInlineMargin"))))
+        Assert.Equal(New Thickness(0.0, 3.0, 0.0, 6.0), Assert.IsType(Of Thickness)(d15(MetricResources.Key("PurposeBelowMargin"))))
+        Assert.Equal(New Thickness(0.0, 0.0, 0.0, 6.0), Assert.IsType(Of Thickness)(d15(MetricResources.Key("ScrollBodyPadding"))))
+        Assert.Equal(New Thickness(0.0, 0.0, 0.0, 18.0), Assert.IsType(Of Thickness)(d15(MetricResources.Key("PageBottomPadding"))))
+    End Sub
+
+    <Fact>
     Public Sub KitMetrics_compact_numbers()
         Dim m1 As KitMetrics = KitMetrics.ForProfile(KitProfile.Compact, 1.0)
         Dim expected As Double() = {12, 12, 24, 20, 28, 24, 14, 16, 20, 8, 4, 8, 72, 2, 1, 12, 20}

@@ -182,4 +182,22 @@ Public Class PersonalPortGateTests
         Assert.Contains("delete rule name=all program=", serverPrepareCode)
     End Sub
 
+    <Fact>
+    Public Sub Elevated_firewall_prep_covers_tcp_and_udp_for_share_or_scheduled()
+        Dim userIss As String = InstallerFile("FastMediaSorter.iss")
+        Dim serverIss As String = InstallerFile("FastMediaSorterServer.iss")
+        Dim enablePs1 As String = InstallerFile("enable-share-server.ps1")
+
+        Assert.Contains("IsAdmin or IsAdminInstallMode", userIss)
+        Assert.Contains("WizardIsComponentSelected('share') or WizardIsComponentSelected('scheduled')", userIss)
+        Assert.Contains("protocol=TCP profile=domain,private,public enable=yes", userIss)
+        Assert.Contains("protocol=UDP profile=domain,private,public enable=yes", userIss)
+
+        Assert.Contains("protocol=TCP profile=domain,private,public enable=yes", serverIss)
+        Assert.Contains("protocol=UDP profile=domain,private,public enable=yes", serverIss)
+
+        Assert.Contains("protocol=TCP profile=domain,private,public enable=yes", enablePs1)
+        Assert.Contains("protocol=UDP profile=domain,private,public enable=yes", enablePs1)
+    End Sub
+
 End Class

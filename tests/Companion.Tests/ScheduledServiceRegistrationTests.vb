@@ -210,4 +210,140 @@ Public Class ScheduledServiceRegistrationTests
             Assert.True(ScheduledServiceRegistration.NeedsRefresh(origin, image))
         End Using
     End Sub
+
+    Private Shared Function CreateSharedRuntimeOrigin(tree As ScratchTree, name As String, depsJson As String,
+                                                      Optional includeDotNet As Boolean = True,
+                                                      Optional includeHostFxr As Boolean = True,
+                                                      Optional includeDeps As Boolean = True) As String
+        Dim originDir As String = tree.Dir(name)
+        Dim appDir As String = tree.Dir(name, "app")
+        Dim origin As String = Path.Combine(originDir, "HostApp.exe")
+        File.Copy(Environment.ProcessPath, origin)
+        File.WriteAllText(Path.Combine(appDir, "HostApp.dll"), "host-dll")
+        File.WriteAllText(Path.Combine(appDir, "HostApp.runtimeconfig.json"), "{}")
+        If includeDeps Then File.WriteAllText(Path.Combine(appDir, "HostApp.deps.json"), depsJson)
+        File.WriteAllText(Path.Combine(appDir, "DepLib.dll"), "dep-dll")
+        File.WriteAllText(Path.Combine(appDir, "WinTarget.dll"), "win-target")
+        File.WriteAllText(Path.Combine(appDir, "LinuxTarget.dll"), "linux-target")
+        Dim ruDir As String = tree.Dir(name, "app", "ru")
+        File.WriteAllText(Path.Combine(ruDir, "DepLib.resources.dll"), "ru-res")
+        File.WriteAllText(Path.Combine(appDir, "OtherViewer.dll"), "other-viewer")
+        File.WriteAllText(Path.Combine(appDir, "OtherViewer.deps.json"), "{}")
+        File.WriteAllText(Path.Combine(originDir, "native-lib.dll"), "native-win-x64")
+        File.WriteAllText(Path.Combine(originDir, "rt-native.dll"), "rt-native-win-x64")
+        File.WriteAllText(Path.Combine(originDir, "linux-native.so"), "native-linux")
+        File.WriteAllText(Path.Combine(originDir, "pdfium.dll"), "other-native")
+        File.WriteAllText(Path.Combine(originDir, "extra.dat"), "extra-payload")
+        File.WriteAllText(Path.Combine(originDir, "personal.txt"), "unrelated")
+        If includeDotNet Then
+            Dim fxrDir As String = tree.Dir(name, "dotnet", "host", "fxr", "10.0.1")
+            If includeHostFxr Then File.WriteAllText(Path.Combine(fxrDir, "hostfxr.dll"), "fxr")
+            Dim netCoreDir As String = tree.Dir(name, "dotnet", "shared", "Microsoft.NETCore.App", "10.0.1")
+            File.WriteAllText(Path.Combine(netCoreDir, "coreclr.dll"), "coreclr")
+            Dim desktopDir As String = tree.Dir(name, "dotnet", "shared", "Microsoft.WindowsDesktop.App", "10.0.1")
+            File.WriteAllText(Path.Combine(desktopDir, "desktop.dll"), "desktop")
+        End If
+        Return origin
+    End Function
+
+    Private Const ValidSharedDepsJson As String =
+        "{""targets"":{"".NETCoreApp,Version=v10.0/win-x64"":{" &
+        """HostApp/1.0"":{""runtime"":{""HostApp.dll"":{}}}," &
+        """DepLib/1.0"":{""runtime"":{""lib/net10.0/DepLib.dll"":{}},""resources"":{""lib/net10.0/ru/DepLib.resources.dll"":{""locale"":""ru""}}," &
+        """native"":{""runtimes/win-x64/native/native-lib.dll"":{""localPath"":""native-lib.dll""}}}," &
+        """RtPkg/1.0"":{""runtimeTargets"":{" &
+        """runtimes/win-x64/lib/net10.0/WinTarget.dll"":{""rid"":""win-x64"",""assetType"":""runtime""}," &
+        """runtimes/win-x64/native/rt-native.dll"":{""rid"":""win-x64"",""assetType"":""native""}," &
+        """runtimes/linux-x64/lib/net10.0/LinuxTarget.dll"":{""rid"":""linux-x64"",""assetType"":""runtime""}," &
+        """runtimes/linux-x64/native/linux-native.so"":{""rid"":""linux-x64"",""assetType"":""native""}}}}}}"
+
+    <Fact>
+    Public Sub Staging_copies_shared_runtime_app_deps_dotnet_and_root_native_without_sibling_apps()
+        Using tree As New ScratchTree()
+            Dim origin As String = CreateSharedRuntimeOrigin(tree, "shared-origin", ValidSharedDepsJson)
+            Dim image As String = Path.Combine(tree.Dir("program", "ScheduledService"), "HostApp.exe")
+            Dim staged As String = ScheduledServiceRegistration.StageImage(origin, image, {"native-lib.dll", "extra.dat"})
+            Assert.True(File.Exists(Path.Combine(staged, "HostApp.exe")))
+            Assert.Equal("host-dll", File.ReadAllText(Path.Combine(staged, "app", "HostApp.dll")))
+            Assert.True(File.Exists(Path.Combine(staged, "app", "HostApp.deps.json")))
+            Assert.True(File.Exists(Path.Combine(staged, "app", "HostApp.runtimeconfig.json")))
+            Assert.Equal("dep-dll", File.ReadAllText(Path.Combine(staged, "app", "DepLib.dll")))
+            Assert.Equal("ru-res", File.ReadAllText(Path.Combine(staged, "app", "ru", "DepLib.resources.dll")))
+            Assert.Equal("win-target", File.ReadAllText(Path.Combine(staged, "app", "WinTarget.dll")))
+            Assert.Equal("native-win-x64", File.ReadAllText(Path.Combine(staged, "native-lib.dll")))
+            Assert.Equal("rt-native-win-x64", File.ReadAllText(Path.Combine(staged, "rt-native.dll")))
+            Assert.Equal("fxr", File.ReadAllText(Path.Combine(staged, "dotnet", "host", "fxr", "10.0.1", "hostfxr.dll")))
+            Assert.Equal("coreclr", File.ReadAllText(Path.Combine(staged, "dotnet", "shared", "Microsoft.NETCore.App", "10.0.1", "coreclr.dll")))
+            Assert.Equal("desktop", File.ReadAllText(Path.Combine(staged, "dotnet", "shared", "Microsoft.WindowsDesktop.App", "10.0.1", "desktop.dll")))
+            Assert.Equal("extra-payload", File.ReadAllText(Path.Combine(staged, "extra.dat")))
+            Assert.False(File.Exists(Path.Combine(staged, "app", "LinuxTarget.dll")))
+            Assert.False(File.Exists(Path.Combine(staged, "linux-native.so")))
+            Assert.False(File.Exists(Path.Combine(staged, "app", "OtherViewer.dll")))
+            Assert.False(File.Exists(Path.Combine(staged, "app", "OtherViewer.deps.json")))
+            Assert.False(File.Exists(Path.Combine(staged, "pdfium.dll")))
+            Assert.False(File.Exists(Path.Combine(staged, "personal.txt")))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Staging_refuses_incomplete_or_escaping_shared_runtime_layout()
+        Using tree As New ScratchTree()
+            Dim svcParent As String = tree.Dir("program")
+            Dim image As String = Path.Combine(svcParent, "ScheduledService", "HostApp.exe")
+
+            Dim noDotNet As String = CreateSharedRuntimeOrigin(tree, "no-dotnet", ValidSharedDepsJson, includeDotNet:=False)
+            Assert.Throws(Of DirectoryNotFoundException)(Sub() ScheduledServiceRegistration.StageImage(noDotNet, image, Nothing))
+            Assert.Empty(Directory.GetDirectories(svcParent, "*.new"))
+
+            Dim noFxr As String = CreateSharedRuntimeOrigin(tree, "no-fxr", ValidSharedDepsJson, includeHostFxr:=False)
+            Assert.Throws(Of IOException)(Sub() ScheduledServiceRegistration.StageImage(noFxr, image, Nothing))
+            Assert.Empty(Directory.GetDirectories(svcParent, "*.new"))
+
+            Dim noDeps As String = CreateSharedRuntimeOrigin(tree, "no-deps", ValidSharedDepsJson, includeDeps:=False)
+            Assert.Throws(Of FileNotFoundException)(Sub() ScheduledServiceRegistration.StageImage(noDeps, image, Nothing))
+            Assert.Empty(Directory.GetDirectories(svcParent, "*.new"))
+
+            Dim badJson As String = CreateSharedRuntimeOrigin(tree, "bad-json", "{not-json")
+            Assert.Throws(Of InvalidDataException)(Sub() ScheduledServiceRegistration.StageImage(badJson, image, Nothing))
+            Assert.Empty(Directory.GetDirectories(svcParent, "*.new"))
+
+            Dim escapeLocalPath As String = "{""targets"":{"".NETCoreApp,Version=v10.0/win-x64"":{""P/1"":{""native"":{""n.dll"":{""localPath"":""..\\outside.dll""}}}}}}"
+            Dim escapeOrigin As String = CreateSharedRuntimeOrigin(tree, "escape-local", escapeLocalPath)
+            Assert.Throws(Of ArgumentException)(Sub() ScheduledServiceRegistration.StageImage(escapeOrigin, image, Nothing))
+            Assert.Empty(Directory.GetDirectories(svcParent, "*.new"))
+
+            Dim escapeLocale As String = "{""targets"":{"".NETCoreApp,Version=v10.0/win-x64"":{""P/1"":{""resources"":{""lib/en/r.resources.dll"":{""locale"":""..\\escape""}}}}}}"
+            Dim escapeLocaleOrigin As String = CreateSharedRuntimeOrigin(tree, "escape-locale", escapeLocale)
+            Assert.Throws(Of ArgumentException)(Sub() ScheduledServiceRegistration.StageImage(escapeLocaleOrigin, image, Nothing))
+            Assert.Empty(Directory.GetDirectories(svcParent, "*.new"))
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub Refresh_detects_missing_shared_runtime_files_at_the_same_version()
+        Using tree As New ScratchTree()
+            Dim origin As String = CreateSharedRuntimeOrigin(tree, "refresh-origin", ValidSharedDepsJson)
+            Dim imageDir As String = Path.Combine(tree.Dir("program"), "ScheduledService")
+            Dim image As String = Path.Combine(imageDir, "HostApp.exe")
+            Dim staged As String = ScheduledServiceRegistration.StageImage(origin, image, Nothing)
+            Directory.Move(staged, imageDir)
+            Assert.False(ScheduledServiceRegistration.NeedsRefresh(origin, image))
+
+            Dim nativePath As String = Path.Combine(imageDir, "native-lib.dll")
+            File.Delete(nativePath)
+            Assert.True(ScheduledServiceRegistration.NeedsRefresh(origin, image))
+            File.WriteAllText(nativePath, "native-win-x64")
+            Assert.False(ScheduledServiceRegistration.NeedsRefresh(origin, image))
+
+            Dim fxrPath As String = Path.Combine(imageDir, "dotnet", "host", "fxr", "10.0.1", "hostfxr.dll")
+            File.Delete(fxrPath)
+            Assert.True(ScheduledServiceRegistration.NeedsRefresh(origin, image))
+            File.WriteAllText(fxrPath, "fxr")
+            Assert.False(ScheduledServiceRegistration.NeedsRefresh(origin, image))
+
+            Dim cfgPath As String = Path.Combine(imageDir, "app", "HostApp.runtimeconfig.json")
+            File.Delete(cfgPath)
+            Assert.True(ScheduledServiceRegistration.NeedsRefresh(origin, image))
+        End Using
+    End Sub
 End Class

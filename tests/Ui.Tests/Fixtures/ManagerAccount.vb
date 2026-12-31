@@ -43,7 +43,8 @@ Friend NotInheritable Class ManagerAccount
                 "clip-drive", "clip-measured", "clip-running", "clip-no-account",
                 "ec-off", "ec-ready-empty", "ec-request", "ec-sign-in", "ec-offline", "ec-log-empty",
                 "drv-not-configured", "drv-signed-out", "drv-revoked", "drv-signing-in",
-                "drv-queue-empty", "drv-unavailable", "drv-result"
+                "drv-queue-empty", "drv-unavailable", "drv-result",
+                "sas", "no-storage", "offer-drives", "added"
             }
         End Get
     End Property
@@ -350,7 +351,8 @@ Friend NotInheritable Class ManagerAccount
                                     hasOfferedStorage:=True, primaryResourceId:="res-pixel", offersCommand:=True, declaresCircle:=True)}
         Dim unlinked As New List(Of ManagerMyDeviceItem) From {
             New ManagerMyDeviceItem(LaptopDeviceId, "Travel laptop", ExchangeWire.ProductWindows, ExchangeWire.PresenceOffline,
-                                    "2026-11-24T18:30:00Z", ExchangeKitMyDeviceStatus.UpdateNeeded, 0UI,
+                                    DateTimeOffset.UtcNow.AddDays(-5).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                                    ExchangeKitMyDeviceStatus.UpdateNeeded, 0UI,
                                     hasOfferedStorage:=False, primaryResourceId:=String.Empty, offersCommand:=True, declaresCircle:=False)}
         Return New ManagerMyDevicesSnapshot(True, True, mode, True, False, False,
                                             linked.AsReadOnly(), unlinked.AsReadOnly(), ThisDeviceId)

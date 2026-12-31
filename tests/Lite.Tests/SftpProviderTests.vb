@@ -115,6 +115,7 @@ Public Class SftpProviderTests
         Using provider As New SftpProvider(New ResourceDescriptor With {.Host = "unreachable.invalid", .ReadOnlyHint = True}, "pass", Nothing)
             Dim actions As Action() = {
                 Sub() provider.Upload("missing-local-file", "/file", Nothing, CancellationToken.None),
+                Sub() provider.SetLastWriteTimeUtc("/file", New Date(2024, 6, 1, 12, 0, 0, DateTimeKind.Utc)),
                 Sub() provider.DeleteFile("/file"),
                 Sub() provider.Rename("/file", "/renamed"),
                 Sub() provider.CreateDirectory("/new")}

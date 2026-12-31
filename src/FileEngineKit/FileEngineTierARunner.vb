@@ -290,6 +290,12 @@ Public NotInheritable Class FileEngineRunOptions
     Public Property ExtraEnvironment As IDictionary(Of String, String)
     Public Property OnEvent As Action(Of FileEngineEvent)
     Public Property EnsureJsonFlag As Boolean = True
+
+    ''' <summary>The host saw the source just before the call (WINDOWS-FILE-ENGINE v0.3 rule 16).</summary>
+    Public Property SourceSeen As Boolean
+
+    ''' <summary>Test seam for the Controlled Folder Access block mode; Nothing reads the registry.</summary>
+    Public Property ControlledFolderAccessProbe As Func(Of Boolean)
 End Class
 
 ''' <summary>
@@ -410,7 +416,7 @@ Public NotInheritable Class FileEngineTierARunner
             FileEngineFallbackKind.None,
             options.OperationName)
         classified.TerminatedByJobObject = output.TerminatedByJobObject
-        Return classified
+        Return FileEngineControlledFolderAccess.Apply(classified, options)
     End Function
 
     ''' <summary>

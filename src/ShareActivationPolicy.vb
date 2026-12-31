@@ -82,10 +82,15 @@ Friend Module ShareActivationPolicy
     ''' </summary>
     Friend ReadOnly MinViewerShareVersion As New Version(26, 12, 23, 0)
 
+    ''' <summary>FMSWIN-1540: first build supporting coordinated silent sign-out across viewer and Share Manager.</summary>
+    Friend ReadOnly MinCircleSignOutVersion As New Version(26, 12, 29, 0)
+
     ''' <summary>Spec 227 T-3: phone connection code command prefix.</summary>
     Friend Const PhoneCodeCommandPrefix As String = "::fms-phone-code::"
     ''' <summary>Spec 227 T-3: phone connection code file command prefix.</summary>
     Friend Const PhoneCodeFileCommandPrefix As String = "::fms-phone-code-file::"
+    ''' <summary>FMSWIN-1540: silent sign-out marker forwarded between Share Manager and viewer on the same PC.</summary>
+    Friend Const CircleSignOutCommand As String = "::fms-circle-sign-out::"
 
     Friend Function IsConsentCapable(companionVersion As Version) As Boolean
         Return companionVersion IsNot Nothing AndAlso companionVersion >= MinConsentVersion
@@ -131,6 +136,11 @@ Friend Module ShareActivationPolicy
     ''' proof - the clipboard fallback answers instead, never a payload an old receiver would show as a path.</summary>
     Friend Function IsPhoneCodeCapable(viewerVersion As Version) As Boolean
         Return viewerVersion IsNot Nothing AndAlso viewerVersion >= MinPhoneCodeVersion
+    End Function
+
+    ''' <summary>FMSWIN-1540: silent sign-out travels only to a viewer/manager build known to handle it.</summary>
+    Friend Function IsCircleSignOutCapable(peerVersion As Version) As Boolean
+        Return peerVersion IsNot Nothing AndAlso peerVersion >= MinCircleSignOutVersion
     End Function
 
     ''' <summary>A folder travels only to a Share Manager proven to ask first; an unknown version

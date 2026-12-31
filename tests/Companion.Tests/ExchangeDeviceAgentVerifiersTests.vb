@@ -279,4 +279,70 @@ Public Class ExchangeDeviceAgentVerifiersTests
         End Using
     End Function
 
+    <Fact>
+    Public Async Function Relay_listener_count_opt_in_replaces_value_and_drops_on_control_loss() As Task
+        Using acc As New ExchangeStubAccount(), rig As New ExchangeDeviceAgentTests.Rig()
+            Using agent As ExchangeDeviceAgent = Await OnlineAgentAsync(rig, acc)
+                Dim hub As LiveBroadcastHub = NewHub()
+                Dim events As New List(Of Tuple(Of String, Integer?))()
+                AddHandler agent.BroadcastRelayListenersChanged, Sub(id, count) events.Add(Tuple.Create(id, count))
+
+                ' Older server (feature absent): broadcast-start omits listenerCount.
+                Dim state As LiveProducerState = StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.None(), "", "VIDEO_ONLY")
+                state.MaxListeners = 4
+                agent.OnBroadcastStarted(state, hub, hub)
+                Try
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.BroadcastListenerCountsLog().Count >= 1))
+                    Assert.Equal("broadcast-start|absent", acc.BroadcastListenerCountsLog()(0))
+                    Assert.Equal(4L, acc.BroadcastCaps()(0))
+                Finally
+                    agent.OnBroadcastStopped(BroadcastId)
+                End Try
+            End Using
+        End Using
+
+        Using acc As New ExchangeStubAccount(), rig As New ExchangeDeviceAgentTests.Rig()
+            acc.Features = {"directory", "tunnel", "pairing", ExchangeSealedNames.FeatureSealed, ExchangeWire.FeatureRelayListenerCount}
+            acc.ListEnrolledDevices = True
+            Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                Dim result As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
+                Assert.Equal(ExchangeEnrollOutcome.Enrolled, result.Outcome)
+                Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.GetStatus().State = ExchangeAgentState.Online))
+
+                Dim hub As LiveBroadcastHub = NewHub()
+                Dim events As New List(Of Tuple(Of String, Integer?))()
+                AddHandler agent.BroadcastRelayListenersChanged, Sub(id, count) events.Add(Tuple.Create(id, count))
+
+                Dim state As LiveProducerState = StateFor(agent.NewBroadcastLinkKey(BroadcastId), LiveCredentialPairs.None(), "", "VIDEO_ONLY")
+                state.MaxListeners = 4
+                Dim startIndex As Integer = acc.BroadcastListenerCountsLog().Count
+                agent.OnBroadcastStarted(state, hub, hub)
+                Try
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.BroadcastListenerCountsLog().Count > startIndex))
+                    Assert.Equal("broadcast-start|true", acc.BroadcastListenerCountsLog()(startIndex))
+                    ' Fill 3: maxListeners cap stays untouched.
+                    Assert.Equal(4L, acc.BroadcastCaps()(startIndex))
+
+                    ' Unknown broadcastId and negative counts are ignored.
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastListeners).SetText("broadcastId", "OTHER-BROADCAST").SetNumber("relayListeners", 5))
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastListeners).SetText("broadcastId", BroadcastId).SetNumber("relayListeners", -1))
+                    Await Task.Delay(50)
+                    Assert.False(agent.RelayListenersFor(BroadcastId).HasValue)
+
+                    ' Valid counts replace (never add).
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastListeners).SetText("broadcastId", BroadcastId).SetNumber("relayListeners", 2))
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.RelayListenersFor(BroadcastId).GetValueOrDefault(-1) = 2))
+                    Await acc.PushAsync(New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastListeners).SetText("broadcastId", BroadcastId).SetNumber("relayListeners", 1))
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() agent.RelayListenersFor(BroadcastId).GetValueOrDefault(-1) = 1))
+
+                    ' Fill 2: dropping the control stream clears the held relay count.
+                    acc.DropAll()
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() Not agent.RelayListenersFor(BroadcastId).HasValue))
+                Finally
+                    agent.OnBroadcastStopped(BroadcastId)
+                End Try
+            End Using
+        End Using
+    End Function
+
 End Class

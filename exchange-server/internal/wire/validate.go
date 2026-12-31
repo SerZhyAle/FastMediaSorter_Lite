@@ -233,6 +233,16 @@ func (e *BroadcastKeyframeHint) validate() error {
 	return required("broadcastId", e.BroadcastID, maxTunnelID)
 }
 
+func (e *BroadcastListeners) validate() error {
+	if err := required("broadcastId", e.BroadcastID, maxTunnelID); err != nil {
+		return err
+	}
+	if e.RelayListeners < 0 {
+		return errors.New("relayListeners must be 0 or more")
+	}
+	return nil
+}
+
 func (e *BroadcastStarted) validate() error {
 	return required("broadcastId", e.BroadcastID, maxTunnelID)
 }

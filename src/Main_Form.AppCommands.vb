@@ -8,6 +8,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ' The first instance's side of APP-COMMANDS (rules 7, 10, 12, 13, 16): a request arrives as WM_COPYDATA
 ' with the "FMSC" tag, is answered 1 at once (taken), decided with the same strict parser a cold start
@@ -34,13 +35,13 @@ Partial Public Class Main_Form
             AppFileLogger.WriteLine("App command: a request with invalid or excessive data - ignored")
             Return True
         End If
-        Dim request As CommandRequest = Nothing
-        If Not CommandRequest.TryParse(text, request) Then
+        Dim request As AppCommandRequest = Nothing
+        If Not AppCommandsProtocol.TryReadRequest(text, request) Then
             ' Item I.3: a line that cannot be read as a request is answered `refused` with an empty requestId into the reply
             ' file it names (only the one folder of this profile); a line that names none gets nothing.
             Dim unreadablePath As String = Nothing
             Dim unreadableReason As String = Nothing
-            If CommandDispatch.TryAnswerUnreadable(text, ViewerCommandTable.ReplyFolder, unreadablePath, unreadableReason) Then
+            If AppCommandsProtocol.TryAnswerUnreadable(text, ViewerCommandTable.ReplyFolder, unreadablePath, unreadableReason) Then
                 AppFileLogger.WriteLine("App command: a request line that could not be read - refused")
                 m.Result = New IntPtr(1)
                 BeginInvoke(New Action(Sub() AnswerUnreadableAppCommand(unreadablePath, unreadableReason)))
@@ -55,7 +56,7 @@ Partial Public Class Main_Form
             Return True
         End If
 
-        If CommandDispatch.IsPastDelivery(request, CommandRequest.MonotonicMs()) Then
+        If AppCommandsProtocol.IsPastDelivery(request, AppCommandsProtocol.MonotonicMs()) Then
             ' Item Y.1: this thread was busy past the delivery bound, so the sender has given up: the command is not run.
             AppFileLogger.WriteLine("App command: a request taken after the delivery bound - not run")
             m.Result = New IntPtr(CommandBounds.LateAnswer)
@@ -64,7 +65,7 @@ Partial Public Class Main_Form
 
         ' Answer at once and act after (the sender counts a delivery only on 1, rule 8).
         m.Result = New IntPtr(1)
-        Dim taken As CommandRequest = request
+        Dim taken As AppCommandRequest = request
         BeginInvoke(New Action(Sub() RunAppCommand(taken)))
         Return True
     End Function
@@ -72,8 +73,8 @@ Partial Public Class Main_Form
     ''' <summary>The answer to a line that could not be read (item I.3): `refused`, requestId `""`, the reason's own sentence.</summary>
     Private Sub AnswerUnreadableAppCommand(replyPath As String, reason As String)
         Try
-            Dim response As CommandResponse = CommandResponse.ForReason(String.Empty, reason, AppCommandsText.ForReason(reason))
-            CommandFiles.WriteWholeText(replyPath, response.ToLine() & ControlChars.Lf)
+            Dim response As AppCommandResponse = AppCommandsProtocol.ReasonResponse(String.Empty, reason, AppCommandsText.ForReason(reason))
+            CommandFiles.WriteReplyLine(replyPath, AppCommandsProtocol.WriteResponseLine(response))
         Catch ex As Exception
             AppFileLogger.LogException("App command: writing the answer to an unreadable line", ex)
         End Try
@@ -96,26 +97,33 @@ Partial Public Class Main_Form
     Private Shared Function IsWindowEnabled(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
     End Function
 
-    Private Sub RunAppCommand(request As CommandRequest)
-        Dim response As CommandResponse
+    Private Sub RunAppCommand(request As AppCommandRequest)
+        Dim response As AppCommandResponse
         Dim closeAfter As Boolean = False
         Try
-            Dim manifest As CommandManifest = ViewerCommandTable.Build()
+            Dim manifest As AppCommandManifest = ViewerCommandTable.Build()
             Dim busy As Boolean = AppCommandBusy() AndAlso Not ViewerCommandTable.IgnoresBusy(request.Command)
-            Dim decision As DispatchDecision = CommandDispatch.Decide(request, manifest, AppCommandsSetting.IsAllowed(),
-                                                                      busy, SingleInstanceProtocol.IsProcessElevated())
-            If decision.RefusalReason IsNot Nothing Then
-                Dim message As String = If(decision.Refusal IsNot Nothing, AppCommandsText.ForRefusal(decision.Refusal),
-                                           AppCommandsText.ForReason(decision.RefusalReason))
-                response = CommandResponse.ForReason(request.RequestId, decision.RefusalReason, message)
+            Dim dispatcher As New AppCommandDispatcher(
+                manifest,
+                AppCommandsProtocol.CreateDispatchOptions(AppCommandsSetting.IsAllowed(), busy, SingleInstanceProtocol.IsProcessElevated()))
+            Dim caller As New AppCallerInfo(processId:=AppCommandsProtocol.GetCallerPid(request),
+                                            isElevated:=AppCommandsProtocol.GetCallerElevated(request))
+            Dim decision As AppDispatchDecision = dispatcher.Evaluate(AppCommandRequestContext.FromRequest(request, caller))
+            If Not decision.IsAllowed Then
+                Dim refusal As AppDispatchRefusal = decision.Refusal
+                Dim reason As String = If(refusal Is Nothing, AppCommandReason.Busy, refusal.Reason)
+                Dim message As String = If(refusal IsNot Nothing AndAlso refusal.ParseRefusal IsNot Nothing,
+                                           AppCommandsText.ForRefusal(refusal.ParseRefusal),
+                                           AppCommandsText.ForReason(reason))
+                response = AppCommandsProtocol.ReasonResponse(request.RequestId, reason, message)
             Else
                 response = ExecuteAppCommand(request, decision.Parsed, closeAfter,
-                                             Sub(late As CommandResponse) FinishAppCommand(request, late))
+                                             Sub(late As AppCommandResponse) FinishAppCommand(request, late))
             End If
         Catch ex As Exception
             AppFileLogger.LogException("App command", ex)
-            response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
-                                                 AppCommandsText.ForReason(CommandReasons.OperationFailed))
+            response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error],
+                                                          AppCommandsText.ForReason(AppCommandReason.[Error]))
         End Try
 
         ' Nothing: the verb answers later, once, by itself.
@@ -129,7 +137,7 @@ Partial Public Class Main_Form
     ''' draft, an edited text, a fault in the closing handler - and the reply must not say "closed" for a window that
     ''' stays. A close handed to the file-operation drain counts as done: --stop-jobs consented to it.
     ''' </summary>
-    Private Function CloseForQuit(done As CommandResponse) As CommandResponse
+    Private Function CloseForQuit(done As AppCommandResponse) As AppCommandResponse
         Try
             Close()
         Catch ex As Exception
@@ -137,31 +145,31 @@ Partial Public Class Main_Form
         End Try
         If is_Form_Closed OrElse IsDisposed OrElse IsCloseDrainActive() Then Return done
         AppFileLogger.WriteLine("App command: quit - the close was refused, the window stays open")
-        Return CommandResponse.ForReason(done.RequestId, CommandReasons.OperationFailed, Localization.T("Команда не выполнена."))
+        Return AppCommandsProtocol.ReasonResponse(done.RequestId, AppCommandReason.[Error], Localization.T("Команда не выполнена."))
     End Function
 
     ''' <summary>The one place a reply is logged (verb, origin, caller, outcome - never a value, rule 16) and written.</summary>
-    Private Sub FinishAppCommand(request As CommandRequest, response As CommandResponse)
+    Private Sub FinishAppCommand(request As AppCommandRequest, response As AppCommandResponse)
         If String.IsNullOrEmpty(response.Command) AndAlso request IsNot Nothing Then response.Command = request.Command
-        AppFileLogger.WriteLine(CommandDispatch.DescribeForLog(request, response))
+        AppFileLogger.WriteLine(AppCommandsProtocol.DescribeForLog(request, response))
         Try
-            CommandFiles.WriteWholeText(request.ReplyPath,
-                response.ToBoundedLine(AppCommandsText.ForReason(CommandReasons.ResponseTooLarge)) & ControlChars.Lf)
+            CommandFiles.WriteReplyLine(request.ReplyPath,
+                AppCommandsProtocol.WriteBoundedResponseLine(response, AppCommandsText.ForReason(AppCommandReason.ResponseTooLarge)))
         Catch ex As Exception
             AppFileLogger.LogException("App command: writing the reply", ex)
         End Try
     End Sub
 
-    Private Function ExecuteAppCommand(request As CommandRequest, parsed As ParsedCommand, ByRef closeAfter As Boolean,
-                                       finish As Action(Of CommandResponse)) As CommandResponse
+    Private Function ExecuteAppCommand(request As AppCommandRequest, parsed As AppParsedCommand, ByRef closeAfter As Boolean,
+                                       finish As Action(Of AppCommandResponse)) As AppCommandResponse
         ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rules 19 to 22): the `device *` verbs run off the window thread - a power verb
         ' waits out its cancellable countdown, and no OS action needs the window - so the verb answers later, once,
         ' through the callback, the way `open` does.
-        If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
+        If DeviceVerbRows.IsDeviceVerb(parsed.Command.Name) Then
             RunDeviceVerbAsync(request, parsed, finish)
             Return Nothing
         End If
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case "status"
                 Return ViewerCommandTable.BuildStatusResponse(
                     request.RequestId,
@@ -172,27 +180,27 @@ Partial Public Class Main_Form
                     AppCommandsSetting.IsAllowed(),
                     RemoteControlListening(),
                     Localization.TF("Приложение {0} {1} запущено и готово.", ProductNames.Compact, Application.ProductVersion),
-                    AppCommandsText.ForReason(CommandReasons.Busy))
+                    AppCommandsText.ForReason(AppCommandReason.Busy))
             Case "show"
                 Dim page As String = parsed.Value("page")
                 If String.Equals(page, "external-control", StringComparison.Ordinal) Then
                     OpenExternalControl(openedFromSwitchOn:=False)
-                    Return CommandResponse.Done(request.RequestId, Localization.T("Окно показано."))
+                    Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Окно показано."))
                 End If
                 RestoreMainWindow()
-                Return CommandResponse.Done(request.RequestId, Localization.T("Окно показано."))
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Окно показано."))
             Case "quit"
                 If (file_Op_Queue IsNot Nothing AndAlso file_Op_Queue.PendingCount > 0) OrElse BatchIsRunning Then
                     ' Closing now would ask about the unfinished operations: a dialog no command may depend on (rule 4).
                     ' APP-COMMANDS 0.2 item N.1: the refusal says what runs; --stop-jobs is the consent - the batch is told to
                     ' start nothing further (the same call the window's own close makes) and the close drains the one in flight.
                     If Not parsed.Flag("stop-jobs") Then
-                        Return CommandResponse.ForReason(request.RequestId, CommandReasons.Busy, AppCommandsText.QuitWhileJobsRun())
+                        Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Busy, AppCommandsText.QuitWhileJobsRun())
                     End If
                     CancelBatch()
                 End If
                 closeAfter = True
-                Return CommandResponse.Done(request.RequestId, Localization.T("Приложение закрыто."))
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Приложение закрыто."))
             Case "open"
                 Return ExecuteOpen(request, parsed, finish)
             Case "phone-code receive"
@@ -204,7 +212,7 @@ Partial Public Class Main_Form
             Case "screenshot window"
                 Return ExecuteScreenshot(request, parsed)
             Case "settings open"
-                Return ExecuteSettingsOpen(request.RequestId, parsed.Positionals(0), parsed.Value("row"))
+                Return ExecuteSettingsOpen(request.RequestId, parsed.Values(0), parsed.Value("row"))
             Case "exchange status"
                 Return ViewerExchangeObserve.ExchangeStatusResponse(request.RequestId, running:=True, receivingBroadcast:=IsLiveBroadcastRunning())
             Case ViewerExchangeAccountCli.SignInVerb, ViewerExchangeAccountCli.SignOutVerb,
@@ -213,6 +221,9 @@ Partial Public Class Main_Form
                  ViewerSetupCli.AllowVerb, ViewerSetupCli.ListenVerb, ViewerSetupCli.GrantVerb,
                  ViewerSetupCli.RevokeVerb, ViewerSetupCli.StatusVerb
                 RunViewerExchangeCommandAsync(request, parsed, finish)
+                Return Nothing
+            Case "exchange open-files"
+                RunOpenPeerFilesCommandAsync(request, parsed, finish)
                 Return Nothing
             Case "resource list"
                 Return ViewerExchangeObserve.ResourceListResponse(request.RequestId)
@@ -233,14 +244,14 @@ Partial Public Class Main_Form
             Case "page open"
                 Return ExecutePageOpen(request, parsed, finish)
             Case Else
-                Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.UnknownVerb, AppCommandsText.ForReason(AppCommandReason.UnknownVerb))
         End Select
     End Function
 
-    Private Function ExecuteSortSet(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
-        Dim refusal As ParseRefusal = Nothing
+    Private Function ExecuteSortSet(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ViewerSortCommands.ValidateArguments(parsed, request.WorkingDir, refusal) Then
-            Return CommandResponse.ForReason(request.RequestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
         End If
 
         Dim slot As Integer
@@ -267,10 +278,11 @@ Partial Public Class Main_Form
 
     ''' <summary>Runs the viewer's local-only exchange account and setup verbs asynchronously so network/directory
     ''' waits do not stall the UI thread, replying once through <paramref name="finish"/>.</summary>
-    Private Async Sub RunViewerExchangeCommandAsync(request As CommandRequest, parsed As ParsedCommand, finish As Action(Of CommandResponse))
-        Dim response As CommandResponse = Nothing
+    Private Async Sub RunViewerExchangeCommandAsync(request As AppCommandRequest, parsed As AppParsedCommand, finish As Action(Of AppCommandResponse))
+        Dim response As AppCommandResponse = Nothing
+        Dim callerPid As Integer = AppCommandsProtocol.GetCallerPid(request)
         Try
-            Select Case parsed.Spec.Name
+            Select Case parsed.Command.Name
                 Case ViewerExchangeAccountCli.SignInVerb
                     response = Await ViewerExchangeAccountCli.SignInAsync(parsed, request.WorkingDir, request.RequestId).ConfigureAwait(True)
                     If Not IsDisposed AndAlso Not Disposing AndAlso ViewerExchangeAccountCli.Changed(response) Then
@@ -316,15 +328,16 @@ Partial Public Class Main_Form
                             ExchangeViewerCommands.Current()?.Reconcile()
                             ApplyResourceChanges(Array.Empty(Of String)())
                             ShowAppCommandNotice(response.Message)
-                        ElseIf response.ExitCode = CommandExit.Done AndAlso response.Data IsNot Nothing AndAlso
-                               String.Equals(response.Data.GetString("outcome"), ViewerCommandTable.AccountLinkWritten, StringComparison.Ordinal) Then
+                        ElseIf response IsNot Nothing AndAlso response.ExitCode = AppExitCode.Done AndAlso response.Data IsNot Nothing AndAlso
+                               String.Equals(AppCommandsProtocol.GetString(response.Data, "outcome"), ViewerCommandTable.AccountLinkWritten, StringComparison.Ordinal) Then
                             ShowAppCommandNotice(Localization.T("Другая программа создала одноразовую ссылку для добавления устройства."))
                         End If
                     End If
                 Case ViewerExchangeAccountCli.ModeVerb
                     response = ViewerExchangeAccountCli.SetMode(parsed, request.RequestId, ExchangeAccessModes.Viewer)
+                    If ViewerExchangeAccountCli.Changed(response) Then ViewerCircleRuntime.Current.RememberModeChosenByPerson(ExchangeAccessModes.Viewer.Mode)
                     If Not IsDisposed AndAlso Not Disposing AndAlso ViewerExchangeAccountCli.Changed(response) Then
-                        ViewerSetupCli.AppendPersonLog(parsed, request.CallerPid, ExchangeEntryStore.CreateDefault())
+                        ViewerSetupCli.AppendPersonLog(parsed, callerPid, ExchangeEntryStore.CreateDefault())
                         ExchangeViewerCommands.Current()?.Reconcile()
                         ShowAppCommandNotice(response.Message)
                     End If
@@ -333,20 +346,55 @@ Partial Public Class Main_Form
                         parsed, request.RequestId, ExchangeViewerCommands.Current(), ExchangeCommandSwitches.Viewer,
                         elevated:=SingleInstanceProtocol.IsProcessElevated()).ConfigureAwait(True)
                     If Not IsDisposed AndAlso Not Disposing AndAlso ViewerSetupCli.Changed(response) Then
-                        ViewerSetupCli.AppendPersonLog(parsed, request.CallerPid, ExchangeEntryStore.CreateDefault())
+                        ViewerSetupCli.AppendPersonLog(parsed, callerPid, ExchangeEntryStore.CreateDefault())
                         ShowAppCommandNotice(response.Message)
                     End If
             End Select
         Catch ex As Exception
             AppFileLogger.LogException("App command: exchange/setup", ex)
-            response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
-                                                 AppCommandsText.ForReason(CommandReasons.OperationFailed))
+            response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error],
+                                                          AppCommandsText.ForReason(AppCommandReason.[Error]))
         End Try
         If response Is Nothing Then
-            response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
-                                                 AppCommandsText.ForReason(CommandReasons.OperationFailed))
+            response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error],
+                                                          AppCommandsText.ForReason(AppCommandReason.[Error]))
         End If
         finish?.Invoke(response)
+    End Sub
+
+    ''' <summary><c>exchange open-files</c> (FMSWIN-1452): the same road as "Open files" of the devices page. The
+    ''' command is answered as soon as the device is looked up, before the first window waits for the person.</summary>
+    Private Async Sub RunOpenPeerFilesCommandAsync(request As AppCommandRequest, parsed As AppParsedCommand, finish As Action(Of AppCommandResponse))
+        Dim answered As Boolean = False
+        Dim answer As Action(Of AppCommandResponse) =
+            Sub(response As AppCommandResponse)
+                If answered Then Return
+                answered = True
+                finish?.Invoke(response)
+            End Sub
+        Try
+            Dim device As String = parsed.Value("device")
+            RestoreMainWindow()
+            KitWindows.EnsureApp()
+            Await ViewerPeerFilesDialog.RunAsync(
+                String.Empty, device, Handle,
+                Function(spec) Task.FromResult(Sza.UiKit.Dialogs.KitDialogs.Show(Handle, spec)),
+                Sub() RestoreMainWindow(),
+                CancellationToken.None,
+                requestedName:=device,
+                resolved:=Sub(found As Boolean)
+                              answer(If(found,
+                                        AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Окно показано.")),
+                                        AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.TargetMissing,
+                                                                           Localization.TF("Устройство «{0}» не найдено в учётной записи обмена.",
+                                                                                           Localization.LtrValue(device)))))
+                          End Sub)
+        Catch ex As Exception
+            AppFileLogger.LogException("App command: exchange open-files", ex)
+        Finally
+            answer(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error],
+                                                      AppCommandsText.ForReason(AppCommandReason.[Error])))
+        End Try
     End Sub
 
     Private Sub ShowAppCommandNotice(message As String)
@@ -369,17 +417,17 @@ Partial Public Class Main_Form
     ''' <summary>The `device *` verbs on the local command line: the shared runner (src\AppCommands\DeviceVerbs.vb) on a
     ''' worker thread, the reply written once through <paramref name="finish"/> (the same callback the late verbs use;
     ''' Nothing writes no reply, the same way ExecuteAppCommand without a finish writes none).</summary>
-    Private Sub RunDeviceVerbAsync(request As CommandRequest, parsed As ParsedCommand, finish As Action(Of CommandResponse))
-        Dim writer As Action(Of CommandResponse) = If(finish, Sub(response) Return)
+    Private Sub RunDeviceVerbAsync(request As AppCommandRequest, parsed As AppParsedCommand, finish As Action(Of AppCommandResponse))
+        Dim writer As Action(Of AppCommandResponse) = If(finish, Sub(response) Return)
         Task.Run(
             Async Function()
-                Dim response As CommandResponse = Nothing
+                Dim response As AppCommandResponse = Nothing
                 Try
                     response = Await DeviceVerbs.RunAsync(parsed, request.RequestId, ProductNames.Compact, CancellationToken.None).ConfigureAwait(False)
                 Catch ex As Exception
                     AppFileLogger.LogException("App command: a device verb", ex)
-                    response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
-                                                         AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                    response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error],
+                                                                  AppCommandsText.ForReason(AppCommandReason.[Error]))
                 End Try
                 Try
                     writer.Invoke(response)
@@ -395,35 +443,33 @@ Partial Public Class Main_Form
     ' The id is resolved before anything opens, so an unknown or an absent page is an answer, not a
     ' silent landing on the first page.
     ' ---------------------------------------------------------------------------------------------
-    Private Function ExecuteSettingsOpen(requestId As String, node As String, row As String) As CommandResponse
+    Private Function ExecuteSettingsOpen(requestId As String, node As String, row As String) As AppCommandResponse
         If String.Equals(node, "external-control", StringComparison.OrdinalIgnoreCase) OrElse
            String.Equals(node, "resources/external-control", StringComparison.OrdinalIgnoreCase) Then
             OpenExternalControl(openedFromSwitchOn:=False)
-            Dim ecData As New fmsl.AppCommands.JsonObject()
-            ecData.Add("node", "external-control")
-            Return CommandResponse.Done(requestId, Localization.T("Окно показано."), ecData)
+            Dim ecData As AppJsonValue = AppCommandsProtocol.JsonObj()
+            ecData.Add("node", AppJsonValue.Text("external-control"))
+            Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Окно показано."), ecData)
         End If
         Dim spec As Sza.UiKit.Model.WindowSpec = ViewerUiCatalog.Settings(SettingsContext())
         Dim parts As Sza.UiKit.Host.IInstalledParts = KitHost.Current.Parts
         Dim catalog As Sza.UiKit.Model.KitCatalog = KitHostProgram.CreateCatalog(KitHost.Current)
         Dim link As DeepLinkTarget = KitDeepLink.Resolve(catalog, node, parts, windowId:=SettingsWindow.Id)
         If link.Outcome = DeepLinkOutcome.Absent Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
                 Localization.T("Компонент недоступен. Проверьте установку приложения."))
         End If
         Dim resolved As KitSettingsTarget = SettingsRoute.ResolveKitTarget(spec, parts, node, row)
         If resolved Is Nothing Then
-            Dim unknown As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
-                Localization.TF("Недопустимое значение параметра «{0}».", "node"))
-            Dim ids As New fmsl.AppCommands.JsonObject()
-            ids.Add("nodes", String.Join(" ", SettingsRoute.AcceptedNodeIds(spec, parts)))
-            unknown.Data = ids
-            Return unknown
+            Dim ids As AppJsonValue = AppCommandsProtocol.JsonObj()
+            ids.Add("nodes", AppJsonValue.Text(String.Join(" ", SettingsRoute.AcceptedNodeIds(spec, parts))))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
+                Localization.TF("Недопустимое значение параметра «{0}».", "node"), ids)
         End If
         OpenSettings(resolved.PageId, resolved.RowId)
-        Dim data As New fmsl.AppCommands.JsonObject()
-        data.Add("node", resolved.PageId)
-        Return CommandResponse.Done(requestId, Localization.T("Окно показано."), data)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("node", AppJsonValue.Text(resolved.PageId))
+        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Окно показано."), data)
     End Function
 
     ' ---------------------------------------------------------------------------------------------
@@ -434,14 +480,14 @@ Partial Public Class Main_Form
     ''' <summary>One open the command is waiting on: answered once, when the window shows the target (or fails to).</summary>
     Private NotInheritable Class AppOpenWatch
         Friend ReadOnly Target As String
-        Friend ReadOnly Finish As Action(Of CommandResponse)
+        Friend ReadOnly Finish As Action(Of AppCommandResponse)
         Friend ReadOnly RequestId As String
         Friend ReadOnly DeadlineMs As Long
         Friend ReadOnly SelectedFiles As String()
         Friend Replied As Boolean
         Friend Poll As System.Windows.Forms.Timer
 
-        Friend Sub New(requestId As String, target As String, finish As Action(Of CommandResponse), deadlineMs As Long,
+        Friend Sub New(requestId As String, target As String, finish As Action(Of AppCommandResponse), deadlineMs As Long,
                        selectedFiles As String())
             Me.RequestId = requestId
             Me.Target = target
@@ -460,64 +506,64 @@ Partial Public Class Main_Form
     ''' <summary>The receiver bound for a landing open: the manifest's completion bound less the sender's margin.</summary>
     Private Const AppOpenMarginMs As Integer = 5000
 
-    Private Function ExecuteOpen(request As CommandRequest, parsed As ParsedCommand, finish As Action(Of CommandResponse)) As CommandResponse
+    Private Function ExecuteOpen(request As AppCommandRequest, parsed As AppParsedCommand, finish As Action(Of AppCommandResponse)) As AppCommandResponse
         ' A request that carries --target-file instead of the target was not read by its sender (item H.2: the sender
         ' reads the file); the first instance never reads a file a request names, so it has no target.
-        Dim target As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty)
+        Dim target As String = If(parsed.Values.Count > 0, parsed.Values(0), String.Empty)
         Dim selectedFiles As String() = Nothing
-        Dim selectedArgs As List(Of String) = Nothing
+        Dim selectedArgs As IReadOnlyList(Of String) = Nothing
         If parsed.Options.TryGetValue("file", selectedArgs) Then
             Dim startIndex As Integer
-            If Not OpenTargets.TryResolveExplicitFiles(request.WorkingDir, selectedArgs, parsed.Value("start-file"), selectedFiles, startIndex) Then
-                Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
-                    AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                        .Detail = CommandLineParser.DetailBadValue,
-                        .Token = If(parsed.Value("start-file") Is Nothing, "--file", "--start-file")}))
+            If Not OpenTargets.TryResolveExplicitFiles(request.WorkingDir, New List(Of String)(selectedArgs), parsed.Value("start-file"), selectedFiles, startIndex) Then
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument,
+                    AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                        AppCommandsProtocol.DetailBadValue,
+                        If(parsed.Value("start-file") Is Nothing, "--file", "--start-file"), parsed.Command, AppExitCode.Usage)))
             End If
             For Each selectedPath As String In selectedFiles
                 If IO.Directory.Exists(selectedPath) Then
-                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
-                        AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                            .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}))
+                    Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument,
+                        AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                            AppCommandsProtocol.DetailBadValue, "--file", parsed.Command, AppExitCode.Usage)))
                 End If
                 If Not IO.File.Exists(selectedPath) Then
-                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.TargetMissing,
                         Localization.T("Файл или папка не найдены."))
                 End If
                 Dim extension As String = IO.Path.GetExtension(selectedPath).ToLowerInvariant()
                 If Not Image_File_Extensions.Contains(extension) AndAlso Not video_File_Extensions.Contains(extension) Then
-                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
-                        AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                            .Detail = CommandLineParser.DetailBadValue, .Token = "--file"}))
+                    Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument,
+                        AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                            AppCommandsProtocol.DetailBadValue, "--file", parsed.Command, AppExitCode.Usage)))
                 End If
             Next
             target = selectedFiles(startIndex)
         ElseIf parsed.Options.ContainsKey("start-file") Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
-                AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                    .Detail = CommandLineParser.DetailBadValue, .Token = "--start-file"}))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument,
+                AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                    AppCommandsProtocol.DetailBadValue, "--start-file", parsed.Command, AppExitCode.Usage)))
         End If
         Dim targetClass As OpenTargetClass = OpenTargets.Classify(target)
         Dim resolved As String = OpenTargets.ResolveAgainst(request.WorkingDir, target)
         If targetClass = OpenTargetClass.Internal OrElse targetClass = OpenTargetClass.Empty OrElse resolved Is Nothing Then
             ' An internal ::name:: token would reach the phone-code door without the gate of that verb.
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
-                AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                                                                  .Detail = CommandLineParser.DetailBadValue, .Token = "target"}))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument,
+                AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                                                                     AppCommandsProtocol.DetailBadValue, "target", parsed.Command, AppExitCode.Usage)))
         End If
         Dim argument As String = OpenTargets.ToLegacyArgument(resolved, parsed.Flag("no-back"))
 
         If targetClass <> OpenTargetClass.Path Then
             ' A connect or confirmation dialog may open and it blocks the call that shows it, so the answer is
             ' written first: "handed over". Nothing is changed until the person confirms.
-            Dim data As New fmsl.AppCommands.JsonObject()
-            data.Add("kind", OpenTargets.KindResource)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("kind", AppJsonValue.Text(OpenTargets.KindResource))
             BeginInvoke(New Action(Sub() External_message(argument)))
-            Return CommandResponse.Done(request.RequestId, Localization.T("Передано в окно, которое читает этот документ или адрес."), data)
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Передано в окно, которое читает этот документ или адрес."), data)
         End If
 
         Dim watch As New AppOpenWatch(request.RequestId, resolved, finish,
-                                      MonotonicClock.NowMs() + ViewerCommandTable.Build().Find("open").CompletionMs() - AppOpenMarginMs,
+                                      MonotonicClock.NowMs() + AppCommandsProtocol.CompletionMs(ViewerCommandTable.Build().Find("open")) - AppOpenMarginMs,
                                       selectedFiles)
         app_Open_Watch = watch
         Try
@@ -529,7 +575,7 @@ Partial Public Class Main_Form
         If app_Open_Watch Is watch Then
             ' Nothing took the watch: the open did not start (an unsaved text asked first and was declined).
             app_Open_Watch = Nothing
-            ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Cancelled,
+            ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.Cancelled,
                 Localization.T("Открытие отменено или заменено другим действием.")))
         End If
         Return Nothing
@@ -550,7 +596,7 @@ Partial Public Class Main_Form
             End Sub, TaskScheduler.Default)
     End Sub
 
-    Private Sub ReplyOpen(watch As AppOpenWatch, response As CommandResponse)
+    Private Sub ReplyOpen(watch As AppOpenWatch, response As AppCommandResponse)
         If watch.Replied Then Return
         watch.Replied = True
         If watch.Poll IsNot Nothing Then
@@ -565,8 +611,9 @@ Partial Public Class Main_Form
         If watch.Replied Then Return
         Try
             If task.IsFaulted OrElse task.IsCanceled Then
-                ReplyOpen(watch, New CommandResponse With {.RequestId = watch.RequestId, .Status = CommandStatus.Failed,
-                                                           .ExitCode = CommandExit.Failed, .Message = Localization.T("Команда не выполнена.")})
+                ReplyOpen(watch, New AppCommandResponse With {.SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = watch.RequestId,
+                                                              .Status = AppCommandStatus.Failed, .ExitCode = AppExitCode.Failed,
+                                                              .Message = Localization.T("Команда не выполнена.")})
                 Return
             End If
             Select Case task.Result
@@ -575,19 +622,21 @@ Partial Public Class Main_Form
                 Case OpenOutcome.Unavailable
                     ReplyOpen(watch, NetworkAnswer(watch.RequestId))
                 Case Else
-                    ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Cancelled,
+                    ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.Cancelled,
                         Localization.T("Открытие отменено или заменено другим действием.")))
             End Select
         Catch ex As Exception
             AppFileLogger.LogException("App command: open landing", ex)
-            ReplyOpen(watch, New CommandResponse With {.RequestId = watch.RequestId, .Status = CommandStatus.Failed,
-                                                       .ExitCode = CommandExit.Failed, .Message = Localization.T("Команда не выполнена.")})
+            ReplyOpen(watch, New AppCommandResponse With {.SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = watch.RequestId,
+                                                          .Status = AppCommandStatus.Failed, .ExitCode = AppExitCode.Failed,
+                                                          .Message = Localization.T("Команда не выполнена.")})
         End Try
     End Sub
 
-    Private Shared Function NetworkAnswer(requestId As String) As CommandResponse
-        Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed, .ExitCode = CommandExit.Network,
-                                         .Message = Localization.T("Сетевой ресурс не ответил.")}
+    Private Shared Function NetworkAnswer(requestId As String) As AppCommandResponse
+        Return New AppCommandResponse With {.SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = requestId,
+                                            .Status = AppCommandStatus.Failed, .ExitCode = AppExitCode.Network,
+                                            .Message = Localization.T("Сетевой ресурс не ответил.")}
     End Function
 
     ''' <summary>The window committed the open: say what it turned out to be, once the listing is in.</summary>
@@ -596,14 +645,14 @@ Partial Public Class Main_Form
         If probe Is Nothing OrElse (Not probe.Exists AndAlso Not probe.IsDirectory) Then
             If probe IsNot Nothing AndAlso probe.Denied Then
                 ' Locked by a writer: the existing watcher opens it when it unlocks, so this is not a failure and not proof.
-                ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Timeout,
+                ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.Timeout,
                     Localization.T("Файл занят, откроется сам, когда освободится.")))
             ElseIf probe IsNot Nothing AndAlso probe.Invalid Then
-                ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.BadArgument,
-                    AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                                                                      .Detail = CommandLineParser.DetailBadValue, .Token = "target"})))
+                ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.BadArgument,
+                    AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                                                                         AppCommandsProtocol.DetailBadValue, "target", Nothing, AppExitCode.Usage))))
             ElseIf probe IsNot Nothing AndAlso probe.Missing Then
-                ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.TargetMissing,
+                ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.TargetMissing,
                     Localization.T("Файл или папка не найдены.")))
             Else
                 ReplyOpen(watch, NetworkAnswer(watch.RequestId))
@@ -611,7 +660,7 @@ Partial Public Class Main_Form
             Return
         End If
         If watch.SelectedFiles IsNot Nothing AndAlso Not String.Equals(Current_Image_Path, watch.Target, StringComparison.OrdinalIgnoreCase) Then
-            ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Cancelled,
+            ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.Cancelled,
                 Localization.T("Открытие отменено или заменено другим действием.")))
             Return
         End If
@@ -630,8 +679,8 @@ Partial Public Class Main_Form
                     InstallExplicitOpenFiles(watch)
                     ReplyOpenFacts(watch, probe)
                 ElseIf MonotonicClock.NowMs() >= watch.DeadlineMs Then
-                    ReplyOpen(watch, CommandResponse.ForReason(watch.RequestId, CommandReasons.Timeout,
-                        AppCommandsText.ForReason(CommandReasons.Timeout)))
+                    ReplyOpen(watch, AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.Timeout,
+                        AppCommandsText.ForReason(AppCommandReason.Timeout)))
                 End If
             End Sub
         watch.Poll.Start()
@@ -651,10 +700,10 @@ Partial Public Class Main_Form
         Else
             kind = KindWord(MediaKindClassifier.KindOf(watch.Target))
         End If
-        Dim data As New fmsl.AppCommands.JsonObject()
-        data.Add("kind", kind)
-        data.Add("count", total_File_Count)
-        ReplyOpen(watch, CommandResponse.Done(watch.RequestId, Localization.T("Открыто."), data))
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("kind", AppJsonValue.Text(kind))
+        data.Add("count", AppJsonValue.Number(CLng(total_File_Count)))
+        ReplyOpen(watch, AppCommandsProtocol.DoneResponse(watch.RequestId, Localization.T("Открыто."), data))
     End Sub
 
     Private Shared Function KindWord(kind As MediaKind) As String
@@ -677,13 +726,13 @@ Partial Public Class Main_Form
     ''' panel's own bounded reader), then queues the import dialog and answers BEFORE it opens: the dialog is modal
     ''' and blocks the call that shows it. The code is held only by the queued action, never written or logged.
     ''' </summary>
-    Private Function StartPhoneCodeReceive(requestId As String, path As String) As CommandResponse
-        Dim badFile As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
-            AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                                                              .Detail = CommandLineParser.DetailBadValue, .Token = "--secret-file"}))
+    Private Function StartPhoneCodeReceive(requestId As String, path As String) As AppCommandResponse
+        Dim badFile As AppCommandResponse = AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
+            AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                                                                 AppCommandsProtocol.DetailBadValue, "--secret-file", Nothing, AppExitCode.Usage)))
         If String.IsNullOrEmpty(path) Then Return badFile
         If Not File.Exists(path) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
         End If
         If PhoneConnectionIntake.IsImageFile(path) Then
             BeginInvoke(New Action(Sub()
@@ -698,22 +747,22 @@ Partial Public Class Main_Form
                                        OpenPhoneConnectionCode(secret)
                                    End Sub))
         End If
-        Return CommandResponse.Done(requestId, Localization.T("Окно импорта показано."))
+        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Окно импорта показано."))
     End Function
 
     ' ---------------------------------------------------------------------------------------------
     ' page open --in <folder> (OCR-INVOCATION 1.3 Part 2 section 4): show a finished converter
     ' result in the viewer without modifying the folder or losing navigation back to the prior file.
     ' ---------------------------------------------------------------------------------------------
-    Private Function ExecutePageOpen(request As CommandRequest, parsed As ParsedCommand,
-                                     finish As Action(Of CommandResponse)) As CommandResponse
+    Private Function ExecutePageOpen(request As AppCommandRequest, parsed As AppParsedCommand,
+                                     finish As Action(Of AppCommandResponse)) As AppCommandResponse
         Dim folderPath As String = Nothing
         If Not ViewerPageCommands.ResolveFolderArgument(request.WorkingDir, parsed.Value("in"), folderPath) Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument,
-                AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                                                                  .Detail = CommandLineParser.DetailBadValue, .Token = "--in"}))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument,
+                AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                                                                     AppCommandsProtocol.DetailBadValue, "--in", parsed.Command, AppExitCode.Usage)))
         End If
-        Dim availabilityRefusal As CommandResponse = ViewerPageCommands.RefusalForAvailability(
+        Dim availabilityRefusal As AppCommandResponse = ViewerPageCommands.RefusalForAvailability(
             request.RequestId, GetModernPreferences().HtmlViewerEnabled, HtmlRuntimeService.PlatformOutcome(),
             Function() HtmlRuntimeService.Detect().Status)
         If availabilityRefusal IsNot Nothing Then Return availabilityRefusal
@@ -732,10 +781,10 @@ Partial Public Class Main_Form
     End Function
 
     Private Async Sub RunPageOpenAsync(requestId As String, folderPath As String, previousFile As String,
-                                         finish As Action(Of CommandResponse))
+                                         finish As Action(Of AppCommandResponse))
         Dim replied As Boolean = False
-        Dim replyOnce As Action(Of CommandResponse) =
-            Sub(response As CommandResponse)
+        Dim replyOnce As Action(Of AppCommandResponse) =
+            Sub(response As AppCommandResponse)
                 If replied Then Return
                 replied = True
                 finish?.Invoke(response)
@@ -743,14 +792,14 @@ Partial Public Class Main_Form
         Try
             Dim result As DocHtmlResult = Await Task.Run(Function() DocHtmlResultReader.ReadStandaloneOutputDirectory(folderPath)).ConfigureAwait(True)
             If IsDisposed OrElse Disposing Then Return
-            Dim resultRefusal As CommandResponse = ViewerPageCommands.RefusalForResult(requestId, result)
+            Dim resultRefusal As AppCommandResponse = ViewerPageCommands.RefusalForResult(requestId, result)
             If resultRefusal IsNot Nothing Then
                 Dim detail As String = DocHtmlResultReader.LogDetail(result)
                 If detail.Length > 0 Then AppFileLogger.WriteLine("App command page open refused: " & detail)
                 replyOnce(resultRefusal)
                 Return
             End If
-            Dim availabilityRefusal As CommandResponse = ViewerPageCommands.RefusalForAvailability(
+            Dim availabilityRefusal As AppCommandResponse = ViewerPageCommands.RefusalForAvailability(
                 requestId, GetModernPreferences().HtmlViewerEnabled, HtmlRuntimeService.PlatformOutcome(),
                 Function() HtmlRuntimeService.Detect().Status)
             If availabilityRefusal IsNot Nothing Then
@@ -778,8 +827,8 @@ Partial Public Class Main_Form
             End If
         Catch ex As Exception
             AppFileLogger.LogException("App command: page open", ex)
-            replyOnce(CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                                                AppCommandsText.ForReason(CommandReasons.OperationFailed)))
+            replyOnce(AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
+                                                         AppCommandsText.ForReason(AppCommandReason.[Error])))
         End Try
     End Sub
 

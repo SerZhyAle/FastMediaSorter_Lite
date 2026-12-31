@@ -9,7 +9,6 @@ Imports System.IO
 Imports System.Linq
 Imports System.Text
 Imports System.Threading
-Imports System.Threading.Tasks
 Imports Xunit
 
 ' Specification 277 section 5.1 item 3, step P3.6: the selection saved as a new file - the file's own
@@ -192,23 +191,21 @@ Public Class TextExcerptTests
             Dim target As String = Path.Combine(folder, "notes (excerpt).txt")
             TextExcerpt.WriteFile(target, New Byte() {&HEF, &HBB, &HBF, &H61})
             Dim locked As New ManualResetEventSlim(False)
-            Dim release As New ManualResetEventSlim(False)
-            Dim holder As Task = Task.Run(
+            Dim startedWrite As New ManualResetEventSlim(False)
+            Dim holder As New Thread(
                 Sub()
                     Using fs As New FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read)
                         locked.Set()
-                        release.Wait(2000)
+                        startedWrite.Wait(5000)
+                        Thread.Sleep(120)
                     End Using
-                End Sub)
-            Assert.True(locked.Wait(2000))
-            Dim releaser As Task = Task.Run(
-                Sub()
-                    Thread.Sleep(120)
-                    release.Set()
-                End Sub)
+                End Sub) With {.IsBackground = True}
+            holder.Start()
+            Assert.True(locked.Wait(10000))
+            startedWrite.Set()
             Dim updated As Byte() = New Byte() {&HEF, &HBB, &HBF, &H62, &HD, &HA}
             TextExcerpt.WriteFile(target, updated)
-            Task.WaitAll(holder, releaser)
+            Assert.True(holder.Join(5000))
             Assert.Equal(updated, File.ReadAllBytes(target))
             Assert.False(File.Exists(target & ".fms-tmp"))
             Assert.Single(Directory.GetFiles(folder))

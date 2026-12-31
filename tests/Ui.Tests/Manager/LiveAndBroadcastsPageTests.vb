@@ -170,7 +170,7 @@ Namespace Manager
                 Dim idlePage As SettingsPage = DirectCast(LivePage.Node(idleCtx).Content.Invoke(), SettingsPage)
                 Dim idleAir As SettingGroup = idlePage.Groups.First(Function(g) g.Id = "air")
                 Dim rowIds As String() = idleAir.Rows.Select(Function(r) r.Id).ToArray()
-                Assert.Equal(New String() {"air_state", "air_time", "air_listeners", "air_upload_rate", "air_level", "air_last"}, rowIds)
+                Assert.Equal(New String() {"air_own_devices", "air_state", "air_server", "air_source", "air_time", "air_listeners", "air_upload_rate", "air_level", "air_last"}, rowIds)
                 Dim idleRate As InfoSetting = DirectCast(idleAir.Rows.First(Function(r) r.Id = "air_upload_rate"), InfoSetting)
                 Assert.Equal("Upload rate", idleRate.Caption)
                 Assert.Equal("0 B/s", idleRate.Value.Invoke())
@@ -180,6 +180,15 @@ Namespace Manager
                 Dim onAirGroup As SettingGroup = onAirPage.Groups.First(Function(g) g.Id = "air")
                 Dim onAirRate As InfoSetting = DirectCast(onAirGroup.Rows.First(Function(r) r.Id = "air_upload_rate"), InfoSetting)
                 Assert.Equal("256.0 KB/s", onAirRate.Value.Invoke())
+
+                Assert.False(idlePage.ShowRowCounts)
+                Assert.False(onAirPage.ShowRowCounts)
+                Dim idleState As StateSetting = DirectCast(idleAir.Rows.First(Function(r) r.Id = "air_state"), StateSetting)
+                Assert.True(String.IsNullOrEmpty(idleState.Description))
+                Assert.Contains("starts only by your command on this page", idleState.Text.Invoke())
+                Dim onAirState As StateSetting = DirectCast(onAirGroup.Rows.First(Function(r) r.Id = "air_state"), StateSetting)
+                Assert.True(String.IsNullOrEmpty(onAirState.Description))
+                Assert.DoesNotContain("starts only by your command on this page", onAirState.Text.Invoke())
             Finally
                 System.Globalization.CultureInfo.CurrentCulture = savedCulture
                 Localization.CurrentCode = savedLang
@@ -224,6 +233,100 @@ Namespace Manager
             Dim castPicker As PickerDialog = LivePageSource.CastPicker(Array.Empty(Of ExchangeDeviceRecord)())
             Dim castSpec As ListSpec(Of ExchangeDeviceRecord) = DirectCast(castPicker.Candidates, ListSpec(Of ExchangeDeviceRecord))
             Assert.Equal(New String() {"device", "program"}, castSpec.Columns.Select(Function(col) col.Id).ToArray())
+        End Sub
+
+        <Fact> <Trait("Kind", "UiModel")>
+        Public Sub Live_page_shows_own_devices_first_and_folds_handover_under_other_people_on_air()
+            Dim savedLang As String = Localization.CurrentCode
+            Try
+                Localization.CurrentCode = "en"
+                Dim idleCtx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+                Dim idlePage As SettingsPage = DirectCast(LivePage.Node(idleCtx).Content.Invoke(), SettingsPage)
+                Dim idleAir As SettingGroup = idlePage.Groups.First(Function(g) g.Id = "air")
+                Dim idleOwn As InfoSetting = DirectCast(idleAir.Rows(0), InfoSetting)
+                Assert.Equal("air_own_devices", idleOwn.Id)
+                Assert.True(idleOwn.VisibleWhen.Invoke())
+                Assert.Equal("Your devices see the broadcast by themselves: open StreamsPlayer or FMS on them.", idleOwn.Value.Invoke())
+                Assert.Equal(Tone.Info, idleOwn.Tone.Invoke())
+
+                Dim onAirCtx As ManagerPageContext = ManagerFixture.Context("expanded", "sharing")
+                Dim onAirPage As SettingsPage = DirectCast(LivePage.Node(onAirCtx).Content.Invoke(), SettingsPage)
+                Dim onAirGroup As SettingGroup = onAirPage.Groups.First(Function(g) g.Id = "air")
+                Dim onAirOwn As InfoSetting = DirectCast(onAirGroup.Rows(0), InfoSetting)
+                Assert.Equal("air_own_devices", onAirOwn.Id)
+                Assert.True(onAirOwn.VisibleWhen.Invoke())
+                Assert.Equal("Your devices see it now: open StreamsPlayer or FMS on them", onAirOwn.Value.Invoke())
+                Assert.Equal(Tone.Ok, onAirOwn.Tone.Invoke())
+
+                Dim onAirHandover As SettingGroup = onAirPage.Groups.First(Function(g) g.Id = "handover")
+                Assert.Equal("Give it to other people", onAirHandover.Caption)
+                Assert.False(onAirHandover.InitiallyOpen)
+                Assert.Equal(False, onAirHandover.OpenWhen.Invoke())
+
+                onAirCtx.Live.Session.CastReceiverId = "dev-phone"
+                Assert.Equal(True, onAirHandover.OpenWhen.Invoke())
+
+                onAirCtx.Live.Session.ExchangeNote = "Exchange refused."
+                Assert.False(onAirOwn.VisibleWhen.Invoke())
+
+                Dim noAgentSession As LiveSessionState = LiveSessionState.ForTest()
+                Dim noAgentAir As LiveOnAirState = LiveOnAirState.ForTest()
+                onAirCtx.Live = New LiveBroadcastPageModel(
+                    noAgentSession, noAgentAir, onAirCtx.LiveSources,
+                    readState:=Function() Nothing,
+                    readCanRotate:=Function() False,
+                    readHasAgent:=Function() False) With {.AttachLiveEvents = False}
+                Dim noAgentPage As SettingsPage = DirectCast(LivePage.Node(onAirCtx).Content.Invoke(), SettingsPage)
+                Dim noAgentOwn As InfoSetting = DirectCast(noAgentPage.Groups.First(Function(g) g.Id = "air").Rows(0), InfoSetting)
+                Assert.False(noAgentOwn.VisibleWhen.Invoke())
+
+                Localization.CurrentCode = "ru"
+                Dim ruOnAirCtx As ManagerPageContext = ManagerFixture.Context("expanded", "sharing")
+                Dim ruOnAirPage As SettingsPage = DirectCast(LivePage.Node(ruOnAirCtx).Content.Invoke(), SettingsPage)
+                Dim ruOnAirOwn As InfoSetting = DirectCast(ruOnAirPage.Groups.First(Function(g) g.Id = "air").Rows(0), InfoSetting)
+                Assert.Equal("Ваши устройства уже видят трансляцию: откройте на них StreamsPlayer или FMS", ruOnAirOwn.Value.Invoke())
+                Dim ruHandover As SettingGroup = ruOnAirPage.Groups.First(Function(g) g.Id = "handover")
+                Assert.Equal("Передать другим людям", ruHandover.Caption)
+            Finally
+                Localization.CurrentCode = savedLang
+            End Try
+        End Sub
+
+        <Fact> <Trait("Kind", "UiModel")>
+        Public Sub Live_page_requires_explicit_source_choice_shows_it_in_air_and_asks_with_cancel_default()
+            Dim savedLang As String = Localization.CurrentCode
+            Try
+                Localization.CurrentCode = "en"
+                Dim ctx As ManagerPageContext = ManagerFixture.Context("default", "sharing")
+                Dim page As SettingsPage = DirectCast(LivePage.Node(ctx).Content.Invoke(), SettingsPage)
+                Dim airGroup As SettingGroup = page.Groups.First(Function(g) g.Id = "air")
+                Dim sourceGroup As SettingGroup = page.Groups.First(Function(g) g.Id = "source")
+
+                Dim airSource As InfoSetting = DirectCast(airGroup.Rows.First(Function(r) r.Id = "air_source"), InfoSetting)
+                Dim sourceKind As ChoiceSetting = DirectCast(sourceGroup.Rows.First(Function(r) r.Id = "source_kind"), ChoiceSetting)
+
+                Assert.False(ctx.Live.SourceChosen)
+                Assert.False(ctx.Live.HasMicrophoneSound)
+                Assert.Null(sourceKind.Read.Invoke())
+                Assert.Equal("Not chosen", airSource.Value.Invoke())
+                Assert.Equal(Tone.Warning, airSource.Tone.Invoke())
+
+                Dim choices As ChoiceItem() = sourceKind.Choices.Invoke()
+                Assert.Equal(New String() {"screen", "system", "camera", "microphone"}, choices.Select(Function(c) c.Id).ToArray())
+
+                Dim q As QuestionDialog = LivePage.ChooseSourceQuestion()
+                Assert.Equal("live_choose_source", q.Id)
+                Assert.True(q.Answers.Single(Function(a) a.Id = "cancel").IsDefault)
+                Assert.Equal(New String() {"cancel", "screen", "system", "camera", "microphone"}, q.Answers.Select(Function(a) a.Id).ToArray())
+
+                sourceKind.Write.Invoke("screen")
+                Assert.True(ctx.Live.SourceChosen)
+                Assert.Equal("screen", sourceKind.Read.Invoke())
+                Assert.Equal("Screen", airSource.Value.Invoke())
+                Assert.Equal(Tone.Neutral, airSource.Tone.Invoke())
+            Finally
+                Localization.CurrentCode = savedLang
+            End Try
         End Sub
 
     End Class

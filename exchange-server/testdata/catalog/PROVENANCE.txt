@@ -33,5 +33,6 @@ sha256:
   e6087e7daf2b8eb0f7085e687945d112c9160ebb050a286658c8ba353f7e7e0f  circle-v1/03-secret-rotation.json  device-exchange/vectors/circle-v1/03-secret-rotation.json
   a306ed586a89c35b49ea343503ffe68bfa326566e799a19514e32d527a083a63  circle-v1/04-sas-commitment.json  device-exchange/vectors/circle-v1/04-sas-commitment.json
   f7e75848c61de2ae8eaba0a96cc797feb8b0e02d3a635ef854d3640fd1115949  circle-v1/05-password-change-keep-devices.json  device-exchange/vectors/circle-v1/05-password-change-keep-devices.json
-  9164410012b78cca489953e731a09c0220c9f359f34028e3b509eb20a2a882d4  circle-v1/PROVENANCE.txt  device-exchange/vectors/circle-v1/PROVENANCE.txt
+  23df5cf057127410a8a01a4a834c51db509bede870d0b9b87180b375f15f2329  circle-v1/07-behind-and-handover.json  device-exchange/vectors/circle-v1/07-behind-and-handover.json
+  0fd6b1a6b54cb19d533b66b66cba81cae89d4bee22029268e1dd9d5adfa216ee  circle-v1/PROVENANCE.txt  device-exchange/vectors/circle-v1/PROVENANCE.txt
   d4128c25e655b447097e6a0ceadc46d780a53daec908f7658cb24f93fbef5830  circle-v1/README.md  device-exchange/vectors/circle-v1/README.md

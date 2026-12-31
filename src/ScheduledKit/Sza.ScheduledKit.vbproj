@@ -178,6 +178,7 @@
     <Compile Include="..\Resources\HostKeyGate.vb" Link="Linked\Resources\HostKeyGate.vb" />
     <Compile Include="..\Resources\SshFingerprint.vb" Link="Linked\Resources\SshFingerprint.vb" />
     <Compile Include="..\Resources\SftpProvider.vb" Link="Linked\Resources\SftpProvider.vb" />
+    <Compile Include="..\Resources\RemoteBufferedReadStream.vb" Link="Linked\Resources\RemoteBufferedReadStream.vb" />
     <Compile Include="..\Resources\SmbProvider.vb" Link="Linked\Resources\SmbProvider.vb" />
     <Compile Include="..\Resources\SmbConnectionLease.vb" Link="Linked\Resources\SmbConnectionLease.vb" />
     <Compile Include="..\Resources\ResourcePolicy.vb" Link="Linked\Resources\ResourcePolicy.vb" />
@@ -198,7 +199,7 @@
     <ProjectReference Include="..\FileEngineKit\Sza.FileEngineKit.vbproj" />
     <!-- the same versions the Share Manager carried for these files -->
     <!-- FMSWIN-0943: the scheduled windows are built on the kit's public API, the same version the Share Manager takes -->
-    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <PackageReference Include="Sza.UiKit" Version="26.1231.0925" />
     <!-- FMSWIN-1404: committed local feed packages\atomicfile (SHARED_LIBRARIES.md section 9). -->
     <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
     <PackageReference Include="SSH.NET" Version="2026.0.0" />

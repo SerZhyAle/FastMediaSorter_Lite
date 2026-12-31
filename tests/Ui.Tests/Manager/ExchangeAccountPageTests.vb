@@ -27,7 +27,7 @@ Public Class ExchangeAccountPageTests
 
             Dim spec = DirectCast(listRow.List, ListSpec(Of ExchangeDeviceRecord))
             Assert.Equal(ColumnSizing.Computed, spec.Sizing)
-            Assert.Equal(New String() {"device", "state", "last-seen"}, spec.Columns.Select(Function(c) c.Id).ToArray())
+            Assert.Equal(New String() {"device", "program", "state", "last-seen"}, spec.Columns.Select(Function(c) c.Id).ToArray())
 
             Dim deviceCol = spec.Columns(0)
             Assert.True(deviceCol.Required)
@@ -37,7 +37,14 @@ Public Class ExchangeAccountPageTests
             Assert.Equal(1, deviceCol.MaxLines)
             Assert.False(deviceCol.Sortable)
 
-            Dim stateCol = spec.Columns(1)
+            Dim programCol = spec.Columns(1)
+            Assert.Equal(120, programCol.MinWidth)
+            Assert.Equal(2.0, programCol.Weight)
+            Assert.Equal(ColumnTrim.End, programCol.Trim)
+            Assert.Equal(1, programCol.MaxLines)
+            Assert.False(programCol.Sortable)
+
+            Dim stateCol = spec.Columns(2)
             Assert.Equal(100, stateCol.MinWidth)
             Assert.Equal(180, stateCol.MaxWidth)
             Assert.Equal(1.0, stateCol.Weight)
@@ -46,7 +53,7 @@ Public Class ExchangeAccountPageTests
             Assert.Equal(1, stateCol.MaxLines)
             Assert.False(stateCol.Sortable)
 
-            Dim lastSeenCol = spec.Columns(2)
+            Dim lastSeenCol = spec.Columns(3)
             Assert.Equal(110, lastSeenCol.MinWidth)
             Assert.Equal(190, lastSeenCol.MaxWidth)
             Assert.Equal(1.0, lastSeenCol.Weight)

@@ -44,6 +44,8 @@ End Enum
 Public NotInheritable Class ExchangeKitCommandArg
     Public Property Name As String = ""
     Public Property Kind As String = "string"
+    ''' <summary>REMOTE-CONTROL 0.38 rule 7 / APP-COMMANDS 0.17 item AQ: element kind for <c>Kind = "array"</c> (for example <c>"string"</c>).</summary>
+    Public Property ItemKind As String = ""
     Public Property Required As Boolean
     Public Property Title As String = ""
     ''' <summary>The allowed values of an enum argument, else empty.</summary>
@@ -88,7 +90,7 @@ Public NotInheritable Class ExchangeKitRemoteCommand
         Title = verb.RemoteTitle
         Summary = verb.Summary
         Risk = CType(verb.Risk, ExchangeKitCommandRisk)
-        Args = verb.Args.Select(Function(a) New ExchangeKitCommandArg With {.Name = a.Name, .Kind = a.Kind, .Required = a.Required,
+        Args = verb.Args.Select(Function(a) New ExchangeKitCommandArg With {.Name = a.Name, .Kind = a.Kind, .ItemKind = a.ItemKind, .Required = a.Required,
             .Title = a.Title, .Values = a.Values, .DefaultValue = a.DefaultValue}).ToList().AsReadOnly()
         TimeoutMs = verb.TimeoutMs
         IsAllowed = verb.IsAllowedHere
@@ -424,9 +426,15 @@ Partial Public NotInheritable Class ExchangeKitClient
 
     Private Sub WireCommands()
         _ports.CommandSwitch = _commandSwitch
-        _ports.CommandDeclared = New KitDeclaredStore(_commandSwitch, _registryKeyPath)
+        _ports.CommandDeclared = New KitDeclaredStore(_commandSwitch, _registryKeyPath, AddressOf IsPersonalCircleActiveForDevice)
         _ports.SessionHooks = Function(entry) HooksFor(entry.Id)
     End Sub
+
+    Private Function IsPersonalCircleActiveForDevice(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) Then Return False
+        Dim entry As ExchangeEntry = _ports.Entries.Load().FirstOrDefault(Function(e) String.Equals(e.DeviceId, deviceId, StringComparison.Ordinal))
+        Return entry IsNot Nothing AndAlso ExchangeConsumer.IsPersonalCircleActive(entry, _ports)
+    End Function
 
     ' ---- one control stream per device: every call and the listener share the entry's session ------------------
 
@@ -582,6 +590,7 @@ Partial Public NotInheritable Class ExchangeKitClient
             If session IsNot Nothing Then
                 RemoveHandler session.DirectoryChanged, AddressOf OnDirectoryChanged
                 AddHandler session.DirectoryChanged, AddressOf OnDirectoryChanged
+                _client.RefreshCircleTrustFromSession(_entryId, session)
             End If
             Await _client.OnPublishWelcomeAsync(_entryId, session, ct).ConfigureAwait(False)
         End Function
@@ -616,6 +625,9 @@ Partial Public NotInheritable Class ExchangeKitClient
 
         Private Sub OnDirectoryChanged(sender As Object, e As EventArgs)
             Dim session As ExchangeControlSession = TryCast(sender, ExchangeControlSession)
+            If session IsNot Nothing Then
+                _client.RefreshCircleTrustFromSession(_entryId, session)
+            End If
             Dim listener As ExchangeKitCommandListener = _client.ListenerOf(_entryId)
             If session IsNot Nothing AndAlso listener IsNot Nothing Then listener.Target.OnDirectoryChanged(session)
         End Sub
@@ -755,7 +767,8 @@ Partial Public NotInheritable Class ExchangeKitClient
                 .Prompt = If(options.Confirm Is Nothing, Nothing, New KitPrompt(options.Confirm)),
                 .Log = _ports.Log,
                 .AccessMode = New ExchangeCallbackAccessModeStore(Function() If(live.IsPersonalCircleActive(), RemoteControlAccessMode.Personal, RemoteControlAccessMode.Strict)),
-                .IsPersonalCircleMember = Function(devId) live.IsPersonalCircleActive() AndAlso live.IsVerifiedCircleMember(devId)})
+                .IsPersonalCircleMember = Function(devId) live.IsPersonalCircleActive() AndAlso live.IsVerifiedCircleMember(devId),
+                .EvaluatePersonalCircleMember = Function(devId, expectedKeyId) live.EvaluateControllerPermission(devId, expectedKeyId, True)})
             listener = New ExchangeKitCommandListener(Me, held, target, catalogue)
             SyncLock _sessionGate
                 _listener = listener
@@ -852,11 +865,13 @@ Partial Public NotInheritable Class ExchangeKitClient
 
         Private ReadOnly _switch As KitCommandSwitch
         Private ReadOnly _port As IExchangeSettingsPort
+        Private ReadOnly _isPersonalActive As Func(Of String, Boolean)
         Private ReadOnly _gate As New Object()
 
-        Friend Sub New(commandSwitch As KitCommandSwitch, Optional registryKeyPath As String = Nothing)
+        Friend Sub New(commandSwitch As KitCommandSwitch, Optional registryKeyPath As String = Nothing, Optional isPersonalActive As Func(Of String, Boolean) = Nothing)
             _switch = commandSwitch
             _port = New ExchangeRegistrySettings(registryKeyPath)
+            _isPersonalActive = isPersonalActive
         End Sub
 
         Private Function Read() As List(Of String)
@@ -864,7 +879,8 @@ Partial Public NotInheritable Class ExchangeKitClient
         End Function
 
         Public Function IsDeclared(deviceId As String) As Boolean Implements IExchangeCommandDeclaredStore.IsDeclared
-            If Not _switch.IsSet Then Return False
+            Dim personalActive As Boolean = _isPersonalActive IsNot Nothing AndAlso _isPersonalActive.Invoke(deviceId)
+            If Not _switch.IsSet AndAlso Not personalActive Then Return False
             SyncLock _gate
                 Return Read().Contains(deviceId)
             End SyncLock
@@ -963,6 +979,11 @@ Partial Public NotInheritable Class ExchangeKitClient
                 writer.WriteStartObject()
                 writer.WriteString("name", arg.Name)
                 writer.WriteString("kind", If(arg.Kind, "string"))
+                If String.Equals(arg.Kind, "array", StringComparison.Ordinal) AndAlso Not String.IsNullOrEmpty(arg.ItemKind) Then
+                    writer.WriteStartObject("items")
+                    writer.WriteString("kind", arg.ItemKind)
+                    writer.WriteEndObject()
+                End If
                 writer.WriteBoolean("required", arg.Required)
                 If Not String.IsNullOrEmpty(arg.Title) Then writer.WriteString("title", arg.Title)
                 If arg.Values IsNot Nothing AndAlso arg.Values.Count > 0 Then

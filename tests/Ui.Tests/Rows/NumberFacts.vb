@@ -272,10 +272,10 @@ Public NotInheritable Class NumberFacts
                     Assert.False(up.IsEnabled)
                     Assert.False(down.IsEnabled)
                     Assert.Equal(pal.ColorOf("SurfaceWindow"), Assert.IsType(Of SolidColorBrush)(upFace.Background).Color)
-                    Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(upFace.BorderBrush).Color)
+                    Assert.Equal(pal.ColorOf("DisabledFrame"), Assert.IsType(Of SolidColorBrush)(upFace.BorderBrush).Color)
                     Assert.Equal(pal.ColorOf("TextDisabled"), Assert.IsType(Of SolidColorBrush)(upArrow.Fill).Color)
                     Assert.Equal(pal.ColorOf("SurfaceWindow"), Assert.IsType(Of SolidColorBrush)(downFace.Background).Color)
-                    Assert.Equal(pal.ColorOf("BorderDim"), Assert.IsType(Of SolidColorBrush)(downFace.BorderBrush).Color)
+                    Assert.Equal(pal.ColorOf("DisabledFrame"), Assert.IsType(Of SolidColorBrush)(downFace.BorderBrush).Color)
                     Assert.Equal(pal.ColorOf("TextDisabled"), Assert.IsType(Of SolidColorBrush)(downArrow.Fill).Color)
 
                     isRowEnabled = True

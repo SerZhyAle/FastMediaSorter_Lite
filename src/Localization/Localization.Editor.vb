@@ -376,7 +376,7 @@ Partial Public NotInheritable Class Localization
             "یہ ایک آرکائیو کے اندر کی فائل ہے", "这是压缩包内的文件")
         Add("Сюда сохранить нельзя: это временная папка архива",
             "Cannot save here: this is the archive's temporary folder",
-            "Сюди зберегти не можна: це тимчасова тека архіву",
+            "Сюди зберегти не можна: це тимчасова папка архіву",
             "Hier kann nicht gespeichert werden: Dies ist der temporäre Ordner des Archivs",
             "Impossibile salvare qui: questa è la cartella temporanea dell'archivio",
             "No se puede guardar aquí: es la carpeta temporal del archivo comprimido",

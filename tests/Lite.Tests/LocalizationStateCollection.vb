@@ -7,3 +7,9 @@ Imports Xunit
 <CollectionDefinition("LocalizationState", DisableParallelization:=True)>
 Public NotInheritable Class LocalizationStateCollection
 End Class
+
+''' <summary>Tests that build an ExchangeKitClient replace the process-wide ExchangeHost.Current, which any other exchange
+''' test may read at that moment (FMSWIN-1613), so they run alone.</summary>
+<CollectionDefinition("Exchange device host", DisableParallelization:=True)>
+Public NotInheritable Class ExchangeDeviceHostCollection
+End Class

@@ -4,6 +4,7 @@ Imports System.Collections.Generic
 Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ' The running manager's side of APP-COMMANDS (ticket L0316; rules 7, 10, 12, 13, 16): a request arrives as WM_COPYDATA with
 ' the "FMSC" tag, is answered 1 at once (taken - see TrayContext.MessageWindow), decided here by the SAME strict parser a
@@ -72,51 +73,76 @@ Partial Friend NotInheritable Class TrayContext
     Private Shared Function IsWindowEnabled(hWnd As IntPtr) As <MarshalAs(UnmanagedType.Bool)> Boolean
     End Function
 
-    Private Async Sub RunAppCommand(request As CommandRequest)
+    Private Async Sub RunAppCommand(request As AppCommandRequest)
         If _disposed Then Return
-        Dim response As CommandResponse
+        Dim response As AppCommandResponse
         Try
-            Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
+            Dim manifest As AppCommandManifest = ShareManagerCommandTable.BuildForParse()
             Dim busy As Boolean = AppCommandBusy() AndAlso Not ShareManagerCommandTable.IgnoresBusy(request.Command)
-            Dim decision As DispatchDecision = CommandDispatch.Decide(request, manifest, AppCommandsSetting.IsAllowed(),
-                                                                      busy, SingleInstanceProtocol.IsProcessElevated())
-            If decision.RefusalReason IsNot Nothing Then
-                Dim message As String = If(decision.Refusal IsNot Nothing, ShareManagerCommandText.ForRefusal(decision.Refusal),
-                                           ShareManagerCommandText.ForReason(decision.RefusalReason))
-                response = CommandResponse.ForReason(request.RequestId, decision.RefusalReason, message)
+            If request.SchemaVersion.GetValueOrDefault() > AppCommandLines.SchemaVersion Then
+                response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Schema,
+                                                              ShareManagerCommandText.ForReason(AppCommandReason.Schema))
+            ElseIf String.IsNullOrWhiteSpace(request.Command) Then
+                response = UnknownVerbResponse(request.RequestId)
             Else
-                response = Await ExecuteAppCommandAsync(request, decision.Parsed)
+                Dim dispatcher As New AppCommandDispatcher(
+                    manifest,
+                    AppCommandsProtocol.CreateDispatchOptions(AppCommandsSetting.IsAllowed(), busy, SingleInstanceProtocol.IsProcessElevated()))
+                Dim caller As New AppCallerInfo(processId:=AppCommandsProtocol.GetCallerPid(request),
+                                                isElevated:=AppCommandsProtocol.GetCallerElevated(request))
+                Dim decision As AppDispatchDecision = dispatcher.Evaluate(AppCommandRequestContext.FromRequest(request, caller))
+                Dim refusal As AppDispatchRefusal = decision.Refusal
+                If decision.IsAllowed Then
+                    response = Await ExecuteAppCommandAsync(request, decision.Parsed)
+                ElseIf refusal Is Nothing Then
+                    response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Busy,
+                                                                  ShareManagerCommandText.ForReason(AppCommandReason.Busy))
+                ElseIf refusal.Kind = AppDispatchRefusalKind.UnknownVerb Then
+                    response = UnknownVerbResponse(request.RequestId)
+                ElseIf refusal.Kind = AppDispatchRefusalKind.BadArguments Then
+                    response = AppCommandsProtocol.ReasonResponse(request.RequestId, refusal.ParseRefusal.Reason,
+                                                                  ShareManagerCommandText.ForRefusal(refusal.ParseRefusal))
+                Else
+                    response = AppCommandsProtocol.ReasonResponse(request.RequestId, refusal.Reason,
+                                                                  ShareManagerCommandText.ForReason(refusal.Reason))
+                End If
             End If
         Catch ex As Exception
             AppFileLogger.LogException("App command", ex)
-            response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed,
-                                                 ShareManagerCommandText.ForReason(CommandReasons.OperationFailed))
+            response = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error],
+                                                          ShareManagerCommandText.ForReason(AppCommandReason.[Error]))
         End Try
 
         If String.IsNullOrEmpty(response.Command) AndAlso request IsNot Nothing Then response.Command = request.Command
-        AppFileLogger.WriteLine(CommandDispatch.DescribeForLog(request, response))
+        AppFileLogger.WriteLine(AppCommandsProtocol.DescribeForLog(request, response))
         Try
-            CommandFiles.WriteWholeText(request.ReplyPath,
-                response.ToBoundedLine(ShareManagerCommandText.ForReason(CommandReasons.ResponseTooLarge)) & ControlChars.Lf)
+            CommandFiles.WriteReplyLine(request.ReplyPath,
+                AppCommandsProtocol.WriteBoundedResponseLine(response, ShareManagerCommandText.ForReason(AppCommandReason.ResponseTooLarge)))
         Catch ex As Exception
             AppFileLogger.LogException("App command: writing the reply", ex)
         End Try
         If DeviceVerbRows.IsDeviceVerb(request.Command) Then DeviceVerbs.AfterAnswer()
         ' The answer is on disk before the manager goes: the sender is waiting for it.
-        If String.Equals(request.Command, "quit", StringComparison.Ordinal) AndAlso response.ExitCode = CommandExit.Done Then
+        If String.Equals(request.Command, "quit", StringComparison.Ordinal) AndAlso response.ExitCode = AppExitCode.Done Then
             StopLiveThenExit()
         End If
     End Sub
 
-    Private Async Function ExecuteAppCommandAsync(request As CommandRequest, parsed As ParsedCommand) As Task(Of CommandResponse)
+    Private Shared Function UnknownVerbResponse(requestId As String) As AppCommandResponse
+        Dim refusal As AppCommandRefusal = AppCommandRefusal.ForHost(AppCommandReason.UnknownVerb, AppCommandsProtocol.DetailUnknownVerb,
+                                                                     Nothing, Nothing, AppExitCode.Usage)
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.UnknownVerb, ShareManagerCommandText.ForRefusal(refusal))
+    End Function
+
+    Private Async Function ExecuteAppCommandAsync(request As AppCommandRequest, parsed As AppParsedCommand) As Task(Of AppCommandResponse)
         Dim badToken As String = Nothing
         Dim target As String = LaunchArguments.TargetOf(parsed, request.WorkingDir, badToken)
         If badToken IsNot Nothing Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue(badToken))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue(badToken))
         End If
-        Dim unavailable As CommandResponse = ShareManagerScheduleCli.CheckInstalled(request.RequestId, parsed)
+        Dim unavailable As AppCommandResponse = ShareManagerScheduleCli.CheckInstalled(request.RequestId, parsed)
         If unavailable IsNot Nothing Then Return unavailable
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case "status"
                 ' FMSWIN-1158: why sharing is off - the kind and the port, never the error text (status is class safe).
                 Dim failure As ShareManagerObserve.StartFailure = If(_sharingNow, ShareManagerObserve.StartFailureOf(Nothing),
@@ -134,7 +160,7 @@ Partial Friend NotInheritable Class TrayContext
                     AppCommandsSetting.IsAllowed(),
                     ShareManagerObserve.IsRemoteListeningEffective(),
                     ShareManagerCommandText.Ready(Application.ProductVersion),
-                    ShareManagerCommandText.ForReason(CommandReasons.Busy))
+                    ShareManagerCommandText.ForReason(AppCommandReason.Busy))
 
             Case "show"
                 Dim page As String = parsed.Value("page")
@@ -148,18 +174,18 @@ Partial Friend NotInheritable Class TrayContext
                         Dim refusalText As String = If(landing.Answer = LandingAnswer.NotInstalled,
                                                        Localization.T("Компонент недоступен. Проверьте установку приложения."),
                                                        Localization.T("Эта страница сейчас недоступна."))
-                        Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing, refusalText)
+                        Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.TargetMissing, refusalText)
                     End If
                     ApplyLanding(landing)
-                    Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
+                    Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.WindowShown())
                 End If
                 Await LandMarkerAsync(Program.ShowWindowCommand)
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "start"
                 ' The startup option decides, exactly as for a launch with nothing attached; --silent shows nothing at all.
                 If Not parsed.Flag("silent") Then OnPayloadReceived(CompanionCommand.Parse(Program.PlainStartCommand))
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Ready(Application.ProductVersion))
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.Ready(Application.ProductVersion))
 
             Case "quit"
                 Dim stopSharing As Boolean = parsed.Flag("stop-sharing")
@@ -170,30 +196,27 @@ Partial Friend NotInheritable Class TrayContext
                     sharingStopped = Await StopSharingForExitAsync()
                     foldersOpen = Not sharingStopped
                 End If
-                Dim quitData As New JsonObject()
-                quitData.Add("foldersOpen", foldersOpen)
-                quitData.Add("sharingStopped", sharingStopped)
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.Closed(foldersOpen), quitData)
+                Dim quitData As AppJsonValue = AppCommandsProtocol.JsonObj()
+                quitData.Add("foldersOpen", AppJsonValue.Flag(foldersOpen))
+                quitData.Add("sharingStopped", AppJsonValue.Flag(sharingStopped))
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.Closed(foldersOpen), quitData)
 
             Case "share add"
                 Return OfferFolder(request, target)
 
             Case "share remove"
-                Return Await ShareManagerObserve.ShareRemoveResponseAsync(request.RequestId, If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty))
-
+                Return (Await ShareManagerObserve.ShareRemoveResponseAsync(request.RequestId, If(parsed.Values.Count > 0, parsed.Values(0), String.Empty)))
             Case "broadcast list"
-                Return Await ShareManagerObserve.BroadcastListResponseAsync(request.RequestId)
-
+                Return (Await ShareManagerObserve.BroadcastListResponseAsync(request.RequestId))
             Case "broadcast stop"
-                Return Await ShareManagerObserve.BroadcastStopResponseAsync(request.RequestId, If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty))
-
+                Return (Await ShareManagerObserve.BroadcastStopResponseAsync(request.RequestId, If(parsed.Values.Count > 0, parsed.Values(0), String.Empty)))
             Case "resource add"
                 Await LandMarkerAsync(If(parsed.Flag("camera"), Program.AddResourceCameraCommand, Program.AddResourceCommand))
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "schedule open"
                 Await LandMarkerAsync(CompanionCommand.ScheduleCommandPrefix & target)
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "broadcast open"
                 Dim bcReq As LandingRequest = If(target.Length > 0,
@@ -203,51 +226,44 @@ Partial Friend NotInheritable Class TrayContext
                     Await ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(Threading.CancellationToken.None)
                 End If
                 ApplyLanding(ShareLanding.Resolve(bcReq, LandingFactsNow()))
-                Return CommandResponse.Done(request.RequestId, ShareManagerCommandText.WindowShown())
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, ShareManagerCommandText.WindowShown())
 
             Case "clipboard send", "clipboard get"
-                Dim result As ClipboardRunResult = Await _clipboard.RunAsync(String.Equals(parsed.Spec.Name, "clipboard send", StringComparison.Ordinal))
+                Dim result As ClipboardRunResult = Await _clipboard.RunAsync(String.Equals(parsed.Command.Name, "clipboard send", StringComparison.Ordinal))
                 Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.Of(result, _clipboard.LastBytes)
                 Return outcome.ToResponse(request.RequestId, outcome.Text)
 
             Case "share list"
-                Return Await ShareManagerObserve.ShareListResponseAsync(request.RequestId)
+                Return (Await ShareManagerObserve.ShareListResponseAsync(request.RequestId))
+            Case "share peer-copy-start", "share peer-copy-status", "share peer-copy-cancel"
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.SwitchOff, String.Empty)
 
             Case "disk list"
-                Return Await ShareManagerObserve.DiskListResponseAsync(request.RequestId)
-
+                Return (Await ShareManagerObserve.DiskListResponseAsync(request.RequestId))
             Case "schedule list"
                 Return ShareManagerObserve.ScheduleListResponse(request.RequestId)
-
             Case "file received-folder"
                 Return ShareManagerObserve.ReceivedFolderResponse(request.RequestId)
-
             Case "schedule add"
                 Return ShareManagerScheduleCli.ScheduleAdd(ScheduledHost.Engine, parsed, request.WorkingDir, request.RequestId)
-
             Case "schedule remove"
                 Return ShareManagerScheduleCli.ScheduleRemove(ScheduledHost.Engine, parsed, request.RequestId)
-
             Case "schedule run"
-                Return Await ShareManagerScheduleCli.ScheduleRunAsync(ScheduledHost.Engine, parsed, request.RequestId)
-
+                Return (Await ShareManagerScheduleCli.ScheduleRunAsync(ScheduledHost.Engine, parsed, request.RequestId))
             Case "schedule history"
                 Return ShareManagerScheduleCli.ScheduleHistoryResponse(request.RequestId, parsed)
-
             Case ShareManagerRemoteScheduleCli.PlacesVerb, ShareManagerRemoteScheduleCli.ListVerb,
                  ShareManagerRemoteScheduleCli.SaveVerb, ShareManagerRemoteScheduleCli.DeleteVerb,
                  ShareManagerRemoteScheduleCli.RunVerb, ShareManagerRemoteScheduleCli.HistoryVerb
-                Return Await ShareManagerRemoteScheduleCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
-                                                                        ExchangeDeviceHost.Current, Threading.CancellationToken.None)
-
+                Return (Await ShareManagerRemoteScheduleCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
+                                                                        ExchangeDeviceHost.Current, Threading.CancellationToken.None))
             Case "exchange status"
                 Return ShareManagerObserve.ExchangeStatusResponse(request.RequestId, _proposals.OutstandingCount)
-
             Case ShareManagerAccountCli.SignInVerb, ShareManagerAccountCli.SignOutVerb
                 ' FMSWIN-0746: the agent is the one the sign-in window uses, created at the first sign-in. Another program
                 ' changed the account, so the person is told.
                 Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.GetOrCreate()
-                Dim answer As CommandResponse = Await If(String.Equals(parsed.Spec.Name, ShareManagerAccountCli.SignInVerb, StringComparison.Ordinal),
+                Dim answer As AppCommandResponse = Await If(String.Equals(parsed.Command.Name, ShareManagerAccountCli.SignInVerb, StringComparison.Ordinal),
                     ShareManagerAccountCli.SignInAsync(agent, parsed, request.WorkingDir, request.RequestId),
                     ShareManagerAccountCli.SignOutAsync(agent, parsed, request.RequestId))
                 Dim accountNotice As String = ShareManagerAccountCli.NoticeOf(answer, agent?.GetStatus())
@@ -262,8 +278,8 @@ Partial Friend NotInheritable Class TrayContext
                 Dim offered As Boolean = ExchangeFeatures.IsEnabled()
                 Dim currentAgent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
                 Dim configuredOnDisk As Boolean = offered AndAlso ExchangeAccountStore.CreateDefault().IsConfigured()
-                Dim accountAnswer As CommandResponse
-                Select Case parsed.Spec.Name
+                Dim accountAnswer As AppCommandResponse
+                Select Case parsed.Command.Name
                     Case ShareManagerAccountCli.DevicesVerb
                         accountAnswer = ShareManagerAccountCli.Devices(currentAgent, request.RequestId, offered, configuredOnDisk)
                     Case ShareManagerAccountCli.DeviceRemoveVerb
@@ -285,7 +301,7 @@ Partial Friend NotInheritable Class TrayContext
                 Dim linkOffered As Boolean = ExchangeFeatures.IsEnabled()
                 Dim linkAgent As ExchangeDeviceAgent = If(parsed.Has("from"), ExchangeDeviceHost.GetOrCreate(), ExchangeDeviceHost.Current)
                 Dim linkConfigured As Boolean = linkOffered AndAlso ExchangeAccountStore.CreateDefault().IsConfigured()
-                Dim linkAnswer As CommandResponse = Await ShareManagerAccountCli.LinkAsync(
+                Dim linkAnswer As AppCommandResponse = Await ShareManagerAccountCli.LinkAsync(
                     linkAgent, parsed, request.WorkingDir, request.RequestId, ExchangeAccessModes.ShareManager, linkOffered, linkConfigured)
                 Dim linkNotice As String = ShareManagerAccountCli.NoticeOf(linkAnswer, linkAgent?.GetStatus())
                 If linkNotice.Length > 0 AndAlso Not _disposed Then ShowTrayNotice(linkNotice)
@@ -294,11 +310,11 @@ Partial Friend NotInheritable Class TrayContext
 
             Case ShareManagerAccountCli.ModeVerb
                 ' FMSWIN-1320 (REMOTE-CONTROL 0.29 rule 36, P24): local-only target mode switch with notice + T5 person log.
-                Dim modeAnswer As CommandResponse = ShareManagerAccountCli.Mode(parsed, request.RequestId, ExchangeAccessModes.ShareManager)
+                Dim modeAnswer As AppCommandResponse = ShareManagerAccountCli.Mode(parsed, request.RequestId, ExchangeAccessModes.ShareManager)
                 If ShareManagerSetupCli.Changed(modeAnswer) Then
                     Try
                         Dim personLog As New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath)
-                        personLog.Append(ShareManagerSetupCli.PersonLogLine(parsed, request.CallerPid, Environment.MachineName, DateTimeOffset.Now))
+                        personLog.Append(ShareManagerSetupCli.PersonLogLine(parsed, AppCommandsProtocol.GetCallerPid(request), Environment.MachineName, DateTimeOffset.Now))
                     Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
                         AppFileLogger.LogException("App command: the person's log", ex)
                     End Try
@@ -308,11 +324,10 @@ Partial Friend NotInheritable Class TrayContext
                 Return modeAnswer
 
             Case ShareManagerFileCli.SendVerb, ShareManagerFileCli.QueueVerb, ShareManagerFileCli.CancelVerb
-                Return Await ShareManagerFileCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
-                                                              ExchangeDeviceHost.Current, Threading.CancellationToken.None)
+                Return (Await ShareManagerFileCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId,
+                                                              ExchangeDeviceHost.Current, Threading.CancellationToken.None))
             Case ShareManagerAskCli.AskVerb, ShareManagerAskCli.CancelVerb
-                Return Await ShareManagerAskCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId)
-
+                Return (Await ShareManagerAskCli.ExecuteAsync(parsed, request.WorkingDir, request.RequestId))
             Case ShareManagerSetupCli.AllowVerb, ShareManagerSetupCli.ListenVerb, ShareManagerSetupCli.GrantVerb,
                  ShareManagerSetupCli.RevokeVerb, ShareManagerSetupCli.TicketReceiveVerb, ShareManagerSetupCli.StatusVerb,
                  ShareManagerSetupSwitchesCli.ServerFeaturesVerb, ShareManagerSetupSwitchesCli.LanOnlyVerb, ShareManagerSetupSwitchesCli.LanViewersVerb
@@ -320,23 +335,23 @@ Partial Friend NotInheritable Class TrayContext
                 If ExchangeDeviceHost.Current Is Nothing AndAlso DriveChannelHosts.IsSignedInNow() Then
                     ExchangeDeviceHost.DriveSignInChanged()
                 End If
-                Dim setupAnswer As CommandResponse = Await ShareManagerSetupCli.RunAsync(parsed, request.RequestId, ExchangeDeviceHost.Current,
+                Dim setupAnswer As AppCommandResponse = Await ShareManagerSetupCli.RunAsync(parsed, request.RequestId, ExchangeDeviceHost.Current,
                                                                                         ExchangeCommandSwitches.ShareManager,
                                                                                         ExchangeTicketReceive.Settings, request.WorkingDir,
                                                                                         elevated:=SingleInstanceProtocol.IsProcessElevated())
                 If ShareManagerSetupCli.Changed(setupAnswer) Then
                     Try
                         Dim personLog As New ExchangeCommandLogFile(ExchangeCredentialStore.CreateDefault().FolderPath)
-                        personLog.Append(ShareManagerSetupCli.PersonLogLine(parsed, request.CallerPid, Environment.MachineName, DateTimeOffset.Now))
+                        personLog.Append(ShareManagerSetupCli.PersonLogLine(parsed, AppCommandsProtocol.GetCallerPid(request), Environment.MachineName, DateTimeOffset.Now))
                     Catch ex As Exception When TypeOf ex Is IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
                         ' The change stands and the program's own log has its line; only the person's list misses it.
                         AppFileLogger.LogException("App command: the person's log", ex)
                     End Try
                     If Not _disposed Then ShowTrayNotice(setupAnswer.Message)
-                    If ShareManagerSetupCli.ShouldRefreshShell(parsed.Spec.Name, setupAnswer) AndAlso Not _disposed Then
+                    If ShareManagerSetupCli.ShouldRefreshShell(parsed.Command.Name, setupAnswer) AndAlso Not _disposed Then
                         ' The same follow-up as the window's own switches: the open pages rebuild; server-features also asks waiting folder proposals.
                         Await RefreshOpenShellAfterAccountChangeAsync()
-                        If parsed.Spec.Name = ShareManagerSetupSwitchesCli.ServerFeaturesVerb AndAlso ServerFeatures.IsEnabled() AndAlso Not _disposed Then
+                        If parsed.Command.Name = ShareManagerSetupSwitchesCli.ServerFeaturesVerb AndAlso ServerFeatures.IsEnabled() AndAlso Not _disposed Then
                             OnServerFeaturesEnabledFromShell()
                         End If
                     End If
@@ -346,10 +361,10 @@ Partial Friend NotInheritable Class TrayContext
             Case Else
                 ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19): a `device *` verb runs through the shared runner; the local
                 ' command line names the program itself as the asker of a power title.
-                If DeviceVerbRows.IsDeviceVerb(parsed.Spec.Name) Then
+                If DeviceVerbRows.IsDeviceVerb(parsed.Command.Name) Then
                     Return Await DeviceVerbs.RunAsync(parsed, request.RequestId, ProductNames.ShareManager, Threading.CancellationToken.None)
                 End If
-                Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, ShareManagerCommandText.ForReason(CommandReasons.UnknownVerb))
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.UnknownVerb, ShareManagerCommandText.ForReason(AppCommandReason.UnknownVerb))
         End Select
     End Function
 
@@ -368,13 +383,13 @@ Partial Friend NotInheritable Class TrayContext
     ''' <summary><c>share add</c>: the folder only ever becomes a PROPOSAL the person answers in the manager (queue of 32, the
     ''' same 10-second de-duplication as a folder handed over by the viewer); nothing is shared by the command. The answer is
     ''' "accepted" and says which of the four things became of it.</summary>
-    Private Function OfferFolder(request As CommandRequest, folder As String) As CommandResponse
+    Private Function OfferFolder(request As AppCommandRequest, folder As String) As AppCommandResponse
         Dim command As CompanionCommand = CompanionCommand.Parse(folder)
         If command.Kind <> CompanionCommandKind.ShareFolder Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("folder"))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("folder"))
         End If
         If ProtectedFolders.ForThisMachine().Covers(command.Folder) Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.ProtectedFolder())
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument, ShareManagerCommandText.ProtectedFolder())
         End If
         Dim verdict As ProposalVerdict = _proposals.Offer(command.Folder, AddressOf IsAlreadyShared)
         AppFileLogger.WriteLine("Companion: folder proposal " & verdict.ToString())
@@ -382,15 +397,15 @@ Partial Friend NotInheritable Class TrayContext
                                                                       verdict = ProposalVerdict.Duplicate,
                                                                       verdict = ProposalVerdict.AlreadyShared)
         If verdict = ProposalVerdict.Full Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.Busy, ShareManagerCommandText.ForProposal(token))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Busy, ShareManagerCommandText.ForProposal(token))
         End If
         ' The one place a staged folder is put to the person (or, when it is already shared, shown).
         OnPayloadReceived(command)
-        Dim data As New JsonObject()
-        data.Add("proposal", token)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("proposal", AppJsonValue.Text(token))
         ' "accepted" (the verb's wait): the proposal is taken, the person's answer is theirs to give; exit 0.
-        Return New CommandResponse With {.RequestId = request.RequestId, .Status = CommandStatus.Accepted,
-                                         .ExitCode = CommandExit.Done, .Message = ShareManagerCommandText.ForProposal(token), .Data = data}
+        Return New AppCommandResponse With {.SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = request.RequestId, .Status = AppCommandStatus.Accepted,
+                                         .ExitCode = AppExitCode.Done, .Message = ShareManagerCommandText.ForProposal(token), .Data = data}
     End Function
 
 End Class

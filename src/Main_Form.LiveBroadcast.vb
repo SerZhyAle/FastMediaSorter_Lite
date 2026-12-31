@@ -234,6 +234,7 @@ Partial Public Class Main_Form
             If is_Vlc_Playing Then StopVlcPlayback()
             SecureReleaseCurrent()
         End If
+        ReleaseRemoteStreamBeforeNextMedia()
 
         ' Nothing of the previous media's playback state may reach a broadcast: no stale seek, no rate, no A-B marks.
         ClearPendingVideoPosition()

@@ -75,6 +75,7 @@ Friend NotInheritable Class ExternalControlLauncher
         Return New ExternalControlPorts With {
             .Switch = ExchangeCommandSwitches.ShareManager,
             .AccessMode = ExchangeAccessModes.ShareManager,
+            .PersonalLinked = AddressOf ShareManagerObserve.IsPersonalLinked,
             .Entries = AddressOf EntriesNow,
             .Verbs = Function() Catalogue.Value.Verbs(),
             .VerbSummary = AddressOf RemoteConsentPrompt.VerbWords,

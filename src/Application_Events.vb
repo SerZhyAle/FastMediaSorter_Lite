@@ -252,6 +252,29 @@ Namespace My
                 Return
             End If
 
+            ' FMSWIN-1484: isolated offscreen start check skips mutex, forwarding, sibling registration,
+            ' profile resets, and load sampling so it can safely verify any running-adjacent build.
+            ViewerStartCheck.Initialize()
+            If ViewerStartCheck.IsActive Then
+                ' Already set in MyApplication.OnInitialize before MyBase.OnInitialize creates
+                ' WindowsFormsSynchronizationContext (the first control); calling here is an
+                ' idempotent no-op with a defensive InvalidOperationException guard.
+                ViewerStartCheck.ApplyUnhandledExceptionMode()
+                AddHandler System.Windows.Forms.Application.ThreadException,
+                    Sub(senderObj As Object, args As ThreadExceptionEventArgs)
+                        Dim detail As String = ViewerStartCheck.FormatFaultDetail(args.Exception, "unknown thread exception")
+                        ViewerStartCheck.WriteResult("error", System.Windows.Forms.Application.ProductVersion, 0, False, detail)
+                        Environment.Exit(1)
+                    End Sub
+                MultiWindowPolicy.MarkInstanceRole(True)
+                AppFileLogger.Initialize()
+                TempFolderSetting.LogFailure()
+                ThemeService.Initialize()
+                ButtonGlyphs.AssetOpener = AddressOf RuntimeBootstrap.OpenBundledAsset
+                ViewerDialogPrep.Install()
+                Return
+            End If
+
             ' APP-COMMANDS 0.4 item AC (FMSWIN-0720): a viewer a command started carries a mark, and from before
             ' the claim on, a command that finds nothing listening yet waits for this process.
             AppCommands.ColdStartHandOff.TakeMark()

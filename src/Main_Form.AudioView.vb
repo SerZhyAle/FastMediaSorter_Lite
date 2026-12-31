@@ -60,6 +60,18 @@ Partial Public Class Main_Form
     ''' </summary>
     Friend Async Sub RequestAudioMetadataAsync(filePath As String, generation As Integer)
         Try
+            Dim isRemoteStream As Boolean = IsRemoteStreamReadyFor(filePath) OrElse IsUncachedRemoteEntry(filePath)
+            If isRemoteStream Then
+                Dim entry As ResourceEntry = ActiveResourceSession()?.EntryAt(filePath)
+                Dim size As Long = If(entry IsNot Nothing, entry.Length, -1L)
+                Dim displayName As String = If(entry IsNot Nothing AndAlso Not String.IsNullOrEmpty(entry.Name),
+                                               entry.Name, Path.GetFileName(filePath))
+                If Me.IsDisposed OrElse generation <> media_Generation OrElse
+                   Not String.Equals(Current_File_Name, filePath, StringComparison.Ordinal) Then Return
+                audio_Current_Metadata = AudioMetadata.FromValues(displayName, fileSizeBytes:=size)
+                RepaintMedia()
+                Return
+            End If
             ' The first audio file after a runtime download can get here before libvlc
             ' exists; wait for the same initialisation the player awaits (never a second one).
             If libVlc Is Nothing Then
@@ -91,9 +103,15 @@ Partial Public Class Main_Form
     ''' the player's Play) for every track.</summary>
     Private ReadOnly audio_Parse_Gate As New System.Threading.SemaphoreSlim(1, 1)
 
-    Private Async Function ParseAudioMetadataAsync(filePath As String, generation As Integer) As Task(Of AudioMetadata)
-        Dim size As Long = -1
-        Try : size = New FileInfo(filePath).Length : Catch : End Try
+    Private Async Function ParseAudioMetadataAsync(filePath As String, generation As Integer,
+                                                   Optional knownSizeBytes As Long = -1L) As Task(Of AudioMetadata)
+        Dim size As Long = knownSizeBytes
+        If size < 0 Then
+            Try
+                If File.Exists(filePath) Then size = New FileInfo(filePath).Length
+            Catch
+            End Try
+        End If
 
         ' The window is closing, or the user has left this track already: the answer would
         ' be dropped anyway, so touch nothing native for it.
@@ -420,6 +438,7 @@ Partial Public Class Main_Form
     ''' <summary>LibVLC does not expose APIC on every MP3 build. Read that embedded
     ''' ID3v2 frame directly, without ever treating a neighbouring file as cover art.</summary>
     Private Sub LoadEmbeddedMp3Cover(audioPath As String)
+        If String.IsNullOrEmpty(audioPath) OrElse Not File.Exists(audioPath) Then Return
         If Not String.Equals(Path.GetExtension(audioPath), ".mp3", StringComparison.OrdinalIgnoreCase) Then Return
         Try
             Using stream As New FileStream(audioPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)

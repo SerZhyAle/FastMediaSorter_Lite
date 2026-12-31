@@ -5,6 +5,7 @@ Imports System.IO
 Imports System.Text.RegularExpressions
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' FMSWIN-0373 P6 and P7, contract REMOTE-CONTROL 0.6 rules 6, 7, 13 and 17: the manifest member <c>remote</c> in both command
@@ -22,7 +23,9 @@ Public Class AppCommandsRemoteManifestTests
     Private Shared ReadOnly ViewerFirstSlice As String() = {"commands", "version", "status", "show", "quit"}
     Private Shared ReadOnly ManagerBeforeDevice As String() = {
         "commands", "version", "status", "show", "quit", "share add", "share remove", "schedule open",
-        "broadcast open", "broadcast list", "broadcast stop", "share list", "schedule list", "exchange status",
+        "broadcast open", "broadcast list", "broadcast stop", "share list",
+        "share peer-copy-start", "share peer-copy-status", "share peer-copy-cancel",
+        "schedule list", "exchange status",
         "file send", "schedule add", "schedule remove", "schedule run", "schedule history"}
 
     ''' <summary>The viewer's own window verbs marked remote by FMSWIN-0630 (REMOTE-CONTROL 0.12 rule 6), in manifest order:
@@ -40,6 +43,9 @@ Public Class AppCommandsRemoteManifestTests
         "share add", "share remove", "broadcast list", "broadcast stop", "share list",
         "schedule list", "exchange status", "schedule add", "schedule remove", "schedule run", "schedule history"}
 
+    Private Shared ReadOnly ManagerPeerCopyVerbs As String() = {
+        "share peer-copy-start", "share peer-copy-status", "share peer-copy-cancel"}
+
     Private Shared ReadOnly ManagerDeviceConfirmVerbs As String() = {"share add", "share remove", "schedule add", "schedule remove"}
 
     ''' <summary>The 17 Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 and 0.12 rules 26 and 27, the same rows in both tables.</summary>
@@ -49,72 +55,71 @@ Public Class AppCommandsRemoteManifestTests
     Private Const ConformanceConfirm As String = "conformance confirm"
     Private Const ConformanceConstant As String = "REMOTE_CONFORMANCE_BUILD"
 
-    Private Shared Function RemoteNames(manifest As CommandManifest) As List(Of String)
+    Private Shared Function RemoteNames(manifest As AppCommandManifest) As List(Of String)
         Dim names As New List(Of String)()
-        For Each spec As CommandSpec In manifest.Commands
+        For Each spec As AppManifestCommand In manifest.Commands
             If spec.Remote IsNot Nothing Then names.Add(spec.Name)
         Next
         Return names
     End Function
 
-    Private Shared Function Parsed(jsonText As String) As JsonObject
-        Dim value As Object = Nothing
-        Assert.True(CommandJson.TryParse(jsonText, value), "the document is not valid JSON")
-        Return DirectCast(value, JsonObject)
+    Private Shared Function Parsed(jsonText As String) As AppJsonValue
+        Dim value As AppJsonValue = Nothing
+        Assert.True(AppJson.TryParse(jsonText, value), "the document is not valid JSON")
+        Return value
     End Function
 
     ''' <summary>The entries of a document that carry the member remote: verb name -> the remote object.</summary>
-    Private Shared Function RemoteMembersOf(jsonText As String) As Dictionary(Of String, JsonObject)
-        Dim found As New Dictionary(Of String, JsonObject)(StringComparer.Ordinal)
-        Dim commandsValue As Object = Nothing
-        Assert.True(Parsed(jsonText).TryGet("commands", commandsValue))
-        For Each entry As Object In DirectCast(commandsValue, List(Of Object))
-            Dim o As JsonObject = DirectCast(entry, JsonObject)
-            Dim remoteValue As Object = Nothing
-            If o.TryGet("remote", remoteValue) Then found(o.GetString("name")) = DirectCast(remoteValue, JsonObject)
+    Private Shared Function RemoteMembersOf(jsonText As String) As Dictionary(Of String, AppJsonValue)
+        Dim found As New Dictionary(Of String, AppJsonValue)(StringComparer.Ordinal)
+        Dim commandsValue As AppJsonValue = Parsed(jsonText).Find("commands")
+        Assert.NotNull(commandsValue)
+        For Each entry As AppJsonValue In commandsValue.Items
+            Dim remoteValue As AppJsonValue = entry.Find("remote")
+            If remoteValue IsNot Nothing Then found(entry.TextOf("name")) = remoteValue
         Next
         Return found
     End Function
 
     <Fact>
     Public Sub The_remote_member_is_written_with_confirm_and_since_and_read_back()
-        Dim viewer As Dictionary(Of String, JsonObject) = RemoteMembersOf(ViewerCommandTable.Build().ToJsonText())
+        Dim viewer As Dictionary(Of String, AppJsonValue) = RemoteMembersOf(ViewerCommandTable.Build().ToJson(AppManifestWriteOptions.Default))
         Assert.Equal(ViewerFirstSlice.Length + ViewerNormalVerbs.Length + ViewerExchangeVerbs.Length + WindowsDeviceVerbs.Length, viewer.Count)
-        For Each pair As KeyValuePair(Of String, JsonObject) In viewer
-            Assert.Equal("grant", pair.Value.GetString("confirm"))
+        For Each pair As KeyValuePair(Of String, AppJsonValue) In viewer
+            Assert.Equal("grant", pair.Value.TextOf("confirm"))
             Dim since As String = If(Array.IndexOf(WindowsDeviceVerbs, pair.Key) >= 0, ViewerCommandTable.DeviceSince,
                                      If(Array.IndexOf(ViewerExchangeVerbs, pair.Key) >= 0, ViewerCommandTable.ExchangeSince,
                                      If(Array.IndexOf(ViewerNormalVerbs, pair.Key) >= 0, ViewerCommandTable.NormalSince, ViewerCommandTable.RemoteSince)))
-            Assert.Equal(since, pair.Value.GetString("since"))
+            Assert.Equal(since, pair.Value.TextOf("since"))
         Next
-        Dim manager As Dictionary(Of String, JsonObject) = RemoteMembersOf(ShareManagerCommandTable.Build().ToJsonText())
+        Dim manager As Dictionary(Of String, AppJsonValue) = RemoteMembersOf(ShareManagerCommandTable.Build().ToJson(AppManifestWriteOptions.Default))
         Assert.Equal(ManagerBeforeDevice.Length + WindowsDeviceVerbs.Length, manager.Count)
-        For Each pair As KeyValuePair(Of String, JsonObject) In manager
+        For Each pair As KeyValuePair(Of String, AppJsonValue) In manager
             Dim expectedConfirm As String = If(Array.IndexOf(ManagerDeviceConfirmVerbs, pair.Key) >= 0, "device", "grant")
-            Assert.Equal(expectedConfirm, pair.Value.GetString("confirm"))
+            Assert.Equal(expectedConfirm, pair.Value.TextOf("confirm"))
             Dim since As String = If(Array.IndexOf(WindowsDeviceVerbs, pair.Key) >= 0, ShareManagerCommandTable.DeviceSince,
+                                     If(Array.IndexOf(ManagerPeerCopyVerbs, pair.Key) >= 0, ShareManagerCommandTable.PeerCopySince,
                                      If(Array.IndexOf(ManagerExchangeVerbs, pair.Key) >= 0, ShareManagerCommandTable.ExchangeSince,
                                      If(Array.IndexOf(ManagerNormalVerbs, pair.Key) >= 0, ShareManagerCommandTable.NormalSince,
-                                     If(pair.Key = "file send", ShareManagerCommandTable.FileSendRemoteSince, ShareManagerCommandTable.RemoteSince))))
-            Assert.Equal(since, pair.Value.GetString("since"))
+                                     If(pair.Key = "file send", ShareManagerCommandTable.FileSendRemoteSince, ShareManagerCommandTable.RemoteSince)))))
+            Assert.Equal(since, pair.Value.TextOf("since"))
         Next
     End Sub
 
     <Fact>
     Public Sub The_member_is_absent_on_every_verb_that_is_not_remote_and_since_is_written_only_when_set()
-        Dim plain As New CommandManifest With {.Product = "p", .Exe = "p.exe", .CliVersion = "1.0"}
-        plain.Commands.Add(New CommandSpec With {.Name = "plain", .Summary = "s", .Synopsis = "plain", .ColdStart = "oneshot", .Since = "1.0"})
-        plain.Commands.Add(New CommandSpec With {.Name = "grant", .Summary = "s", .Synopsis = "grant", .ColdStart = "oneshot", .Since = "1.0",
-                                                 .Remote = New CommandRemote With {.Confirm = CommandRemote.ConfirmGrant}})
-        plain.Commands.Add(New CommandSpec With {.Name = "device", .Summary = "s", .Synopsis = "device", .ColdStart = "oneshot", .Since = "1.0",
-                                                 .Remote = CommandRemote.Device("1.7")})
-        Dim members As Dictionary(Of String, JsonObject) = RemoteMembersOf(plain.ToJsonText())
+        Dim plain As New AppCommandManifest With {.Product = "p", .Exe = "p.exe", .CliVersion = "1.0"}
+        plain.Commands.Add(New AppManifestCommand With {.Name = "plain", .Summary = "s", .Synopsis = "plain", .ColdStart = "oneshot", .Since = "1.0"})
+        plain.Commands.Add(New AppManifestCommand With {.Name = "grant", .Summary = "s", .Synopsis = "grant", .ColdStart = "oneshot", .Since = "1.0",
+                                                 .Remote = New AppManifestRemote With {.Confirm = "grant"}})
+        plain.Commands.Add(New AppManifestCommand With {.Name = "device", .Summary = "s", .Synopsis = "device", .ColdStart = "oneshot", .Since = "1.0",
+                                                 .Remote = AppManifestRemote.Device("1.7")})
+        Dim members As Dictionary(Of String, AppJsonValue) = RemoteMembersOf(plain.ToJson(AppManifestWriteOptions.Default))
         Assert.False(members.ContainsKey("plain"))
-        Assert.Equal("grant", members("grant").GetString("confirm"))
-        Dim ignored As Object = Nothing
-        Assert.False(members("grant").TryGet("since", ignored))
-        Assert.Equal("device", members("device").GetString("confirm"))
-        Assert.Equal("1.7", members("device").GetString("since"))
+        Assert.Equal("grant", members("grant").TextOf("confirm"))
+        Assert.Null(members("grant").Find("since"))
+        Assert.Equal("device", members("device").TextOf("confirm"))
+        Assert.Equal("1.7", members("device").TextOf("since"))
     End Sub
 
     <Fact>
@@ -129,17 +134,17 @@ Public Class AppCommandsRemoteManifestTests
     Public Sub Every_remote_shipping_verb_is_safe_power_or_one_of_the_012_verbs_and_no_credential_argument_is_remote()
         ' FMSWIN-0726 (REMOTE-CONTROL 0.15): exchange verbs add writes-user-data / leaves-machine and confirm: device for
         ' share add, share remove, schedule add, and schedule remove; credential arguments remain non-remote.
-        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
-            For Each spec As CommandSpec In manifest.Commands
+        For Each manifest As AppCommandManifest In New AppCommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            For Each spec As AppManifestCommand In manifest.Commands
                 If spec.Remote Is Nothing Then Continue For
                 Dim label As String = manifest.Exe & " " & spec.Name
-                Assert.True(spec.Risk = CommandRisk.Safe OrElse spec.Risk = CommandRisk.DevicePower _
-                            OrElse spec.Risk = CommandRisk.ReadsUserData OrElse spec.Risk = CommandRisk.WritesUserData _
-                            OrElse spec.Risk = CommandRisk.LeavesMachine OrElse spec.Risk = CommandRisk.RunsCode, label & ": class " & spec.Risk)
-                Dim expectedConfirm As String = If(Array.IndexOf(ManagerDeviceConfirmVerbs, spec.Name) >= 0, CommandRemote.ConfirmDevice, CommandRemote.ConfirmGrant)
+                Assert.True(spec.Risk = AppCommandRisk.Safe OrElse spec.Risk = AppCommandRisk.DevicePower _
+                            OrElse spec.Risk = AppCommandRisk.ReadsUserData OrElse spec.Risk = AppCommandRisk.WritesUserData _
+                            OrElse spec.Risk = AppCommandRisk.LeavesMachine OrElse spec.Risk = AppCommandRisk.RunsCode, label & ": class " & spec.Risk)
+                Dim expectedConfirm As String = If(Array.IndexOf(ManagerDeviceConfirmVerbs, spec.Name) >= 0, "device", "grant")
                 Assert.Equal(expectedConfirm, spec.Remote.Confirm)
                 Assert.False(spec.Interactive, label & ": interactive")
-                For Each arg As CommandArg In spec.Args
+                For Each arg As AppManifestArg In spec.Args
                     Assert.True(Not arg.Sensitive OrElse arg.RemoteData, label & ": --" & arg.Name & " may carry a credential")
                 Next
             Next
@@ -174,24 +179,27 @@ Public Class AppCommandsRemoteManifestTests
         ' FMSWIN-1379 -> viewer 1.18 (`elevated` in `setup grant` and `setup status`).
         ' FMSWIN-1386 -> viewer 1.19, manager 1.33 (`product` in CLI device listings).
         ' FMSWIN-1438 -> manager 1.34 (`show --page offered-screen`).
-        Assert.Equal("1.19", ViewerCommandTable.CliVersion)
+        ' FMSWIN-1474 -> manager 1.36 (local `antivirus *`).
+        ' FMSWIN-1514 -> manager 1.37 (remote `share peer-copy-*`).
+        Assert.Equal("1.21", ViewerCommandTable.CliVersion)
         Assert.Equal("1.2", ViewerCommandTable.RemoteSince)
         Assert.Equal("1.5", ViewerCommandTable.DeviceSince)
         Assert.Equal("1.6", ViewerCommandTable.NormalSince)
         Assert.Equal("1.8", ViewerCommandTable.ExchangeSince)
         Assert.Equal("1.9", ViewerCommandTable.PageSince)
         Assert.Equal("1.12", ViewerCommandTable.PictureSince)
-        Assert.Equal("1.34", ShareManagerCommandTable.CliVersion)
+        Assert.Equal("1.38", ShareManagerCommandTable.CliVersion)
         Assert.Equal("1.4", ShareManagerCommandTable.RemoteSince)
         Assert.Equal("1.6", ShareManagerCommandTable.DeviceSince)
         Assert.Equal("1.7", ShareManagerCommandTable.NormalSince)
         Assert.Equal("1.11", ShareManagerCommandTable.ExchangeSince)
-        Assert.Equal("1.19", ViewerCommandTable.Build().CliVersion)
-        Assert.Equal("1.34", ShareManagerCommandTable.Build().CliVersion)
+        Assert.Equal("1.37", ShareManagerCommandTable.PeerCopySince)
+        Assert.Equal("1.21", ViewerCommandTable.Build().CliVersion)
+        Assert.Equal("1.38", ShareManagerCommandTable.Build().CliVersion)
         ' Rule 18 of the profile: a verb is never newer than its manifest.
-        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+        For Each manifest As AppCommandManifest In New AppCommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Dim cli As Version = Version.Parse(manifest.CliVersion)
-            For Each spec As CommandSpec In manifest.Commands
+            For Each spec As AppManifestCommand In manifest.Commands
                 If spec.Remote Is Nothing Then Continue For
                 Assert.True(Version.Parse(spec.Remote.Since) <= cli, spec.Name & ": remote.since is newer than the manifest")
             Next
@@ -202,14 +210,14 @@ Public Class AppCommandsRemoteManifestTests
     Public Sub The_documents_on_disk_carry_the_same_remote_verbs_as_the_tables()
         Dim expectedViewer As String() = ViewerFirstSlice.Concat(ViewerNormalVerbs).Concat(ViewerExchangeVerbs).Concat(WindowsDeviceVerbs).ToArray()
         Dim expectedManager As String() = ManagerBeforeDevice.Concat(WindowsDeviceVerbs).ToArray()
-        Dim viewer As Dictionary(Of String, JsonObject) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.json"))
+        Dim viewer As Dictionary(Of String, AppJsonValue) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.json"))
         Assert.Equal(expectedViewer, New List(Of String)(viewer.Keys).ToArray())
-        Dim manager As Dictionary(Of String, JsonObject) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
+        Dim manager As Dictionary(Of String, AppJsonValue) = RemoteMembersOf(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
         Assert.Equal(expectedManager, New List(Of String)(manager.Keys).ToArray())
-        Dim viewerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.json"))
-        Assert.Equal("1.19", viewerRoot.GetString("cliVersion"))
-        Dim managerRoot As JsonObject = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
-        Assert.Equal("1.34", managerRoot.GetString("cliVersion"))
+        Dim viewerRoot As AppJsonValue = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.json"))
+        Assert.Equal("1.21", viewerRoot.TextOf("cliVersion"))
+        Dim managerRoot As AppJsonValue = Parsed(ConformanceSupport.TextOf("docs", "cli-commands.share-manager.json"))
+        Assert.Equal("1.38", managerRoot.TextOf("cliVersion"))
     End Sub
 
     <Fact>
@@ -228,24 +236,24 @@ Public Class AppCommandsRemoteManifestTests
     Public Sub R13_the_tables_of_a_build_without_the_constant_hold_neither_conformance_verb()
 #If REMOTE_CONFORMANCE_BUILD Then
         ' A conformance build (the constant passed by hand): the two verbs are there, with the class and the confirm of rule 17.
-        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
-            Dim read As CommandSpec = manifest.Find(ConformanceRead)
-            Dim confirm As CommandSpec = manifest.Find(ConformanceConfirm)
+        For Each manifest As AppCommandManifest In New AppCommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+            Dim read As AppManifestCommand = manifest.Find(ConformanceRead)
+            Dim confirm As AppManifestCommand = manifest.Find(ConformanceConfirm)
             Assert.NotNull(read)
             Assert.NotNull(confirm)
-            Assert.Equal(CommandRisk.ReadsUserData, read.Risk)
-            Assert.Equal(CommandRemote.ConfirmGrant, read.Remote.Confirm)
+            Assert.Equal(AppCommandRisk.ReadsUserData, read.Risk)
+            Assert.Equal("grant", read.Remote.Confirm)
             Assert.Equal("sample", read.Returns(0).Name)
             Assert.Equal("string", read.Returns(0).Kind)
-            Assert.Equal(CommandRisk.Safe, confirm.Risk)
-            Assert.Equal(CommandRemote.ConfirmDevice, confirm.Remote.Confirm)
+            Assert.Equal(AppCommandRisk.Safe, confirm.Risk)
+            Assert.Equal("device", confirm.Remote.Confirm)
             Assert.Empty(confirm.Returns)
         Next
 #Else
-        For Each manifest As CommandManifest In New CommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
+        For Each manifest As AppCommandManifest In New AppCommandManifest() {ViewerCommandTable.Build(), ShareManagerCommandTable.Build()}
             Assert.Null(manifest.Find(ConformanceRead))
             Assert.Null(manifest.Find(ConformanceConfirm))
-            Dim text As String = manifest.ToJsonText() & manifest.ToReadableList()
+            Dim text As String = manifest.ToJson(AppManifestWriteOptions.Default) & AppCommandsProtocol.ToReadableList(manifest, False)
             Assert.DoesNotContain(ConformanceRead, text)
             Assert.DoesNotContain(ConformanceConfirm, text)
         Next

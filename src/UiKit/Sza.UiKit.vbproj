@@ -14,7 +14,7 @@
     <!-- FMSWIN-0576 / FMSWIN-1390: package identity. Version follows the date-time YY.MMDD.HHmm
          release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4); older 0.x SemVer
          versions stay below every date-time version. -->
-    <Version>26.1228.1630</Version>
+    <Version>26.1231.0925</Version>
     <PackageId>Sza.UiKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>The Windows UI kit of the SZA product family: the accepted control families, themes and shell of the unified interface standard.</Description>

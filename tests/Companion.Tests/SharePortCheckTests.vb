@@ -184,4 +184,21 @@ Public Class SharePortCheckTests
         Assert.True(SharePortCheck.ResolveFirewallPrepared(PortVerdict.NotChecked, True, isPackaged:=False, isServiceHost:=False))
     End Sub
 
+    <Fact>
+    Public Sub HasExplicitBlockRule_Detects_Cancel_Block_Rules_For_Concrete_Worker_Only()
+        ' TCP block rule for this worker copy.
+        Assert.True(SharePortCheck.HasExplicitBlockRule(Policy(2, Rule(UserWorker, allow:=False, protocol:=6)), UserWorker))
+        ' UDP block rule for this worker copy (Windows creates both TCP and UDP on Cancel).
+        Assert.True(SharePortCheck.HasExplicitBlockRule(Policy(4, Rule(UserWorker, allow:=False, protocol:=17)), UserWorker))
+        ' Allow-only, wildcard block, other program block, inactive profile, and app-container rules do not match.
+        Assert.False(SharePortCheck.HasExplicitBlockRule(Policy(2, Rule(UserWorker, allow:=True, protocol:=6)), UserWorker))
+        Assert.False(SharePortCheck.HasExplicitBlockRule(Policy(2, Rule("", allow:=False, protocol:=6)), UserWorker))
+        Assert.False(SharePortCheck.HasExplicitBlockRule(Policy(2, Rule("*", allow:=False, protocol:=6)), UserWorker))
+        Assert.False(SharePortCheck.HasExplicitBlockRule(Policy(2, Rule(Worker, allow:=False, protocol:=6)), UserWorker))
+        Assert.False(SharePortCheck.HasExplicitBlockRule(Policy(2, Rule(UserWorker, allow:=False, profiles:=4, protocol:=6)), UserWorker))
+        Dim appContainer As FirewallRuleFacts = Rule(UserWorker, allow:=False, protocol:=6)
+        appContainer.Owner = "S-1-5-21-1-2-3-1002"
+        Assert.False(SharePortCheck.HasExplicitBlockRule(Policy(2, appContainer), UserWorker))
+    End Sub
+
 End Class

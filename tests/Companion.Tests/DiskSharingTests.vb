@@ -2,6 +2,7 @@ Option Strict On
 
 Imports System.Text
 Imports System.Text.Json
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports Xunit
@@ -55,13 +56,13 @@ Public Class DiskSharingTests
     Private Const HostingHint As String = "Для монтирования .fdd нужны права администратора. Служба LocalService подключение дисков не поддерживает. Уже смонтированный диск можно добавить отдельно."
 
     <Theory>
-    <InlineData("service FileDO must be inside its Program Files installation")>
-    <InlineData("bundled FileDO is missing")>
-    <InlineData("bundled FileDO predates disk sharing; update FMS for Windows")>
-    Public Sub UnavailableText_NamesTheWorkersOwnReason_AndNothingGeneric(reason As String)
+    <InlineData("service FileDO must be inside its Program Files installation", "В режиме службы встроенный FileDO должен находиться в папке Program Files.")>
+    <InlineData("bundled FileDO is missing", "Встроенный компонент FileDO не установлен. Установите его вместе с программой.")>
+    <InlineData("bundled FileDO predates disk sharing; update FMS for Windows", "Встроенный FileDO устарел и не поддерживает раздачу дисков. Обновите программу.")>
+    Public Sub UnavailableText_NamesTheWorkersOwnReason_AndNothingGeneric(reason As String, expectedKey As String)
         Dim status As New WorkerStatus With {.Mode = "service", .DiskSharingError = reason}
         Dim text As String = DiskSharing.UnavailableText(status)
-        Assert.Contains(reason, text)
+        Assert.Contains(Localization.T(expectedKey), text)
         ' The account hint is about ONE cause. Pinned under every reason it blamed LocalService
         ' for a placement or a missing bundle, which the owner could not act on.
         Assert.DoesNotContain(Localization.T(HostingHint), text)
@@ -72,9 +73,134 @@ Public Class DiskSharingTests
         Dim status As New WorkerStatus With {.Mode = "service",
             .DiskSharingError = "disk sharing requires a LocalSystem holder; configure the Server service account before enabling disk support"}
         Dim text As String = DiskSharing.UnavailableText(status)
-        Assert.Contains("LocalSystem holder", text)
+        Assert.Contains(Localization.T("В режиме службы для подключения дисков нужна учётная запись LocalSystem, а не LocalService."), text)
         Assert.Contains(Localization.T(HostingHint), text)
     End Sub
+
+    <Fact>
+    Public Sub PlainReason_SaysUpdateOnlyForOutdatedFileDo_AndLocalizesEveryKnownFailure()
+        Dim saved As String = Localization.CurrentCode
+        Dim known As (Raw As String, Key As String, SaysUpdate As Boolean)() = {
+            ("checking bundled FileDO", "Идёт проверка встроенного FileDO.. Подождите несколько секунд и нажмите «Повторить».", False),
+            ("bundled FileDO predates disk sharing; update FMS for Windows", "Встроенный FileDO устарел и не поддерживает раздачу дисков. Обновите программу.", True),
+            ("bundled FileDO lacks disk-sharing metadata; update FMS for Windows", "Встроенный FileDO устарел и не поддерживает раздачу дисков. Обновите программу.", True),
+            ("install the optional FileDO component", "Встроенный компонент FileDO не установлен. Установите его вместе с программой.", False),
+            ("bundled FileDO is missing", "Встроенный компонент FileDO не установлен. Установите его вместе с программой.", False),
+            ("bundled FileDO SHA-256 mismatch", "Проверка целостности встроенного FileDO не пройдена. Переустановите программу.", False),
+            ("service FileDO must be inside its Program Files installation", "В режиме службы встроенный FileDO должен находиться в папке Program Files.", False),
+            ("disk sharing requires a LocalSystem holder", "В режиме службы для подключения дисков нужна учётная запись LocalSystem, а не LocalService.", False),
+            ("open C:\ProgramData\FastMediaSorterCompanion\filedo-state: Access is denied.", "Нет доступа к служебной папке дисков FileDO (осталась от другого режима работы).", False),
+            ("credential store is owned by another account", "Нет доступа к служебной папке дисков FileDO (осталась от другого режима работы).", False),
+            ("bundled FileDO could not be started: file not found", "Не удалось запустить встроенный FileDO.", False),
+            ("FileDO operation did not finish: context deadline exceeded", "Встроенный FileDO не ответил вовремя. Нажмите «Повторить».", False),
+            ("FileDO exited unexpectedly (code 2)", "Встроенный FileDO завершился с ошибкой при проверке. Нажмите «Повторить».", False)
+        }
+        Try
+            For Each code As String In Localization.Codes
+                Localization.CurrentCode = code
+                For Each item In known
+                    Dim actual As String = DiskSharing.PlainReason(item.Raw)
+                    Assert.Equal(Localization.T(item.Key), actual)
+                    If code <> "en" Then
+                        Assert.NotEqual(item.Raw, actual)
+                    End If
+                    If Not item.SaysUpdate Then
+                        Assert.DoesNotContain("update", actual, StringComparison.OrdinalIgnoreCase)
+                        Assert.DoesNotContain("обновите", actual, StringComparison.OrdinalIgnoreCase)
+                    End If
+                Next
+            Next
+        Finally
+            Localization.CurrentCode = saved
+        End Try
+    End Sub
+
+    <Theory>
+    <InlineData("Access is denied.", True)>
+    <InlineData("open C:\ProgramData\FastMediaSorterCompanion\filedo-state: access denied", True)>
+    <InlineData("credential store is owned by another account", True)>
+    <InlineData("unsafe credential store", True)>
+    <InlineData("bundled FileDO predates disk sharing; update FMS for Windows", False)>
+    <InlineData("bundled FileDO is missing", False)>
+    <InlineData("", False)>
+    Public Sub IsStateAccessFailure_MatchesOnlyStatePermissionOrOwnershipErrors(reason As String, expected As Boolean)
+        Dim status As New WorkerStatus With {.DiskSharingError = reason}
+        Assert.Equal(expected, DiskSharing.IsStateAccessFailure(status))
+        If expected Then
+            Assert.False(DiskSharing.IsStateAccessFailure(New WorkerStatus With {
+                .DiskSharingError = reason,
+                .Capabilities = New Dictionary(Of String, Boolean) From {{"disk-sharing", True}}}))
+        End If
+    End Sub
+
+    <Fact>
+    Public Sub HasBlockedDiskState_ReturnsFalseForMissingReadableAndInvalidPaths()
+        Dim tempDir As String = Path.Combine(Path.GetTempPath(), "fms-disk-state-" & Guid.NewGuid().ToString("N"))
+        Directory.CreateDirectory(Path.Combine(tempDir, "filedo-state"))
+        Try
+            Assert.False(DiskSharing.HasBlockedDiskState(""))
+            Assert.False(DiskSharing.HasBlockedDiskState(Nothing))
+            Assert.False(DiskSharing.HasBlockedDiskState(Path.Combine(tempDir, "missing")))
+            Assert.False(DiskSharing.HasBlockedDiskState(tempDir))
+            Assert.False(DiskSharing.HasBlockedDiskState("<>|invalid"))
+        Finally
+            If Directory.Exists(tempDir) Then Directory.Delete(tempDir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Async Function LoadDisksAsync_RefreshesWorkerStatusOnRetryAndUpdatesFoldersStatus() As Task
+        Dim stale As New WorkerStatus With {.DiskSharingError = "Access is denied."}
+        Dim recovered As New WorkerStatus With {.Capabilities = New Dictionary(Of String, Boolean) From {{"disk-sharing", True}}}
+        Dim refreshCalls As Integer = 0
+        Dim ctx As New ManagerPageContext With {
+            .IsFixture = True,
+            .ReadServerFeatures = Function() True,
+            .ReadWorkerAvailable = Function() True,
+            .RefreshWorkerStatus = Function(ct)
+                                       refreshCalls += 1
+                                       Return Task.FromResult(recovered)
+                                   End Function,
+            .Disks = New DiskListSource(
+                Function() Task.FromResult(New WorkerResponse With {.Ok = True, .SchemaVersion = 2, .Disks = New List(Of SharedDisk)()}),
+                Sub(rows)
+                End Sub)
+        }
+        ctx.Folders.Status = stale
+
+        Await ctx.LoadDisksAsync(CancellationToken.None)
+
+        Assert.Equal(1, refreshCalls)
+        Assert.True(ctx.DiskSharingSupported())
+        Assert.Same(recovered, ctx.Folders.Status)
+    End Function
+
+    <Fact>
+    Public Async Function LoadDisksAsync_RefreshesWorkerStatusWhenDiskListFails() As Task
+        Dim stale As New WorkerStatus With {.Capabilities = New Dictionary(Of String, Boolean) From {{"disk-sharing", True}}}
+        Dim failing As New WorkerStatus With {.DiskSharingError = "Access is denied."}
+        Dim refreshCalls As Integer = 0
+        Dim ctx As New ManagerPageContext With {
+            .IsFixture = True,
+            .ReadServerFeatures = Function() True,
+            .ReadWorkerAvailable = Function() True,
+            .RefreshWorkerStatus = Function(ct)
+                                       refreshCalls += 1
+                                       Return Task.FromResult(failing)
+                                   End Function,
+            .Disks = New DiskListSource(
+                Function() Task.FromResult(New WorkerResponse With {.Ok = False, .SchemaVersion = 2, .Error = "disk sharing unavailable: Access is denied."}),
+                Sub(rows)
+                End Sub)
+        }
+        ctx.Folders.Status = stale
+
+        Await Assert.ThrowsAsync(Of DiskOperationRefusedException)(Function() ctx.LoadDisksAsync(CancellationToken.None))
+
+        Assert.Equal(1, refreshCalls)
+        Assert.False(ctx.DiskSharingSupported())
+        Assert.Same(failing, ctx.Folders.Status)
+    End Function
 
     <Fact>
     Public Sub UnavailableText_WithoutAStatus_SaysTheCompanionDidNotAnswer()

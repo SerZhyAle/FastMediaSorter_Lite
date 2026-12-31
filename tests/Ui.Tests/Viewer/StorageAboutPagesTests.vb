@@ -24,6 +24,10 @@ Public NotInheritable Class StorageAboutPagesTests
     Private ReadOnly _reveal As Action(Of String) = AboutPage.RevealLogPackage
     Private ReadOnly _isWallpaperRunning As Func(Of Boolean) = AboutPage.IsWallpaperRunning
     Private ReadOnly _launchWallpaper As Func(Of String, Boolean) = AboutPage.LaunchWallpaper
+    Private ReadOnly _defenderFolder As Func(Of String) = AboutPage.ResolveDefenderFolder
+    Private ReadOnly _defenderElevated As Func(Of Boolean) = AboutPage.IsDefenderCallerElevated
+    Private ReadOnly _defenderAdd As Func(Of String, Boolean, AntivirusExclusionResult) = AboutPage.AddDefenderExclusion
+    Private ReadOnly _defenderRemove As Func(Of String, Boolean, AntivirusExclusionResult) = AboutPage.RemoveDefenderExclusion
     Private ReadOnly _root As String = Path.Combine(Path.GetTempPath(), "fms-0406-f2-" & Guid.NewGuid().ToString("N"))
 
     Public Sub New()
@@ -38,6 +42,10 @@ Public NotInheritable Class StorageAboutPagesTests
         AboutPage.RevealLogPackage = _reveal
         AboutPage.IsWallpaperRunning = _isWallpaperRunning
         AboutPage.LaunchWallpaper = _launchWallpaper
+        AboutPage.ResolveDefenderFolder = _defenderFolder
+        AboutPage.IsDefenderCallerElevated = _defenderElevated
+        AboutPage.AddDefenderExclusion = _defenderAdd
+        AboutPage.RemoveDefenderExclusion = _defenderRemove
         Try
             Directory.Delete(_root, recursive:=True)
         Catch ex As IOException
@@ -87,8 +95,10 @@ Public NotInheritable Class StorageAboutPagesTests
         Assert.Equal("basic", group.Id)
         Assert.Equal(String.Empty, group.Caption)
         Assert.False(group.Collapsible)
-        Assert.Equal(New String() {"decode_cache_limit", "thumb_cache_limit", "archive_cache_limit", "remote_cache_limit", "ocr_disk_cache", "ocr_cache_limit", "temp_folder"},
+        Assert.Equal(New String() {"decode_cache_limit", "thumb_cache_limit", "archive_cache_limit", "remote_cache_limit", "confirm_large_remote_download", "ocr_disk_cache", "ocr_cache_limit", "temp_folder"},
                      IdsOf(page, "basic"))
+        Assert.Equal("ConfirmLargeRemoteDownload", RowOf(page, "confirm_large_remote_download").Key)
+        Assert.Null(RowOf(page, "confirm_large_remote_download").Command)
         Assert.Null(StoragePage.TempFolderRefusal(""))
         Assert.Null(StoragePage.TempFolderRefusal("D:\Fast"))
         Assert.NotNull(StoragePage.TempFolderRefusal("\\server\share"))
@@ -289,8 +299,11 @@ Public NotInheritable Class StorageAboutPagesTests
         Assert.False(page.Groups.First(Function(g) g.Id = "related").InitiallyOpen)
         Assert.Equal(ProductNames.Full, DirectCast(RowOf(page, "about_name"), InfoSetting).Value.Invoke())
         Assert.Equal(AboutPage.RunningVersion(), DirectCast(RowOf(page, "about_version"), InfoSetting).Value.Invoke())
-        ' every row that opens something is an ActionSetting with ONE command of its own id
-        For Each row As ActionSetting In page.Groups.SelectMany(Function(g) g.Rows).OfType(Of ActionSetting)()
+        ' every row that opens something is an ActionSetting with ONE command of its own id; the Defender row has two
+        Assert.Equal(New String() {"support_defender_exclusion", "support_defender_exclusion_remove"},
+                     DirectCast(RowOf(page, "support_defender_exclusion"), ActionSetting).Commands.Select(Function(c) c.Id).ToArray())
+        For Each row As ActionSetting In page.Groups.SelectMany(Function(g) g.Rows).OfType(Of ActionSetting)().
+            Where(Function(r) r.Id <> "support_defender_exclusion")
             Dim command As KitCommand = Assert.Single(row.Commands)
             Assert.Equal(row.Id, command.Id)
         Next
@@ -303,6 +316,53 @@ Public NotInheritable Class StorageAboutPagesTests
         For Each item As String In AboutItems.Required
             Dim id As String = AboutItems.ViewerRow(item)
             Assert.True(ids.Contains(id), item & " -> " & id)
+        Next
+    End Sub
+
+    <Theory>
+    <InlineData(0, False)>
+    <InlineData(1, True)>
+    Public Async Function About_Defender_Command_Calls_Its_Engine_Action(index As Integer, remove As Boolean) As Task
+        Dim calls As New List(Of String)()
+        AboutPage.ResolveDefenderFolder = Function() "C:\Apps\Fms"
+        AboutPage.IsDefenderCallerElevated = Function() True
+        AboutPage.AddDefenderExclusion = Function(folder, elevated)
+                                             calls.Add("add|" & folder & "|" & elevated.ToString())
+                                             Return New AntivirusExclusionResult(AntivirusExclusionOutcome.Done,
+                                                 AntivirusExclusionState.Excluded, AntivirusExclusionTargets.Empty)
+                                         End Function
+        AboutPage.RemoveDefenderExclusion = Function(folder, elevated)
+                                                calls.Add("remove|" & folder & "|" & elevated.ToString())
+                                                Return New AntivirusExclusionResult(AntivirusExclusionOutcome.Done,
+                                                    AntivirusExclusionState.NotExcluded, AntivirusExclusionTargets.Empty)
+                                            End Function
+        Dim page As SettingsPage = BuildAbout(New ViewerFixture())
+        Dim session As New FixtureSession()
+        Await DirectCast(RowOf(page, "support_defender_exclusion"), ActionSetting).Commands(index).Run.Invoke(Context(session))
+        Assert.Equal(New String() {If(remove, "remove", "add") & "|C:\Apps\Fms|True"}, calls.ToArray())
+        Assert.Equal((AboutPage.DefenderExclusionAnswer(AntivirusExclusionOutcome.Done, remove).Text, Tone.Ok), session.Notices.Single())
+    End Function
+
+    <Fact>
+    Public Sub About_Defender_Gives_Every_Outcome_Its_Own_Sentence()
+        For Each remove As Boolean In New Boolean() {False, True}
+            Dim texts As New List(Of String)()
+            For Each outcome As AntivirusExclusionOutcome In [Enum].GetValues(Of AntivirusExclusionOutcome)()
+                Dim answer As CommandResult = AboutPage.DefenderExclusionAnswer(outcome, remove)
+                Assert.Equal(If(outcome = AntivirusExclusionOutcome.Done, CommandResult.ToneOk, CommandResult.ToneWarning), answer.Tone)
+                texts.Add(answer.Text)
+            Next
+            Assert.Equal(texts.Count, texts.Distinct().Count())
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub About_Defender_Question_Lists_Paths_And_Processes()
+        Dim targets As New AntivirusExclusionTargets(New String() {"C:\Apps\Fms\a.dll"}, New String() {"C:\Apps\Fms\a.exe"})
+        For Each remove As Boolean In New Boolean() {False, True}
+            Dim message As String = Localization.PlainValue(AboutPage.DefenderExclusionQuestion(targets, remove).Message)
+            Assert.Contains("C:\Apps\Fms\a.dll", message)
+            Assert.Contains("C:\Apps\Fms\a.exe", message)
         Next
     End Sub
 

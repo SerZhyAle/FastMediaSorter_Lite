@@ -176,6 +176,13 @@ Friend NotInheritable Class StoragePage
             Function(p) p.RemoteCacheMaxMb, Sub(p, v) p.RemoteCacheMaxMb = v)
         remote.Key = "RemoteCacheMaxMb"
 
+        Dim confirmLargeRemote As BoolSetting = PageRows.Bool(ctx, "confirm_large_remote_download",
+            Localization.T("Спрашивать перед загрузкой больших удалённых файлов"),
+            Localization.T("Показывать подтверждение со свободным местом на диске перед временной загрузкой большого файла с другого компьютера."),
+            Function(p) p.ConfirmLargeRemoteDownload, Sub(p, v) p.ConfirmLargeRemoteDownload = v)
+        confirmLargeRemote.Key = "ConfirmLargeRemoteDownload"
+        confirmLargeRemote.DefaultValue = Function() True
+
         Dim diskCache As New BoolSetting("ocr_disk_cache", Localization.T("Кэшировать результаты на диске")) With {
             .Description = Localization.T("Сохраняет распознанный текст, чтобы повторно не обрабатывать файл."),
             .Key = "OcrDiskCache",
@@ -197,7 +204,7 @@ Friend NotInheritable Class StoragePage
         Return New SettingGroup("basic", String.Empty) With {
             .InitiallyOpen = True,
             .Collapsible = False,
-            .Rows = New SettingBase() {decode, thumbs, archive, remote, diskCache, ocrLimit, TempFolderRow()}}
+            .Rows = New SettingBase() {decode, thumbs, archive, remote, confirmLargeRemote, diskCache, ocrLimit, TempFolderRow()}}
     End Function
 
     ''' <summary>The user's folder for temporary files (FMSWIN-1181); one value serves the viewer and the Share Manager.</summary>

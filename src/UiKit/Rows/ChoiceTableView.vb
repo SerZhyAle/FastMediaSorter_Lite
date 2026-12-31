@@ -447,9 +447,12 @@ Namespace Rows
 
             Dim capStripW As Double = Math.Max(colCount * minCellW, availW * 0.48)
             Dim cellW As Double = Math.Max(minCellW, Math.Min(idealCellW, Math.Floor(capStripW / colCount)))
+            ' A cell is a whole number of device pixels: at 175% a fractional one rounds each column apart
+            ' and neighbouring cells overlap by a pixel.
+            cellW = Math.Ceiling(cellW * pixelsPerDip - 0.001) / pixelsPerDip
             Dim stripW As Double = cellW * colCount
 
-            If Math.Abs(ChoiceStripWidth - stripW) > 0.5 Then
+            If Math.Abs(ChoiceStripWidth - stripW) > 0.01 Then
                 SetValue(ChoiceStripWidthPropertyKey, stripW)
             End If
         End Sub

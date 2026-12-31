@@ -13,63 +13,79 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>FMSWIN-1233: unit tests for the viewer's local sort destination and history CLI verbs.</summary>
 Public Class ViewerSortCommandsTests
 
-    Private Shared Function ParseOk(ParamArray args As String()) As ParsedCommand
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(args, ViewerCommandTable.Build(), parsed)
-        Assert.True(refusal Is Nothing, "refused: " & If(refusal Is Nothing, "", refusal.Detail & " " & refusal.Token))
-        Return parsed
+    Private Shared Function Manifest() As AppCommandManifest
+        Return ViewerCommandTable.Build()
     End Function
 
-    Private Shared Function ParseFail(ParamArray args As String()) As ParseRefusal
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(args, ViewerCommandTable.Build(), parsed)
-        Assert.NotNull(refusal)
-        Return refusal
+    Private Shared Function ParseOk(ParamArray args As String()) As AppParsedCommand
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(Manifest(), args, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(result.IsParsed, "refused: " & If(result.Refusal Is Nothing, "", AppCommandsProtocol.MapParseDetail(result.Refusal) & " " & AppCommandsProtocol.NormalizeOffendingWord(result.Refusal)))
+        Return result.Parsed
     End Function
 
-    Private Shared Function Req(command As String, ParamArray args As String()) As CommandRequest
-        Dim r As New CommandRequest With {.Command = command, .Origin = "cli", .RequestId = Guid.NewGuid().ToString("D")}
-        If args IsNot Nothing Then r.Args.AddRange(args)
-        Return r
+    Private Shared Function ParseFail(ParamArray args As String()) As AppCommandRefusal
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(Manifest(), args, AppCommandsProtocol.FmsParseOptions)
+        Assert.True(result.IsRefused)
+        Return result.Refusal
+    End Function
+
+    Private Shared Function Req(command As String, ParamArray args As String()) As AppCommandRequest
+        Dim argList As New List(Of String)()
+        If args IsNot Nothing Then argList.AddRange(args)
+        Return New AppCommandRequest With {
+            .SchemaVersion = AppCommandLines.SchemaVersion,
+            .Command = command,
+            .Origin = "cli",
+            .RequestId = Guid.NewGuid().ToString("D"),
+            .Args = argList,
+            .Extra = AppCommandsProtocol.CreateRequestExtra(0, False)
+        }
+    End Function
+
+    Private Shared Function Decide(request As AppCommandRequest, manifest As AppCommandManifest,
+                                   restrictedAllowed As Boolean, busy As Boolean, receiverElevated As Boolean) As AppDispatchDecision
+        Dim dispatcher As New AppCommandDispatcher(manifest, AppCommandsProtocol.CreateDispatchOptions(restrictedAllowed, busy, receiverElevated))
+        Return dispatcher.Evaluate(AppCommandRequestContext.FromRequest(request, New AppCallerInfo(0, False)))
     End Function
 
     <Fact>
     Public Sub Manifest_DeclaresThreeLocalSortVerbsInVersion115()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal("1.19", manifest.CliVersion)
+        Dim manifest As AppCommandManifest = ViewerSortCommandsTests.Manifest()
+        Assert.Equal("1.21", manifest.CliVersion)
         Assert.Equal("1.15", ViewerCommandTable.SortSince)
 
-        Dim dest As CommandSpec = manifest.Find("sort destinations")
+        Dim dest As AppManifestCommand = manifest.Find("sort destinations")
         Assert.NotNull(dest)
         Assert.Equal("1.15", dest.Since)
-        Assert.Equal("oneshot", dest.ColdStart)
-        Assert.Equal(CommandRisk.ReadsUserData, dest.Risk)
+        Assert.Equal(AppColdStart.Oneshot, dest.ColdStart)
+        Assert.Equal(AppCommandRisk.ReadsUserData, dest.Risk)
         Assert.Null(dest.Remote)
         Assert.True(dest.Idempotent)
         Assert.True(ViewerCommandTable.IgnoresBusy(dest.Name))
 
-        Dim setSpec As CommandSpec = manifest.Find("sort set")
+        Dim setSpec As AppManifestCommand = manifest.Find("sort set")
         Assert.NotNull(setSpec)
         Assert.Equal("1.15", setSpec.Since)
-        Assert.Equal("oneshot", setSpec.ColdStart)
-        Assert.Equal(CommandRisk.WritesUserData, setSpec.Risk)
+        Assert.Equal(AppColdStart.Oneshot, setSpec.ColdStart)
+        Assert.Equal(AppCommandRisk.WritesUserData, setSpec.Risk)
         Assert.Null(setSpec.Remote)
         Assert.True(setSpec.Idempotent)
         Assert.False(ViewerCommandTable.IgnoresBusy(setSpec.Name))
         Assert.Equal({"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
-                     setSpec.Args.Single(Function(a) a.Name = "slot").Values)
+                     setSpec.Args.Single(Function(a) a.Name = "slot").Values.ToArray())
         Assert.Single(setSpec.OneOf)
-        Assert.Equal({"path", "clear"}, setSpec.OneOf(0))
+        Assert.Equal({"path", "clear"}, setSpec.OneOf(0).ToArray())
 
-        Dim hist As CommandSpec = manifest.Find("sort history")
+        Dim hist As AppManifestCommand = manifest.Find("sort history")
         Assert.NotNull(hist)
         Assert.Equal("1.15", hist.Since)
-        Assert.Equal("oneshot", hist.ColdStart)
-        Assert.Equal(CommandRisk.ReadsUserData, hist.Risk)
+        Assert.Equal(AppColdStart.Oneshot, hist.ColdStart)
+        Assert.Equal(AppCommandRisk.ReadsUserData, hist.Risk)
         Assert.Null(hist.Remote)
         Assert.True(hist.Idempotent)
         Assert.True(ViewerCommandTable.IgnoresBusy(hist.Name))
@@ -84,23 +100,23 @@ Public Class ViewerSortCommandsTests
 
     <Fact>
     Public Sub AllowAppCommands_Gates_All_Three_Sort_Verbs()
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
-        Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(Req("sort destinations"), manifest, False, False, False).RefusalReason)
-        Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(Req("sort set", "--slot", "1", "--clear"), manifest, False, False, False).RefusalReason)
-        Assert.Equal(CommandReasons.SwitchOff, CommandDispatch.Decide(Req("sort history"), manifest, False, False, False).RefusalReason)
+        Dim manifest As AppCommandManifest = ViewerSortCommandsTests.Manifest()
+        Assert.Equal(AppCommandReason.SwitchOff, Decide(Req("sort destinations"), manifest, False, False, False).Refusal.Reason)
+        Assert.Equal(AppCommandReason.SwitchOff, Decide(Req("sort set", "--slot", "1", "--clear"), manifest, False, False, False).Refusal.Reason)
+        Assert.Equal(AppCommandReason.SwitchOff, Decide(Req("sort history"), manifest, False, False, False).Refusal.Reason)
 
-        Assert.Null(CommandDispatch.Decide(Req("sort destinations"), manifest, True, False, False).RefusalReason)
-        Assert.Null(CommandDispatch.Decide(Req("sort set", "--slot", "1", "--clear"), manifest, True, False, False).RefusalReason)
-        Assert.Null(CommandDispatch.Decide(Req("sort history"), manifest, True, False, False).RefusalReason)
+        Assert.True(Decide(Req("sort destinations"), manifest, True, False, False).IsAllowed)
+        Assert.True(Decide(Req("sort set", "--slot", "1", "--clear"), manifest, True, False, False).IsAllowed)
+        Assert.True(Decide(Req("sort history"), manifest, True, False, False).IsAllowed)
     End Sub
 
     <Fact>
     Public Sub Parser_And_Validator_Check_Slot_Path_And_History_Options()
-        Assert.Equal(CommandLineParser.DetailBadValue, ParseFail("sort", "set", "--slot", "10", "--clear").Detail)
-        Assert.Equal(CommandLineParser.DetailMissingArgument, ParseFail("sort", "set", "--slot", "1").Detail)
-        Assert.Equal(CommandLineParser.DetailExtraValue, ParseFail("sort", "set", "--slot", "1", "--path", "C:\a", "--clear").Detail)
+        Assert.Equal(AppCommandsProtocol.DetailBadValue, AppCommandsProtocol.MapParseDetail(ParseFail("sort", "set", "--slot", "10", "--clear")))
+        Assert.Equal(AppCommandsProtocol.DetailMissingArgument, AppCommandsProtocol.MapParseDetail(ParseFail("sort", "set", "--slot", "1")))
+        Assert.Equal(AppCommandsProtocol.DetailExtraValue, AppCommandsProtocol.MapParseDetail(ParseFail("sort", "set", "--slot", "1", "--path", "C:\a", "--clear")))
 
-        Dim refusal As ParseRefusal = Nothing
+        Dim refusal As AppCommandRefusal = Nothing
         Dim workDir As String = Path.GetTempPath().TrimEnd("\"c)
         Assert.True(ViewerSortCommands.ValidateArguments(ParseOk("sort", "set", "--slot", "0", "--path", "sub\dest"), workDir, refusal))
         Assert.False(ViewerSortCommands.ValidateArguments(ParseOk("sort", "set", "--slot", "1", "--path", "   "), workDir, refusal))
@@ -125,46 +141,45 @@ Public Class ViewerSortCommandsTests
         slots(0) = "D:\Keep "
         slots(9) = "D:\Archive"
 
-        Dim data As JsonObject = ViewerSortCommands.DestinationsData(slots)
-        Assert.Equal(2, data.GetInt("configuredCount", -1))
+        Dim data As AppJsonValue = ViewerSortCommands.DestinationsData(slots)
+        Assert.Equal(2, AppCommandsProtocol.GetInt(data, "configuredCount", -1))
 
-        Dim listObj As Object = Nothing
-        Assert.True(data.TryGet("slots", listObj))
-        Dim list = DirectCast(listObj, List(Of Object))
-        Assert.Equal(10, list.Count)
+        Dim list As AppJsonValue = AppCommandsProtocol.GetArray(data, "slots")
+        Assert.NotNull(list)
+        Assert.Equal(10, list.Items.Count)
 
-        Dim first = DirectCast(list(0), JsonObject)
-        Assert.Equal(1, first.GetInt("slot", 0))
-        Assert.Equal("1", first.GetString("key"))
-        Assert.Equal("MoveOn1", first.GetString("settingKey"))
-        Assert.Equal("D:\Keep", first.GetString("path"))
-        Assert.True(first.GetBool("configured", False))
+        Dim first As AppJsonValue = list.Items(0)
+        Assert.Equal(1, AppCommandsProtocol.GetInt(first, "slot", 0))
+        Assert.Equal("1", AppCommandsProtocol.GetString(first, "key"))
+        Assert.Equal("MoveOn1", AppCommandsProtocol.GetString(first, "settingKey"))
+        Assert.Equal("D:\Keep", AppCommandsProtocol.GetString(first, "path"))
+        Assert.True(AppCommandsProtocol.GetBool(first, "configured", False))
 
-        Dim last = DirectCast(list(9), JsonObject)
-        Assert.Equal(10, last.GetInt("slot", 0))
-        Assert.Equal("0", last.GetString("key"))
-        Assert.Equal("MoveOn0", last.GetString("settingKey"))
-        Assert.Equal("D:\Archive", last.GetString("path"))
-        Assert.True(last.GetBool("configured", False))
+        Dim last As AppJsonValue = list.Items(9)
+        Assert.Equal(10, AppCommandsProtocol.GetInt(last, "slot", 0))
+        Assert.Equal("0", AppCommandsProtocol.GetString(last, "key"))
+        Assert.Equal("MoveOn0", AppCommandsProtocol.GetString(last, "settingKey"))
+        Assert.Equal("D:\Archive", AppCommandsProtocol.GetString(last, "path"))
+        Assert.True(AppCommandsProtocol.GetBool(last, "configured", False))
     End Sub
 
     <Fact>
     Public Sub SetSlotData_Reports_Cleared_And_Updated_State()
-        Dim updated As JsonObject = ViewerSortCommands.SetSlotData(10, "D:\Zero", True)
-        Assert.Equal(10, updated.GetInt("slot", 0))
-        Assert.Equal("0", updated.GetString("key"))
-        Assert.Equal("MoveOn0", updated.GetString("settingKey"))
-        Assert.Equal("D:\Zero", updated.GetString("path"))
-        Assert.True(updated.GetBool("configured", False))
-        Assert.True(updated.GetBool("changed", False))
+        Dim updated As AppJsonValue = ViewerSortCommands.SetSlotData(10, "D:\Zero", True)
+        Assert.Equal(10, AppCommandsProtocol.GetInt(updated, "slot", 0))
+        Assert.Equal("0", AppCommandsProtocol.GetString(updated, "key"))
+        Assert.Equal("MoveOn0", AppCommandsProtocol.GetString(updated, "settingKey"))
+        Assert.Equal("D:\Zero", AppCommandsProtocol.GetString(updated, "path"))
+        Assert.True(AppCommandsProtocol.GetBool(updated, "configured", False))
+        Assert.True(AppCommandsProtocol.GetBool(updated, "changed", False))
 
-        Dim cleared As JsonObject = ViewerSortCommands.SetSlotData(3, "", False)
-        Assert.Equal(3, cleared.GetInt("slot", 0))
-        Assert.Equal("3", cleared.GetString("key"))
-        Assert.Equal("MoveOn3", cleared.GetString("settingKey"))
-        Assert.Equal("", cleared.GetString("path"))
-        Assert.False(cleared.GetBool("configured", True))
-        Assert.False(cleared.GetBool("changed", True))
+        Dim cleared As AppJsonValue = ViewerSortCommands.SetSlotData(3, "", False)
+        Assert.Equal(3, AppCommandsProtocol.GetInt(cleared, "slot", 0))
+        Assert.Equal("3", AppCommandsProtocol.GetString(cleared, "key"))
+        Assert.Equal("MoveOn3", AppCommandsProtocol.GetString(cleared, "settingKey"))
+        Assert.Equal("", AppCommandsProtocol.GetString(cleared, "path"))
+        Assert.False(AppCommandsProtocol.GetBool(cleared, "configured", True))
+        Assert.False(AppCommandsProtocol.GetBool(cleared, "changed", True))
     End Sub
 
     <Fact>
@@ -198,14 +213,14 @@ Public Class ViewerSortCommandsTests
             Assert.Equal("copy", readBack(0).Operation)
             Assert.True(readBack(0).TimestampUtc > readBack(1).TimestampUtc)
 
-            Dim sinceData As JsonObject = ViewerSortCommands.HistoryData(readBack, 50, baseTime.AddMinutes(10))
-            Assert.Equal(2, sinceData.GetInt("count", -1))
-            Assert.False(sinceData.GetBool("truncated", True))
+            Dim sinceData As AppJsonValue = ViewerSortCommands.HistoryData(readBack, 50, baseTime.AddMinutes(10))
+            Assert.Equal(2, AppCommandsProtocol.GetInt(sinceData, "count", -1))
+            Assert.False(AppCommandsProtocol.GetBool(sinceData, "truncated", True))
 
-            Dim tinyBudgetData As JsonObject = ViewerSortCommands.HistoryData(readBack, 50, Nothing, byteBudget:=350)
-            Assert.True(tinyBudgetData.GetBool("truncated", False))
-            Assert.True(tinyBudgetData.GetInt("count", 0) >= 1)
-            Assert.True(tinyBudgetData.GetInt("count", 99) < readBack.Count)
+            Dim tinyBudgetData As AppJsonValue = ViewerSortCommands.HistoryData(readBack, 50, Nothing, byteBudget:=350)
+            Assert.True(AppCommandsProtocol.GetBool(tinyBudgetData, "truncated", False))
+            Assert.True(AppCommandsProtocol.GetInt(tinyBudgetData, "count", 0) >= 1)
+            Assert.True(AppCommandsProtocol.GetInt(tinyBudgetData, "count", 99) < readBack.Count)
         Finally
             Try
                 If Directory.Exists(tempDir) Then Directory.Delete(tempDir, recursive:=True)
@@ -256,25 +271,23 @@ Public Class ViewerSortCommandsTests
             Dim e3 As New SortHistoryEntry With {.TimestampUtc = t0.AddMinutes(2), .Operation = "move", .Slot = 3, .Key = "3", .Source = "C:\in\3.jpg", .Destination = "D:\out\3.jpg", .DestinationFolder = "D:\out"}
             File.WriteAllText(histFile, SortHistoryStore.FormatLine(e1) & ControlChars.Lf & SortHistoryStore.FormatLine(e2) & ControlChars.Lf, utf8NoBom)
 
-            Dim locked As New ManualResetEventSlim(False)
-            Dim release As New ManualResetEventSlim(False)
-            Dim holder As Task = Task.Run(
+            Dim locked As New System.Threading.ManualResetEventSlim(False)
+            Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+            Dim holder As New System.Threading.Thread(
                 Sub()
                     Using fs As New FileStream(histFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)
                         locked.Set()
-                        release.Wait(2000)
+                        startedWrite.Wait(5000)
+                        System.Threading.Thread.Sleep(120)
                     End Using
-                End Sub)
-            Assert.True(locked.Wait(2000))
-            Dim releaser As Task = Task.Run(
-                Sub()
-                    Thread.Sleep(120)
-                    release.Set()
-                End Sub)
+                End Sub) With {.IsBackground = True}
+            holder.Start()
+            Assert.True(locked.Wait(10000))
+            startedWrite.Set()
 
             ' totalLines = 3 > threshold = 2 forces compaction replace while FileShare.ReadWrite blocks rename briefly.
             SortHistoryStore.AppendEntryToFile(histFile, e3, maxCount:=2, compactAt:=2)
-            Task.WaitAll(holder, releaser)
+            Assert.True(holder.Join(5000))
 
             Dim lines As List(Of SortHistoryEntry) = SortHistoryStore.ReadEntriesFromFile(histFile, maxCount:=5)
             Assert.Equal(2, lines.Count)

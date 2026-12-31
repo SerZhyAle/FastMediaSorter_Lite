@@ -241,10 +241,13 @@ Partial Public Class Main_Form
             btn_Select_Folder, btn_choose_file, chkbox_Top_Most, cmbox_Sort, cmbox_Media_Folder}
 #If Not NETFRAMEWORK Then
         Dim baseLen As Integer = controls.Length
-        ReDim Preserve controls(baseLen + 2)
+        ReDim Preserve controls(baseLen + 5)
         controls(baseLen) = welcome_Invite_Button
-        controls(baseLen + 1) = empty_State_Docs_Button
-        controls(baseLen + 2) = empty_State_Archive_Button
+        controls(baseLen + 1) = empty_State_Buttons.DocsButton
+        controls(baseLen + 2) = empty_State_Buttons.ArchiveButton
+        controls(baseLen + 3) = empty_State_Buttons.FolderButton
+        controls(baseLen + 4) = empty_State_Buttons.ComputerButton
+        controls(baseLen + 5) = empty_State_Buttons.ShortcutsLink
 #End If
         Return controls
     End Function

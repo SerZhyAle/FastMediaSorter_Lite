@@ -542,6 +542,8 @@ Public NotInheritable Class KitDefaultsFacts
         Assert.Equal(13, KitLanguages.Names.Count)
         Assert.Equal(13, KitLanguages.RightToLeftByCode.Count)
         Assert.Equal(13, KitLanguages.Names.Distinct(StringComparer.Ordinal).Count())
+        Assert.Equal("Русский", KitLanguages.NameOfCode("ru"))
+        Assert.Equal("Українська", KitLanguages.NameOfCode("uk"))
 
         Assert.True(KitLanguages.IsRightToLeft("ar"))
         Assert.True(KitLanguages.IsRightToLeft("ur"))

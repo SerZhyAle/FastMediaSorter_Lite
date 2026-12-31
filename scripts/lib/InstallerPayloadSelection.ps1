@@ -9,6 +9,14 @@
 $script:InstallerLibRoot = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'FileDoCli.ps1')
 
+$script:ObsoleteSingleFileRootDlls = @(
+    'D3DCompiler_47_cor3.dll',
+    'PenImc_cor3.dll',
+    'PresentationNative_cor3.dll',
+    'vcruntime140_cor3.dll',
+    'wpfgfx_cor3.dll'
+)
+
 $script:LibVlcPolicyCache = $null
 function Get-LibVlcCompliancePolicy {
     if ($null -eq $script:LibVlcPolicyCache) {
@@ -45,6 +53,8 @@ function Test-InstallerStageFile {
     if ($RelativePath -like 'exchange\*' -or $RelativePath -like 'tessdata\*' -or
         $RelativePath -like 'tessdata-best\*') { return $false }
     if (Test-ExcludedLibVlcStagePath -RelativePath $RelativePath) { return $false }
+    $normRoot = ($RelativePath -replace '/', '\').TrimStart('\')
+    if ($script:ObsoleteSingleFileRootDlls -contains $normRoot) { return $false }
     if ($SkipOcr -and (($RelativePath -like 'x86\*' -and $RelativePath -ne 'x86\libwebpdecoder.dll') -or
         $RelativePath -like 'libvlc\win-x86\*' -or $RelativePath -like 'runtimes\win-x86\*')) { return $false }
     return $true
@@ -134,6 +144,34 @@ function Get-InstallerCapabilityFiles {
     }
 }
 
+function Assert-SharedDotNetRuntimeStage {
+    param(
+        [Parameter(Mandatory)][string]$Stage,
+        [string]$Remedy = ''
+    )
+    $checks = @(
+        @{ Dir = 'dotnet\host\fxr'; Leaf = 'hostfxr.dll'; Pattern = 'dotnet\host\fxr\<ver>\hostfxr.dll' },
+        @{ Dir = 'dotnet\shared\Microsoft.NETCore.App'; Leaf = 'coreclr.dll'; Pattern = 'dotnet\shared\Microsoft.NETCore.App\<ver>\coreclr.dll' },
+        @{ Dir = 'dotnet\shared\Microsoft.WindowsDesktop.App'; Leaf = 'System.Windows.Forms.dll'; Pattern = 'dotnet\shared\Microsoft.WindowsDesktop.App\<ver>\System.Windows.Forms.dll' }
+    )
+    foreach ($check in $checks) {
+        $base = Join-Path $Stage $check.Dir
+        $found = $false
+        if (Test-FileDoPath -Path $base -PathType Container) {
+            foreach ($dir in @(Get-FileDoDirectories -Path $base -Depth 1)) {
+                if (Test-FileDoPath -Path (Join-Path $dir.fullPath $check.Leaf) -PathType Leaf) {
+                    $found = $true
+                    break
+                }
+            }
+        }
+        if (-not $found) {
+            $suffix = if ($Remedy) { " $Remedy" } else { '' }
+            throw "Missing shared .NET 10 runtime file '$($check.Pattern)' in stage '$Stage'.$suffix"
+        }
+    }
+}
+
 # Judge a freshly built User stage against the options the pair was requested with. Throws an
 # actionable message on the first thing that is wrong; returns nothing.
 function Assert-InstallerStageComplete {
@@ -151,7 +189,10 @@ function Assert-InstallerStageComplete {
     }
 
     # The component map gives Magick.Native to the viewer, but the Share Manager loads it too (FMSWIN-1268).
-    $sharing = @('Magick.Native-Q8-x64.dll', 'companion\fms-share-worker.exe', 'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
+    $sharing = @('Magick.Native-Q8-x64.dll',
+                 'app\FastMediaSorter_LITE.dll', 'app\FastMediaSorter_LITE.deps.json', 'app\FastMediaSorter_LITE.runtimeconfig.json',
+                 'app\FastMediaSorterCompanion.dll', 'app\FastMediaSorterCompanion.deps.json', 'app\FastMediaSorterCompanion.runtimeconfig.json',
+                 'companion\fms-share-worker.exe', 'filedo\filedo.exe', 'filedo\filedo.sha256', 'filedo\release.json',
                  'filedo\filedo.carried', 'filedo\LICENSE', 'filedo\THIRD-PARTY-NOTICES.txt')
     $sharingFull = @($sharing | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Stage $_)) })
     $sharingByPath = @{}
@@ -161,6 +202,15 @@ function Assert-InstallerStageComplete {
     for ($i = 0; $i -lt $sharing.Count; $i++) {
         $row = $sharingByPath[$sharingFull[$i]]
         if (-not $row -or -not $row.exists -or $row.kind -ne 'file') { throw "Missing $($sharing[$i]) in the User stage '$Stage'. $remedy" }
+    }
+    Assert-SharedDotNetRuntimeStage -Stage $Stage -Remedy $remedy
+    $obsoleteFull = @($script:ObsoleteSingleFileRootDlls | ForEach-Object { [IO.Path]::GetFullPath((Join-Path $Stage $_)) })
+    $obsoleteRows = @((Test-FileDoPaths -Path $obsoleteFull).paths)
+    for ($i = 0; $i -lt $script:ObsoleteSingleFileRootDlls.Count; $i++) {
+        $row = $obsoleteRows[$i]
+        if ($row -and $row.exists -and $row.kind -eq 'file') {
+            throw "User stage '$Stage' contains obsolete single-file root library '$($script:ObsoleteSingleFileRootDlls[$i])'. $remedy"
+        }
     }
     $record = (Read-FileDoText -Path (Join-Path $Stage 'filedo\filedo.sha256')).Trim()
     if ($record -notmatch '^([a-fA-F0-9]{64})\s+\*?filedo\.exe$' -or

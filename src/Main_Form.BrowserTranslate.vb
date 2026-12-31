@@ -72,7 +72,7 @@ Partial Public Class Main_Form
 #If Not NETFRAMEWORK Then
         ' The first frame of a long animation is a plain bitmap but not a still image (spec 241
         ' rule 13): the editor would decode its own copy and a save would flatten the animation.
-        If IsAnimationPreviewShown Then Return False
+        If IsAnimationPreviewShown OrElse IsWebpStreamingActive() Then Return False
 #End If
         Return IsCurrentFileEligibleImage() AndAlso gif_Restart_Image_Ref Is Nothing
     End Function

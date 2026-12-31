@@ -269,6 +269,9 @@ Public Module ServiceControl
         ''' service account is not the user who picked them, so a folder under a user
         ''' profile is invisible to it until this runs.</summary>
         GrantRoots
+        ''' <summary>Moves stale FileDO disk-state folders left by the other host mode
+        ''' aside without weakening service credential ACLs.</summary>
+        RepairDiskState
     End Enum
 
     ''' <summary>Outcome of an elevated management attempt.</summary>
@@ -439,6 +442,7 @@ Public Module ServiceControl
             Case ManageAction.RestartService : Return "restart"
             Case ManageAction.MigrateToServer : Return "migrate-to-server"
             Case ManageAction.GrantRoots : Return "grant-roots"
+            Case ManageAction.RepairDiskState : Return "repair-disk-state"
             Case Else : Return "migrate-to-user"
         End Select
     End Function

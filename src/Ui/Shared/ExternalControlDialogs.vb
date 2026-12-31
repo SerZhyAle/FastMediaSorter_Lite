@@ -11,6 +11,115 @@ Friend NotInheritable Class ExternalControlDialogs
     Private Sub New()
     End Sub
 
+    ''' <summary>Id of the confirmation dialog shown before removing a device from "My devices" (WINDOW.md 0.37 section 4a).</summary>
+    Friend Const RemoveMyDeviceDialogId As String = "dlg-my-device-remove"
+    ''' <summary>Id of the confirmation dialog shown before batch-removing long-offline unlinked records.</summary>
+    Friend Const CleanOldUnlinkedDialogId As String = "dlg-my-devices-clean-old"
+    ''' <summary>FMSWIN-1540: id and answer ids of the coordinated "Sign out on this device" confirmation dialog.</summary>
+    Friend Const SignOutThisDeviceDialogId As String = "dlg-my-devices-sign-out"
+    Friend Const SignOutThisOnlyAnswer As String = "this-only"
+    Friend Const SignOutAllProgramsAnswer As String = "all-programs"
+
+    ''' <summary>FMSWIN-1540: confirmation dialog for signing out on this PC, offering "all programs" when another
+    ''' program on this PC is also linked to the account. Cancel holds initial focus.</summary>
+    Friend Shared Function SignOutThisDeviceQuestion(hasOtherPrograms As Boolean,
+                                                     Optional dialogId As String = SignOutThisDeviceDialogId) As QuestionDialog
+        Dim answers As New List(Of DialogAnswer) From {
+            New DialogAnswer("cancel", ExternalControlWords.Text(ExternalControlKeys.Cancel), AnswerRole.Cancel) With {.IsDefault = True}}
+        If hasOtherPrograms Then
+            answers.Add(New DialogAnswer(SignOutThisOnlyAnswer, ExternalControlWords.SignOutThisOnlyButton(), AnswerRole.Destructive))
+            answers.Add(New DialogAnswer(SignOutAllProgramsAnswer, ExternalControlWords.SignOutAllProgramsButton(), AnswerRole.Destructive))
+        Else
+            answers.Add(New DialogAnswer(SignOutThisOnlyAnswer, ExternalControlWords.SignOutOnThisDeviceText(), AnswerRole.Destructive))
+        End If
+        Return New QuestionDialog(If(String.IsNullOrWhiteSpace(dialogId), SignOutThisDeviceDialogId, dialogId),
+                                  ExternalControlWords.SignOutOnThisDeviceText(),
+                                  ExternalControlWords.SignOutThisDevicePrompt()) With {
+            .Detail = If(hasOtherPrograms, ExternalControlWords.SignOutAllProgramsDetail(), ExternalControlWords.SignOutThisOnlyDetail()),
+            .Severity = Tone.Warning,
+            .Answers = answers.ToArray()}
+    End Function
+
+    ''' <summary>One display line naming a long-offline unlinked record in the cleanup confirmation list.</summary>
+    Friend Shared Function CleanOldItemLine(displayLabel As String, presenceText As String) As String
+        Dim label As String = If(displayLabel, String.Empty).Trim()
+        Dim presence As String = If(presenceText, String.Empty).Trim()
+        If label.Length = 0 Then Return presence
+        If presence.Length = 0 Then Return Localization.LtrValue(label)
+        Return Localization.LtrValue(label) & " - " & presence
+    End Function
+
+    ''' <summary>Confirmation before batch-removing long-offline unlinked records from the account. Cancel holds initial focus.</summary>
+    Friend Shared Function CleanOldUnlinkedQuestion(items As IReadOnlyList(Of String)) As QuestionDialog
+        Dim list As IReadOnlyList(Of String) = If(items, Array.Empty(Of String)())
+        Return New QuestionDialog(CleanOldUnlinkedDialogId,
+                                  ExternalControlWords.Text(ExternalControlKeys.MyDevicesUnlinked),
+                                  ExternalControlWords.TextF(ExternalControlKeys.MyDevicesCleanOldTitle, list.Count)) With {
+            .Detail = ExternalControlWords.Text(ExternalControlKeys.MyDevicesCleanOldBody),
+            .Details = Function() list,
+            .Severity = Tone.Warning,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", ExternalControlWords.Text(ExternalControlKeys.Cancel), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer(ExternalControlKeys.MyDevicesRemove, ExternalControlWords.Text(ExternalControlKeys.MyDevicesRemove), AnswerRole.Destructive)}}
+    End Function
+
+    ''' <summary>Quiet line reporting how many long-offline unlinked records were removed.</summary>
+    Friend Shared Function CleanedOldUnlinkedNotice(count As Integer) As String
+        Return ExternalControlWords.TextF(ExternalControlKeys.MyDevicesCleanOldDone, count)
+    End Function
+
+    ''' <summary>Best display name for a device in the Remove confirmation and post-removal line.</summary>
+    Friend Shared Function DeviceNameForRemove(deviceName As String, fallbackLabel As String) As String
+        If Not String.IsNullOrWhiteSpace(deviceName) Then Return deviceName.Trim()
+        If Not String.IsNullOrWhiteSpace(fallbackLabel) Then Return fallbackLabel.Trim()
+        Return ExternalControlWords.Text(ExternalControlKeys.MyDevices)
+    End Function
+
+    ''' <summary>Confirmation before removing a linked or unlinked device from "My devices" (WINDOW.md 0.37 section 4a,
+    ''' DEVICE-EXCHANGE 1.53 item JT). Cancel holds initial focus and answers Enter/Escape.</summary>
+    Friend Shared Function RemoveMyDeviceQuestion(deviceName As String) As QuestionDialog
+        Return New QuestionDialog(RemoveMyDeviceDialogId,
+                                  ExternalControlWords.Text(ExternalControlKeys.MyDevices),
+                                  ExternalControlWords.TextF(ExternalControlKeys.MyDevicesRemoveTitle, ShownMyDeviceName(deviceName))) With {
+            .Detail = ExternalControlWords.Text(ExternalControlKeys.MyDevicesRemoveBody),
+            .Severity = Tone.Warning,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", ExternalControlWords.Text(ExternalControlKeys.Cancel), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer(ExternalControlKeys.MyDevicesRemove, ExternalControlWords.Text(ExternalControlKeys.MyDevicesRemove), AnswerRole.Destructive)}}
+    End Function
+
+    ''' <summary>FMSWIN-1595: confirmation before removing all program records of one computer in a single step.</summary>
+    Friend Shared Function RemoveComputerQuestion(computerName As String, programLabels As IReadOnlyList(Of String)) As QuestionDialog
+        If programLabels Is Nothing OrElse programLabels.Count <= 1 Then
+            Return RemoveMyDeviceQuestion(computerName)
+        End If
+        Dim shownLabels As String() = programLabels.Where(Function(l) Not String.IsNullOrWhiteSpace(l)).Select(Function(l) Localization.LtrValue(l.Trim())).ToArray()
+        Return New QuestionDialog(RemoveMyDeviceDialogId,
+                                  ExternalControlWords.Text(ExternalControlKeys.MyDevices),
+                                  ExternalControlWords.TextF(ExternalControlKeys.MyDevicesRemoveTitle, ShownMyDeviceName(computerName))) With {
+            .Detail = Localization.TF("Будут удалены все программы на этом компьютере ({0}). Они больше не смогут открывать ваши файлы. Чтобы вернуть их, нужно будет связать их снова.", shownLabels.Length),
+            .Details = Function() shownLabels,
+            .Severity = Tone.Warning,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", ExternalControlWords.Text(ExternalControlKeys.Cancel), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer(ExternalControlKeys.MyDevicesRemove, ExternalControlWords.Text(ExternalControlKeys.MyDevicesRemove), AnswerRole.Destructive)}}
+    End Function
+
+    ''' <summary>FMSWIN-1595: label for the submenu that removes a single program inside a computer row.</summary>
+    Friend Shared Function RemoveOneProgramCaption() As String
+        Return Localization.T("Удалить одну программу")
+    End Function
+
+    ''' <summary>Quiet post-removal line naming the device that was removed (WINDOW.md 0.37 section 4a).</summary>
+    Friend Shared Function RemovedMyDeviceNotice(deviceName As String) As String
+        Return ExternalControlWords.TextF(ExternalControlKeys.MyDevicesRemovedDone, ShownMyDeviceName(deviceName))
+    End Function
+
+    Private Shared Function ShownMyDeviceName(deviceName As String) As String
+        If String.IsNullOrWhiteSpace(deviceName) Then Return ExternalControlWords.Text(ExternalControlKeys.MyDevices)
+        Return Localization.LtrValue(deviceName.Trim())
+    End Function
+
     ''' <summary>Confirmation before trusting a remote device permanently (dlg-ec-always).</summary>
     Friend Shared Function AlwaysQuestion(deviceName As String) As QuestionDialog
         Return New QuestionDialog("dlg-ec-always", ExternalControlWords.Text(ExternalControlKeys.AlwaysTitle),
@@ -113,6 +222,8 @@ Friend NotInheritable Class ExternalControlDialogs
                                          readPorts As Func(Of ExternalControlPorts),
                                          openWindow As Action(Of Boolean),
                                          Optional part As String = Nothing) As SettingGroup
+        Dim isLinked As Func(Of Boolean) =
+            Function() readPorts IsNot Nothing AndAlso ExternalControlPanel.IsPersonalLinked(readPorts.Invoke())
         Return New SettingGroup(ExternalControlKeys.Name, ExternalControlWords.Text(ExternalControlKeys.Name)) With {
             .InitiallyOpen = True,
             .Collapsible = True,
@@ -132,7 +243,9 @@ Friend NotInheritable Class ExternalControlDialogs
                                      If v AndAlso openWindow IsNot Nothing Then openWindow.Invoke(True)
                                  End If
                              End Sub,
-                    .DefaultValue = Function() False},
+                    .DefaultValue = Function() False,
+                    .VisibleWhen = Function() Not isLinked()},
+                ExternalControlPanel.PersonalModeRow(isLinked, Nothing),
                 New ActionSetting("ec-open-row", ExternalControlWords.Text(ExternalControlKeys.Open)) With {
                     .SearchOnlyCaption = True,
                     .Commands = New KitCommand() {

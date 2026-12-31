@@ -52,12 +52,17 @@ function Resolve-HelpElementGlyphs([string]$Root) {
 # row of the same program; every glyph has its vendored file. Returns the problems found (none = an empty list).
 function Test-HelpElementGlyphDeclaration([string]$Root, $Map, $Resolved) {
     $problems = [Collections.Generic.List[string]]::new()
+    # Every finding below belongs to a declared topic: with none there is no source to read (FMSWIN-1625).
+    if (@($Resolved.Declaration.topics.PSObject.Properties).Count -eq 0) { return , $problems }
     $companionDir = [IO.Path]::GetFullPath((Join-Path $Root 'src/FastMediaSorterCompanion')) + [IO.Path]::DirectorySeparatorChar
     $classFiles = @{}
-    foreach ($f in @(Get-FileDoFiles -Path (Join-Path $Root 'src') -Name '*.vb' -ExcludeHidden)) {
-        if ($f.fullPath -like '*\bin\*' -or $f.fullPath -like '*\obj\*') { continue }
-        $ns = if ($f.fullPath.StartsWith($companionDir, [StringComparison]::OrdinalIgnoreCase)) { 'FastMediaSorterCompanion' } else { 'fmsl' }
-        $text = Read-FileDoText -Path $f.fullPath
+    $vbPaths = @(Get-FileDoFiles -Path (Join-Path $Root 'src') -Name '*.vb' -ExcludeHidden | ForEach-Object fullPath |
+        Where-Object { $_ -notlike '*\bin\*' -and $_ -notlike '*\obj\*' })
+    $vbTexts = Read-FileDoTexts -Path $vbPaths   # one batch, not one filedo process per source file (FMSWIN-1621)
+    foreach ($path in $vbPaths) {
+        $ns = if ($path.StartsWith($companionDir, [StringComparison]::OrdinalIgnoreCase)) { 'FastMediaSorterCompanion' } else { 'fmsl' }
+        $text = $vbTexts[[IO.Path]::GetFullPath($path)]
+        if ($null -eq $text) { throw "source file was not read: $path" }
         foreach ($m in [regex]::Matches($text, '(?im)^\s*(?:(?:Partial|Public|Friend|NotInheritable|Private)\s+)*Class\s+([A-Za-z_][A-Za-z0-9_]*)')) {
             $key = "$ns.$($m.Groups[1].Value)"
             if (-not $classFiles.ContainsKey($key)) { $classFiles[$key] = [Collections.Generic.List[string]]::new() }

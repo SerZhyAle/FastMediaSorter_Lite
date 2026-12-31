@@ -39,6 +39,7 @@ Friend NotInheritable Class PublishingPage
     Private Shared Function Build(ctx As ManagerPageContext) As SettingsPage
         Dim p As ExchangePublishingPageModel = ctx.Publishing
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Subscribe = Function(changed) ctx.SubscribePublishing(changed),
             .Groups = New SettingGroup() {PublishingGroup(ctx, p), OutsideGroup(ctx, p), GuestsGroup(ctx)}}
     End Function
@@ -82,13 +83,14 @@ Friend NotInheritable Class PublishingPage
                 New BoolSetting("px-publish", ExchangePublishText.PublishLabel()) With {
                     .Description = ExchangePublishText.PublishNote(),
                     .Read = Function() p.PublishShares(),
-                    .Write = Sub(v) InBackground(p.SetPublishSharesAsync(v, CancellationToken.None))},
+                    .Write = Sub(v) InBackground(p.SetPublishSharesAsync(v, CancellationToken.None)),
+                    .VisibleWhen = Function() m().ShowPublishToggle},
                 New StateSetting("px-state", Localization.T("Состояние публикации")) With {
                     .Text = Function() m().StateLine,
                     .State = Function() PublishState(m()),
                     .Tone = Function() PublishTone(m()),
                     .Busy = Function() m().Phase = ExchangePublishPhase.Applying,
-                    .VisibleWhen = Function() m().PublishChecked OrElse m().Phase <> ExchangePublishPhase.Off},
+                    .VisibleWhen = Function() m().ShowPersonalSummary OrElse m().PublishChecked OrElse m().Phase <> ExchangePublishPhase.Off},
                 New BoolSetting("px-third", ExchangePublishText.ThirdPartyLabel()) With {
                     .Description = ExchangePublishText.ThirdPartyNote(),
                     .Read = Function() p.ThirdPartyPort(),
@@ -111,6 +113,13 @@ Friend NotInheritable Class PublishingPage
                     .MaxRows = 8,
                     .VisibleWhen = Function() m().ShowShares}},
             .Commands = New KitCommand() {
+                New KitCommand("px-change-offered", Localization.T("Изменить список.."),
+                    Function(c)
+                        ctx.OpenOfferedFolders(c.Session)
+                        Return Task.CompletedTask
+                    End Function) With {
+                    .Glyph = "action.edit",
+                    .Visible = Function() m().ShowPersonalSummary},
                 New KitCommand("px-publish-now", Localization.T("Опубликовать сейчас"),
                     Async Function(c)
                         Dim text As String = Await p.ApplyNowAsync(c.Session.Cancel)
@@ -119,6 +128,7 @@ Friend NotInheritable Class PublishingPage
                     End Function) With {
                     .Glyph = "action.upload",
                     .Rank = CommandRank.Primary,
+                    .Visible = Function() m().ShowPublishToggle,
                     .DisabledReason = Function(c)
                                           If Not p.PublishShares() AndAlso Not p.HasExplicitPublishedFolders() Then Return Localization.T("Включите публикацию переключателем ниже.")
                                           If Not Online(ctx) Then Return Localization.T("Нет связи с сервером обмена.")

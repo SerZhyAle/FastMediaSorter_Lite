@@ -110,7 +110,7 @@ Public Class ExchangeWireTests
 
     <Fact>
     Public Sub Every_type_of_the_table_survives_encode_then_decode_and_then_encodes_to_the_same_bytes()
-        Assert.Equal(111, ExchangeEnvelopeTable.Types().Count)   ' 99 + the twelve circle-* types of FMSWIN-1288 (DEVICE-EXCHANGE 1.43 items IS-IY)
+        Assert.Equal(112, ExchangeEnvelopeTable.Types().Count)   ' 99 + session-replaced (FMSWIN-0981, DEVICE-EXCHANGE 1.41 item IJ) + twelve circle-* types (FMSWIN-1288, DEVICE-EXCHANGE 1.43 items IS-IY)
         For Each typeName As String In ExchangeEnvelopeTable.Types()
             Dim first As Byte() = ExchangeEnvelopeCodec.Encode(Sample(typeName))
             Dim back As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(first)
@@ -261,6 +261,52 @@ Public Class ExchangeWireTests
     Public Sub A_lone_surrogate_is_written_as_the_replacement_character_not_as_invalid_UTF8()
         Dim env As ExchangeEnvelope = New ExchangeEnvelope("refused").SetText("reason", "a" & ChrW(&HD800) & "b")
         Assert.Contains("a\ufffdb", Utf8(ExchangeEnvelopeCodec.Encode(env)))
+    End Sub
+
+    <Fact>
+    Public Sub Lone_surrogates_in_decoded_envelopes_throw_malformed_and_valid_pairs_decode()
+        Dim badEscapes As String() = {"\ud800", "\udc00", "\udc00\ud800", "a\ud800", "a\ud800b"}
+        For Each esc As String In badEscapes
+            Dim frames As String() = {
+                "{""schemaVersion"":2,""type"":""" & esc & """}",
+                "{""schemaVersion"":2,""type"":""refused"",""reason"":""" & esc & """}",
+                "{""schemaVersion"":2,""type"":""bye"",""offlineReason"":""" & esc & """}",
+                "{""schemaVersion"":2,""type"":""welcome"",""account"":"""",""publicEndpoint"":"""",""keepaliveSeconds"":0,""features"":[""" & esc & """],""serverVersion"":""""}",
+                "{""schemaVersion"":2,""type"":""welcome"",""account"":"""",""publicEndpoint"":"""",""keepaliveSeconds"":0,""features"":[""ok"",""" & esc & """],""serverVersion"":""""}",
+                "{""schemaVersion"":2,""type"":""changed"",""revision"":1,""upserts"":{""devices"":[],""resources"":[],""broadcasts"":[]},""removals"":{""deviceIds"":[""" & esc & """],""resourceIds"":[],""broadcastIds"":[]}}",
+                "{""schemaVersion"":2,""type"":""changed"",""revision"":1,""upserts"":{""devices"":[],""resources"":[],""broadcasts"":[]},""removals"":{""deviceIds"":[],""resourceIds"":[""" & esc & """],""broadcastIds"":[]}}",
+                "{""schemaVersion"":2,""type"":""changed"",""revision"":1,""upserts"":{""devices"":[],""resources"":[],""broadcasts"":[]},""removals"":{""deviceIds"":[],""resourceIds"":[],""broadcastIds"":[""" & esc & """]}}",
+                "{""schemaVersion"":2,""type"":""changed"",""revision"":1,""upserts"":{""devices"":[],""resources"":[],""broadcasts"":[]},""removals"":{""deviceIds"":[],""resourceIds"":[],""broadcastIds"":[],""grantIds"":[""" & esc & """]}}"
+            }
+            For Each json As String In frames
+                Dim ex As ExchangeWireException = Assert.Throws(Of ExchangeWireException)(Function() ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(json)))
+                Assert.True(ExchangeWireError.Malformed = ex.Error, json & " -> " & ex.Error.ToString())
+            Next
+        Next
+
+        ' Same-length property name with a lone surrogate makes JsonElement.TryGetProperty throw InvalidOperationException.
+        Dim badProp As String = "{""schemaVersion"":2,""type"":""refused"",""reason"":""capacity"",""reaso\ud800"":1}"
+        Dim propEx As ExchangeWireException = Assert.Throws(Of ExchangeWireException)(Function() ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(badProp)))
+        Assert.Equal(ExchangeWireError.Malformed, propEx.Error)
+
+        ' Empty type remains NoType (not Malformed).
+        Dim noTypeEx As ExchangeWireException = Assert.Throws(Of ExchangeWireException)(Function() ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes("{""schemaVersion"":2,""type"":""""}")))
+        Assert.Equal(ExchangeWireError.NoType, noTypeEx.Error)
+
+        ' Valid surrogate pairs continue to decode cleanly.
+        Dim pair As String = ChrW(&HD83D) & ChrW(&HDE00)
+        Dim unknownEnv As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes("{""schemaVersion"":2,""type"":""x-\ud83d\ude00""}"))
+        Assert.False(unknownEnv.IsKnown)
+        Assert.Equal("x-" & pair, unknownEnv.Type)
+
+        Dim refusedEnv As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes("{""schemaVersion"":2,""type"":""refused"",""reason"":""r-\ud83d\ude00""}"))
+        Assert.Equal("r-" & pair, refusedEnv.Text("reason"))
+
+        Dim welcomeEnv As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes("{""schemaVersion"":2,""type"":""welcome"",""account"":"""",""publicEndpoint"":"""",""keepaliveSeconds"":0,""features"":[""f-\ud83d\ude00""],""serverVersion"":""""}"))
+        Assert.Equal("f-" & pair, welcomeEnv.TextList("features")(0))
+
+        Dim changedEnv As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes("{""schemaVersion"":2,""type"":""changed"",""revision"":1,""upserts"":{""devices"":[],""resources"":[],""broadcasts"":[]},""removals"":{""deviceIds"":[""d-\ud83d\ude00""],""resourceIds"":[],""broadcastIds"":[]}}"))
+        Assert.Equal("d-" & pair, changedEnv.Removals().DeviceIds(0))
     End Sub
 
     ' ---------------------------------------------------------------- frames and their limits
@@ -575,6 +621,45 @@ Public Class ExchangeWireTests
         Dim decodedHint As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(ExchangeEnvelopeCodec.Encode(hint))
         Assert.Equal(ExchangeEnvelopeTypes.BroadcastKeyframeHint, decodedHint.Type)
         Assert.Equal("CCCCCCCCCCCCCCCCCCCCCA", decodedHint.Text("broadcastId"))
+    End Sub
+
+    <Fact>
+    Public Sub Broadcast_listener_count_flag_and_control_envelope_round_trip()
+        Assert.Equal("relay-listener-count", ExchangeWire.FeatureRelayListenerCount)
+
+        Dim plainStart As New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastStart)
+        plainStart.SetRecord("broadcast", "{""broadcastId"":""B1""}")
+        Dim plainJson As String = Utf8(ExchangeEnvelopeCodec.Encode(plainStart))
+        Assert.DoesNotContain("""listenerCount""", plainJson)
+        Assert.False(ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(plainJson)).Has("listenerCount"))
+
+        Dim countedStart As New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastStart)
+        countedStart.SetRecord("broadcast", "{""broadcastId"":""B1""}").SetFlag("listenerCount", True)
+        Dim countedJson As String = Utf8(ExchangeEnvelopeCodec.Encode(countedStart))
+        Assert.Contains("""listenerCount"":true", countedJson)
+        Dim backStart As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(countedJson))
+        Assert.True(backStart.Has("listenerCount"))
+        Assert.True(backStart.Flag("listenerCount"))
+
+        Dim clearedUpdate As New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastUpdate)
+        clearedUpdate.SetRecord("broadcast", "{""broadcastId"":""B1""}").SetFlag("listenerCount", False)
+        Dim backUpdate As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(ExchangeEnvelopeCodec.Encode(clearedUpdate))
+        Assert.True(backUpdate.Has("listenerCount"))
+        Assert.False(backUpdate.Flag("listenerCount"))
+
+        Dim zeroCount As ExchangeEnvelope = New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastListeners).
+            SetText("broadcastId", "CCCCCCCCCCCCCCCCCCCCCA").SetNumber("relayListeners", 0)
+        Dim zeroJson As String = Utf8(ExchangeEnvelopeCodec.Encode(zeroCount))
+        Assert.Contains("""relayListeners"":0", zeroJson)
+        Dim decodedZero As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(Encoding.UTF8.GetBytes(zeroJson))
+        Assert.Equal(ExchangeEnvelopeTypes.BroadcastListeners, decodedZero.Type)
+        Assert.Equal("CCCCCCCCCCCCCCCCCCCCCA", decodedZero.Text("broadcastId"))
+        Assert.Equal(0L, decodedZero.Number("relayListeners", -1))
+
+        Dim twoCount As ExchangeEnvelope = New ExchangeEnvelope(ExchangeEnvelopeTypes.BroadcastListeners).
+            SetText("broadcastId", "CCCCCCCCCCCCCCCCCCCCCA").SetNumber("relayListeners", 2)
+        Dim decodedTwo As ExchangeEnvelope = ExchangeEnvelopeCodec.Decode(ExchangeEnvelopeCodec.Encode(twoCount))
+        Assert.Equal(2L, decodedTwo.Number("relayListeners", -1))
     End Sub
 
 End Class

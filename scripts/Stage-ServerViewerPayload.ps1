@@ -14,14 +14,17 @@
     (scripts\lib\InstallerPayloadSelection.ps1; the manifest is written by scripts\Build-Installer.ps1 and
     records the version, the pair's OCR and exchange options and every file's SHA-256):
 
-        viewer\            both viewer exes and the libraries they load - the User setup's `core`
+        viewer\            both viewer exes, viewer-only managed files under viewer\app\, and the
+                           libraries they load - omitting the shared .NET 10 runtime (dotnet\) and
+                           Companion-owned app\ files already staged at the Server root
         viewer-support\    libvlc\ (video codecs), pdfium.dll (PDF preview), tessdata\ and
                            tessdata-best\ (OCR models) - exactly the trees the manifest records, so the
                            Server setup offers the same offline set the User setup does
 
-    Nothing of the share side (the Share Manager exe, companion\, filedo\: staged by
-    Stage-ServerSharePayload.ps1) and nothing of the exchange tree is copied here: the exchange gate is
-    judged on its own by the packagers, and a viewer-only selection can never carry the tree.
+    Nothing of the shared .NET 10 runtime (dotnet\), the share side (the Share Manager exe,
+    Companion app\ files, companion\, filedo\: staged by Stage-ServerSharePayload.ps1), or the
+    exchange tree is copied here: the exchange gate is judged on its own by the packagers, and a
+    viewer-only selection can never carry the tree or duplicate the runtime.
 
     A missing or mismatched manifest, a stage that no longer matches it, or a file that did not arrive
     stops the script with an actionable message; nothing is ever staged with a warning.
@@ -49,6 +52,7 @@ param(
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\InstallerPayloadSelection.ps1')
+. (Join-Path $PSScriptRoot 'lib\SharedRuntimeStaging.ps1')
 
 $mainline = 'FastMediaSorter_LITE.exe'
 $remedy = "Run scripts\Build-Installer.ps1 -Version $Version with the required payload options first, then retry the Server package."
@@ -66,7 +70,17 @@ $stageFiles = @($manifest.files | ForEach-Object { [string]$_.path })
 $sizes = @{}
 foreach ($f in $manifest.files) { $sizes[[string]$f.path] = [int64]$f.size }
 
-# What goes where: the viewer's own files under viewer\, each support capability the pair carries under
+$companionDepsPath = Join-Path $userRoot 'app\FastMediaSorterCompanion.deps.json'
+if (-not (Test-FileDoPath -Path $companionDepsPath -PathType Leaf)) {
+    throw "User stage '$UserStage' is missing app\FastMediaSorterCompanion.deps.json. $remedy"
+}
+$companionAppSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($rel in @(Get-AppDepsRelativeFiles -DepsJsonPath $companionDepsPath)) {
+    [void]$companionAppSet.Add($rel)
+}
+
+# What goes where: the viewer's own files under viewer\ (omitting app\ files already owned by
+# Companion's deps.json and never copying dotnet\), each support capability the pair carries under
 # viewer-support\. A capability the options leave out (no OCR models, ..) was already proven absent from
 # the stage; it is simply not in the manifest.
 $plan = New-Object Collections.Generic.List[object]
@@ -75,10 +89,23 @@ foreach ($capability in $map.capabilities) {
     if ($capability.server.component -ne 'viewer' -and $root -ne [string]$map.serverSupportRoot) { continue }
     if (-not (Test-InstallerCapabilityExpected -Capability $capability -OcrModels ([string]$manifest.ocrModels) -Exchange ([bool]$manifest.exchange))) { continue }
     $files = @(Get-InstallerCapabilityFiles -Map $map -Capability $capability -StageFiles $stageFiles)
+    if ([string]$capability.id -eq 'viewer') {
+        $files = @($files | Where-Object {
+            -not ($_.StartsWith('app\', [StringComparison]::OrdinalIgnoreCase) -and $companionAppSet.Contains($_.Substring(4)))
+        })
+    }
     if ($files.Count -eq 0) { throw "The payload manifest of '$UserStage' records no files for '$($capability.label)'. $remedy" }
     foreach ($rel in $files) { $plan.Add([pscustomobject]@{ Capability = [string]$capability.id; Source = $rel; Target = (Join-Path $root $rel) }) }
 }
 if (-not ($plan | Where-Object { $_.Source -eq $mainline })) { throw "The viewer payload was planned without $mainline - refusing to hand the installer a half-viewer." }
+foreach ($reqViewerApp in @('app\FastMediaSorter_LITE.dll', 'app\FastMediaSorter_LITE.deps.json', 'app\FastMediaSorter_LITE.runtimeconfig.json')) {
+    if (-not ($plan | Where-Object { $_.Source -ieq $reqViewerApp })) {
+        throw "The viewer payload was planned without $reqViewerApp - refusing to hand the installer a half-viewer."
+    }
+}
+if ($plan | Where-Object { $_.Source.StartsWith('dotnet\', [StringComparison]::OrdinalIgnoreCase) }) {
+    throw "The viewer payload plan unexpectedly includes dotnet\ files; the shared runtime must live only at the Server root."
+}
 
 foreach ($root in @([string]$map.serverViewerRoot, [string]$map.serverSupportRoot)) {
     $dir = Join-Path $Destination $root

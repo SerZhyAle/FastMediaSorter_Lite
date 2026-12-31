@@ -321,6 +321,14 @@ Namespace Model
         Public Property SaveFileName As String
         Public Property Warning As String                             ' "shown once" in the product's words
         Public Property ExpiresAt As Func(Of DateTime?)
+        ''' <summary>Optional message shown instead of the countdown once <see cref="ExpiresAt"/> has passed.</summary>
+        Public Property ExpiredText As String
+        ''' <summary>Optional caption for the refresh button shown once expired when <see cref="RefreshOnExpired"/> is set.</summary>
+        Public Property RefreshCaption As String
+        ''' <summary>Optional async handler invoked by the expired refresh button. Updates the state read by
+        ''' <see cref="Value"/>, <see cref="QrImage"/>, and <see cref="ExpiresAt"/>; returns Nothing/empty on success
+        ''' or a refusal line on failure.</summary>
+        Public Property RefreshOnExpired As Func(Of CancellationToken, Task(Of String))
 
         ''' <summary>With ShowQr: the product's own ready picture instead of a code encoded from Value. The frame
         ''' opens large, resizable and square; a left click or Space saves, copies and enlarges, a right or middle

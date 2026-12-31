@@ -40,7 +40,7 @@ Partial Public NotInheritable Class Localization
             "管理器启动、主题和界面语言。")
         Add("Подключения и доступ к общим папкам.",
             "Connections and access to shared folders.",
-            "Підключення й доступ до спільних тек.",
+            "Підключення й доступ до спільних папок.",
             "Verbindungen und Zugriff auf freigegebene Ordner.",
             "Connessioni e accesso alle cartelle condivise.",
             "Conexiones y acceso a carpetas compartidas.",
@@ -287,19 +287,19 @@ Partial Public NotInheritable Class Localization
             "स्टार्टअप पर प्रबंधक विंडो खोलें", "চালুর সময় ম্যানেজার উইন্ডো খুলুন",
             "اسٹارٹ اپ پر مینیجر ونڈو کھولیں", "启动时打开管理器窗口")
 
-        Add("Без галочки любой запуск программы оставляет только значок рядом с часами - окно открывается двойным щелчком по нему. С галочкой окно открывается сразу.",
-            "With this off, any start of the program leaves only the tray icon - double-click it to open the window. With it on, the window opens right away.",
-            "Без галочки будь-який запуск програми залишає лише значок біля годинника - вікно відкривається подвійним клацанням по ньому. З галочкою вікно відкривається одразу.",
-            "Ohne Häkchen hinterlässt jeder Programmstart nur das Symbol im Infobereich - ein Doppelklick öffnet das Fenster. Mit Häkchen öffnet sich das Fenster sofort.",
-            "Se disattivato, ogni avvio del programma lascia solo l'icona nell'area di notifica: doppio clic per aprire la finestra. Se attivo, la finestra si apre subito.",
-            "Si está desactivado, cualquier arranque del programa deja solo el icono de la bandeja: haz doble clic para abrir la ventana. Si está activado, la ventana se abre de inmediato.",
-            "Sans cette case, tout démarrage du programme ne laisse que l'icône dans la zone de notification - double-cliquez pour ouvrir la fenêtre. Avec la case, la fenêtre s'ouvre aussitôt.",
-            "Sem esta opção, qualquer inicialização do programa deixa apenas o ícone na área de notificação - dê um clique duplo nele para abrir a janela. Com ela, a janela abre imediatamente.",
-            "بدون هذا الخيار، يترك كل تشغيل للبرنامج أيقونة شريط المهام فقط - انقر عليها نقرًا مزدوجًا لفتح النافذة. ومع تفعيله تُفتح النافذة فورًا.",
-            "यह बंद होने पर कार्यक्रम का कोई भी आरंभ केवल ट्रे आइकन छोड़ता है - विंडो खोलने के लिए उस पर डबल-क्लिक करें। चालू होने पर विंडो तुरंत खुल जाती है।",
-            "এটি বন্ধ থাকলে প্রোগ্রামের যেকোনো সূচনা কেবল ট্রে আইকন রেখে যায় - উইন্ডো খুলতে সেটিতে ডাবল-ক্লিক করুন। চালু থাকলে উইন্ডো সঙ্গে সঙ্গে খোলে।",
-            "یہ بند ہو تو پروگرام کا ہر آغاز صرف ٹرے آئیکن چھوڑتا ہے - ونڈو کھولنے کے لیے اس پر ڈبل کلک کریں۔ آن ہونے پر ونڈو فوراً کھل جاتی ہے۔",
-            "关闭时，程序的任何启动都只会留下托盘图标 - 双击即可打开窗口。开启后窗口会立即打开。")
+        Add("Запуск вручную всегда открывает окно. Без галочки запуск от другой программы оставляет только значок рядом с часами - окно открывается двойным щелчком по нему. С галочкой окно открывается сразу.",
+            "Starting the program manually always opens the window. With this off, starting from another program leaves only the tray icon - double-click it to open the window. With it on, the window opens right away.",
+            "Запуск вручну завжди відкриває вікно. Без галочки запуск від іншої програми залишає лише значок біля годинника - вікно відкривається подвійним клацанням по ньому. З галочкою вікно відкривається одразу.",
+            "Ein manueller Start öffnet das Fenster immer. Ohne Häkchen hinterlässt der Start durch ein anderes Programm nur das Symbol im Infobereich - ein Doppelklick öffnet das Fenster. Mit Häkchen öffnet sich das Fenster sofort.",
+            "L'avvio manuale apre sempre la finestra. Se disattivato, l'avvio da un altro programma lascia solo l'icona nell'area di notifica: doppio clic per aprire la finestra. Se attivo, la finestra si apre subito.",
+            "El inicio manual siempre abre la ventana. Si está desactivado, el inicio desde otro programa deja solo el icono de la bandeja: haz doble clic para abrir la ventana. Si está activado, la ventana se abre de inmediato.",
+            "Un démarrage manuel ouvre toujours la fenêtre. Sans cette case, le démarrage depuis un autre programme ne laisse que l'icône dans la zone de notification - double-cliquez pour ouvrir la fenêtre. Avec la case, la fenêtre s'ouvre aussitôt.",
+            "Abrir manualmente sempre mostra a janela. Sem esta opção, a inicialização por outro programa deixa apenas o ícone na área de notificação - dê um clique duplo nele para abrir a janela. Com ela, a janela abre imediatamente.",
+            "التشغيل اليدوي يفتح النافذة دائمًا. بدون هذا الخيار، يترك التشغيل من برنامج آخر أيقونة شريط المهام فقط - انقر عليها نقرًا مزدوجًا لفتح النافذة. ومع تفعيله تُفتح النافذة فورًا.",
+            "मैन्युअल रूप से शुरू करने पर विंडो हमेशा खुलती है। यह बंद होने पर किसी अन्य प्रोग्राम से शुरू करने पर केवल ट्रे आइकन दिखता है - विंडो खोलने के लिए उस पर डबल-क्लिक करें। चालू होने पर विंडो तुरंत खुल जाती है।",
+            "ম্যানুয়ালি চালু করলে উইন্ডো সবসময় খোলে। এটি বন্ধ থাকলে অন্য কোনো প্রোগ্রাম থেকে চালু করলে কেবল ট্রে আইকন দেখা যায় - উইন্ডো খুলতে সেটিতে ডাবল-ক্লিক করুন। চালু থাকলে উইন্ডো সঙ্গে সঙ্গে খোলে।",
+            "دستی طور پر شروع کرنے پر ونڈو ہمیشہ کھلتی ہے۔ یہ بند ہو تو کسی دوسرے پروگرام سے شروع کرنے پر صرف ٹرے آئیکن نظر آتا ہے - ونڈو کھولنے کے لیے اس پر ڈبل کلک کریں۔ آن ہونے پر ونڈو فوراً کھل جاتی ہے۔",
+            "手动启动时始终会打开窗口。关闭时，由其他程序启动只会留下托盘图标 - 双击即可打开窗口。开启后窗口会立即打开。")
 
         Add("Макс. одновременных подключений:",
             "Max simultaneous connections:", "Макс. одночасних з'єднань:",

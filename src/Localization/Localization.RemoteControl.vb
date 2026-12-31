@@ -154,7 +154,7 @@ Partial Public NotInheritable Class Localization
             "আপনার অ্যাকাউন্টে একটি নতুন ডিভাইস যুক্ত হয়েছে: {0}। এটিকেও কি এই ডিভাইসটি দেখাশোনা করতে দেবেন?",
             "آپ کے اکاؤنٹ میں ایک نیا آلہ شامل ہوا ہے: {0}۔ کیا اسے بھی اس آلے کی دیکھ بھال کرنے دیں؟",
             "有新设备加入了您的账户：{0}。是否也允许它照看这台设备？")
-        Add("открыть папку или файл", "open a folder or file", "відкрити теку або файл", "Ordner oder Datei öffnen",
+        Add("открыть папку или файл", "open a folder or file", "відкрити папку або файл", "Ordner oder Datei öffnen",
             "aprire una cartella o un file", "abrir una carpeta o archivo", "ouvrir un dossier ou un fichier", "abrir uma pasta ou arquivo",
             "فتح مجلد أو ملف", "फ़ोल्डर या फ़ाइल खोलें", "ফোল্ডার বা ফাইল খুলুন", "فولڈر یا فائل کھولیں", "打开文件夹或文件")
         Add("показать текущий файл", "current file", "показати поточний файл", "aktuelle Datei anzeigen",
@@ -187,10 +187,10 @@ Partial Public NotInheritable Class Localization
         Add("список ресурсов", "list resources", "список ресурсів", "Ressourcenliste",
             "elenco risorse", "lista de recursos", "liste des ressources", "lista de recursos",
             "قائمة الموارد", "संसाधन सूची", "রিসোর্স তালিকা", "وسائل کی فہرست", "资源列表")
-        Add("список общих папок", "list shared folders", "список спільних тек", "freigegebene Ordner auflisten",
+        Add("список общих папок", "list shared folders", "список спільних папок", "freigegebene Ordner auflisten",
             "elencare cartelle condivise", "listar carpetas compartidas", "lister les dossiers partagés", "listar pastas compartilhadas",
             "قائمة المجلدات المشتركة", "साझा फ़ोल्डरों की सूची", "শেয়ার করা ফোল্ডারের তালিকা", "مشترکہ فولڈرز کی فہرست", "列出共享文件夹")
-        Add("открыть общую папку", "share a folder", "відкрити спільну теку", "Ordner freigeben",
+        Add("открыть общую папку", "share a folder", "відкрити спільну папку", "Ordner freigeben",
             "condividere una cartella", "compartir una carpeta", "partager un dossier", "compartilhar uma pasta",
             "مشاركة مجلد", "फ़ोल्डर साझा करें", "ফোল্ডার শেয়ার করুন", "فولڈر شیئر کریں", "共享文件夹")
         Add("Доступ: устройства смогут изменять файлы.",
@@ -221,7 +221,7 @@ Partial Public NotInheritable Class Localization
             "访问权限：仅查看，不可修改文件。")
         Add("Публикация в учётной записи обмена выключена - без неё телефон не увидит папку. Разрешение откроет и опубликует только эту папку, остальные папки останутся скрыты.",
             "Publishing to your exchange account is off - without it, the phone will not see the folder. Allowing will share and publish only this folder; other folders will stay hidden.",
-            "Публікацію в обліковому записі обміну вимкнено - без неї телефон не побачить теку. Дозвіл відкриє й опублікує лише цю теку, інші теки залишаться прихованими.",
+            "Публікацію в обліковому записі обміну вимкнено - без неї телефон не побачить папку. Дозвіл відкриє й опублікує лише цю папку, інші папки залишаться прихованими.",
             "Die Veröffentlichung im Austauschkonto ist aus - ohne sie sieht das Telefon den Ordner nicht. Das Erlauben gibt nur diesen Ordner frei und veröffentlicht ihn; andere Ordner bleiben verborgen.",
             "La pubblicazione nell'account di scambio è disattivata - senza di essa il telefono non vedrà la cartella. Consentendo condividerai e pubblicherai solo questa cartella; le altre resteranno nascoste.",
             "La publicación en tu cuenta de intercambio está desactivada - sin ella el teléfono no verá la carpeta. Permitir compartirá y publicará solo esta carpeta; las demás seguirán ocultas.",
@@ -247,7 +247,7 @@ Partial Public NotInheritable Class Localization
             "允许并发布")
         Add("Папка будет опубликована в вашей учётной записи обмена.",
             "The folder will be published to your exchange account.",
-            "Теку буде опубліковано у вашому обліковому записі обміну.",
+            "Папку буде опубліковано у вашому обліковому записі обміну.",
             "Der Ordner wird in Ihrem Austauschkonto veröffentlicht.",
             "La cartella verrà pubblicata nel tuo account di scambio.",
             "La carpeta se publicará en tu cuenta de intercambio.",
@@ -260,7 +260,7 @@ Partial Public NotInheritable Class Localization
             "此文件夹将发布到您的交换账户。")
         Add("Учётная запись обмена не настроена - папка будет открыта только в локальной сети.",
             "No exchange account is configured - the folder will be shared on the local network only.",
-            "Обліковий запис обміну не налаштовано - теку буде відкрито лише в локальній мережі.",
+            "Обліковий запис обміну не налаштовано - папку буде відкрито лише в локальній мережі.",
             "Kein Austauschkonto eingerichtet - der Ordner wird nur im lokalen Netzwerk freigegeben.",
             "Nessun account di scambio configurato - la cartella verrà condivisa solo nella rete locale.",
             "No hay ninguna cuenta de intercambio configurada - la carpeta se compartirá solo en la red local.",
@@ -271,7 +271,7 @@ Partial Public NotInheritable Class Localization
             "কোনো এক্সচেঞ্জ অ্যাকাউন্ট কনফিগার করা নেই - ফোল্ডারটি কেবল স্থানীয় নেটওয়ার্কে শেয়ার করা হবে।",
             "کوئی ایکسچینج اکاؤنٹ سیٹ نہیں ہے - فولڈر صرف مقامی نیٹ ورک پر شیئر کیا جائے گا۔",
             "未配置交换账户 - 此文件夹将仅在本地网络中共享。")
-        Add("убрать общую папку", "stop sharing a folder", "прибрати спільну теку", "Ordnerfreigabe beenden",
+        Add("убрать общую папку", "stop sharing a folder", "прибрати спільну папку", "Ordnerfreigabe beenden",
             "rimuovere condivisione cartella", "dejar de compartir carpeta", "arrêter le partage d'un dossier", "parar compartilhamento de pasta",
             "إيقاف مشاركة مجلد", "फ़ोल्डर साझा करना बंद करें", "ফোল্ডার শেয়ার করা বন্ধ করুন", "فولڈر شیئرنگ بند کریں", "停止共享文件夹")
         Add("список трансляций", "list broadcasts", "список трансляцій", "Übertragungen auflisten",
@@ -298,6 +298,45 @@ Partial Public NotInheritable Class Localization
         Add("удалить задачу расписания", "remove scheduled task", "видалити завдання розкладу", "geplante Aufgabe entfernen",
             "rimuovere attività pianificata", "eliminar tarea programada", "supprimer une tâche planifiée", "remover tarefa agendada",
             "إزالة مهمة مجدولة", "शेड्यूल कार्य हटाएँ", "নির্ধারিত কাজ সরান", "شیڈول کام ہٹائیں", "移除计划任务")
+        Add("копировать файлы между устройствами",
+            "copy files between devices",
+            "копіювати файли між пристроями",
+            "Dateien zwischen Geräten kopieren",
+            "copiare file tra dispositivi",
+            "copiar archivos entre dispositivos",
+            "copier des fichiers entre appareils",
+            "copiar arquivos entre dispositivos",
+            "نسخ الملفات بين الأجهزة",
+            "डिवाइसों के बीच फ़ाइलें कॉपी करें",
+            "ডিভাইসের মধ্যে ফাইল কপি করুন",
+            "آلات کے درمیان فائلیں کاپی کریں",
+            "在设备间复制文件")
+        Add("состояние копирования между устройствами",
+            "check file copy between devices",
+            "стан копіювання між пристроями",
+            "Kopierstatus zwischen Geräten prüfen",
+            "stato copia tra dispositivi",
+            "estado de copia entre dispositivos",
+            "état de copie entre appareils",
+            "status da cópia entre dispositivos",
+            "حالة النسخ بين الأجهزة",
+            "डिवाइसों के बीच कॉपी स्थिति जाँचें",
+            "ডিভাইসের মধ্যে কপির অবস্থা দেখুন",
+            "آلات کے درمیان کاپی کی حالت",
+            "检查设备间复制状态")
+        Add("отменить копирование между устройствами",
+            "cancel file copy between devices",
+            "скасувати копіювання між пристроями",
+            "Kopieren zwischen Geräten abbrechen",
+            "annullare copia tra dispositivi",
+            "cancelar copia entre dispositivos",
+            "annuler la copie entre appareils",
+            "cancelar cópia entre dispositivos",
+            "إلغاء النسخ بين الأجهزة",
+            "डिवाइसों के बीच कॉपी रद्द करें",
+            "ডিভাইসের মধ্যে কপি বাতিল করুন",
+            "آلات کے درمیان کاپی منسوخ کریں",
+            "取消设备间复制")
     End Sub
 End Class
 #End If

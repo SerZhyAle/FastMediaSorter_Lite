@@ -184,7 +184,7 @@ Public Class ExchangeRetainedPeersPublishTests
                     Using pub As New ExchangePublisher(pubOpts)
                         kit.Rig.Ports.Producer = pub
                         kit.Settings.SetPublishShares(True)
-                        Using agent As ExchangeDeviceAgent = Await ExchangePublisherTests.EnrollOnlineAsync(kit, acc)
+                        Using agent As ExchangeDeviceAgent = Await ExchangePublisherTests.EnrollOnlineAsync(kit, acc, sealedServer:=False)
                             Dim producerId As String = agent.GetStatus().DeviceId
                             Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.PublishedNow().Count = 2))
                             Assert.Equal(oldPeer.Key.Kem, trustStore.TryGet(producerId, oldPeer.Id))
@@ -241,7 +241,7 @@ Public Class ExchangeRetainedPeersPublishTests
                         kit.Rig.Ports.SealedTrust = trustStore
                         kit.Rig.Ports.RetainedPeers = retainedStore
 
-                        Using agent As ExchangeDeviceAgent = Await ExchangePublisherTests.EnrollOnlineAsync(kit, acc)
+                        Using agent As ExchangeDeviceAgent = Await ExchangePublisherTests.EnrollOnlineAsync(kit, acc, sealedServer:=False)
                             Dim ownId As String = agent.GetStatus().DeviceId
                             Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() trustStore.TryGet(ownId, oldPeer.Id) = oldPeer.Key.Kem))
 
@@ -254,15 +254,18 @@ Public Class ExchangeRetainedPeersPublishTests
 
                             Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() trustStore.TryGet(ownId, member.Id) = member.Key.Kem))
 
-                            Dim postRes As ExchangeFileSendResult = Await agent.SendFilesAsync(postLink.Id, {tempFile}, False, 5, CancellationToken.None)
+                            Dim postRes As ExchangeFileSendResult = Await SendOnceOnlineAsync(agent, postLink.Id, tempFile, CancellationToken.None)
                             Assert.Equal(ExchangeFileSendOutcome.TargetNotEligible, postRes.Outcome)
                             Assert.Equal("no-receiver", postRes.RefusalReason)
                             Assert.Equal("", trustStore.TryGet(ownId, postLink.Id))
 
                             ' Stub account does not serve file-put data streams, so a retained peer clears TargetNotEligible
-                            ' and stops later on the stub response instead.
-                            Dim oldRes As ExchangeFileSendResult = Await agent.SendFilesAsync(oldPeer.Id, {tempFile}, False, 5, CancellationToken.None)
-                            Assert.NotEqual(ExchangeFileSendOutcome.TargetNotEligible, oldRes.Outcome)
+                            ' and then waits for an answer that never comes: three seconds of it are enough.
+                            Using enough As New CancellationTokenSource(3000)
+                                Dim oldRes As ExchangeFileSendResult = Await SendOnceOnlineAsync(agent, oldPeer.Id, tempFile, enough.Token)
+                                Assert.NotEqual(ExchangeFileSendOutcome.TargetNotEligible, oldRes.Outcome)
+                                Assert.NotEqual(ExchangeFileSendOutcome.Offline, oldRes.Outcome)
+                            End Using
                         End Using
                     End Using
                 End Using
@@ -270,6 +273,17 @@ Public Class ExchangeRetainedPeersPublishTests
         Finally
             If File.Exists(tempFile) Then File.Delete(tempFile)
         End Try
+    End Function
+
+    ''' <summary>A mode change presents the declaration again: the agent closes its stream and opens a new one, so for a moment it is
+    ''' offline by design and refuses every send with that word. The answer under test is the first one given while online.</summary>
+    Private Shared Async Function SendOnceOnlineAsync(agent As ExchangeDeviceAgent, targetId As String, filePath As String, ct As CancellationToken) As Task(Of ExchangeFileSendResult)
+        Dim deadline As Long = Environment.TickCount64 + 10000
+        Do
+            Dim result As ExchangeFileSendResult = Await agent.SendFilesAsync(targetId, {filePath}, False, 5, ct)
+            If result.Outcome <> ExchangeFileSendOutcome.Offline OrElse Environment.TickCount64 > deadline Then Return result
+            Await Task.Delay(25)
+        Loop
     End Function
 
 End Class

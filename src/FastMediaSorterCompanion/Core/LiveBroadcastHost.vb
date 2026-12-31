@@ -120,6 +120,7 @@ Public Module LiveBroadcastHost
         End SyncLock
         AddHandler agent.BroadcastStartRefused, AddressOf ForwardStartRefused
         AddHandler agent.BroadcastKeyframeHintReceived, AddressOf OnRelayKeyframeHint
+        AddHandler agent.BroadcastRelayListenersChanged, AddressOf OnRelayListenersChanged
     End Sub
 
     Private Sub ForwardStartRefused(broadcastId As String, refusal As ExchangeRefusal)
@@ -130,6 +131,13 @@ Public Module LiveBroadcastHost
         Dim current As LiveBroadcastController = _controller
         If current Is Nothing Then Return
         current.RequestVideoKeyframeFor(broadcastId)
+    End Sub
+
+    Private Sub OnRelayListenersChanged(broadcastId As String, relayCount As Integer?)
+        Dim current As LiveBroadcastController = _controller
+        Dim st As LiveProducerState = If(current Is Nothing, Nothing, current.State)
+        If st Is Nothing OrElse Not st.Running OrElse Not String.Equals(st.BroadcastId, broadcastId, StringComparison.Ordinal) Then Return
+        LiveOnAirState.Current.SetRelayListeners(relayCount)
     End Sub
 
     ''' <summary>The producer's sealing port, answered by the current exchange agent (spec 234, DEVICE-EXCHANGE items DK and DL):

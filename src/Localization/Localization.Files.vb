@@ -20,7 +20,7 @@ Partial Public NotInheritable Class Localization
             "Não foi possível excluir o arquivo de origem", "تعذّر حذف الملف الأصلي", "स्रोत फ़ाइल हटाई नहीं जा सकी", "উৎস ফাইলটি মুছে ফেলা যায়নি",
             "اصل فائل حذف نہیں ہو سکی", "无法删除源文件")
         Add("Результат удаления на сервере неизвестен - проверьте исходную папку",
-            "The server deletion result is unknown - check the source folder", "Результат видалення на сервері невідомий - перевірте початкову теку",
+            "The server deletion result is unknown - check the source folder", "Результат видалення на сервері невідомий - перевірте початкову папку",
             "Das Ergebnis der Löschung auf dem Server ist unbekannt - prüfen Sie den Quellordner",
             "L'esito dell'eliminazione sul server è sconosciuto - controlla la cartella di origine",
             "Se desconoce el resultado de la eliminación en el servidor - compruebe la carpeta de origen",
@@ -62,7 +62,7 @@ Partial Public NotInheritable Class Localization
             "文件解码耗时过长，已保留在列表中：{0}")
         Add("! Имя уже занято в каталоге: {0}",
             "! The name is already taken in folder: {0}",
-            "! Ім'я вже зайняте в теці: {0}",
+            "! Ім'я вже зайняте в папці: {0}",
             "! Der Name ist im Ordner bereits vergeben: {0}",
             "! Il nome è già in uso nella cartella: {0}",
             "! El nombre ya está en uso en la carpeta: {0}",
@@ -114,7 +114,7 @@ Partial Public NotInheritable Class Localization
             "! 对话框打开期间屏幕上的文件已更改 - 操作已取消")
         Add("В настройках выбрано «заменять»: файл {0} в папке назначения будет перезаписан. Продолжить? Это предупреждение показывается один раз за сеанс.",
             "The settings say «replace»: the file {0} in the destination folder will be overwritten. Continue? This warning is shown once per session.",
-            "У налаштуваннях вибрано «замінювати»: файл {0} у теці призначення буде перезаписано. Продовжити? Це попередження показується один раз за сеанс.",
+            "У налаштуваннях вибрано «замінювати»: файл {0} у папці призначення буде перезаписано. Продовжити? Це попередження показується один раз за сеанс.",
             "In den Einstellungen ist «ersetzen» gewählt: die Datei {0} im Zielordner wird überschrieben. Fortfahren? Diese Warnung erscheint einmal pro Sitzung.",
             "Nelle impostazioni è scelto «sostituisci»: il file {0} nella cartella di destinazione sarà sovrascritto. Continuare? Questo avviso compare una volta per sessione.",
             "La configuración indica «reemplazar»: el archivo {0} de la carpeta de destino se sobrescribirá. ¿Continuar? Este aviso se muestra una vez por sesión.",
@@ -208,7 +208,7 @@ Partial Public NotInheritable Class Localization
         Add("! Нет файла ", "! No file", "! Немає файлу", "! Keine Datei", "! Nessun file",
             "! No hay archivo", "! Aucun fichier", "! Nenhum arquivo", "! لا يوجد ملف",
             "! कोई फ़ाइल नहीं", "! কোনো ফাইল নেই", "! کوئی فائل نہیں", "! 没有文件")
-        Add("! Файл уже в этой папке", "! File is already in that folder", "! Файл уже в цій теці",
+        Add("! Файл уже в этой папке", "! File is already in that folder", "! Файл уже в цій папці",
             "! Die Datei liegt bereits in diesem Ordner", "! Il file è già in quella cartella",
             "! El archivo ya está en esa carpeta", "! Le fichier est déjà dans ce dossier",
             "! O arquivo já está nessa pasta", "! الملف موجود بالفعل في ذلك المجلد",
@@ -295,7 +295,7 @@ Partial Public NotInheritable Class Localization
             "! 移动未完成：文件已复制到 {0}，源文件保留在原处")
         Add("! Результат последнего шага неизвестен: проверьте файл в обеих папках - ничего не удалялось автоматически",
             "! Outcome of the last step is unknown: check the file in both folders - nothing was deleted automatically",
-            "! Результат останнього кроку невідомий: перевірте файл в обох теках - нічого не видалялося автоматично",
+            "! Результат останнього кроку невідомий: перевірте файл в обох папках - нічого не видалялося автоматично",
             "! Ergebnis des letzten Schritts unbekannt: Datei in beiden Ordnern prüfen - nichts wurde automatisch gelöscht",
             "! Esito dell'ultimo passaggio sconosciuto: verificare il file in entrambe le cartelle - nulla è stato eliminato automaticamente",
             "! Resultado del último paso desconocido: revise el archivo en ambas carpetas - nada se eliminó automáticamente",
@@ -499,7 +499,7 @@ Partial Public NotInheritable Class Localization
             "کلپ بورڈ پر کاپی نہ ہو سکا", "无法复制到剪贴板")
 
         ' --- Main_Form.FileScanning.vb -------------------------------------------
-        Add("Папка пустая", "Folder is empty", "Тека порожня", "Der Ordner ist leer",
+        Add("Папка пустая", "Folder is empty", "Папка порожня", "Der Ordner ist leer",
             "La cartella è vuota", "La carpeta está vacía", "Le dossier est vide",
             "A pasta está vazia", "المجلد فارغ", "फ़ोल्डर खाली है", "ফোল্ডার খালি",
             "فولڈر خالی ہے", "文件夹为空")
@@ -611,7 +611,7 @@ Partial Public NotInheritable Class Localization
             "محذوف نهائيًا، لا يمكن استعادته: {0}", "स्थायी रूप से हटाया गया, पुनर्स्थापित नहीं किया जा सकता: {0}",
             "স্থায়ীভাবে মুছে ফেলা হয়েছে, পুনরুদ্ধার করা যাবে না: {0}", "مستقل طور پر حذف کر دیا گیا، بحال نہیں کیا جا سکتا: {0}", "已永久删除，无法恢复：{0}")
         Add("прервано, нет связи с папкой - не начато: {0}", "interrupted, no connection to folder - not started: {0}",
-            "перервано, немає зв'язку з текою - не розпочато: {0}", "unterbrochen, keine Verbindung zum Ordner - nicht gestartet: {0}",
+            "перервано, немає зв'язку з папкою - не розпочато: {0}", "unterbrochen, keine Verbindung zum Ordner - nicht gestartet: {0}",
             "interrotto, nessuna connessione alla cartella - non avviato: {0}", "interrumpido, sin conexión con la carpeta - no iniciado: {0}",
             "interrompu, pas de connexion au dossier - non démarré : {0}", "interrompido, sem conexão com a pasta - não iniciado: {0}",
             "مقطوع، لا يوجد اتصال بالمجلد - لم يبدأ: {0}", "बाधित, फ़ोल्डर से कोई कनेक्शन नहीं - शुरू नहीं हुआ: {0}",
@@ -620,7 +620,7 @@ Partial Public NotInheritable Class Localization
             "abgebrochen - nicht gestartet: {0}", "annullato - non avviato: {0}", "cancelado - no iniciado: {0}",
             "annulé - non démarré : {0}", "cancelado - não iniciado: {0}", "ملغى - لم يبدأ: {0}",
             "रद्द - शुरू नहीं हुआ: {0}", "বাতিল - শুরু হয়নি: {0}", "منسوخ - شروع نہیں ہوا: {0}", "已取消 - 未开始：{0}")
-        Add("уже в этой папке", "already in this folder", "вже в цій теці",
+        Add("уже в этой папке", "already in this folder", "вже в цій папці",
             "bereits in diesem Ordner", "già in questa cartella", "ya en esta carpeta",
             "déjà dans ce dossier", "já nesta pasta", "موجود بالفعل في هذا المجلد",
             "पहले से इस फ़ोल्डर में है", "ইতিমধ্যে এই ফোল্ডারে আছে", "پہلے سے اس فولڈر میں ہے", "已在此文件夹中")
@@ -649,14 +649,14 @@ Partial Public NotInheritable Class Localization
             "c'est le même fichier", "este é o mesmo arquivo", "هذا هو الملف نفسه",
             "यह वही फ़ाइल है", "এটি একই ফাইল", "یہ وہی فائل ہے", "这是同一个文件")
         Add("имя уже занято в папке назначения", "name already taken in destination folder",
-            "ім'я вже зайняте в теці призначення", "Name im Zielordner bereits vergeben",
+            "ім'я вже зайняте в папці призначення", "Name im Zielordner bereits vergeben",
             "nome già in uso nella cartella di destinazione", "nombre ya ocupado en la carpeta de destino",
             "nom déjà pris dans le dossier de destination", "nome já em uso na pasta de destino",
             "الاسم مستخدم بالفعل في مجلد الوجهة", "गंतव्य फ़ोल्डर में नाम पहले से लिया गया है",
             "গন্তব্য ফোল্ডারে নামটি ইতিমধ্যে ব্যবহৃত", "منزل کے فولڈر میں نام پہلے سے استعمال میں ہے", "目标文件夹中名称已被占用")
         Add("файл скопирован в папку назначения, исходный файл остался на месте - перемещение не завершено",
             "file copied to destination folder, original file remains in place - move incomplete",
-            "файл скопійовано до теки призначення, вихідний файл залишився на місці - переміщення не завершено",
+            "файл скопійовано до папки призначення, вихідний файл залишився на місці - переміщення не завершено",
             "Datei in Zielordner kopiert, Originaldatei verbleibt am Ort - Verschieben unvollständig",
             "file copiato nella cartella di destinazione, il file originale rimane al suo posto - spostamento incompleto",
             "archivo copiado a la carpeta de destino, el archivo original permanece en su lugar - traslado incompleto",
@@ -669,7 +669,7 @@ Partial Public NotInheritable Class Localization
             "文件已复制到目标文件夹，源文件保留在原处 - 移动未完成")
         Add("результат последнего шага неизвестен: проверьте файл в обеих папках",
             "outcome of the last step is unknown: check the file in both folders",
-            "результат останнього кроку невідомий: перевірте файл в обох теках",
+            "результат останнього кроку невідомий: перевірте файл в обох папках",
             "Ergebnis des letzten Schritts unbekannt: Datei in beiden Ordnern prüfen",
             "esito dell'ultimo passaggio sconosciuto: verificare il file in entrambe le cartelle",
             "resultado del último paso desconocido: revise el archivo en ambas carpetas",
@@ -733,7 +733,7 @@ Partial Public NotInheritable Class Localization
             "शेष फ़ाइलें संसाधित की जाएंगी", "বাকি ফাইলগুলি প্রক্রিয়া করা হবে", "باقی فائلوں پر کارروائی کی جائے گی", "其余文件将被处理")
         Add("В папке назначения уже есть файлов с такими именами: {0} из {1}",
             "The destination folder already contains files with these names: {0} of {1}",
-            "У теці призначення вже є файлів з такими іменами: {0} з {1}",
+            "У папці призначення вже є файлів з такими іменами: {0} з {1}",
             "Im Zielordner sind bereits Dateien mit diesen Namen vorhanden: {0} von {1}",
             "La cartella di destinazione contiene già file con questi nomi: {0} di {1}",
             "La carpeta de destino ya contiene archivos con estos nombres: {0} de {1}",
@@ -765,7 +765,7 @@ Partial Public NotInheritable Class Localization
             "原始文件已不存在或已被修改 - 副本是唯一剩余的文件，撤消不会删除它")
         Add("папка, из которой файл был удалён, больше не существует",
             "the folder from which the file was deleted no longer exists",
-            "тека, з якої файл було видалено, більше не існує",
+            "папка, з якої файл було видалено, більше не існує",
             "der Ordner, aus dem die Datei gelöscht wurde, existiert nicht mehr",
             "la cartella da cui il file è stato eliminato non esiste più",
             "la carpeta de la que se eliminó el archivo ya no existe",

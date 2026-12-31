@@ -10,7 +10,7 @@ Friend NotInheritable Class ExchangeResourceText
     End Sub
 
     Friend Shared Function SectionTitle() As String
-        Return Localization.T("Мои устройства")
+        Return Localization.T("Папки других компьютеров")
     End Function
 
     Friend Shared Function Availability(state As ExchangeDevicesState, hasRows As Boolean) As String

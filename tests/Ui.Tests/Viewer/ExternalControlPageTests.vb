@@ -39,12 +39,15 @@ Public NotInheritable Class ExternalControlPageTests
             .Pending = pending}
 
         Dim page = ExternalControlPage.Build(fx.Context(), ports)
-        Assert.Equal({"t1", "t2", "t3", "t4", "t5"}, page.Groups.Select(Function(g) g.Id).ToArray())
+        Assert.Equal({"my-devices-link", "t1", "t2", "t3", "t4", "t5"}, page.Groups.Select(Function(g) g.Id).ToArray())
         Assert.Equal({"close"}, page.Commands.Select(Function(c) c.Id).ToArray())
+        Dim linkRow = Assert.IsType(Of ActionSetting)(page.Groups(0).DynamicRows.Invoke().Single())
+        Await linkRow.Commands.Single(Function(c) c.Id = ExternalControlElementIds.MyDevices).Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession()))
+        Assert.Contains("OpenMyDevices", fx.SettingsHost.Calls)
 
-        Dim deviceGroup = page.Groups(0)
-        Dim waitingGroup = page.Groups(1)
-        Dim controllersGroup = page.Groups(2)
+        Dim deviceGroup = page.Groups.Single(Function(g) g.Id = "t1")
+        Dim waitingGroup = page.Groups.Single(Function(g) g.Id = "t2")
+        Dim controllersGroup = page.Groups.Single(Function(g) g.Id = "t3")
         Assert.Null(controllersGroup.OpenWhen.Invoke())
 
         Dim swRow = Assert.IsType(Of BoolSetting)(deviceGroup.Rows.Single(Function(r) r.Id = "switch"))
@@ -64,7 +67,7 @@ Public NotInheritable Class ExternalControlPageTests
         Await reqAction.Commands(0).Run.Invoke(New CommandContext(Array.Empty(Of String)(), Array.Empty(Of Object)(), New DummySession()))
         Assert.Equal(CType(True, Boolean?), answered)
 
-        Dim logRow = Assert.IsType(Of ListSetting)(page.Groups(4).Rows.Single(Function(r) r.Id = "t5-list"))
+        Dim logRow = Assert.IsType(Of ListSetting)(page.Groups.Single(Function(g) g.Id = "t5").Rows.Single(Function(r) r.Id = "t5-list"))
         Dim logList = Assert.IsType(Of ListSpec(Of ExternalControlLogRow))(logRow.List)
         Assert.Equal("externalControlLog", logList.Id)
         Assert.Equal("t5-empty", logList.Empty.Invoke().AutomationId)
@@ -312,7 +315,7 @@ Public NotInheritable Class ExternalControlPageTests
             .OpenedFromSwitchOn = Function() False}
 
         Dim page = ExternalControlPage.Build(fx.Context(), ports)
-        Assert.Equal({"ec-view", "t2", "c1", "c2", "not-allowed-there", "c3", "t1", "t3", "t4", "t5"},
+        Assert.Equal({"my-devices-link", "ec-view", "t2", "c1", "c2", "not-allowed-there", "c3", "t1", "t3", "t4", "t5"},
                      page.Groups.Select(Function(g) g.Id).ToArray())
 
         Dim viewGroup = page.Groups.Single(Function(g) g.Id = "ec-view")

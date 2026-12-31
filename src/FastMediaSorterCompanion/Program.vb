@@ -21,10 +21,9 @@ Friend Module Program
     ''' Frozen: the viewer sends this exact string (Main_Form.ShareLauncher.vb).</summary>
     Public Const ShowWindowCommand As String = "::fms-show-window::"
 
-    ''' <summary>WM_COPYDATA payload meaning "the exe was run again with no request attached".
-    ''' Companion-internal: re-running a plain launch while an instance is already up is still
-    ''' a plain start, so the running instance applies the same startup option rather than
-    ''' popping its window unconditionally.</summary>
+    ''' <summary>WM_COPYDATA payload meaning "programmatic plain start with no explicit show request".
+    ''' The running instance obeys the "Open the manager window at startup" option (or first-start
+    ''' greeting), unlike a bare manual launch which always opens the window.</summary>
     Public Const PlainStartCommand As String = "::fms-plain-start::"
 
     ''' <summary>Title of the hidden receiver window, used by a second instance to find the first.</summary>
@@ -46,8 +45,9 @@ Friend Module Program
     Friend Const MaxPayloadBytes As Integer = CopyDataTransport.MaxPayloadBytes
     Friend Const Handled_Result As Integer = 1
     ''' <summary>Autostart passes this so a logon launch stays silently in the tray
-    ''' (spec §4.5.1). A launch WITHOUT it is no longer "open the window" by itself -
-    ''' see <see cref="ShowWindowFlag"/> and the startup option below.</summary>
+    ''' (spec §4.5.1). A bare manual launch (without this flag and not an MSIX StartupTask)
+    ''' always opens the window; only logon autostart and programmatic <c>start</c> /
+    ''' <c>::fms-plain-start::</c> stay in the tray.</summary>
     Public Const TrayFlag As String = "--tray"
 
     ''' <summary>Command line form of <see cref="ShowWindowCommand"/>: "the user asked for the
@@ -78,6 +78,18 @@ Friend Module Program
     ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3).</summary>
     Public Const ExchangeServerCommand As String = CompanionCommand.ExchangeCommand
     Public Const ExchangeServerFlag As String = "--exchange-server"
+
+    ''' <summary>FMSWIN-1507: viewer-to-manager circle notify and explicit safe account switch markers/flag.</summary>
+    Public Const CircleNotifyCommand As String = CompanionCommand.CircleNotifyCommand
+    Public Const CircleSwitchCommand As String = CompanionCommand.CircleSwitchCommand
+    Public Const CircleSwitchFlag As String = "--circle-switch"
+    ''' <summary>FMSWIN-1539: viewer-to-manager post-link own-drives choice markers/flag.</summary>
+    Public Const CircleOpenDrivesCommand As String = CompanionCommand.CircleOpenDrivesCommand
+    Public Const CircleOpenDrivesFlag As String = "--circle-open-drives"
+    Public Const CircleDeclineDrivesCommand As String = CompanionCommand.CircleDeclineDrivesCommand
+    ''' <summary>FMSWIN-1540: viewer-to-manager silent sign-out marker/flag.</summary>
+    Public Const CircleSignOutCommand As String = CompanionCommand.CircleSignOutCommand
+    Public Const CircleSignOutFlag As String = "--circle-sign-out"
 
     ''' <summary>Held by the one cold-start operation of the clipboard functions: a second shortcut press while one runs
     ''' is told so in a sentence instead of starting a second operation.</summary>
@@ -193,7 +205,7 @@ Friend Module Program
         ' of "Send the log to the author" (ticket 182 L-4) - registered before anything can ask.
         HostingContext.Register()
         ' Sort the arguments into: silent-tray flag, explicit show-window request, folder.
-        Dim plan As LaunchPlan = LaunchArguments.Classify(args)
+        Dim plan As LaunchPlan = LaunchArguments.Classify(args, IsPackagedStartupTaskLaunch())
         Dim silentTray As Boolean = plan.SilentTray
         Dim windowRequested As Boolean = plan.WindowRequested
         Dim addResourceRequested As Boolean = plan.AddResourceRequested
@@ -270,7 +282,7 @@ Friend Module Program
                 ' so only a visible cross-session launch is told (FMSWIN-0980).
                 If payload.Length > 0 Then
                     Dim forwarded As ForwardOutcome = ForwardToRunningInstance(payload)
-                    If forwarded <> ForwardOutcome.Delivered Then ReportForwardFailure()
+                    If forwarded <> ForwardOutcome.Delivered AndAlso Not (silentTray AndAlso (plan.CircleSwitchRequested OrElse plan.CircleNotifyRequested OrElse plan.CircleOpenDrivesRequested OrElse plan.CircleDeclineDrivesRequested OrElse plan.CircleSignOutRequested)) Then ReportForwardFailure()
                 ElseIf crossSessionSecond AndAlso Not silentTray Then
                     ReportForwardFailure()
                 End If
@@ -330,13 +342,13 @@ Friend Module Program
 
             EnsureUiInitialized()
 
-            ' Who decides whether the window shows: an EXPLICIT request always wins (a
-            ' folder to share, or --show from the viewer's Share Manager button), and every
-            ' other launch - logon autostart, a double-click on the exe, a script -
-            ' obeys the "Open the manager window at startup" option, off by default.
+            ' Who decides whether the window shows: a manual launch (bare start, shortcut, --show,
+            ' or a folder to share) always opens the window; logon autostart (--tray or MSIX
+            ' StartupTask) stays silent in the tray, and programmatic start / ::fms-plain-start::
+            ' obeys the "Open the manager window at startup" option (off by default).
             Dim initialFolderArg As String = If(plan.FromViewer AndAlso Not String.IsNullOrEmpty(folder),
                                                 CompanionCommand.ViewerShareCommandPrefix & folder, folder)
-            Using ctx As New TrayContext(initialFolderArg, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId, plan.ExchangeServerRequested)
+            Using ctx As New TrayContext(initialFolderArg, windowRequested, silentTray, addResourceRequested, schedulePayload, addResourceCameraRequested, broadcastPayload, plan.PageId, plan.ExchangeServerRequested, plan.CircleSwitchRequested, plan.CircleOpenDrivesRequested, plan.CircleSignOutRequested)
                 Application.Run(ctx)
             End Using
         Finally
@@ -345,6 +357,20 @@ Friend Module Program
             End If
         End Try
     End Sub
+
+    ''' <summary>True when Windows launched this MSIX-packaged copy through its logon StartupTask
+    ''' (which passes no command-line arguments). Always False for unpackaged builds.</summary>
+    Private Function IsPackagedStartupTaskLaunch() As Boolean
+        If Not Sza.ActivationKit.PackageInfo.IsPackaged Then Return False
+        Try
+            Dim activated As Windows.ApplicationModel.Activation.IActivatedEventArgs =
+                Windows.ApplicationModel.AppInstance.GetActivatedEventArgs()
+            Return activated IsNot Nothing AndAlso
+                   activated.Kind = Windows.ApplicationModel.Activation.ActivationKind.StartupTask
+        Catch
+            Return False
+        End Try
+    End Function
 
     ''' <summary>Initializes WinForms visual/DPI defaults, theme service, and glyph opener once before any kit dialog or window.</summary>
     Private Sub EnsureUiInitialized()

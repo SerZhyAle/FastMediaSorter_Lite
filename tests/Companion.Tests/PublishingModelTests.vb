@@ -88,6 +88,45 @@ Public Class PublishingModelTests
         Assert.Equal(ExchangePublishPhase.Off, m.Phase)
         Assert.Equal("", m.StateLine)
         Assert.False(m.PublishChecked)
+        Assert.True(m.ShowPublishToggle)
+        Assert.False(m.ShowPersonalSummary)
+    End Sub
+
+    <Fact>
+    Public Sub Personal_mode_hides_manual_toggle_and_names_open_entries_even_when_strict_publish_is_off()
+        Dim rows As New List(Of ExchangePublishRow) From {
+            New ExchangePublishRow("C", ExchangePublishState.Published, ExchangeRefusal.Unknown, False)
+        }
+        Dim snapshot As New ExchangePublishSnapshot(False, False, ExchangePublishBlock.None, True, rows, "")
+        Dim m As ExchangePublishModel = ExchangePublishModel.Build(configured:=True, online:=True, publish:=False, thirdParty:=False,
+                                                                   snapshot:=snapshot, personalActive:=True, personalOpenNames:=New String() {"C"})
+        Assert.True(m.ShowGroup)
+        Assert.False(m.ShowPublishToggle)
+        Assert.True(m.ShowPersonalSummary)
+        Assert.True(m.PublishChecked)
+        Assert.Equal(ExchangePublishPhase.Published, m.Phase)
+        Assert.Equal(ExchangePublishText.StatePersonalOpen(New String() {"C"}), m.StateLine)
+        Assert.Equal(New String() {"C"}, m.PersonalOpenNames.ToArray())
+        Assert.False(m.ShowThirdParty)
+
+        Dim emptyOpen As ExchangePublishModel = ExchangePublishModel.Build(
+            configured:=True, online:=True, publish:=False, thirdParty:=False,
+            snapshot:=New ExchangePublishSnapshot(False, False, ExchangePublishBlock.None, True, Array.Empty(Of ExchangePublishRow)(), ""),
+            personalActive:=True, personalOpenNames:=Array.Empty(Of String)())
+        Assert.Equal(ExchangePublishPhase.Published, emptyOpen.Phase)
+        Assert.Equal(ExchangePublishText.StatePersonalNone(), emptyOpen.StateLine)
+
+        Dim applying As ExchangePublishModel = ExchangePublishModel.Build(
+            configured:=True, online:=True, publish:=False, thirdParty:=False,
+            snapshot:=ExchangePublishSnapshot.Empty, personalActive:=True, personalOpenNames:=New String() {"C"})
+        Assert.Equal(ExchangePublishPhase.Applying, applying.Phase)
+        Assert.Equal(ExchangePublishText.StateApplying(), applying.StateLine)
+
+        Dim offline As ExchangePublishModel = ExchangePublishModel.Build(
+            configured:=True, online:=False, publish:=False, thirdParty:=False,
+            snapshot:=snapshot, personalActive:=True, personalOpenNames:=New String() {"C"})
+        Assert.Equal(ExchangePublishPhase.Blocked, offline.Phase)
+        Assert.Equal(ExchangePublishText.StateNotConnected(), offline.StateLine)
     End Sub
 
     ' --- PublishedShares --------------------------------------------------------------------------------------------

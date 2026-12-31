@@ -18,6 +18,7 @@ Partial Public NotInheritable Class Localization
         AddExchangeVocabularyStrings()
 #End If
         AddShareStrings()       ' tray menu + the shared ShareText prose
+        AddProgramStateStrings() ' FMSWIN-1629: the PROGRAM-STATE sentence, in every language at once
         AddManagerContractStrings()
         AddSettingsDestinationStrings()
         AddManagerStrings()     ' the Share Manager main window
@@ -67,6 +68,7 @@ Partial Public NotInheritable Class Localization
         AddPhoneQuestionStrings()      ' ticket FMSWIN-0803: `exchange ask` / `exchange ask-cancel` CLI text
         AddKitSettingsStrings()        ' ticket FMSWIN-0401 (FMSWIN-0393 stage 12): Share Manager settings pages (startup, network, hosting, help)
         AddUiKitStrings()              ' shared WPF UI kit strings
+        AddAntivirusStrings()          ' ticket FMSWIN-1476: the Defender exclusion row of the help page
     End Sub
 
     ''' <summary>

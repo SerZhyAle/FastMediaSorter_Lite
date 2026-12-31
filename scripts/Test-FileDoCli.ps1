@@ -723,7 +723,12 @@ try {
         $w3RunOk = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'echo', 'w3-run-ok') -Timeout '5s' -LogPath $w3RunLog -Tail 5
         $w3RunFail = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'exit', '/b', '3') -Timeout '5s'
         $w3RunDet = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'echo', 'w3-det') -Detach -LogPath (Join-Path $scratch 'w3-run-det.log')
-        Check 'Invoke-FileDoCommand ok/fail/detach' ($w3RunOk.ok -and $w3RunOk.exitCode -eq 0 -and ($w3RunOk.tail -join '') -like '*w3-run-ok*' -and (-not $w3RunFail.ok) -and $w3RunFail.exitCode -eq 3 -and $w3RunDet.ok -and $w3RunDet.status -eq 'running' -and $w3RunDet.id -gt 0) ($w3RunDet | ConvertTo-Json -Compress)
+        Check 'Invoke-FileDoCommand ok/fail/detach' ($w3RunOk.ok -and $w3RunOk.exitCode -eq 0 -and ($w3RunOk.tail -join '') -like '*w3-run-ok*' -and (-not $w3RunFail.ok) -and $w3RunFail.exitCode -eq 3 -and $w3RunDet.ok -and $w3RunDet.status -eq 'running' -and $w3RunDet.id -gt 0 -and $w3RunDet.mode -eq 'filedo') ($w3RunDet | ConvertTo-Json -Compress)
+        $w3RunLong = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'ping -n 10 127.0.0.1 >nul') -Detach
+        $w3RunSt1 = Get-FileDoRunStatus -Run $w3RunLong
+        $w3RunStop = Stop-FileDoRun -Run $w3RunLong -Wait '5s'
+        $w3RunSt2 = Get-FileDoRunStatus -Run $w3RunLong
+        Check 'Get-FileDoRunStatus and Stop-FileDoRun (live)' ($w3RunLong.mode -eq 'filedo' -and $w3RunSt1.running -and $w3RunStop.ok -and (-not $w3RunSt2.running)) ("st1=$($w3RunSt1.status) stop=$($w3RunStop.status) st2=$($w3RunSt2.status)")
     } else {
         Write-Host '  INFO  filedo.exe not found on this host - running native fallback checks only' -ForegroundColor Yellow
         [IO.File]::WriteAllText($f1, "alpha-v2`n", $utf8NoBom)
@@ -1123,7 +1128,12 @@ try {
     $fbW3RunOk = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'echo', 'w3-fb-ok') -Timeout '5s' -LogPath $fbW3RunLog -Tail 5
     $fbW3RunFail = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'exit', '/b', '3') -Timeout '5s'
     $fbW3RunDet = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'echo', 'w3-fb-det') -Detach -LogPath (Join-Path $scratch 'w3-run-fb-det.log')
-    Check 'Fallback Invoke-FileDoCommand ok/fail/detach' ($fbW3RunOk.ok -and $fbW3RunOk.exitCode -eq 0 -and ($fbW3RunOk.tail -join '') -like '*w3-fb-ok*' -and (-not $fbW3RunFail.ok) -and $fbW3RunFail.exitCode -eq 3 -and $fbW3RunDet.ok -and $fbW3RunDet.status -eq 'running' -and $fbW3RunDet.id -gt 0)
+    Check 'Fallback Invoke-FileDoCommand ok/fail/detach' ($fbW3RunOk.ok -and $fbW3RunOk.exitCode -eq 0 -and ($fbW3RunOk.tail -join '') -like '*w3-fb-ok*' -and (-not $fbW3RunFail.ok) -and $fbW3RunFail.exitCode -eq 3 -and $fbW3RunDet.ok -and $fbW3RunDet.status -eq 'running' -and $fbW3RunDet.id -gt 0 -and $fbW3RunDet.mode -eq 'fallback')
+    $fbW3RunLong = Invoke-FileDoCommand -Program 'cmd.exe' -ArgumentList @('/c', 'ping -n 10 127.0.0.1 >nul') -Detach
+    $fbW3RunSt1 = Get-FileDoRunStatus -Run $fbW3RunLong
+    $fbW3RunStop = Stop-FileDoRun -Run $fbW3RunLong -Wait '5s'
+    $fbW3RunSt2 = Get-FileDoRunStatus -Run $fbW3RunLong
+    Check 'Fallback Get-FileDoRunStatus and Stop-FileDoRun' ($fbW3RunLong.mode -eq 'fallback' -and $fbW3RunSt1.running -and $fbW3RunStop.ok -and (-not $fbW3RunSt2.running)) ("st1=$($fbW3RunSt1.status) stop=$($fbW3RunStop.status) st2=$($fbW3RunSt2.status)")
 
     # --- 3. Telemetry validation (FILEDO_CLI_STATS_LOG) -----------------------
     Check 'FILEDO_CLI_STATS_LOG file written' ([IO.File]::Exists($statsLogPath))
@@ -1149,7 +1159,7 @@ try {
     $seenOps = @($statsRows | ForEach-Object { [string]$_.operation } | Sort-Object -Unique)
     $missingOps = @($wave2Ops | Where-Object { $seenOps -notcontains $_ })
     Check 'FILEDO_CLI_STATS_LOG records all Wave-2 operations' ($missingOps.Count -eq 0) "missing=$($missingOps -join ',')"
-    $wave3Ops = @('exists', 'exists-resolve', 'exists-batch', 'read-text', 'read-text-lines', 'read-text-batch', 'write-text', 'write-text-append', 'data validate', 'data get', 'data query', 'data append', 'data patch', 'link', 'lock acquire', 'lock status', 'lock release', 'unblock', 'prune', 'query dns', 'run')
+    $wave3Ops = @('exists', 'exists-resolve', 'exists-batch', 'read-text', 'read-text-lines', 'read-text-batch', 'write-text', 'write-text-append', 'data validate', 'data get', 'data query', 'data append', 'data patch', 'link', 'lock acquire', 'lock status', 'lock release', 'unblock', 'prune', 'query dns', 'run', 'run status', 'run cancel')
     $missingW3Ops = @($wave3Ops | Where-Object { $seenOps -notcontains $_ })
     Check 'FILEDO_CLI_STATS_LOG records all Wave-3 operations' ($missingW3Ops.Count -eq 0) "missing=$($missingW3Ops -join ',')"
 } finally {

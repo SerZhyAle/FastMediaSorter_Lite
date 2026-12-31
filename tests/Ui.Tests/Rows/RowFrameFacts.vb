@@ -573,7 +573,9 @@ Public NotInheritable Class RowFrameFacts
 
                 ' KitRows PART_Groups uses GroupsItemsControlAutomationPeer, which omits hidden groups.
                 Dim kitRows As New Sza.UiKit.Controls.KitRows(New SettingGroup() {primary, secondary}, bench.Session, bench.Host)
-                RowBench.LayoutElement(kitRows, 744.0, 2000.0)
+                Dim kitRowsHost As New Grid()
+                kitRowsHost.Children.Add(kitRows)
+                RowBench.LayoutElement(kitRowsHost, 744.0, 2000.0)
                 Dim groupsControl = RowBench.Descendants(Of GroupsItemsControl)(kitRows).FirstOrDefault()
                 Assert.NotNull(groupsControl)
                 Dim groupsPeer = UIElementAutomationPeer.CreatePeerForElement(groupsControl)

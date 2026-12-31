@@ -102,6 +102,8 @@ type Options struct {
 	// Command enables the remote command forwarder (DEVICE-EXCHANGE 1.18 item GC, ticket FMSWIN-0373).
 	// Listed only with Sealed.
 	Command bool
+	// RelayListenerCount advertises `relay-listener-count` (DEVICE-EXCHANGE 1.58 item KA) when WithRelay is set.
+	RelayListenerCount bool
 	// LogFile also writes every log line to <DataDir>/logs/exchange.log (the real layout of ticket 182
 	// L-1), so a test can scan the directory the way the manifest test of ticket 167 does.
 	LogFile bool
@@ -351,7 +353,7 @@ func StartServer(t TB, opt Options) *Env {
 	env.Engine = rendezvous.NewEngine(rendezvous.EngineConfig{
 		Params: env.Params, Accounts: env.Accounts, Dir: env.Dir, Pool: env.Pool, Verifier: env.Verifier,
 		Limiter: env.Limiter, LoginLimiter: env.LoginLimiter, Log: env.Log.Logger, Now: opt.Now, Audit: opt.Audit,
-		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command, StreamMarks: opt.StreamMarks},
+		PublicEndpoint: opt.PublicEndpoint, ServerVersion: serverVersion(opt), Features: rendezvous.Features{Cast: opt.Cast, Sealed: opt.Sealed, Schedule: opt.Schedule, Command: opt.Command, StreamMarks: opt.StreamMarks, RelayListenerCount: opt.RelayListenerCount},
 		Marks: env.Marks, MarksPageRecords: opt.MarksPageRecords, Relay: relayHandler,
 		Rand: opt.EngineRand, Settings: env.Settings, Notes: env.Notes, Tickets: env.Tickets, Files: env.Files, Circle: env.Circle,
 	})

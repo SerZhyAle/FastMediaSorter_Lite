@@ -133,6 +133,26 @@ foreach ($k in 'positioning', 'capabilities', 'retiredPhrases', 'profiles', 'edi
     if (-not $decl.PSObject.Properties[$k]) { Exit-Verdict 'Test-SitePositioning' 2 "$Facts has no '$k'" }
 }
 
+# Read every scanned surface in one batch, not one filedo process per file (FMSWIN-1621). A file named on its own is
+# still read on demand by Get-Text.
+function Get-ScanPattern($node) {
+    if ($node -is [System.Management.Automation.PSCustomObject]) {
+        foreach ($p in $node.PSObject.Properties) {
+            if ($p.Name -cin 'scan', 'competitorScan') { @($p.Value) } else { Get-ScanPattern $p.Value }
+        }
+    } elseif ($node -is [array]) {
+        foreach ($item in $node) { Get-ScanPattern $item }
+    }
+}
+$scanRels = @(Expand-Patterns ([string[]]@(Get-ScanPattern $decl)))
+if ($scanRels.Count) {
+    $scanTexts = Read-FileDoTexts -Path ([string[]]@($scanRels | ForEach-Object { Join-Path $Root $_ })) -Encoding 'utf-8' -MaxBytes '16MB'
+    foreach ($rel in $scanRels) {
+        $text = $scanTexts[[IO.Path]::GetFullPath((Join-Path $Root $rel))]
+        if ($null -ne $text) { $fileCache[$rel] = $text }
+    }
+}
+
 # --- 1: the source ---------------------------------------------------------------------------------
 $components = @($decl.positioning.components)
 $ids = @($components | ForEach-Object { [string]$_.id })

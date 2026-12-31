@@ -178,6 +178,9 @@ func TestEverySampleCoversATypeAndEveryTypeHasASample(t *testing.T) {
 	for _, s := range circleSamples() {
 		seen[s.e.TypeName()] = true
 	}
+	for _, s := range broadcastListenersSamples() {
+		seen[s.e.TypeName()] = true
+	}
 	for _, typ := range Types() {
 		if !seen[typ] {
 			t.Errorf("no sample for type %q", typ)
@@ -467,6 +470,93 @@ func TestBroadcastKeyframeHintRoundTripAndValidation(t *testing.T) {
 	}
 	if _, err := Decode([]byte(`{"schemaVersion":2,"type":"broadcast-keyframe-hint"}`)); !errors.Is(err, ErrMalformed) {
 		t.Fatalf("missing broadcastId: %v", err)
+	}
+}
+
+func broadcastListenersSamples() []struct {
+	name string
+	e    Envelope
+} {
+	return []struct {
+		name string
+		e    Envelope
+	}{
+		{"broadcast-listeners", &BroadcastListeners{BroadcastID: idC, RelayListeners: 2}},
+	}
+}
+
+// DEVICE-EXCHANGE 1.58 item KA: `listenerCount` is an optional boolean of broadcast-start and broadcast-update,
+// and `broadcast-listeners` reports a non-negative integer relayListeners (always serialized, 0 included).
+func TestBroadcastListenersRoundTripAndValidation(t *testing.T) {
+	yes := true
+	no := false
+	for _, tc := range []struct {
+		name string
+		in   Envelope
+		has  bool
+		val  bool
+	}{
+		{"start-nil", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast)}, false, false},
+		{"start-true", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast), ListenerCount: &yes}, true, true},
+		{"start-false", &BroadcastStart{Broadcast: json.RawMessage(sampleBroadcast), ListenerCount: &no}, true, false},
+		{"update-nil", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast)}, false, false},
+		{"update-true", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast), ListenerCount: &yes}, true, true},
+		{"update-false", &BroadcastUpdate{Broadcast: json.RawMessage(sampleBroadcast), ListenerCount: &no}, true, false},
+	} {
+		raw, err := Encode(tc.in)
+		if err != nil {
+			t.Fatalf("%s encode: %v", tc.name, err)
+		}
+		if has := bytes.Contains(raw, []byte(`"listenerCount"`)); has != tc.has {
+			t.Fatalf("%s listenerCount presence = %v, want %v (%s)", tc.name, has, tc.has, raw)
+		}
+		dec, err := Decode(raw)
+		if err != nil {
+			t.Fatalf("%s decode: %v", tc.name, err)
+		}
+		var got *bool
+		switch m := dec.(type) {
+		case *BroadcastStart:
+			got = m.ListenerCount
+		case *BroadcastUpdate:
+			got = m.ListenerCount
+		}
+		if tc.has && (got == nil || *got != tc.val) {
+			t.Fatalf("%s got %v, want %v", tc.name, got, tc.val)
+		}
+		if !tc.has && got != nil {
+			t.Fatalf("%s expected nil ListenerCount, got %v", tc.name, *got)
+		}
+	}
+
+	for _, n := range []int{0, 2} {
+		raw, err := Encode(&BroadcastListeners{BroadcastID: idC, RelayListeners: n})
+		if err != nil {
+			t.Fatalf("encode relayListeners=%d: %v", n, err)
+		}
+		want := fmt.Sprintf(`"relayListeners":%d`, n)
+		if !bytes.Contains(raw, []byte(want)) {
+			t.Fatalf("encoded frame missing %s: %s", want, raw)
+		}
+		dec, err := Decode(raw)
+		if err != nil {
+			t.Fatalf("decode relayListeners=%d: %v", n, err)
+		}
+		m, ok := dec.(*BroadcastListeners)
+		if !ok || m.BroadcastID != idC || m.RelayListeners != n {
+			t.Fatalf("decoded mismatch: %+v", dec)
+		}
+	}
+
+	for _, bad := range []string{
+		`{"schemaVersion":2,"type":"broadcast-listeners","relayListeners":0}`,
+		`{"schemaVersion":2,"type":"broadcast-listeners","broadcastId":"` + idC + `","relayListeners":-1}`,
+		`{"schemaVersion":2,"type":"broadcast-start","broadcast":` + sampleBroadcast + `,"listenerCount":"yes"}`,
+		`{"schemaVersion":2,"type":"broadcast-update","broadcast":` + sampleBroadcast + `,"listenerCount":1}`,
+	} {
+		if _, err := Decode([]byte(bad)); !errors.Is(err, ErrMalformed) {
+			t.Fatalf("expected ErrMalformed for %s, got %v", bad, err)
+		}
 	}
 }
 

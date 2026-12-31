@@ -50,6 +50,7 @@ Friend NotInheritable Class ExternalControlPage
 
     Private NotInheritable Class PageSnapshot
         Friend SwitchOn As Boolean
+        Friend PersonalLinked As Boolean
         Friend Entries As IReadOnlyList(Of ExternalControlEntry) = Array.Empty(Of ExternalControlEntry)()
         Friend EntryControllers As New Dictionary(Of String, IReadOnlyList(Of ExternalControlController))(StringComparer.Ordinal)
         Friend EntrySettings As New Dictionary(Of String, RemoteControlSettings)(StringComparer.Ordinal)
@@ -59,7 +60,9 @@ Friend NotInheritable Class ExternalControlPage
         Friend Pending As IReadOnlyList(Of ExternalControlPendingRequest) = Array.Empty(Of ExternalControlPendingRequest)()
     End Class
 
-    Friend Shared Function Build(ctx As ViewerPageContext, ports As ExternalControlPorts) As SettingsPage
+    Friend Shared Function Build(ctx As ViewerPageContext, ports As ExternalControlPorts,
+                                 Optional backend As IDevicesPageBackend = Nothing) As SettingsPage
+        Dim devicesBackend As IDevicesPageBackend = If(backend, ctx.Host.CreateDevicesBackend())
         Dim whoOpen As Boolean = False
         Dim accessState As New ExternalControlAccessUiState()
         Dim snap As PageSnapshot = CaptureSnapshot(ports)
@@ -90,7 +93,7 @@ Friend NotInheritable Class ExternalControlPage
             Function()
                 Dim s As PageSnapshot = readSnap()
                 Dim switchNow As Boolean = If(ports.Switch IsNot Nothing, ports.Switch.IsOn, s.SwitchOn)
-                Return ExternalControlModel.ChooseState(switchNow, s.Entries.Count, s.AnyNeedsSignIn, s.AnyLiveStream)
+                Return ExternalControlModel.ChooseState(switchNow OrElse s.PersonalLinked, s.Entries.Count, s.AnyNeedsSignIn, s.AnyLiveStream)
             End Function
         Dim toDevices As Func(Of CommandContext, Task) =
             Function(c)
@@ -108,14 +111,16 @@ Friend NotInheritable Class ExternalControlPage
         Dim isPersonalMode As Func(Of Boolean) =
             Function() ports.AccessMode IsNot Nothing AndAlso ports.AccessMode.Mode = RemoteControlAccessMode.Personal
 
-        Dim deviceGroup As SettingGroup = BuildDeviceGroup(ctx, ports, choice, toDevices, devicesAvailable, setSwitch)
+        Dim deviceGroup As SettingGroup = BuildDeviceGroup(ctx, ports, choice, toDevices, devicesAvailable, setSwitch,
+                                                           Function() readSnap().PersonalLinked)
         Dim waitingGrp As SettingGroup = WaitingGroup(ports, isPersonalMode)
         Dim controllersGroup As SettingGroup = BuildControllersGroup(ports, accessState, readSnap, Function() whoOpen, Sub() snap = CaptureSnapshot(ports))
         Dim verbsGrp As SettingGroup = ExternalControlPanel.BuildAcceptedVerbsGroup(ports, Function() readSnap().Verbs)
         Dim logList As ListSpec(Of ExternalControlLogRow) = BuildLogList(ports)
         Dim recentGrp As SettingGroup = RecentGroup(ports, logList)
 
-        Dim groups As New List(Of SettingGroup)()
+        ' FMSWIN-1488: External control stays a separate window that links to the dedicated "My devices" window.
+        Dim groups As New List(Of SettingGroup) From {BuildMyDevicesLinkGroup(ctx)}
         If ports.AccessMode IsNot Nothing Then
             waitingGrp.VisibleWhen = Function() Not isPersonalMode()
         End If
@@ -150,7 +155,7 @@ Friend NotInheritable Class ExternalControlPage
         Return New SettingsPage With {
             .Refresh = refreshSnap,
             .RefreshEvery = TimeSpan.FromSeconds(3),
-            .Subscribe = Function(changed) Subscribe(ports, accessState, viewState, changed),
+            .Subscribe = Function(changed) Subscribe(ports, devicesBackend, accessState, viewState, changed),
             .Commands = New KitCommand() {
                 New KitCommand(ExternalControlKeys.Close, W(ExternalControlKeys.Close),
                     Function(c)
@@ -163,6 +168,7 @@ Friend NotInheritable Class ExternalControlPage
     Private Shared Function CaptureSnapshot(ports As ExternalControlPorts) As PageSnapshot
         Dim nextSnap As New PageSnapshot With {
             .SwitchOn = ports.Switch IsNot Nothing AndAlso ports.Switch.IsOn,
+            .PersonalLinked = ExternalControlPanel.IsPersonalLinked(ports),
             .Verbs = If(ports.Verbs Is Nothing, Array.Empty(Of RemoteControlVerbInfo)(), ports.Verbs.Invoke()),
             .Pending = If(ports.Pending Is Nothing, Array.Empty(Of ExternalControlPendingRequest)(), ports.Pending.Snapshot())}
         Dim entries As IReadOnlyList(Of ExternalControlEntry) = If(ports.Entries Is Nothing, Array.Empty(Of ExternalControlEntry)(), ports.Entries.Invoke())
@@ -176,7 +182,8 @@ Friend NotInheritable Class ExternalControlPage
         Return nextSnap
     End Function
 
-    Private Shared Function Subscribe(ports As ExternalControlPorts, accessState As ExternalControlAccessUiState,
+    Private Shared Function Subscribe(ports As ExternalControlPorts, devicesBackend As IDevicesPageBackend,
+                                      accessState As ExternalControlAccessUiState,
                                       viewState As ExternalControlViewUiState, changed As Action) As IDisposable
         If changed Is Nothing Then Return Nothing
         Dim dispatcher As System.Windows.Threading.Dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher
@@ -196,6 +203,7 @@ Friend NotInheritable Class ExternalControlPage
         If ports.AccessMode IsNot Nothing Then AddHandler ports.AccessMode.Changed, onAccessMode
         If ports.Pending IsNot Nothing Then AddHandler ports.Pending.Changed, onPending
         If ports.Controller IsNot Nothing Then AddHandler ports.Controller.Changed, onController
+        Dim circleSub As IDisposable = If(devicesBackend Is Nothing, Nothing, devicesBackend.SubscribeCircle(post))
         Return New Unsubscribe(Sub()
                                    If accessState IsNot Nothing Then accessState.RequestRefresh = Nothing
                                    If viewState IsNot Nothing Then viewState.RequestRefresh = Nothing
@@ -203,6 +211,7 @@ Friend NotInheritable Class ExternalControlPage
                                    If ports.AccessMode IsNot Nothing Then RemoveHandler ports.AccessMode.Changed, onAccessMode
                                    If ports.Pending IsNot Nothing Then RemoveHandler ports.Pending.Changed, onPending
                                    If ports.Controller IsNot Nothing Then RemoveHandler ports.Controller.Changed, onController
+                                   circleSub?.Dispose()
                                End Sub)
     End Function
 
@@ -223,7 +232,8 @@ Friend NotInheritable Class ExternalControlPage
                                              choice As Func(Of ExternalControlStateChoice),
                                              toDevices As Func(Of CommandContext, Task),
                                              devicesAvailable As Func(Of Availability),
-                                             setSwitch As Action(Of Boolean)) As SettingGroup
+                                             setSwitch As Action(Of Boolean),
+                                             isLinked As Func(Of Boolean)) As SettingGroup
         Dim openExchange As New KitCommand(ExternalControlKeys.OpenExchange, W(ExternalControlKeys.OpenExchange), toDevices) With {
             .Glyph = "app.settings", .Availability = devicesAvailable}
         Dim signIn As New KitCommand(ExternalControlKeys.SignIn, W(ExternalControlKeys.SignIn), toDevices) With {
@@ -236,7 +246,9 @@ Friend NotInheritable Class ExternalControlPage
                 .Description = W(ExternalControlKeys.SwitchNote),
                 .Read = Function() ports.Switch IsNot Nothing AndAlso ports.Switch.IsOn,
                 .Write = setSwitch,
-                .DefaultValue = Function() False}}
+                .DefaultValue = Function() False,
+                .VisibleWhen = Function() Not isLinked()},
+            ExternalControlPanel.PersonalModeRow(isLinked, Nothing)}
 
         ' FMSWIN-1379: the switch and the grants save, the refusal of an elevated program stays - say it where they are set.
         Dim elevated As Boolean = SingleInstanceProtocol.IsProcessElevated()
@@ -458,6 +470,22 @@ Friend NotInheritable Class ExternalControlPage
             .CopyText = Function() String.Join(Environment.NewLine,
                 ExternalControlModel.RecentLines(ports.ReadLog(FullLogTail),
                                                  ExternalControlWords.LineWords(ports.VerbSummary), Integer.MaxValue))}
+    End Function
+
+    ' ---- My devices link (FMSWIN-1488) ---------------------------------------------------------------------
+
+    Private Shared Function BuildMyDevicesLinkGroup(ctx As ViewerPageContext) As SettingGroup
+        Return New SettingGroup("my-devices-link", String.Empty) With {
+            .Collapsible = False,
+            .InitiallyOpen = True,
+            .DynamicRows = Function() New SettingBase() {
+                New ActionSetting("my-devices-link-row", W(ExternalControlKeys.MyDevices)) With {
+                    .Commands = New KitCommand() {
+                        New KitCommand(ExternalControlElementIds.MyDevices, W(ExternalControlKeys.MyDevices),
+                            Function(c)
+                                ctx.Host.OpenMyDevices()
+                                Return Task.CompletedTask
+                            End Function) With {.Glyph = "nav.forward"}}}}}
     End Function
 
     ' ---- Dialogs ------------------------------------------------------------------------------------------

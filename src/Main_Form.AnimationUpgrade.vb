@@ -54,8 +54,9 @@ Partial Public Class Main_Form
     ''' hidden - the editor decodes its own copy and a save would flatten the animation.</summary>
     Private ReadOnly Property IsAnimationPreviewShown As Boolean
         Get
-            ' Also while an animation video opens or plays over the first frame (spec 242 rule 21, Main_Form.AnimationVideo.vb).
-            Return animation_Upgrade.IsPreviewShown OrElse IsAnimationVideoActive()
+            ' Also while an animation video opens or plays over the first frame (spec 242 rule 21, Main_Form.AnimationVideo.vb),
+            ' or while frame-by-frame WebP streaming is active (Main_Form.WebpStreaming.vb).
+            Return animation_Upgrade.IsPreviewShown OrElse IsAnimationVideoActive() OrElse IsWebpStreamingActive()
         End Get
     End Property
 
@@ -66,6 +67,7 @@ Partial Public Class Main_Form
         ' A playing animation video is not a GDI+ animation either (gif_Restart_Image_Ref is Nothing), and the facts of the
         ' animation it shows are those of the first frame under it (spec 242 rule 21).
         If IsAnimationVideoShown() Then Return AnimationVideoStagedInfo()
+        If IsWebpStreamingActive() Then Return WebpStreamingStagedInfo()
         Return If(animation_Upgrade.Phase = AnimationUpgradePhase.TooLong, animation_Preview_Info, Nothing)
     End Function
 
@@ -85,6 +87,9 @@ Partial Public Class Main_Form
         ' Spec 242 (T-6): try the animated graphics through video route first (bypasses 400 Mpx limit for video)
         If TryStartAnimationVideo(picture, info) Then Return
 
+        ' Frame-by-frame streaming WEBP playback when FFmpeg video is unavailable or disabled (FMSWIN-1576)
+        If TryStartWebpStreaming(picture, info, Current_File_Name, media_Generation) Then Return
+
         animation_Upgrade.ShowPreview(media_Generation, Current_File_Name, info.IsTooLong)
         animation_Preview_Info = info
         If info.IsTooLong Then
@@ -101,6 +106,7 @@ Partial Public Class Main_Form
     ''' <summary>The picture left the screen (navigation, a file operation, closing): the stand-in no longer
     ''' awaits anything, and our status line goes with it.</summary>
     Private Sub LeaveAnimationUpgrade()
+        StopWebpStreaming(keepCurrentFrame:=False)
         If AnimationVideoInputFor(Current_File_Name) Is Nothing Then
             ReleaseAnimationVideoCurrent()
         End If
@@ -113,6 +119,7 @@ Partial Public Class Main_Form
     ''' <summary>The user turned the first frame in place (R): swapping the animation in would undo that, so it
     ''' stays as the user left it.</summary>
     Private Sub HoldAnimationPreview()
+        StopWebpStreaming(keepCurrentFrame:=True)
         ReleaseAnimationVideoCurrent()
         If animation_Upgrade.Phase <> AnimationUpgradePhase.Preparing Then Return
         animation_Upgrade.Hold()

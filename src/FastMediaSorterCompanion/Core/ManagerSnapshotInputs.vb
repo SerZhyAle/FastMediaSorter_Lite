@@ -109,6 +109,8 @@ Friend NotInheritable Class ManagerSnapshotInputs
     ' SFTP folders
     Friend Property SftpInstalled As Boolean
     Friend Property ServerFeaturesOn As Boolean
+    Friend Property StrictServerFeaturesOn As Boolean
+    Friend Property PersonalCircleActive As Boolean
     Friend Property ServiceHost As Boolean
     Friend Property WorkerAvailable As Boolean
     Friend Property WorkerAnswered As Boolean
@@ -117,6 +119,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
     Friend Property FolderCount As Integer
     Friend Property PortWarning As String = ""
     Friend Property PortVerdict As PortVerdict = PortVerdict.NotChecked
+    Friend Property FirewallBlockRuleFound As Boolean
     Friend Property PortBlockedLine As String = ""
     Friend Property Refusal As String = ""
 
@@ -189,6 +192,8 @@ Friend NotInheritable Class ManagerSnapshotInputs
         Dim workerAvailable As Boolean = WorkerProcess.IsAvailable()
         inputs.WorkerAvailable = workerAvailable
         inputs.SftpInstalled = InstallComponentSelection.Current.Sharing AndAlso workerAvailable
+        inputs.StrictServerFeaturesOn = ServerFeatures.IsStrictEnabled()
+        inputs.PersonalCircleActive = ServerFeatures.IsPersonalCircleActive()
         inputs.ServerFeaturesOn = ServerFeatures.IsEnabled()
         inputs.WorkerAnswered = st IsNot Nothing
         inputs.StatusReadAt = statusReadAt
@@ -336,9 +341,13 @@ Friend NotInheritable Class ManagerSnapshotInputs
         If background.AutostartRead Then AutostartOn = background.Autostart
         ScheduledPaused = background.Paused
         PausedRead = background.PausedRead
-        ExchangeServerKind = background.ExchangeKind
         FileDoPresent = background.FileDoPresent
         If background.LocalServerHasAccount.HasValue Then LocalServerHasAccount = background.LocalServerHasAccount
+        If background.ExchangeKind = ExchangeRunKind.Stopped AndAlso LocalServerHasAccount.HasValue AndAlso Not LocalServerHasAccount.Value Then
+            ExchangeServerKind = ExchangeRunKind.NotConfigured
+        Else
+            ExchangeServerKind = background.ExchangeKind
+        End If
         ApplyScheduledOperations(background.Operations, now)
     End Sub
 
@@ -379,6 +388,8 @@ Friend NotInheritable Class ManagerSnapshotInputs
         result.SftpInstalled = source.SftpInstalled
         result.WorkerAvailable = source.SftpInstalled
         result.ServerFeaturesOn = source.ServerFeaturesOn
+        result.StrictServerFeaturesOn = source.StrictServerFeaturesOn
+        result.PersonalCircleActive = source.PersonalCircleActive
         result.ServiceHost = source.ServiceHost
         result.WorkerAnswered = source.WorkerAnswered
         result.SftpRunning = source.SftpRunning
@@ -386,6 +397,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
         result.FolderCount = source.FolderCount
         result.PortWarning = If(source.PortWarning, "")
         result.PortVerdict = source.PortVerdict
+        result.FirewallBlockRuleFound = source.FirewallBlockRuleFound
         result.PortBlockedLine = If(source.PortBlockedLine, "")
         result.Refusal = If(source.Refusal, "")
         result.AccountOffered = source.AccountOffered
@@ -427,6 +439,8 @@ Friend NotInheritable Class ManagerSnapshotInputs
         Return New OverviewInputs With {
             .SftpInstalled = SftpInstalled,
             .ServerFeaturesOn = ServerFeaturesOn,
+            .StrictServerFeaturesOn = StrictServerFeaturesOn,
+            .PersonalCircleActive = PersonalCircleActive,
             .ServiceHost = ServiceHost,
             .WorkerAnswered = WorkerAnswered,
             .SftpRunning = SftpRunning,
@@ -434,6 +448,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .FolderCount = FolderCount,
             .PortWarning = If(PortWarning, ""),
             .PortVerdict = PortVerdict,
+            .FirewallBlockRuleFound = FirewallBlockRuleFound,
             .PortBlockedLine = If(PortBlockedLine, ""),
             .Refusal = If(Refusal, ""),
             .AccountOffered = AccountOffered,
@@ -462,6 +477,8 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .ArmedOperations = ScheduledArmed,
             .SftpInstalled = SftpInstalled,
             .ServerFeaturesOn = ServerFeaturesOn,
+            .StrictServerFeaturesOn = StrictServerFeaturesOn,
+            .PersonalCircleActive = PersonalCircleActive,
             .WorkerAvailable = WorkerAvailable,
             .Refusal = If(Refusal, ""),
             .WorkerAnswered = WorkerAnswered,
@@ -470,6 +487,7 @@ Friend NotInheritable Class ManagerSnapshotInputs
             .FolderCount = FolderCount,
             .PortWarning = If(PortWarning, ""),
             .PortVerdict = PortVerdict,
+            .FirewallBlockRuleFound = FirewallBlockRuleFound,
             .ScheduledInstalled = ScheduledInstalled,
             .OperationsRead = OperationsRead,
             .PausedRead = PausedRead,

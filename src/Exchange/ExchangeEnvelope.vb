@@ -342,11 +342,12 @@ Friend NotInheritable Class ExchangeEnvelopeTable
         Row("published", T("resourceId", True), N("publicPort", ExchangeOmit.WhenUnset))
         Row("unpublish", T("resourceId", True))
         ' `verifiers` (item BF, item DV): left out when never set; `[]` when set and empty (the relay checks nobody).
-        Row("broadcast-start", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset), F("keyframeHint", ExchangeOmit.WhenUnset))
+        Row("broadcast-start", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset), F("keyframeHint", ExchangeOmit.WhenUnset), F("listenerCount", ExchangeOmit.WhenUnset))
         Row("broadcast-started", T("broadcastId", True))
-        Row("broadcast-update", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset), F("keyframeHint", ExchangeOmit.WhenUnset))
+        Row("broadcast-update", R("broadcast", True), N("maxListeners", ExchangeOmit.WhenUnset), RL("verifiers", ExchangeOmit.WhenUnset), F("keyframeHint", ExchangeOmit.WhenUnset), F("listenerCount", ExchangeOmit.WhenUnset))
         Row("broadcast-end", T("broadcastId", True))
         Row("broadcast-keyframe-hint", T("broadcastId", True))
+        Row("broadcast-listeners", T("broadcastId", True), N("relayListeners"))
         Row("pairing-request")
         Row("pairing-code", T("code", True), T("expiresAt"))
         Row("revoke", T("deviceId", True))
@@ -667,43 +668,55 @@ Friend NotInheritable Class ExchangeEnvelopeCodec
             Throw New ExchangeWireException(ExchangeWireError.Malformed, "not JSON")
         End Try
         Using doc
-            Dim root As JsonElement = doc.RootElement
-            If root.ValueKind <> JsonValueKind.Object Then Throw New ExchangeWireException(ExchangeWireError.Malformed, "not an object")
+            Try
+                Dim root As JsonElement = doc.RootElement
+                If root.ValueKind <> JsonValueKind.Object Then Throw New ExchangeWireException(ExchangeWireError.Malformed, "not an object")
 
-            Dim version As JsonElement = Nothing
-            Dim versionNumber As Integer
-            If Not root.TryGetProperty("schemaVersion", version) OrElse version.ValueKind <> JsonValueKind.Number OrElse
-               Not version.TryGetInt32(versionNumber) OrElse versionNumber <> ExchangeWire.SchemaVersion Then
-                Throw New ExchangeWireException(ExchangeWireError.Schema, "unsupported schemaVersion")
-            End If
-
-            Dim typeElement As JsonElement = Nothing
-            If Not root.TryGetProperty("type", typeElement) Then Throw New ExchangeWireException(ExchangeWireError.NoType, "no type")
-            If typeElement.ValueKind <> JsonValueKind.String Then Throw New ExchangeWireException(ExchangeWireError.Malformed, "type is not a string")
-            Dim typeName As String = typeElement.GetString()
-            If String.IsNullOrEmpty(typeName) Then Throw New ExchangeWireException(ExchangeWireError.NoType, "no type")
-
-            Dim env As New ExchangeEnvelope(typeName)
-            Dim specs As ExchangeMemberSpec() = ExchangeEnvelopeTable.Find(typeName)
-            If specs Is Nothing Then Return env
-
-            For Each s As ExchangeMemberSpec In specs
-                Dim el As JsonElement = Nothing
-                If Not root.TryGetProperty(s.Name, el) Then
-                    If s.Required Then Throw New ExchangeWireException(ExchangeWireError.Malformed, s.Name & " is required")
-                    Continue For
+                Dim version As JsonElement = Nothing
+                Dim versionNumber As Integer
+                If Not root.TryGetProperty("schemaVersion", version) OrElse version.ValueKind <> JsonValueKind.Number OrElse
+                   Not version.TryGetInt32(versionNumber) OrElse versionNumber <> ExchangeWire.SchemaVersion Then
+                    Throw New ExchangeWireException(ExchangeWireError.Schema, "unsupported schemaVersion")
                 End If
-                ReadMember(env, s, el)
-            Next
-            Return env
+
+                Dim typeElement As JsonElement = Nothing
+                If Not root.TryGetProperty("type", typeElement) Then Throw New ExchangeWireException(ExchangeWireError.NoType, "no type")
+                If typeElement.ValueKind <> JsonValueKind.String Then Throw New ExchangeWireException(ExchangeWireError.Malformed, "type is not a string")
+                Dim typeName As String = ReadString(typeElement, "type has an invalid string escape")
+                If String.IsNullOrEmpty(typeName) Then Throw New ExchangeWireException(ExchangeWireError.NoType, "no type")
+
+                Dim env As New ExchangeEnvelope(typeName)
+                Dim specs As ExchangeMemberSpec() = ExchangeEnvelopeTable.Find(typeName)
+                If specs Is Nothing Then Return env
+
+                For Each s As ExchangeMemberSpec In specs
+                    Dim el As JsonElement = Nothing
+                    If Not root.TryGetProperty(s.Name, el) Then
+                        If s.Required Then Throw New ExchangeWireException(ExchangeWireError.Malformed, s.Name & " is required")
+                        Continue For
+                    End If
+                    ReadMember(env, s, el)
+                Next
+                Return env
+            Catch ex As InvalidOperationException
+                Throw New ExchangeWireException(ExchangeWireError.Malformed, "invalid string escape")
+            End Try
         End Using
+    End Function
+
+    Private Shared Function ReadString(el As JsonElement, message As String) As String
+        Try
+            Return If(el.GetString(), "")
+        Catch ex As InvalidOperationException
+            Throw New ExchangeWireException(ExchangeWireError.Malformed, message)
+        End Try
     End Function
 
     Private Shared Sub ReadMember(env As ExchangeEnvelope, s As ExchangeMemberSpec, el As JsonElement)
         Select Case s.Kind
             Case ExchangeMemberKind.Text
                 If el.ValueKind <> JsonValueKind.String Then Throw Bad(s)
-                Dim v As String = el.GetString()
+                Dim v As String = ReadString(el, s.Name & " has the wrong shape")
                 If s.Required AndAlso String.IsNullOrEmpty(v) Then Throw Bad(s)
                 env.SetText(s.Name, v)
             Case ExchangeMemberKind.Number
@@ -761,7 +774,7 @@ Friend NotInheritable Class ExchangeEnvelopeCodec
         Dim list As New List(Of String)
         For Each item As JsonElement In el.EnumerateArray()
             If item.ValueKind <> JsonValueKind.String Then Throw Bad(s)
-            list.Add(item.GetString())
+            list.Add(ReadString(item, s.Name & " has the wrong shape"))
         Next
         Return list
     End Function

@@ -3,6 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Threading
 Imports System.Threading.Tasks
 Imports Sza.UiKit.Model
 
@@ -22,7 +23,7 @@ Friend NotInheritable Class DisksPage
                                       Localization.T("монтирование"), Localization.T("автозапуск"), Localization.T("буква диска")},
             .Availability = Function() If(Not ctx.ServerFeaturesOn, Availability.Absent,
                                           If(ctx.DiskSharingSupported(), Availability.Ready,
-                                             Availability.Broken(DiskSharing.UnavailableText(ctx.LastStatus), ManagerCommand(ctx)))),
+                                             Availability.Broken(DiskSharing.UnavailableText(ctx.LastStatus), BrokenCommand(ctx)))),
             .Content = Function() Build(ctx)}
     End Function
 
@@ -62,6 +63,7 @@ Friend NotInheritable Class DisksPage
                     .MinWidth = 220, .Weight = 3, .Trim = ColumnTrim.Middle, .LtrValue = True, .Priority = 5}},
             .Details = Function(d) DetailsOf(ctx, d),
             .Commands = New KitCommand() {
+                RepairStateCommand(ctx, CommandRank.Normal),
                 AddCommand(ctx, ready),
                 New KitCommand("disks.open", Localization.T("Открыть.."),
                     Function(c) DiskOptionsDialog.OpenAsync(c.Session, ctx, DiskOptionsMode.Open, one(c))) With {
@@ -157,6 +159,51 @@ Friend NotInheritable Class DisksPage
             Function(c) DiskOptionsDialog.OpenAsync(c.Session, ctx, DiskOptionsMode.Add, Nothing)) With {
             .Glyph = "action.add", .Rank = CommandRank.Primary, .Shortcut = "Insert",
             .CanRun = Function(c) ready()}
+    End Function
+
+    Private Shared Function BrokenCommand(ctx As ManagerPageContext) As KitCommand
+        Return If(ctx.CanRepairDiskState(), RepairStateCommand(ctx), ManagerCommand(ctx))
+    End Function
+
+    ''' <summary>Primary as the one button of the broken page; the list keeps «add» as its only primary command.</summary>
+    Private Shared Function RepairStateCommand(ctx As ManagerPageContext,
+                                               Optional rank As CommandRank = CommandRank.Primary) As KitCommand
+        Return New KitCommand("disks.repair-state", Localization.T("Исправить доступ.."),
+            Async Function(c)
+                Dim job As New ProgressDialog("disk-repair-state",
+                    Localization.T("Исправление доступа к папке дисков"),
+                    Async Function(sink, ct)
+                        sink.Report(Nothing, Localization.T("Исправляю доступ.."))
+                        Dim r As ServiceControl.ManageResult = Await ServiceCommandRunner.RunAsync(
+                            ServiceControl.ManageAction.RepairDiskState, Nothing, Nothing)
+                        Return ServiceCommands.JobOf(r)
+                    End Function) With {
+                    .Width = DialogWidth.Narrow,
+                    .CanCancel = False,
+                    .CloseWhenDone = True}
+                Await c.Session.RunAsync(job)
+                Await ctx.RefreshDiskStatusAsync(CancellationToken.None)
+                Await c.Session.RefreshAsync()
+            End Function) With {
+            .Glyph = "action.reconnect",
+            .Rank = rank,
+            .Place = CommandPlace.Bar,
+            .Elevated = True,
+            .Visible = Function() ctx.CanRepairDiskState(),
+            .CanRun = Function(c) Not ctx.Disks.IsBusy,
+            .Confirm = Function(c) RepairStateQuestion()}
+    End Function
+
+    Friend Shared Function RepairStateQuestion() As QuestionDialog
+        Return New QuestionDialog("disk-repair-state",
+            Localization.T("Исправить доступ к папке дисков?"),
+            Localization.T("Служебная папка дисков FileDO осталась от другого режима работы и недоступна. Перенести её в сторону, чтобы диски снова заработали?")) With {
+            .Detail = Localization.T("Windows запросит подтверждение администратора один раз. Сохранённые пароли режима службы останутся защищёнными и не откроются обычному пользователю - при необходимости программа спросит пароль заново."),
+            .Severity = Tone.Warning,
+            .Width = DialogWidth.Medium,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("repair", Localization.T("Исправить"), AnswerRole.Affirmative) With {.Elevated = True}}}
     End Function
 
     Private Shared Function ManagerCommand(ctx As ManagerPageContext) As KitCommand

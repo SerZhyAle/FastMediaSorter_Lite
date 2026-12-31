@@ -362,4 +362,28 @@ Public Class ExchangePublishPlanTests
         End Try
     End Sub
 
+    <Fact>
+    Public Sub Plan_attaches_drive_metadata_only_to_whole_drives_and_keeps_os_label_separate_from_rename()
+        Dim st As New WorkerStatus With {
+            .Running = True, .ListenPort = 2222, .Username = "fms", .Password = "Zk7PmQ2wXr9TzS4vGnHb3JdL", .Fingerprint = Fp,
+            .Roots = New List(Of ShareFolder) From {
+                New ShareFolder With {.name = "D", .hostPath = "D:\"},
+                New ShareFolder With {.name = "Photos", .hostPath = "D:\Photos"}
+            },
+            .Reachability = New WorkerReachability With {.LanAddress = "192.168.1.50"}}
+        Dim p As ExchangePublishInputs = Inputs(st)
+        p.LabelFor = Function(hostPath) If(String.Equals(hostPath, "D:\", StringComparison.OrdinalIgnoreCase), "Films", "")
+        p.DriveFor = Function(normHost) New ExchangeResourceDrive(normHost.Substring(0, 1), "sz840gb", "fixed", 227633266688L, 901943132160L)
+
+        Dim plan As ExchangePublishPlan = ExchangePublishPlan.Build(p)
+        Assert.Equal(ExchangePublishBlock.None, plan.Block)
+        Dim driveShare As ExchangePlannedShare = plan.Find("D")
+        Dim folderShare As ExchangePlannedShare = plan.Find("Photos")
+        Assert.NotNull(driveShare.Drive)
+        Assert.Equal("Films", driveShare.DisplayName)
+        Assert.Equal("D", driveShare.Drive.Letter)
+        Assert.Equal("sz840gb", driveShare.Drive.VolumeLabel)
+        Assert.Null(folderShare.Drive)
+    End Sub
+
 End Class

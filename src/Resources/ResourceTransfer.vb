@@ -21,6 +21,49 @@ Imports System.Threading
 Friend Module ResourceTransfer
 
     Private Const HResultFileExists As Integer = &H80070050
+    Private ReadOnly MinSftpUtc As New Date(1970, 1, 1, 0, 0, 1, DateTimeKind.Utc)
+    Private ReadOnly MaxSftpUtc As New Date(2105, 12, 31, 23, 59, 59, DateTimeKind.Utc)
+    Friend Const ModifiedTimeToleranceSeconds As Double = 2.0
+
+    Private Function NormalizeUtc(value As Date) As Date
+        If value.Kind = DateTimeKind.Utc Then Return value
+        If value.Kind = DateTimeKind.Local Then Return value.ToUniversalTime()
+        Return DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    End Function
+
+    Friend Function IsValidTimestampForProvider(kind As ResourceKind, utc As Date) As Boolean
+        If utc = Date.MinValue Then Return False
+        Dim normalized As Date = NormalizeUtc(utc)
+        If kind = ResourceKind.Sftp Then
+            Return normalized >= MinSftpUtc AndAlso normalized <= MaxSftpUtc
+        End If
+        Return normalized.Year >= 1601 AndAlso normalized.Year <= 9999
+    End Function
+
+    Friend Function ModifiedTimesMatch(expectedUtc As Date, actualUtc As Date) As Boolean
+        If expectedUtc = Date.MinValue OrElse actualUtc = Date.MinValue Then Return False
+        Return Math.Abs((NormalizeUtc(actualUtc) - NormalizeUtc(expectedUtc)).TotalSeconds) <= ModifiedTimeToleranceSeconds
+    End Function
+
+    ''' <summary>Best-effort timestamp preservation on a staged file before rename into place.
+    ''' Returns True only when read-back stat confirms the timestamp within tolerance.</summary>
+    Friend Function TryPreserveModifiedTime(provider As IFileSystemProvider,
+                                              remoteStagePath As String,
+                                              sourceLastWriteUtc As Date) As Boolean
+        If provider Is Nothing OrElse Not IsValidTimestampForProvider(provider.Kind, sourceLastWriteUtc) Then
+            Return False
+        End If
+        Dim setter As ISetLastWriteTimeProvider = TryCast(provider, ISetLastWriteTimeProvider)
+        If setter Is Nothing Then Return False
+        Dim utc As Date = NormalizeUtc(sourceLastWriteUtc)
+        Try
+            setter.SetLastWriteTimeUtc(remoteStagePath, utc)
+            Dim readBack As StatResult = ResourceProviderCalls.Stat(provider, remoteStagePath)
+            Return readBack.Outcome = StatOutcome.Found AndAlso ModifiedTimesMatch(utc, readBack.Entry.LastWriteUtc)
+        Catch
+            Return False
+        End Try
+    End Function
 
     Private Function DestinationExists() As IOException
         Return New IOException("The destination file already exists.", HResultFileExists)
@@ -31,7 +74,9 @@ Friend Module ResourceTransfer
     Friend Sub UploadVerified(provider As IFileSystemProvider, localSource As String, remoteDest As String,
                               overwrite As Boolean, Optional progress As IProgress(Of Long) = Nothing,
                               Optional ct As CancellationToken = Nothing)
-        Dim expected As Long = New FileInfo(localSource).Length
+        Dim sourceInfo As New FileInfo(localSource)
+        Dim expected As Long = sourceInfo.Length
+        Dim sourceUtc As Date = sourceInfo.LastWriteTimeUtc
         Dim destinationExisted As Boolean = ProbeExists(provider, remoteDest, Nothing)
         ' Refused before a byte is sent: finding the collision after 2 GB would waste them.
         If destinationExisted AndAlso Not overwrite Then Throw DestinationExists()
@@ -39,6 +84,7 @@ Friend Module ResourceTransfer
         Dim part As String = remoteDest & FileManager.Partial_Move_Suffix
         provider.Upload(localSource, part, progress, ct)
         RequireLength(provider, part, expected)
+        TryPreserveModifiedTime(provider, part, sourceUtc)
 
         If destinationExisted Then provider.DeleteFile(remoteDest)
         provider.Rename(part, remoteDest)
@@ -62,6 +108,12 @@ Friend Module ResourceTransfer
             Dim arrived As Long = New FileInfo(part).Length
             If source.Length >= 0 AndAlso arrived <> source.Length Then
                 Throw New IOException("Downloaded " & arrived.ToString() & " of " & source.Length.ToString() & " bytes.")
+            End If
+            If IsValidTimestampForProvider(ResourceKind.Local, source.LastWriteUtc) Then
+                Try
+                    File.SetLastWriteTimeUtc(part, NormalizeUtc(source.LastWriteUtc))
+                Catch
+                End Try
             End If
             File.Move(part, localDest, overwrite)
         Catch

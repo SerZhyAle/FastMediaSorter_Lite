@@ -48,7 +48,7 @@ $wanted = @(
     'Get-LedgerLockProblem', 'Get-ApprovedLedger', 'Undo-AppliedGrants', 'Write-GrantRecovery',
     'Get-StateLockName', 'Enter-StateLock', 'Grant-Roots', 'Revoke-Roots', 'Write-Log',
     'Write-GrantIntent', 'Remove-GrantIntents', 'Resolve-StaleGrantIntents',
-    'Get-StagedExePath', 'Get-FileDoRoot', 'Get-ServiceBinPath', 'Get-WantedServiceAccount', 'Get-OwnerSid', 'Move-UntrustedWorkerStateAside')
+    'Get-StagedExePath', 'Get-FileDoRoot', 'Get-ServiceBinPath', 'Get-WantedServiceAccount', 'Get-OwnerSid', 'Move-UntrustedWorkerStateAside', 'Move-ServiceWorkerStateAside')
 $defs = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $wanted -contains $n.Name }, $true)
 $missing = @($wanted | Where-Object { $name = $_; -not ($defs | Where-Object { $_.Name -eq $name }) })
 if ($missing.Count -gt 0) { Exit-Verdict 'ShareServiceHelperLogic' 2 "not found in the helper: $($missing -join ', ')" }
@@ -481,25 +481,65 @@ try {
     Check 'account: no known installation root never selects LocalSystem' ((Get-WantedServiceAccount) -eq 'NT AUTHORITY\LocalService') (Get-WantedServiceAccount)
 } finally { Remove-FileDoItem -Path $acctRoot -Permanent -IgnoreErrors }
 
-# ------------------------------------ 11. a stale filedo-state owned by someone else is set aside ----
-# The worker reuses <DataDir>\filedo-state only when the system or an administrator owns it. The
+# ------------------------------------ 11. a stale filedo-state / disk-credentials owned by someone else is set aside ----
+# The worker reuses <DataDir>\filedo-state and <DataDir>\disk-credentials only when the system or an administrator owns it. The
 # directory just created is owned by whoever runs this test, so the trusted SIDs are swapped per case.
 $sandbox = New-Sandbox
 try {
     $stateDir = Join-Path $sandbox 'filedo-state'
+    $credDir = Join-Path $sandbox 'disk-credentials'
     New-FileDoDirectory -Path $stateDir | Out-Null
+    New-FileDoDirectory -Path $credDir | Out-Null
     [void](Write-FileDoText -Path (Join-Path $stateDir 'planted.txt') -Text "x`r`n" -Replace)
+    [void](Write-FileDoText -Path (Join-Path $credDir 'planted.dpapi') -Text "y`r`n" -Replace)
     $realOwner = (Get-Acl -LiteralPath $stateDir).GetOwner([Security.Principal.SecurityIdentifier]).Value
     $SidSystem = $realOwner; $SidAdmins = $realOwner
     Move-UntrustedWorkerStateAside
-    Check 'state: a directory owned by the system or an administrator is left in place' (Test-FileDoPath -Path $stateDir -PathType Container)
+    Check 'state: a directory owned by the system or an administrator is left in place' ((Test-FileDoPath -Path $stateDir -PathType Container) -and (Test-FileDoPath -Path $credDir -PathType Container))
     $SidSystem = 'S-1-5-18'; $SidAdmins = 'S-1-5-99-1'
     Move-UntrustedWorkerStateAside
-    $aside = @(Get-FileDoDirectories -Path $sandbox -Depth 1 | Where-Object { $_.name -like 'filedo-state.untrusted-*' })
-    Check 'state: a directory owned by anyone else is renamed, not deleted' (-not (Test-FileDoPath -Path $stateDir) -and $aside.Count -eq 1 -and (Test-FileDoPath -Path (Join-Path $aside[0].fullPath 'planted.txt')))
-    Check 'state: ...and the move is logged' (@($script:LogLines | Where-Object { $_ -like 'moving*filedo-state*aside*' }).Count -eq 1)
+    $asideState = @(Get-FileDoDirectories -Path $sandbox -Depth 1 | Where-Object { $_.name -like 'filedo-state.untrusted-*' })
+    $asideCred = @(Get-FileDoDirectories -Path $sandbox -Depth 1 | Where-Object { $_.name -like 'disk-credentials.untrusted-*' })
+    Check 'state: a directory owned by anyone else is renamed, not deleted' (-not (Test-FileDoPath -Path $stateDir) -and -not (Test-FileDoPath -Path $credDir) -and $asideState.Count -eq 1 -and $asideCred.Count -eq 1 -and (Test-FileDoPath -Path (Join-Path $asideState[0].fullPath 'planted.txt')) -and (Test-FileDoPath -Path (Join-Path $asideCred[0].fullPath 'planted.dpapi')))
+    Check 'state: ...and the move is logged' (@($script:LogLines | Where-Object { $_ -like 'moving*filedo-state*aside*' }).Count -eq 1 -and @($script:LogLines | Where-Object { $_ -like 'moving*disk-credentials*aside*' }).Count -eq 1)
     Move-UntrustedWorkerStateAside
     Check 'state: no directory is nothing to do' ($true)
+} finally { Remove-Sandbox $sandbox; $SidSystem = $me; $SidAdmins = $me }
+
+# ------------------------------------ 12. service -> ordinary mode moves SYSTEM/Admins state aside ----
+$sandbox = New-Sandbox
+try {
+    $stateDir = Join-Path $sandbox 'filedo-state'
+    $credDir = Join-Path $sandbox 'disk-credentials'
+    New-FileDoDirectory -Path $stateDir | Out-Null
+    New-FileDoDirectory -Path $credDir | Out-Null
+    [void](Write-FileDoText -Path (Join-Path $stateDir 'events.jsonl') -Text "e`r`n" -Replace)
+    [void](Write-FileDoText -Path (Join-Path $credDir 'secret.dpapi') -Text "s`r`n" -Replace)
+    # User-owned folders must stay untouched when switching back from service mode.
+    $SidSystem = 'S-1-5-18'; $SidAdmins = 'S-1-5-99-1'
+    Move-ServiceWorkerStateAside
+    Check 'service-state: user-owned state directories are left in place' ((Test-FileDoPath -Path $stateDir -PathType Container) -and (Test-FileDoPath -Path $credDir -PathType Container))
+    # System/Admins-owned folders are renamed aside without deleting contents.
+    $realOwner = (Get-Acl -LiteralPath $stateDir).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $SidSystem = $realOwner; $SidAdmins = $realOwner
+    Move-ServiceWorkerStateAside
+    $svcState = @(Get-FileDoDirectories -Path $sandbox -Depth 1 | Where-Object { $_.name -like 'filedo-state.service-*' })
+    $svcCred = @(Get-FileDoDirectories -Path $sandbox -Depth 1 | Where-Object { $_.name -like 'disk-credentials.service-*' })
+    Check 'service-state: system-owned folders are renamed aside intact' (-not (Test-FileDoPath -Path $stateDir) -and -not (Test-FileDoPath -Path $credDir) -and $svcState.Count -eq 1 -and $svcCred.Count -eq 1 -and (Test-FileDoPath -Path (Join-Path $svcState[0].fullPath 'events.jsonl')) -and (Test-FileDoPath -Path (Join-Path $svcCred[0].fullPath 'secret.dpapi')))
+    Check 'service-state: ...and both moves are logged' (@($script:LogLines | Where-Object { $_ -like 'moving service state*filedo-state*' }).Count -eq 1 -and @($script:LogLines | Where-Object { $_ -like 'moving service state*disk-credentials*' }).Count -eq 1)
+    # Validate AST wiring for repair-disk-state, migrate-to-user and remove.
+    $validateSets = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.AttributeAst] -and $n.TypeName.Name -eq 'ValidateSet' }, $true)
+    $hasRepairAction = @($validateSets | Where-Object { $_.Extent.Text -like "*'repair-disk-state'*" }).Count -gt 0
+    $switches = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.SwitchStatementAst] }, $true)
+    $clauseTexts = @{}
+    foreach ($sw in $switches) {
+        foreach ($cl in $sw.Clauses) {
+            $key = $cl.Item1.Extent.Text.Trim("'", '"')
+            $clauseTexts[$key] = $cl.Item2.Extent.Text
+        }
+    }
+    Check 'service-state: repair-disk-state is in Action ValidateSet' $hasRepairAction
+    Check 'service-state: migrate-to-user, remove and repair-disk-state invoke Move-ServiceWorkerStateAside' ($clauseTexts['migrate-to-user'] -like '*Move-ServiceWorkerStateAside*' -and $clauseTexts['remove'] -like '*Move-ServiceWorkerStateAside*' -and $clauseTexts['repair-disk-state'] -like '*Move-ServiceWorkerStateAside*' -and $clauseTexts['repair-disk-state'] -like '*Move-UntrustedWorkerStateAside*')
 } finally { Remove-Sandbox $sandbox; $SidSystem = $me; $SidAdmins = $me }
 
 # --------------------------------------------------------------------------------- verdict ----

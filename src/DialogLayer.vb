@@ -126,4 +126,131 @@ Friend NotInheritable Class AskDialogs
     End Sub
 
 End Class
+
+''' <summary>Owns the four empty-state inline action buttons on the media surface (FMSWIN-1484). Each button is
+''' stored in its slot BEFORE it is added to <c>surface.Controls</c>, because <c>ControlAdded</c> listeners
+''' recognise these buttons by reference and otherwise restart the layout recursively (FMSWIN-1460 regression).</summary>
+Friend NotInheritable Class EmptyStateActionButtons
+
+    Friend Property DocsButton As Button
+    Friend Property ArchiveButton As Button
+    Friend Property FolderButton As Button
+    Friend Property ComputerButton As Button
+    Friend Property RemoteUpButton As Button
+    Friend Property RemoteIncludeSubfoldersButton As Button
+    Friend Property RemoteSubfoldersPanel As FlowLayoutPanel
+    Friend Property RemoteCancelButton As Button
+    Friend Property ShortcutsLink As LinkLabel
+
+    ''' <summary>True when <paramref name="child"/> is one of the registered empty-state action buttons.</summary>
+    Friend Function Contains(child As Control) As Boolean
+        If child Is Nothing Then Return False
+        Return child Is DocsButton OrElse child Is ArchiveButton OrElse
+               child Is FolderButton OrElse child Is ComputerButton OrElse
+               child Is RemoteUpButton OrElse child Is RemoteIncludeSubfoldersButton OrElse
+               child Is RemoteSubfoldersPanel OrElse child Is RemoteCancelButton OrElse
+               child Is ShortcutsLink OrElse
+               (RemoteSubfoldersPanel IsNot Nothing AndAlso child.Parent Is RemoteSubfoldersPanel)
+    End Function
+
+    ''' <summary>Number of action buttons currently created and held by this instance.</summary>
+    Friend Function CreatedCount() As Integer
+        Dim count As Integer = 0
+        If DocsButton IsNot Nothing Then count += 1
+        If ArchiveButton IsNot Nothing Then count += 1
+        If FolderButton IsNot Nothing Then count += 1
+        If ComputerButton IsNot Nothing Then count += 1
+        If RemoteUpButton IsNot Nothing Then count += 1
+        If RemoteIncludeSubfoldersButton IsNot Nothing Then count += 1
+        If RemoteSubfoldersPanel IsNot Nothing Then count += 1
+        If RemoteCancelButton IsNot Nothing Then count += 1
+        If ShortcutsLink IsNot Nothing Then count += 1
+        Return count
+    End Function
+
+    ''' <summary>Creates any requested missing button, stores it in its slot first, then adds it to
+    ''' <paramref name="surface"/> so re-entrant <c>ControlAdded</c> handlers see it immediately.</summary>
+    Friend Sub Ensure(surface As Control,
+                      wantDocs As Boolean, buildDocs As Func(Of Button),
+                      wantArchive As Boolean, buildArchive As Func(Of Button),
+                      wantFolder As Boolean, buildFolder As Func(Of Button),
+                      wantComputer As Boolean, buildComputer As Func(Of Button))
+        If surface Is Nothing Then Return
+        If wantDocs AndAlso DocsButton Is Nothing Then
+            DocsButton = buildDocs()
+            surface.Controls.Add(DocsButton)
+        End If
+        If wantArchive AndAlso ArchiveButton Is Nothing Then
+            ArchiveButton = buildArchive()
+            surface.Controls.Add(ArchiveButton)
+        End If
+        If wantFolder AndAlso FolderButton Is Nothing Then
+            FolderButton = buildFolder()
+            surface.Controls.Add(FolderButton)
+        End If
+        If wantComputer AndAlso ComputerButton Is Nothing Then
+            ComputerButton = buildComputer()
+            surface.Controls.Add(ComputerButton)
+        End If
+    End Sub
+
+    ''' <summary>Creates any requested remote-folder action control, stores it in its slot BEFORE
+    ''' calling <c>surface.Controls.Add</c> so re-entrant <c>ControlAdded</c> handlers recognize it.</summary>
+    Friend Sub EnsureRemote(surface As Control,
+                            wantUp As Boolean, buildUp As Func(Of Button),
+                            wantIncludeSubfolders As Boolean, buildIncludeSubfolders As Func(Of Button),
+                            wantSubfoldersPanel As Boolean, buildSubfoldersPanel As Func(Of FlowLayoutPanel))
+        If surface Is Nothing Then Return
+        If wantUp AndAlso RemoteUpButton Is Nothing Then
+            RemoteUpButton = buildUp()
+            surface.Controls.Add(RemoteUpButton)
+        End If
+        If wantIncludeSubfolders AndAlso RemoteIncludeSubfoldersButton Is Nothing Then
+            RemoteIncludeSubfoldersButton = buildIncludeSubfolders()
+            surface.Controls.Add(RemoteIncludeSubfoldersButton)
+        End If
+        If wantSubfoldersPanel AndAlso RemoteSubfoldersPanel Is Nothing Then
+            RemoteSubfoldersPanel = buildSubfoldersPanel()
+            surface.Controls.Add(RemoteSubfoldersPanel)
+        End If
+    End Sub
+
+    ''' <summary>Creates the remote-loading cancel button if requested, storing it in <see cref="RemoteCancelButton"/>
+    ''' BEFORE calling <c>surface.Controls.Add</c> so re-entrant <c>ControlAdded</c> handlers recognize it.</summary>
+    Friend Sub EnsureRemoteCancel(surface As Control,
+                                  wantCancel As Boolean,
+                                  buildCancel As Func(Of Button))
+        If surface Is Nothing Then Return
+        If wantCancel AndAlso RemoteCancelButton Is Nothing Then
+            RemoteCancelButton = buildCancel()
+            surface.Controls.Add(RemoteCancelButton)
+        End If
+    End Sub
+
+    ''' <summary>Creates the empty-state shortcuts link if requested, storing it in <see cref="ShortcutsLink"/>
+    ''' BEFORE calling <c>surface.Controls.Add</c> so re-entrant <c>ControlAdded</c> handlers recognize it.</summary>
+    Friend Sub EnsureShortcutsLink(surface As Control,
+                                   wantShortcutsLink As Boolean,
+                                   buildShortcutsLink As Func(Of LinkLabel))
+        If surface Is Nothing Then Return
+        If wantShortcutsLink AndAlso ShortcutsLink Is Nothing Then
+            ShortcutsLink = buildShortcutsLink()
+            surface.Controls.Add(ShortcutsLink)
+        End If
+    End Sub
+
+    ''' <summary>Hides every created empty-state action button without removing it from the surface.</summary>
+    Friend Sub HideAll()
+        If DocsButton IsNot Nothing Then DocsButton.Visible = False
+        If ArchiveButton IsNot Nothing Then ArchiveButton.Visible = False
+        If FolderButton IsNot Nothing Then FolderButton.Visible = False
+        If ComputerButton IsNot Nothing Then ComputerButton.Visible = False
+        If RemoteUpButton IsNot Nothing Then RemoteUpButton.Visible = False
+        If RemoteIncludeSubfoldersButton IsNot Nothing Then RemoteIncludeSubfoldersButton.Visible = False
+        If RemoteSubfoldersPanel IsNot Nothing Then RemoteSubfoldersPanel.Visible = False
+        If RemoteCancelButton IsNot Nothing Then RemoteCancelButton.Visible = False
+        If ShortcutsLink IsNot Nothing Then ShortcutsLink.Visible = False
+    End Sub
+
+End Class
 #End If

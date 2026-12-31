@@ -14,6 +14,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Xml
 Imports Microsoft.Win32
+Imports Sza.AppCommandsKit
 
 ' Whole-file modern-only (#If Not NETFRAMEWORK): the net48 fallback ships no command line and compiles no device
 ' verbs, so the net48 LocalizationParityTests scan skips this file like every whole-file modern-only source.
@@ -248,15 +249,15 @@ Namespace AppCommands
         ''' local answer takes only the one with its own id. A request of another device brings
         ''' <paramref name="stillPermitted"/>, asked once more when the countdown is over: the person may have taken the
         ''' permission back while it stood (rule 12). Whoever sends the answer calls <see cref="AfterAnswer"/> next.</summary>
-        Friend Async Function RunAsync(parsed As ParsedCommand, requestId As String, asker As String, ct As CancellationToken,
-                                       Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of CommandResponse)
-            If parsed Is Nothing OrElse parsed.Spec Is Nothing Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
+        Friend Async Function RunAsync(parsed As AppParsedCommand, requestId As String, asker As String, ct As CancellationToken,
+                                       Optional stillPermitted As Func(Of Boolean) = Nothing) As Task(Of AppCommandResponse)
+            If parsed Is Nothing OrElse parsed.Command Is Nothing Then
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.UnknownVerb, AppCommandsText.ForReason(AppCommandReason.UnknownVerb))
             End If
             ct.ThrowIfCancellationRequested()
             Dim host As DeviceVerbHost = DeviceVerbHosts.Current()
-            Dim request As New CommandRequest With {.Command = parsed.Spec.Name, .RequestId = requestId, .WorkingDir = String.Empty}
-            Dim name As String = parsed.Spec.Name
+            Dim request As New AppCommandRequest With {.Command = parsed.Command.Name, .RequestId = requestId, .WorkingDir = String.Empty}
+            Dim name As String = parsed.Command.Name
 
             If DeviceVerbRows.IsPowerVerb(name) Then
                 Dim delay As Integer
@@ -268,10 +269,10 @@ Namespace AppCommands
                 End If
                 Dim askerName As String = If(String.IsNullOrEmpty(asker), If(host Is Nothing, String.Empty, host.Program), asker)
                 If Not Await guard.WaitAsync(name, ActionWord(name), askerName, delay, ct).ConfigureAwait(False) Then
-                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.PowerCancelled, Localization.T("Отменено на этом устройстве."))
+                    Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandsProtocol.PowerCancelledReason, Localization.T("Отменено на этом устройстве."))
                 End If
                 If stillPermitted IsNot Nothing AndAlso Not stillPermitted.Invoke() Then
-                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.SwitchOff, AppCommandsText.ForReason(CommandReasons.SwitchOff))
+                    Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.SwitchOff, AppCommandsText.ForReason(AppCommandReason.SwitchOff))
                 End If
             End If
 
@@ -309,20 +310,20 @@ Namespace AppCommands
                 Case "device exec"
                     Return Await RunExecAsync(request, parsed, ct).ConfigureAwait(False)
                 Case Else
-                    Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
+                    Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.UnknownVerb, AppCommandsText.ForReason(AppCommandReason.UnknownVerb))
             End Select
         End Function
 
-        Private Function BadValue(request As CommandRequest, optionName As String) As CommandResponse
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, Localization.TF("Недопустимое значение параметра «{0}».", optionName))
+        Private Function BadValue(request As AppCommandRequest, optionName As String) As AppCommandResponse
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument, Localization.TF("Недопустимое значение параметра «{0}».", optionName))
         End Function
 
-        Private Function FailedOs(request As CommandRequest) As CommandResponse
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, Localization.T("Команда не выполнена."))
+        Private Function FailedOs(request As AppCommandRequest) As AppCommandResponse
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], Localization.T("Команда не выполнена."))
         End Function
 
         ''' <summary>Reads --delay-seconds: a whole number 0 to 600 (REMOTE-CONTROL rule 22).</summary>
-        Private Function TryReadDelay(parsed As ParsedCommand, ByRef delaySeconds As Integer) As Boolean
+        Private Function TryReadDelay(parsed As AppParsedCommand, ByRef delaySeconds As Integer) As Boolean
             delaySeconds = 0
             Dim value As String = parsed.Value("delay-seconds")
             If String.IsNullOrEmpty(value) Then Return True
@@ -331,44 +332,44 @@ Namespace AppCommands
 
         ' ---- the verbs -------------------------------------------------------------------------
 
-        Private Function RunStatus(request As CommandRequest) As CommandResponse
-            Dim data As New JsonObject()
+        Private Function RunStatus(request As AppCommandRequest) As AppCommandResponse
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
             Dim power As System.Windows.Forms.PowerStatus = System.Windows.Forms.SystemInformation.PowerStatus
-            data.Add("onBattery", power.PowerLineStatus = System.Windows.Forms.PowerLineStatus.Offline)
+            data.Add("onBattery", AppJsonValue.Flag(power.PowerLineStatus = System.Windows.Forms.PowerLineStatus.Offline))
             Dim percent As Integer = -1
             If power.BatteryChargeStatus <> System.Windows.Forms.BatteryChargeStatus.NoSystemBattery Then
                 percent = CInt(Math.Round(power.BatteryLifePercent * 100.0))
             End If
-            data.Add("batteryPercent", percent)
-            data.Add("charging", (power.BatteryChargeStatus And System.Windows.Forms.BatteryChargeStatus.Charging) = System.Windows.Forms.BatteryChargeStatus.Charging)
-            data.Add("uptimeSeconds", CInt(Environment.TickCount64 \ 1000L))
-            data.Add("idleSeconds", CInt(LastInputIdleMs() \ 1000L))
-            data.Add("screenOn", ScreenOn())
-            data.Add("locked", DesktopLocked())
+            data.Add("batteryPercent", AppJsonValue.Number(CLng(percent)))
+            data.Add("charging", AppJsonValue.Flag((power.BatteryChargeStatus And System.Windows.Forms.BatteryChargeStatus.Charging) = System.Windows.Forms.BatteryChargeStatus.Charging))
+            data.Add("uptimeSeconds", AppJsonValue.Number(CLng(CInt(Environment.TickCount64 \ 1000L))))
+            data.Add("idleSeconds", AppJsonValue.Number(CLng(CInt(LastInputIdleMs() \ 1000L))))
+            data.Add("screenOn", AppJsonValue.Flag(ScreenOn()))
+            data.Add("locked", AppJsonValue.Flag(DesktopLocked()))
             Dim level As Integer = -1
             Dim muted As Boolean = False
             If Not TryReadVolume(level, muted) Then level = -1
-            data.Add("volumePercent", level)
-            data.Add("muted", muted)
-            data.Add("keepAwake", KeepAwakeOn)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."), data)
+            data.Add("volumePercent", AppJsonValue.Number(CLng(level)))
+            data.Add("muted", AppJsonValue.Flag(muted))
+            data.Add("keepAwake", AppJsonValue.Flag(KeepAwakeOn))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."), data)
         End Function
 
-        Private Function RunVolumeGet(request As CommandRequest) As CommandResponse
+        Private Function RunVolumeGet(request As AppCommandRequest) As AppCommandResponse
             Dim level As Integer = -1
             Dim muted As Boolean = False
             If Not TryReadVolume(level, muted) Then Return FailedOs(request)
             Return VolumeAnswer(request, level, muted)
         End Function
 
-        Private Function VolumeAnswer(request As CommandRequest, level As Integer, muted As Boolean) As CommandResponse
-            Dim data As New JsonObject()
-            data.Add("level", level)
-            data.Add("muted", muted)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."), data)
+        Private Function VolumeAnswer(request As AppCommandRequest, level As Integer, muted As Boolean) As AppCommandResponse
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("level", AppJsonValue.Number(CLng(level)))
+            data.Add("muted", AppJsonValue.Flag(muted))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."), data)
         End Function
 
-        Private Function RunVolumeSet(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
+        Private Function RunVolumeSet(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
             ' The values are read before the audio device is opened: a wrong value is a bad argument on a PC with no sound too.
             Dim level As Integer = -1
             Dim delta As Integer = 0
@@ -398,7 +399,7 @@ Namespace AppCommands
             End Try
         End Function
 
-        Private Function RunMediaControl(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
+        Private Function RunMediaControl(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
             Dim action As String = parsed.Value("action")
             Dim key As Byte
             Select Case If(action, String.Empty)
@@ -410,22 +411,22 @@ Namespace AppCommands
             End Select
             keybd_event(key, 0, 0, IntPtr.Zero)
             keybd_event(key, 0, KEYEVENTF_KEYUP, IntPtr.Zero)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
         End Function
 
-        Private Function RunLock(request As CommandRequest) As CommandResponse
+        Private Function RunLock(request As AppCommandRequest) As AppCommandResponse
             If Not LockWorkStation() Then Return FailedOs(request)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
         End Function
 
-        Private Function RunScreenOff(request As CommandRequest) As CommandResponse
+        Private Function RunScreenOff(request As AppCommandRequest) As AppCommandResponse
             SendMessageTimeout(HWND_BROADCAST, WM_SYSCOMMAND, CType(SC_MONITORPOWER, IntPtr), CType(2, IntPtr),
                                SMTO_ABORTIFHUNG, 2000UI, Nothing)
             _screenOffByUs = True
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
         End Function
 
-        Private Function RunKeepAwake(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
+        Private Function RunKeepAwake(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
             Dim enabled As Boolean = parsed.Flag("enabled")
             Dim minutes As Integer = 0
             Dim minutesText As String = parsed.Value("minutes")
@@ -436,19 +437,19 @@ Namespace AppCommands
                 Return BadValue(request, "minutes")
             End If
             SetKeepAwake(enabled, minutes * 60000)
-            Dim data As New JsonObject()
-            data.Add("keepAwake", KeepAwakeOn)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."), data)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("keepAwake", AppJsonValue.Flag(KeepAwakeOn))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."), data)
         End Function
 
-        Private Function RunBrightness(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
+        Private Function RunBrightness(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
             Dim level As Integer
             If Not TryReadPercent(parsed.Value("level"), level) Then Return BadValue(request, "level")
             If Not SetBrightnessOverDdc(level) Then Return FailedOs(request)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
         End Function
 
-        Private Function RunNotify(request As CommandRequest, parsed As ParsedCommand, host As DeviceVerbHost) As CommandResponse
+        Private Function RunNotify(request As AppCommandRequest, parsed As AppParsedCommand, host As DeviceVerbHost) As AppCommandResponse
             If host Is Nothing OrElse host.Surface Is Nothing Then Return FailedOs(request)
             Dim title As String = TruncateTo(parsed.Value("title"), 200)
             If String.IsNullOrEmpty(title) Then Return BadValue(request, "title")
@@ -456,14 +457,14 @@ Namespace AppCommands
             Dim sound As Boolean = parsed.Flag("sound")
             Dim poster As Action(Of Action) = If(host.Post, DirectCast(Sub(action) action(), Action(Of Action)))
             poster.Invoke(Sub() host.Surface.Notify(title, text, sound))
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
         End Function
 
-        Private Function RunRing(request As CommandRequest, parsed As ParsedCommand, host As DeviceVerbHost) As CommandResponse
+        Private Function RunRing(request As AppCommandRequest, parsed As AppParsedCommand, host As DeviceVerbHost) As AppCommandResponse
             If host Is Nothing OrElse host.Surface Is Nothing Then Return FailedOs(request)
             If parsed.Flag("stop") Then
                 host.Surface.Ring(0, True)
-                Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+                Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
             End If
             Dim seconds As Integer = 5
             Dim secondsText As String = parsed.Value("seconds")
@@ -473,13 +474,13 @@ Namespace AppCommands
                 Return BadValue(request, "seconds")
             End If
             host.Surface.Ring(seconds, False)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."))
         End Function
 
         ''' <summary>Rule 22: whether this computer can do it and this program may ask is settled first; then the answer says
         ''' accepted, and the device goes to sleep only after the answer has left (<see cref="AfterAnswer"/>) - nothing can be
         ''' sent from a sleeping computer.</summary>
-        Private Function RunSuspend(request As CommandRequest, hibernate As Boolean) As CommandResponse
+        Private Function RunSuspend(request As AppCommandRequest, hibernate As Boolean) As AppCommandResponse
             If Not If(hibernate, IsPwrHibernateAllowed(), IsPwrSuspendAllowed()) OrElse Not EnableShutdownPrivilege() Then Return FailedOs(request)
             Interlocked.Exchange(_suspendOwed, If(hibernate, SuspendHibernate, SuspendSleep))
             Return AcceptedByOs(request)
@@ -508,17 +509,17 @@ Namespace AppCommands
         End Sub
 
         ''' <summary>Windows took the request; that it happened can no longer be reported (APP-COMMANDS rule 8).</summary>
-        Private Function AcceptedByOs(request As CommandRequest) As CommandResponse
-            Return New CommandResponse With {.RequestId = request.RequestId, .Status = CommandStatus.Accepted, .ExitCode = CommandExit.Done,
-                                             .Message = Localization.T("Команда выполнена.")}
+        Private Function AcceptedByOs(request As AppCommandRequest) As AppCommandResponse
+            Return New AppCommandResponse With {.RequestId = request.RequestId, .Status = AppCommandStatus.Accepted, .ExitCode = AppExitCode.Done,
+                                                .Message = Localization.T("Команда выполнена.")}
         End Function
 
         ''' <summary>Rule 22: answers done with data {cancelled: true..false} - false when no countdown stood.</summary>
-        Private Function RunPowerCancel(request As CommandRequest) As CommandResponse
+        Private Function RunPowerCancel(request As AppCommandRequest) As AppCommandResponse
             Dim cancelled As Boolean = RemotePowerPending.Cancel()
-            Dim data As New JsonObject()
-            data.Add("cancelled", cancelled)
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."), data)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("cancelled", AppJsonValue.Flag(cancelled))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."), data)
         End Function
 
         ''' <summary>Shutdown priority in the last application range (0x100..0x1FF): Windows closes ordinary
@@ -757,23 +758,23 @@ Namespace AppCommands
             End Try
         End Function
 
-        Friend Function BuildRestartAcceptedResponse(request As CommandRequest, returnsByItself As Boolean) As CommandResponse
+        Friend Function BuildRestartAcceptedResponse(request As AppCommandRequest, returnsByItself As Boolean) As AppCommandResponse
             Dim token As String = If(returnsByItself, DeviceRestartReturn.ByItself, DeviceRestartReturn.AfterSignIn)
-            Dim data As New JsonObject()
-            data.Add("returns", token)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("returns", AppJsonValue.Text(token))
             Dim localMsg As String = If(returnsByItself,
                                         Localization.T("Перезагрузка запущена. Устройство вернётся в сеть само после перезагрузки."),
                                         Localization.T("Перезагрузка запущена. Устройство вернётся в сеть только после входа пользователя в систему."))
             Dim remoteMsg As String = If(returnsByItself,
                                          "Restart accepted. The device will return by itself.",
                                          "Restart accepted. The device will return only after somebody signs in on it.")
-            Return New CommandResponse With {
+            Return New AppCommandResponse With {
                 .RequestId = request.RequestId,
-                .Status = CommandStatus.Accepted,
-                .ExitCode = CommandExit.Done,
+                .Status = AppCommandStatus.Accepted,
+                .ExitCode = AppExitCode.Done,
                 .Message = localMsg,
                 .Data = data,
-                .RemoteMessage = remoteMsg}
+                .Extra = AppCommandsProtocol.CreateResponseExtra(remoteMessage:=remoteMsg)}
         End Function
 
         Friend Function SubmitRestart(message As String, assessment As RestartReturnAssessment, registerForArso As Action,
@@ -828,23 +829,20 @@ Namespace AppCommands
         ''' <summary>Builds the <c>failed</c> answer for a vetoed restart or shutdown, naming the blocking program in
         ''' both <c>message</c> (localized for CLI, English diagnostic for remote) and <c>data.blockedBy</c> when
         ''' Windows reported one.</summary>
-        Friend Function BuildShutdownFailedResponse(request As CommandRequest, restart As Boolean, blockedBy As String) As CommandResponse
+        Friend Function BuildShutdownFailedResponse(request As AppCommandRequest, restart As Boolean, blockedBy As String) As AppCommandResponse
             Dim clean As String = ShutdownVetoLookup.SanitizeBlockingAppName(blockedBy)
-            Dim response As CommandResponse
             If Not String.IsNullOrEmpty(clean) Then
                 Dim localMsg As String = If(restart,
                                             Localization.TF("Перезагрузка остановлена программой {0}.", clean),
                                             Localization.TF("Выключение остановлено программой {0}.", clean))
-                response = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, localMsg)
-                Dim data As New JsonObject()
-                data.Add("blockedBy", clean)
-                response.Data = data
-                response.RemoteMessage = If(restart, "Restart was blocked by " & clean & ".", "Shutdown was blocked by " & clean & ".")
+                Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+                data.Add("blockedBy", AppJsonValue.Text(clean))
+                Dim remoteMsg As String = If(restart, "Restart was blocked by " & clean & ".", "Shutdown was blocked by " & clean & ".")
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], localMsg, data:=data, remoteMessage:=remoteMsg)
             Else
-                response = FailedOs(request)
-                response.RemoteMessage = If(restart, "Restart was stopped by another application.", "Shutdown was stopped by another application.")
+                Dim remoteMsg As String = If(restart, "Restart was stopped by another application.", "Shutdown was stopped by another application.")
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], Localization.T("Команда не выполнена."), remoteMessage:=remoteMsg)
             End If
-            Return response
         End Function
 
         ''' <summary>A non-forced restart or shutdown: the OS closes the session, and a program with unsaved work stops
@@ -853,7 +851,7 @@ Namespace AppCommands
         ''' first; if one vetoes, this process stays alive and answers <c>failed</c> within 15 seconds, naming the
         ''' blocking application from Winsrv event 10001 when present. A transient comeback guard armed before the call
         ''' brings the Share Manager back if it was ended anyway while the session continued.</summary>
-        Private Async Function RunShutdownAsync(request As CommandRequest, restart As Boolean, host As DeviceVerbHost) As Task(Of CommandResponse)
+        Private Async Function RunShutdownAsync(request As AppCommandRequest, restart As Boolean, host As DeviceVerbHost) As Task(Of AppCommandResponse)
             Dim message As String = If(restart, "This device restarts.", "This device shuts down.")
             If Not EnableShutdownPrivilege() Then Return FailedOs(request)
             RequestLateShutdownOrder()
@@ -1080,7 +1078,7 @@ Namespace AppCommands
         ''' <summary>Rule 26: one GDI capture of the whole virtual screen, saved as one PNG into the received-files folder
         ''' under the product's own capture-time name. The answer carries the absolute path and no image byte (rule 5's bound
         ''' is normative); a capture the OS refuses answers failed with the verb's own message and captures nothing.</summary>
-        Private Function RunScreenshot(request As CommandRequest, host As DeviceVerbHost) As CommandResponse
+        Private Function RunScreenshot(request As AppCommandRequest, host As DeviceVerbHost) As AppCommandResponse
             Dim resolver As Func(Of String) = If(host Is Nothing, Nothing, host.FilesFolder)
             Dim folder As String = If(resolver Is Nothing, Nothing, resolver.Invoke())
             If String.IsNullOrWhiteSpace(folder) Then Return FailedOs(request)
@@ -1099,9 +1097,9 @@ Namespace AppCommands
                 ' nothing was saved, and the verb answers failed with its own message
                 Return FailedOs(request)
             End Try
-            Dim data As New JsonObject()
-            data.Add("path", System.IO.Path.GetFullPath(path))
-            Return CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."), data)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("path", AppJsonValue.Text(System.IO.Path.GetFullPath(path)))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."), data)
         End Function
 
         ''' <summary>Rule 27: one command in cmd.exe as this program's own user, never elevated - an elevated process
@@ -1109,9 +1107,9 @@ Namespace AppCommands
         ''' cmd.exe runs with /d, so no AutoRun script of the registry runs with it: the controller's command is the only text
         ''' that runs. stdout and stderr are combined and cut to rule 5's 65536-byte bound (truncated: true when it was cut);
         ''' past --timeout the command is stopped and the verb fails with reason timeout (exit 2).</summary>
-        Private Async Function RunExecAsync(request As CommandRequest, parsed As ParsedCommand, ct As CancellationToken) As Task(Of CommandResponse)
+        Private Async Function RunExecAsync(request As AppCommandRequest, parsed As AppParsedCommand, ct As CancellationToken) As Task(Of AppCommandResponse)
             If SingleInstanceProtocol.IsProcessElevated() Then
-                Return CommandResponse.ForReason(request.RequestId, CommandReasons.Elevation, AppCommandsText.ForReason(CommandReasons.Elevation))
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Elevation, AppCommandsText.ForReason(AppCommandReason.Elevation))
             End If
             Dim command As String = Nothing
             If Not DeviceVerbModel.TryReadExecCommand(parsed.Value("command"), command) Then Return BadValue(request, "command")
@@ -1147,18 +1145,16 @@ Namespace AppCommands
                         Catch ex As Exception
                             ' the shell is ending on its own; the timeout answer stands either way
                         End Try
-                        Return CommandResponse.ForReason(request.RequestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
+                        Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Timeout, AppCommandsText.ForReason(AppCommandReason.Timeout))
                     End If
                     Dim exitCode As Integer = shell.ExitCode
                     Dim cut As String = Nothing
                     Dim truncated As Boolean = DeviceVerbModel.CutToBytes(Await stdoutTask.ConfigureAwait(False) & Await stderrTask.ConfigureAwait(False),
                                                                           RemoteControlLimits.PayloadMaxBytes, cut)
-                    Dim data As New JsonObject()
-                    data.Add("exit", exitCode)
-                    data.Add("output", cut)
-                    Dim answer As CommandResponse = CommandResponse.Done(request.RequestId, Localization.T("Команда выполнена."), data)
-                    answer.Truncated = truncated
-                    Return answer
+                    Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    data.Add("exit", AppJsonValue.Number(CLng(exitCode)))
+                    data.Add("output", AppJsonValue.Text(cut))
+                    Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Команда выполнена."), data, truncated:=truncated)
                 End Using
             Catch ex As Exception When Not ct.IsCancellationRequested
                 ' the shell refused to start or the answer could not be read: failed with the verb's own message
@@ -1669,4 +1665,3 @@ Namespace AppCommands
 End Namespace
 
 #End If
-

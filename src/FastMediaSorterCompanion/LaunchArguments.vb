@@ -1,7 +1,7 @@
 Option Strict On
 
 Imports System.Collections.Generic
-Imports AppCommandsLib = FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' What a launch of the Share Manager asks for, sorted out of its command line. Pure: no window, no registry, no
@@ -11,9 +11,10 @@ Imports AppCommandsLib = FastMediaSorterCompanion.AppCommands
 ''' command table onto the same plan, which is how a verb reaches an older manager in the words it understands.
 ''' </summary>
 Friend NotInheritable Class LaunchPlan
-    ''' <summary>The command line was empty: the bare start, an alias of <c>show</c> (APP-COMMANDS 0.4 item AA).</summary>
+    ''' <summary>The command line was empty: a bare manual start opens the window on both cold and warm starts
+    ''' (APP-COMMANDS 0.4 item AA). Packaged MSIX StartupTask launches are classified as <see cref="SilentTray"/>.</summary>
     Friend Property NoArguments As Boolean
-    ''' <summary>The logon autostart (--tray): no window, no hint.</summary>
+    ''' <summary>The logon autostart (--tray, /tray, or packaged MSIX StartupTask): no window, no hint.</summary>
     Friend Property SilentTray As Boolean
     ''' <summary>The launch itself asked for the window.</summary>
     Friend Property WindowRequested As Boolean
@@ -34,14 +35,30 @@ Friend NotInheritable Class LaunchPlan
     Friend Property PageId As String = ""
     ''' <summary>FMSWIN-0521: open the Media Exchange Server window (W3).</summary>
     Friend Property ExchangeServerRequested As Boolean
+    ''' <summary>FMSWIN-1507: silent circle notify from viewer (no window).</summary>
+    Friend Property CircleNotifyRequested As Boolean
+    ''' <summary>FMSWIN-1507: explicit circle account switch from viewer (paired with --tray, no window).</summary>
+    Friend Property CircleSwitchRequested As Boolean
+    ''' <summary>FMSWIN-1539: silent request to open own drives after linking (paired with --tray, no window).</summary>
+    Friend Property CircleOpenDrivesRequested As Boolean
+    ''' <summary>FMSWIN-1539: silent notice that the user chose "Not now" for own drives after linking.</summary>
+    Friend Property CircleDeclineDrivesRequested As Boolean
+    ''' <summary>FMSWIN-1540: silent sign-out request from viewer on this PC (paired with --tray, no window).</summary>
+    Friend Property CircleSignOutRequested As Boolean
 
     ''' <summary>The payload a second instance forwards to the first: the clipboard marker, the folder, the add-resource
-    ''' intents, the schedule or broadcast payload, the show-window request or the plain-start marker - in that order.
-    ''' A silent logon launch that finds a manager already up forwards NOTHING (""). A bare second start asks for the
-    ''' window (APP-COMMANDS item AA.2).</summary>
+    ''' intents, the schedule or broadcast payload, the show-window request, or the plain-start marker - in that order.
+    ''' A silent logon launch (--tray, /tray, or packaged MSIX StartupTask) forwards NOTHING (""). A bare manual start
+    ''' asks for the window on both cold and warm starts; programmatic <c>start</c> / <c>::fms-plain-start::</c> stays
+    ''' in the tray unless the startup option or first-start greeting opens it.</summary>
     Friend Function ForwardPayload() As String
         Dim clipboardPayload As String = Program.ClipboardPayloadOf(ClipboardSendRequested, ClipboardGetRequested)
         If clipboardPayload.Length > 0 Then Return clipboardPayload
+        If CircleSwitchRequested Then Return Program.CircleSwitchCommand
+        If CircleOpenDrivesRequested Then Return Program.CircleOpenDrivesCommand
+        If CircleDeclineDrivesRequested Then Return Program.CircleDeclineDrivesCommand
+        If CircleSignOutRequested Then Return Program.CircleSignOutCommand
+        If CircleNotifyRequested Then Return Program.CircleNotifyCommand
         If Not String.IsNullOrEmpty(Folder) Then Return If(FromViewer, CompanionCommand.ViewerShareCommandPrefix & Folder, Folder)
         If AddResourceCameraRequested Then Return Program.AddResourceCameraCommand
         If AddResourceRequested Then Return Program.AddResourceCommand
@@ -63,12 +80,22 @@ End Class
 
 Friend Module LaunchArguments
 
-    ''' <summary>The sorting of <c>Program.Main</c>, unchanged: the silent-tray switch, the show-window request, the
-    ''' add-resource intents, the clipboard switches, the schedule and broadcast payloads and the first bare word as a
-    ''' folder. A marker is checked BEFORE the folder branch, because it has no leading "-" and would be taken for a path.</summary>
-    Friend Function Classify(args As IList(Of String)) As LaunchPlan
+    ''' <summary>The sorting of <c>Program.Main</c>: the silent-tray switch (or packaged MSIX StartupTask activation),
+    ''' the show-window request, the add-resource intents, the clipboard switches, the schedule and broadcast payloads,
+    ''' the explicit plain-start marker, and the first bare word as a folder. A marker is checked BEFORE the folder
+    ''' branch, because it has no leading "-" and would be taken for a path. A bare manual launch (empty command line,
+    ''' not StartupTask) sets <see cref="LaunchPlan.WindowRequested"/> so the first start shows the window; logon
+    ''' autostart and programmatic <c>start</c> / <c>::fms-plain-start::</c> stay in the tray.</summary>
+    Friend Function Classify(args As IList(Of String), Optional isStartupTask As Boolean = False) As LaunchPlan
         Dim plan As New LaunchPlan()
         plan.NoArguments = args Is Nothing OrElse args.Count = 0
+        If plan.NoArguments Then
+            If isStartupTask Then
+                plan.SilentTray = True
+            Else
+                plan.WindowRequested = True
+            End If
+        End If
         If args Is Nothing Then Return plan
         For Each a As String In args
             If a Is Nothing Then Continue For
@@ -101,6 +128,22 @@ Friend Module LaunchArguments
                 ' has no leading "-"), which never opened the window. Now it opens it; an invalid path is a show-window.
                 plan.WindowRequested = True
                 If CompanionCommand.Parse(a).Kind = CompanionCommandKind.Broadcast Then plan.BroadcastPayload = a
+            ElseIf String.Equals(a, Program.CircleSwitchFlag, StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, "/circle-switch", StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, CompanionCommand.CircleSwitchCommand, StringComparison.Ordinal) Then
+                plan.CircleSwitchRequested = True
+            ElseIf String.Equals(a, Program.CircleOpenDrivesFlag, StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, "/circle-open-drives", StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, CompanionCommand.CircleOpenDrivesCommand, StringComparison.Ordinal) Then
+                plan.CircleOpenDrivesRequested = True
+            ElseIf String.Equals(a, CompanionCommand.CircleDeclineDrivesCommand, StringComparison.Ordinal) Then
+                plan.CircleDeclineDrivesRequested = True
+            ElseIf String.Equals(a, Program.CircleSignOutFlag, StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, "/circle-sign-out", StringComparison.OrdinalIgnoreCase) OrElse
+                   String.Equals(a, CompanionCommand.CircleSignOutCommand, StringComparison.Ordinal) Then
+                plan.CircleSignOutRequested = True
+            ElseIf String.Equals(a, CompanionCommand.CircleNotifyCommand, StringComparison.Ordinal) Then
+                plan.CircleNotifyRequested = True
             ElseIf String.Equals(a, Program.ExchangeServerFlag, StringComparison.OrdinalIgnoreCase) OrElse
                    String.Equals(a, "/exchange-server", StringComparison.OrdinalIgnoreCase) OrElse
                    String.Equals(a, CompanionCommand.ExchangeCommand, StringComparison.Ordinal) Then
@@ -110,6 +153,8 @@ Friend Module LaunchArguments
                    String.Equals(a, "/show", StringComparison.OrdinalIgnoreCase) OrElse
                    String.Equals(a, Program.ShowWindowCommand, StringComparison.Ordinal) Then
                 plan.WindowRequested = True
+            ElseIf String.Equals(a, Program.PlainStartCommand, StringComparison.Ordinal) Then
+                ' Programmatic plain-start marker: stays in tray unless OpenWindowOnStartup or FirstStartDue.
             ElseIf a.StartsWith(CompanionCommand.ViewerShareCommandPrefix, StringComparison.Ordinal) Then
                 Dim parsedViewer As CompanionCommand = CompanionCommand.Parse(a)
                 If parsedViewer.Kind = CompanionCommandKind.ShareFolder AndAlso plan.Folder Is Nothing Then
@@ -146,13 +191,13 @@ Friend Module LaunchArguments
     ''' <c>broadcast open --path</c>. "" when the verb has none or the optional one was not given; <paramref name="badToken"/>
     ''' is set (to the name the person typed wrong) when one was given and is not acceptable, so both the client and the
     ''' manager refuse the same words.</summary>
-    Friend Function TargetOf(parsed As AppCommandsLib.ParsedCommand, workingDir As String, ByRef badToken As String) As String
+    Friend Function TargetOf(parsed As AppParsedCommand, workingDir As String, ByRef badToken As String) As String
         badToken = Nothing
         Dim raw As String = Nothing
         Dim token As String = Nothing
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case "share add"
-                If parsed.Positionals.Count > 0 Then raw = parsed.Positionals(0)
+                If parsed.Values.Count > 0 Then raw = parsed.Values(0)
                 token = "folder"
             Case "schedule open"
                 raw = parsed.Value("folder")
@@ -164,7 +209,7 @@ Friend Module LaunchArguments
                 Return ""
         End Select
         If raw Is Nothing Then
-            If parsed.Spec.Name = "share add" Then badToken = token
+            If parsed.Command.Name = "share add" Then badToken = token
             Return ""
         End If
         Dim resolved As String = ResolveFolder(raw, workingDir)
@@ -175,9 +220,9 @@ Friend Module LaunchArguments
     ''' <summary>The plan of a verb of the command table: the same fields the frozen spellings set, from which
     ''' <see cref="LegacyForwardOf"/> takes the words an older manager reads. <paramref name="folder"/> is the canonical
     ''' folder the receiver-side validation accepted.</summary>
-    Friend Function FromCommand(parsed As AppCommandsLib.ParsedCommand, folder As String) As LaunchPlan
+    Friend Function FromCommand(parsed As AppParsedCommand, folder As String) As LaunchPlan
         Dim plan As New LaunchPlan()
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case "show"
                 plan.WindowRequested = True
                 plan.PageId = If(parsed.Value("page"), "")
@@ -205,8 +250,8 @@ Friend Module LaunchArguments
     ''' <summary>The payload of the spelling the program shipped for the same verb - what an OLDER manager, which does not know
     ''' the command tag, still understands (APP-COMMANDS rule 2). "" for a verb that never had one (<c>status</c>,
     ''' <c>quit</c>, the two list verbs).</summary>
-    Friend Function LegacyForwardOf(parsed As AppCommandsLib.ParsedCommand, folder As String) As String
-        Select Case parsed.Spec.Name
+    Friend Function LegacyForwardOf(parsed As AppParsedCommand, folder As String) As String
+        Select Case parsed.Command.Name
             Case "show", "start", "share add", "resource add", "schedule open", "broadcast open", "clipboard send", "clipboard get"
                 Return FromCommand(parsed, folder).ForwardPayload()
             Case Else

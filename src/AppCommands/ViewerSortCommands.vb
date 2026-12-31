@@ -12,6 +12,7 @@ Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports Microsoft.VisualBasic
+Imports Sza.AppCommandsKit
 
 ' FMSWIN-1233 (APP-COMMANDS): pure mainline-only helpers for the viewer's shared sort destinations
 ' (`sort destinations`, `sort set`) and bounded recent sort history (`sort history`).
@@ -55,48 +56,46 @@ Namespace AppCommands
         End Function
 
         Friend Function FormatLine(entry As SortHistoryEntry) As String
-            Dim o As New JsonObject()
-            o.Add("v", SchemaVersion)
-            o.Add("timestamp", entry.TimestampUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
-            o.Add("operation", If(entry.Operation, String.Empty))
-            o.Add("slot", entry.Slot)
-            o.Add("key", If(entry.Key, String.Empty))
-            o.Add("source", If(entry.Source, String.Empty))
-            o.Add("destination", If(entry.Destination, String.Empty))
-            o.Add("destinationFolder", If(entry.DestinationFolder, String.Empty))
-            Return CommandJson.ToLine(o)
+            Dim o As AppJsonValue = AppCommandsProtocol.JsonObj()
+            o.Add("v", AppJsonValue.Number(CLng(SchemaVersion)))
+            o.Add("timestamp", AppJsonValue.Text(entry.TimestampUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)))
+            o.Add("operation", AppJsonValue.Text(If(entry.Operation, String.Empty)))
+            o.Add("slot", AppJsonValue.Number(CLng(entry.Slot)))
+            o.Add("key", AppJsonValue.Text(If(entry.Key, String.Empty)))
+            o.Add("source", AppJsonValue.Text(If(entry.Source, String.Empty)))
+            o.Add("destination", AppJsonValue.Text(If(entry.Destination, String.Empty)))
+            o.Add("destinationFolder", AppJsonValue.Text(If(entry.DestinationFolder, String.Empty)))
+            Return AppCommandsProtocol.ToJsonLine(o)
         End Function
 
         Friend Function TryParseLine(line As String, ByRef entry As SortHistoryEntry) As Boolean
             entry = Nothing
             If String.IsNullOrWhiteSpace(line) Then Return False
-            Dim parsed As Object = Nothing
-            If Not CommandJson.TryParse(line, parsed) Then Return False
-            Dim obj As JsonObject = TryCast(parsed, JsonObject)
-            If obj Is Nothing Then Return False
+            Dim parsed As AppJsonValue = Nothing
+            If Not AppJson.TryParse(line, parsed) OrElse parsed Is Nothing OrElse parsed.Kind <> AppJsonKind.Object Then Return False
 
-            Dim op As String = obj.GetString("operation")
+            Dim op As String = AppCommandsProtocol.GetString(parsed, "operation")
             If Not String.Equals(op, "move", StringComparison.Ordinal) AndAlso
                Not String.Equals(op, "copy", StringComparison.Ordinal) Then
                 Return False
             End If
 
-            Dim slot As Integer = obj.GetInt("slot", 0)
+            Dim slot As Integer = AppCommandsProtocol.GetInt(parsed, "slot", 0)
             If slot < 1 OrElse slot > 10 Then Return False
 
-            Dim tsText As String = obj.GetString("timestamp")
+            Dim tsText As String = AppCommandsProtocol.GetString(parsed, "timestamp")
             Dim ts As DateTimeOffset
             If Not ViewerSortCommands.TryParseIsoTimestamp(tsText, ts) Then Return False
 
-            Dim source As String = If(obj.GetString("source"), String.Empty)
-            Dim destination As String = If(obj.GetString("destination"), String.Empty)
+            Dim source As String = If(AppCommandsProtocol.GetString(parsed, "source"), String.Empty)
+            Dim destination As String = If(AppCommandsProtocol.GetString(parsed, "destination"), String.Empty)
             If source.Length = 0 OrElse destination.Length = 0 Then Return False
 
-            Dim key As String = obj.GetString("key")
+            Dim key As String = AppCommandsProtocol.GetString(parsed, "key")
             Dim expectedKey As String = ViewerSortCommands.KeyDigitOf(slot)
             If String.IsNullOrEmpty(key) Then key = expectedKey
 
-            Dim destFolder As String = obj.GetString("destinationFolder")
+            Dim destFolder As String = AppCommandsProtocol.GetString(parsed, "destinationFolder")
             If destFolder Is Nothing Then destFolder = ViewerSortCommands.FolderOfDestination(destination)
 
             entry = New SortHistoryEntry With {
@@ -412,8 +411,8 @@ Namespace AppCommands
             Return True
         End Function
 
-        Friend Function TryParseHistoryOptions(parsed As ParsedCommand, ByRef limit As Integer,
-                                               ByRef sinceUtc As DateTimeOffset?, ByRef refusal As ParseRefusal) As Boolean
+        Friend Function TryParseHistoryOptions(parsed As AppParsedCommand, ByRef limit As Integer,
+                                               ByRef sinceUtc As DateTimeOffset?, ByRef refusal As AppCommandRefusal) As Boolean
             limit = DefaultHistoryLimit
             sinceUtc = Nothing
             refusal = Nothing
@@ -424,11 +423,7 @@ Namespace AppCommands
                 Dim n As Integer
                 If Not Integer.TryParse(rawLast, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, n) OrElse
                    n < 1 OrElse n > MaxHistoryLimit Then
-                    refusal = New ParseRefusal With {
-                        .Reason = CommandReasons.BadArgument,
-                        .Detail = CommandLineParser.DetailBadValue,
-                        .Token = "--last"
-                    }
+                    refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--last", parsed.Command, AppExitCode.Usage)
                     Return False
                 End If
                 limit = n
@@ -438,11 +433,7 @@ Namespace AppCommands
                 Dim rawSince As String = parsed.Value("since")
                 Dim ts As DateTimeOffset
                 If Not TryParseIsoTimestamp(rawSince, ts) Then
-                    refusal = New ParseRefusal With {
-                        .Reason = CommandReasons.BadArgument,
-                        .Detail = CommandLineParser.DetailBadValue,
-                        .Token = "--since"
-                    }
+                    refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--since", parsed.Command, AppExitCode.Usage)
                     Return False
                 End If
                 sinceUtc = ts
@@ -451,30 +442,22 @@ Namespace AppCommands
             Return True
         End Function
 
-        Friend Function ValidateArguments(parsed As ParsedCommand, workingDir As String, ByRef refusal As ParseRefusal) As Boolean
+        Friend Function ValidateArguments(parsed As AppParsedCommand, workingDir As String, ByRef refusal As AppCommandRefusal) As Boolean
             refusal = Nothing
-            If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return True
+            If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return True
 
-            Select Case parsed.Spec.Name
+            Select Case parsed.Command.Name
                 Case SetVerb
                     Dim slot As Integer
                     Dim key As String = String.Empty
                     If Not TryParseSlotKey(parsed.Value("slot"), slot, key) Then
-                        refusal = New ParseRefusal With {
-                            .Reason = CommandReasons.BadArgument,
-                            .Detail = CommandLineParser.DetailBadValue,
-                            .Token = "--slot"
-                        }
+                        refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--slot", parsed.Command, AppExitCode.Usage)
                         Return False
                     End If
                     If parsed.Has("path") Then
                         Dim resolved As String = Nothing
                         If Not TryResolveTargetPath(workingDir, parsed.Value("path"), resolved) Then
-                            refusal = New ParseRefusal With {
-                                .Reason = CommandReasons.BadArgument,
-                                .Detail = CommandLineParser.DetailBadValue,
-                                .Token = "--path"
-                            }
+                            refusal = AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--path", parsed.Command, AppExitCode.Usage)
                             Return False
                         End If
                     End If
@@ -488,8 +471,8 @@ Namespace AppCommands
             End Select
         End Function
 
-        Friend Function DestinationsData(slotsByIndex As IReadOnlyList(Of String)) As JsonObject
-            Dim items As New List(Of Object)(10)
+        Friend Function DestinationsData(slotsByIndex As IReadOnlyList(Of String)) As AppJsonValue
+            Dim items As AppJsonValue = AppCommandsProtocol.JsonArr()
             Dim configuredCount As Integer = 0
             For slot As Integer = 1 To 10
                 Dim raw As String = String.Empty
@@ -500,29 +483,29 @@ Namespace AppCommands
                 Dim configured As Boolean = Not String.IsNullOrWhiteSpace(normalized)
                 If configured Then configuredCount += 1
 
-                Dim row As New JsonObject()
-                row.Add("slot", slot)
-                row.Add("key", KeyDigitOf(slot))
-                row.Add("settingKey", SettingKeyOf(slot))
-                row.Add("path", normalized)
-                row.Add("configured", configured)
+                Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                row.Add("slot", AppJsonValue.Number(CLng(slot)))
+                row.Add("key", AppJsonValue.Text(KeyDigitOf(slot)))
+                row.Add("settingKey", AppJsonValue.Text(SettingKeyOf(slot)))
+                row.Add("path", AppJsonValue.Text(normalized))
+                row.Add("configured", AppJsonValue.Flag(configured))
                 items.Add(row)
             Next
 
-            Dim data As New JsonObject()
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
             data.Add("slots", items)
-            data.Add("configuredCount", configuredCount)
+            data.Add("configuredCount", AppJsonValue.Number(CLng(configuredCount)))
             Return data
         End Function
 
-        Friend Function DestinationsResponse(requestId As String, slotsByIndex As IReadOnlyList(Of String)) As CommandResponse
-            Dim data As JsonObject = DestinationsData(slotsByIndex)
-            Dim count As Integer = data.GetInt("configuredCount", 0)
-            Return CommandResponse.Done(requestId,
+        Friend Function DestinationsResponse(requestId As String, slotsByIndex As IReadOnlyList(Of String)) As AppCommandResponse
+            Dim data As AppJsonValue = DestinationsData(slotsByIndex)
+            Dim count As Integer = AppCommandsProtocol.GetInt(data, "configuredCount", 0)
+            Return AppCommandsProtocol.DoneResponse(requestId,
                 Localization.TF("Настроено папок сортировки: {0} из 10.", count), data)
         End Function
 
-        Friend Function ReadDestinationsFromSettingsResponse(requestId As String) As CommandResponse
+        Friend Function ReadDestinationsFromSettingsResponse(requestId As String) As AppCommandResponse
             Dim slots(9) As String
             For slot As Integer = 1 To 10
                 Dim keyDigit As String = KeyDigitOf(slot)
@@ -532,31 +515,31 @@ Namespace AppCommands
             Return DestinationsResponse(requestId, slots)
         End Function
 
-        Friend Function SetSlotData(slot As Integer, normalizedPath As String, changed As Boolean) As JsonObject
+        Friend Function SetSlotData(slot As Integer, normalizedPath As String, changed As Boolean) As AppJsonValue
             Dim clean As String = SlotHealthPolicy.NormalizeSlotPath(normalizedPath)
-            Dim data As New JsonObject()
-            data.Add("slot", slot)
-            data.Add("key", KeyDigitOf(slot))
-            data.Add("settingKey", SettingKeyOf(slot))
-            data.Add("path", clean)
-            data.Add("configured", Not String.IsNullOrWhiteSpace(clean))
-            data.Add("changed", changed)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("slot", AppJsonValue.Number(CLng(slot)))
+            data.Add("key", AppJsonValue.Text(KeyDigitOf(slot)))
+            data.Add("settingKey", AppJsonValue.Text(SettingKeyOf(slot)))
+            data.Add("path", AppJsonValue.Text(clean))
+            data.Add("configured", AppJsonValue.Flag(Not String.IsNullOrWhiteSpace(clean)))
+            data.Add("changed", AppJsonValue.Flag(changed))
             Return data
         End Function
 
-        Friend Function SetSlotResponse(requestId As String, slot As Integer, normalizedPath As String, changed As Boolean) As CommandResponse
+        Friend Function SetSlotResponse(requestId As String, slot As Integer, normalizedPath As String, changed As Boolean) As AppCommandResponse
             Dim clean As String = SlotHealthPolicy.NormalizeSlotPath(normalizedPath)
             Dim key As String = KeyDigitOf(slot)
             Dim message As String = If(String.IsNullOrWhiteSpace(clean),
                 Localization.TF("Папка сортировки для клавиши {0} очищена.", key),
                 Localization.TF("Папка сортировки для клавиши {0} обновлена.", key))
-            Return CommandResponse.Done(requestId, message, SetSlotData(slot, clean, changed))
+            Return AppCommandsProtocol.DoneResponse(requestId, message, SetSlotData(slot, clean, changed))
         End Function
 
-        Friend Function SetDestinationInSettingsResponse(requestId As String, parsed As ParsedCommand, workingDir As String) As CommandResponse
-            Dim refusal As ParseRefusal = Nothing
+        Friend Function SetDestinationInSettingsResponse(requestId As String, parsed As AppParsedCommand, workingDir As String) As AppCommandResponse
+            Dim refusal As AppCommandRefusal = Nothing
             If Not ValidateArguments(parsed, workingDir, refusal) Then
-                Return CommandResponse.ForReason(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
+                Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
             End If
 
             Dim slot As Integer
@@ -579,7 +562,7 @@ Namespace AppCommands
                             acquired = True
                         End Try
                         If Not acquired Then
-                            Return CommandResponse.ForReason(requestId, CommandReasons.Busy, AppCommandsText.ForReason(CommandReasons.Busy))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Busy, AppCommandsText.ForReason(AppCommandReason.Busy))
                         End If
 
                         Dim previousRaw As String = Interaction.GetSetting(App_name, Second_App_Name, "MoveOn" & keyDigit, "")
@@ -597,15 +580,15 @@ Namespace AppCommands
                 End Using
             Catch ex As Exception When TypeOf ex Is UnauthorizedAccessException OrElse TypeOf ex Is IOException OrElse
                                        TypeOf ex Is System.Security.SecurityException
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
             End Try
 
             Return SetSlotResponse(requestId, slot, targetPath, changed)
         End Function
 
         Friend Function HistoryData(entriesNewestFirst As IReadOnlyList(Of SortHistoryEntry), limit As Integer,
-                                      sinceUtc As DateTimeOffset?, Optional byteBudget As Integer = HistoryJsonByteBudget) As JsonObject
-            Dim items As New List(Of Object)()
+                                      sinceUtc As DateTimeOffset?, Optional byteBudget As Integer = HistoryJsonByteBudget) As AppJsonValue
+            Dim items As AppJsonValue = AppCommandsProtocol.JsonArr()
             Dim truncated As Boolean = False
             Dim cap As Integer = Math.Max(1, Math.Min(MaxHistoryLimit, limit))
             Dim budget As Integer = Math.Max(256, byteBudget)
@@ -615,19 +598,19 @@ Namespace AppCommands
                 For Each entry As SortHistoryEntry In entriesNewestFirst
                     If entry Is Nothing Then Continue For
                     If sinceUtc.HasValue AndAlso entry.TimestampUtc <= sinceUtc.Value Then Continue For
-                    If items.Count >= cap Then Exit For
+                    If items.Items.Count >= cap Then Exit For
 
-                    Dim row As New JsonObject()
-                    row.Add("timestamp", entry.TimestampUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture))
-                    row.Add("operation", entry.Operation)
-                    row.Add("slot", entry.Slot)
-                    row.Add("key", entry.Key)
-                    row.Add("source", entry.Source)
-                    row.Add("destination", entry.Destination)
-                    row.Add("destinationFolder", entry.DestinationFolder)
+                    Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    row.Add("timestamp", AppJsonValue.Text(entry.TimestampUtc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)))
+                    row.Add("operation", AppJsonValue.Text(entry.Operation))
+                    row.Add("slot", AppJsonValue.Number(CLng(entry.Slot)))
+                    row.Add("key", AppJsonValue.Text(entry.Key))
+                    row.Add("source", AppJsonValue.Text(entry.Source))
+                    row.Add("destination", AppJsonValue.Text(entry.Destination))
+                    row.Add("destinationFolder", AppJsonValue.Text(entry.DestinationFolder))
 
-                    Dim itemBytes As Integer = Encoding.UTF8.GetByteCount(CommandJson.ToLine(row)) + 1
-                    If items.Count > 0 AndAlso usedBytes + itemBytes > budget Then
+                    Dim itemBytes As Integer = Encoding.UTF8.GetByteCount(AppCommandsProtocol.ToJsonLine(row)) + 1
+                    If items.Items.Count > 0 AndAlso usedBytes + itemBytes > budget Then
                         truncated = True
                         Exit For
                     End If
@@ -640,30 +623,30 @@ Namespace AppCommands
                 Next
             End If
 
-            Dim data As New JsonObject()
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
             data.Add("entries", items)
-            data.Add("count", items.Count)
-            data.Add("truncated", truncated)
+            data.Add("count", AppJsonValue.Number(CLng(items.Items.Count)))
+            data.Add("truncated", AppJsonValue.Flag(truncated))
             Return data
         End Function
 
-        Friend Function HistoryResponse(requestId As String, parsed As ParsedCommand,
+        Friend Function HistoryResponse(requestId As String, parsed As AppParsedCommand,
                                         Optional historyFilePath As String = Nothing,
-                                        Optional useLiveStore As Boolean = False) As CommandResponse
+                                        Optional useLiveStore As Boolean = False) As AppCommandResponse
             Dim limit As Integer
             Dim sinceUtc As DateTimeOffset? = Nothing
-            Dim refusal As ParseRefusal = Nothing
+            Dim refusal As AppCommandRefusal = Nothing
             If Not TryParseHistoryOptions(parsed, limit, sinceUtc, refusal) Then
-                Return CommandResponse.ForReason(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
+                Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
             End If
 
             Dim entries As List(Of SortHistoryEntry) = If(useLiveStore,
                 SortHistoryStore.ReadLiveOrFile(Nothing),
                 SortHistoryStore.ReadEntriesFromFile(If(String.IsNullOrEmpty(historyFilePath), SortHistoryStore.DefaultHistoryFilePath(), historyFilePath),
                                                      SortHistoryStore.MaxEntries))
-            Dim data As JsonObject = HistoryData(entries, limit, sinceUtc)
-            Dim count As Integer = data.GetInt("count", 0)
-            Return CommandResponse.Done(requestId,
+            Dim data As AppJsonValue = HistoryData(entries, limit, sinceUtc)
+            Dim count As Integer = AppCommandsProtocol.GetInt(data, "count", 0)
+            Return AppCommandsProtocol.DoneResponse(requestId,
                 Localization.TF("Записей истории сортировки: {0}.", count), data)
         End Function
 

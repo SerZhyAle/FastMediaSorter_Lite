@@ -42,6 +42,9 @@ Friend NotInheritable Class BroadcastDialogScenes
             New DialogScene("live_relay_consent", "share-main",
                             Function(state) LivePage.RelayQuestion()) With {
                 .States = New String() {"default"}},
+            New DialogScene("live_choose_source", "share-main",
+                            Function(state) LivePage.ChooseSourceQuestion()) With {
+                .States = New String() {"default"}},
             New DialogScene("live_missing_runtime", "share-main",
                             Function(state) LivePage.MissingRuntimeQuestion()) With {
                 .States = New String() {"default"}},

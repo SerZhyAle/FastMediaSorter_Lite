@@ -110,7 +110,9 @@ function Get-MsixIdentityParts([string]$PackagePath) {
 function Get-ReportedVersion([string]$ProgramPath) {
     $out = [System.IO.Path]::GetTempFileName()
     $errOut = [System.IO.Path]::GetTempFileName()
+    $priorGuiDisable = $env:DOTNET_DISABLE_GUI_ERRORS
     try {
+        $env:DOTNET_DISABLE_GUI_ERRORS = '1'
         try {
             $exePath = Resolve-FileDoPath -Path $ProgramPath
             $run = Invoke-FileDoCommand -Program $exePath -ArgumentList @('version', '--json') -Timeout "${RunTimeoutSeconds}s" -LogPath $out -ErrLogPath $errOut
@@ -120,7 +122,18 @@ function Get-ReportedVersion([string]$ProgramPath) {
         if ($run.status -match 'timeout' -or ($run.filedoExitCode -eq 2 -and $run.status -ne 'failed')) {
             return @{ Problem = "did not answer 'version --json' within $RunTimeoutSeconds s and was stopped" }
         }
-        if ($run.exitCode -ne 0) { return @{ Problem = "exited $($run.exitCode) on 'version --json'" } }
+        if ($run.exitCode -ne 0) {
+            $errHint = ''
+            if (Test-FileDoPath -Path $errOut -PathType Leaf) {
+                $errLine = (Read-FileDoText -Path $errOut -MaxBytes '64KB') -split '\r?\n' | Where-Object { $_ -and $_.Trim() } | Select-Object -First 1
+                if ($errLine) {
+                    $errTrim = $errLine.Trim()
+                    if ($errTrim.Length -gt 180) { $errTrim = $errTrim.Substring(0, 180) }
+                    $errHint = " ($errTrim)"
+                }
+            }
+            return @{ Problem = "exited $($run.exitCode) on 'version --json'$errHint" }
+        }
         try { $answer = (Read-FileDoText -Path $out -MaxBytes '4MB') | ConvertFrom-Json }
         catch { return @{ Problem = 'printed no JSON answer' } }
         if ($answer.status -ne 'done' -or "$($answer.data.version)" -notmatch '^\d+(\.\d+){3}$') {
@@ -128,6 +141,7 @@ function Get-ReportedVersion([string]$ProgramPath) {
         }
         @{ Parts = ConvertTo-StampParts $answer.data.version }
     } finally {
+        $env:DOTNET_DISABLE_GUI_ERRORS = $priorGuiDisable
         Remove-FileDoItem -Path $out -Permanent -IgnoreErrors
         Remove-FileDoItem -Path $errOut -Permanent -IgnoreErrors
     }
@@ -192,7 +206,32 @@ foreach ($file in $files) {
         Write-Host "  $leaf $verb $gotText, not $wantText$hint"
         $wrong += $leaf
     } else {
-        Write-Host "  $leaf $verb $wantText"
+        $pairedWrong = $false
+        if (-not $Msix -and -not $Run -and $leaf -in 'FastMediaSorter_LITE.exe', 'FastMediaSorterCompanion.exe') {
+            $exeDir = [IO.Path]::GetDirectoryName((Resolve-FileDoPath -Path $file))
+            $stem = [IO.Path]::GetFileNameWithoutExtension($leaf)
+            foreach ($dllRel in @("app\$stem.dll", "$stem.dll")) {
+                $dllPath = Join-Path $exeDir $dllRel
+                if (-not (Test-FileDoPath -Path $dllPath -PathType Leaf)) { continue }
+                $dllInfo = (Get-Item -LiteralPath $dllPath).VersionInfo
+                $dllParts = @($dllInfo.FileMajorPart, $dllInfo.FileMinorPart, $dllInfo.FileBuildPart, $dllInfo.FilePrivatePart)
+                if (($dllParts | Measure-Object -Sum).Sum -eq 0) {
+                    Write-Host "  $leaf paired $dllRel carries no version resource"
+                    $pairedWrong = $true
+                } else {
+                    $dllText = $dllParts -join '.'
+                    if ($dllText -ne $wantText) {
+                        Write-Host "  $leaf paired $dllRel carries $dllText, not $wantText"
+                        $pairedWrong = $true
+                    }
+                }
+            }
+        }
+        if ($pairedWrong) {
+            $wrong += $leaf
+        } else {
+            Write-Host "  $leaf $verb $wantText"
+        }
     }
 }
 

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "product": "Share Manager - Fast Media Sorter & Sharing",
   "exe": "FastMediaSorterCompanion.exe",
-  "cliVersion": "1.34",
+  "cliVersion": "1.38",
   "commands": [
     {
       "name": "commands",
@@ -233,7 +233,7 @@
           "answers": false
         }
       ],
-      "summary": "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward.",
+      "summary": "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: it opens the window on a cold start and brings it forward when already running.",
       "synopsis": "show [--page <page>]",
       "args": [
         {
@@ -1260,6 +1260,374 @@
       "remote": {
         "confirm": "grant",
         "since": "1.11"
+      }
+    },
+    {
+      "name": "share peer-copy-start",
+      "aliases": [],
+      "summary": "Start a direct peer-to-peer SFTP copy job between two shared resources without relaying file bytes through the controller.",
+      "synopsis": "share peer-copy-start --job-id <id> --src-resource <id> --dst-resource <id> --items <name> [--direction pull|push] [--src-path <rel>] [--dst-path <rel>] [--collision rename] [--connect-timeout-seconds <3..30>]",
+      "args": [
+        {
+          "name": "job-id",
+          "kind": "string",
+          "required": true,
+          "description": "caller-chosen job identifier (1..64 ASCII characters [A-Za-z0-9_-])"
+        },
+        {
+          "name": "direction",
+          "kind": "enum",
+          "required": false,
+          "default": "pull",
+          "values": [
+            "pull",
+            "push"
+          ],
+          "description": "transfer direction: pull (default, destination pulls from source) or push (source pushes to destination)"
+        },
+        {
+          "name": "src-resource",
+          "kind": "string",
+          "required": true,
+          "description": "source sftp-share resourceId"
+        },
+        {
+          "name": "src-path",
+          "kind": "string",
+          "required": false,
+          "default": "",
+          "description": "relative POSIX path inside src-resource (no leading slash, no .., no control characters)"
+        },
+        {
+          "name": "dst-resource",
+          "kind": "string",
+          "required": true,
+          "description": "destination sftp-share resourceId"
+        },
+        {
+          "name": "dst-path",
+          "kind": "string",
+          "required": false,
+          "default": "",
+          "description": "relative POSIX path inside dst-resource (no leading slash, no .., no control characters)"
+        },
+        {
+          "name": "items",
+          "kind": "array",
+          "items": {
+            "kind": "string"
+          },
+          "required": true,
+          "description": "Top-level file or folder names to copy."
+        },
+        {
+          "name": "collision",
+          "kind": "enum",
+          "required": false,
+          "default": "rename",
+          "values": [
+            "rename"
+          ],
+          "description": "collision policy; only non-overwriting rename (name (2).ext) is accepted"
+        },
+        {
+          "name": "connect-timeout-seconds",
+          "kind": "int",
+          "required": false,
+          "default": 10,
+          "description": "direct SFTP connect and strict host-key verification budget in seconds (3..30)"
+        }
+      ],
+      "returns": [
+        {
+          "name": "jobId",
+          "kind": "string",
+          "description": "accepted job identifier"
+        },
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "running"
+        },
+        {
+          "name": "direction",
+          "kind": "string",
+          "description": "pull or push"
+        },
+        {
+          "name": "transport",
+          "kind": "string",
+          "description": "direct"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "refuse",
+      "wait": "accepted",
+      "timeoutMs": 35000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "admitted and started (status accepted)"
+        },
+        {
+          "code": 1,
+          "meaning": "direct probe or local path lookup failed (direct-unreachable, resource-not-found, source-not-found, disk-full, copy-failed)"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid, duplicate, unknown or secret argument (bad-argument)"
+        },
+        {
+          "code": 11,
+          "meaning": "refused (busy, pin-required, protection-unsupported, host-key-mismatch, source-denied, destination-denied)"
+        },
+        {
+          "code": 12,
+          "meaning": "not permitted (listening off, missing grant, untrusted peer, or elevated host)"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "remote",
+          "line": "{\"v\":1,\"verb\":\"share peer-copy-start\",\"args\":{\"job-id\":\"pc-1\",\"direction\":\"pull\",\"src-resource\":\"res-a\",\"src-path\":\"Photos\",\"dst-resource\":\"res-b\",\"dst-path\":\"Inbox\",\"items\":[\"a.jpg\"],\"collision\":\"rename\",\"connect-timeout-seconds\":10}}",
+          "expect": "status accepted, exit 0, transport direct"
+        }
+      ],
+      "since": "1.37",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.37"
+      }
+    },
+    {
+      "name": "share peer-copy-status",
+      "aliases": [],
+      "summary": "Report progress, paginated verified completed items, and failures for an owned peer-copy job (out-of-band, sender-owned).",
+      "synopsis": "share peer-copy-status --job-id <id> [--item-offset <n>] [--item-limit <0..100>] [--failure-offset <n>] [--failure-limit <0..100>]",
+      "args": [
+        {
+          "name": "job-id",
+          "kind": "string",
+          "required": true,
+          "description": "owned job identifier (1..64 ASCII characters [A-Za-z0-9_-])"
+        },
+        {
+          "name": "item-offset",
+          "kind": "int",
+          "required": false,
+          "default": 0,
+          "description": "zero-based offset into completedItems[]"
+        },
+        {
+          "name": "item-limit",
+          "kind": "int",
+          "required": false,
+          "default": 50,
+          "description": "maximum completedItems[] entries to return (0..100)"
+        },
+        {
+          "name": "failure-offset",
+          "kind": "int",
+          "required": false,
+          "default": 0,
+          "description": "zero-based offset into failures[]"
+        },
+        {
+          "name": "failure-limit",
+          "kind": "int",
+          "required": false,
+          "default": 50,
+          "description": "maximum failures[] entries to return (0..100)"
+        }
+      ],
+      "returns": [
+        {
+          "name": "jobId",
+          "kind": "string",
+          "description": "job identifier"
+        },
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "running, done, partial, failed or cancelled"
+        },
+        {
+          "name": "direction",
+          "kind": "string",
+          "description": "pull or push"
+        },
+        {
+          "name": "transport",
+          "kind": "string",
+          "description": "direct"
+        },
+        {
+          "name": "filesDone",
+          "kind": "int",
+          "description": "files completed and verified so far"
+        },
+        {
+          "name": "filesTotal",
+          "kind": "int",
+          "description": "total files discovered so far"
+        },
+        {
+          "name": "bytesDone",
+          "kind": "int",
+          "description": "bytes copied so far"
+        },
+        {
+          "name": "bytesTotal",
+          "kind": "int",
+          "description": "total bytes discovered so far"
+        },
+        {
+          "name": "currentFile",
+          "kind": "string",
+          "description": "file currently being transferred, or empty"
+        },
+        {
+          "name": "currentFiles",
+          "kind": "array",
+          "description": "one entry per file in transfer: {path, bytesDone, bytesTotal}"
+        },
+        {
+          "name": "completedCount",
+          "kind": "int",
+          "description": "total entries in completedItems[]"
+        },
+        {
+          "name": "failedCount",
+          "kind": "int",
+          "description": "total entries in failures[]"
+        },
+        {
+          "name": "completedItems",
+          "kind": "array",
+          "description": "paginated top-level item results: {name, targetName, files, bytes, verified}"
+        },
+        {
+          "name": "moreCompleted",
+          "kind": "bool",
+          "description": "true when additional completedItems[] entries remain"
+        },
+        {
+          "name": "failures",
+          "kind": "array",
+          "description": "paginated failure entries: {item, path, reason}"
+        },
+        {
+          "name": "moreFailures",
+          "kind": "bool",
+          "description": "true when additional failures[] entries remain"
+        },
+        {
+          "name": "reason",
+          "kind": "string",
+          "description": "terminal or top-level kebab-case reason token, or empty"
+        },
+        {
+          "name": "updatedAt",
+          "kind": "string",
+          "description": "RFC 3339 UTC timestamp of last progress update"
+        },
+        {
+          "name": "doneAt",
+          "kind": "string",
+          "description": "RFC 3339 UTC terminal timestamp, or empty while running"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 5000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "status returned"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or unknown argument (bad-argument)"
+        },
+        {
+          "code": 11,
+          "meaning": "unknown or foreign job (not-found)"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "remote",
+          "line": "{\"v\":1,\"verb\":\"share peer-copy-status\",\"args\":{\"job-id\":\"pc-1\",\"item-offset\":0,\"item-limit\":50}}",
+          "expect": "status done, exit 0, paginated completedItems[] and failures[]"
+        }
+      ],
+      "since": "1.37",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.37"
+      }
+    },
+    {
+      "name": "share peer-copy-cancel",
+      "aliases": [],
+      "summary": "Cancel an owned active peer-copy job, remove incomplete .part files, and release all peer SFTP sessions (out-of-band, sender-owned).",
+      "synopsis": "share peer-copy-cancel --job-id <id>",
+      "args": [
+        {
+          "name": "job-id",
+          "kind": "string",
+          "required": true,
+          "description": "owned job identifier (1..64 ASCII characters [A-Za-z0-9_-])"
+        }
+      ],
+      "returns": [
+        {
+          "name": "jobId",
+          "kind": "string",
+          "description": "job identifier"
+        },
+        {
+          "name": "cancelled",
+          "kind": "bool",
+          "description": "true when an owned active job was cancelled; false for unknown, finished or foreign job"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "refuse",
+      "wait": "done",
+      "timeoutMs": 10000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "answered with cancelled true or false"
+        },
+        {
+          "code": 10,
+          "meaning": "invalid or unknown argument (bad-argument)"
+        },
+        {
+          "code": 11,
+          "meaning": "not running"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "remote",
+          "line": "{\"v\":1,\"verb\":\"share peer-copy-cancel\",\"args\":{\"job-id\":\"pc-1\"}}",
+          "expect": "status done, exit 0, cancelled true or false"
+        }
+      ],
+      "since": "1.37",
+      "remote": {
+        "confirm": "grant",
+        "since": "1.37"
       }
     },
     {
@@ -3201,6 +3569,9 @@
             "broadcast list",
             "broadcast stop",
             "share list",
+            "share peer-copy-start",
+            "share peer-copy-status",
+            "share peer-copy-cancel",
             "schedule list",
             "exchange status",
             "file send",
@@ -4502,7 +4873,7 @@
         {
           "name": "operations",
           "kind": "array",
-          "description": "remote operations with operationId, definition and state"
+          "description": "remote operations with operationId, definition and state; state.haltReason names why a halted one stopped, when the target knows it"
         },
         {
           "name": "truncated",
@@ -5076,7 +5447,7 @@
         {
           "name": "runs",
           "kind": "array",
-          "description": "newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed"
+          "description": "newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed; reason names why a run did not end ok, when the target knows it"
         }
       ],
       "risk": "reads-user-data",
@@ -5123,6 +5494,234 @@
         }
       ],
       "since": "1.24"
+    },
+    {
+      "name": "antivirus status",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Say whether this program's own files are in the Microsoft Defender exclusions. Windows shows the list to administrators only, so any other caller gets the state unknown.",
+      "synopsis": "antivirus status [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "excluded, partial, not-excluded or unknown"
+        },
+        {
+          "name": "paths",
+          "kind": "array",
+          "description": "the path exclusions the answer is about"
+        },
+        {
+          "name": "processes",
+          "kind": "array",
+          "description": "the process exclusions the answer is about"
+        }
+      ],
+      "risk": "safe",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 200000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "the state was answered"
+        },
+        {
+          "code": 1,
+          "meaning": "Defender's list could not be read"
+        },
+        {
+          "code": 10,
+          "meaning": "usage"
+        },
+        {
+          "code": 11,
+          "meaning": "Microsoft Defender Antivirus is not the active antivirus (reason target-missing)"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'antivirus status' -Wait -PassThru",
+          "expect": "exit 0; state is excluded, partial, not-excluded or unknown"
+        }
+      ],
+      "since": "1.36"
+    },
+    {
+      "name": "antivirus add",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Add this program's own files, never a path the caller names, to the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.",
+      "synopsis": "antivirus add --yes [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "yes",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "confirm the change; without it the command is refused with exit 10"
+        },
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "excluded, partial, not-excluded or unknown"
+        },
+        {
+          "name": "paths",
+          "kind": "array",
+          "description": "the path exclusions the answer is about"
+        },
+        {
+          "name": "processes",
+          "kind": "array",
+          "description": "the process exclusions the answer is about"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 200000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "every target is in Defender's list"
+        },
+        {
+          "code": 1,
+          "meaning": "reading the list back did not confirm the change"
+        },
+        {
+          "code": 10,
+          "meaning": "usage, or --yes is missing"
+        },
+        {
+          "code": 11,
+          "meaning": "Microsoft Defender Antivirus is not the active antivirus (reason target-missing)"
+        },
+        {
+          "code": 12,
+          "meaning": "the caller is not elevated (reason needs-person)"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'antivirus add --yes' -Wait -PassThru",
+          "expect": "exit 0 from an elevated shell; exit 12 with reason needs-person otherwise"
+        }
+      ],
+      "since": "1.36"
+    },
+    {
+      "name": "antivirus remove",
+      "aliases": [],
+      "forward": "never",
+      "summary": "Remove this program's own files and installation folder from the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.",
+      "synopsis": "antivirus remove [--json] [--result <path>]",
+      "args": [
+        {
+          "name": "json",
+          "kind": "bool",
+          "required": false,
+          "default": false,
+          "description": "print the response line instead of a sentence"
+        },
+        {
+          "name": "result",
+          "kind": "path",
+          "required": false,
+          "description": "write the returned data to this file, whole"
+        }
+      ],
+      "returns": [
+        {
+          "name": "state",
+          "kind": "string",
+          "description": "excluded, partial, not-excluded or unknown"
+        },
+        {
+          "name": "paths",
+          "kind": "array",
+          "description": "the path exclusions the answer is about"
+        },
+        {
+          "name": "processes",
+          "kind": "array",
+          "description": "the process exclusions the answer is about"
+        }
+      ],
+      "risk": "writes-user-data",
+      "coldStart": "oneshot",
+      "wait": "done",
+      "timeoutMs": 200000,
+      "interactive": false,
+      "idempotent": true,
+      "exitCodes": [
+        {
+          "code": 0,
+          "meaning": "no target is in Defender's list"
+        },
+        {
+          "code": 1,
+          "meaning": "reading the list back did not confirm the change"
+        },
+        {
+          "code": 10,
+          "meaning": "usage"
+        },
+        {
+          "code": 11,
+          "meaning": "Microsoft Defender Antivirus is not the active antivirus (reason target-missing)"
+        },
+        {
+          "code": 12,
+          "meaning": "the caller is not elevated (reason needs-person)"
+        }
+      ],
+      "examples": [
+        {
+          "shell": "powershell",
+          "line": "Start-Process .\\FastMediaSorterCompanion.exe -ArgumentList 'antivirus remove' -Wait -PassThru",
+          "expect": "exit 0 from an elevated shell; exit 12 with reason needs-person otherwise"
+        }
+      ],
+      "since": "1.36"
     },
     {
       "name": "device status",

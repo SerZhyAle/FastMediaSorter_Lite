@@ -225,7 +225,7 @@ Public Class DiskUnknownAuthorityTests
     Public Sub AnUnknownOrNotServiceMode_DoesNotSelectTheServiceAdvice(mode As String)
         Dim status As New WorkerStatus With {.Mode = mode, .DiskSharingError = "disk sharing requires a LocalSystem holder"}
         Dim text As String = DiskSharing.UnavailableText(status)
-        Assert.Contains("LocalSystem holder", text)
+        Assert.Contains(Localization.T("В режиме службы для подключения дисков нужна учётная запись LocalSystem, а не LocalService."), text)
         Assert.DoesNotContain(Localization.T("Для монтирования .fdd нужны права администратора. Служба LocalService подключение дисков не поддерживает. Уже смонтированный диск можно добавить отдельно."), text)
     End Sub
 

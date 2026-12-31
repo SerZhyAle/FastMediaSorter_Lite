@@ -86,7 +86,15 @@ Friend NotInheritable Class ExchangeConnectFlow
                                           confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken,
                                           Optional usePairingCode As Boolean = False) As Task(Of ExchangeConnectResult)
         Return Await RunClassifiedAsync(ExchangeConnectInput.Classify(inputText), login, password, pinOfEntry, deviceName,
-                                        ports, confirmTrust, ct, usePairingCode).ConfigureAwait(False)
+                                        ports, confirmTrust, ct, usePairingCode, False).ConfigureAwait(False)
+    End Function
+
+    Public Shared Async Function RunAsync(inputText As String, login As String, password As String, pinOfEntry As String,
+                                          deviceName As String, ports As ExchangeConsumerPorts,
+                                          confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken,
+                                          usePairingCode As Boolean, forceFreshDeviceId As Boolean) As Task(Of ExchangeConnectResult)
+        Return Await RunClassifiedAsync(ExchangeConnectInput.Classify(inputText), login, password, pinOfEntry, deviceName,
+                                        ports, confirmTrust, ct, usePairingCode, forceFreshDeviceId).ConfigureAwait(False)
     End Function
 
     ''' <summary><see cref="RunAsync"/> over an input that is already classified (a file's or a picture's content).</summary>
@@ -94,6 +102,14 @@ Friend NotInheritable Class ExchangeConnectFlow
                                                     deviceName As String, ports As ExchangeConsumerPorts,
                                                     confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken,
                                                     Optional usePairingCode As Boolean = False) As Task(Of ExchangeConnectResult)
+        Return Await RunClassifiedAsync(input, login, password, pinOfEntry, deviceName, ports, confirmTrust, ct, usePairingCode, False).ConfigureAwait(False)
+    End Function
+
+    ''' <summary><see cref="RunAsync"/> over an input that is already classified with explicit fresh-identity control (DEVICE-EXCHANGE 1.63 item KC).</summary>
+    Public Shared Async Function RunClassifiedAsync(input As ExchangeConnectInput, login As String, password As String, pinOfEntry As String,
+                                                    deviceName As String, ports As ExchangeConsumerPorts,
+                                                    confirmTrust As Func(Of String, String, Boolean), ct As CancellationToken,
+                                                    usePairingCode As Boolean, forceFreshDeviceId As Boolean) As Task(Of ExchangeConnectResult)
         If Not input.IsUsable Then
             Return New ExchangeConnectResult(ExchangeConnectResultKind.InputRefused, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
@@ -102,13 +118,14 @@ Friend NotInheritable Class ExchangeConnectFlow
             .Server = endpoint, .Login = If(login, "").Trim(),
             .Password = If(usePairingCode, "", If(password, "")),
             .PairingCode = If(usePairingCode, If(password, "").Trim(), ""),
-            .ServerName = input.Value.Name, .DeviceName = If(deviceName, "")}
+            .ServerName = input.Value.Name, .DeviceName = If(deviceName, ""),
+            .ForceFreshDeviceId = forceFreshDeviceId}
         Dim hasSecret As Boolean = If(usePairingCode, request.PairingCode.Length > 0, request.Password.Length > 0)
         If request.Login.Length = 0 OrElse Not hasSecret Then
             request.Wipe()
             Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input, ExchangeConsumerEnrollOutcome.BadInput, ExchangeRefusal.Unknown, "", "")
         End If
-        Dim capacityRefusal As ExchangeConnectResult = RefusesNewEntryAtCapacity(ports, endpoint, request.Login, input)
+        Dim capacityRefusal As ExchangeConnectResult = RefusesNewEntryAtCapacity(ports, endpoint, request.Login, input, If(input.HasPin, input.Value.Fingerprint, pinOfEntry))
         If capacityRefusal IsNot Nothing Then
             request.Wipe()
             Return capacityRefusal
@@ -123,7 +140,7 @@ Friend NotInheritable Class ExchangeConnectFlow
         request.TrustedFingerprint = trust.Pin
         request.PlatformValid = trust.PlatformValid
         If Not input.HasPin AndAlso Not String.IsNullOrEmpty(pinOfEntry) AndAlso ports IsNot Nothing AndAlso ports.Entries IsNot Nothing Then
-            Dim held As ExchangeEntry = ports.Entries.FindByIdentity(endpoint, request.Login)
+            Dim held As ExchangeEntry = ports.Entries.FindByAccount(endpoint, request.Login, pinOfEntry)
             If held IsNot Nothing AndAlso String.Equals(held.Pin, pinOfEntry, StringComparison.Ordinal) AndAlso ExchangeTrust.IsFingerprint(held.KeyPin) Then
                 request.TrustedKeyPin = held.KeyPin
             End If
@@ -251,9 +268,9 @@ Friend NotInheritable Class ExchangeConnectFlow
     End Function
 
     Private Shared Function RefusesNewEntryAtCapacity(ports As ExchangeConsumerPorts, endpoint As String, login As String,
-                                                      input As ExchangeConnectInput) As ExchangeConnectResult
+                                                      input As ExchangeConnectInput, Optional pin As String = "") As ExchangeConnectResult
         If ports Is Nothing OrElse ports.Entries Is Nothing Then Return Nothing
-        Dim existing As ExchangeEntry = ports.Entries.FindByIdentity(endpoint, login)
+        Dim existing As ExchangeEntry = ports.Entries.FindByAccount(endpoint, login, pin)
         Dim candidateId As String = If(existing IsNot Nothing, existing.Id, ExchangeEntryStore.NewEntryId())
         If ports.Entries.HasRoomFor(candidateId) Then Return Nothing
         Return New ExchangeConnectResult(ExchangeConnectResultKind.Failed, Nothing, input,

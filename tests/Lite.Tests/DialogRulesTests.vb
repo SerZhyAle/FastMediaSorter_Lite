@@ -374,6 +374,32 @@ Public Class DialogRulesTests
         Assert.True(wrapped.ButtonBounds(0).Width <= narrow.Width AndAlso wrapped.ButtonBounds(1).Width <= narrow.Width)
     End Sub
 
+    <Fact>
+    Public Sub EmptyStateActionLayout_places_footer_link_centred_below_buttons_for_ltr_rtl_and_narrow()
+        Dim wide As New Rectangle(24, 24, 800, 500)
+        Dim sizes As New List(Of Size) From {New Size(180, 44), New Size(220, 44)}
+        Dim linkSize As New Size(160, 32)
+        Dim withoutLink As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(wide, 100, sizes, 16, 12, False)
+        Dim ltr As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(wide, 100, sizes, 16, 12, False, linkSize, 14)
+
+        Assert.True(ltr.TextTop < withoutLink.TextTop)
+        Assert.Equal(ltr.ButtonBounds(0).Bottom + 14, ltr.FooterLinkBounds.Top)
+        Assert.Equal(linkSize.Width, ltr.FooterLinkBounds.Width)
+        Assert.Equal(linkSize.Height, ltr.FooterLinkBounds.Height)
+        Assert.Equal(wide.Left + (wide.Width - linkSize.Width) \ 2, ltr.FooterLinkBounds.Left)
+        Assert.True(wide.Contains(ltr.FooterLinkBounds))
+
+        Dim rtl As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(wide, 100, sizes, 16, 12, True, linkSize, 14)
+        Assert.Equal(ltr.FooterLinkBounds, rtl.FooterLinkBounds)
+        Assert.Equal(rtl.ButtonBounds(1).Right + 12, rtl.ButtonBounds(0).Left)
+
+        Dim narrow As New Rectangle(24, 24, 200, 500)
+        Dim wrapped As EmptyStateActionLayout.Result = EmptyStateActionLayout.Arrange(narrow, 100, sizes, 16, 12, False, linkSize, 14)
+        Assert.Equal(wrapped.ButtonBounds(0).Bottom + 12, wrapped.ButtonBounds(1).Top)
+        Assert.Equal(wrapped.ButtonBounds(1).Bottom + 14, wrapped.FooterLinkBounds.Top)
+        Assert.True(narrow.Contains(wrapped.FooterLinkBounds))
+    End Sub
+
     ' --- the Settings window's header tools ----------------------------------------------------
 
     <Theory>

@@ -133,6 +133,15 @@ Public Class EscapeLadderTests
         Assert.Equal(EscapeLadder.Rung.CloseHelpCard, EscapeLadder.Next(state))
     End Sub
 
+    ''' <summary>FMSWIN-1454: a download, or the question before it, is undone before the program closes.</summary>
+    <Fact>
+    Public Sub Esc_cancels_a_download_before_it_closes_the_window()
+        Dim state As New EscapeLadder.State With {.Downloading = True}
+        Assert.Equal(EscapeLadder.Rung.CancelDownload, EscapeLadder.Next(state))
+        state.Downloading = False
+        Assert.Equal(EscapeLadder.Rung.Close, EscapeLadder.Next(state))
+    End Sub
+
     ''' <summary>The Esc gate must come BEFORE the SlideShowStop that every other key reaches: that call used
     ''' to run for Esc too, so one press stopped the slideshow and closed the window.</summary>
     <Fact>

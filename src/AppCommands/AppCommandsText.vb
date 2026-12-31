@@ -2,6 +2,8 @@
 Option Strict On
 Option Explicit On
 
+Imports Sza.AppCommandsKit
+
 ' Every sentence the viewer's command profile says, in the UI language (Localization.AppCommands.vb).
 ' The pure library answers in reason tokens; this is where they become words.
 Namespace AppCommands
@@ -18,54 +20,62 @@ Namespace AppCommands
             Return If(String.IsNullOrEmpty(productName), ProductNames.Compact, productName)
         End Function
 
-        Friend Function ForRefusal(refusal As ParseRefusal, Optional productName As String = Nothing) As String
+        Friend Function ForRefusal(refusal As AppCommandRefusal, Optional productName As String = Nothing) As String
             If refusal Is Nothing Then Return Localization.T("Команда не выполнена.")
-            Dim token As String = If(refusal.Token, "?")
-            Select Case refusal.Detail
-                Case CommandLineParser.DetailUnknownVerb
+            Return ForRefusalDetail(AppCommandsProtocol.MapParseDetail(refusal),
+                                    AppCommandsProtocol.NormalizeOffendingWord(refusal),
+                                    refusal.Reason, productName)
+        End Function
+
+        Private Function ForRefusalDetail(detail As String, offendingWord As String, reason As String, productName As String) As String
+            Dim token As String = If(offendingWord, "?")
+            Select Case detail
+                Case AppCommandsProtocol.DetailUnknownVerb
                     Return Localization.TF("Неизвестная команда «{0}». Список команд: commands.", token)
-                Case CommandLineParser.DetailUnknownOption
+                Case AppCommandsProtocol.DetailUnknownOption
                     Return Localization.TF("Неизвестный параметр «{0}».", token)
-                Case CommandLineParser.DetailMissingValue
+                Case AppCommandsProtocol.DetailMissingValue
                     Return Localization.TF("У параметра «{0}» нет значения.", token)
-                Case CommandLineParser.DetailBadValue
+                Case AppCommandsProtocol.DetailBadValue
                     Return Localization.TF("Недопустимое значение параметра «{0}».", token)
-                Case CommandLineParser.DetailMissingArgument
+                Case AppCommandsProtocol.DetailMissingArgument
                     Return Localization.TF("Не указан обязательный параметр «{0}».", token)
-                Case CommandLineParser.DetailExtraValue
+                Case AppCommandsProtocol.DetailExtraValue
                     Return Localization.T("Лишнее значение в командной строке.")
-                Case CommandLineParser.DetailRequestTooLarge, CommandLineParser.DetailArgumentTooLarge
+                Case AppCommandsProtocol.DetailRequestTooLarge, AppCommandsProtocol.DetailArgumentTooLarge
                     Return Localization.T("Команда слишком длинная.")
                 Case Else
-                    Return ForReason(refusal.Reason, productName)
+                    Return ForReason(reason, productName)
             End Select
         End Function
 
         Friend Function ForReason(reason As String, Optional productName As String = Nothing) As String
             Select Case reason
-                Case CommandReasons.SwitchOff
+                Case AppCommandReason.SwitchOff
                     Return Localization.TF("Команда отклонена: в настройках выключено «{0}».", SettingLabel())
-                Case CommandReasons.Busy
+                Case AppCommandReason.Busy
                     Return Localization.T("Приложение занято открытым окном. Закройте его и повторите.")
-                Case CommandReasons.NotRunning
+                Case AppCommandReason.NotRunning
                     Return Localization.TF("Приложение {0} не запущено.", ProductOr(productName))
-                Case CommandReasons.Timeout
+                Case AppCommandReason.Timeout
                     Return Localization.T("Нет ответа за отведённое время.")
-                Case CommandReasons.Schema
+                Case AppCommandReason.Schema
                     Return Localization.T("Запущенная копия не понимает этот запрос. Обновите её.")
-                Case CommandReasons.Elevation
+                Case AppCommandReason.Elevation
                     Return Localization.T("Запущенная копия работает с правами администратора, а команда - без них.")
-                Case CommandReasons.TooLarge
+                Case AppCommandReason.TooLarge
                     Return Localization.T("Команда слишком длинная.")
-                Case CommandReasons.UnknownVerb
+                Case AppCommandReason.UnknownVerb
                     Return Localization.TF("Неизвестная команда «{0}». Список команд: commands.", "?")
-                Case CommandReasons.NoSpace
+                Case AppCommandReason.NoSpace
                     Return Localization.T("Не хватает места для файла.")
-                Case CommandReasons.Exists
+                Case AppCommandReason.Exists
                     Return Localization.TF("Файл уже существует; чтобы заменить его, добавьте параметр «{0}».", "--overwrite")
-                Case CommandReasons.UntrustedCert
+                Case AppCommandReason.NeedsPerson
+                    Return Localization.T("Нужны права администратора. Запустите команду от имени администратора.")
+                Case AppCommandReason.UntrustedCert
                     Return Localization.T("Сертификат сервера не подтверждён. Проверьте отпечаток и передайте «--fingerprint».")
-                Case CommandReasons.OperationFailed, CommandReasons.ResponseTooLarge
+                Case AppCommandReason.[Error], AppCommandReason.ResponseTooLarge
                     Return Localization.T("Команда не выполнена.")
                 Case Else
                     Return Localization.T("Команда не выполнена.")

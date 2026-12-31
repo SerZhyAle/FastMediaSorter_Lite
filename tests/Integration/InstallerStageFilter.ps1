@@ -22,6 +22,11 @@ $cases = @(
     @{ Path = 'lib\net10\LibVLCSharp.dll'; Full = $true; Reduced = $true }
     @{ Path = 'lib\net48\LibVLCSharp.dll'; Full = $true; Reduced = $true }
     @{ Path = 'pdfium.dll'; Full = $true; Reduced = $true }
+    @{ Path = 'D3DCompiler_47_cor3.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'PenImc_cor3.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'PresentationNative_cor3.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'vcruntime140_cor3.dll'; Full = $false; Reduced = $false }
+    @{ Path = 'wpfgfx_cor3.dll'; Full = $false; Reduced = $false }
 )
 foreach ($case in $cases) {
     foreach ($mode in @('Full', 'Reduced')) {

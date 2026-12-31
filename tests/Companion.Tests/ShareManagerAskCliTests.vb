@@ -8,21 +8,29 @@ Imports System.Collections.Generic
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
 Imports Xunit
+Imports Sza.AppCommandsKit
 
 ''' <summary>`exchange ask` / `exchange ask-cancel` (FMSWIN-0803, REMOTE-CONTROL 0.25 rule 30): argument checks, device
 ''' matching and the outcome-to-exit mapping, all without a manager, an agent or a network.</summary>
 Public Class ShareManagerAskCliTests
 
-    Private Shared Function Parse(ParamArray words As String()) As ParsedCommand
-        Dim parsed As ParsedCommand = Nothing
-        Assert.Null(CommandLineParser.Parse(words, ShareManagerCommandTable.Build(), parsed))
+    Private Shared Function ParseKit(words As String(), ByRef parsed As AppParsedCommand) As AppCommandRefusal
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(
+            ShareManagerCommandTable.BuildForParse(), words, AppCommandsProtocol.FmsParseOptions)
+        parsed = result.Parsed
+        Return result.Refusal
+    End Function
+
+    Private Shared Function Parse(ParamArray words As String()) As AppParsedCommand
+        Dim parsed As AppParsedCommand = Nothing
+        Assert.Null(ParseKit(words, parsed))
         Return parsed
     End Function
 
     Private Shared Function Refused(ParamArray words As String()) As String
-        Dim refusal As ParseRefusal = Nothing
+        Dim refusal As AppCommandRefusal = Nothing
         If ShareManagerAskCli.ValidateArguments(Parse(words), refusal) Then Return Nothing
-        Return refusal.Token
+        Return refusal.OffendingWord
     End Function
 
     Private Shared Function Dev(id As String, name As String, Optional product As String = "fms-android") As RemoteControlTargetDevice
@@ -87,26 +95,26 @@ Public Class ShareManagerAskCliTests
 
     <Fact>
     Public Sub Outcomes_map_to_the_table_exit_codes()
-        Dim answered As CommandResponse = ShareManagerAskCli.Answer("r", Question(), Nothing,
+        Dim answered As AppCommandResponse = ShareManagerAskCli.Answer("r", Question(), Nothing,
                                                                     Result(PhoneQuestionOutcomes.Answered, "no", 1, Dev("id-1", "Pixel 9")))
         Assert.Equal(0, answered.ExitCode)
-        Assert.Equal("no", answered.Data.GetString("answer"))
-        Assert.Equal("id-1", answered.Data.GetString("deviceId"))
+        Assert.Equal("no", AppCommandsProtocol.GetString(answered.Data, "answer"))
+        Assert.Equal("id-1", AppCommandsProtocol.GetString(answered.Data, "deviceId"))
         Assert.Contains("Pixel 9 - Fast Media Sorter & Organizer for Android", answered.Message)
-        Dim rawDevices As Object = Nothing
-        Assert.True(answered.Data.TryGet("devices", rawDevices))
-        Dim deviceRow As JsonObject = DirectCast(DirectCast(rawDevices, List(Of Object))(0), JsonObject)
-        Assert.Equal("fms-android", deviceRow.GetString("product"))
+        Dim rawDevices As AppJsonValue = answered.Data.Find("devices")
+        Assert.True(rawDevices IsNot Nothing)
+        Dim deviceRow As AppJsonValue = rawDevices.Items(0)
+        Assert.Equal("fms-android", AppCommandsProtocol.GetString(deviceRow, "product"))
         Dim ambLabels As String = ShareManagerAskCli.Labels(New List(Of RemoteControlTargetDevice) From {
             Dev("id-a", "Phone (Work)", "fms-android"),
             Dev("id-b", "Phone (Work)", "fms-windows")})
         Assert.Contains("Phone (Work) - Fast Media Sorter & Organizer for Android (id-a)", ambLabels)
         Assert.Contains("Phone (Work) - " & ProductNames.Full & " (id-b)", ambLabels)
 
-        Dim defaulted As CommandResponse = ShareManagerAskCli.Answer("r", Question(), "yes", Result(PhoneQuestionOutcomes.NoReply))
+        Dim defaulted As AppCommandResponse = ShareManagerAskCli.Answer("r", Question(), "yes", Result(PhoneQuestionOutcomes.NoReply))
         Assert.Equal(0, defaulted.ExitCode)
-        Assert.Equal("yes", defaulted.Data.GetString("answer"))
-        Assert.Equal(PhoneQuestionOutcomes.NoReply, defaulted.Data.GetString("outcome"))
+        Assert.Equal("yes", AppCommandsProtocol.GetString(defaulted.Data, "answer"))
+        Assert.Equal(PhoneQuestionOutcomes.NoReply, AppCommandsProtocol.GetString(defaulted.Data, "outcome"))
 
         Assert.Equal(2, ShareManagerAskCli.Answer("r", Question(), Nothing, Result(PhoneQuestionOutcomes.NoReply)).ExitCode)
         Assert.Equal(16, ShareManagerAskCli.Answer("r", Question(), "yes", Result(PhoneQuestionOutcomes.Withdrawn)).ExitCode)

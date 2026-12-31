@@ -184,6 +184,17 @@ Public Class ExchangeConnectionStringTests
     End Sub
 
     <Fact>
+    Public Sub Only_one_leading_byte_order_mark_is_dropped()
+        Dim mark As String = ChrW(&HFEFF)
+        Dim line As String = "FMSEXCH1:x=a.test:80"
+        Assert.True(ExchangeConnectionString.Parse(mark & line).Succeeded)
+        Assert.True(ExchangeConnectionString.ParseFile(Encoding.UTF8.GetBytes(mark & line & vbCrLf)).Succeeded)
+        Assert.Equal(ExchangeConnectionStringReason.NotAString, ExchangeConnectionString.Parse(mark & mark & line).Reason)
+        Assert.Equal(ExchangeConnectionStringReason.NotAString, ExchangeConnectionString.ParseFile(Encoding.UTF8.GetBytes(mark & mark & line)).Reason)
+        Assert.Equal(ExchangeConnectionStringReason.NotAString, ExchangeConnectionString.ParseFile(Encoding.UTF8.GetBytes(vbLf & mark & line)).Reason)
+    End Sub
+
+    <Fact>
     Public Sub A_string_carries_no_secret_member()
         Dim r As ExchangeConnectionStringResult = ExchangeConnectionString.Parse("FMSEXCH1:x=192.0.2.10%3A22022&password=hunter2&token=abc&code=123456")
         Assert.True(r.Succeeded)

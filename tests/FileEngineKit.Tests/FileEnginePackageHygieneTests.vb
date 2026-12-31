@@ -21,8 +21,8 @@ Imports Xunit
 Public NotInheritable Class FileEnginePackageHygieneTests
 
     Private Const ExpectedPackageId As String = "Sza.FileEngineKit"
-    Private Const ExpectedVersion As String = "26.1227.1036"
-    Private Const ExpectedPackageFileName As String = "Sza.FileEngineKit.26.1227.1036.nupkg"
+    Private Const ExpectedVersion As String = "26.1228.2358"
+    Private Const ExpectedPackageFileName As String = "Sza.FileEngineKit.26.1228.2358.nupkg"
 
     Private Shared Function FindRepositoryRoot() As String
         Dim dir As New DirectoryInfo(AppContext.BaseDirectory)

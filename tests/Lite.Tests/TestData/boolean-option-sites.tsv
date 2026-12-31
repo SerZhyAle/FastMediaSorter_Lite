@@ -6,6 +6,7 @@
 # BooleanOptionInventoryTests fails on a site that is not listed here.
 src/Backdrop/WallpaperSettingsForm.vb	_autostartCheck	option-row
 src/Main_Form.Designer.vb	chkbox_Top_Most	toolbar-toggle
+src/Main_Form.DownloadQuestion.vb	rememberCheck	option-row
 src/Main_Form.TextEditor.vb	check	toolbar-toggle
 src/Table_Form.Designer.vb	chb_perspectiva	settings-row
 src/Table_Form.Designer.vb	chk_Animated_Perspective	settings-row

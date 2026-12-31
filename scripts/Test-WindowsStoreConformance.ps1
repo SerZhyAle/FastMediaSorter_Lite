@@ -205,6 +205,52 @@ Add-Result -Rule '5' -Message 'Square310x310Logo and Wide310x150Logo consistency
 # Rule 17: The page says what the product does
 Add-Result -Rule '17' -Message 'runFullTrust capability declared (full-trust desktop app)' -Pass $hasRunFullTrust
 
+# Shared .NET 10 runtime payload layout checks (FMSWIN-1571)
+$normFiles = @($files | ForEach-Object { ($_ -replace '\\', '/').TrimStart('/') })
+$normSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+foreach ($nf in $normFiles) { [void]$normSet.Add($nf) }
+
+foreach ($reqEntry in @(
+    'FastMediaSorter_LITE.exe',
+    'FastMediaSorterCompanion.exe',
+    'app/FastMediaSorter_LITE.dll',
+    'app/FastMediaSorter_LITE.deps.json',
+    'app/FastMediaSorter_LITE.runtimeconfig.json',
+    'app/FastMediaSorterCompanion.dll',
+    'app/FastMediaSorterCompanion.deps.json',
+    'app/FastMediaSorterCompanion.runtimeconfig.json'
+)) {
+    $present = $normSet.Contains($reqEntry)
+    Add-Result -Rule 'Payload' -Message "$reqEntry $(if ($present) { 'present' } else { 'MISSING' })" -Pass $present
+}
+foreach ($rtPattern in @(
+    @{ Name = 'dotnet/host/fxr/<ver>/hostfxr.dll'; Regex = '^dotnet/host/fxr/[^/]+/hostfxr\.dll$' },
+    @{ Name = 'dotnet/shared/Microsoft.NETCore.App/<ver>/coreclr.dll'; Regex = '^dotnet/shared/Microsoft\.NETCore\.App/[^/]+/coreclr\.dll$' },
+    @{ Name = 'dotnet/shared/Microsoft.WindowsDesktop.App/<ver>/System.Windows.Forms.dll'; Regex = '^dotnet/shared/Microsoft\.WindowsDesktop\.App/[^/]+/System\.Windows\.Forms\.dll$' }
+)) {
+    $matched = [bool]($normFiles | Where-Object { $_ -match $rtPattern.Regex } | Select-Object -First 1)
+    Add-Result -Rule 'Payload' -Message "$($rtPattern.Name) $(if ($matched) { 'present' } else { 'MISSING' })" -Pass $matched
+}
+
+$forbiddenExact = @(
+    'FastMediaSorter_x86.exe',
+    'FastMediaSorter_x86.exe.config',
+    'D3DCompiler_47_cor3.dll',
+    'PenImc_cor3.dll',
+    'PresentationNative_cor3.dll',
+    'vcruntime140_cor3.dll',
+    'wpfgfx_cor3.dll'
+)
+$forbiddenPrefixes = @('x86/', 'libvlc/win-x86/', 'runtimes/win-x86/', 'lib/net48/', 'exchange/')
+$forbiddenHits = @($normFiles | Where-Object {
+    $p = $_
+    $leaf = [IO.Path]::GetFileName($p)
+    ($forbiddenExact -contains $p) -or
+    ($leaf -like 'fms-exchange-server*') -or
+    [bool]($forbiddenPrefixes | Where-Object { $p.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1)
+})
+Add-Result -Rule 'Payload' -Message "No x86/net48/exchange/obsolete single-file entries$(if ($forbiddenHits.Count -gt 0) { ' (found: ' + (($forbiddenHits | Select-Object -First 5) -join ', ') + ')' })" -Pass ($forbiddenHits.Count -eq 0)
+
 # Summary
 Write-Host ""
 $passCount = @($script:results | Where-Object { $_.Pass }).Count

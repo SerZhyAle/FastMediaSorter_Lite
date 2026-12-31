@@ -19,11 +19,25 @@ Imports Xunit
 ''' </summary>
 Public Class InstallerKeepsSettingsTests
 
-    ''' <summary>
-    ''' The only things [InstallDelete] may name: Start-menu and desktop shortcuts. A leftover of an old
-    ''' product name is cleaned there; a user's data never is.
-    ''' </summary>
+''' <summary>
+''' The only things [InstallDelete] may name: Start-menu and desktop shortcuts, plus the explicit
+''' obsolete single-file native libraries and installer-owned app\/dotnet\ folders replaced on
+''' upgrade (FMSWIN-1570). A leftover of an old layout is cleaned there; a user's data never is.
+''' </summary>
     Private Shared ReadOnly ShortcutRoots As String() = {"{autoprograms}\", "{commonprograms}\", "{autodesktop}\", "{group}\"}
+
+    ''' <summary>
+    ''' Exact installer-owned paths under {app}\ that [InstallDelete] may remove when upgrading from
+    ''' the single-file layout to the shared .NET 10 runtime layout (FMSWIN-1570).
+    ''' </summary>
+    Private Shared ReadOnly AllowedInstallBinaryDeletes As String() = {
+        "{app}\D3DCompiler_47_cor3.dll",
+        "{app}\PenImc_cor3.dll",
+        "{app}\PresentationNative_cor3.dll",
+        "{app}\vcruntime140_cor3.dll",
+        "{app}\wpfgfx_cor3.dll",
+        "{app}\dotnet",
+        "{app}\app"}
 
     ''' <summary>
     ''' The only registry locations a [Code] deletion may reach: the per-user file-association classes
@@ -51,8 +65,10 @@ Public Class InstallerKeepsSettingsTests
         Assert.NotEmpty(entries)
         For Each entry As String In entries
             Dim target As String = TargetOf(entry)
-            Assert.True(ShortcutRoots.Any(Function(root) target.StartsWith(root, StringComparison.OrdinalIgnoreCase)),
-                        script & " [InstallDelete] runs on every upgrade and may remove shortcuts only, but it names: " & entry)
+            Dim isShortcut As Boolean = ShortcutRoots.Any(Function(root) target.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            Dim isAllowedBinary As Boolean = AllowedInstallBinaryDeletes.Contains(target, StringComparer.OrdinalIgnoreCase)
+            Assert.True(isShortcut OrElse isAllowedBinary,
+                        script & " [InstallDelete] runs on every upgrade and may remove shortcuts or the explicit obsolete/replaced {app}\ binary cleanup entries only, but it names: " & entry)
         Next
     End Sub
 

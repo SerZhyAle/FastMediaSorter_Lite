@@ -264,7 +264,7 @@ Partial Public Class Main_Form
     Private Function IsAnimatedPerspectiveImage(picture As Image) As Boolean
         If picture Is Nothing Then Return False
 #If Not NETFRAMEWORK Then
-        If AnimationStaging.InfoOf(picture) IsNot Nothing OrElse IsAnimationPreviewShown Then Return True
+        If AnimationStaging.InfoOf(picture) IsNot Nothing OrElse IsAnimationPreviewShown OrElse IsWebpStreamingImage(picture) Then Return True
 #End If
         Try
             If picture.RawFormat.Equals(System.Drawing.Imaging.ImageFormat.Gif) Then
@@ -377,6 +377,11 @@ Partial Public Class Main_Form
                    gif_First_Frame_Snapshot IsNot Nothing AndAlso
                    ReferenceEquals(active_Bitmap, gif_Restart_Image_Ref) Then
                     source_Bitmap = gif_First_Frame_Snapshot
+#If Not NETFRAMEWORK Then
+                ElseIf is_Animated_Image Then
+                    Dim webpSnapshot As Bitmap = WebpStreamingFirstFrameSnapshot(active_Bitmap)
+                    If webpSnapshot IsNot Nothing Then source_Bitmap = webpSnapshot
+#End If
                 End If
 
                 Dim bH = source_Bitmap.Height - 1

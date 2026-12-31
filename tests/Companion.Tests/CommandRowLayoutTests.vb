@@ -15,6 +15,8 @@ Public Class CommandRowLayoutTests
     <Fact>
     Public Sub Section_commands_fit_content_wrap_and_keep_notes_in_order()
         Dim failure As Exception = Nothing
+        Dim savedScale As Single = DpiLayout.UserScaleOverride
+        DpiLayout.UserScaleOverride = 1.0F
         Dim thread As New Thread(
             Sub()
                 Try
@@ -35,7 +37,7 @@ Public Class CommandRowLayoutTests
                         Dim remove As New Button With {.Text = "Remove the server role"}
                         section.AddBodyRow(remove)
                         form.Show()
-                        Application.DoEvents()
+                        FlushLayout(form)
 
                         Dim row = Assert.IsType(Of FlowLayoutPanel)(first.Parent)
                         Assert.Same(row, second.Parent)
@@ -50,16 +52,16 @@ Public Class CommandRowLayoutTests
                         Assert.True(body.GetRow(remove.Parent) > body.GetRow(note))
 
                         form.ClientSize = New Size(Math.Max(first.Width, second.Width) + 40, 600)
-                        Application.DoEvents()
+                        FlushLayout(form)
                         Assert.True(second.Top >= first.Bottom)
                         Assert.True(row.Height >= second.Bottom + second.Margin.Bottom)
 
                         first.Visible = False
-                        Application.DoEvents()
+                        FlushLayout(form)
                         Assert.Equal(second.Margin.Top, second.Top)
                         form.ClientSize = New Size(1000, 600)
                         first.Visible = True
-                        Application.DoEvents()
+                        FlushLayout(form)
                         Assert.Equal(first.Top, second.Top)
                         form.Close()
                     End Using
@@ -68,10 +70,21 @@ Public Class CommandRowLayoutTests
                     failure = ex
                 End Try
             End Sub)
-        thread.SetApartmentState(ApartmentState.STA)
-        thread.Start()
-        Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "Command row layout test did not finish.")
+        Try
+            thread.SetApartmentState(ApartmentState.STA)
+            thread.Start()
+            Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "Command row layout test did not finish.")
+        Finally
+            DpiLayout.UserScaleOverride = savedScale
+        End Try
         If failure IsNot Nothing Then Throw failure
+    End Sub
+
+    Private Shared Sub FlushLayout(form As Form)
+        form.PerformLayout()
+        Application.DoEvents()
+        form.PerformLayout()
+        Application.DoEvents()
     End Sub
 
     Private Shared Sub VerifySecondaryDialogCommands()
@@ -89,13 +102,13 @@ Public Class CommandRowLayoutTests
             form.Controls.Add(table)
             DpiLayout.ApplyAutoScale(form)
             form.Show()
-            Application.DoEvents()
+            FlushLayout(form)
             Assert.True(commands.WrapContents)
             Assert.True(first.Width < 400)
             Assert.Equal(first.Top, second.Top)
             Assert.True(commands.Width <= table.GetColumnWidths()(1))
             form.ClientSize = New Size(500, 300)
-            Application.DoEvents()
+            FlushLayout(form)
             Assert.True(second.Top >= first.Bottom)
             Assert.True(commands.Width <= table.GetColumnWidths()(1))
             form.Close()

@@ -29,7 +29,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Share Manager старой версии не умеет безопасно принимать папку отсюда. Обновите его или добавьте папку в нём вручную:" & vbCrLf & "{0}",
             "This Share Manager is an older version and cannot safely accept a folder from here. Update it, or add the folder in it yourself:" & vbCrLf & "{0}",
-            "Share Manager старої версії не вміє безпечно приймати теку звідси. Оновіть його або додайте теку в ньому вручну:" & vbCrLf & "{0}",
+            "Share Manager старої версії не вміє безпечно приймати папку звідси. Оновіть його або додайте папку в ньому вручну:" & vbCrLf & "{0}",
             "Dieser Share Manager ist eine ältere Version und kann einen Ordner von hier nicht sicher entgegennehmen. Aktualisieren Sie ihn oder fügen Sie den Ordner dort selbst hinzu:" & vbCrLf & "{0}",
             "Questo Share Manager è una versione precedente e non può accettare in sicurezza una cartella da qui. Aggiornalo oppure aggiungi tu la cartella al suo interno:" & vbCrLf & "{0}",
             "Este Share Manager es una versión anterior y no puede aceptar una carpeta desde aquí de forma segura. Actualícelo o añada usted mismo la carpeta en él:" & vbCrLf & "{0}",

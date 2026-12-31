@@ -195,6 +195,9 @@ Friend Interface ISettingsViewerHost
     ''' <summary>FMSWIN-1318: opens External control focused on C2 for the specified linked device.</summary>
     Sub OpenExternalControlForDevice(deviceId As String)
 
+    ''' <summary>FMSWIN-1457: opens External control at the top "My devices" section.</summary>
+    Sub OpenMyDevices()
+
     ''' <summary>FMSWIN-0778: opens the Viewer Settings window on the Devices (exchange accounts) page.</summary>
     Sub OpenDevicesSettings()
 
@@ -225,6 +228,8 @@ Friend Interface IDevicesPageBackend
     Function SaveStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
     Function ReadStandardAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
     Function SignOutAsync(entryId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    ''' <summary>FMSWIN-1540: signs out of "My devices" on this PC, optionally across all programs on this PC.</summary>
+    Function SignOutThisDeviceAsync(session As Sza.UiKit.Model.IPageSession) As Task
     Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Sza.UiKit.Model.IPageSession) As Task
     Function GetMyDevicesSnapshot() As ViewerMyDevicesSnapshot
     Function GetAccessMode() As RemoteControlAccessMode
@@ -232,7 +237,11 @@ Friend Interface IDevicesPageBackend
     Function OpenLinkScreenAsync(session As Sza.UiKit.Model.IPageSession) As Task
     Function OpenPeerFilesAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task
     Sub OpenPeerControl(deviceId As String)
-    Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task
+    Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession, Optional deviceName As String = Nothing) As Task
+    Function RemoveCircleMembersAsync(targets As IReadOnlyList(Of KeyValuePair(Of String, String)), session As Sza.UiKit.Model.IPageSession, Optional computerName As String = Nothing) As Task
+    Function RemoveAccountDeviceAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession, Optional deviceName As String = Nothing) As Task
+    Function RemoveLongOfflineUnlinkedAsync(targets As IReadOnlyList(Of KeyValuePair(Of String, String)), session As Sza.UiKit.Model.IPageSession) As Task
+    Function SwitchShareManagerToMyDevicesAsync(session As Sza.UiKit.Model.IPageSession) As Task
     Function SubscribeCircle(onChanged As Action) As IDisposable
 End Interface
 #End If

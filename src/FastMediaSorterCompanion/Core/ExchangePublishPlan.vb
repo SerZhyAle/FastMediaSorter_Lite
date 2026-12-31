@@ -59,10 +59,16 @@ Friend NotInheritable Class ExchangePlannedShare
     Public ReadOnly ExternalRoot As Boolean
     ''' <summary>True when this share may be sealed to pre-link retained peers without `circle-v1` (DEVICE-EXCHANGE 1.46 item JG).</summary>
     Public ReadOnly IncludeRetainedPeers As Boolean
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: optional non-secret drive metadata for whole drives;
+    ''' Nothing for single shared folders.</summary>
+    Public ReadOnly Drive As ExchangeResourceDrive
+    ''' <summary>Normalized host path of this root (never written into the wire record).</summary>
+    Public ReadOnly HostPath As String
 
     Public Sub New(name As String, resourceId As String, shareId As String, accessJson As String, publicPortRequest As Integer?,
                    Optional pinProtected As Boolean = False, Optional linkGrantId As String = "", Optional linkLogin As String = "",
-                   Optional externalRoot As Boolean = False, Optional displayName As String = "", Optional includeRetainedPeers As Boolean = True)
+                   Optional externalRoot As Boolean = False, Optional displayName As String = "", Optional includeRetainedPeers As Boolean = True,
+                   Optional drive As ExchangeResourceDrive = Nothing, Optional hostPath As String = "")
         Me.Name = name
         Dim trimmedDisplay As String = If(displayName, "").Trim()
         Me.DisplayName = If(trimmedDisplay.Length > 0, trimmedDisplay, name)
@@ -75,6 +81,8 @@ Friend NotInheritable Class ExchangePlannedShare
         Me.LinkLogin = If(linkLogin, "")
         Me.ExternalRoot = externalRoot
         Me.IncludeRetainedPeers = includeRetainedPeers
+        Me.Drive = drive
+        Me.HostPath = If(hostPath, "")
     End Sub
 
     Public Overrides Function ToString() As String
@@ -118,6 +126,8 @@ Friend NotInheritable Class ExchangePublishInputs
     Public Property StrictPublish As Boolean = False
     ''' <summary>Folders manually added by the user (e.g. <c>ShareKnownFolders.All()</c>), never auto-offered drives.</summary>
     Public Property ManualSharedFolders As IReadOnlyCollection(Of String) = Nothing
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: resolves optional non-secret drive metadata for a normalized drive root path.</summary>
+    Public Property DriveFor As Func(Of String, ExchangeResourceDrive) = Function(hostPath) Nothing
 
 End Class
 
@@ -267,10 +277,14 @@ Friend NotInheritable Class ExchangePublishPlan
                 Dim isManualKnown As Boolean = cleanedHost.Length > 0 AndAlso manualFolders.Contains(cleanedHost)
                 includeRetained = isExplicit OrElse (inputs.StrictPublish AndAlso isManualKnown)
             End If
+            Dim normHost As String = PersonalOfferedPathGuard.NormalizePath(If(r.hostPath, ""))
+            Dim drive As ExchangeResourceDrive = If(PersonalOfferedPathGuard.IsDriveRoot(normHost) AndAlso inputs.DriveFor IsNot Nothing,
+                                                    inputs.DriveFor.Invoke(normHost),
+                                                    Nothing)
             planned.Add(New ExchangePlannedShare(r.name, entry.ResourceId, shareId, access, request, r.pinProtected,
                                                  If(shareId.Length > 0, entry.LinkGrantId, ""),
                                                  If(shareId.Length > 0, entry.LinkLogin, ""),
-                                                 externalRoot, displayName, includeRetained))
+                                                 externalRoot, displayName, includeRetained, drive, normHost))
         Next
         Return New ExchangePublishPlan(ExchangePublishBlock.None, planned, current, carrier)
     End Function

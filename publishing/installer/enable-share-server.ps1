@@ -63,6 +63,9 @@ try {
         netsh advfirewall firewall add rule name="$rule" dir=in action=allow `
             program="$ExePath" protocol=TCP profile=domain,private,public enable=yes | Out-Null
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        netsh advfirewall firewall add rule name="$rule" dir=in action=allow `
+            program="$ExePath" protocol=UDP profile=domain,private,public enable=yes | Out-Null
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Remove-StaleWorkerRules
         # Record that the program-scoped firewall rule was prepared. In -PrepareOnly mode
         # (and without writing server-features.enabled here) the listening port stays off

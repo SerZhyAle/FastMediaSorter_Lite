@@ -50,7 +50,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Запланировать операцию над папкой..",
             "Schedule folder operation..",
-            "Запланувати операцію над текою..",
+            "Запланувати операцію над папкою..",
             "Ordneraktion planen..",
             "Pianifica operazione sulla cartella..",
             "Programar operación de carpeta..",
@@ -64,7 +64,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открыть доступ к папке..",
             "Share folder..",
-            "Відкрити доступ до теки..",
+            "Відкрити доступ до папки..",
             "Ordner freigeben..",
             "Condividi cartella..",
             "Compartir carpeta..",
@@ -120,7 +120,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Добавляет подменю программы в контекстное меню Windows для файлов и папок и позволяет выбрать доступные операции.",
             "Adds a submenu to the Windows Explorer context menu for files and folders and lets you choose which operations are offered.",
-            "Додає підменю програми до контекстного меню Windows для файлів і тек та дозволяє обрати доступні операції.",
+            "Додає підменю програми до контекстного меню Windows для файлів і папок та дозволяє обрати доступні операції.",
             "Fügt dem Windows-Explorer-Kontextmenü für Dateien und Ordner ein Untermenü hinzu und lässt Sie die angebotenen Aktionen wählen.",
             "Aggiunge un sottomenu al menu contestuale di Windows per file e cartelle e consente di scegliere le operazioni offerte.",
             "Agrega un submenú al menú contextual de Windows para archivos y carpetas y le permite elegir las operaciones disponibles.",
@@ -498,7 +498,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Операции над папками",
             "Folder operations",
-            "Операції над теками",
+            "Операції над папками",
             "Ordneraktionen",
             "Operazioni sulle cartelle",
             "Operaciones con carpetas",
@@ -512,7 +512,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открыть папку в просмотрщике",
             "Open folder in viewer",
-            "Відкрити теку у переглядачі",
+            "Відкрити папку у переглядачі",
             "Ordner im Betrachter öffnen",
             "Apri cartella nel visualizzatore",
             "Abrir carpeta en el visor",
@@ -526,7 +526,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Запускает просмотрщик для выбранной или открытой в Проводнике папки.",
             "Launches the viewer for the folder selected or opened in Explorer.",
-            "Запускає переглядач для вибраної або відкритої у Провіднику теки.",
+            "Запускає переглядач для вибраної або відкритої у Провіднику папки.",
             "Startet den Betrachter für den im Explorer ausgewählten oder geöffneten Ordner.",
             "Avvia il visualizzatore per la cartella selezionata o aperta in Esplora file.",
             "Inicia el visor para la carpeta seleccionada o abierta en el Explorador.",
@@ -540,7 +540,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Настроить резервное копирование папки по расписанию",
             "Configure scheduled folder backup",
-            "Налаштувати резервне копіювання теки за розкладом",
+            "Налаштувати резервне копіювання папки за розкладом",
             "Geplante Ordnersicherung einrichten",
             "Configura backup pianificato della cartella",
             "Configurar copia de seguridad programada de carpeta",
@@ -554,7 +554,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открывает редактор расписаний с типом «Резервное копирование» и выбранной папкой в качестве источника.",
             "Opens the schedule editor preset to Backup with the selected folder as the source.",
-            "Відкриває редактор розкладів із типом «Резервне копіювання» та вибраною текою як джерелом.",
+            "Відкриває редактор розкладів із типом «Резервне копіювання» та вибраною папкою як джерелом.",
             "Öffnet den Zeitplan-Editor mit der Aktion «Sicherung» und dem ausgewählten Ordner als Quelle.",
             "Apre l'editor delle pianificazioni preimpostato su Backup con la cartella selezionata come origine.",
             "Abre el editor de programación preestablecido en Copia de seguridad con la carpeta seleccionada como origen.",
@@ -582,7 +582,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Запланировать операцию над папкой",
             "Schedule folder operation",
-            "Запланувати операцію над текою",
+            "Запланувати операцію над папкою",
             "Ordneraktion planen",
             "Pianifica operazione sulla cartella",
             "Programar operación de carpeta",
@@ -596,7 +596,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открывает редактор операций по расписанию с предзаполненной исходной папкой.",
             "Opens the scheduled operation editor with the source folder pre-filled.",
-            "Відкриває редактор операцій за розкладом із попередньо заповненою вихідною текою.",
+            "Відкриває редактор операцій за розкладом із попередньо заповненою вихідною папкою.",
             "Öffnet den Editor für geplante Aktionen mit vorausgefülltem Quellordner.",
             "Apre l'editor delle operazioni pianificate con la cartella di origine precompilata.",
             "Abre el editor de operaciones programadas con la carpeta de origen rellenada.",
@@ -624,7 +624,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открыть доступ к папке для телефона",
             "Share folder with phone",
-            "Відкрити доступ до теки для телефону",
+            "Відкрити доступ до папки для телефону",
             "Ordner für Telefon freigeben",
             "Condividi cartella con il telefono",
             "Compartir carpeta con el teléfono",
@@ -638,7 +638,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открывает диалог подтверждения доступа для выбранной папки в Share Manager.",
             "Opens the sharing confirmation dialog for the selected folder in Share Manager.",
-            "Відкриває діалог підтвердження доступу для вибраної теки у Share Manager.",
+            "Відкриває діалог підтвердження доступу для вибраної папки у Share Manager.",
             "Öffnet den Freigabebestätigungsdialog für den ausgewählten Ordner im Share Manager.",
             "Apre la finestra di conferma condivisione per la cartella selezionata in Share Manager.",
             "Abre el diálogo de confirmación para compartir la carpeta seleccionada en Share Manager.",
@@ -666,7 +666,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Транслировать файл или папку",
             "Broadcast file or folder",
-            "Транслювати файл або теку",
+            "Транслювати файл або папку",
             "Datei oder Ordner übertragen",
             "Trasmetti file o cartella",
             "Transmitir archivo o carpeta",
@@ -680,7 +680,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Открывает настройку трансляции для выбранного медиафайла или папки в Share Manager.",
             "Opens the broadcast setup for the selected media file or folder in Share Manager.",
-            "Відкриває налаштування трансляції для вибраного медіафайлу або теки у Share Manager.",
+            "Відкриває налаштування трансляції для вибраного медіафайлу або папки у Share Manager.",
             "Öffnet die Übertragungseinrichtung für die ausgewählte Mediendatei oder den Ordner im Share Manager.",
             "Apre la configurazione della trasmissione per il file o la cartella selezionata in Share Manager.",
             "Abre la configuración de transmisión para el archivo o carpeta seleccionada en Share Manager.",

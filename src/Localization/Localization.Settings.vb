@@ -257,7 +257,7 @@ Partial Public NotInheritable Class Localization
             "ডিফল্ট ভিডিও ভলিউম (0-100%)।", "ڈیفالٹ ویڈیو آواز (0-100%)۔", "默认视频音量（0-100%）。")
         Add("Плавающий список каталогов-получателей в левом верхнем углу поверх изображения/видео. Клик по строке - перенести/скопировать текущий файл в эту папку (или удалить). По умолчанию выключено.",
             "Floating list of destination folders, top-left over the image/video. Click a row to move/copy the current file there (or delete it). Off by default.",
-            "Плаваючий список тек-отримувачів у лівому верхньому куті поверх зображення/відео. Клік по рядку - перенести/скопіювати поточний файл до цієї теки (або видалити). Типово вимкнено.",
+            "Плаваючий список папок-отримувачів у лівому верхньому куті поверх зображення/відео. Клік по рядку - перенести/скопіювати поточний файл до цієї папки (або видалити). Типово вимкнено.",
             "Schwebende Liste der Zielordner, oben links über Bild/Video. Klick auf eine Zeile verschiebt/kopiert die aktuelle Datei dorthin (oder löscht sie). Standardmäßig aus.",
             "Elenco flottante delle cartelle di destinazione, in alto a sinistra sopra immagine/video. Clic su una riga per spostare/copiare lì il file corrente (o eliminarlo). Disattivo per impostazione predefinita.",
             "Lista flotante de carpetas de destino, arriba a la izquierda sobre la imagen o el vídeo. Haga clic en una fila para mover o copiar allí el archivo actual (o eliminarlo). Desactivado de forma predeterminada.",
@@ -304,7 +304,7 @@ Partial Public NotInheritable Class Localization
             "ایپ کا ورژن اور مصنف کا ای میل۔", "程序版本与作者邮箱。")
         Add("Двойной клик по номеру клавиши - выполнить действие. Двойной клик по пути - выбрать папку.",
             "Double-click a key number to run the action. Double-click a path to pick a folder.",
-            "Подвійний клік по номеру клавіші - виконати дію. Подвійний клік по шляху - вибрати теку.",
+            "Подвійний клік по номеру клавіші - виконати дію. Подвійний клік по шляху - вибрати папку.",
             "Doppelklick auf eine Tastennummer führt die Aktion aus. Doppelklick auf einen Pfad wählt einen Ordner.",
             "Doppio clic su un numero di tasto per eseguire l'azione. Doppio clic su un percorso per scegliere una cartella.",
             "Doble clic en un número de tecla para ejecutar la acción. Doble clic en una ruta para elegir carpeta.",
@@ -319,7 +319,7 @@ Partial Public NotInheritable Class Localization
         ' mode is gone, so the modifier has to be spelled out.
         Add("Двойной клик по номеру клавиши - перенести файл, Shift + двойной клик - скопировать. Двойной клик по пути - выбрать папку.",
             "Double-click a key number to move the file, Shift + double-click to copy it. Double-click a path to pick a folder.",
-            "Подвійний клік по номеру клавіші - перенести файл, Shift + подвійний клік - скопіювати. Подвійний клік по шляху - вибрати теку.",
+            "Подвійний клік по номеру клавіші - перенести файл, Shift + подвійний клік - скопіювати. Подвійний клік по шляху - вибрати папку.",
             "Doppelklick auf eine Tastennummer verschiebt die Datei, Shift + Doppelklick kopiert sie. Doppelklick auf einen Pfad wählt einen Ordner.",
             "Doppio clic su un numero di tasto per spostare il file, Shift + doppio clic per copiarlo. Doppio clic su un percorso per scegliere una cartella.",
             "Doble clic en un número de tecla para mover el archivo, Shift + doble clic para copiarlo. Doble clic en una ruta para elegir carpeta.",

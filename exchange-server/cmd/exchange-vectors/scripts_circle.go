@@ -152,6 +152,7 @@ func scenarioCircleLifecycle() *transcript {
 	ph, pPh, _ := c.enroll("phone", account, "Vector Phone", "fms-android", caps, e2eDevices["tablet"], "phone enrolls with circle-v1")
 	c.r.control(ph, pPh.ID)
 	ph.send(&wire.Subscribe{})
+	c.r.subscribed(1) // subscribe has no answer: without this the put below can win and push to nobody
 
 	secretRaw := make([]byte, 32)
 	_, _ = src.Read(secretRaw)

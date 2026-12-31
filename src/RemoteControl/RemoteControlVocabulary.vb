@@ -359,4 +359,67 @@ Public Module RemoteControlTime
         "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF-00:00"}
 
 End Module
+
+''' <summary>REMOTE-CONTROL 0.38 rule 38: the three direct peer-to-peer SFTP copy verb names.</summary>
+Public Module RemoteControlPeerCopyVerbs
+
+    Public Const Start As String = "share peer-copy-start"
+    Public Const Status As String = "share peer-copy-status"
+    Public Const Cancel As String = "share peer-copy-cancel"
+
+    Public ReadOnly All As IReadOnlyList(Of String) = New List(Of String)({Start, Status, Cancel}).AsReadOnly()
+
+    Public Function IsPeerCopyVerb(verb As String) As Boolean
+        If String.IsNullOrEmpty(verb) Then Return False
+        For Each candidate As String In All
+            If String.Equals(candidate, verb, StringComparison.Ordinal) Then Return True
+        Next
+        Return False
+    End Function
+
+End Module
+
+''' <summary>REMOTE-CONTROL 0.38 rule 38 / DEVICE-EXCHANGE 1.54 item JU: structured kebab-case peer-copy reason tokens.
+''' Kept separate from <see cref="RemoteControlRefusal.All"/> so the 9 protocol-level target refusals stay unchanged.</summary>
+Public Module RemoteControlPeerCopyReasons
+
+    Public Const DirectUnreachable As String = "direct-unreachable"
+    Public Const HostKeyMismatch As String = "host-key-mismatch"
+    Public Const PinRequired As String = "pin-required"
+    Public Const ProtectionUnsupported As String = "protection-unsupported"
+    Public Const ResourceNotFound As String = "resource-not-found"
+    Public Const SourceNotFound As String = "source-not-found"
+    Public Const SourceDenied As String = "source-denied"
+    Public Const DestinationDenied As String = "destination-denied"
+    Public Const DiskFull As String = "disk-full"
+    Public Const PeerDisconnected As String = "peer-disconnected"
+    Public Const ControllerTimeout As String = "controller-timeout"
+    Public Const CopyFailed As String = "copy-failed"
+    Public Const NotFound As String = "not-found"
+
+    Public ReadOnly All As IReadOnlyList(Of String) = New List(Of String)({
+        DirectUnreachable,
+        HostKeyMismatch,
+        PinRequired,
+        ProtectionUnsupported,
+        ResourceNotFound,
+        SourceNotFound,
+        SourceDenied,
+        DestinationDenied,
+        DiskFull,
+        PeerDisconnected,
+        ControllerTimeout,
+        CopyFailed,
+        NotFound
+    }).AsReadOnly()
+
+    Public Function IsKnown(token As String) As Boolean
+        If String.IsNullOrEmpty(token) Then Return False
+        For Each candidate As String In All
+            If String.Equals(candidate, token, StringComparison.Ordinal) Then Return True
+        Next
+        Return False
+    End Function
+
+End Module
 #End If

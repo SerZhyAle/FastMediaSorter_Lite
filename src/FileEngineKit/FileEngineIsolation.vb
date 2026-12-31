@@ -58,6 +58,7 @@ Public NotInheritable Class FileEngineIsolation
     Public Const StateDirEnvVar As String = "FILEDO_STATE_DIR"
     Public Const AutoConfirmEnvVar As String = "FILEDO_AUTO_CONFIRM"
     Public Const NoUiEnvVar As String = "FILEDO_NO_UI"
+    Public Const NoRecycleEnvVar As String = "FILEDO_NO_RECYCLE"
     Private Const StateSubFolderName As String = "filedo-state"
     Private Const DefaultProductSegment As String = "SZA-FileEngine"
 
@@ -164,6 +165,9 @@ Public NotInheritable Class FileEngineIsolation
 
         env(AutoConfirmEnvVar) = "1"
         env(NoUiEnvVar) = "1"
+        ' FileDO deletes and replaces permanently when it inherits an AI agent's environment. The host already says
+        ' which it wants (--permanent), so a child of this application never takes that from the shell it came from.
+        If Not env.ContainsKey(NoRecycleEnvVar) Then env(NoRecycleEnvVar) = "0"
 
         Dim isolatedStateDir As String = ""
         If Not omitStateRedirect Then

@@ -103,8 +103,8 @@ if (-not (Test-FileDoPath -Path $coreNupkgPath -PathType Leaf)) {
     exit 2
 }
 $exchangeKitContracts = @(
-    [ordered]@{ id = 'DEVICE-EXCHANGE'; version = '1.50' }
-    [ordered]@{ id = 'REMOTE-CONTROL'; version = '0.34' }
+    [ordered]@{ id = 'DEVICE-EXCHANGE'; version = '1.64' }
+    [ordered]@{ id = 'REMOTE-CONTROL'; version = '0.45' }
     [ordered]@{ id = 'ANYWHERE-ACCESS'; version = '1.1' }
     [ordered]@{ id = 'BROADCAST-RESOURCE'; version = '1.1' }
     [ordered]@{ id = 'WORKER-IPC'; version = '0.21' }

@@ -88,6 +88,7 @@ Partial Public Class Main_Form
     ''' navigation, and so the one place it can be saved from the dispose.
     ''' </summary>
     Private Sub RetireBoxPicture(box_Index As Integer)
+        StopWebpStreamingOnBox(box_Index)
         Dim box As PictureBox = If(box_Index = 2, Picture_Box_2, Picture_Box_1)
         Dim origin As PictureOrigin = If(box_Index = 2, box2_Origin, box1_Origin)
         Dim stream As IO.MemoryStream = If(box_Index = 2, pictureBox2_Stream, pictureBox1_Stream)

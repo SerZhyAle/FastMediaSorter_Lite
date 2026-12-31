@@ -73,6 +73,10 @@ Friend NotInheritable Class ScreenCaptureSource
     Private _stop As Boolean
     Private _pacing As Thread
     Private _copyBusy As Integer
+    Private _firstFrameReady As ManualResetEventSlim
+    Private _hasFrame As Integer
+
+    Friend Const FirstFrameWaitMs As Integer = 1500
 
     Private _device As IDirect3DDevice
     Private _item As GraphicsCaptureItem
@@ -100,6 +104,12 @@ Friend NotInheritable Class ScreenCaptureSource
         _windowProcess = If(windowProcess, "")
         _includeCursor = includeCursor
     End Sub
+
+    Friend Shared Function DefaultDisplayName(machineName As String, monitorIndex As Integer) As String
+        Dim trimmed As String = If(machineName, "").Trim()
+        If trimmed.Length > 0 Then Return Localization.TF("Экран {0}", trimmed)
+        Return Localization.TF("Монитор {0}", (Math.Max(0, monitorIndex) + 1).ToString(Globalization.CultureInfo.InvariantCulture))
+    End Function
 
     Public ReadOnly Property DisplayName As String Implements ILiveVideoSource.DisplayName
         Get
@@ -140,6 +150,10 @@ Friend NotInheritable Class ScreenCaptureSource
         Dim targetHandle As IntPtr = IntPtr.Zero
         Dim windowProcessName As String = ""
         Dim windowTitle As String = ""
+        Dim monitorLeft As Integer = 0
+        Dim monitorTop As Integer = 0
+        Dim monitorWidth As Integer = 0
+        Dim monitorHeight As Integer = 0
         If _windowMode Then
             Dim window As LiveWindowChoice = ResolveWindow()
             If window Is Nothing OrElse window.IsMinimized Then
@@ -151,7 +165,7 @@ Friend NotInheritable Class ScreenCaptureSource
             targetHandle = window.Handle
             windowProcessName = window.ProcessName
             windowTitle = If(window.Title, "").Trim()
-            _displayName = If(windowTitle.Length > 0, windowTitle, If(windowProcessName.Length > 0, windowProcessName, "Screen of " & Environment.MachineName))
+            _displayName = If(windowTitle.Length > 0, windowTitle, If(windowProcessName.Length > 0, windowProcessName, DefaultDisplayName(Environment.MachineName, 0)))
         Else
             Dim monitors As List(Of LiveScreenMonitor) = EnumerateMonitors()
             If monitors.Count = 0 Then
@@ -161,9 +175,11 @@ Friend NotInheritable Class ScreenCaptureSource
             index = Math.Min(_monitorIndex, monitors.Count - 1)
             Dim monitor As LiveScreenMonitor = monitors(index)
             targetHandle = monitor.HMonitor
-            _displayName = If(String.IsNullOrWhiteSpace(Environment.MachineName),
-                              "Screen " & (index + 1).ToString(Globalization.CultureInfo.InvariantCulture),
-                              "Screen of " & Environment.MachineName)
+            monitorLeft = monitor.Left
+            monitorTop = monitor.Top
+            monitorWidth = monitor.Width
+            monitorHeight = monitor.Height
+            _displayName = DefaultDisplayName(Environment.MachineName, index)
         End If
 
         Try
@@ -200,11 +216,9 @@ Friend NotInheritable Class ScreenCaptureSource
         _fixedBuffer = New Byte(_width * _height * 4 - 1) {}
         _sendBuffer = New Byte(_width * _height * 4 - 1) {}
         If _windowMode Then
-            _displayName = If(windowTitle.Length > 0, windowTitle, If(windowProcessName.Length > 0, windowProcessName, "Screen of " & Environment.MachineName))
+            _displayName = If(windowTitle.Length > 0, windowTitle, If(windowProcessName.Length > 0, windowProcessName, DefaultDisplayName(Environment.MachineName, 0)))
         Else
-            _displayName = If(String.IsNullOrWhiteSpace(Environment.MachineName),
-                              "Screen " & (index + 1).ToString(Globalization.CultureInfo.InvariantCulture),
-                              "Screen of " & Environment.MachineName)
+            _displayName = DefaultDisplayName(Environment.MachineName, index)
         End If
 
         Dim size As New SizeInt32 With {.Width = _width, .Height = _height}
@@ -223,6 +237,9 @@ Friend NotInheritable Class ScreenCaptureSource
         AddHandler _pool.FrameArrived, AddressOf OnFrameArrived
         If _windowMode Then AddHandler _item.Closed, AddressOf OnItemClosed
         _sink = sink
+        _stop = False
+        Interlocked.Exchange(_hasFrame, 0)
+        _firstFrameReady = New ManualResetEventSlim(False)
         Try
             _session.StartCapture()
         Catch
@@ -230,6 +247,22 @@ Friend NotInheritable Class ScreenCaptureSource
             reason = "the capture session did not start"
             Return False
         End Try
+
+        ' Wait briefly for the first WGC frame before starting the pacer so Frame 0 is not an all-zero
+        ' black buffer. Monitor mode falls back to a GDI screen snapshot if WGC stays silent on a static
+        ' desktop; window mode never reads the desktop rectangle because an occluded window needs WGC.
+        Dim fallbackSeed As Func(Of Boolean) = Nothing
+        If Not _windowMode Then
+            Dim seedWidth As Integer = If(monitorWidth > 0, monitorWidth, _width)
+            Dim seedHeight As Integer = If(monitorHeight > 0, monitorHeight, _height)
+            fallbackSeed = Function() SeedMonitorFromScreen(monitorLeft, monitorTop, seedWidth, seedHeight)
+        End If
+        WaitForFirstFrame(_firstFrameReady, FirstFrameWaitMs, Function() _stop, fallbackSeed)
+        If _stop Then
+            ReleaseCapture()
+            reason = "capture stopped"
+            Return False
+        End If
 
         _started = True
         _pacing = New Thread(AddressOf PaceFrames) With {.IsBackground = True, .Name = "LiveScreenCapture"}
@@ -354,11 +387,23 @@ Friend NotInheritable Class ScreenCaptureSource
 
                         ' Same size is a plain copy; another size (a window resized, a monitor that changed
                         ' mode) is scaled to fit with black bars - the encoder's size is fixed at start.
+                        Dim folded As Boolean = False
                         SyncLock _bufferLock
                             If _fixedBuffer IsNot Nothing Then
                                 LiveVideoCopy.FoldFrameLetterboxed(_scratch, cropWidth, cropHeight, _fixedBuffer, _width, _height)
+                                Interlocked.Exchange(_hasFrame, 1)
+                                folded = True
                             End If
                         End SyncLock
+                        If folded Then
+                            Dim ready As ManualResetEventSlim = Volatile.Read(_firstFrameReady)
+                            If ready IsNot Nothing Then
+                                Try
+                                    ready.Set()
+                                Catch
+                                End Try
+                            End If
+                        End If
                     Finally
                         Global.System.Runtime.InteropServices.Marshal.Release(accessPtr)
                     End Try
@@ -367,6 +412,68 @@ Friend NotInheritable Class ScreenCaptureSource
         Catch
         End Try
     End Sub
+
+    ''' <summary>Waits up to <paramref name="timeoutMs"/> for the first captured frame; if capture
+    ''' times out and a monitor fallback seed is provided, invokes it once. Never waits or seeds when
+    ''' stopped.</summary>
+    Friend Shared Function WaitForFirstFrame(ready As ManualResetEventSlim,
+                                             timeoutMs As Integer,
+                                             isStopped As Func(Of Boolean),
+                                             fallbackSeed As Func(Of Boolean)) As Boolean
+        If isStopped IsNot Nothing AndAlso isStopped.Invoke() Then Return False
+        If ready IsNot Nothing Then
+            Try
+                If ready.Wait(Math.Max(0, timeoutMs)) Then Return True
+            Catch
+            End Try
+        End If
+        If isStopped IsNot Nothing AndAlso isStopped.Invoke() Then Return False
+        If fallbackSeed Is Nothing Then Return False
+        Try
+            Return fallbackSeed.Invoke()
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>GDI fallback used only when monitor WGC does not deliver its first frame before
+    ''' <see cref="FirstFrameWaitMs"/> elapses. Fully qualified Drawing types avoid clashing with
+    ''' <c>Windows.Graphics.Imaging</c>.</summary>
+    Private Function SeedMonitorFromScreen(left As Integer, top As Integer, width As Integer, height As Integer) As Boolean
+        If _stop OrElse Volatile.Read(_hasFrame) <> 0 OrElse width <= 0 OrElse height <= 0 Then Return False
+        Try
+            Using bmp As New Global.System.Drawing.Bitmap(width, height, Global.System.Drawing.Imaging.PixelFormat.Format32bppArgb)
+                Using g As Global.System.Drawing.Graphics = Global.System.Drawing.Graphics.FromImage(bmp)
+                    g.CopyFromScreen(left, top, 0, 0, New Global.System.Drawing.Size(width, height))
+                End Using
+                Dim rect As New Global.System.Drawing.Rectangle(0, 0, width, height)
+                Dim bd As Global.System.Drawing.Imaging.BitmapData = bmp.LockBits(
+                    rect,
+                    Global.System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                    Global.System.Drawing.Imaging.PixelFormat.Format32bppArgb)
+                Dim raw(width * height * 4 - 1) As Byte
+                Try
+                    If bd.Stride = width * 4 Then
+                        Marshal.Copy(bd.Scan0, raw, 0, raw.Length)
+                    Else
+                        For y As Integer = 0 To height - 1
+                            Marshal.Copy(New IntPtr(bd.Scan0.ToInt64() + CLng(y) * bd.Stride), raw, y * width * 4, width * 4)
+                        Next
+                    End If
+                Finally
+                    bmp.UnlockBits(bd)
+                End Try
+                SyncLock _bufferLock
+                    If _stop OrElse Volatile.Read(_hasFrame) <> 0 OrElse _fixedBuffer Is Nothing Then Return False
+                    LiveVideoCopy.FoldFrameLetterboxed(raw, width, height, _fixedBuffer, _width, _height)
+                    Interlocked.Exchange(_hasFrame, 1)
+                    Return True
+                End SyncLock
+            End Using
+        Catch
+            Return False
+        End Try
+    End Function
 
     ''' <summary>Pushes the fixed buffer at the frame rate the encoder was told, whether or not the
     ''' screen delivered a new frame (a static screen delivers none, and the keyframe cadence of
@@ -534,6 +641,17 @@ Friend NotInheritable Class ScreenCaptureSource
     End Function
 
     Private Sub ReleaseCapture()
+        Dim ready As ManualResetEventSlim = Interlocked.Exchange(_firstFrameReady, Nothing)
+        If ready IsNot Nothing Then
+            Try
+                ready.Set()
+            Catch
+            End Try
+            Try
+                ready.Dispose()
+            Catch
+            End Try
+        End If
         If _pool IsNot Nothing Then
             Try
                 RemoveHandler _pool.FrameArrived, AddressOf OnFrameArrived
@@ -612,6 +730,8 @@ Friend NotInheritable Class ScreenCaptureSource
             If GetMonitorInfo(hMonitor, info) Then
                 Monitors.Add(New LiveScreenMonitor With {
                                  .Index = Monitors.Count,
+                                 .Left = info.rcMonitorLeft,
+                                 .Top = info.rcMonitorTop,
                                  .Width = info.rcMonitorRight - info.rcMonitorLeft,
                                  .Height = info.rcMonitorBottom - info.rcMonitorTop,
                                  .IsPrimary = (info.dwFlags And 1) <> 0,
@@ -629,6 +749,8 @@ End Class
 ''' name Windows itself reports. The HMONITOR is Friend - the window never touches it.</summary>
 Friend Class LiveScreenMonitor
     Public Property Index As Integer
+    Public Property Left As Integer
+    Public Property Top As Integer
     Public Property Width As Integer
     Public Property Height As Integer
     Public Property IsPrimary As Boolean

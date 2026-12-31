@@ -214,7 +214,7 @@ Public NotInheritable Class FileEngineFallbackPolicy
             Case "target-missing", "not-found", "file-in-use", "locked", "sharing-violation",
                  "volume-full", "no-space", "disk-full", "fill-insufficient-space",
                  "test-insufficient-space", "container-insufficient-space",
-                 "access-denied", "permission-denied", "protected-target", "needs-person",
+                 "access-denied", "permission", "permission-denied", "protected-target", "needs-person",
                  "exists", "destination-exists", "conflict", "cancelled", "stopped",
                  "credential-or-tamper", "damaged", "unsupported", "transport-unavailable",
                  "container-busy", "bad-argument", "invalid-path", "needs-confirmation",
@@ -762,7 +762,7 @@ Public NotInheritable Class FileEngineFallbackPolicy
            r = "container-insufficient-space" OrElse exitCode = 13 Then
             Return FileEngineOutcomeKind.VolumeFull
         End If
-        If r = "access-denied" OrElse r = "permission-denied" OrElse r = "protected-target" OrElse r = "needs-person" OrElse exitCode = 12 Then
+        If r = "access-denied" OrElse r = "permission" OrElse r = "permission-denied" OrElse r = "protected-target" OrElse r = "needs-person" OrElse exitCode = 12 Then
             Return FileEngineOutcomeKind.AccessDenied
         End If
         If r = "exists" OrElse r = "destination-exists" OrElse r = "conflict" Then

@@ -175,6 +175,15 @@ Partial Public Class Main_Form
             lbl_Status.Text = Localization.T("Защищённый файл нельзя открыть во внешнем плеере")
             Return
         End If
+        If IsRemoteStreamReadyFor(video_File_Path) OrElse IsUncachedRemoteEntry(video_File_Path) Then
+            AppFileLogger.WriteLine("External player hand-over refused (remote file not cached): " & ResourceDisplayName(video_File_Path))
+            If automatic Then
+                lbl_Status.Text = (lbl_Status.Text & " " & Localization.T("Во внешнем плеере не открыто.")).Trim()
+            Else
+                lbl_Status.Text = Localization.T("Удалённый файл не скачан на диск - нельзя открыть во внешнем плеере")
+            End If
+            Return
+        End If
 #End If
         Try
             If Not String.IsNullOrEmpty(video_File_Path) AndAlso File.Exists(video_File_Path) Then
@@ -455,6 +464,7 @@ Partial Public Class Main_Form
         If String.IsNullOrEmpty(file_Path) Then Return False
 #If Not NETFRAMEWORK Then
         If IsRemoteMediaUrl(file_Path) Then Return True
+        If RemoteStreamInputFor(file_Path) IsNot Nothing Then Return True
 #End If
         Return File.Exists(file_Path)
     End Function
@@ -486,6 +496,11 @@ Partial Public Class Main_Form
             Return New LibVLCSharp.Shared.Media(libVlc, secure_Input)
         End If
 
+        Dim remote_Input As LibVLCSharp.Shared.StreamMediaInput = RemoteStreamInputFor(file_Path)
+        If remote_Input IsNot Nothing Then
+            Return New LibVLCSharp.Shared.Media(libVlc, remote_Input)
+        End If
+
         If IsRemoteMediaUrl(file_Path) Then
             Return New LibVLCSharp.Shared.Media(libVlc, file_Path, LibVLCSharp.Shared.FromType.FromLocation)
         End If
@@ -511,6 +526,9 @@ Partial Public Class Main_Form
         If Not Await EnsureVlcInitializedAsync() Then
             If generation <> media_Generation Then Return
             lbl_Status.Text = OptionalRuntimeManager.GetVlcUnavailableStatusText()
+#If Not NETFRAMEWORK Then
+            DisposeRemoteStreamNow()
+#End If
             ' By path, not by the global: the user may be on a picture by now, and the
             ' external player would have opened THAT.
             TryOpenVideoWithDefaultPlayer(file_Path)
@@ -537,7 +555,7 @@ Partial Public Class Main_Form
 #End If
 
 #If Not NETFRAMEWORK Then
-        Dim sidecars = Await TakeLaunchSidecarsAsync(file_Path)
+        Dim sidecars As List(Of SidecarFile) = If(IsRemoteStreamReadyFor(file_Path), New List(Of SidecarFile)(), Await TakeLaunchSidecarsAsync(file_Path))
         If generation <> media_Generation OrElse Me.IsDisposed Then Return
 #End If
         Try
@@ -689,6 +707,8 @@ Partial Public Class Main_Form
             ' An archive entry by its own name, never the temporary copy's (audit 052 G-17).
             Dim archive_Entry_Name As String = ArchiveDisplayName(file_Path)
             If archive_Entry_Name.Length > 0 Then shown_Name = archive_Entry_Name
+            Dim resource_Entry_Name As String = ResourceDisplayName(file_Path)
+            If resource_Entry_Name.Length > 0 Then shown_Name = resource_Entry_Name
 #End If
 #If Not NETFRAMEWORK Then
             ' "Playing" is not true yet: Play() only STARTED the open, and a slow share or an address can take
@@ -739,6 +759,7 @@ Partial Public Class Main_Form
 #If Not NETFRAMEWORK Then
         ' A live broadcast's stream input may be freed only once the player is stopped (spec 023).
         DisposeLiveVlcMedia()
+        DisposeRemoteStreamNow()
 #End If
         is_Vlc_Playing = False
         vlc_Playing_Path = ""
@@ -774,12 +795,19 @@ Partial Public Class Main_Form
             If Is_slide_show_mode Then SlideShowTimer.Enabled = True
         End If
 
+        Dim remoteHandle As IDisposable = DetachRemoteStreamHandle()
         Dim player = vlc_Media_Player
-        If player Is Nothing Then Return Task.CompletedTask
+        If player Is Nothing Then
+            DisposeRemoteStreamAfterPendingStop(remoteHandle)
+            Return Task.CompletedTask
+        End If
         ' Ticket 115: the stop is native work on a pool thread. It is counted in, so the
         ' instance is not freed under it, and chained behind the previous stop, so two never
         ' run against one player. The next Play awaits it (PlayVideoWithVlcAsync).
-        If Not vlc_Lease.TryEnter() Then Return Task.CompletedTask
+        If Not vlc_Lease.TryEnter() Then
+            DisposeRemoteStreamAfterPendingStop(remoteHandle)
+            Return Task.CompletedTask
+        End If
         Dim previous As Task = vlc_Pending_Stop
         Dim stopping As Task = Task.Run(Sub()
                                             Try
@@ -790,6 +818,7 @@ Partial Public Class Main_Form
                                                 player.Media = Nothing
                                             Catch
                                             Finally
+                                                remoteHandle?.Dispose()
                                                 vlc_Lease.Leave()
                                             End Try
                                         End Sub)
@@ -872,6 +901,11 @@ Partial Public Class Main_Form
                                    ' Never an address as typed: it can carry a password or a
                                    ' token, and current.log is what "Send logs" ships (057.S08-2).
                                    logged_Path = MediaUrl.ForLog(failed_Path)
+                               Else
+                                   Dim archive_Failed_Name As String = ArchiveDisplayName(failed_Path)
+                                   If archive_Failed_Name.Length > 0 Then shown_Name = archive_Failed_Name
+                                   Dim resource_Failed_Name As String = ResourceDisplayName(failed_Path)
+                                   If resource_Failed_Name.Length > 0 Then shown_Name = resource_Failed_Name
                                End If
 #End If
                                AppFileLogger.WriteLine("LibVLC could not play: " & logged_Path)

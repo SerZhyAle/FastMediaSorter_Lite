@@ -84,6 +84,7 @@ Partial Public Class Main_Form
         gif_Restart_Image_Ref = Nothing
         DisposeGifFirstFrameSnapshot()
 #If Not NETFRAMEWORK Then
+        StopWebpStreaming(keepCurrentFrame:=False)
         ' Every transition away from a picture passes here (spec 241 rule 13): a first frame that
         ' was waiting for its animation is not waiting any more.
         LeaveAnimationUpgrade()

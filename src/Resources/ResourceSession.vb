@@ -15,6 +15,8 @@ Friend Enum EnsureLocalOutcome
     Failed = 2
     ''' <summary>The session was left (or the caller gave up) while fetching.</summary>
     Cancelled = 3
+    ''' <summary>A speculative fetch of a file the person is asked about first: nothing was downloaded.</summary>
+    NeedsConsent = 4
 End Enum
 
 ''' <summary>
@@ -44,16 +46,29 @@ Friend NotInheritable Class ResourceSession
     ''' Rekey still changes in place; each is a single reference write.
     ''' </summary>
     Private NotInheritable Class Listing
-        Friend Sub New(entries As List(Of ResourceEntry), byLocalPath As Dictionary(Of String, Integer))
+        Friend Sub New(entries As List(Of ResourceEntry),
+                       byLocalPath As Dictionary(Of String, Integer),
+                       subdirectories As IReadOnlyList(Of ResourceEntry),
+                       subfolderCapReached As Boolean,
+                       includedSubfolders As Boolean)
             Me.Entries = entries
             Me.ByLocalPath = byLocalPath
+            Me.Subdirectories = If(subdirectories, Array.Empty(Of ResourceEntry)())
+            Me.SubfolderCapReached = subfolderCapReached
+            Me.IncludedSubfolders = includedSubfolders
         End Sub
         Friend ReadOnly Property Entries As List(Of ResourceEntry)
         Friend ReadOnly Property ByLocalPath As Dictionary(Of String, Integer)
+        Friend ReadOnly Property Subdirectories As IReadOnlyList(Of ResourceEntry)
+        Friend ReadOnly Property SubfolderCapReached As Boolean
+        Friend ReadOnly Property IncludedSubfolders As Boolean
     End Class
 
     Private current_Listing As New Listing(New List(Of ResourceEntry)(),
-                                           New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase))
+                                           New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase),
+                                           Array.Empty(Of ResourceEntry)(),
+                                           False,
+                                           False)
 
     ' The LRU accounting, as in the archive session: sizes of what is on disk, recency
     ' oldest first, and the total. Touched only under fetch_Gate.
@@ -98,6 +113,27 @@ Friend NotInheritable Class ResourceSession
         End Get
     End Property
 
+    ''' <summary>Sorted immediate child subdirectories of <see cref="CurrentDirectory"/> (files remain in <see cref="Entries"/>).</summary>
+    Friend ReadOnly Property Subdirectories As IReadOnlyList(Of ResourceEntry)
+        Get
+            Return Snapshot().Subdirectories
+        End Get
+    End Property
+
+    ''' <summary>True when the most recent listing hit a bounded subfolder depth/folder/entry cap or skipped an unreadable child.</summary>
+    Friend ReadOnly Property SubfolderCapReached As Boolean
+        Get
+            Return Snapshot().SubfolderCapReached
+        End Get
+    End Property
+
+    ''' <summary>True when the most recent listing was loaded with bounded subfolder recursion.</summary>
+    Friend ReadOnly Property IncludedSubfolders As Boolean
+        Get
+            Return Snapshot().IncludedSubfolders
+        End Get
+    End Property
+
     ''' <summary>What the folder box shows and the registry keeps for this directory.</summary>
     Friend ReadOnly Property Locator As String
         Get
@@ -124,29 +160,21 @@ Friend NotInheritable Class ResourceSession
         Try
             Dim listed As IReadOnlyList(Of ResourceEntry) = Provider.ListEntries(remoteDir, ct)
             ct.ThrowIfCancellationRequested()
-            Dim files As New List(Of ResourceEntry)(listed.Count)
-            Dim map As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
-            For Each item As ResourceEntry In listed
-                If item Is Nothing OrElse item.IsDirectory Then Continue For
-                Dim index As Integer = files.Count
-                If NeedsMaterialisation Then
-                    item.LocalPath = Path.Combine(SessionDir, RemoteCachePaths.EntryFileName(index, item.Name))
-                ElseIf String.IsNullOrEmpty(item.LocalPath) Then
-                    item.LocalPath = item.FullPath
-                End If
-                files.Add(item)
-                map(item.LocalPath) = index
-            Next
+            Dim subdirs As IReadOnlyList(Of ResourceEntry) = RemotePeerBrowserModel.SelectImmediateChildFolders(Provider.Kind, remoteDir, listed)
+            Dim capReached As Boolean = False
+            Dim sftp As SftpProvider = TryCast(Provider, SftpProvider)
+            If sftp IsNot Nothing AndAlso sftp.WasTruncated Then capReached = True
 
-            SyncLock fetch_Gate
-                ' A new directory's names reuse the indexes, so the old accounting describes
-                ' files that now belong to different entries: forget it and empty the cache.
-                If disposed Then Throw New OperationCanceledException(Cancellation)
-                revision += 1
-                ForgetMaterialisedLocked()
-                Volatile.Write(current_Listing, New Listing(files, map))
-                CurrentDirectory = remoteDir
-            End SyncLock
+            If subdirs.Count = 0 AndAlso TypeOf Provider Is SmbProvider Then
+                Dim childListing As DirectoryListing = DirectCast(Provider, IManagerDirectoryProvider).ListChildren(remoteDir, ct)
+                ct.ThrowIfCancellationRequested()
+                If childListing.Outcome = DirectoryOutcome.Listed Then
+                    subdirs = RemotePeerBrowserModel.SelectChildFolders(childListing.Entries)
+                    If childListing.IsTruncated Then capReached = True
+                End If
+            End If
+
+            PublishListing(remoteDir, listed, subdirs, capReached, includedSubfolders:=False)
         Finally
             SyncLock fetch_Gate
                 provider_Users -= 1
@@ -155,6 +183,236 @@ Friend NotInheritable Class ResourceSession
             End SyncLock
         End Try
     End Sub
+
+    ''' <summary>
+    ''' Reads <paramref name="remoteDir"/> with explicit bounded subfolder recursion for SFTP, SMB/local directory providers,
+    ''' and other providers (such as Drive). <see cref="Entries"/> remains files-only; <see cref="Subdirectories"/> keeps
+    ''' sorted immediate child subdirectories of <paramref name="remoteDir"/>.
+    ''' </summary>
+    Friend Sub LoadListing(remoteDir As String,
+                           includeSubfolders As Boolean,
+                           ct As CancellationToken,
+                           Optional policy As RemoteSubfolderPolicy = Nothing)
+        Dim effectivePolicy As RemoteSubfolderPolicy = If(policy, RemoteSubfolderPolicy.Default)
+        SyncLock fetch_Gate
+            If disposed Then Throw New OperationCanceledException(Cancellation)
+            provider_Users += 1
+        End SyncLock
+        Try
+            Dim listed As IReadOnlyList(Of ResourceEntry)
+            Dim subdirs As IReadOnlyList(Of ResourceEntry) = Array.Empty(Of ResourceEntry)()
+            Dim capReached As Boolean = False
+
+            Dim sftp As SftpProvider = TryCast(Provider, SftpProvider)
+            If sftp IsNot Nothing Then
+                Dim maxDepth As Integer = If(includeSubfolders, effectivePolicy.MaxDepth, 0)
+                Dim maxFolders As Integer = If(includeSubfolders, effectivePolicy.MaxFolders, 1)
+                Dim maxEntries As Integer = If(includeSubfolders OrElse policy IsNot Nothing, effectivePolicy.MaxEntries, SftpProvider.DefaultMaxListingEntries)
+                listed = sftp.ListEntriesBounded(remoteDir, includeSubfolders, maxDepth, maxFolders, maxEntries, ct)
+                capReached = sftp.WasTruncated
+                subdirs = RemotePeerBrowserModel.SelectImmediateChildFolders(Provider.Kind, remoteDir, listed)
+            ElseIf TypeOf Provider Is IManagerDirectoryProvider Then
+                listed = ListManagerDirectoryBounded(DirectCast(Provider, IManagerDirectoryProvider), Provider.Kind, remoteDir,
+                                                     includeSubfolders, effectivePolicy, ct, subdirs, capReached)
+            Else
+                listed = ListProviderEntriesBounded(Provider, remoteDir, includeSubfolders, effectivePolicy, ct, subdirs, capReached)
+            End If
+
+            ct.ThrowIfCancellationRequested()
+            PublishListing(remoteDir, listed, subdirs, capReached, includedSubfolders:=includeSubfolders)
+        Finally
+            SyncLock fetch_Gate
+                provider_Users -= 1
+                DisposeProviderIfIdleLocked()
+                If disposed Then RemoteCacheStore.DeleteSession(SessionDir)
+            End SyncLock
+        End Try
+    End Sub
+
+    Private Sub PublishListing(remoteDir As String,
+                               listed As IReadOnlyList(Of ResourceEntry),
+                               subdirs As IReadOnlyList(Of ResourceEntry),
+                               capReached As Boolean,
+                               includedSubfolders As Boolean)
+        Dim files As New List(Of ResourceEntry)(listed.Count)
+        Dim map As New Dictionary(Of String, Integer)(StringComparer.OrdinalIgnoreCase)
+        For Each item As ResourceEntry In listed
+            If item Is Nothing OrElse item.IsDirectory Then Continue For
+            Dim index As Integer = files.Count
+            If NeedsMaterialisation Then
+                item.LocalPath = Path.Combine(SessionDir, RemoteCachePaths.EntryFileName(index, item.Name))
+            ElseIf String.IsNullOrEmpty(item.LocalPath) Then
+                item.LocalPath = item.FullPath
+            End If
+            files.Add(item)
+            map(item.LocalPath) = index
+        Next
+
+        SyncLock fetch_Gate
+            ' A new directory's names reuse the indexes, so the old accounting describes
+            ' files that now belong to different entries: forget it and empty the cache.
+            If disposed Then Throw New OperationCanceledException(Cancellation)
+            revision += 1
+            ForgetMaterialisedLocked()
+            Volatile.Write(current_Listing, New Listing(files, map, subdirs, capReached, includedSubfolders))
+            CurrentDirectory = remoteDir
+        End SyncLock
+    End Sub
+
+    Private Shared Function ListManagerDirectoryBounded(dirProvider As IManagerDirectoryProvider,
+                                                        kind As ResourceKind,
+                                                        rootDir As String,
+                                                        includeSubfolders As Boolean,
+                                                        policy As RemoteSubfolderPolicy,
+                                                        ct As CancellationToken,
+                                                        ByRef subdirs As IReadOnlyList(Of ResourceEntry),
+                                                        ByRef capReached As Boolean) As IReadOnlyList(Of ResourceEntry)
+        Dim results As New List(Of ResourceEntry)()
+        subdirs = Array.Empty(Of ResourceEntry)()
+        capReached = False
+
+        Dim queue As New Queue(Of KeyValuePair(Of String, Integer))()
+        queue.Enqueue(New KeyValuePair(Of String, Integer)(rootDir, 0))
+        Dim foldersVisited As Integer = 1
+
+        While queue.Count > 0
+            ct.ThrowIfCancellationRequested()
+            Dim current As KeyValuePair(Of String, Integer) = queue.Dequeue()
+            Dim currentDir As String = current.Key
+            Dim depth As Integer = current.Value
+
+            If depth > 0 AndAlso results.Count >= policy.MaxEntries Then
+                capReached = True
+                Exit While
+            End If
+
+            Dim childListing As DirectoryListing = dirProvider.ListChildren(currentDir, ct)
+            ct.ThrowIfCancellationRequested()
+
+            If depth = 0 Then
+                If childListing.Outcome = DirectoryOutcome.Cancelled Then Throw New OperationCanceledException(ct)
+                If childListing.Outcome <> DirectoryOutcome.Listed Then
+                    Throw New ResourceFailureException(If(childListing.Failure, FailureForOutcome(childListing.Outcome)))
+                End If
+                subdirs = RemotePeerBrowserModel.SelectChildFolders(childListing.Entries)
+            Else
+                If childListing.Outcome = DirectoryOutcome.Cancelled Then Throw New OperationCanceledException(ct)
+                If childListing.Outcome = DirectoryOutcome.Denied OrElse
+                   childListing.Outcome = DirectoryOutcome.Missing OrElse
+                   childListing.Outcome = DirectoryOutcome.NotADirectory Then
+                    capReached = True
+                    Continue While
+                End If
+                If childListing.Outcome <> DirectoryOutcome.Listed Then
+                    Throw New ResourceFailureException(If(childListing.Failure, FailureForOutcome(childListing.Outcome)))
+                End If
+            End If
+
+            If childListing.IsTruncated Then capReached = True
+
+            For Each item As ResourceEntry In childListing.Entries
+                If item Is Nothing Then Continue For
+                If results.Count >= policy.MaxEntries Then
+                    capReached = True
+                    Exit For
+                End If
+                results.Add(item)
+                If includeSubfolders AndAlso item.IsDirectory AndAlso Not item.IsLink AndAlso
+                   item.Name <> "." AndAlso item.Name <> ".." Then
+                    If depth >= policy.MaxDepth OrElse foldersVisited >= policy.MaxFolders OrElse results.Count >= policy.MaxEntries Then
+                        capReached = True
+                    Else
+                        foldersVisited += 1
+                        queue.Enqueue(New KeyValuePair(Of String, Integer)(item.FullPath, depth + 1))
+                    End If
+                End If
+            Next
+        End While
+
+        Return results
+    End Function
+
+    Private Shared Function ListProviderEntriesBounded(provider As IFileSystemProvider,
+                                                       rootDir As String,
+                                                       includeSubfolders As Boolean,
+                                                       policy As RemoteSubfolderPolicy,
+                                                       ct As CancellationToken,
+                                                       ByRef subdirs As IReadOnlyList(Of ResourceEntry),
+                                                       ByRef capReached As Boolean) As IReadOnlyList(Of ResourceEntry)
+        Dim results As New List(Of ResourceEntry)()
+        subdirs = Array.Empty(Of ResourceEntry)()
+        capReached = False
+
+        Dim queue As New Queue(Of KeyValuePair(Of String, Integer))()
+        queue.Enqueue(New KeyValuePair(Of String, Integer)(rootDir, 0))
+        Dim foldersVisited As Integer = 1
+
+        While queue.Count > 0
+            ct.ThrowIfCancellationRequested()
+            Dim current As KeyValuePair(Of String, Integer) = queue.Dequeue()
+            Dim currentDir As String = current.Key
+            Dim depth As Integer = current.Value
+
+            If depth > 0 AndAlso results.Count >= policy.MaxEntries Then
+                capReached = True
+                Exit While
+            End If
+
+            Dim listed As IReadOnlyList(Of ResourceEntry)
+            Try
+                listed = provider.ListEntries(currentDir, ct)
+            Catch ex As ResourceFailureException When depth > 0 AndAlso IsSkippableChildFailure(ex.Failure)
+                capReached = True
+                Continue While
+            End Try
+            ct.ThrowIfCancellationRequested()
+
+            If depth = 0 Then
+                subdirs = RemotePeerBrowserModel.SelectImmediateChildFolders(provider.Kind, rootDir, listed)
+            End If
+
+            For Each item As ResourceEntry In listed
+                If item Is Nothing Then Continue For
+                If results.Count >= policy.MaxEntries Then
+                    capReached = True
+                    Exit For
+                End If
+                results.Add(item)
+                If includeSubfolders AndAlso item.IsDirectory AndAlso Not item.IsLink AndAlso
+                   item.Name <> "." AndAlso item.Name <> ".." Then
+                    If depth >= policy.MaxDepth OrElse foldersVisited >= policy.MaxFolders OrElse results.Count >= policy.MaxEntries Then
+                        capReached = True
+                    Else
+                        foldersVisited += 1
+                        queue.Enqueue(New KeyValuePair(Of String, Integer)(item.FullPath, depth + 1))
+                    End If
+                End If
+            Next
+        End While
+
+        Return results
+    End Function
+
+    Private Shared Function IsSkippableChildFailure(failure As ResourceFailure) As Boolean
+        If RemotePeerBrowserModel.IsRefusal(failure) Then Return True
+        Return failure IsNot Nothing AndAlso
+               failure.Kind = ResourceFailureKind.SftpStatus AndAlso
+               failure.StatusCode.HasValue AndAlso
+               failure.StatusCode.Value = 2
+    End Function
+
+    Private Shared Function FailureForOutcome(outcome As DirectoryOutcome) As ResourceFailure
+        Select Case outcome
+            Case DirectoryOutcome.Denied
+                Return New ResourceFailure(ResourceFailureKind.SftpStatus, 3, "permission denied")
+            Case DirectoryOutcome.Missing
+                Return New ResourceFailure(ResourceFailureKind.SftpStatus, 2, "no such file")
+            Case DirectoryOutcome.Cancelled
+                Return New ResourceFailure(ResourceFailureKind.Cancelled)
+            Case Else
+                Return New ResourceFailure(ResourceFailureKind.Transport)
+        End Select
+    End Function
 
     Private Function Snapshot() As Listing
         Return Volatile.Read(current_Listing)
@@ -190,6 +448,235 @@ Friend NotInheritable Class ResourceSession
         Dim index As Integer = IndexIn(listing, localPath)
         Return If(index < 0, Nothing, listing.Entries(index))
     End Function
+
+    ' The person's answers about large files, by remote path, for this visit. Touched only under fetch_Gate.
+    Private ReadOnly download_Answers As New Dictionary(Of String, Boolean)(StringComparer.Ordinal)
+
+    ''' <summary>The size from which a download is asked about; only tests lower it.</summary>
+    Friend Property AskFromBytes As Long = RemoteDownloadRules.AskFromBytes
+
+    ''' <summary>Whether large downloads ask for consent (ModernViewerPreferences.ConfirmLargeRemoteDownload).</summary>
+    Friend Property ConfirmLargeDownload As Boolean = True
+
+    ''' <summary>Whether showing this file means a large download nobody has agreed to yet.
+    ''' <paramref name="declined"/> is set when the person already said no.</summary>
+    Friend Function DownloadNeedsConsent(localPath As String, ByRef declined As Boolean) As Boolean
+        declined = False
+        SyncLock fetch_Gate
+            Dim index As Integer = IndexOfLocalPath(localPath)
+            If index < 0 OrElse disposed Then Return False
+            Dim entry As ResourceEntry = current_Listing.Entries(index)
+            Dim approved As Boolean
+            If download_Answers.TryGetValue(entry.FullPath, approved) Then
+                If approved Then Return False
+                If Not RemoteDownloadRules.ShouldAsk(NeedsMaterialisation, IsCachedLocked(index, localPath), entry.Length, AskFromBytes) Then Return False
+                declined = True
+                Return True
+            End If
+            Return RemoteDownloadRules.ShouldAsk(NeedsMaterialisation, IsCachedLocked(index, localPath), entry.Length, AskFromBytes, ConfirmLargeDownload)
+        End SyncLock
+    End Function
+
+    ''' <summary>Remembers the answer for this file; Nothing forgets it, so the next look asks again.</summary>
+    Friend Sub AnswerDownload(localPath As String, approved As Boolean?)
+        SyncLock fetch_Gate
+            Dim entry As ResourceEntry = EntryAt(localPath)
+            If entry Is Nothing Then Return
+            If approved.HasValue Then
+                download_Answers(entry.FullPath) = approved.Value
+            Else
+                download_Answers.Remove(entry.FullPath)
+            End If
+        End SyncLock
+    End Sub
+
+    Private Function IsCachedLocked(index As Integer, localPath As String) As Boolean
+        Try
+            Dim onDisk As New FileInfo(localPath)
+            Dim length As Long = current_Listing.Entries(index).Length
+            Return Not stale_Entries.Contains(index) AndAlso Not retained_Files.ContainsKey(localPath) AndAlso onDisk.Exists AndAlso
+                   (length < 0 OrElse onDisk.Length = length)
+        Catch
+            Return False
+        End Try
+    End Function
+
+    ''' <summary>True when this session owns an uncached entry on a provider that supports
+    ''' zero-disk-cache seekable streaming reads.</summary>
+    Friend Function CanStreamRead(localPath As String) As Boolean
+        SyncLock fetch_Gate
+            If disposed OrElse cancel_Source.IsCancellationRequested Then Return False
+            If Not NeedsMaterialisation OrElse
+               Not Provider.Capabilities.SupportsStreamingRead OrElse
+               Not TypeOf Provider Is IStreamableReadProvider Then
+                Return False
+            End If
+            Dim index As Integer = IndexIn(current_Listing, localPath)
+            If index < 0 OrElse IsCachedLocked(index, localPath) Then Return False
+            Return True
+        End SyncLock
+    End Function
+
+    ''' <summary>Opens a seekable, zero-disk-cache read stream for an owned uncached entry and ties a
+    ''' session lease to the returned stream's disposal. Writes 0 bytes to <see cref="SessionDir"/>.</summary>
+    Friend Function TryOpenReadStream(localPath As String, ct As CancellationToken, ByRef stream As Stream) As Boolean
+        stream = Nothing
+        If ct.IsCancellationRequested Then Return False
+        Dim streamProvider As IStreamableReadProvider = TryCast(Provider, IStreamableReadProvider)
+        If streamProvider Is Nothing OrElse Not NeedsMaterialisation OrElse Not Provider.Capabilities.SupportsStreamingRead Then
+            Return False
+        End If
+
+        Dim remotePath As String
+        Dim lengthHint As Long
+        Dim lease As IDisposable = Nothing
+        SyncLock fetch_Gate
+            If disposed OrElse cancel_Source.IsCancellationRequested Then Return False
+            Dim index As Integer = IndexIn(current_Listing, localPath)
+            If index < 0 OrElse IsCachedLocked(index, localPath) Then Return False
+            Dim entry As ResourceEntry = current_Listing.Entries(index)
+            remotePath = entry.FullPath
+            lengthHint = entry.Length
+            If Not TryAcquireLease(lease) Then Return False
+        End SyncLock
+
+        Dim linked As CancellationTokenSource = Nothing
+        Dim rawStream As Stream = Nothing
+        Try
+            linked = CancellationTokenSource.CreateLinkedTokenSource(cancel_Source.Token, ct)
+            rawStream = streamProvider.OpenReadStream(remotePath, lengthHint, linked.Token)
+            If rawStream Is Nothing OrElse Not rawStream.CanRead OrElse Not rawStream.CanSeek OrElse linked.IsCancellationRequested Then
+                Try : rawStream?.Dispose() : Catch : End Try
+                Try : linked.Dispose() : Catch : End Try
+                Try : lease.Dispose() : Catch : End Try
+                Return False
+            End If
+            stream = New LeasedReadStream(rawStream, lease, linked)
+            Return True
+        Catch ex As OperationCanceledException
+            Try : rawStream?.Dispose() : Catch : End Try
+            Try : linked?.Dispose() : Catch : End Try
+            Try : lease?.Dispose() : Catch : End Try
+            Return False
+        Catch ex As ResourceFailureException
+            Try : rawStream?.Dispose() : Catch : End Try
+            Try : linked?.Dispose() : Catch : End Try
+            Try : lease?.Dispose() : Catch : End Try
+            If Resource IsNot Nothing AndAlso Resource.PinRequired AndAlso ex.Failure.Kind = ResourceFailureKind.Auth Then
+                ResourcePinMemory.Forget(Resource)
+                Dispose()
+            End If
+            AppFileLogger.WriteLine("Resource: stream not opened: " & remotePath & " - " & ex.Message)
+            Return False
+        Catch ex As Exception
+            Try : rawStream?.Dispose() : Catch : End Try
+            Try : linked?.Dispose() : Catch : End Try
+            Try : lease?.Dispose() : Catch : End Try
+            AppFileLogger.WriteLine("Resource: stream not opened: " & remotePath & " - " & ex.Message)
+            Return False
+        End Try
+    End Function
+
+    Private NotInheritable Class LeasedReadStream
+        Inherits Stream
+
+        Private ReadOnly inner_Stream As Stream
+        Private ReadOnly session_Lease As IDisposable
+        Private ReadOnly linked_Cts As CancellationTokenSource
+        Private disposed_Flag As Integer
+
+        Friend Sub New(innerStream As Stream, sessionLease As IDisposable, linkedCts As CancellationTokenSource)
+            inner_Stream = innerStream
+            session_Lease = sessionLease
+            linked_Cts = linkedCts
+        End Sub
+
+        Public Overrides ReadOnly Property CanRead As Boolean
+            Get
+                Return Volatile.Read(disposed_Flag) = 0 AndAlso inner_Stream.CanRead
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property CanSeek As Boolean
+            Get
+                Return Volatile.Read(disposed_Flag) = 0 AndAlso inner_Stream.CanSeek
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property CanWrite As Boolean
+            Get
+                Return False
+            End Get
+        End Property
+
+        Public Overrides ReadOnly Property Length As Long
+            Get
+                Return inner_Stream.Length
+            End Get
+        End Property
+
+        Public Overrides Property Position As Long
+            Get
+                If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(LeasedReadStream))
+                Return inner_Stream.Position
+            End Get
+            Set(value As Long)
+                If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(LeasedReadStream))
+                inner_Stream.Position = value
+            End Set
+        End Property
+
+        Public Overrides Function Seek(offset As Long, origin As SeekOrigin) As Long
+            If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(LeasedReadStream))
+            Return inner_Stream.Seek(offset, origin)
+        End Function
+
+        Public Overrides Function Read(buffer As Byte(), offset As Integer, count As Integer) As Integer
+            If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(LeasedReadStream))
+            Return inner_Stream.Read(buffer, offset, count)
+        End Function
+
+        Public Overrides Function ReadAsync(buffer As Byte(), offset As Integer, count As Integer, cancellationToken As CancellationToken) As System.Threading.Tasks.Task(Of Integer)
+            If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(LeasedReadStream))
+            Return inner_Stream.ReadAsync(buffer, offset, count, cancellationToken)
+        End Function
+
+        Public Overrides Function ReadAsync(buffer As Memory(Of Byte), Optional cancellationToken As CancellationToken = Nothing) As System.Threading.Tasks.ValueTask(Of Integer)
+            If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(LeasedReadStream))
+            Return inner_Stream.ReadAsync(buffer, cancellationToken)
+        End Function
+
+        Public Overrides Sub Flush()
+            ' Read-only stream: nothing to flush.
+        End Sub
+
+        Public Overrides Sub SetLength(value As Long)
+            Throw New NotSupportedException("Leased remote read stream is read-only.")
+        End Sub
+
+        Public Overrides Sub Write(buffer As Byte(), offset As Integer, count As Integer)
+            Throw New NotSupportedException("Leased remote read stream is read-only.")
+        End Sub
+
+        Protected Overrides Sub Dispose(disposing As Boolean)
+            If Interlocked.Exchange(disposed_Flag, 1) = 0 AndAlso disposing Then
+                ' Close the inner stream before releasing the lease so Provider stays alive until the handle closes.
+                Try
+                    inner_Stream.Dispose()
+                Catch
+                End Try
+                Try
+                    linked_Cts.Dispose()
+                Catch
+                End Try
+                Try
+                    session_Lease.Dispose()
+                Catch
+                End Try
+            End If
+            MyBase.Dispose(disposing)
+        End Sub
+    End Class
 
     ''' <summary>
     ''' Makes sure the entry behind <paramref name="localPath"/> is on disk, complete. Must
@@ -241,16 +728,18 @@ Friend NotInheritable Class ResourceSession
                     Next
                 End If
                 Try
-                    Dim onDisk As New FileInfo(localPath)
-                    If Not stale_Entries.Contains(index) AndAlso Not retained_Files.ContainsKey(localPath) AndAlso onDisk.Exists AndAlso
-                       (entry.Length < 0 OrElse onDisk.Length = entry.Length) Then
-                        Touch(index, onDisk.Length)
+                    If IsCachedLocked(index, localPath) Then
+                        Touch(index, New FileInfo(localPath).Length)
                         EvictOverBudget(index, Math.Max(1, protectAround))
                         Return EnsureLocalOutcome.Ready
                     End If
                 Catch
                     ' Fetch again.
                 End Try
+                ' Nobody is there to ask on a speculative road, whatever was answered on screen.
+                If prefetch AndAlso RemoteDownloadRules.ShouldAsk(NeedsMaterialisation, False, entry.Length, AskFromBytes) Then
+                    Return EnsureLocalOutcome.NeedsConsent
+                End If
                 remotePath = entry.FullPath
                 expected = entry.Length
                 version = revision
@@ -341,7 +830,7 @@ Friend NotInheritable Class ResourceSession
             Dim map As New Dictionary(Of String, Integer)(listing.ByLocalPath, StringComparer.OrdinalIgnoreCase)
             map.Remove(oldLocal)
             map(newLocal) = index
-            Volatile.Write(current_Listing, New Listing(listing.Entries, map))
+            Volatile.Write(current_Listing, New Listing(listing.Entries, map, listing.Subdirectories, listing.SubfolderCapReached, listing.IncludedSubfolders))
             Return newLocal
         End SyncLock
     End Function

@@ -63,6 +63,10 @@ Friend NotInheritable Class ShareServing
     ''' <summary>Raised after every apply and every toggle that reached the worker.</summary>
     Friend Event Changed As EventHandler
 
+    ''' <summary>Told the list of every apply the worker took, so the personal-mode list follows it. The running Share
+    ''' Manager sets it; Nothing elsewhere.</summary>
+    Friend Property ServedListTaken As Action(Of IReadOnlyList(Of ShareFolder))
+
     ''' <summary>The worker's status of the last step (Nothing before the first).</summary>
     Friend Property LastStatus As WorkerStatus
 
@@ -133,6 +137,7 @@ Friend NotInheritable Class ShareServing
                                      ask As Func(Of FolderAccessQuestion, Task(Of Boolean)), caller As ServeCaller) As Task(Of ServeOutcome)
         Dim status As WorkerStatus
         Dim refused As String
+        Dim reached As Boolean
         If folders Is Nothing OrElse folders.Count = 0 Then
             ' The empty list is PERSISTED before the stop (ticket 046 H-01): a bare stop
             ' left the last folder in the worker's shares.json, served again from the next
@@ -140,6 +145,7 @@ Friend NotInheritable Class ShareServing
             Dim u As ShareController.ShareResult = Await ShareController.UnshareAllAsync()
             status = If(u.Status, Await ShareController.GetStatusAsync())
             refused = u.ErrorText
+            reached = u.Reachable
         Else
             If startServing Then Await PreflightOf(caller).EnsureServiceAccessAsync(folders, ask)
             If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
@@ -150,7 +156,9 @@ Friend NotInheritable Class ShareServing
             Dim r As ShareController.ShareResult = Await ShareController.ShareFoldersAsync(folders, startServing:=startServing)
             status = r.Status
             refused = r.ErrorText
+            reached = r.Reachable
         End If
+        If reached AndAlso String.IsNullOrEmpty(refused) Then ServedListTaken?.Invoke(If(folders, New List(Of ShareFolder)()))
         ' The window may have closed while the worker was busy (ticket 054 H-11).
         If Not IsAlive(caller) Then Return ServeOutcome.Abandoned()
         LastStatus = status

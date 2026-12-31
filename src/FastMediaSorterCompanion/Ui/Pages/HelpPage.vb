@@ -111,6 +111,7 @@ Friend NotInheritable Class HelpPage
                             .LiveCaption = Function() If(SendLogsCommand.Busy,
                                                          Localization.T("Сбор журналов.."),
                                                          Localization.T("Экспорт журналов для анализа"))}}},
+                DefenderExclusionRow.Row(),
                 ProductLinkRow("managerSite",
                                Localization.T("Сайт проекта"),
                                Localization.T("Описание возможностей, инструкции и материалы проекта."),
@@ -155,6 +156,7 @@ Friend NotInheritable Class HelpPage
                                ProductLinks.Portal, "")}}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Groups = New SettingGroup() {aboutGroup, docGroup, relatedGroup},
             .Refresh = Async Function(ct)
                            If ctx.IsFixture AndAlso ctx.ReadWorkerStatus Is Nothing Then Return

@@ -737,6 +737,34 @@ Public Class ExchangeSealedBoxTests
         Assert.True(ExchangeSealedBox.TryParse("{""v"":7,""from"":""a"",""fromKey"":""k"",""n"":""n"",""ct"":""c"",""keys"":[],""later"":true}", box))
         Assert.Equal(7, box.Version)
 
+        ' FMSWIN-1479: empty sender/recipient and lone surrogates must return False without throwing
+        Dim badBoxes As String() = {
+            "{""v"":1,""from"":"""",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[{""to"":"""",""enc"":""e"",""wk"":""w""}]}",
+            "{""v"":1,""from"":""\ud800"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[]}",
+            "{""v"":1,""from"":""\udc00"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[]}",
+            "{""v"":1,""from"":""a\ud800b"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""\ud800"",""n"":""y"",""ct"":""z"",""keys"":[]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""\ud800"",""ct"":""z"",""keys"":[]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""y"",""ct"":""\ud800"",""keys"":[]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[{""to"":""\ud800"",""enc"":""e"",""wk"":""w""}]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[{""to"":""b"",""enc"":""\ud800"",""wk"":""w""}]}",
+            "{""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[{""to"":""b"",""enc"":""e"",""wk"":""\udc00""}]}"
+        }
+        For Each bad As String In badBoxes
+            Assert.False(ExchangeSealedBox.TryParse(bad, box), bad)
+            Assert.Null(box)
+            Using doc As JsonDocument = JsonDocument.Parse(bad)
+                Assert.False(ExchangeSealedBox.TryRead(doc.RootElement, box), bad)
+                Assert.Null(box)
+            End Using
+        Next
+        Assert.False(ExchangeSealedBox.TryRead(Nothing, box))
+        Assert.Null(box)
+        Assert.True(ExchangeSealedBox.TryParse("{""\ud800"":1,""v"":1,""from"":""a"",""fromKey"":""x"",""n"":""y"",""ct"":""z"",""keys"":[{""to"":""b"",""enc"":""e"",""wk"":""w""}]}", box))
+        Assert.NotNull(box)
+        Assert.Equal("a", box.FromDeviceId)
+
         Dim sender As New Party("dev-sender")
         Dim a As New Party("dev-a")
         Dim result As ExchangeSealResult = ExchangeSealedBoxes.Seal(Payload, ExchangeSealedContext.Clipboard, sender.Id, sender.Key, New List(Of ExchangeSealedRecipient) From {a.AsRecipient()}, True)

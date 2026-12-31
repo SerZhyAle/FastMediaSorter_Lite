@@ -334,24 +334,22 @@ Public Class LiveBroadcastStoreTests
             Dim store As New LiveBroadcastStore(tempStoreFile)
             store.SaveAll(New LiveBroadcastDescriptor() {Audio("http://192.168.1.10:8080/a", "First", "s1")})
 
-            Dim locked As New ManualResetEventSlim(False)
-            Dim release As New ManualResetEventSlim(False)
-            Dim holder As Task = Task.Run(
+            Dim locked As New System.Threading.ManualResetEventSlim(False)
+            Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+            Dim holder As New System.Threading.Thread(
                 Sub()
                     Using fs As New FileStream(tempStoreFile, FileMode.Open, FileAccess.Read, FileShare.Read)
                         locked.Set()
-                        release.Wait(2000)
+                        startedWrite.Wait(5000)
+                        System.Threading.Thread.Sleep(120)
                     End Using
-                End Sub)
-            Assert.True(locked.Wait(2000))
-            Dim releaser As Task = Task.Run(
-                Sub()
-                    Thread.Sleep(120)
-                    release.Set()
-                End Sub)
+                End Sub) With {.IsBackground = True}
+            holder.Start()
+            Assert.True(locked.Wait(10000))
+            startedWrite.Set()
 
             store.SaveAll(New LiveBroadcastDescriptor() {Audio("http://192.168.1.11:8080/b", "Second", "s2")})
-            Task.WaitAll(holder, releaser)
+            Assert.True(holder.Join(5000))
 
             Dim loaded As List(Of LiveBroadcastDescriptor) = store.LoadAll()
             Assert.Single(loaded)

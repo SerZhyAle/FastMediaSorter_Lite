@@ -102,6 +102,8 @@ Friend NotInheritable Class DiagnosticReadings
     ' SFTP folders
     Friend Property SftpInstalled As Boolean
     Friend Property ServerFeaturesOn As Boolean
+    Friend Property StrictServerFeaturesOn As Boolean
+    Friend Property PersonalCircleActive As Boolean
     ''' <summary><c>WorkerProcess.IsAvailable()</c>: the worker payload is present.</summary>
     Friend Property WorkerAvailable As Boolean
     ''' <summary><c>ShareController.RefusalMessage</c> when the worker refused or is stale ("" none). For the window only.</summary>
@@ -115,6 +117,8 @@ Friend NotInheritable Class DiagnosticReadings
     ''' <summary><c>ShareController.PortWarning</c> of the last status ("" none). For the window only.</summary>
     Friend Property PortWarning As String = ""
     Friend Property PortVerdict As PortVerdict = PortVerdict.NotChecked
+    ''' <summary>True when an explicit inbound block rule targets the worker executable (FMSWIN-1594).</summary>
+    Friend Property FirewallBlockRuleFound As Boolean
 
     ' Scheduled operations
     Friend Property ScheduledInstalled As Boolean
@@ -380,15 +384,20 @@ Friend Module DiagnosticsModel
         Dim listenerTitle As String = Localization.T("Сервер на своём порту")
         Dim firewallTitle As String = Localization.T("Брандмауэр Windows")
 
-        ' 1. server features - every later check needs them.
+        ' 1. server features - every later check needs them. Off by choice on a new PC is neutral (FMSWIN-1596).
         If Not r.ServerFeaturesOn Then
-            lines.Add(PlainLine(part, DiagnosticCheck.ServerFeatures, DiagnosticVerdict.Fails, featuresTitle,
+            lines.Add(PlainLine(part, DiagnosticCheck.ServerFeatures, DiagnosticVerdict.NotChecked, featuresTitle,
                                 Localization.T("Функции сервера выключены: пока их не включить, папки не раздаются."),
                                 DiagnosticAction.EnableServerFeatures))
             Dim needFeatures As String = Localization.T("Сначала нужно включить функции сервера.")
             lines.Add(PlainLine(part, DiagnosticCheck.Worker, DiagnosticVerdict.NotChecked, workerTitle, needFeatures, DiagnosticAction.None))
             lines.Add(PlainLine(part, DiagnosticCheck.Listener, DiagnosticVerdict.NotChecked, listenerTitle, needFeatures, DiagnosticAction.None))
-            lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.NotChecked, firewallTitle, needFeatures, DiagnosticAction.None))
+            If r.FirewallBlockRuleFound Then
+                lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.Fails, firewallTitle,
+                                    BlockRuleMessage(r.ExchangeSharingLive), DiagnosticAction.PortRepair))
+            Else
+                lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.NotChecked, firewallTitle, needFeatures, DiagnosticAction.None))
+            End If
             Return
         End If
         lines.Add(PlainLine(part, DiagnosticCheck.ServerFeatures, DiagnosticVerdict.Works, featuresTitle,
@@ -435,6 +444,10 @@ Friend Module DiagnosticsModel
                                    Localization.TF("Сервер принимает подключения на порту {0}.", r.Port),
                                    Localization.T("Сервер принимает подключения.")),
                                 DiagnosticAction.None))
+        ElseIf r.PersonalCircleActive AndAlso Not r.StrictServerFeaturesOn Then
+            lines.Add(PlainLine(part, DiagnosticCheck.Listener, DiagnosticVerdict.NotChecked, listenerTitle,
+                                Localization.T("Не нужен: устройства подключаются через сервер обмена."),
+                                DiagnosticAction.None))
         Else
             lines.Add(PlainLine(part, DiagnosticCheck.Listener, DiagnosticVerdict.Fails, listenerTitle,
                                 If(r.Port > 0,
@@ -443,7 +456,13 @@ Friend Module DiagnosticsModel
                                 If(r.FolderCount > 0, DiagnosticAction.StartServer, DiagnosticAction.RevealNetworkPort)))
         End If
 
-        ' 4. the firewall, only while the server runs.
+        ' 4. explicit blocking rule left by Cancel (FMSWIN-1594) or live port verdict while the server runs.
+        If r.FirewallBlockRuleFound AndAlso (Not (r.WorkerAnswered AndAlso r.SftpRunning) OrElse r.PortVerdict = PortVerdict.Blocked) Then
+            lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.Fails, firewallTitle,
+                                BlockRuleMessage(r.ExchangeSharingLive),
+                                DiagnosticAction.PortRepair))
+            Return
+        End If
         If Not (r.WorkerAnswered AndAlso r.SftpRunning) Then
             lines.Add(PlainLine(part, DiagnosticCheck.Firewall, DiagnosticVerdict.NotChecked, firewallTitle,
                                 Localization.T("Брандмауэр проверяется, только пока сервер работает."), DiagnosticAction.None))
@@ -465,6 +484,12 @@ Friend Module DiagnosticsModel
                                     Localization.T("Не удалось определить, пропускает ли брандмауэр подключения к серверу."), DiagnosticAction.None))
         End Select
     End Sub
+
+    Private Function BlockRuleMessage(exchangeSharingLive As Boolean) As String
+        Return If(exchangeSharingLive,
+            Localization.T("В брандмауэре Windows есть запрещающее правило для службы общего доступа: устройства в этой сети не подключатся напрямую; устройства учётной записи подключаются через сервер обмена."),
+            Localization.T("В брандмауэре Windows есть запрещающее правило для службы общего доступа: устройства в этой сети не подключатся напрямую."))
+    End Function
 
     ' --- scheduled operations ---------------------------------------------------------------------------
 

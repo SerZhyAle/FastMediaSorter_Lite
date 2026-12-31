@@ -54,6 +54,7 @@ Public NotInheritable Class FileEngineIsolationTests
         Assert.Equal("C:\State\TestProduct\filedo-state", plan.EnvironmentVariables(FileEngineIsolation.StateDirEnvVar))
         Assert.Equal("1", plan.EnvironmentVariables(FileEngineIsolation.AutoConfirmEnvVar))
         Assert.Equal("1", plan.EnvironmentVariables(FileEngineIsolation.NoUiEnvVar))
+        Assert.Equal("0", plan.EnvironmentVariables(FileEngineIsolation.NoRecycleEnvVar))
         Assert.Equal(expectsNoHist, plan.IncludesNoHist)
         Assert.Contains("--json", plan.Arguments)
         Assert.Contains("--events", plan.Arguments)

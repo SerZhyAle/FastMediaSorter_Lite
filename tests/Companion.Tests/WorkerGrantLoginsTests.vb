@@ -242,7 +242,9 @@ Public Class WorkerGrantLoginsTests
                     .CreateGrantLogin = Function(root, login, pw)
                                             created.Enqueue(Tuple.Create(root, login, pw))
                                             Return Task.FromResult(New WorkerResponse With {.Ok = True})
-                                        End Function
+                                        End Function,
+                    .IsPersonalCircleActive = Function() False,
+                    .ManualSharedFolders = Function() Array.Empty(Of String)()
                 }
 
                 Using publisher As New ExchangePublisher(options)
@@ -320,7 +322,9 @@ Public Class WorkerGrantLoginsTests
                     .RevokeGrantLogin = Function(login)
                                             revoked.Enqueue(login)
                                             Return Task.FromResult(New WorkerResponse With {.Ok = True})
-                                        End Function
+                                        End Function,
+                    .IsPersonalCircleActive = Function() False,
+                    .ManualSharedFolders = Function() Array.Empty(Of String)()
                 }
 
                 Using publisher As New ExchangePublisher(options)

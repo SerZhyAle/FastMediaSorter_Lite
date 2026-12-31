@@ -201,6 +201,25 @@ Public Class ExchangeDeviceAgentTests
         End Using
     End Function
 
+    <Theory>
+    <InlineData(ExchangeStubAccount.Login, "Office PC")>
+    <InlineData("bob", "TESTPC (FMS Share)")>
+    Public Async Function Joining_again_under_another_spelling_of_the_address_keeps_the_name_of_the_same_account_only(storedLogin As String,
+                                                                                                                      expected As String) As Task
+        Using acc As New ExchangeStubAccount()
+            Using rig As New Rig()
+                ' stored under another spelling of the server, proven the same one by the certificate pin
+                rig.Ports.Accounts.Save(New ExchangeAccount("localhost:1", storedLogin, acc.Fingerprint, ExchangeCertificateKind.Pinned,
+                                                            ExchangeIds.NewId(), "Office PC"))
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim result As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc), CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, result.Outcome)
+                    Assert.Equal(expected, rig.Ports.Accounts.Load().DeviceName)
+                End Using
+            End Using
+        End Using
+    End Function
+
     <Fact>
     Public Async Function Enrolling_with_a_typed_device_name_keeps_it_verbatim_and_clips_control_chars() As Task
         Using acc As New ExchangeStubAccount()
@@ -591,9 +610,9 @@ Public Class ExchangeDeviceAgentTests
                     Assert.False(rig.Ports.Credentials.Exists())
                     Assert.False(rig.Ports.Accounts.IsConfigured())
                     Assert.Equal(ExchangeAgentState.NotConfigured, agent.GetStatus().State)
-                    ' nothing but the device id is left in the settings, and the one note that the person left on purpose: the local join
-                    ' (this PC enrolling itself in the server that runs on it) must not undo a disconnect at the next start
-                    Assert.Equal({ExchangeAccountStore.DeviceIdName, ExchangeAccountStore.LocalJoinDeclinedName}.OrderBy(Function(n) n).ToArray(),
+                    ' nothing but the device id (with the digest of its account) is left in the settings, and the one note that the person left
+                    ' on purpose: the local join (this PC enrolling itself in the server that runs on it) must not undo a disconnect at the next start
+                    Assert.Equal({ExchangeAccountStore.DeviceIdName, ExchangeAccountStore.DeviceIdOwnerName, ExchangeAccountStore.LocalJoinDeclinedName}.OrderBy(Function(n) n).ToArray(),
                                  rig.Port.Values.Keys.OrderBy(Function(n) n).ToArray())
                     Assert.Equal("1", rig.Port.Values(ExchangeAccountStore.LocalJoinDeclinedName))
                 End Using
@@ -821,6 +840,65 @@ Public Class ExchangeDeviceAgentTests
                     Assert.DoesNotContain(ExchangeStubAccount.PairingCode, log)
                     Assert.DoesNotContain(id, log)                    ' a raw id: only its first 8 hex of the SHA-256 may appear
                     Assert.Contains(ExchangeIds.ForLog(id), log)
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Relinking_by_pairing_code_with_same_account_pin_reuses_own_device_id_and_preserves_foreign_same_name() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim foreignId As String = ExchangeIds.NewId()
+            acc.PreEnroll(foreignId)
+            acc.Devices.Add("{""deviceId"":""" & foreignId & """,""deviceName"":""TESTPC (FMS Share)"",""product"":""fms-windows"",""presence"":""online""}")
+
+            Using rig As New Rig()
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim first As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc, "", ExchangeStubAccount.PairingCode.ToLowerInvariant()), CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, first.Outcome)
+                    Dim firstId As String = agent.GetStatus().DeviceId
+
+                    ' Simulate same server reached under another endpoint spelling while carrying the same certificate pin.
+                    Dim altReq As New ExchangeEnrollRequest With {
+                        .Server = "127.0.0.1:" & acc.Address.Split(":"c).Last(),
+                        .Login = ExchangeStubAccount.Login,
+                        .PairingCode = ExchangeStubAccount.PairingCode,
+                        .PlatformValid = False,
+                        .AcceptedFingerprint = acc.Fingerprint}
+                    Dim second As ExchangeEnrollResult = Await agent.EnrollAsync(altReq, CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, second.Outcome)
+                    Assert.Equal(firstId, agent.GetStatus().DeviceId)
+                    Assert.Contains(foreignId, acc.Enrolled())
+                    Assert.DoesNotContain(foreignId, acc.RevokedDevices())
+                End Using
+            End Using
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function Relinking_by_pairing_code_with_missing_local_key_retires_own_old_id_and_keeps_foreign_same_name() As Task
+        Using acc As New ExchangeStubAccount()
+            Dim foreignId As String = ExchangeIds.NewId()
+            acc.PreEnroll(foreignId)
+            acc.Devices.Add("{""deviceId"":""" & foreignId & """,""deviceName"":""TESTPC (FMS Share)"",""product"":""fms-windows"",""presence"":""online""}")
+
+            Using rig As New Rig()
+                Using agent As ExchangeDeviceAgent = rig.NewAgent()
+                    Dim first As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc, "", ExchangeStubAccount.PairingCode), CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, first.Outcome)
+                    Dim oldOwnId As String = agent.GetStatus().DeviceId
+
+                    ' Delete only this installation's local device key file to simulate a lost key before relinking.
+                    Dim keyStore As New ExchangeDeviceKeyStore(rig.Ports.Credentials.FolderPath, Nothing)
+                    keyStore.Delete(oldOwnId)
+
+                    Dim second As ExchangeEnrollResult = Await agent.EnrollAsync(rig.Request(acc, "", ExchangeStubAccount.PairingCode), CancellationToken.None)
+                    Assert.Equal(ExchangeEnrollOutcome.Enrolled, second.Outcome)
+                    Dim newId As String = agent.GetStatus().DeviceId
+                    Assert.NotEqual(oldOwnId, newId)
+                    Assert.True(Await ExchangeStubAccount.WaitUntilAsync(Function() acc.RevokedDevices().Contains(oldOwnId)))
+                    Assert.Contains(foreignId, acc.Enrolled())
+                    Assert.DoesNotContain(foreignId, acc.RevokedDevices())
                 End Using
             End Using
         End Using

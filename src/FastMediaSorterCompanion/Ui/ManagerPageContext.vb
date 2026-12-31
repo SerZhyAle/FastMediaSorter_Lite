@@ -307,6 +307,9 @@ Friend NotInheritable Class ManagerPageContext
                 .ReadServerFeatures = AddressOf ServerFeatures.IsEnabled,
                 .ReadWorkerAvailable = AddressOf WorkerProcess.IsAvailable,
                 .ReadWorkerStatus = Function(ct) ManagerSnapshotService.Instance.EnsureWorkerStatusAsync(ct),
+                .RefreshWorkerStatus = Function(ct) ManagerSnapshotService.Instance.RefreshWorkerStatusAsync(ct),
+                .ReadCanManageService = AddressOf ServiceControl.CanManage,
+                .ReadBlockedDiskState = Function() Not ServiceControl.IsServiceInstalled() AndAlso DiskSharing.HasBlockedDiskState(ServiceControl.ActiveDataDir()),
                 .RaisePartsChanged = Sub() KitHost.Current.ReportPartsChanged(),
                 .Folders = s_liveFolders.Value,
                 .PhoneCode = s_livePhoneCode.Value,
@@ -428,6 +431,12 @@ Friend NotInheritable Class ManagerPageContext
 
     ''' <summary>Reads the worker status on demand when <see cref="LastStatus"/> is Nothing (fixture seam).</summary>
     Friend Property ReadWorkerStatus As Func(Of CancellationToken, Task(Of WorkerStatus))
+    ''' <summary>Refreshes the worker status directly when retrying disk sharing (fixture seam).</summary>
+    Friend Property RefreshWorkerStatus As Func(Of CancellationToken, Task(Of WorkerStatus))
+    ''' <summary>True when the elevated service helper can repair disk state (fixture seam).</summary>
+    Friend Property ReadCanManageService As Func(Of Boolean)
+    ''' <summary>True when disk state folders on disk are blocked by another mode's ACL (fixture seam).</summary>
+    Friend Property ReadBlockedDiskState As Func(Of Boolean)
 
     Friend ReadOnly Property LastStatus As WorkerStatus
         Get
@@ -437,6 +446,37 @@ Friend NotInheritable Class ManagerPageContext
             Return If(IsFixture, Nothing, ManagerSnapshotService.Instance.LastWorkerStatus)
         End Get
     End Property
+
+    ''' <summary>Stores a freshly read worker status across all cached slots read by <see cref="LastStatus"/>.</summary>
+    Friend Sub ApplyWorkerStatus(loaded As WorkerStatus)
+        If loaded Is Nothing Then Return
+        _loadedWorkerStatus = loaded
+        If Folders IsNot Nothing AndAlso Folders.Status IsNot Nothing Then
+            Folders.Status = loaded
+        End If
+        If Not IsFixture Then
+            ManagerSnapshotService.Instance.NoteWorkerStatus(loaded)
+        End If
+    End Sub
+
+    ''' <summary>Forces a fresh worker status read for disk sharing retries and repair.</summary>
+    Friend Async Function RefreshDiskStatusAsync(ct As CancellationToken) As Task(Of WorkerStatus)
+        If Not ServerFeaturesOn OrElse Not WorkerAvailable Then Return LastStatus
+        Dim reader As Func(Of CancellationToken, Task(Of WorkerStatus)) = If(RefreshWorkerStatus, ReadWorkerStatus)
+        If reader Is Nothing Then Return LastStatus
+        Dim loaded As WorkerStatus = Await reader.Invoke(ct)
+        ApplyWorkerStatus(loaded)
+        Return LastStatus
+    End Function
+
+    ''' <summary>True when disk sharing is down due to inaccessible state folders and the one-button
+    ''' repair helper is available.</summary>
+    Friend Function CanRepairDiskState() As Boolean
+        If Not ServerFeaturesOn OrElse Not WorkerAvailable OrElse DiskSharingSupported() Then Return False
+        Dim blocked As Boolean = DiskSharing.IsStateAccessFailure(LastStatus) OrElse
+                                 (ReadBlockedDiskState IsNot Nothing AndAlso ReadBlockedDiskState.Invoke())
+        Return blocked AndAlso ReadCanManageService IsNot Nothing AndAlso ReadCanManageService.Invoke()
+    End Function
 
     ''' <summary>Ensures <see cref="LastStatus"/> is populated when sharing is enabled and the worker payload is present,
     ''' so a page opened directly without visiting «folders» sees live worker capabilities and state.</summary>
@@ -799,21 +839,47 @@ Friend NotInheritable Class ManagerPageContext
         End Get
     End Property
 
-    ''' <summary>The disks list's load: ensures the worker status is known before reading the disk list, and requests a
-    ''' page/rail refresh when capabilities or header state changed during the load.</summary>
+    ''' <summary>The disks list's load: ensures the worker status is known before reading the disk list, refreshes the
+    ''' status on retry when disk sharing was unavailable or the list load failed, and requests a page/rail refresh
+    ''' when capabilities, error text, or header state changed during the load.</summary>
     Friend Async Function LoadDisksAsync(ct As CancellationToken) As Task(Of IReadOnlyList(Of SharedDisk))
         Dim beforeSupported As Boolean = DiskSharingSupported()
         Dim beforeAutostart As Boolean = DiskSharingSupported("disk-autostart")
         Dim beforeHead As String = DiskText.HeadText(LastStatus, Disks).Text
-        Await EnsureWorkerStatusAsync(ct)
-        Dim rows As IReadOnlyList(Of SharedDisk) = Await Disks.Load(ct)
+        Dim beforeError As String = If(LastStatus?.DiskSharingError, "")
+        Dim statusReadNow As Boolean = False
+        If LastStatus Is Nothing Then
+            statusReadNow = (Await EnsureWorkerStatusAsync(ct)) IsNot Nothing
+        End If
+        Dim rows As IReadOnlyList(Of SharedDisk) = Nothing
+        Dim loadFailed As Boolean = False
+        Dim loadException As Exception = Nothing
+        Try
+            rows = Await Disks.Load(ct)
+        Catch ex As OperationCanceledException
+            Throw
+        Catch ex As Exception
+            loadFailed = True
+            loadException = ex
+        End Try
+        If Not ct.IsCancellationRequested AndAlso ((Not beforeSupported AndAlso Not statusReadNow) OrElse loadFailed) Then
+            Try
+                Await RefreshDiskStatusAsync(ct)
+            Catch
+            End Try
+        End If
         Dim afterSupported As Boolean = DiskSharingSupported()
         Dim afterAutostart As Boolean = DiskSharingSupported("disk-autostart")
         Dim afterHead As String = DiskText.HeadText(LastStatus, Disks).Text
+        Dim afterError As String = If(LastStatus?.DiskSharingError, "")
         If beforeSupported <> afterSupported OrElse
            beforeAutostart <> afterAutostart OrElse
-           Not String.Equals(beforeHead, afterHead, StringComparison.Ordinal) Then
+           Not String.Equals(beforeHead, afterHead, StringComparison.Ordinal) OrElse
+           Not String.Equals(beforeError, afterError, StringComparison.Ordinal) Then
             RefreshLater()
+        End If
+        If loadFailed Then
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(loadException).Throw()
         End If
         Return rows
     End Function
@@ -1151,6 +1217,14 @@ Friend NotInheritable Class ManagerPageContext
     Friend OpenPeerControlAction As Action(Of String)
     ''' <summary>FMSWIN-1319: optional hook for one-act circle member removal (revoke + secret rotation).</summary>
     Friend RemoveCircleMemberAction As Func(Of String, IPageSession, Task)
+    Friend RemoveComputerMembersAction As Func(Of IReadOnlyList(Of String), IPageSession, Task)
+    Friend CleanLongOfflineUnlinkedAction As Func(Of IReadOnlyList(Of String), IPageSession, Task)
+    ''' <summary>FMSWIN-1508: optional hook for switching Share Manager to the viewer's account.</summary>
+    Friend SwitchToViewerAccountAction As Func(Of IPageSession, Task)
+    ''' <summary>FMSWIN-1540: fixture seams for coordinated sign-out across programs on this PC.</summary>
+    Friend ReadHasSamePcViewerEntries As Func(Of Boolean)
+    Friend SignOutSamePcViewerAction As Func(Of CancellationToken, Task(Of Boolean))
+    Friend DisconnectAccountAction As Func(Of Task)
     ''' <summary>Fixture seam overriding whether Google Drive is signed in for External control availability.</summary>
     Friend Property ReadDriveCommandConfigured As Func(Of Boolean)
     ''' <summary>Replaces <c>ExchangeDeviceHost.DriveSignInChanged</c>; Nothing = live host notification.</summary>
@@ -1434,6 +1508,80 @@ Friend NotInheritable Class ManagerPageContext
         KitWindows.Open(Nothing, ManagerUiCatalog.ExternalControl(Me), ExternalControlPage.WindowId, targetRow)
     End Sub
 
+    ''' <summary>Optional hook for opening the dedicated My devices page (no-op in fixtures when unset).</summary>
+    Friend OpenMyDevicesAction As Action
+
+    ''' <summary>FMSWIN-1488: opens the dedicated "My devices" page in share-main; needs no account.</summary>
+    Friend Sub OpenMyDevices()
+        If OpenMyDevicesAction IsNot Nothing Then
+            OpenMyDevicesAction.Invoke()
+            Return
+        End If
+        If IsFixture Then Return
+        If Session IsNot Nothing Then
+            Session.Navigate(ExternalControlElementIds.MyDevices, Nothing)
+            Return
+        End If
+        KitWindows.Open(Nothing, ManagerUiCatalog.ShareMain(Me), ExternalControlElementIds.MyDevices, Nothing)
+    End Sub
+
+    ''' <summary>FMSWIN-1456: removes a record that is not linked from the account (the circle secret rotates where this
+    ''' device is in a circle). The question is asked by the command before this runs.</summary>
+    Friend Async Function RemoveAccountDeviceAsync(deviceId As String, session As IPageSession, Optional deviceName As String = Nothing) As Task
+        If RemoveCircleMemberAction IsNot Nothing Then
+            Await RemoveCircleMemberAction.Invoke(deviceId, session)
+            If session IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(deviceName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Tone.Ok)
+            End If
+            Return
+        End If
+        If IsFixture OrElse String.IsNullOrEmpty(deviceId) Then Return
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            Return
+        End If
+        Dim res As ExchangeDeviceRemoveResult = Await current.RemoveDeviceWithCircleRotationAsync(deviceId, If(session Is Nothing, CancellationToken.None, session.Cancel))
+        If res.Succeeded Then
+            If session IsNot Nothing Then
+                Await session.RefreshAsync()
+                If Not String.IsNullOrWhiteSpace(deviceName) Then
+                    session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Tone.Ok)
+                End If
+            End If
+        Else
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            If session IsNot Nothing Then Await session.RefreshAsync()
+        End If
+    End Function
+
+    ''' <summary>Batch-removes long-offline unlinked records with at most one circle rotation. Confirmation happens before this runs.</summary>
+    Friend Async Function CleanLongOfflineUnlinkedAsync(deviceIds As IReadOnlyList(Of String), session As IPageSession) As Task
+        Dim ids As IReadOnlyList(Of String) = If(deviceIds, Array.Empty(Of String)())
+        If ids.Count = 0 Then Return
+        If CleanLongOfflineUnlinkedAction IsNot Nothing Then
+            Await CleanLongOfflineUnlinkedAction.Invoke(ids, session)
+            session?.Notify(ExternalControlDialogs.CleanedOldUnlinkedNotice(ids.Count), Tone.Ok)
+            Return
+        End If
+        If IsFixture Then Return
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            Return
+        End If
+        Dim removed As Integer = Await current.RemoveLongOfflineUnlinkedAsync(ids, If(session Is Nothing, CancellationToken.None, session.Cancel))
+        If removed > 0 Then
+            If session IsNot Nothing Then
+                Await session.RefreshAsync()
+                session.Notify(ExternalControlDialogs.CleanedOldUnlinkedNotice(removed), Tone.Ok)
+            End If
+        Else
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            If session IsNot Nothing Then Await session.RefreshAsync()
+        End If
+    End Function
+
     ''' <summary>True when External control is available: exchange gate open and either an exchange server account or Google Drive is signed in.</summary>
     Friend Function ExternalControlAvailable() As Boolean
         If Not ExchangeGateOpen Then Return False
@@ -1479,10 +1627,57 @@ Friend NotInheritable Class ManagerPageContext
             Return
         End If
         If IsFixture OrElse session Is Nothing Then Return
+        Dim snap As ManagerMyDevicesSnapshot = MyDevicesSnapshot()
+        Dim isBehind As Boolean = snap.IsFallenOut
+        Dim isLinked As Boolean = snap.IsCircleActive AndAlso Not isBehind
         Dim actions As New ManagerLinkScreenActions(Me)
-        Dim outcome As DialogOutcome = Await session.ShowAsync(ManagerLinkDeviceDialog.CreateDialog(actions, ownerHandle:=session.OwnerHandle))
+        If isLinked Then
+            Await ManagerLinkDeviceDialog.RunAddDeviceFlowAsync(actions, session, session.OwnerHandle, session.Cancel)
+            Return
+        End If
+        Dim outcome As DialogOutcome = Await session.ShowAsync(ManagerLinkDeviceDialog.CreateDialog(actions, ownerHandle:=session.OwnerHandle, joinOnly:=isBehind))
         If outcome IsNot Nothing AndAlso outcome.IsAffirmative Then
             Await session.RefreshAsync()
+            Await ShowLinkDoneAsync(session)
+        End If
+    End Function
+
+    ''' <summary>FMSWIN-1489 / FMSWIN-1539: "Done" after a successful link; optionally offers to open this computer's
+    ''' drives and hands one linked computer to the viewer.</summary>
+    Friend Async Function ShowLinkDoneAsync(session As IPageSession) As Task
+        If session Is Nothing Then Return
+        Dim computers As IReadOnlyList(Of LinkedComputer(Of ManagerMyDeviceItem)) = MyDevicesSection.OtherComputers(Me)
+        Dim offerOwnDrives As Boolean = OfferedFolders IsNot Nothing AndAlso OfferedFolders.ShouldOfferOwnDrivesAfterLink()
+        Dim explainFirewall As Boolean = False
+        If offerOwnDrives AndAlso Not IsFixture Then
+            explainFirewall = Await Task.Run(Function() Not ServerFeatures.IsFirewallPrepared())
+        End If
+        Dim done As DialogOutcome = Await session.ShowAsync(LinkScreenDialogs.Done(MyDevicesSection.OwnName(Me), computers, offerOwnDrives:=offerOwnDrives, explainFirewallPrompt:=explainFirewall))
+        If done Is Nothing Then Return
+        If String.Equals(done.AnswerId, LinkScreenDialogs.OpenOwnDrivesAnswer, StringComparison.Ordinal) Then
+            If OfferedFolders IsNot Nothing Then
+                Dim res As PersonalOfferedEditResult = Await OfferedFolders.AcceptOwnDrivesOfferAsync()
+                If Not res.Ok AndAlso res.ErrorText.Length > 0 Then session.Notify(res.ErrorText, Tone.Warning)
+            End If
+            Await session.RefreshAsync()
+            Return
+        End If
+        If String.Equals(done.AnswerId, LinkScreenDialogs.NotNowAnswer, StringComparison.Ordinal) Then
+            If OfferedFolders IsNot Nothing Then
+                Dim res As PersonalOfferedEditResult = Await OfferedFolders.DeclineOwnDrivesOfferAsync()
+                If Not res.Ok AndAlso res.ErrorText.Length > 0 Then session.Notify(res.ErrorText, Tone.Warning)
+            End If
+            Await session.RefreshAsync()
+            Return
+        End If
+        If String.Equals(done.AnswerId, LinkScreenDialogs.OpenFilesAnswer, StringComparison.Ordinal) OrElse (Not offerOwnDrives AndAlso done.IsAffirmative) Then
+            Dim currentComputers As IReadOnlyList(Of LinkedComputer(Of ManagerMyDeviceItem)) = MyDevicesSection.OtherComputers(Me)
+            Dim chosen As LinkedComputer(Of ManagerMyDeviceItem) = Await LinkScreenDialogs.ChooseComputerAsync(currentComputers, Function(spec) session.ShowAsync(spec))
+            If chosen IsNot Nothing Then
+                Await OpenPeerFilesAsync(chosen.StorageMember, session)
+            ElseIf offerOwnDrives Then
+                session.Navigate(ExternalControlElementIds.MyDevices, Nothing)
+            End If
         End If
     End Function
 
@@ -1501,7 +1696,7 @@ Friend NotInheritable Class ManagerPageContext
             Return
         End If
         If IsFixture Then Return
-        If Not ViewerLauncher.Launch() Then
+        If Not ViewerLauncher.LaunchPeerFiles(member?.DeviceId) Then
             session?.Notify(Localization.TF("{0} не найден рядом.", ProductNames.ShortLegacy), Tone.Warning)
         End If
         Await Task.CompletedTask
@@ -1517,9 +1712,12 @@ Friend NotInheritable Class ManagerPageContext
         OpenExternalControl(False)
     End Sub
 
-    Friend Async Function RemoveCircleMemberAsync(deviceId As String, session As IPageSession) As Task
+    Friend Async Function RemoveCircleMemberAsync(deviceId As String, session As IPageSession, Optional deviceName As String = Nothing) As Task
         If RemoveCircleMemberAction IsNot Nothing Then
             Await RemoveCircleMemberAction.Invoke(deviceId, session)
+            If session IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(deviceName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Tone.Ok)
+            End If
             Return
         End If
         If IsFixture OrElse String.IsNullOrEmpty(deviceId) Then Return
@@ -1529,10 +1727,119 @@ Friend NotInheritable Class ManagerPageContext
             Return
         End If
         Dim res As ExchangeKitCircleRotationResult = Await current.RemoveCircleMemberAsync(deviceId, If(session Is Nothing, CancellationToken.None, session.Cancel))
-        If Not res.Succeeded Then
+        If res.Succeeded Then
+            If session IsNot Nothing Then
+                Await session.RefreshAsync()
+                If Not String.IsNullOrWhiteSpace(deviceName) Then
+                    session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Tone.Ok)
+                End If
+            End If
+        Else
             session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            If session IsNot Nothing Then Await session.RefreshAsync()
         End If
-        If session IsNot Nothing Then Await session.RefreshAsync()
+    End Function
+
+    ''' <summary>FMSWIN-1595: removes every program record of one computer in one batch (at most one circle rotation).</summary>
+    Friend Async Function RemoveComputerMembersAsync(deviceIds As IReadOnlyList(Of String), session As IPageSession, Optional computerName As String = Nothing) As Task
+        Dim ids As String() = If(deviceIds, Array.Empty(Of String)()).
+            Where(Function(id) Not String.IsNullOrEmpty(id)).
+            Distinct(StringComparer.Ordinal).
+            ToArray()
+        If ids.Length = 0 Then Return
+        If RemoveComputerMembersAction IsNot Nothing Then
+            Await RemoveComputerMembersAction.Invoke(ids, session)
+            If session IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(computerName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(computerName), Tone.Ok)
+            End If
+            Return
+        End If
+        If RemoveCircleMemberAction IsNot Nothing Then
+            For Each id As String In ids
+                Await RemoveCircleMemberAction.Invoke(id, session)
+            Next
+            If session IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(computerName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(computerName), Tone.Ok)
+            End If
+            Return
+        End If
+        If IsFixture Then Return
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            Return
+        End If
+        Dim removed As Integer = Await current.RemoveCircleMembersAsync(ids, If(session Is Nothing, CancellationToken.None, session.Cancel))
+        If removed > 0 Then
+            If session IsNot Nothing Then
+                Await session.RefreshAsync()
+                If Not String.IsNullOrWhiteSpace(computerName) Then
+                    session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(computerName), Tone.Ok)
+                End If
+            End If
+        Else
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            If session IsNot Nothing Then Await session.RefreshAsync()
+        End If
+    End Function
+
+    Friend Async Function SwitchToViewerAccountAsync(session As IPageSession) As Task
+        If SwitchToViewerAccountAction IsNot Nothing Then
+            Await SwitchToViewerAccountAction.Invoke(session)
+            Return
+        End If
+        If IsFixture Then Return
+        Dim current As ExchangeDeviceAgent = Agent()
+        If current Is Nothing Then
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            Return
+        End If
+        Dim ct As CancellationToken = If(session Is Nothing, CancellationToken.None, session.Cancel)
+        Dim switched As Boolean = Await current.SwitchToViewerAccountAsync(ct)
+        If switched Then
+            If session IsNot Nothing Then
+                Await session.RefreshAsync()
+                session.Notify(ExternalControlWords.TextF(ExternalControlKeys.NoticeSamePcJoined, ProductNames.ShareManager), Tone.Ok)
+            End If
+        Else
+            session?.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+            If session IsNot Nothing Then Await session.RefreshAsync()
+        End If
+    End Function
+
+    ''' <summary>FMSWIN-1540: dormant read indicating whether the viewer on this PC holds any exchange entries.</summary>
+    Friend Function HasSamePcViewerEntries() As Boolean
+        If ReadHasSamePcViewerEntries IsNot Nothing Then Return ReadHasSamePcViewerEntries.Invoke()
+        If IsFixture Then Return False
+        Return ExchangeEntryStore.CreateDefault().Count() > 0
+    End Function
+
+    ''' <summary>FMSWIN-1540: removes all viewer exchange entries on this PC and notifies any running viewer silently.</summary>
+    Friend Async Function SignOutSamePcViewerAsync(ct As CancellationToken) As Task(Of Boolean)
+        If SignOutSamePcViewerAction IsNot Nothing Then
+            Return Await SignOutSamePcViewerAction.Invoke(ct)
+        End If
+        If IsFixture Then Return False
+        Dim removedAny As Boolean = False
+        Try
+            Dim entries As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
+            Dim existing As List(Of ExchangeEntry) = entries.Load()
+            For Each entry As ExchangeEntry In existing
+                If entry Is Nothing Then Continue For
+                If entries.Remove(entry.Id) Then removedAny = True
+            Next
+        Catch ex As Exception
+            AppFileLogger.LogException("Manager sign-out same-PC viewer entries", ex)
+        End Try
+        Dim notified As Boolean = False
+        Try
+            notified = Await Task.Run(Function() PhoneCodeRelay.TrySendSilentToRunningViewer(ShareActivationPolicy.CircleSignOutCommand), ct).ConfigureAwait(False)
+        Catch ex As OperationCanceledException
+            Return removedAny
+        Catch ex As Exception
+            AppFileLogger.LogException("Manager sign-out same-PC viewer notify", ex)
+        End Try
+        Return removedAny OrElse notified
     End Function
 
     Friend Function SubscribeCircle(changed As Action) As IDisposable
@@ -1551,6 +1858,15 @@ Friend NotInheritable Class ManagerPageContext
         Dim handler As EventHandler = Sub(s, e) changed()
         AddHandler store.Changed, handler
         Return New CircleSubDisposable(Sub() RemoveHandler store.Changed, handler)
+    End Function
+
+    ''' <summary>FMSWIN-1493: notifies Overview and My devices when personal offered-folder state changes.</summary>
+    Friend Function SubscribeOfferedFolders(changed As Action) As IDisposable
+        If changed Is Nothing OrElse OfferedFolders Is Nothing Then Return Nothing
+        Dim model As PersonalOfferedManager = OfferedFolders
+        Dim handler As EventHandler = Sub(s, e) changed()
+        AddHandler model.Changed, handler
+        Return New CircleSubDisposable(Sub() RemoveHandler model.Changed, handler)
     End Function
 
     Private NotInheritable Class CircleSubDisposable

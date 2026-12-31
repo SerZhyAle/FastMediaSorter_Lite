@@ -126,17 +126,21 @@ Public Module ServerFeatures
         Return If(firewallPrepared, PersonalListeningPath.DirectLan, PersonalListeningPath.RelayFallback)
     End Function
 
+    ''' <summary>True only when the person or installer explicitly turned on local sharing server features
+    ''' (packaged, system service, machine marker, or per-user consent flag), independent of personal mode.</summary>
+    Public Function IsStrictEnabled() As Boolean
+        If Not InstallComponentSelection.Current.Sharing Then Return False
+        If _cachedStrictEnabled.HasValue Then Return _cachedStrictEnabled.Value
+        Dim strictOn As Boolean = ComputeStrictEnabled()
+        _cachedStrictEnabled = strictOn
+        Return strictOn
+    End Function
+
     ''' <summary>The one gate the whole Share UI reads. Strict-mode state is cached per process;
     ''' personal-mode link state is checked live so linking/unlinking applies immediately.</summary>
     Public Function IsEnabled() As Boolean
         If Not InstallComponentSelection.Current.Sharing Then Return False
-        Dim strictOn As Boolean
-        If _cachedStrictEnabled.HasValue Then
-            strictOn = _cachedStrictEnabled.Value
-        Else
-            strictOn = ComputeStrictEnabled()
-            _cachedStrictEnabled = strictOn
-        End If
+        Dim strictOn As Boolean = IsStrictEnabled()
         Return EvaluateEnabled(True, False, False, strictOn, False, If(strictOn, False, IsPersonalCircleActive()))
     End Function
 
@@ -398,6 +402,29 @@ Public Module ServerFeatures
         Return EnableResult.Enabled
     End Function
 
+    ''' <summary>
+    ''' Repairs or prepares the program-scoped inbound TCP+UDP allow rules for the worker exe
+    ''' via one elevated prompt without enabling strict-mode server features. Used when repairing
+    ''' a blocking rule left by "Cancel" in personal mode (FMSWIN-1594).
+    ''' </summary>
+    Public Function PrepareFirewallViaElevation() As EnableResult
+        If Not CanEnable() Then Return EnableResult.Unavailable
+        Dim worker As String = WorkerProcess.WorkerExePath()
+        Dim rc As Integer
+        Try
+            rc = RunElevatedFirewall(worker, disable:=False, prepareOnly:=True)
+        Catch ex As System.ComponentModel.Win32Exception
+            If ex.NativeErrorCode = 1223 Then Return EnableResult.Declined
+            AppFileLogger.LogException("Server features: prepare firewall", ex)
+            Return EnableResult.Failed
+        Catch ex As Exception
+            AppFileLogger.LogException("Server features: prepare firewall", ex)
+            Return EnableResult.Failed
+        End Try
+        If rc <> 0 Then AppFileLogger.WriteLine("Server features: prepare firewall - helper exit code " & rc.ToString())
+        Return If(rc = 0, EnableResult.Enabled, EnableResult.Failed)
+    End Function
+
     ''' <summary>Outcome of withdrawing the opt-in.</summary>
     Public Enum WithdrawResult
         Withdrawn                  ' firewall rule removed, consent flag cleared, gate closed
@@ -458,12 +485,17 @@ Public Module ServerFeatures
     ''' falls back to a direct elevated netsh when the script is not present (a bare
     ''' portable copy). Throws Win32Exception(1223) when the UAC prompt is declined -
     ''' the caller maps that to <see cref="EnableResult.Declined"/>.</summary>
-    Private Function RunElevatedFirewall(workerExe As String, disable As Boolean) As Integer
+    Private Function RunElevatedFirewall(workerExe As String, disable As Boolean,
+                                         Optional prepareOnly As Boolean = False) As Integer
         Dim script As String = HelperScriptPath()
         Dim psi As ProcessStartInfo
         If script.Length > 0 AndAlso File.Exists(script) Then
             Dim args As String = "-NoProfile -ExecutionPolicy Bypass -File """ & script & """ -ExePath """ & workerExe & """"
-            If disable Then args &= " -Disable"
+            If disable Then
+                args &= " -Disable"
+            ElseIf prepareOnly Then
+                args &= " -PrepareOnly"
+            End If
             psi = New ProcessStartInfo("powershell.exe", args)
         Else
             ' No bundled script (dev/portable): drive netsh directly. Program-scoped
@@ -471,14 +503,14 @@ Public Module ServerFeatures
             ' withdrawal deletes by PROGRAM, never by name, exactly like the script: the
             ' name is shared with the Server edition's rule, which points at another copy
             ' of the worker and is not this installation's to remove (ticket 037 Ф-3).
-            Dim rule As String
             If disable Then
-                rule = "advfirewall firewall delete rule name=all program=""" & workerExe & """"
+                psi = New ProcessStartInfo("netsh", "advfirewall firewall delete rule name=all program=""" & workerExe & """")
             Else
-                rule = "advfirewall firewall add rule name=""" & FirewallRuleName & """" &
-                       " dir=in action=allow program=""" & workerExe & """ protocol=TCP profile=domain,private,public enable=yes"
+                Dim cmd As String = "/c ""netsh advfirewall firewall delete rule name=all program=\""" & workerExe & "\"" >nul 2>&1" &
+                                    " & netsh advfirewall firewall add rule name=\""" & FirewallRuleName & "\"" dir=in action=allow program=\""" & workerExe & "\"" protocol=TCP profile=domain,private,public enable=yes" &
+                                    " && netsh advfirewall firewall add rule name=\""" & FirewallRuleName & "\"" dir=in action=allow program=\""" & workerExe & "\"" protocol=UDP profile=domain,private,public enable=yes"""
+                psi = New ProcessStartInfo("cmd.exe", cmd)
             End If
-            psi = New ProcessStartInfo("netsh", rule)
         End If
         psi.UseShellExecute = True         ' required for Verb = runas
         psi.Verb = "runas"                 ' the single UAC prompt

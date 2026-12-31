@@ -63,6 +63,8 @@ func TestAcceptance1TwoDevicesSeeEachOthersThroughListAndChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// subscribe has no answer: without this wait the publish below can win and push to nobody
+	eventually(t, "the producer and both devices to subscribe", func() bool { return env.Dir.Counts().Subscribers == 3 })
 
 	resID, shareID, ans, err := prod.PublishShare(true, nil)
 	if err != nil || ans.TypeName() != wire.TypePublished {
@@ -882,5 +884,78 @@ func TestAcceptance3TheDataDirectoryHoldsNoAccessShareIdBroadcastOrSecret(t *tes
 	raw, _ := os.ReadFile(filepath.Join(env.DataDir, "directory.json"))
 	if !bytes.Contains(raw, []byte(resID)) {
 		t.Fatalf("the resource record should be on disk (without its live members):\n%s", raw)
+	}
+}
+
+// FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: optional non-secret `drive` metadata on `sftp-share`
+// records passes through the exchange server verbatim online and offline, while single shared folders
+// without `drive` stay without it.
+func TestPublishDriveMetadataPassthroughEndToEnd(t *testing.T) {
+	env := testkit.StartServer(t, looseOpts("alice", "bobby"))
+	prod := startProducer(t, env, "alice")
+	consumer := env.NewDevice("alice")
+	mustEnroll(t, consumer)
+	cc, err := consumer.Online()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = listDirectory(t, prod.Control())
+	_ = listDirectory(t, cc)
+	cc.Drain()
+
+	const wantDrive = `{"letter":"D","volumeLabel":"sz840gb","driveType":"fixed","freeBytes":227633266688,"totalBytes":901943132160}`
+	driveResID := env.NewID()
+	folderResID := env.NewID()
+	driveRec := `{"resourceId":"` + driveResID + `","kind":"sftp-share","name":"sz840gb","recycleBin":true,"drive":` + wantDrive + `,"access":{"descriptor":"FMSSFTP1:secret-drive","root":"/D"}}`
+	folderRec := `{"resourceId":"` + folderResID + `","kind":"sftp-share","name":"Photos","access":{"descriptor":"FMSSFTP1:secret-folder","root":"/Photos"}}`
+
+	ans, err := prod.Control().Request(&wire.Publish{Resource: json.RawMessage(driveRec)}, 3*time.Second, wire.TypePublished, wire.TypeRefused)
+	if err != nil || ans.TypeName() != wire.TypePublished {
+		t.Fatalf("publish drive: %v %+v", err, ans)
+	}
+	ch1, err := cc.Await(3*time.Second, wire.TypeChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushedDrive := recs(ch1.(*wire.Changed).Upserts.Resources)[0]
+	if string(pushedDrive.Raw("drive")) != wantDrive || string(pushedDrive.Raw("recycleBin")) != "true" {
+		t.Fatalf("online pushed drive record lost metadata: %s", pushedDrive.Marshal())
+	}
+
+	ans, err = prod.Control().Request(&wire.Publish{Resource: json.RawMessage(folderRec)}, 3*time.Second, wire.TypePublished, wire.TypeRefused)
+	if err != nil || ans.TypeName() != wire.TypePublished {
+		t.Fatalf("publish folder: %v %+v", err, ans)
+	}
+	ch2, err := cc.Await(3*time.Second, wire.TypeChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pushedFolder := recs(ch2.(*wire.Changed).Upserts.Resources)[0]
+	if pushedFolder.Has("drive") {
+		t.Fatalf("folder record unexpectedly gained drive metadata: %s", pushedFolder.Marshal())
+	}
+
+	dirOnline := listDirectory(t, cc)
+	dRec := findRec(recs(dirOnline.Resources), "resourceId", driveResID)
+	fRec := findRec(recs(dirOnline.Resources), "resourceId", folderResID)
+	if dRec == nil || string(dRec.Raw("drive")) != wantDrive || fRec == nil || fRec.Has("drive") {
+		t.Fatalf("online list mismatch: drive=%v folder=%v", dRec, fRec)
+	}
+
+	prod.Control().Close()
+	if _, err := cc.Await(3*time.Second, wire.TypeChanged); err != nil {
+		t.Fatal(err)
+	}
+	dirOffline := listDirectory(t, cc)
+	dOff := findRec(recs(dirOffline.Resources), "resourceId", driveResID)
+	fOff := findRec(recs(dirOffline.Resources), "resourceId", folderResID)
+	if dOff == nil || dOff.Has("access") || string(dOff.Raw("drive")) != wantDrive || string(dOff.Raw("recycleBin")) != "true" {
+		t.Fatalf("offline drive record mismatch: %v", dOff)
+	}
+	if p, _ := dOff.Str("presence"); p != "offline" {
+		t.Fatalf("expected offline presence, got %q", p)
+	}
+	if fOff == nil || fOff.Has("drive") {
+		t.Fatalf("offline folder record mismatch: %v", fOff)
 	}
 }

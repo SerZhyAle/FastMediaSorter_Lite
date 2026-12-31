@@ -80,6 +80,18 @@ Public Class ExternalControlModelTests
         Assert.Contains(choice.StateKey, ExternalControlKeys.TargetKeys)
     End Sub
 
+    ''' <summary>FMSWIN-1448: the T1 state follows the access mode - a linked program in personal mode reads as on with the switch off.</summary>
+    <Theory>
+    <InlineData(False, RemoteControlAccessMode.Strict, False, ExternalControlState.Off)>
+    <InlineData(False, RemoteControlAccessMode.Strict, True, ExternalControlState.Off)>
+    <InlineData(False, RemoteControlAccessMode.Personal, False, ExternalControlState.Off)>
+    <InlineData(False, RemoteControlAccessMode.Personal, True, ExternalControlState.Ready)>
+    <InlineData(True, RemoteControlAccessMode.Strict, False, ExternalControlState.Ready)>
+    Public Sub ChooseState_FollowsTheAccessMode(switchOn As Boolean, mode As RemoteControlAccessMode, hasCircle As Boolean, expected As ExternalControlState)
+        Dim listening As Boolean = ExternalControlModel.EffectiveListening(switchOn, mode, hasCircle)
+        Assert.Equal(expected, ExternalControlModel.ChooseState(listening, 1, False, True).State)
+    End Sub
+
     ' ---- T3: class rows -----------------------------------------------------------------------------------------------------
 
     <Fact>

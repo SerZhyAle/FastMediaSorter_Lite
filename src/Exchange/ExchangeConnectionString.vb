@@ -156,7 +156,13 @@ Friend NotInheritable Class ExchangeConnectionString
     Public Shared Function Parse(text As String) As ExchangeConnectionStringResult
         Dim s As String = If(text, "")
         If s.Length > 0 AndAlso s(0) = ChrW(65279) Then s = s.Substring(1)
-        s = s.Trim()
+        Return ParseText(s)
+    End Function
+
+    ' The reading after the one leading byte-order mark is gone: Parse and ParseFile each drop it once, and a second one
+    ' is not a prefix (DEVICE-EXCHANGE 5.5).
+    Private Shared Function ParseText(text As String) As ExchangeConnectionStringResult
+        Dim s As String = text.Trim()
         If Not s.StartsWith(Prefix, StringComparison.Ordinal) Then Return NotAString(s)
         If ScalarCount(s) > MaxText Then Return ExchangeConnectionStringResult.Refused(ExchangeConnectionStringReason.TooLong, "more than 512 characters")
         For Each ch As Char In s
@@ -212,7 +218,7 @@ Friend NotInheritable Class ExchangeConnectionString
             If content.Length > 0 Then Return ExchangeConnectionStringResult.Refused(ExchangeConnectionStringReason.FileLines, "more than one non-empty line")
             content = line
         Next
-        Return Parse(content)
+        Return ParseText(content)
     End Function
 
     Private Shared Function NotAString(s As String) As ExchangeConnectionStringResult

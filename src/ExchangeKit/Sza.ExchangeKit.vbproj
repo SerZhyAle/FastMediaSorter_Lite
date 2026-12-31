@@ -20,7 +20,7 @@
          release stamp (LIBRARY-PACKAGE 0.1, rules/SHARED_LIBRARIES.md section 4); older 0.x SemVer
          versions stay below every date-time version. No leading zeros in MMdd/HHmm so NuGet
          normalization matches consumer pins verbatim. -->
-    <Version>26.1228.1943</Version>
+    <Version>26.1230.2059</Version>
     <PackageId>Sza.ExchangeKit</PackageId>
     <Authors>Serhii Zhyhunenko (SZA)</Authors>
     <Description>The exchange client of the SZA product family: account, device records, sealed boxes, entries and the Drive channel of the DEVICE-EXCHANGE contract.</Description>
@@ -55,6 +55,8 @@
     <Compile Include="ExchangeKitConnectionState.vb" />
     <Compile Include="ExchangeKitConnectionHold.vb" />
     <Compile Include="ExchangeKitCommands.vb" />
+    <!-- FMSWIN-1512: public peer-copy controller helper (REMOTE-CONTROL 0.38 rule 38 / DEVICE-EXCHANGE 1.54 item JU) -->
+    <Compile Include="ExchangeKitPeerCopy.vb" />
     <!-- FMSWIN-0925: sign-in input and outcome, stored entries, sign-out, the sign-in-again signal -->
     <Compile Include="ExchangeKitSignIn.vb" />
     <!-- FMSWIN-0938: the receive side of targeted file delivery for any host -->

@@ -4,10 +4,11 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Collections.Generic
+Imports Sza.AppCommandsKit
 
 ' FMSWIN-0625 Phase 2 (REMOTE-CONTROL 0.11 rule 19): the manifest rows of the OS-level `device *` verbs of the Windows
 ' platform, separate from the runner (src\AppCommands\DeviceVerbs.vb) because these rows are what the command tables and
-' scripts\Build-CliDocs.ps1 read: no Localization call, no interop, no UI - pure CommandManifest building. One shared file
+' scripts\Build-CliDocs.ps1 read: no Localization call, no interop, no UI - pure manifest building. One shared file
 ' linked into the viewer (by the modern glob) and the Share Manager (by its <Compile Include> row); both command tables
 ' carry the same rows (<see cref="AddTo"/>), so a controller offers the same words for this target whatever program answers.
 '
@@ -42,200 +43,200 @@ Namespace AppCommands
         ''' <summary>Adds the 17 device verb rows to a command table. One builder for both programs: the verb set, the
         ''' args and the classes are the contract's, only the examples name the exe, and <paramref name="since"/> is
         ''' each program's own command-set version.</summary>
-        Friend Sub AddTo(m As CommandManifest, exeName As String, since As String)
-            Dim remote As CommandRemote = CommandRemote.Grant(since)
+        Friend Sub AddTo(m As AppCommandManifest, exeName As String, since As String)
+            Dim remote As AppManifestRemote = AppManifestRemote.Grant(since)
 
-            Dim status As CommandSpec = Spec("device status", "Report the state of this device: power, screen, volume and lock.",
-                "device status", CommandRisk.Safe, remote, since, 5000, True)
-            status.Returns.Add(New CommandReturn With {.Name = "onBattery", .Kind = "bool", .Description = "whether the device runs on battery"})
-            status.Returns.Add(New CommandReturn With {.Name = "batteryPercent", .Kind = "int", .Description = "the battery charge, 0 to 100; -1 when the device has none"})
-            status.Returns.Add(New CommandReturn With {.Name = "charging", .Kind = "bool", .Description = "whether the battery is charging"})
-            status.Returns.Add(New CommandReturn With {.Name = "uptimeSeconds", .Kind = "int", .Description = "how long the device has been on"})
-            status.Returns.Add(New CommandReturn With {.Name = "idleSeconds", .Kind = "int", .Description = "how long since the last input of a person"})
-            status.Returns.Add(New CommandReturn With {.Name = "screenOn", .Kind = "bool", .Description = "whether the screen is on"})
-            status.Returns.Add(New CommandReturn With {.Name = "locked", .Kind = "bool", .Description = "whether the desktop is locked"})
-            status.Returns.Add(New CommandReturn With {.Name = "volumePercent", .Kind = "int", .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
-            status.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted"})
-            status.Returns.Add(New CommandReturn With {.Name = "keepAwake", .Kind = "bool", .Description = "whether this program keeps the device awake"})
+            Dim status As AppManifestCommand = Spec("device status", "Report the state of this device: power, screen, volume and lock.",
+                "device status", AppCommandRisk.Safe, remote, since, 5000, True)
+            status.Returns.Add(New AppManifestReturn With {.Name = "onBattery", .Kind = AppArgumentKind.Bool, .Description = "whether the device runs on battery"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "batteryPercent", .Kind = AppArgumentKind.Int, .Description = "the battery charge, 0 to 100; -1 when the device has none"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "charging", .Kind = AppArgumentKind.Bool, .Description = "whether the battery is charging"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "uptimeSeconds", .Kind = AppArgumentKind.Int, .Description = "how long the device has been on"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "idleSeconds", .Kind = AppArgumentKind.Int, .Description = "how long since the last input of a person"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "screenOn", .Kind = AppArgumentKind.Bool, .Description = "whether the screen is on"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "locked", .Kind = AppArgumentKind.Bool, .Description = "whether the desktop is locked"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "volumePercent", .Kind = AppArgumentKind.Int, .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "muted", .Kind = AppArgumentKind.Bool, .Description = "whether the master volume is muted"})
+            status.Returns.Add(New AppManifestReturn With {.Name = "keepAwake", .Kind = AppArgumentKind.Bool, .Description = "whether this program keeps the device awake"})
             status.Examples.Add(Sample(exeName, "device status", "exit 0 and the state of this device"))
             m.Commands.Add(status)
 
-            Dim volumeGet As CommandSpec = Spec("device volume-get", "Say the device's master volume.",
-                "device volume-get [--stream <master>]", CommandRisk.Safe, remote, since, 5000, True)
-            volumeGet.Args.Add(New CommandArg With {.Name = "stream", .Kind = "string", .Required = False,
+            Dim volumeGet As AppManifestCommand = Spec("device volume-get", "Say the device's master volume.",
+                "device volume-get [--stream <master>]", AppCommandRisk.Safe, remote, since, 5000, True)
+            volumeGet.Args.Add(New AppManifestArg With {.Name = "stream", .Kind = AppArgumentKind.String, .Required = False,
                 .Description = "The volume to read; Windows answers its one master volume, whatever stream is named (the arg exists for the platforms that have several)."})
-            volumeGet.Returns.Add(New CommandReturn With {.Name = "level", .Kind = "int", .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
-            volumeGet.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted"})
+            volumeGet.Returns.Add(New AppManifestReturn With {.Name = "level", .Kind = AppArgumentKind.Int, .Description = "the master volume, 0 to 100; -1 when it cannot be read"})
+            volumeGet.Returns.Add(New AppManifestReturn With {.Name = "muted", .Kind = AppArgumentKind.Bool, .Description = "whether the master volume is muted"})
             volumeGet.Examples.Add(Sample(exeName, "device volume-get", "exit 0 and the master volume level and mute state"))
             m.Commands.Add(volumeGet)
 
-            Dim volumeSet As CommandSpec = Spec("device volume-set", "Set the device's master volume, change it by a delta, or mute it.",
+            Dim volumeSet As AppManifestCommand = Spec("device volume-set", "Set the device's master volume, change it by a delta, or mute it.",
                 "device volume-set (--level <0..100> | --delta=<-100..100> | --mute=true|false) [--stream <master>]",
-                CommandRisk.Safe, remote, since, 5000, True)
-            volumeSet.Args.Add(New CommandArg With {.Name = "level", .Kind = "int", .Required = False,
+                AppCommandRisk.Safe, remote, since, 5000, True)
+            volumeSet.Args.Add(New AppManifestArg With {.Name = "level", .Kind = AppArgumentKind.Int, .Required = False,
                 .Description = "The master volume to set, 0 to 100."})
-            volumeSet.Args.Add(New CommandArg With {.Name = "delta", .Kind = "int", .Required = False,
+            volumeSet.Args.Add(New AppManifestArg With {.Name = "delta", .Kind = AppArgumentKind.Int, .Required = False,
                 .Description = "Change the master volume by this many points, -100 to 100; a negative value needs the = spelling (--delta=-10)."})
-            volumeSet.Args.Add(New CommandArg With {.Name = "mute", .Kind = "bool", .Required = False, .DefaultValue = False,
+            volumeSet.Args.Add(New AppManifestArg With {.Name = "mute", .Kind = AppArgumentKind.Bool, .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                 .Description = "Mute (true) or unmute (false) the master volume. Give exactly one of level, delta and mute."})
-            volumeSet.Args.Add(New CommandArg With {.Name = "stream", .Kind = "string", .Required = False,
+            volumeSet.Args.Add(New AppManifestArg With {.Name = "stream", .Kind = AppArgumentKind.String, .Required = False,
                 .Description = "Windows answers its one master volume, whatever stream is named."})
             volumeSet.OneOf.Add({"level", "delta", "mute"})
-            volumeSet.Returns.Add(New CommandReturn With {.Name = "level", .Kind = "int", .Description = "the master volume now, 0 to 100; -1 when it cannot be read"})
-            volumeSet.Returns.Add(New CommandReturn With {.Name = "muted", .Kind = "bool", .Description = "whether the master volume is muted now"})
+            volumeSet.Returns.Add(New AppManifestReturn With {.Name = "level", .Kind = AppArgumentKind.Int, .Description = "the master volume now, 0 to 100; -1 when it cannot be read"})
+            volumeSet.Returns.Add(New AppManifestReturn With {.Name = "muted", .Kind = AppArgumentKind.Bool, .Description = "whether the master volume is muted now"})
             volumeSet.Examples.Add(Sample(exeName, "device volume-set --level 50", "exit 0 and the master volume set to 50"))
             m.Commands.Add(volumeSet)
 
-            Dim media As CommandSpec = Spec("device media-control", "Control media playback: play or pause, next, previous, stop.",
-                "device media-control --action play-pause|next|previous|stop", CommandRisk.Safe, remote, since, 5000, False)
-            media.Args.Add(New CommandArg With {.Name = "action", .Kind = "string", .Required = True,
+            Dim media As AppManifestCommand = Spec("device media-control", "Control media playback: play or pause, next, previous, stop.",
+                "device media-control --action play-pause|next|previous|stop", AppCommandRisk.Safe, remote, since, 5000, False)
+            media.Args.Add(New AppManifestArg With {.Name = "action", .Kind = AppArgumentKind.String, .Required = True,
                 .Description = "play-pause, next, previous or stop - the media keys of the keyboard."})
             media.Examples.Add(Sample(exeName, "device media-control --action next", "exit 0 and the next track of what plays"))
             m.Commands.Add(media)
 
-            Dim lockSpec As CommandSpec = PowerSpec("device lock", "Lock this device after a countdown of 15 seconds.",
+            Dim lockSpec As AppManifestCommand = PowerSpec("device lock", "Lock this device after a countdown of 15 seconds.",
                 "device lock", remote, since, CountdownTimeoutMs, True, endsSession:=False)
             lockSpec.Examples.Add(Sample(exeName, "device lock", "exit 0 and the desktop locked"))
             m.Commands.Add(lockSpec)
 
-            Dim screenOff As CommandSpec = PowerSpec("device screen-off", "Turn the device's screens off after a countdown of 15 seconds.",
+            Dim screenOff As AppManifestCommand = PowerSpec("device screen-off", "Turn the device's screens off after a countdown of 15 seconds.",
                 "device screen-off", remote, since, CountdownTimeoutMs, True, endsSession:=False)
             screenOff.Examples.Add(Sample(exeName, "device screen-off", "exit 0 and the screens turned off"))
             m.Commands.Add(screenOff)
 
-            Dim keepAwake As CommandSpec = Spec("device keep-awake", "Keep the device awake while this program runs, or let it sleep again.",
-                "device keep-awake [--enabled] [--minutes <n>]", CommandRisk.Safe, remote, since, 5000, True)
-            keepAwake.Args.Add(New CommandArg With {.Name = "enabled", .Kind = "bool", .Required = False, .DefaultValue = False,
+            Dim keepAwake As AppManifestCommand = Spec("device keep-awake", "Keep the device awake while this program runs, or let it sleep again.",
+                "device keep-awake [--enabled] [--minutes <n>]", AppCommandRisk.Safe, remote, since, 5000, True)
+            keepAwake.Args.Add(New AppManifestArg With {.Name = "enabled", .Kind = AppArgumentKind.Bool, .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                 .Description = "Keep the device awake (true) or end the keep-awake of this program (false or absent)."})
-            keepAwake.Args.Add(New CommandArg With {.Name = "minutes", .Kind = "int", .Required = False,
+            keepAwake.Args.Add(New AppManifestArg With {.Name = "minutes", .Kind = AppArgumentKind.Int, .Required = False,
                 .Description = "How long to keep the device awake, 1 to 1440 minutes (requires --enabled); absent means until turned off or the program ends."})
-            keepAwake.Returns.Add(New CommandReturn With {.Name = "keepAwake", .Kind = "bool", .Description = "whether this program keeps the device awake now"})
+            keepAwake.Returns.Add(New AppManifestReturn With {.Name = "keepAwake", .Kind = AppArgumentKind.Bool, .Description = "whether this program keeps the device awake now"})
             keepAwake.Examples.Add(Sample(exeName, "device keep-awake --enabled --minutes 30", "exit 0 and the device kept awake for 30 minutes"))
             m.Commands.Add(keepAwake)
 
-            Dim brightness As CommandSpec = Spec("device brightness-set", "Set the screens' brightness over DDC-CI, where a screen answers it.",
-                "device brightness-set --level <0..100>", CommandRisk.Safe, remote, since, 10000, True)
-            brightness.Args.Add(New CommandArg With {.Name = "level", .Kind = "int", .Required = True,
+            Dim brightness As AppManifestCommand = Spec("device brightness-set", "Set the screens' brightness over DDC-CI, where a screen answers it.",
+                "device brightness-set --level <0..100>", AppCommandRisk.Safe, remote, since, 10000, True)
+            brightness.Args.Add(New AppManifestArg With {.Name = "level", .Kind = AppArgumentKind.Int, .Required = True,
                 .Description = "The brightness, 0 to 100. A screen that does not answer DDC-CI is skipped; the verb fails when no screen took the value."})
             brightness.Examples.Add(Sample(exeName, "device brightness-set --level 70", "exit 0 and supported screens set to 70 percent brightness"))
             m.Commands.Add(brightness)
 
-            Dim notify As CommandSpec = Spec("device notify", "Show a notification on this device, in this program's own news surface.",
-                "device notify --title <text> [--text <text>] [--sound]", CommandRisk.Safe, remote, since, 10000, False)
-            notify.Args.Add(New CommandArg With {.Name = "title", .Kind = "string", .Required = True,
+            Dim notify As AppManifestCommand = Spec("device notify", "Show a notification on this device, in this program's own news surface.",
+                "device notify --title <text> [--text <text>] [--sound]", AppCommandRisk.Safe, remote, since, 10000, False)
+            notify.Args.Add(New AppManifestArg With {.Name = "title", .Kind = AppArgumentKind.String, .Required = True,
                 .Description = "The title of the notice, at most 200 characters."})
-            notify.Args.Add(New CommandArg With {.Name = "text", .Kind = "string", .Required = False,
+            notify.Args.Add(New AppManifestArg With {.Name = "text", .Kind = AppArgumentKind.String, .Required = False,
                 .Description = "The text of the notice, at most 500 characters."})
-            notify.Args.Add(New CommandArg With {.Name = "sound", .Kind = "bool", .Required = False, .DefaultValue = False,
+            notify.Args.Add(New AppManifestArg With {.Name = "sound", .Kind = AppArgumentKind.Bool, .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                 .Description = "Play the notice sound with it."})
             notify.Examples.Add(Sample(exeName, "device notify --title ""Backup done""", "exit 0 and the notice shown on this device"))
             m.Commands.Add(notify)
 
-            Dim ring As CommandSpec = Spec("device ring", "Play a chime on this device to find it.",
-                "device ring [--seconds <5..60>] [--stop]", CommandRisk.Safe, remote, since, 5000, False)
-            ring.Args.Add(New CommandArg With {.Name = "seconds", .Kind = "int", .Required = False,
+            Dim ring As AppManifestCommand = Spec("device ring", "Play a chime on this device to find it.",
+                "device ring [--seconds <5..60>] [--stop]", AppCommandRisk.Safe, remote, since, 5000, False)
+            ring.Args.Add(New AppManifestArg With {.Name = "seconds", .Kind = AppArgumentKind.Int, .Required = False,
                 .Description = "How long the chime plays, 5 to 60 seconds; 5 when absent."})
-            ring.Args.Add(New CommandArg With {.Name = "stop", .Kind = "bool", .Required = False, .DefaultValue = False,
+            ring.Args.Add(New AppManifestArg With {.Name = "stop", .Kind = AppArgumentKind.Bool, .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                 .Description = "Stop the chime that is playing."})
             ring.Examples.Add(Sample(exeName, "device ring --seconds 10", "exit 0 and the chime playing for 10 seconds"))
             m.Commands.Add(ring)
 
-            Dim screenshot As CommandSpec = Spec("device screenshot", "Capture the whole screen of this device once and save it as one PNG into the received-files folder.",
-                "device screenshot", CommandRisk.ReadsUserData, remote, since, 10000, True)
-            screenshot.Returns.Add(New CommandReturn With {.Name = "path", .Kind = "path",
+            Dim screenshot As AppManifestCommand = Spec("device screenshot", "Capture the whole screen of this device once and save it as one PNG into the received-files folder.",
+                "device screenshot", AppCommandRisk.ReadsUserData, remote, since, 10000, True)
+            screenshot.Returns.Add(New AppManifestReturn With {.Name = "path", .Kind = AppArgumentKind.Path,
                 .Description = "the absolute path of the saved PNG on this device; the image itself never travels inside the answer"})
             screenshot.Examples.Add(Sample(exeName, "device screenshot", "exit 0 and the PNG path in the answer"))
             m.Commands.Add(screenshot)
 
-            Dim sleepSpec As CommandSpec = PowerSpec("device sleep", "Put this device to sleep.",
+            Dim sleepSpec As AppManifestCommand = PowerSpec("device sleep", "Put this device to sleep.",
                 "device sleep [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             sleepSpec.Args.Add(DelayArg())
             sleepSpec.Examples.Add(Sample(exeName, "device sleep --delay-seconds 30", "exit 0 and the device entering sleep after the delay and countdown"))
             m.Commands.Add(sleepSpec)
 
-            Dim hibernate As CommandSpec = PowerSpec("device hibernate", "Hibernate this device.",
+            Dim hibernate As AppManifestCommand = PowerSpec("device hibernate", "Hibernate this device.",
                 "device hibernate [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             hibernate.Args.Add(DelayArg())
             hibernate.Examples.Add(Sample(exeName, "device hibernate --delay-seconds 30", "exit 0 and the device hibernating after the delay and countdown"))
             m.Commands.Add(hibernate)
 
-            Dim powerCancel As CommandSpec = Spec("device power-cancel", "Cancel a pending power action on this device (REMOTE-CONTROL rule 22).",
-                "device power-cancel", CommandRisk.Safe, remote, since, 5000, True)
-            powerCancel.Returns.Add(New CommandReturn With {.Name = "cancelled", .Kind = "bool",
+            Dim powerCancel As AppManifestCommand = Spec("device power-cancel", "Cancel a pending power action on this device (REMOTE-CONTROL rule 22).",
+                "device power-cancel", AppCommandRisk.Safe, remote, since, 5000, True)
+            powerCancel.Returns.Add(New AppManifestReturn With {.Name = "cancelled", .Kind = AppArgumentKind.Bool,
                 .Description = "true when a power countdown stood and was cancelled; false when nothing stood"})
             powerCancel.Examples.Add(Sample(exeName, "device power-cancel", "exit 0 and any pending power countdown cancelled"))
             m.Commands.Add(powerCancel)
 
-            Dim restart As CommandSpec = PowerSpec("device restart", "Restart this device, closing nothing by force.",
+            Dim restart As AppManifestCommand = PowerSpec("device restart", "Restart this device, closing nothing by force.",
                 "device restart [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             restart.Args.Add(DelayArg())
-            restart.Returns.Add(New CommandReturn With {.Name = "returns", .Kind = "string",
+            restart.Returns.Add(New AppManifestReturn With {.Name = "returns", .Kind = AppArgumentKind.String,
                 .Description = "by-itself when Windows will sign the user in again without a person and bring this program back; after-sign-in when someone must sign in on the device first"})
             restart.Examples.Add(Sample(exeName, "device restart --delay-seconds 30", "exit 0 and the system restarting after the delay and countdown; a program with unsaved work still stops it"))
             m.Commands.Add(restart)
 
-            Dim shutdown As CommandSpec = PowerSpec("device shutdown", "Shut this device down, closing nothing by force.",
+            Dim shutdown As AppManifestCommand = PowerSpec("device shutdown", "Shut this device down, closing nothing by force.",
                 "device shutdown [--delay-seconds <0..600>]", remote, since, 600000, False, endsSession:=True)
             shutdown.Args.Add(DelayArg())
             shutdown.Examples.Add(Sample(exeName, "device shutdown", "exit 0 and the system shutting down; a program with unsaved work still stops it"))
             m.Commands.Add(shutdown)
 
-            Dim exec As CommandSpec = Spec("device exec", "Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.",
-                "device exec --command <text> [--timeout <10..600>]", CommandRisk.RunsCode, remote, since, 600000, False)
-            exec.Args.Add(New CommandArg With {.Name = "command", .Kind = "string", .Required = True,
+            Dim exec As AppManifestCommand = Spec("device exec", "Run one command in the Windows terminal (cmd.exe) as this program's own user, never elevated, and answer with its exit code and its output.",
+                "device exec --command <text> [--timeout <10..600>]", AppCommandRisk.RunsCode, remote, since, 600000, False)
+            exec.Args.Add(New AppManifestArg With {.Name = "command", .Kind = AppArgumentKind.String, .Required = True,
                 .Description = "The command line the Windows shell runs, at most 8192 bytes of UTF-8. A command that needs elevation fails with its own exit; nothing is elevated. The Share Manager's own setup commands are refused."})
-            exec.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 120,
+            exec.Args.Add(New AppManifestArg With {.Name = "timeout", .Kind = AppArgumentKind.Int, .Required = False, .DefaultValue = AppJsonValue.Number(120L),
                 .Description = "How long the command may run, 10 to 600 seconds; 120 when absent. Past it the command is stopped and the verb fails (reason timeout)."})
 
-            exec.Returns.Add(New CommandReturn With {.Name = "exit", .Kind = "int",
+            exec.Returns.Add(New AppManifestReturn With {.Name = "exit", .Kind = AppArgumentKind.Int,
                 .Description = "the exit code the command itself answered"})
-            exec.Returns.Add(New CommandReturn With {.Name = "output", .Kind = "string",
+            exec.Returns.Add(New AppManifestReturn With {.Name = "output", .Kind = AppArgumentKind.String,
                 .Description = "the command's stdout and stderr combined, cut to the 65536-byte answer bound with truncated true when it was longer"})
-            exec.ExitCodes.Add(New CommandExitCode With {.Code = 2, .Meaning = "the command did not finish within --timeout; it was stopped"})
+            exec.ExitCodes.Add(New AppManifestExitCode With {.Code = 2, .Meaning = "the command did not finish within --timeout; it was stopped"})
             exec.Examples.Add(Sample(exeName, "device exec --command ""echo ok""", "exit 0 and {""exit"":0,""output"":""ok""} in the answer"))
             m.Commands.Add(exec)
 
-            For Each entry As CommandSpec In m.Commands
+            For Each entry As AppManifestCommand In m.Commands
                 If Not IsDeviceVerb(entry.Name) Then Continue For
                 entry.Synopsis = entry.Synopsis & " [--json] [--result <path>]"
-                entry.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False, .LocalOnly = True,
-                                                    .Description = "print the response line instead of a sentence"})
-                entry.Args.Add(New CommandArg With {.Name = "result", .Kind = "path", .Required = False, .LocalOnly = True,
-                                                    .Description = "write the returned data to this file, whole"})
+                entry.Args.Add(AppCommandsProtocol.MarkLocalOnly(New AppManifestArg With {.Name = "json", .Kind = AppArgumentKind.Bool, .Required = False, .DefaultValue = AppJsonValue.Flag(False),
+                                                    .Description = "print the response line instead of a sentence"}))
+                entry.Args.Add(AppCommandsProtocol.MarkLocalOnly(New AppManifestArg With {.Name = "result", .Kind = AppArgumentKind.Path, .Required = False,
+                                                    .Description = "write the returned data to this file, whole"}))
             Next
         End Sub
 
         Private Function Spec(name As String, summary As String, synopsis As String, risk As String,
-                              remote As CommandRemote, since As String, timeoutMs As Integer, idempotent As Boolean) As CommandSpec
-            Dim entry As New CommandSpec With {
+                              remote As AppManifestRemote, since As String, timeoutMs As Integer, idempotent As Boolean) As AppManifestCommand
+            Dim entry As New AppManifestCommand With {
                 .Name = name, .Summary = summary, .Synopsis = synopsis, .Risk = risk,
-                .ColdStart = "refuse", .TimeoutMs = timeoutMs, .Idempotent = idempotent, .Since = since, .Remote = remote}
-            entry.ExitCodes.Add(New CommandExitCode With {.Code = 0, .Meaning = "done"})
-            entry.ExitCodes.Add(New CommandExitCode With {.Code = 1, .Meaning = "the OS refused the action"})
-            entry.ExitCodes.Add(New CommandExitCode With {.Code = 10, .Meaning = "a value is missing or outside its range"})
+                .ColdStart = AppColdStart.Refuse, .TimeoutMs = timeoutMs, .Idempotent = idempotent, .Since = since, .Remote = remote}
+            entry.ExitCodes.Add(New AppManifestExitCode With {.Code = 0, .Meaning = "done"})
+            entry.ExitCodes.Add(New AppManifestExitCode With {.Code = 1, .Meaning = "the OS refused the action"})
+            entry.ExitCodes.Add(New AppManifestExitCode With {.Code = 10, .Meaning = "a value is missing or outside its range"})
             Return entry
         End Function
 
         ''' <summary>A verb of the class `device-power`: its countdown can be stopped (REMOTE-CONTROL rule 22), and one that ends the
         ''' session answers that Windows took the request, never that it happened.</summary>
-        Private Function PowerSpec(name As String, summary As String, synopsis As String, remote As CommandRemote, since As String,
-                                   timeoutMs As Integer, idempotent As Boolean, endsSession As Boolean) As CommandSpec
-            Dim entry As CommandSpec = Spec(name, summary, synopsis, CommandRisk.DevicePower, remote, since, timeoutMs, idempotent)
-            If endsSession Then entry.Wait = CommandStatus.Accepted
-            entry.ExitCodes.Add(New CommandExitCode With {.Code = 16, .Meaning = "a person at the device or device power-cancel stopped it during its countdown; nothing ran"})
+        Private Function PowerSpec(name As String, summary As String, synopsis As String, remote As AppManifestRemote, since As String,
+                                   timeoutMs As Integer, idempotent As Boolean, endsSession As Boolean) As AppManifestCommand
+            Dim entry As AppManifestCommand = Spec(name, summary, synopsis, AppCommandRisk.DevicePower, remote, since, timeoutMs, idempotent)
+            If endsSession Then entry.Wait = AppCommandWait.Accepted
+            entry.ExitCodes.Add(New AppManifestExitCode With {.Code = 16, .Meaning = "a person at the device or device power-cancel stopped it during its countdown; nothing ran"})
             Return entry
         End Function
 
         ''' <summary>How long a verb that only counts down its 15 seconds and then calls Windows may take.</summary>
         Private Const CountdownTimeoutMs As Integer = 30000
 
-        Private Function DelayArg() As CommandArg
-            Return New CommandArg With {.Name = "delay-seconds", .Kind = "int", .Required = False,
+        Private Function DelayArg() As AppManifestArg
+            Return New AppManifestArg With {.Name = "delay-seconds", .Kind = AppArgumentKind.Int, .Required = False,
                 .Description = "Wait this many seconds (0 to 600) before the action. The wait is never shorter than 15 seconds: its last 15 are a countdown on the screen, and a person at the device or device power-cancel can stop the action all the time it waits."}
         End Function
 
-        Private Function Sample(exeName As String, line As String, expect As String) As CommandExample
-            Return New CommandExample With {.Shell = "cmd", .Line = "start /wait " & exeName & " " & line, .Expect = expect}
+        Private Function Sample(exeName As String, line As String, expect As String) As AppManifestExample
+            Return New AppManifestExample With {.Shell = "cmd", .Line = "start /wait " & exeName & " " & line, .Expect = expect}
         End Function
 
     End Module

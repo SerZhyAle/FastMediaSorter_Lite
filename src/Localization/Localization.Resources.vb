@@ -1737,6 +1737,115 @@ Partial Public NotInheritable Class Localization
             "فولڈر ڈسک پر موجود نہیں - مشترک فولڈر کی {0} میں تصدیق کریں",
             "磁盘上没有该文件夹 - 请在 {0} 中检查此共享文件夹")
 
+        ' --- FMSWIN-1454 / FMSWIN-1509: ask before a large download, and stop one ---
+        Add("Файл «{0}» ({1}) на компьютере «{2}» ещё не скачан. Скачать временную копию?",
+            "The file «{0}» ({1}) on the computer «{2}» is not downloaded yet. Download a temporary copy?",
+            "Файл «{0}» ({1}) на комп'ютері «{2}» ще не завантажено. Завантажити тимчасову копію?",
+            "Die Datei «{0}» ({1}) auf dem Computer «{2}» ist noch nicht heruntergeladen. Temporäre Kopie herunterladen?",
+            "Il file «{0}» ({1}) sul computer «{2}» non è ancora scaricato. Scaricare una copia temporanea?",
+            "El archivo «{0}» ({1}) del equipo «{2}» aún no se ha descargado. ¿Descargar una copia temporal?",
+            "Le fichier «{0}» ({1}) sur l'ordinateur «{2}» n'est pas encore téléchargé. Télécharger une copie temporaire ?",
+            "O arquivo «{0}» ({1}) no computador «{2}» ainda não foi baixado. Baixar uma cópia temporária?",
+            "لم يتم تنزيل الملف «{0}» ({1}) من الكمبيوتر «{2}» بعد. هل تريد تنزيل نسخة مؤقتة؟",
+            "कंप्यूटर «{2}» की फ़ाइल «{0}» ({1}) अभी डाउनलोड नहीं हुई है। अस्थायी प्रति डाउनलोड करें?",
+            "কম্পিউটার «{2}»-এর ফাইল «{0}» ({1}) এখনও ডাউনলোড হয়নি। অস্থায়ী কপি ডাউনলোড করবেন?",
+            "کمپیوٹر «{2}» کی فائل «{0}» ({1}) ابھی ڈاؤن لوڈ نہیں ہوئی۔ عارضی کاپی ڈاؤن لوڈ کریں؟",
+            "计算机「{2}」上的文件「{0}」({1}) 尚未下载。要下载临时副本吗？")
+
+        Add("Файл «{0}» ({1}) ещё не скачан. Скачать временную копию?",
+            "The file «{0}» ({1}) is not downloaded yet. Download a temporary copy?",
+            "Файл «{0}» ({1}) ще не завантажено. Завантажити тимчасову копію?",
+            "Die Datei «{0}» ({1}) ist noch nicht heruntergeladen. Temporäre Kopie herunterladen?",
+            "Il file «{0}» ({1}) non è ancora scaricato. Scaricare una copia temporanea?",
+            "El archivo «{0}» ({1}) aún no se ha descargado. ¿Descargar una copia temporal?",
+            "Le fichier «{0}» ({1}) n'est pas encore téléchargé. Télécharger une copie temporaire ?",
+            "O arquivo «{0}» ({1}) ainda não foi baixado. Baixar uma cópia temporária?",
+            "لم يتم تنزيل الملف «{0}» ({1}) بعد. هل تريد تنزيل نسخة مؤقتة؟",
+            "फ़ाइल «{0}» ({1}) अभी डाउनलोड नहीं हुई है। अस्थायी प्रति डाउनलोड करें?",
+            "ফাইল «{0}» ({1}) এখনও ডাউনলোড হয়নি। অস্থায়ী কপি ডাউনলোড করবেন?",
+            "فائل «{0}» ({1}) ابھی ڈاؤن لوڈ نہیں ہوئی۔ عارضی کاپی ڈاؤن لوڈ کریں؟",
+            "文件「{0}」({1}) 尚未下载。要下载临时副本吗？")
+
+        Add("На диске свободно {0}. Копия временная - она удалится автоматически при выходе из папки или закрытии программы.",
+            "Free disk space: {0}. The copy is temporary - it is removed automatically when you leave the folder or close the program.",
+            "На диску вільно {0}. Копія тимчасова - вона видалиться автоматично після виходу з папки або закриття програми.",
+            "Freier Speicherplatz: {0}. Die Kopie ist temporär - sie wird beim Verlassen des Ordners oder Schließen des Programms automatisch entfernt.",
+            "Spazio libero su disco: {0}. La copia è temporanea - viene rimossa automaticamente quando esci dalla cartella o chiudi il programma.",
+            "Espacio libre en disco: {0}. La copia es temporal - se elimina automáticamente al salir de la carpeta o cerrar el programa.",
+            "Espace disque disponible : {0}. La copie est temporaire - elle est supprimée automatiquement lorsque vous quittez le dossier ou fermez le programme.",
+            "Espaço livre em disco: {0}. A cópia é temporária - ela é removida automaticamente ao sair da pasta ou fechar o programa.",
+            "المساحة الحرة على القرص: {0}. النسخة مؤقتة - تُحذف تلقائيًا عند مغادرة المجلد أو إغلاق البرنامج.",
+            "डिस्क पर खाली स्थान: {0}। यह प्रति अस्थायी है - फ़ोल्डर छोड़ने या प्रोग्राम बंद करने पर अपने आप हट जाती है।",
+            "ডিস্কে খালি জায়গা: {0}। কপিটি অস্থায়ী - ফোল্ডার ছেড়ে গেলে বা প্রোগ্রাম বন্ধ করলে এটি স্বয়ংক্রিয়ভাবে মুছে যাবে।",
+            "ڈسک پر خالی جگہ: {0}۔ یہ کاپی عارضی ہے - فولڈر چھوڑنے یا پروگرام بند کرنے پر خودکار طور پر حذف ہو جاتی ہے۔",
+            "磁盘可用空间：{0}。此副本为临时文件 - 离开文件夹或关闭程序时会自动删除。")
+
+        Add("Копия временная - она удалится автоматически при выходе из папки или закрытии программы.",
+            "The copy is temporary - it is removed automatically when you leave the folder or close the program.",
+            "Копія тимчасова - вона видалиться автоматично після виходу з папки або закриття програми.",
+            "Die Kopie ist temporär - sie wird beim Verlassen des Ordners oder Schließen des Programms automatisch entfernt.",
+            "La copia è temporanea - viene rimossa automaticamente quando esci dalla cartella o chiudi il programma.",
+            "La copia es temporal - se elimina automáticamente al salir de la carpeta o cerrar el programa.",
+            "La copie est temporaire - elle est supprimée automatiquement lorsque vous quittez le dossier ou fermez le programme.",
+            "A cópia é temporária - ela é removida automaticamente ao sair da pasta ou fechar o programa.",
+            "النسخة مؤقتة - تُحذف تلقائيًا عند مغادرة المجلد أو إغلاق البرنامج.",
+            "यह प्रति अस्थायी है - फ़ोल्डर छोड़ने या प्रोग्राम बंद करने पर अपने आप हट जाती है।",
+            "কপিটি অস্থায়ী - ফোল্ডার ছেড়ে গেলে বা প্রোগ্রাম বন্ধ করলে এটি স্বয়ংক্রিয়ভাবে মুছে যাবে।",
+            "یہ کاپی عارضی ہے - فولڈر چھوڑنے یا پروگرام بند کرنے پر خودکار طور پر حذف ہو جاتی ہے۔",
+            "此副本为临时文件 - 离开文件夹或关闭程序时会自动删除。")
+
+        Add("Больше не спрашивать для больших удалённых файлов",
+            "Do not ask again for large remote files",
+            "Більше не запитувати для великих віддалених файлів",
+            "Bei großen entfernten Dateien nicht mehr fragen",
+            "Non chiedere più per i file remoti di grandi dimensioni",
+            "No volver a preguntar para archivos remotos grandes",
+            "Ne plus demander pour les gros fichiers distants",
+            "Não perguntar novamente para arquivos remotos grandes",
+            "عدم السؤال مرة أخرى للملفات البعيدة الكبيرة",
+            "बड़ी दूरस्थ फ़ाइलों के लिए फिर से न पूछें",
+            "বড় দূরবর্তী ফাইলের জন্য আর জিজ্ঞাসা করবেন না",
+            "بڑی ریموٹ فائلوں کے لیے دوبارہ نہ پوچھیں",
+            "对于大型远程文件不再询问")
+
+        Add("Спрашивать перед загрузкой больших удалённых файлов",
+            "Ask before downloading large remote files",
+            "Запитувати перед завантаженням великих віддалених файлів",
+            "Vor dem Herunterladen großer entfernter Dateien fragen",
+            "Chiedi prima di scaricare file remoti di grandi dimensioni",
+            "Preguntar antes de descargar archivos remotos grandes",
+            "Demander avant de télécharger de gros fichiers distants",
+            "Perguntar antes de baixar arquivos remotos grandes",
+            "السؤال قبل تنزيل الملفات البعيدة الكبيرة",
+            "बड़ी दूरस्थ फ़ाइलें डाउनलोड करने से पहले पूछें",
+            "বড় দূরবর্তী ফাইল ডাউনলোড করার আগে জিজ্ঞাসা করুন",
+            "بڑی ریموٹ فائلیں ڈاؤن لوڈ کرنے سے پہلے پوچھیں",
+            "下载大型远程文件前询问")
+
+        Add("Показывать подтверждение со свободным местом на диске перед временной загрузкой большого файла с другого компьютера.",
+            "Show a confirmation with free disk space before downloading a temporary copy of a large file from another computer.",
+            "Показувати підтвердження з вільним місцем на диску перед тимчасовим завантаженням великого файлу з іншого комп'ютера.",
+            "Vor dem temporären Herunterladen einer großen Datei von einem anderen Computer eine Bestätigung mit dem freien Speicherplatz anzeigen.",
+            "Mostra una conferma con lo spazio libero su disco prima di scaricare una copia temporanea di un file grande da un altro computer.",
+            "Mostrar una confirmación con el espacio libre en disco antes de descargar una copia temporal de un archivo grande desde otro equipo.",
+            "Afficher une confirmation indiquant l'espace disque disponible avant de télécharger une copie temporaire d'un gros fichier depuis un autre ordinateur.",
+            "Mostrar uma confirmação com o espaço livre em disco antes de baixar uma cópia temporária de um arquivo grande de outro computador.",
+            "عرض تأكيد يبيّن المساحة الحرة على القرص قبل تنزيل نسخة مؤقتة لملف كبير من كمبيوتر آخر.",
+            "किसी अन्य कंप्यूटर से बड़ी फ़ाइल की अस्थायी प्रति डाउनलोड करने से पहले डिस्क पर खाली स्थान के साथ पुष्टि दिखाएँ।",
+            "অন্য কম্পিউটার থেকে বড় ফাইলের অস্থায়ী কপি ডাউনলোড করার আগে ডিস্কে খালি জায়গাসহ নিশ্চিতকরণ দেখান।",
+            "کسی دوسرے کمپیوٹر سے بڑی فائل کی عارضی کاپی ڈاؤن لوڈ کرنے سے پہلے ڈسک پر خالی جگہ کے ساتھ تصدیق دکھائیں۔",
+            "从另一台计算机下载大型文件的临时副本前，显示包含磁盘可用空间的确认提示。")
+
+        Add("Загрузка отменена",
+            "Download cancelled", "Завантаження скасовано", "Herunterladen abgebrochen", "Download annullato",
+            "Descarga cancelada", "Téléchargement annulé", "Download cancelado", "تم إلغاء التنزيل",
+            "डाउनलोड रद्द किया गया", "ডাউনলোড বাতিল হয়েছে", "ڈاؤن لوڈ منسوخ ہو گیا", "下载已取消")
+
+        Add("Esc - отмена",
+            "Esc - cancel", "Esc - скасувати", "Esc - abbrechen", "Esc - annulla",
+            "Esc - cancelar", "Échap - annuler", "Esc - cancelar", "Esc - إلغاء",
+            "Esc - रद्द करें", "Esc - বাতিল", "Esc - منسوخ کریں", "Esc - 取消")
+
         Add("Пароль не введён.",
             "No password entered.", "Пароль не введено.",
             "Kein Passwort eingegeben.", "Nessuna password inserita.",
@@ -1895,6 +2004,58 @@ Partial Public NotInheritable Class Localization
             "أدخل العنوان أولاً.",
             "पहले पता भरें।", "প্রথমে ঠিকানা লিখুন।", "پہلے پتہ بھریں۔",
             "请先填写地址。")
+
+        Add("Папки других компьютеров",
+            "Folders on other computers", "Папки інших комп'ютерів",
+            "Ordner anderer Computer", "Cartelle di altri computer",
+            "Carpetas de otros equipos", "Dossiers d'autres ordinateurs",
+            "Pastas de outros computadores", "مجلدات أجهزة كمبيوتر أخرى",
+            "दूसरे कंप्यूटरों के फ़ोल्डर", "অন্য কম্পিউটারের ফোল্ডার",
+            "دوسرے کمپیوٹرز کے فولڈر", "其他电脑上的文件夹")
+
+        Add("Отозвать",
+            "Revoke", "Відкликати",
+            "Widerrufen", "Revoca",
+            "Revocar", "Révoquer",
+            "Revogar", "سحب",
+            "वापस लें", "প্রত্যাহার করুন",
+            "واپس لیں", "撤销")
+
+        Add("Отозвать устройство",
+            "Revoke the device", "Відкликати пристрій",
+            "Gerät widerrufen", "Revoca il dispositivo",
+            "Revocar el dispositivo", "Révoquer l'appareil",
+            "Revogar o dispositivo", "إلغاء الجهاز",
+            "डिवाइस रद्द करें", "ডিভাইস বাতিল করুন",
+            "آلہ منسوخ کریں", "撤销设备")
+
+        Add("Отозвать устройство «{0}»? Оно потеряет доступ к учётной записи, а его ресурсы исчезнут из списка.",
+            "Revoke the device «{0}»? It will lose access to the account and its resources will leave the list.",
+            "Відкликати пристрій «{0}»? Він втратить доступ до облікового запису, а його ресурси зникнуть зі списку.",
+            "Gerät «{0}» widerrufen? Es verliert den Zugriff auf das Konto, und seine Ressourcen verschwinden aus der Liste.",
+            "Revocare il dispositivo «{0}»? Perderà l'accesso all'account e le sue risorse spariranno dall'elenco.",
+            "¿Revocar el dispositivo «{0}»? Perderá el acceso a la cuenta y sus recursos desaparecerán de la lista.",
+            "Révoquer l'appareil « {0} » ? Il perdra l'accès au compte et ses ressources disparaîtront de la liste.",
+            "Revogar o dispositivo «{0}»? Perderá o acesso à conta e seus recursos desaparecerão da lista.",
+            "هل تريد إلغاء الجهاز «{0}»؟ سيفقد الوصول إلى الحساب وستختفي موارده من القائمة.",
+            "डिवाइस «{0}» को रद्द करें? उसकी खाते तक पहुँच चली जाएगी और उसके संसाधन सूची से हट जाएँगे।",
+            "ডিভাইস «{0}» বাতিল করবেন? এটি অ্যাকাউন্টে প্রবেশাধিকার হারাবে এবং এর রিসোর্স তালিকা থেকে সরে যাবে।",
+            "آلہ «{0}» منسوخ کریں؟ وہ اکاؤنٹ تک رسائی کھو دے گا اور اس کے وسائل فہرست سے ہٹ جائیں گے۔",
+            "撤销设备「{0}」？它将失去账户访问权限，其资源会从列表中消失。")
+
+        Add("Удалённый файл не скачан на диск - нельзя открыть во внешнем плеере",
+            "Remote file is not downloaded to disk - cannot open in external player",
+            "Віддалений файл не завантажено на диск - не можна відкрити у зовнішньому плеєрі",
+            "Entfernte Datei ist nicht auf die Festplatte heruntergeladen - kann nicht im externen Player geöffnet werden",
+            "Il file remoto non è scaricato su disco - impossibile aprire nel lettore esterno",
+            "El archivo remoto no está descargado en el disco - no se puede abrir en el reproductor externo",
+            "Le fichier distant n'est pas téléchargé sur le disque - impossible de l'ouvrir dans le lecteur externe",
+            "O arquivo remoto não foi baixado para o disco - não é possível abrir no reprodutor externo",
+            "الملف البعيد غير منزّل على القرص - لا يمكن فتحه في مشغّل خارجي",
+            "दूरस्थ फ़ाइल डिस्क पर डाउनलोड नहीं की गई है - बाहरी प्लेयर में नहीं खोली जा सकती",
+            "দূরবর্তী ফাইলটি ডিস্কে ডাউনলোড করা হয়নি - বাহ্যিক প্লেয়ারে খোলা যাবে না",
+            "ریموٹ فائل ڈسک پر ڈاؤن لوڈ نہیں ہوئی ہے - بیرونی پلیئر میں نہیں کھولی جا سکتی",
+            "远程文件尚未下载到磁盘 - 无法在外部播放器中打开")
     End Sub
 
 End Class

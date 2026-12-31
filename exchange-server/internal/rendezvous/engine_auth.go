@@ -312,6 +312,23 @@ func knownRoles(in []string) []string {
 	return out
 }
 
+// refreshVersion stores the version a `hello` names over the enrolled one (DEVICE-EXCHANGE 1.51 item JM) and
+// returns the version the record now holds. A version that cannot be kept never refuses the `hello`.
+func (e *Engine) refreshVersion(dev accounts.Device, version string) string {
+	changed, err := e.cfg.Accounts.SetProductVersion(dev.Account, dev.ID, version)
+	if err == nil && changed {
+		err = e.cfg.Dir.SetProductVersion(dev.Account, dev.ID, version)
+	}
+	if err != nil {
+		e.cfg.Log.Info("version-not-kept", logx.Device(dev.ID), logx.Text("reason", err.Error()))
+		return dev.ProductVersion
+	}
+	if changed {
+		return version
+	}
+	return dev.ProductVersion
+}
+
 // Hello is `hello` (5.2): the device found by deviceId alone, the SHA-256 of the presented token
 // compared in constant time. The token is judged before the failed-attempt buckets are consulted:
 // checking it runs only one SHA-256 and constant-time compare under a read lock (no password hash),
@@ -338,6 +355,7 @@ func (e *Engine) Hello(st *Stream, m *wire.Hello) (result Result) {
 	case accounts.HelloOK:
 		interval := e.p.clampKeepalive(m.KeepaliveSeconds)
 		e.track(dev.ID, st)
+		dev.ProductVersion = e.refreshVersion(dev, m.ProductVersion)
 		return Result{
 			Session: &Session{
 				Account: dev.Account, DeviceID: dev.ID, Keepalive: interval,

@@ -230,7 +230,7 @@ Partial Public NotInheritable Class Localization
             "将所有快捷键恢复为默认值？")
 
         Add("Переместить в папку {0}",
-            "Move to folder {0}", "Перемістити до теки {0}", "In Ordner {0} verschieben",
+            "Move to folder {0}", "Перемістити до папки {0}", "In Ordner {0} verschieben",
             "Sposta nella cartella {0}", "Mover a la carpeta {0}", "Déplacer vers le dossier {0}",
             "Mover para a pasta {0}", "النقل إلى المجلد {0}", "फ़ोल्डर {0} में ले जाएँ",
             "ফোল্ডার {0}-এ সরান", "فولڈر {0} میں منتقل کریں", "移动到文件夹 {0}")
@@ -363,7 +363,7 @@ Partial Public NotInheritable Class Localization
         ' --- history (§7.2) ---------------------------------------------------------
 
         Add("Недавние файлы и папки",
-            "Recent files and folders", "Нещодавні файли та теки", "Zuletzt verwendete Dateien und Ordner",
+            "Recent files and folders", "Нещодавні файли та папки", "Zuletzt verwendete Dateien und Ordner",
             "File e cartelle recenti", "Archivos y carpetas recientes", "Fichiers et dossiers récents",
             "Arquivos e pastas recentes", "الملفات والمجلدات الأخيرة",
             "हाल की फ़ाइलें और फ़ोल्डर", "সাম্প্রতিক ফাইল ও ফোল্ডার",
@@ -388,7 +388,7 @@ Partial Public NotInheritable Class Localization
             "کوئی اندراج کھولیں، ایک ہٹائیں یا پورا تاریخچہ صاف کریں۔",
             "打开一条记录、删除一条，或清空整个历史。")
 
-        Add("Папки", "Folders", "Теки", "Ordner", "Cartelle", "Carpetas", "Dossiers", "Pastas",
+        Add("Папки", "Folders", "Папки", "Ordner", "Cartelle", "Carpetas", "Dossiers", "Pastas",
             "المجلدات", "फ़ोल्डर", "ফোল্ডার", "فولڈرز", "文件夹")
 
         Add("Очистить весь список?",
@@ -720,7 +720,7 @@ Partial Public NotInheritable Class Localization
 
         Add("История папок и позиции просмотра попадут в файл. API-ключи и пароли - никогда.",
             "The folder history and playback positions go into the file. API keys and passwords never do.",
-            "Історія тек і позиції перегляду потраплять у файл. API-ключі та паролі - ніколи.",
+            "Історія папок і позиції перегляду потраплять у файл. API-ключі та паролі - ніколи.",
             "Ordnerverlauf und Wiedergabepositionen kommen in die Datei. API-Schlüssel und Passwörter nie.",
             "La cronologia delle cartelle e le posizioni di riproduzione finiscono nel file. Chiavi API e password mai.",
             "El historial de carpetas y las posiciones de reproducción van al archivo. Las claves API y contraseñas nunca.",
@@ -734,7 +734,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Включает в файл историю папок и позиции просмотра видео. API-ключи и пароли не экспортируются никогда.",
             "Adds the folder history and video playback positions to the file. API keys and passwords are never exported.",
-            "Додає у файл історію тек і позиції перегляду відео. API-ключі та паролі не експортуються ніколи.",
+            "Додає у файл історію папок і позиції перегляду відео. API-ключі та паролі не експортуються ніколи.",
             "Nimmt Ordnerverlauf und Video-Wiedergabepositionen in die Datei auf. API-Schlüssel und Passwörter werden nie exportiert.",
             "Aggiunge al file la cronologia delle cartelle e le posizioni dei video. Chiavi API e password non vengono mai esportate.",
             "Añade al archivo el historial de carpetas y las posiciones de vídeo. Las claves API y contraseñas nunca se exportan.",
@@ -748,7 +748,7 @@ Partial Public NotInheritable Class Localization
 
         Add("В файл попадут пути к вашим папкам и позиции просмотра. Продолжить?",
             "Your folder paths and playback positions will go into the file. Continue?",
-            "У файл потраплять шляхи до ваших тек і позиції перегляду. Продовжити?",
+            "У файл потраплять шляхи до ваших папок і позиції перегляду. Продовжити?",
             "Ihre Ordnerpfade und Wiedergabepositionen kommen in die Datei. Fortfahren?",
             "Nel file finiranno i percorsi delle tue cartelle e le posizioni di riproduzione. Continuare?",
             "En el archivo irán las rutas de sus carpetas y las posiciones de reproducción. ¿Continuar?",
@@ -865,19 +865,19 @@ Partial Public NotInheritable Class Localization
             "वीडियो और ध्वनि", "ভিডিও ও শব্দ", "ویڈیو اور آواز", "视频与音频")
 
         Add("Перемещение в папки",
-            "Move to folders", "Переміщення в теки", "In Ordner verschieben", "Sposta nelle cartelle",
+            "Move to folders", "Переміщення в папки", "In Ordner verschieben", "Sposta nelle cartelle",
             "Mover a carpetas", "Déplacer vers des dossiers", "Mover para pastas", "النقل إلى المجلدات",
             "फ़ोल्डरों में ले जाना", "ফোল্ডারে সরানো", "فولڈرز میں منتقل کرنا", "移动到文件夹")
 
         Add("Копирование в папки",
-            "Copy to folders", "Копіювання в теки", "In Ordner kopieren", "Copia nelle cartelle",
+            "Copy to folders", "Копіювання в папки", "In Ordner kopieren", "Copia nelle cartelle",
             "Copiar a carpetas", "Copier vers des dossiers", "Copiar para pastas", "النسخ إلى المجلدات",
             "फ़ोल्डरों में कॉपी करना", "ফোল্ডারে কপি করা", "فولڈرز میں کاپی کرنا", "复制到文件夹")
 
         ' --- N55-N62, N-F1, N-R1, N-R2: page `file-types` (FMSWIN-0476, 21-E) --------------------------------------
         Add("Какие файлы показывает папка и какие файлы Windows открывает в этой программе. Отметьте форматы в списке: если отмечено всё, показываются все поддерживаемые.",
             "Which files a folder shows and which files Windows opens in this program. Tick formats in the list: when all are ticked, every supported format is shown.",
-            "Які файли показує тека і які файли Windows відкриває в цій програмі. Позначте формати у списку: якщо позначено все, показуються всі підтримувані.",
+            "Які файли показує папка і які файли Windows відкриває в цій програмі. Позначте формати у списку: якщо позначено все, показуються всі підтримувані.",
             "Welche Dateien ein Ordner zeigt und welche Windows in diesem Programm öffnet. Markieren Sie Formate in der Liste: Sind alle markiert, werden alle unterstützten gezeigt.",
             "Quali file mostra una cartella e quali Windows apre con questo programma. Seleziona i formati nell'elenco: se sono tutti selezionati, vengono mostrati tutti quelli supportati.",
             "Qué archivos muestra una carpeta y qué archivos abre Windows con este programa. Marque los formatos de la lista: si están todos marcados, se muestran todos los compatibles.",
@@ -890,7 +890,7 @@ Partial Public NotInheritable Class Localization
             "文件夹中显示哪些文件以及 Windows 用此程序打开哪些文件。在列表中勾选格式：全部勾选时显示所有受支持的格式。")
 
         Add("Что показывать в папке",
-            "What to show in a folder", "Що показувати в теці", "Was im Ordner angezeigt wird", "Cosa mostrare nella cartella",
+            "What to show in a folder", "Що показувати в папці", "Was im Ordner angezeigt wird", "Cosa mostrare nella cartella",
             "Qué mostrar en una carpeta", "Ce qu'il faut afficher dans un dossier", "O que mostrar em uma pasta", "ما يُعرض في المجلد",
             "फ़ोल्डर में क्या दिखाएँ", "ফোল্ডারে কী দেখানো হবে", "فولڈر میں کیا دکھائیں", "文件夹中显示的内容")
 
@@ -940,7 +940,7 @@ Partial Public NotInheritable Class Localization
             "Windows सेटिंग्स खोलता है जहाँ आप वीडियो और ऑडियो के लिए इस प्रोग्राम को चुन सकते हैं।", "Windows সেটিংস খোলে যেখানে আপনি ভিডিও ও অডিওর জন্য এই প্রোগ্রামটি বেছে নিতে পারেন।", "Windows ترتیبات کھولتا ہے جہاں آپ ویڈیو اور آڈیو کے لیے اس پروگرام کو منتخب کر سکتے ہیں۔", "打开 Windows 设置，可在其中将此程序选为视频和音频默认应用。")
 
         Add("Включает прочие файлы в список папки для сортировки по клавишам.",
-            "Includes other files in the folder listing for hotkey sorting.", "Включає інші файли до списку теки для сортування клавішами.", "Nimmt weitere Dateien für das Sortieren per Taste in die Ordnerliste auf.", "Include altri file nell'elenco della cartella per l'ordinamento con i tasti.",
+            "Includes other files in the folder listing for hotkey sorting.", "Включає інші файли до списку папки для сортування клавішами.", "Nimmt weitere Dateien für das Sortieren per Taste in die Ordnerliste auf.", "Include altri file nell'elenco della cartella per l'ordinamento con i tasti.",
             "Incluye otros archivos en la lista de la carpeta para ordenarlos con teclas.", "Inclut les autres fichiers dans la liste du dossier pour le tri par touches.", "Inclui outros arquivos na lista da pasta para organização por teclas.", "يُدرج الملفات الأخرى في قائمة المجلد لفرزها بالمفاتيح.",
             "कुंजियों से छाँटने के लिए अन्य फ़ाइलों को फ़ोल्डर सूची में शामिल करता है।", "কী দিয়ে সাজানোর জন্য অন্যান্য ফাইল ফোল্ডার তালিকায় যুক্ত করে।", "کلیدوں سے ترتیب دینے کے لیے دیگر فائلوں کو فولڈر فہرست میں شامل کرتا ہے۔", "将其它文件加入文件夹列表以便按快捷键整理。")
 
@@ -957,7 +957,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Недавние файлы и папки: откройте запись, удалите её или очистите список. Размер списков задаётся выше.",
             "Recent files and folders: open an entry, remove it or clear the list. List sizes are set above.",
-            "Нещодавні файли й теки: відкрийте запис, видаліть його або очистьте список. Розмір списків задається вище.",
+            "Нещодавні файли й папки: відкрийте запис, видаліть його або очистьте список. Розмір списків задається вище.",
             "Zuletzt geöffnete Dateien und Ordner: Eintrag öffnen, entfernen oder Liste leeren. Die Listengrößen werden oben festgelegt.",
             "File e cartelle recenti: apri una voce, rimuovila o svuota l'elenco. Le dimensioni degli elenchi si impostano sopra.",
             "Archivos y carpetas recientes: abra una entrada, elimínela o borre la lista. El tamaño de las listas se define arriba.",
@@ -980,7 +980,7 @@ Partial Public NotInheritable Class Localization
             "कोई हाल की फ़ाइल नहीं है।", "কোনো সাম্প্রতিক ফাইল নেই।", "کوئی حالیہ فائل نہیں ہے۔", "没有最近的文件。")
 
         Add("Недавних папок нет.",
-            "No recent folders.", "Нещодавніх тек немає.", "Keine zuletzt geöffneten Ordner.", "Nessuna cartella recente.",
+            "No recent folders.", "Нещодавніх папок немає.", "Keine zuletzt geöffneten Ordner.", "Nessuna cartella recente.",
             "No hay carpetas recientes.", "Aucun dossier récent.", "Nenhuma pasta recente.", "لا توجد مجلدات أخيرة.",
             "कोई हाल का फ़ोल्डर नहीं है।", "কোনো সাম্প্রতিক ফোল্ডার নেই।", "کوئی حالیہ فولڈر نہیں ہے۔", "没有最近的文件夹。")
 

@@ -1862,7 +1862,7 @@ Partial Friend NotInheritable Class ScheduledKitStrings
         ' FMSWIN-0943: rows the restore dialog uses, moved here from the Share Manager's tables (it imports them back).
         Add("{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0} ({1})", "{0}（{1}）")
         Add("Размер", "Size", "Розмір", "Größe", "Dimensione", "Tamaño", "Taille", "Tamanho", "الحجم", "आकार", "আকার", "سائز", "大小")
-        Add("Открыть папку", "Open the folder", "Відкрити теку", "Ordner öffnen", "Apri cartella", "Abrir la carpeta",
+        Add("Открыть папку", "Open the folder", "Відкрити папку", "Ordner öffnen", "Apri cartella", "Abrir la carpeta",
             "Ouvrir le dossier", "Abrir a pasta", "فتح المجلد", "फ़ोल्डर खोलें", "ফোল্ডার খুলুন", "فولڈر کھولیں", "打开文件夹")
         ' FMSWIN-1208: a scheduled backup of a FileDO backup set.
         Add("Набор резервного копирования восстанавливается в самой FileDO.",

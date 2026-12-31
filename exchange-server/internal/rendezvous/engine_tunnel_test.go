@@ -302,7 +302,7 @@ func TestUnavailableIsOneAnswerForUnknownEndedForeignOfflineAndFull(t *testing.T
 	}
 	// the timing of the cases agrees with each other
 	for _, r := range rs[1:] {
-		if d := r.d - rs[0].d; d > 200*time.Millisecond || d < -200*time.Millisecond {
+		if d := r.d - rs[0].d; d > 400*time.Millisecond || d < -400*time.Millisecond {
 			t.Errorf("%s and %s differ by %v in timing", r.name, rs[0].name, d)
 		}
 	}

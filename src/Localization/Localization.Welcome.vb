@@ -309,7 +309,7 @@ Partial Public NotInheritable Class Localization
             "Abre a configuração passo a passo: idioma, fundo, organização, exclusão e associações de arquivos.", "يفتح الإعداد خطوة بخطوة: اللغة والخلفية والفرز والحذف وارتباطات الملفات.", "चरण-दर-चरण सेटअप खुलता है: भाषा, पृष्ठभूमि, छँटाई, मिटाना और फ़ाइल संबंध।", "ধাপে ধাপে সেটআপ খোলে: ভাষা, পটভূমি, বাছাই, মোছা ও ফাইল সংযোগ।",
             "مرحلہ وار سیٹ اپ کھولتا ہے: زبان، پس منظر، ترتیب، حذف اور فائل ایسوسی ایشنز۔", "打开分步设置：语言、背景、分拣、删除和文件关联。")
         Add("Папка больше не доступна. Выберите другую.",
-            "That folder is no longer available. Choose another one.", "Тека більше недоступна. Оберіть іншу.", "Dieser Ordner ist nicht mehr verfügbar. Wählen Sie einen anderen.",
+            "That folder is no longer available. Choose another one.", "Папка більше недоступна. Оберіть іншу.", "Dieser Ordner ist nicht mehr verfügbar. Wählen Sie einen anderen.",
             "La cartella non è più disponibile. Sceglierne un'altra.", "La carpeta ya no está disponible. Elija otra.", "Ce dossier n'est plus disponible. Choisissez-en un autre.",
             "Esta pasta não está mais disponível. Escolha outra.", "لم يعد هذا المجلد متاحاً. اختر مجلداً آخر.", "यह फ़ोल्डर अब उपलब्ध नहीं है। कोई और चुनें।",
             "এই ফোল্ডারটি আর পাওয়া যাচ্ছে না। অন্যটি বেছে নিন।", "یہ فولڈر اب دستیاب نہیں۔ کوئی اور چنیں۔", "该文件夹已不可用，请选择其他文件夹。")

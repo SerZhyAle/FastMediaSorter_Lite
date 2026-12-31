@@ -65,12 +65,13 @@
     <DefineConstants Condition="'$(DefineConstants)' == ''">FMS_DEBUG_LOGGING=True</DefineConstants>
   </PropertyGroup>
 
-  <!-- Publish model: self-contained single file (SPECIFICATION_SHARE_COMPANION_APP.md
-       §7.2). Only applied when publishing with -r win-x64; a plain build ignores it. -->
+  <!-- Publish model: framework-dependent multi-file x64 (cand-b2+host, FMSWIN-1568/1569).
+       The shared private .NET 10 runtime lives once in dotnet\, managed assemblies live in
+       app\, and the frozen exe name is the native Win32 hostfxr launcher (UseAppHost=false). -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
-    <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 
   <ItemGroup>
@@ -102,7 +103,7 @@
          would - the versioned package Sza.UiKit from the local feed (repository-root
          nuget.config; dist\nuget is packed by scripts/Pack-UiKit.ps1). The Compile include
          below is the program-side host adapter (src/UiKitHost), not kit source. -->
-    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <PackageReference Include="Sza.UiKit" Version="26.1231.0925" />
     <!-- FMSWIN-1404: committed local feed packages\atomicfile (SHARED_LIBRARIES.md section 9). -->
     <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
     <!-- FMSWIN-1353: committed local feed packages\activationkit (SHARED_LIBRARIES.md section 9). -->
@@ -110,7 +111,9 @@
     <!-- FMSWIN-1419: committed local feed packages\diagnosticskit (SHARED_LIBRARIES.md section 9). -->
     <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
     <!-- FMSWIN-1425: committed local feed packages\clipboardguard (SHARED_LIBRARIES.md section 9). -->
-    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.2339" />
+    <!-- FMSWIN-1583: committed local feed packages\appcommandskit (SHARED_LIBRARIES.md section 9). -->
+    <PackageReference Include="Sza.AppCommandsKit" Version="26.1230.1056" />
     <Compile Include="..\UiKitHost\**\*.vb" Link="UiKitHost\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
@@ -206,6 +209,7 @@
       so the two programs can never read a command line differently. The Share Manager adds only its own verb table
       (ShareManagerCommandTable), the one setting (the viewer's registry value, shared by both exes) and the words.
     -->
+    <Compile Include="..\AppCommands\AppCommandsProtocol.vb" Link="AppCommands\AppCommandsProtocol.vb" />
     <Compile Include="..\AppCommands\AppCommandsProfile.vb" Link="AppCommands\AppCommandsProfile.vb" />
     <Compile Include="..\AppCommands\AppCommandsSetting.vb" Link="AppCommands\AppCommandsSetting.vb" />
     <Compile Include="..\AppCommands\AppCommandsText.vb" Link="AppCommands\AppCommandsText.vb" />
@@ -248,6 +252,10 @@
     <Compile Include="..\Support\SitePages.vb" Link="Core\SitePages.vb" />
     <Compile Include="..\Support\AboutResources.vb" Link="Core\AboutResources.vb" />
     <Compile Include="..\Support\TempFolderSetting.vb" Link="Core\TempFolderSetting.vb" />
+    <!-- FMSWIN-1468: the Microsoft Defender exclusion engine (APP-COMMANDS section 22). Whole-file "#If Not NETFRAMEWORK"; no dependency. -->
+    <Compile Include="..\Support\AntivirusExclusion.vb" Link="Core\AntivirusExclusion.vb" />
+    <!-- FMSWIN-1469: the answers of the antivirus verbs, one copy for both programs. -->
+    <Compile Include="..\AppCommands\AntivirusCommands.vb" Link="AppCommands\AntivirusCommands.vb" />
     <Compile Include="..\SettingsNavIconPalette.vb" Link="Theming\SettingsNavIconPalette.vb" />
     <Compile Include="..\Icons\IconMap.vb" Link="Core\IconMap.vb" />
     <Compile Include="..\Icons\SvgPathData.vb" Link="Core\SvgPathData.vb" />
@@ -364,6 +372,7 @@
     <Compile Include="..\Resources\ClipboardPaste.vb" Link="Core\ClipboardPaste.vb" />
     <Compile Include="..\Resources\QrCodeDecoder.vb" Link="Core\QrCodeDecoder.vb" />
     <Compile Include="..\Resources\PhoneConnectionIntake.vb" Link="Core\PhoneConnectionIntake.vb" />
+    <Compile Include="..\Resources\CameraPresence.vb" Link="Core\CameraPresence.vb" />
     <Compile Include="..\Imaging\ImageSignature.vb" Link="Imaging\ImageSignature.vb" />
     <Compile Include="..\Imaging\AnimationHeader.vb" Link="Imaging\AnimationHeader.vb" />
     <Compile Include="..\Imaging\MagickReadGate.vb" Link="Imaging\MagickReadGate.vb" />

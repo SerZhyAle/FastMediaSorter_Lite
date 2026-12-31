@@ -16,9 +16,10 @@
 //	go run ./cmd/exchange-vectors -admin-ey [-commit <sha>]       print the separate 1.12 extended administration transcript (item EY)
 //	go run ./cmd/exchange-vectors -ws-negatives [-commit <sha>]   print the separate 1.11 WebSocket refusal vectors and tables (item EC)
 //	go run ./cmd/exchange-vectors -listeners-full [-commit <sha>] print the separate 1.38 listenersFull transcript, two vectors (item IF)
+//	go run ./cmd/exchange-vectors -broadcast-listeners [-commit <sha>] print the separate 1.58 broadcast-listeners transcript (item KA)
 //	go run ./cmd/exchange-vectors -replaced-control-stream [-commit <sha>] print the separate 1.41 replaced-control-stream transcript (items IJ-IL)
 //
-// -settings, -settings-sealed, -notes, -schedule, -command, -tickets, -files, -file-resume, -circle, -admin-ey, -ws-negatives, -listeners-full and -replaced-control-stream each print one separate file to standard output and write nothing
+// -settings, -settings-sealed, -notes, -schedule, -command, -tickets, -files, -file-resume, -circle, -admin-ey, -ws-negatives, -listeners-full, -broadcast-listeners and -replaced-control-stream each print one separate file to standard output and write nothing
 // else: they never touch the adopted 1.1 corpus in -out, ignore -check and -out, and are not combined with each other.
 //
 // The generator is the only author of these files: a hand edit is detected by the hash in PROVENANCE.txt,
@@ -57,18 +58,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	adminEY := fs.Bool("admin-ey", false, "print the extended administration transcript (DEVICE-EXCHANGE 1.12 item EY) without changing the adopted 1.1 corpus")
 	wsNegatives := fs.Bool("ws-negatives", false, "print the WebSocket refusal transcripts and tables (DEVICE-EXCHANGE 1.11 item EC) without changing the adopted 1.1 corpus")
 	listenersFull := fs.Bool("listeners-full", false, "print the listenersFull transcript, two vectors (DEVICE-EXCHANGE 1.38 item IF) without changing the adopted 1.1 corpus")
+	broadcastListeners := fs.Bool("broadcast-listeners", false, "print the broadcast-listeners transcript (DEVICE-EXCHANGE 1.58 item KA) without changing the adopted 1.1 corpus")
 	replacedControlStream := fs.Bool("replaced-control-stream", false, "print the replaced-control-stream transcript (DEVICE-EXCHANGE 1.41 items IJ-IL) without changing the adopted 1.1 corpus")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	asked := 0
-	for _, on := range []bool{*settings, *settingsSealed, *notes, *schedule, *command, *tickets, *filesFlag, *fileResumeFlag, *circleFlag, *adminEY, *wsNegatives, *listenersFull, *replacedControlStream} {
+	for _, on := range []bool{*settings, *settingsSealed, *notes, *schedule, *command, *tickets, *filesFlag, *fileResumeFlag, *circleFlag, *adminEY, *wsNegatives, *listenersFull, *broadcastListeners, *replacedControlStream} {
 		if on {
 			asked++
 		}
 	}
 	if asked > 1 {
-		fmt.Fprintln(stderr, "-settings, -settings-sealed, -notes, -schedule, -command, -tickets, -files, -file-resume, -circle, -admin-ey, -ws-negatives, -listeners-full and -replaced-control-stream each print one transcript: ask for one of them")
+		fmt.Fprintln(stderr, "-settings, -settings-sealed, -notes, -schedule, -command, -tickets, -files, -file-resume, -circle, -admin-ey, -ws-negatives, -listeners-full, -broadcast-listeners and -replaced-control-stream each print one transcript: ask for one of them")
 		return 2
 	}
 	if asked == 1 {
@@ -105,6 +107,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		if *listenersFull {
 			name, generateOne = "listeners-full", func() ([]byte, error) { return generateListenersFullTranscript(*commit) }
+		}
+		if *broadcastListeners {
+			name, generateOne = "broadcast-listeners", func() ([]byte, error) { return generateBroadcastListenersTranscript(*commit) }
 		}
 		if *replacedControlStream {
 			name, generateOne = "replaced-control-stream", func() ([]byte, error) { return generateReplacedControlStreamTranscript(*commit) }

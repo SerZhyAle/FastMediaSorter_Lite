@@ -306,6 +306,17 @@ Partial Public Class Main_Form
         If Not TextEditorAllowsLeaving(Sub() ReadShowMediaFile(read_Mode_Type, is_Auto_Skip, is_Continuation, bypass_Throttle)) Then Return
 #End If
 
+#If Not NETFRAMEWORK Then
+        ' FMSWIN-1453: on a held folder "next" (Space, Right) shows the first file, and there is no file to delete.
+        If IsFolderHeld() Then
+            If read_Mode_Type = Mode_Delete Then Return
+            If read_Mode_Type = Mode_Next Then
+                read_Mode_Type = Mode_SetFile
+                current_File_Index = 0
+            End If
+        End If
+#End If
+
         If Not is_Continuation Then media_View_Count += 1
 
         If Not is_Folder_Read_Required Then
@@ -1553,6 +1564,7 @@ Partial Public Class Main_Form
             If is_Vlc_Playing Then StopVlcPlayback()
             SecureReleaseCurrent()
         End If
+        ReleaseRemoteStreamBeforeNextMedia()
 #End If
 
         Dim previous_File_Name As String = Current_File_Name
@@ -1595,16 +1607,22 @@ Partial Public Class Main_Form
                 ' drops the entry from the list, so every page of a comic would fall out of
                 ' it one flip at a time. The same holds for a remote resource's file, which
                 ' is not here until it is fetched (006 PV-4). A no-op for a plain file.
-                If Not Await EnsureEntryLocal(Current_File_Name) Then Return
+                Dim stream_Outcome As RemoteStreamPrepareOutcome = Await TryPrepareRemoteStreamAsync(Current_File_Name)
+                If stream_Outcome = RemoteStreamPrepareOutcome.Cancelled Then Return
+                If stream_Outcome <> RemoteStreamPrepareOutcome.Ready Then
+                    If Not Await EnsureEntryLocal(Current_File_Name) Then Return
+                End If
                 ' An entry the archive REFUSED (too large, bomb, encrypted, unreadable) is not
                 ' a vanished file: it keeps its place in the list and its reason on screen,
                 ' and the dispatch below shows it as refused (audit 052 A-12/G-05).
                 Dim entry_Refused As Boolean = IsArchiveEntryRefused(Current_File_Name)
+                Dim entry_Streamed As Boolean = IsRemoteStreamReadyFor(Current_File_Name)
 #Else
                 Dim entry_Refused As Boolean = False
+                Dim entry_Streamed As Boolean = False
 #End If
 
-                If Not entry_Refused AndAlso Not String.IsNullOrEmpty(Current_File_Name) AndAlso Not File.Exists(Current_File_Name) Then
+                If Not entry_Refused AndAlso Not entry_Streamed AndAlso Not String.IsNullOrEmpty(Current_File_Name) AndAlso Not File.Exists(Current_File_Name) Then
 
                     ' Straight after an undo the file may still be travelling back (the
                     ' worker is moving it): that is not a stale entry, so leave the list
@@ -1671,7 +1689,11 @@ Partial Public Class Main_Form
                         ' The substitute has not been past the extraction either; without
                         ' this an archive entry taken here was dropped as "missing" too
                         ' (audit 052 A-12).
-                        If Not Await EnsureEntryLocal(Current_File_Name) Then Return
+                        Dim adj_Stream_Outcome As RemoteStreamPrepareOutcome = Await TryPrepareRemoteStreamAsync(Current_File_Name)
+                        If adj_Stream_Outcome = RemoteStreamPrepareOutcome.Cancelled Then Return
+                        If adj_Stream_Outcome <> RemoteStreamPrepareOutcome.Ready Then
+                            If Not Await EnsureEntryLocal(Current_File_Name) Then Return
+                        End If
 #End If
                     Else
                         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0977: No more files available")
@@ -1704,7 +1726,11 @@ Partial Public Class Main_Form
 #If Not NETFRAMEWORK Then
                 ' Same reason as above: this branch reaches a file without going past the
                 ' existence check, and inside an archive nothing is on disk until asked.
-                If Not Await EnsureEntryLocal(Current_File_Name) Then Return
+                Dim rec_Stream_Outcome As RemoteStreamPrepareOutcome = Await TryPrepareRemoteStreamAsync(Current_File_Name)
+                If rec_Stream_Outcome = RemoteStreamPrepareOutcome.Cancelled Then Return
+                If rec_Stream_Outcome <> RemoteStreamPrepareOutcome.Ready Then
+                    If Not Await EnsureEntryLocal(Current_File_Name) Then Return
+                End If
 #End If
             End If
 
@@ -1961,8 +1987,8 @@ Partial Public Class Main_Form
             lbl_Current_File.Text = ""
 #If Not NETFRAMEWORK Then
             ' The surface says it (below) and the status line repeats it as information, not as a warning:
-            ' the same state must not read as two different severities (124 UX-206/UX-209, FMSWIN-1066).
-            Notify(EmptyStateRules.StatusText(CurrentEmptyFolderHiddenSummary()), NotifyLevel.Info)
+            ' the same state must not read as two different severities (124 UX-206/UX-209, FMSWIN-1066, FMSWIN-1503).
+            Notify(EmptyStateRules.StatusText(CurrentEmptyFolderHiddenSummary(), ActiveRemoteSubfolderCount()), NotifyLevel.Info)
 #Else
             lbl_Status.Text = Localization.T("! Нет файлов в папке")
 #End If

@@ -160,7 +160,7 @@ Partial Public NotInheritable Class Localization
             "视频处理需要 FFmpeg（约 {0} MB）。它将从项目网站下载并保存在本地。FFmpeg 是 GPL 许可下的自由软件。现在下载吗？")
         Add("Для создания видео нужен FFmpeg (около {0} МБ). Он будет загружен с сайта проекта и сохранён в папке программы. FFmpeg - свободная программа под лицензией GPL. Загрузить сейчас?",
             "Creating a video needs FFmpeg (about {0} MB). It will be downloaded from the project's own site and kept in the application's folder. FFmpeg is free software under the GPL. Download it now?",
-            "Для створення відео потрібен FFmpeg (близько {0} МБ). Його буде завантажено із сайту проєкту та збережено в теці програми. FFmpeg - вільна програма під ліцензією GPL. Завантажити зараз?",
+            "Для створення відео потрібен FFmpeg (близько {0} МБ). Його буде завантажено із сайту проєкту та збережено в папці програми. FFmpeg - вільна програма під ліцензією GPL. Завантажити зараз?",
             "Zum Erstellen eines Videos wird FFmpeg benötigt (etwa {0} MB). Es wird von der Projektseite geladen und im Programmordner abgelegt. FFmpeg ist freie Software unter der GPL. Jetzt herunterladen?",
             "Per creare un video serve FFmpeg (circa {0} MB). Verrà scaricato dal sito del progetto e salvato nella cartella del programma. FFmpeg è software libero con licenza GPL. Scaricarlo ora?",
             "Para crear un vídeo hace falta FFmpeg (unos {0} MB). Se descargará del sitio del proyecto y se guardará en la carpeta del programa. FFmpeg es software libre con licencia GPL. ¿Descargarlo ahora?",
@@ -423,7 +423,7 @@ Partial Public NotInheritable Class Localization
             "Legendas seguintes", "الترجمة التالية", "अगले उपशीर्षक",
             "পরবর্তী সাবটাইটেল", "اگلے سب ٹائٹل", "下一字幕")
         Add("Копировать в папку {0}",
-            "Copy to folder {0}", "Копіювати до теки {0}", "In Ordner {0} kopieren",
+            "Copy to folder {0}", "Копіювати до папки {0}", "In Ordner {0} kopieren",
             "Copia nella cartella {0}", "Copiar a la carpeta {0}", "Copier vers le dossier {0}",
             "Copiar para a pasta {0}", "النسخ إلى المجلد {0}", "फ़ोल्डर {0} में कॉपी करें",
             "ফোল্ডার {0}-এ কপি করুন", "فولڈر {0} میں کاپی کریں", "复制到文件夹 {0}")

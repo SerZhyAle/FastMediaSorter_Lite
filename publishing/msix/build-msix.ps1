@@ -2,11 +2,15 @@
     Builds an MSIX package for Fast Media Sorter & Sharing for Windows (Microsoft Store / sideload).
 
     What it does:
-      1. Builds Release with MSBuild (unless -NoBuild) and locates FastMediaSorter_LITE.exe.
-      2. Derives a Store-legal 4-part version (revision forced to 0) from the exe's YY.M.D.HHmm stamp.
-      3. Stages the full offline payload (exe + LibVLC + tessdata + flags, minus *.pdb/*.xml) and
-         copies the viewer and Share Manager logo PNGs and their scale and target-size variants
-         from the PRODUCT-IDENTITY manifest.
+      1. Builds Release with MSBuild (unless -NoBuild) and publishes the .NET 10 x64 viewer
+         (framework-dependent multi-file into app\, plus a native Win32 hostfxr launcher).
+      2. Derives a Store-legal 4-part version (revision forced to 0) from FastMediaSorter_LITE.dll's
+         YY.M.D.HHmm stamp.
+      3. Stages the offline payload (viewer + Share Manager launchers, app\ assemblies, one shared
+         private dotnet\ .NET 10 runtime, LibVLC, tessdata, flags, FileDO, minus *.pdb/*.xml,
+         x86/net48 files, exchange\, and obsolete single-file root DLLs) and copies the viewer and
+         Share Manager logo PNGs and their scale and target-size variants from the PRODUCT-IDENTITY
+         manifest.
       4. Fills the AppxManifest.xml placeholders (Identity Name / Publisher / display name / version).
       5. Packs it into msix\dist\FastMediaSorter_LITE-<version>-x64.msix with makeappx.
 
@@ -64,6 +68,7 @@ $MsixDir    = $PSScriptRoot
 # msix lives at <repo>\publishing\msix, so the repo root is two levels up.
 $RepoRoot   = Split-Path (Split-Path $MsixDir -Parent) -Parent
 . (Join-Path $RepoRoot 'scripts\lib\FileDoCli.ps1')
+. (Join-Path $RepoRoot 'scripts\lib\SharedRuntimeStaging.ps1')
 $Solution   = Join-Path $RepoRoot 'FastMediaSorter.sln'
 $ReleaseDir = Join-Path $RepoRoot ("bin\" + $Configuration)
 $IdentityManifest = Join-Path $RepoRoot 'assets\identity\identity-manifest.json'
@@ -152,31 +157,36 @@ if (-not $NoBuild) {
 # mainline: the manifest declares FastMediaSorter_LITE.exe, the Store gates by
 # architecture anyway, and the net48 x86 sibling exists for machines that cannot
 # get the package at all. msbuild only builds that sibling, so publish the
-# mainline here (self-contained single file) and package that.
+# mainline here (framework-dependent multi-file into app\ with a native Win32
+# hostfxr launcher sharing dotnet\ with the Share Manager) and package that.
 $ModernProj    = Join-Path $RepoRoot 'src\Modern\FastMediaSorter.Modern.vbproj'
 $ModernPublish = Join-Path $MsixDir 'modern-publish-tmp'
-Write-Host 'Publishing the .NET 10 x64 viewer (self-contained single-file)...' -ForegroundColor Cyan
+Write-Host 'Publishing the .NET 10 x64 viewer (framework-dependent shared runtime)...' -ForegroundColor Cyan
 if (Test-FileDoPath -Path $ModernPublish) { Remove-FileDoItem -Path $ModernPublish -Permanent }
 $versionArgs = @()
 if ($ReleaseVersion) { $versionArgs = @("-p:ReleaseVersion=$ReleaseVersion") }
 & dotnet publish $ModernProj -c Release -r win-x64 -o $ModernPublish -v minimal --nologo @versionArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish (modern viewer) failed (exit $LASTEXITCODE)." }
-$Exe = Join-Path $ModernPublish 'FastMediaSorter_LITE.exe'
-if (-not (Test-FileDoPath -Path $Exe)) { throw "FastMediaSorter_LITE.exe not found at $Exe (modern publish failed?)." }
+$modernDll = Join-Path $ModernPublish 'FastMediaSorter_LITE.dll'
+if (-not (Test-FileDoPath -Path $modernDll -PathType Leaf)) { throw "FastMediaSorter_LITE.dll not found at $modernDll (modern publish failed?)." }
 
 # --- 2. Store-legal version (revision must be 0) ---------------------------
-# Exe is stamped YY.M.D.HHmm. Map to Major.Minor.Build.0 within the 0..65535 per-part limit:
+# Managed assembly is stamped YY.M.D.HHmm. Map to Major.Minor.Build.0 within the 0..65535 per-part limit:
 #   Major = YY, Minor = M*100+D, Build = HHmm, Revision = 0  (monotonic over time, unique per minute).
 # PE FileVersionInfo metadata not exposed by FileDO; keep native.
-$fileVer = (Get-Item $Exe).VersionInfo.FileVersion
-$p = $fileVer.Split('.')
-if ($p.Count -lt 4) { throw "Unexpected exe version '$fileVer' (want YY.M.D.HHmm)." }
-$yy = [int]$p[0]; $m = [int]$p[1]; $d = [int]$p[2]; $hhmm = [int]$p[3]
+$vi = (Get-Item -LiteralPath $modernDll).VersionInfo
+$yy = [int]$vi.FileMajorPart; $m = [int]$vi.FileMinorPart; $d = [int]$vi.FileBuildPart; $hhmm = [int]$vi.FilePrivatePart
+if (($yy + $m + $d + $hhmm) -eq 0 -or ($vi.FileVersion -and $vi.FileVersion.Split('.').Count -lt 4)) {
+    throw "Unexpected FastMediaSorter_LITE.dll version '$($vi.FileVersion)' (want YY.M.D.HHmm)."
+}
+$fileVer = "$yy.$m.$d.$hhmm"
 $MsixVersion = "$yy.$($m*100+$d).$hhmm.0"
-# The stamp the package must read back as: the release tag's when one was pinned, else the exe's own, with
+# The stamp the package must read back as: the release tag's when one was pinned, else the DLL's own, with
 # HHmm padded to the four digits the checks expect (the resource keeps 0108 as 108).
 $PackageStamp = if ($ReleaseVersion) { $ReleaseVersion } else { '{0}.{1}.{2}.{3:0000}' -f $yy, $m, $d, $hhmm }
-Write-Host "Exe version $fileVer  ->  MSIX version $MsixVersion" -ForegroundColor Green
+$Exe = Join-Path $ModernPublish 'FastMediaSorter_LITE.exe'
+Build-SharedHostLauncher -RepoRoot $RepoRoot -App Viewer -Version $PackageStamp -OutputExe $Exe
+Write-Host "Viewer version $fileVer  ->  MSIX version $MsixVersion" -ForegroundColor Green
 
 # --- 3. Stage the offline payload ------------------------------------------
 if (Test-FileDoPath -Path $Stage) { Remove-FileDoItem -Path $Stage -Permanent }
@@ -194,6 +204,11 @@ $net48OnlyFiles = @(
     'Tesseract.dll', 'QRCoder.dll', 'System.Buffers.dll', 'System.Memory.dll',
     'System.Numerics.Vectors.dll', 'System.Runtime.CompilerServices.Unsafe.dll'
 )
+$obsoleteSingleFileRootDlls = @(
+    'D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll',
+    'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll'
+)
+$freshSharedRootFiles = @('FastMediaSorter_LITE.exe', 'FastMediaSorterCompanion.exe')
 $x86OnlyTrees = @('x86\', 'libvlc\win-x86\', 'runtimes\win-x86\', 'lib\net48\')
 # The exchange server (specification 133) is not part of the Store package in v1: the Store channel
 # is the viewer edition's and stays lean. A local build deploys its tree into bin\Release for
@@ -209,6 +224,9 @@ Get-FileDoFiles -Path $ReleaseDir -ExcludeHidden |
     ForEach-Object {
         $rel  = Get-RelativePath $ReleaseDir $_.fullPath
         if ($net48OnlyFiles -contains $rel) { return }
+        if ($obsoleteSingleFileRootDlls -contains $rel) { return }
+        if ($freshSharedRootFiles -contains $rel) { return }
+        if ($rel.StartsWith('app\', [StringComparison]::OrdinalIgnoreCase) -or $rel.StartsWith('dotnet\', [StringComparison]::OrdinalIgnoreCase)) { return }
         foreach ($tree in $x86OnlyTrees) { if ($rel.StartsWith($tree, [StringComparison]::OrdinalIgnoreCase)) { return } }
         foreach ($tree in $notInThisPackageTrees) { if ($rel.StartsWith($tree, [StringComparison]::OrdinalIgnoreCase)) { return } }
         $dest = Join-Path $Stage $rel
@@ -217,27 +235,12 @@ Get-FileDoFiles -Path $ReleaseDir -ExcludeHidden |
         Copy-FileDoItem -Source $_.fullPath -Destination $dest -Replace -Permanent
     }
 
-# The mainline exe (published above, not an msbuild output) - the one the manifest
-# points at. Its support trees came from the staged bin\Release tree above, but the
-# publish output itself is more than the exe: IncludeNativeLibrariesForSelfExtract is
-# false, so Magick.Native-Q8-x64.dll stays loose beside it and is what decodes
-# AVIF/HEIC/HEIF. Copy the output, not a single name.
-Get-FileDoFiles -Path $ModernPublish -Depth 1 -ExcludeHidden |
-    Where-Object { [IO.Path]::GetExtension($_.name) -notin '.pdb', '.xml' } |
-    ForEach-Object { Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $Stage $_.name) -Replace -Permanent }
-# Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
-# The user data folder is per-user under %LOCALAPPDATA%, never the read-only install directory.
-$loader = Join-Path $ModernPublish 'webview2\win-x64\WebView2Loader.dll'
-if (-not (Test-FileDoPath -Path $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
-[void](New-FileDoDirectory -Path (Join-Path $Stage 'webview2\win-x64'))
-Copy-FileDoItem -Source $loader -Destination (Join-Path $Stage 'webview2\win-x64') -Replace -Permanent
-# FMSWIN-1266: keep LGPL LibVLCSharp bindings as separate loose files under lib\net10\.
-[void](New-FileDoDirectory -Path (Join-Path $Stage 'lib\net10'))
-foreach ($binding in @('LibVLCSharp.dll', 'LibVLCSharp.WinForms.dll')) {
-    $bindingSrc = Join-Path $ModernPublish "lib\net10\$binding"
-    if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The modern publish output has no lib\net10\$binding." }
-    Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $Stage "lib\net10\$binding") -Replace -Permanent
-}
+# The mainline viewer (published above, not an msbuild output) - managed assemblies in app\,
+# native libraries in root (Magick.Native-Q8-x64.dll, pdfium.dll), WebView2 loader in
+# webview2\win-x64\, LGPL LibVLCSharp bindings in lib\net10\, and the native Win32 hostfxr
+# launcher exe in root.
+Copy-SharedManagedPublish -PublishDir $ModernPublish -TargetDir $Stage -App Viewer
+Copy-FileDoItem -Source $Exe -Destination (Join-Path $Stage 'FastMediaSorter_LITE.exe') -Replace -Permanent
 Remove-FileDoItem -Path $ModernPublish -Permanent -IgnoreErrors
 foreach ($extra in 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') {
     $src = Join-Path $RepoRoot $extra
@@ -245,13 +248,15 @@ foreach ($extra in 'README.md', 'LICENSE', 'THIRD-PARTY-NOTICES.txt') {
 }
 
 # Android Folder Share payload: the Companion app (Share Manager, net10) published
-# self-contained next to the viewer exe, plus the committed Go SFTP worker under
-# companion\. The manifest declares both as <Application> nodes; these are their files.
+# framework-dependent into app\ plus its native Win32 hostfxr launcher sharing dotnet\
+# with the viewer exe, and the committed Go SFTP worker under companion\. The manifest
+# declares both as <Application> nodes; these are their files.
 $companionProj = Join-Path $RepoRoot 'src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj'
 $companionPub  = Join-Path $MsixDir 'companion-publish-tmp'
-Write-Host 'Publishing Companion (Share Manager, net10 self-contained)...'
+$companionVersionArgs = @("-p:ReleaseVersion=$PackageStamp")
+Write-Host 'Publishing Companion (Share Manager, net10 shared runtime)...'
 # The Google Drive pair (L0308 section 2.1): MSBuild reads the environment variables FmsDriveClientId and
-# FmsDriveClientSecret as the properties that emit the exe's AssemblyMetadata. They are set for this publish
+# FmsDriveClientSecret as the properties that emit the assembly's AssemblyMetadata. They are set for this publish
 # only and removed in finally, so nothing later in the script (or the shell) holds them.
 $driveId = ''; $driveSecret = ''
 if ($DriveClientJson) {
@@ -270,22 +275,28 @@ try {
     if ($driveId -and $driveSecret) { $env:FmsDriveClientId = $driveId; $env:FmsDriveClientSecret = $driveSecret }
     # Non-FS Env: provider; keep native.
     else { Remove-Item Env:FmsDriveClientId, Env:FmsDriveClientSecret -ErrorAction SilentlyContinue }
-    & dotnet publish $companionProj -c Release -r win-x64 -o $companionPub -v minimal --nologo @versionArgs
+    & dotnet publish $companionProj -c Release -r win-x64 -o $companionPub -v minimal --nologo @companionVersionArgs
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish (Companion) failed (exit $LASTEXITCODE)." }
 } finally {
     # the shell gets back exactly what it had (usually nothing)
     $env:FmsDriveClientId = $priorDriveId; $env:FmsDriveClientSecret = $priorDriveSecret
     $driveId = $null; $driveSecret = $null; $priorDriveId = $null; $priorDriveSecret = $null
 }
+$companionDll = Join-Path $companionPub 'FastMediaSorterCompanion.dll'
+if (-not (Test-FileDoPath -Path $companionDll -PathType Leaf)) { throw "Companion managed assembly not found at $companionDll after publish." }
 $companionExe = Join-Path $companionPub 'FastMediaSorterCompanion.exe'
-if (-not (Test-FileDoPath -Path $companionExe)) { throw "Companion exe not found at $companionExe after publish." }
+Build-SharedHostLauncher -RepoRoot $RepoRoot -App Companion -Version $PackageStamp -OutputExe $companionExe
 $driveExpect = if ($AllowUnconfiguredDrive) { $null } else { 'Configured' }
 if ($driveExpect) {
     & pwsh -NoProfile -File (Join-Path $RepoRoot 'scripts\Test-DriveClientArtifact.ps1') -Path $companionExe -Expect Configured
     if ($LASTEXITCODE -ne 0) { throw "The published Share Manager carries no usable Google Drive client (the check's lines above say why). Check the client file or the two FMS_DRIVE_CLIENT_* variables and build again." }
 }
-Copy-FileDoItem -Source $companionExe -Destination $Stage -Replace -Permanent
+Copy-SharedManagedPublish -PublishDir $companionPub -TargetDir $Stage -App Companion
+Copy-FileDoItem -Source $companionExe -Destination (Join-Path $Stage 'FastMediaSorterCompanion.exe') -Replace -Permanent
 Remove-FileDoItem -Path $companionPub -Permanent
+
+# Stage the single shared .NET 10 runtime once for both mainline programs.
+Stage-SharedDotNetRuntime -Destination $Stage | Out-Null
 
 $workerSrc = Join-Path $RepoRoot 'payload\companion'
 if (-not (Test-FileDoPath -Path (Join-Path $workerSrc 'fms-share-worker.exe'))) { throw "SFTP worker missing at $workerSrc (should be committed in the repo)." }
@@ -314,6 +325,34 @@ if (Test-FileDoPath -Path (Join-Path $Stage 'exchange')) {
 if (-not (Test-FileDoPath -Path (Join-Path $Stage 'filedo\filedo.exe'))) {
     throw "The MSIX stage carries no filedo\filedo.exe - FileDO ships in every package (FMSWIN-0975)."
 }
+# Shared .NET 10 runtime invariants (FMSWIN-1571): both managed app DLLs and one dotnet\ runtime
+# tree present; no x86/net48 artifacts or obsolete single-file root DLLs.
+foreach ($reqApp in @('app\FastMediaSorter_LITE.dll', 'app\FastMediaSorterCompanion.dll')) {
+    if (-not (Test-FileDoPath -Path (Join-Path $Stage $reqApp) -PathType Leaf)) {
+        throw "The MSIX stage is missing $reqApp."
+    }
+}
+foreach ($rtCheck in @(
+    @{ Dir = 'dotnet\host\fxr'; Leaf = 'hostfxr.dll'; Pattern = 'dotnet\host\fxr\<ver>\hostfxr.dll' },
+    @{ Dir = 'dotnet\shared\Microsoft.NETCore.App'; Leaf = 'coreclr.dll'; Pattern = 'dotnet\shared\Microsoft.NETCore.App\<ver>\coreclr.dll' },
+    @{ Dir = 'dotnet\shared\Microsoft.WindowsDesktop.App'; Leaf = 'System.Windows.Forms.dll'; Pattern = 'dotnet\shared\Microsoft.WindowsDesktop.App\<ver>\System.Windows.Forms.dll' }
+)) {
+    $rtBase = Join-Path $Stage $rtCheck.Dir
+    $rtOk = $false
+    if (Test-FileDoPath -Path $rtBase -PathType Container) {
+        foreach ($d in @(Get-FileDoDirectories -Path $rtBase -Depth 1)) {
+            if (Test-FileDoPath -Path (Join-Path $d.fullPath $rtCheck.Leaf) -PathType Leaf) { $rtOk = $true; break }
+        }
+    }
+    if (-not $rtOk) { throw "The MSIX stage is missing shared .NET 10 runtime file '$($rtCheck.Pattern)'." }
+}
+foreach ($forbidden in @('FastMediaSorter_x86.exe', 'FastMediaSorter_x86.exe.config', 'x86', 'libvlc\win-x86', 'runtimes\win-x86', 'lib\net48') + $obsoleteSingleFileRootDlls) {
+    if (Test-FileDoPath -Path (Join-Path $Stage $forbidden)) {
+        throw "The MSIX stage carries forbidden x86/net48/obsolete path '$forbidden'."
+    }
+}
+& (Join-Path $RepoRoot 'scripts\Test-ArtifactVersion.ps1') -Expect $PackageStamp -Path "$Stage\FastMediaSorter_LITE.exe,$Stage\FastMediaSorterCompanion.exe"
+if ($LASTEXITCODE -ne 0) { throw "The MSIX stage launchers or managed assemblies do not carry $PackageStamp (exit $LASTEXITCODE)." }
 # Specification 270: no ImageSharp in the staged programs or bundles, Magick.Native beside the
 # mainline and the Share Manager as one separate file, notices that name what ships.
 & (Join-Path $RepoRoot 'scripts\Test-ImageBackendArtifacts.ps1') -Path $Stage
@@ -324,6 +363,8 @@ if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the image backend
 if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the WebView2 host of specification 275 (exit $LASTEXITCODE)." }
 & (Join-Path $RepoRoot 'scripts\Test-LibVlcComplianceArtifacts.ps1') -Path $Stage
 if ($LASTEXITCODE -ne 0) { throw "The MSIX stage does not hold the LibVLC compliance rules of FMSWIN-1266 (exit $LASTEXITCODE)." }
+& (Join-Path $RepoRoot 'scripts\Test-ViewerStartGate.ps1') -Path $Stage
+if ($LASTEXITCODE -ne 0) { throw "The MSIX stage viewer failed the startup gate of FMSWIN-1484 (exit $LASTEXITCODE)." }
 $strayExchange = @(Get-FileDoFiles -Path $Stage -Name 'fms-exchange-server*')
 if ($strayExchange.Count -gt 0) {
     throw "The MSIX stage carries the exchange server binary ($($strayExchange[0].fullPath)) - it is not part of the Store package."

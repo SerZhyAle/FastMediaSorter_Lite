@@ -29,7 +29,9 @@
     <!-- FMSWIN-1419: committed local feed packages\diagnosticskit. -->
     <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
     <!-- FMSWIN-1425: committed local feed packages\clipboardguard. -->
-    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.2339" />
+    <!-- FMSWIN-1583: committed local feed packages\appcommandskit. -->
+    <PackageReference Include="Sza.AppCommandsKit" Version="26.1230.1056" />
   </ItemGroup>
 
   <ItemGroup>

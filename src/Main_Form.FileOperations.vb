@@ -457,6 +457,8 @@ Partial Public Class Main_Form
         ' way to crash inside libvlc. Order is the whole of the rule
         ' (026_SPECIFICATION_SECURE_CONTAINER_FD_SEC_DOTNET10.md §5.2).
         SecureReleaseCurrent()
+        WaitForPendingVlcStop()
+        DisposeRemoteStreamNow()
         ReleasePdfDocument()
         ReleaseEpubReader()
         ReleaseHtmlView()
@@ -477,6 +479,7 @@ Partial Public Class Main_Form
     ''' </summary>
     Private Sub ReleasePictureBoxMedia(box_Index As Integer)
 #If Not NETFRAMEWORK Then
+        StopWebpStreamingOnBox(box_Index)
         ' Disposed here, never offered to the cache (014 U-01): whoever releases a box is about
         ' to move or delete the file, or has found it unreadable - no picture of it is worth keeping.
         ForgetBoxOrigin(box_Index)
@@ -873,7 +876,12 @@ Partial Public Class Main_Form
             ' program, a share error, an ACL: the picture was disposed and nothing showed it
             ' again, so the user faced a blank window with an error line (audit 057.S06-4).
             ' Show the file the list still names, then put the error line back on top.
+#If Not NETFRAMEWORK Then
+            If media_Released AndAlso Not String.IsNullOrEmpty(Current_File_Name) AndAlso
+               (File.Exists(Current_File_Name) OrElse IsUncachedRemoteEntry(Current_File_Name)) Then
+#Else
             If media_Released AndAlso Not String.IsNullOrEmpty(Current_File_Name) AndAlso File.Exists(Current_File_Name) Then
+#End If
                 Try
                     ReadShowMediaFile(Mode_SetFile)
                 Catch show_Ex As Exception

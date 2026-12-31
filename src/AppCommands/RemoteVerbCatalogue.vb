@@ -5,6 +5,7 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Collections.Generic
+Imports Sza.AppCommandsKit
 
 ' REMOTE-CONTROL 0.6 rules 6, 7 and 13 (ticket FMSWIN-0373 P6): the bridge from a program's APP-COMMANDS table to what a target
 ' may be asked from another device of the account.
@@ -57,15 +58,15 @@ Namespace AppCommands
         End Function
 
         ''' <summary>The entries of the manifest that carry <c>remote</c> and pass the fail-closed filter, in manifest order.</summary>
-        Friend Function RemoteEntries(manifest As CommandManifest) As List(Of CommandSpec)
-            Dim admitted As New List(Of CommandSpec)()
+        Friend Function RemoteEntries(manifest As AppCommandManifest) As List(Of AppManifestCommand)
+            Dim admitted As New List(Of AppManifestCommand)()
             Scan(manifest, admitted, Nothing, Nothing)
             Return admitted
         End Function
 
         ''' <summary>One line per entry that carries <c>remote</c> and was left out, with the reason; empty when every remote entry is
         ''' admitted. A verb without <c>remote</c> is not a violation, it is simply not remote.</summary>
-        Friend Function Violations(manifest As CommandManifest) As List(Of String)
+        Friend Function Violations(manifest As AppCommandManifest) As List(Of String)
             Dim problems As New List(Of String)()
             Scan(manifest, Nothing, Nothing, problems)
             Return problems
@@ -73,7 +74,7 @@ Namespace AppCommands
 
         ''' <summary>The catalogue the decision core reads: one <see cref="RemoteControlVerbInfo"/> per admitted entry, with its
         ''' risk, its confirm and the names of all its args (an args member outside that set is bad-argument, rule R5).</summary>
-        Friend Function Build(manifest As CommandManifest) As RemoteControlVerbCatalogue
+        Friend Function Build(manifest As AppCommandManifest) As RemoteControlVerbCatalogue
             Dim infos As New List(Of RemoteControlVerbInfo)()
             Scan(manifest, Nothing, infos, Nothing)
             Return New RemoteControlVerbCatalogue(infos)
@@ -84,28 +85,36 @@ Namespace AppCommands
         ''' entry gains <c>remote.returns</c> without mutating the source manifest or top-level <c>returns[]</c>.
         ''' REMOTE-CONTROL 0.20 rule 7 optionally attaches localized <c>remote.title</c>, argument <c>title</c>, and live
         ''' per-controller <c>remote.access</c>.</summary>
-        Friend Function RemoteManifest(manifest As CommandManifest,
+        Friend Function RemoteManifest(manifest As AppCommandManifest,
                                        Optional restartReturns As String = Nothing,
                                        Optional langTag As String = Nothing,
                                        Optional titleOf As Func(Of String, String, String) = Nothing,
                                        Optional argTitleOf As Func(Of String, String, String, String) = Nothing,
-                                       Optional accessOf As Func(Of String, String) = Nothing) As CommandManifest
-            Dim view As New CommandManifest()
+                                       Optional accessOf As Func(Of String, String) = Nothing) As AppCommandManifest
+            Dim view As New AppCommandManifest()
             If manifest IsNot Nothing Then
+                view.SchemaVersion = manifest.SchemaVersion
                 view.Product = manifest.Product
                 view.Exe = manifest.Exe
                 view.CliVersion = manifest.CliVersion
-                For Each spec As CommandSpec In RemoteEntries(manifest)
-                    Dim copy As CommandSpec = RemoteEntry(spec, langTag, argTitleOf)
+                For Each spec As AppManifestCommand In RemoteEntries(manifest)
+                    Dim copy As AppManifestCommand = RemoteEntry(spec, langTag, argTitleOf)
                     If copy.Remote IsNot Nothing Then
-                        Dim returnsVal As String = Nothing
+                        Dim returnsVal As String = copy.Remote.Returns
                         If String.Equals(spec.Name, "device restart", StringComparison.Ordinal) AndAlso
                            DeviceRestartReturn.IsKnown(restartReturns) Then
                             returnsVal = restartReturns
                         End If
-                        Dim titleVal As String = If(titleOf Is Nothing, Nothing, TrimTitle(titleOf.Invoke(spec.Name, langTag), 40))
-                        Dim accessVal As String = NormalizeAccessToken(If(accessOf Is Nothing, Nothing, accessOf.Invoke(spec.Name)))
-                        copy.Remote = copy.Remote.WithMetadata(returnsVal, titleVal, accessVal)
+                        Dim titleVal As String = If(titleOf Is Nothing, copy.Remote.Title, TrimTitle(titleOf.Invoke(spec.Name, langTag), 40))
+                        Dim accessVal As String = NormalizeAccessToken(If(accessOf Is Nothing, copy.Remote.Access, accessOf.Invoke(spec.Name)))
+                        copy.Remote = New AppManifestRemote With {
+                            .Confirm = copy.Remote.Confirm,
+                            .Since = copy.Remote.Since,
+                            .Returns = returnsVal,
+                            .Title = titleVal,
+                            .Access = accessVal,
+                            .Extra = copy.Remote.Extra
+                        }
                     End If
                     view.Commands.Add(copy)
                 Next
@@ -129,43 +138,66 @@ Namespace AppCommands
 
         ''' <summary>One admitted entry as a controller sees it: every member of the manifest entry, with the local-only options
         ''' removed from args[], from oneOf[] and from the synopsis. The entry in the table is not changed.</summary>
-        Friend Function RemoteEntry(spec As CommandSpec,
+        Friend Function RemoteEntry(spec As AppManifestCommand,
                                     Optional langTag As String = Nothing,
-                                    Optional argTitleOf As Func(Of String, String, String, String) = Nothing) As CommandSpec
-            Dim copy As New CommandSpec With {
+                                    Optional argTitleOf As Func(Of String, String, String, String) = Nothing) As AppManifestCommand
+            Dim copy As New AppManifestCommand With {
                 .Name = spec.Name, .Forward = spec.Forward, .Audience = spec.Audience, .DefaultFor = spec.DefaultFor, .Summary = spec.Summary,
                 .Synopsis = LocalOptionTokens.Replace(If(spec.Synopsis, String.Empty), String.Empty),
                 .Risk = spec.Risk, .ColdStart = spec.ColdStart, .Wait = spec.Wait, .TimeoutMs = spec.TimeoutMs,
-                .Interactive = spec.Interactive, .Idempotent = spec.Idempotent, .Since = spec.Since, .Remote = spec.Remote}
+                .Interactive = spec.Interactive, .Idempotent = spec.Idempotent, .Since = spec.Since,
+                .Remote = If(spec.Remote Is Nothing, Nothing, New AppManifestRemote With {
+                    .Confirm = spec.Remote.Confirm,
+                    .Since = spec.Remote.Since,
+                    .Returns = spec.Remote.Returns,
+                    .Title = spec.Remote.Title,
+                    .Access = spec.Remote.Access,
+                    .Extra = spec.Remote.Extra
+                })}
             copy.Synopsis = System.Text.RegularExpressions.Regex.Replace(copy.Synopsis,
                 "\s*\|\s*--(target-file|file)\s+<path>(\.\.)?", String.Empty)
-            For Each spelling As String In spec.Aliases
-                Dim info As CommandAliasInfo = Nothing
-                spec.AliasInfo.TryGetValue(spelling, info)
-                copy.AddAlias(spelling, info)
-            Next
-            For Each arg As CommandArg In spec.Args
-                If arg.LocalOnly Then
+            copy.Aliases.AddRange(spec.Aliases)
+            For Each arg As AppManifestArg In spec.Args
+                If AppCommandsProtocol.IsLocalOnly(arg) Then
                     copy.Synopsis = System.Text.RegularExpressions.Regex.Replace(copy.Synopsis,
                         "\s*\[--" & System.Text.RegularExpressions.Regex.Escape(arg.Name) & "(\s+<[^>]*>)?\]", String.Empty)
                 ElseIf IsRemoteArg(arg.Name) Then
                     Dim argTitle As String = If(argTitleOf Is Nothing, Nothing, TrimTitle(argTitleOf.Invoke(spec.Name, arg.Name, langTag), 40))
-                    copy.Args.Add(If(String.IsNullOrEmpty(argTitle), arg, arg.WithTitle(argTitle)))
+                    If String.IsNullOrEmpty(argTitle) Then
+                        copy.Args.Add(arg)
+                    Else
+                        Dim argCopy As New AppManifestArg With {
+                            .Name = arg.Name,
+                            .Kind = arg.Kind,
+                            .Required = arg.Required,
+                            .DefaultValue = arg.DefaultValue,
+                            .Values = If(arg.Values Is Nothing, New List(Of String)(), New List(Of String)(arg.Values)),
+                            .Aliases = If(arg.Aliases Is Nothing, New List(Of String)(), New List(Of String)(arg.Aliases)),
+                            .Positional = arg.Positional,
+                            .Sensitive = arg.Sensitive,
+                            .RemoteData = arg.RemoteData,
+                            .Title = argTitle,
+                            .Description = arg.Description
+                        }
+                        AppCommandsProtocol.SetArrayItemsKind(argCopy, arg.ItemsKind)
+                        AppCommandsProtocol.MarkLocalOnly(argCopy, AppCommandsProtocol.IsLocalOnly(arg))
+                        copy.Args.Add(argCopy)
+                    End If
                 End If
             Next
-            For Each oneGroup As String() In spec.OneOf
+            For Each oneGroup As IReadOnlyList(Of String) In spec.OneOf
                 Dim kept As New List(Of String)()
                 For Each argName As String In oneGroup
                     Dim localOnly As Boolean = False
-                    For Each arg As CommandArg In spec.Args
+                    For Each arg As AppManifestArg In spec.Args
                         If String.Equals(arg.Name, argName, StringComparison.Ordinal) Then
-                            localOnly = arg.LocalOnly
+                            localOnly = AppCommandsProtocol.IsLocalOnly(arg)
                             Exit For
                         End If
                     Next
                     If IsRemoteArg(argName) AndAlso Not localOnly Then kept.Add(argName)
                 Next
-                If kept.Count > 0 Then copy.OneOf.Add(kept.ToArray())
+                If kept.Count > 0 Then copy.OneOf.Add(kept)
             Next
             copy.Returns.AddRange(spec.Returns)
             copy.ExitCodes.AddRange(spec.ExitCodes)
@@ -177,18 +209,19 @@ Namespace AppCommands
 
         ''' <summary>The compact JSON text of <see cref="RemoteManifest"/>: the data member of the answer to a remote
         ''' <c>commands</c> request.</summary>
-        Friend Function CommandsDataJson(manifest As CommandManifest,
+        Friend Function CommandsDataJson(manifest As AppCommandManifest,
                                          Optional restartReturns As String = Nothing,
                                          Optional langTag As String = Nothing,
                                          Optional titleOf As Func(Of String, String, String) = Nothing,
                                          Optional argTitleOf As Func(Of String, String, String, String) = Nothing,
                                          Optional accessOf As Func(Of String, String) = Nothing) As String
-            Return CommandJson.ToLine(RemoteManifest(manifest, restartReturns, langTag, titleOf, argTitleOf, accessOf).ToJson())
+            Return AppCommandsProtocol.ToJsonLine(
+                RemoteManifest(manifest, restartReturns, langTag, titleOf, argTitleOf, accessOf).ToJsonValue(AppManifestWriteOptions.Default))
         End Function
 
         ''' <summary>The answer to a remote <c>commands</c> request: status done, exit 0, and the remote view of the manifest as data
         ''' (REMOTE-CONTROL 0.6 rule 7; case R4 and R13: no verb that is not remote, and no test verb of a shipping build).</summary>
-        Friend Function CommandsAnswer(manifest As CommandManifest,
+        Friend Function CommandsAnswer(manifest As AppCommandManifest,
                                        Optional restartReturns As String = Nothing,
                                        Optional langTag As String = Nothing,
                                        Optional titleOf As Func(Of String, String, String) = Nothing,
@@ -197,10 +230,10 @@ Namespace AppCommands
             Return RemoteControlAnswer.Done(CommandsDataJson(manifest, restartReturns, langTag, titleOf, argTitleOf, accessOf))
         End Function
 
-        Private Sub Scan(manifest As CommandManifest, admitted As List(Of CommandSpec), infos As List(Of RemoteControlVerbInfo), problems As List(Of String))
+        Private Sub Scan(manifest As AppCommandManifest, admitted As List(Of AppManifestCommand), infos As List(Of RemoteControlVerbInfo), problems As List(Of String))
             If manifest Is Nothing Then Return
             Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
-            For Each spec As CommandSpec In manifest.Commands
+            For Each spec As AppManifestCommand In manifest.Commands
                 If spec Is Nothing OrElse spec.Remote Is Nothing Then Continue For
                 Dim name As String = If(spec.Name, String.Empty)
                 Dim info As RemoteControlVerbInfo = Nothing
@@ -219,7 +252,7 @@ Namespace AppCommands
             Next
         End Sub
 
-        Private Function TryAdmit(spec As CommandSpec, name As String, ByRef info As RemoteControlVerbInfo, ByRef problem As String) As Boolean
+        Private Function TryAdmit(spec As AppManifestCommand, name As String, ByRef info As RemoteControlVerbInfo, ByRef problem As String) As Boolean
             info = Nothing
             problem = Nothing
             If String.IsNullOrWhiteSpace(name) Then
@@ -228,9 +261,9 @@ Namespace AppCommands
             End If
             Dim confirm As RemoteControlConfirm
             Select Case spec.Remote.Confirm
-                Case CommandRemote.ConfirmGrant
+                Case AppManifestRemote.ConfirmGrant
                     confirm = RemoteControlConfirm.Grant
-                Case CommandRemote.ConfirmDevice
+                Case AppManifestRemote.ConfirmDevice
                     confirm = RemoteControlConfirm.Device
                 Case Else
                     problem = name & ": remote.confirm '" & If(spec.Remote.Confirm, String.Empty) & "' is neither grant nor device (rule 7)"
@@ -246,7 +279,7 @@ Namespace AppCommands
                 Return False
             End If
             Dim argNames As New List(Of String)()
-            For Each arg As CommandArg In spec.Args
+            For Each arg As AppManifestArg In spec.Args
                 If arg Is Nothing Then Continue For
                 If arg.Sensitive AndAlso Not arg.RemoteData Then
                     problem = name & ": takes a credential (--" & If(arg.Name, String.Empty) & ") and is never remote (rule 7)"
@@ -254,7 +287,7 @@ Namespace AppCommands
                 End If
                 ' 0.12 rule 6: a Sensitive argument that carries the explicit RemoteData marker (`open`'s target) is the
                 ' path-as-data case - the one credential-shaped argument a remote request may carry.
-                If Not arg.LocalOnly AndAlso IsRemoteArg(arg.Name) Then argNames.Add(arg.Name)
+                If Not AppCommandsProtocol.IsLocalOnly(arg) AndAlso IsRemoteArg(arg.Name) Then argNames.Add(arg.Name)
             Next
             info = New RemoteControlVerbInfo(name, risk, confirm, argNames)
             Return True

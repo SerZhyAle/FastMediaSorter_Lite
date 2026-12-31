@@ -64,6 +64,9 @@ Public NotInheritable Class ExchangeKitPublishRequest
     Public Property ResourceId As String = ""
     ''' <summary>True when the host configured an access PIN on this folder and refuses to publish it unlocked.</summary>
     Public Property RequirePin As Boolean
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: optional non-secret drive metadata for whole drives.
+    ''' Leave Nothing for single shared folders.</summary>
+    Public Property Drive As ExchangeKitResourceDrive = Nothing
 End Class
 
 ''' <summary>The result of one publish or unpublish call.</summary>
@@ -120,10 +123,11 @@ Friend NotInheritable Class ExchangeKitPublisher
         Public ListenPort As Integer
         Public State As ExchangeKitPublishedState
         Public LastRecipientRevision As Long
+        Public Drive As ExchangeResourceDrive
 
         Friend Sub New(resourceId As String, folderName As String, displayName As String, worker As ExchangeKitShareWorker,
                        requirePin As Boolean, pinProtected As Boolean, listenPort As Integer, state As ExchangeKitPublishedState,
-                       lastRecipientRevision As Long)
+                       lastRecipientRevision As Long, Optional drive As ExchangeResourceDrive = Nothing)
             Me.ResourceId = resourceId
             Me.FolderName = folderName
             Me.DisplayName = displayName
@@ -133,6 +137,7 @@ Friend NotInheritable Class ExchangeKitPublisher
             Me.ListenPort = listenPort
             Me.State = state
             Me.LastRecipientRevision = lastRecipientRevision
+            Me.Drive = drive
         End Sub
     End Class
 
@@ -214,11 +219,13 @@ Friend NotInheritable Class ExchangeKitPublisher
 
     ''' <summary>Seals <paramref name="accessJson"/> and builds the `sftp-share` record with `sealedAccess` and no
     ''' clear `access` (items DI, DP). False when sealing or record building fails. FMSWIN-1338: sets `recycleBin: true`
-    ''' only when <paramref name="recycleBin"/> is True (item JI, DEVICE-EXCHANGE 1.49).</summary>
+    ''' only when <paramref name="recycleBin"/> is True (item JI, DEVICE-EXCHANGE 1.49). FMSWIN-1505: emits `drive`
+    ''' only when <paramref name="drive"/> is non-Nothing (item JV, DEVICE-EXCHANGE 1.55).</summary>
     Friend Shared Function TryBuildRecord(resourceId As String, deviceId As String, folderName As String, displayName As String,
                                           accessJson As String, pinProtected As Boolean, ownKey As ExchangeDeviceKey,
                                           recipients As IReadOnlyList(Of ExchangeSealedRecipient), updatedAtUtc As DateTime,
-                                          ByRef recordJson As String, Optional recycleBin As Boolean = False) As Boolean
+                                          ByRef recordJson As String, Optional recycleBin As Boolean = False,
+                                          Optional drive As ExchangeResourceDrive = Nothing) As Boolean
         recordJson = ""
         If ownKey Is Nothing OrElse recipients Is Nothing OrElse recipients.Count = 0 Then Return False
         Dim info As ExchangeAccessInfo = Nothing
@@ -228,7 +235,7 @@ Friend NotInheritable Class ExchangeKitPublisher
         Dim name As String = If(displayName, "").Trim()
         If name.Length = 0 Then name = folderName
         Return ExchangeResourceRecordBuilder.TryBuild(resourceId, deviceId, name, "", "", Nothing, updatedAtUtc, recordJson,
-                                                      pinProtected, boxJson, info.Code.Fingerprint, info.Root, recycleBin:=recycleBin)
+                                                      pinProtected, boxJson, info.Code.Fingerprint, info.Root, recycleBin:=recycleBin, drive:=drive)
     End Function
 
     ''' <summary>Sends `InvalidatePinSessions` before unpublishing when any target is PIN-protected (item AH).</summary>
@@ -347,8 +354,9 @@ Friend NotInheritable Class ExchangeKitPublisher
                     Dim recipientRevision As Long = live.Sealed.Revision
                     Dim recordJson As String = ""
                     Dim recycleBin As Boolean = status.RecycleDeleteSupported AndAlso matchedRoot.RecycleBin
+                    Dim drive As ExchangeResourceDrive = If(request.Drive IsNot Nothing, request.Drive.ToCore(), Nothing)
                     If Not TryBuildRecord(resourceId, _deviceId, matchedRoot.Name, displayName, accessJson, matchedRoot.PinProtected,
-                                          ownKey, recipients, _nowUtc.Invoke(), recordJson, recycleBin) Then
+                                          ownKey, recipients, _nowUtc.Invoke(), recordJson, recycleBin, drive) Then
                         result = New ExchangeKitPublishResult(ExchangeKitPublishOutcome.Refused, resourceId)
                     Else
                         Dim reply As ExchangeEnvelope = Await live.RequestAsync(ExchangeMessages.Publish(recordJson),
@@ -363,7 +371,7 @@ Friend NotInheritable Class ExchangeKitPublisher
                                 HookSealedLocked(live)
                                 _resources(resourceId) = New EntryRecord(resourceId, matchedRoot.Name, displayName, worker,
                                                                          request.RequirePin, matchedRoot.PinProtected, status.ListenPort,
-                                                                         ExchangeKitPublishedState.Published, recipientRevision)
+                                                                         ExchangeKitPublishedState.Published, recipientRevision, drive)
                                 releaseCandidate = AdoptHeldLocked(held)
                             End SyncLock
                             _log.Invoke("Exchange kit: published resource " & ExchangeIds.ForLog(resourceId))
@@ -624,7 +632,7 @@ Friend NotInheritable Class ExchangeKitPublisher
                     Dim recordJson As String = ""
                     Dim recycleBin As Boolean = status.RecycleDeleteSupported AndAlso matchedRoot.RecycleBin
                     If Not TryBuildRecord(item.ResourceId, _deviceId, matchedRoot.Name, item.DisplayName, accessJson, matchedRoot.PinProtected,
-                                          ownKey, recipients, _nowUtc.Invoke(), recordJson, recycleBin) Then
+                                          ownKey, recipients, _nowUtc.Invoke(), recordJson, recycleBin, item.Drive) Then
                         SyncLock _stateGate
                             If _resources.ContainsKey(item.ResourceId) Then item.State = ExchangeKitPublishedState.Refused
                         End SyncLock

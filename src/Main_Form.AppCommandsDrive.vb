@@ -8,6 +8,7 @@ Imports System.IO
 Imports System.Runtime.InteropServices
 Imports System.Windows.Forms
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ' The viewer's drive-and-observe verbs of APP-COMMANDS (L0318): the six moves of the listing, the slideshow
 ' and the picture of the window. Each calls the ONE implementation the key or the button already uses -
@@ -26,13 +27,13 @@ Partial Public Class Main_Form
     Private NotInheritable Class AppDriveWatch
         Friend ReadOnly RequestId As String
         Friend ReadOnly Generation As Integer
-        Friend ReadOnly Finish As Action(Of CommandResponse)
+        Friend ReadOnly Finish As Action(Of AppCommandResponse)
         Friend ReadOnly DeadlineMs As Long
         Friend ReadOnly WithKind As Boolean
         Friend Replied As Boolean
         Friend Poll As System.Windows.Forms.Timer
 
-        Friend Sub New(requestId As String, generation As Integer, finish As Action(Of CommandResponse), deadlineMs As Long, withKind As Boolean)
+        Friend Sub New(requestId As String, generation As Integer, finish As Action(Of AppCommandResponse), deadlineMs As Long, withKind As Boolean)
             Me.RequestId = requestId
             Me.Generation = generation
             Me.Finish = finish
@@ -45,22 +46,22 @@ Partial Public Class Main_Form
     ' answers
     ' ---------------------------------------------------------------------------------------------
 
-    Private Shared Function DriveBusyAnswer(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.Busy, AppCommandsText.ForReason(CommandReasons.Busy))
+    Private Shared Function DriveBusyAnswer(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Busy, AppCommandsText.ForReason(AppCommandReason.Busy))
     End Function
 
-    Private Shared Function DriveBadArgumentAnswer(requestId As String, token As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
-            AppCommandsText.ForRefusal(New ParseRefusal With {.Reason = CommandReasons.BadArgument,
-                                                              .Detail = CommandLineParser.DetailBadValue, .Token = token}))
+    Private Shared Function DriveBadArgumentAnswer(requestId As String, token As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
+            AppCommandsText.ForRefusal(AppCommandRefusal.ForHost(AppCommandReason.BadArgument,
+                                                                 AppCommandsProtocol.DetailBadValue, token, Nothing, AppExitCode.Usage)))
     End Function
 
-    Private Shared Function DriveNothingShownAnswer(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Нет открытого файла."))
+    Private Shared Function DriveNothingShownAnswer(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Нет открытого файла."))
     End Function
 
-    Private Shared Function DriveFailedAnswer(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+    Private Shared Function DriveFailedAnswer(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
     End Function
 
     ''' <summary>A move the window cannot take now - what the key would be refused for, or would answer with a dialog that no
@@ -89,15 +90,15 @@ Partial Public Class Main_Form
     End Function
 
     ''' <summary>The place the window holds, as the moves and <c>file current</c> return it.</summary>
-    Private Function AppNavigationFacts(requestId As String, withPath As Boolean, withKind As Boolean) As CommandResponse
+    Private Function AppNavigationFacts(requestId As String, withPath As Boolean, withKind As Boolean) As AppCommandResponse
         Dim path As String = AppShownFilePath()
         If String.IsNullOrEmpty(path) Then Return DriveNothingShownAnswer(requestId)
-        Dim data As New fmsl.AppCommands.JsonObject()
-        If withPath Then data.Add("path", path)
-        data.Add("index", current_File_Index + 1)
-        data.Add("count", total_File_Count)
-        If withKind Then data.Add("kind", AppShownKind(path))
-        Return CommandResponse.Done(requestId,
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        If withPath Then data.Add("path", AppJsonValue.Text(path))
+        data.Add("index", AppJsonValue.Number(CLng(current_File_Index + 1)))
+        data.Add("count", AppJsonValue.Number(CLng(total_File_Count)))
+        If withKind Then data.Add("kind", AppJsonValue.Text(AppShownKind(path)))
+        Return AppCommandsProtocol.DoneResponse(requestId,
             Localization.TF("Показан файл {0} из {1}.", current_File_Index + 1, total_File_Count), data)
     End Function
 
@@ -105,14 +106,14 @@ Partial Public Class Main_Form
     ' file current / next / previous / first / last / goto
     ' ---------------------------------------------------------------------------------------------
 
-    Private Function ExecuteFileVerb(request As CommandRequest, parsed As ParsedCommand,
-                                     finish As Action(Of CommandResponse)) As CommandResponse
-        Dim verb As String = parsed.Spec.Name
+    Private Function ExecuteFileVerb(request As AppCommandRequest, parsed As AppParsedCommand,
+                                     finish As Action(Of AppCommandResponse)) As AppCommandResponse
+        Dim verb As String = parsed.Command.Name
         If verb = "file current" Then Return AppNavigationFacts(request.RequestId, True, True)
 
         Dim move As NavigationMove
         If Not ViewerNavigation.TryMoveOfVerb(verb, move) Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.UnknownVerb, AppCommandsText.ForReason(AppCommandReason.UnknownVerb))
         End If
         Dim number As Integer = 0
         If move = NavigationMove.ToNumber Then
@@ -158,7 +159,7 @@ Partial Public Class Main_Form
             ' The first flip after an external open lists the folder off the UI thread and runs the same read again
             ' when it lands: answer then, not before.
             Dim watch As New AppDriveWatch(request.RequestId, generation, finish,
-                                           MonotonicClock.NowMs() + parsed.Spec.CompletionMs() - AppDriveMarginMs, withKind)
+                                           MonotonicClock.NowMs() + AppCommandsProtocol.CompletionMs(parsed.Command) - AppDriveMarginMs, withKind)
             watch.Poll = New System.Windows.Forms.Timer With {.Interval = 50}
             AddHandler watch.Poll.Tick, Sub() AppDriveWatchTick(watch)
             watch.Poll.Start()
@@ -169,18 +170,18 @@ Partial Public Class Main_Form
 
     ''' <summary>The window took the move when its display generation moved on; otherwise the call was refused or replaced
     ''' (a dialog, a blocking edit/scan guard) and nothing changed on screen.</summary>
-    Private Function AppDriveLanded(requestId As String, generation As Integer, withKind As Boolean) As CommandResponse
+    Private Function AppDriveLanded(requestId As String, generation As Integer, withKind As Boolean) As AppCommandResponse
         If media_Generation = generation Then Return DriveBusyAnswer(requestId)
         Return AppNavigationFacts(requestId, False, withKind)
     End Function
 
     Private Sub AppDriveWatchTick(watch As AppDriveWatch)
         If watch.Replied Then Return
-        Dim response As CommandResponse = Nothing
+        Dim response As AppCommandResponse = Nothing
         Try
             If IsFolderScanRunning() Then
                 If MonotonicClock.NowMs() < watch.DeadlineMs Then Return
-                response = CommandResponse.ForReason(watch.RequestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
+                response = AppCommandsProtocol.ReasonResponse(watch.RequestId, AppCommandReason.Timeout, AppCommandsText.ForReason(AppCommandReason.Timeout))
             Else
                 response = AppDriveLanded(watch.RequestId, watch.Generation, watch.WithKind)
             End If
@@ -199,11 +200,11 @@ Partial Public Class Main_Form
     ' slideshow start / stop
     ' ---------------------------------------------------------------------------------------------
 
-    Private Function ExecuteSlideshow(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
-        If parsed.Spec.Name = "slideshow stop" Then
+    Private Function ExecuteSlideshow(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
+        If parsed.Command.Name = "slideshow stop" Then
             ' The single stop point every key and click already goes through.
             SlideShowStop()
-            Return CommandResponse.Done(request.RequestId, Localization.T("Слайд-шоу остановлено."))
+            Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Слайд-шоу остановлено."))
         End If
 
         Dim interval As Integer = 0
@@ -231,10 +232,10 @@ Partial Public Class Main_Form
         End If
 
         If Not Is_slide_show_mode Then Return DriveBusyAnswer(request.RequestId)
-        Dim data As New fmsl.AppCommands.JsonObject()
-        data.Add("running", True)
-        data.Add("intervalMs", SlideShowTimer.Interval)
-        Return CommandResponse.Done(request.RequestId, Localization.T("Слайд-шоу запущено."), data)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("running", AppJsonValue.Flag(True))
+        data.Add("intervalMs", AppJsonValue.Number(CLng(SlideShowTimer.Interval)))
+        Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Слайд-шоу запущено."), data)
     End Function
 
     ' ---------------------------------------------------------------------------------------------
@@ -286,7 +287,7 @@ Partial Public Class Main_Form
         End Using
     End Function
 
-    Private Function ExecuteScreenshot(request As CommandRequest, parsed As ParsedCommand) As CommandResponse
+    Private Function ExecuteScreenshot(request As AppCommandRequest, parsed As AppParsedCommand) As AppCommandResponse
         Dim captured As DateTime = DateTime.Now
         Dim target As String
         Try
@@ -303,11 +304,11 @@ Partial Public Class Main_Form
         ' a missing folder is refused up front, before the window is captured, with the named reason.
         Dim outFolder As String = Path.GetDirectoryName(target)
         If Not String.IsNullOrEmpty(outFolder) AndAlso Not Directory.Exists(outFolder) Then
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
         End If
         Dim overwrite As Boolean = parsed.Flag("overwrite")
-        Dim existsAnswer As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.Exists,
-                                                                        AppCommandsText.ForReason(CommandReasons.Exists))
+        Dim existsAnswer As AppCommandResponse = AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Exists,
+                                                                                    AppCommandsText.ForReason(AppCommandReason.Exists))
         If Not overwrite AndAlso File.Exists(target) Then Return existsAnswer
 
         If WindowState = FormWindowState.Minimized OrElse Not Visible OrElse Not IsHandleCreated Then Return DriveBusyAnswer(request.RequestId)
@@ -321,16 +322,16 @@ Partial Public Class Main_Form
             If Not CommandFiles.TryWriteOut(target, png, overwrite) Then Return existsAnswer
         Catch ex As DirectoryNotFoundException
             ' The folder vanished between the check and the write (a DirectoryNotFoundException is an IOException: this case comes first).
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
         Catch ex As IOException
             If ViewerNavigation.IsDiskFullHResult(ex.HResult) Then
-                Return CommandResponse.ForReason(request.RequestId, CommandReasons.NoSpace, Localization.T("Не хватает места для файла."))
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.NoSpace, Localization.T("Не хватает места для файла."))
             End If
             AppFileLogger.LogException("App command: screenshot", ex)
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, Localization.T("Не удалось сохранить снимок."))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], Localization.T("Не удалось сохранить снимок."))
         Catch ex As UnauthorizedAccessException
             AppFileLogger.LogException("App command: screenshot", ex)
-            Return CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, Localization.T("Не удалось сохранить снимок."))
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], Localization.T("Не удалось сохранить снимок."))
         Catch ex As ArgumentException
             ' A name the file system cannot hold (a character no name may carry): the caller's mistake, not a failure.
             Return DriveBadArgumentAnswer(request.RequestId, "--out")
@@ -338,10 +339,10 @@ Partial Public Class Main_Form
             Return DriveBadArgumentAnswer(request.RequestId, "--out")
         End Try
 
-        Dim data As New fmsl.AppCommands.JsonObject()
-        data.Add("width", width)
-        data.Add("height", height)
-        Return CommandResponse.Done(request.RequestId, Localization.T("Снимок окна сохранён."), data)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("width", AppJsonValue.Number(CLng(width)))
+        data.Add("height", AppJsonValue.Number(CLng(height)))
+        Return AppCommandsProtocol.DoneResponse(request.RequestId, Localization.T("Снимок окна сохранён."), data)
     End Function
 
 End Class

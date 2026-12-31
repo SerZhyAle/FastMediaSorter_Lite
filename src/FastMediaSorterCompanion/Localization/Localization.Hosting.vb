@@ -234,8 +234,8 @@ Partial Public NotInheritable Class Localization
             "Windows will ask for administrator approval once. This moves your settings, folders and host key into the shared machine store, registers the service, adds a firewall rule and grants it access to the selected folders." & vbCrLf & vbCrLf &
             "The host key is kept, so phones that are already paired do not have to be paired again. You can come back to the ordinary mode from here, with «Return to the User edition..»." & vbCrLf & vbCrLf &
             "Switch sharing to the service?",
-            "Роздачу тек візьме на себе служба Windows: вона стартує разом із системою й працює навіть тоді, коли в систему ніхто не ввійшов." & vbCrLf & vbCrLf &
-            "Windows один раз запитає підтвердження адміністратора. Буде: перенесено ваші налаштування, теки та ключ вузла до спільного машинного сховища, зареєстровано службу, додано правило брандмауера й видано доступ до вибраних тек." & vbCrLf & vbCrLf &
+            "Роздачу папок візьме на себе служба Windows: вона стартує разом із системою й працює навіть тоді, коли в систему ніхто не ввійшов." & vbCrLf & vbCrLf &
+            "Windows один раз запитає підтвердження адміністратора. Буде: перенесено ваші налаштування, папки та ключ вузла до спільного машинного сховища, зареєстровано службу, додано правило брандмауера й видано доступ до вибраних папок." & vbCrLf & vbCrLf &
             "Ключ вузла зберігається, тож уже підключені телефони підключати наново не доведеться. Повернутися до звичайного режиму можна тут само, кнопкою «Вернуться к пользовательской редакции..»." & vbCrLf & vbCrLf &
             "Перевести роздачу в режим служби?",
             "Ein Windows-Dienst übernimmt die Ordnerfreigabe: Er startet mit Windows und liefert weiter, auch wenn niemand angemeldet ist." & vbCrLf & vbCrLf &
@@ -390,7 +390,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Папки раздаёт служба Windows, и работает она под своей учётной записью - к этим папкам у неё пока нет доступа:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "Выдать его сейчас? Windows спросит подтверждение.",
             "The folders are served by a Windows service, and it runs under an account of its own - which has no access to these folders yet:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "Grant it now? Windows will ask for confirmation.",
-            "Теки роздає служба Windows, і працює вона під власним обліковим записом - до цих тек у неї поки немає доступу:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "Видати його зараз? Windows запитає підтвердження.",
+            "Папки роздає служба Windows, і працює вона під власним обліковим записом - до цих папок у неї поки немає доступу:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "Видати його зараз? Windows запитає підтвердження.",
             "Die Ordner werden von einem Windows-Dienst bereitgestellt, und der läuft unter einem eigenen Konto - auf diese Ordner hat es noch keinen Zugriff:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "Jetzt vergeben? Windows fragt nach einer Bestätigung.",
             "Le cartelle sono servite da un servizio di Windows, che gira con un account proprio - e a queste cartelle non ha ancora accesso:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "Concederlo ora? Windows chiederà conferma.",
             "Las carpetas las sirve un servicio de Windows, que se ejecuta con una cuenta propia y todavía no tiene acceso a estas carpetas:" & vbCrLf & vbCrLf & "{0}" & vbCrLf & vbCrLf & "¿Concederlo ahora? Windows pedirá confirmación.",
@@ -404,7 +404,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Без доступа служба не откроет эти папки на телефоне. Выдать его можно позже - «Настройки менеджера..», группа «Хостинг».",
             "Without access the service cannot open these folders on the phone. You can grant it later - «Manager settings..», the Hosting group.",
-            "Без доступу служба не відкриє ці теки на телефоні. Видати його можна пізніше - «Налаштування менеджера..», група «Хостинг».",
+            "Без доступу служба не відкриє ці папки на телефоні. Видати його можна пізніше - «Налаштування менеджера..», група «Хостинг».",
             "Ohne Zugriff kann der Dienst diese Ordner auf dem Telefon nicht öffnen. Sie können ihn später vergeben - «Manager-Einstellungen..», Gruppe «Hosting».",
             "Senza accesso il servizio non può aprire queste cartelle sul telefono. Puoi concederlo più tardi - «Impostazioni del gestore..», gruppo «Hosting».",
             "Sin acceso el servicio no puede abrir estas carpetas en el teléfono. Puede concederlo más tarde - «Ajustes del gestor..», grupo «Alojamiento».",
@@ -418,7 +418,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Выдаю службе доступ к папкам..",
             "Granting the service access to the folders..",
-            "Видаю службі доступ до тек..",
+            "Видаю службі доступ до папок..",
             "Zugriff für den Dienst wird vergeben..",
             "Concessione dell'accesso al servizio..",
             "Concediendo acceso al servicio..",
@@ -432,7 +432,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Раздача работает, но у службы нет доступа к папкам: {0}",
             "Sharing is on, but the service has no access to folders: {0}",
-            "Роздача працює, але служба не має доступу до тек: {0}",
+            "Роздача працює, але служба не має доступу до папок: {0}",
             "Die Freigabe läuft, aber der Dienst hat keinen Zugriff auf Ordner: {0}",
             "La condivisione è attiva, ma il servizio non ha accesso alle cartelle: {0}",
             "El uso compartido está activo, pero el servicio no tiene acceso a carpetas: {0}",
@@ -446,7 +446,7 @@ Partial Public NotInheritable Class Localization
 
         Add("У службы нет доступа к этой папке - на телефоне она не откроется.",
             "The service has no access to this folder - it will not open on the phone.",
-            "Служба не має доступу до цієї теки - на телефоні вона не відкриється.",
+            "Служба не має доступу до цієї папки - на телефоні вона не відкриється.",
             "Der Dienst hat keinen Zugriff auf diesen Ordner - auf dem Telefon lässt er sich nicht öffnen.",
             "Il servizio non ha accesso a questa cartella - sul telefono non si aprirà.",
             "El servicio no tiene acceso a esta carpeta - en el teléfono no se abrirá.",
@@ -598,7 +598,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Проверено папок: {0} - проверка не завершена, могут быть и другие.",
             "Folders checked: {0} - the check did not finish, there may be more.",
-            "Перевірено тек: {0} - перевірку не завершено, можуть бути й інші.",
+            "Перевірено папок: {0} - перевірку не завершено, можуть бути й інші.",
             "Geprüfte Ordner: {0} - die Prüfung wurde nicht abgeschlossen, es können weitere sein.",
             "Cartelle controllate: {0} - il controllo non è terminato, potrebbero essercene altre.",
             "Carpetas comprobadas: {0} - la comprobación no terminó, puede haber más.",
@@ -617,7 +617,7 @@ Partial Public NotInheritable Class Localization
             "..এবং আরও {0}", "..اور {0} مزید", "..另有 {0} 个")
 
         Add("Проверяю доступ к папкам..",
-            "Checking folder access..", "Перевіряю доступ до тек..", "Prüfe den Ordnerzugriff..",
+            "Checking folder access..", "Перевіряю доступ до папок..", "Prüfe den Ordnerzugriff..",
             "Controllo l'accesso alle cartelle..", "Comprobando el acceso a las carpetas..",
             "Vérification de l'accès aux dossiers..", "Verificando o acesso às pastas..",
             "جارٍ فحص الوصول إلى المجلدات..", "फ़ोल्डर पहुँच जाँची जा रही है..",

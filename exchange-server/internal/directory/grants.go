@@ -504,6 +504,20 @@ func (d *Dir) WithdrawAll(account string) {
 	for _, b := range sortedBro(h) {
 		d.endBroadcastLocked(t, h, b, EndWithdrawn)
 	}
+	now := d.now()
+	ids := make([]string, 0, len(h.devices))
+	for id, s := range h.devices {
+		if len(s.info.Circle) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		s := h.devices[id]
+		s.info.Circle = nil
+		s.updated = now
+		t.upsertDevice(s)
+	}
 	t.finish()
 }
 

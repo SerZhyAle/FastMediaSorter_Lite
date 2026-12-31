@@ -38,8 +38,6 @@ Public Class DesktopUxConformanceTests
          "a line inside the diagnostic report the user is sending - the report is the log"),
         ("AnimationToVideo.vb", "run.Detail = ex.Message",
          "the encoder run's Detail is logged by DescribeFailure, never shown"),
-        ("AppCommandsProfile.vb", "r.Message = o.GetString(""message"")",
-         "the APP-COMMANDS response member 'message' read off the wire, not an exception"),
         ("ViewerCommandClient.vb", "response.Message",
          "the running viewer's APP-COMMANDS answer printed by the command client, not an exception"),
         ("ExchangeCommandTarget.vb", "Me.Message = message",
@@ -93,7 +91,21 @@ Public Class DesktopUxConformanceTests
         ("FileEngineEvents.vb", "target.Message = FileEngineJson.GetString(data, ""message"")",
          "parsed field of a FileDO event line carried on the event DTO, not an exception"),
         ("TempFolderSetting.vb", "ex.Message",
-         "the returned line reaches only AppFileLogger.WriteLine through LogFailure, never the user")
+         "the returned line reaches only AppFileLogger.WriteLine through LogFailure, never the user"),
+        ("MultiWindowPolicy.vb", "ex.GetType().Name & "": "" & ex.Message",
+         "ViewerStartCheck offscreen startup harness JSON result file only, never shown to end users"),
+        ("Application_Events.vb", "unknown thread exception",
+         "ViewerStartCheck offscreen startup harness JSON result file only, never shown to end users"),
+        ("Main_Form.Lifecycle.vb", "ViewerStartCheck.WriteResult(",
+         "ViewerStartCheck offscreen startup harness JSON result file only, never shown to end users"),
+        ("Main_Form.Lifecycle.vb", "unknown UI fault",
+         "ViewerStartCheck offscreen startup harness JSON result file only, never shown to end users"),
+        ("OutsideVisibilityChecker.vb", "Return CouldNotCheck(""network: "" & ex.Message)",
+         "CouldNotCheck writes only to ExchangeHost.Current.Log and returns an enum verdict, never shown to the user"),
+        ("KitProductIdentity.vb", "Return EmptyDegraded(",
+         "internal PRODUCT-IDENTITY manifest load diagnostic recorded on KitProductIdentity.Problems, never shown to end users"),
+        ("KitHelpMap.vb", "Return EmptyDegraded(",
+         "internal CONTEXT-HELP map load diagnostic recorded on KitHelpMap.Problems, never shown to end users")
     }
 
     <Fact>

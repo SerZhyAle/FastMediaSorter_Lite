@@ -51,6 +51,15 @@
 #if !FileExists(AddBackslash(SourceDir) + "viewer-support\pdfium.dll")
   #error The viewer's PDFium is missing from the stage (viewer-support\pdfium.dll); the Server stage must be derived from the same-version User stage by scripts\Stage-ServerViewerPayload.ps1.
 #endif
+#if !DirExists(AddBackslash(SourceDir) + "dotnet\host\fxr") || !DirExists(AddBackslash(SourceDir) + "dotnet\shared\Microsoft.NETCore.App") || !DirExists(AddBackslash(SourceDir) + "dotnet\shared\Microsoft.WindowsDesktop.App")
+  #error The shared .NET 10 runtime (dotnet\) is missing from the Server stage; run scripts\Stage-ServerSharePayload.ps1 from the same-version User stage.
+#endif
+#if !FileExists(AddBackslash(SourceDir) + "app\FastMediaSorterCompanion.dll")
+  #error The Share Manager managed payload (app\FastMediaSorterCompanion.dll) is missing from the Server stage.
+#endif
+#if DirExists(AddBackslash(SourceDir) + "viewer\dotnet")
+  #error The Server viewer stage carries a duplicate viewer\dotnet\ folder; the viewer must reuse the root shared dotnet\ runtime.
+#endif
 ; The rows of the viewer's support items in [Components] (codecs, pdf and, unless /DNoOcrModels, ocr):
 ; InitializeWizard disables them together with the viewer row when a User edition is installed.
 #ifdef NoOcrModels
@@ -157,6 +166,9 @@ MinVersion=10.0.14393
 ; user cannot satisfy (a window-close only returns it to the tray); silently -
 ; /SUPPRESSMSGBOXES, i.e. winget and reinstall-server.ps1 - the prompt is answered
 ; Cancel and every upgrade aborts with exit code 1 before touching a file.
+; Silent updates should not automatically restart closed apps via RM because Setup
+; restores Share Manager explicitly in recorded sessions and logs file holders (FMSWIN-1594).
+RestartApplications=no
 VersionInfoVersion={#Version}
 VersionInfoCompany={#AppPublisher}
 VersionInfoProductName={#AppName}
@@ -178,6 +190,9 @@ Name: "exchangeservice"; Description: "{cm:ExchangeServiceTask}"; Components: ex
 #endif
 
 [CustomMessages]
+english.ViewerStillOpen=Fast Media Sorter is open and busy. Close it, then start the update again. Nothing was changed.
+russian.ViewerStillOpen=Fast Media Sorter открыт и занят. Закройте его и запустите обновление ещё раз. Ничего не изменено.
+ukrainian.ViewerStillOpen=Fast Media Sorter відкрито й він зайнятий. Закрийте його й запустіть оновлення ще раз. Нічого не змінено.
 english.OpenFileDoCommander=Explore FileDO Commander, a two-panel file manager
 russian.OpenFileDoCommander=Открыть страницу двухпанельного файлового менеджера FileDO Commander
 ukrainian.OpenFileDoCommander=Відкрити сторінку двопанельного файлового менеджера FileDO Commander
@@ -269,28 +284,32 @@ Name: "exchange"; Description: "{cm:CompExchange}"; Flags: dontinheritcheck
 #endif
 
 [Files]
-; The Share Manager (self-contained .NET 10) + the headless Go worker. The viewer, with its
+; The Share Manager (using the shared .NET 10 runtime in dotnet\) + the headless Go worker. The viewer, with its
 ; offline codecs, PDF preview and OCR models, is carried as optional components below
 ; (unticked by default): this package's job is an always-on file share on a machine that may
 ; well have no interactive user at all.
-Source: "{#SourceDir}\{#CompanionExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\{#CompanionExe}"; DestDir: "{app}"; Flags: ignoreversion restartreplace
 ; The native image library the Share Manager loads from beside itself (FMSWIN-1268): it has LGPL parts, so it is a
 ; separate file the user can replace. The optional viewer below lays down the same file.
-Source: "{#SourceDir}\Magick.Native-Q8-x64.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Magick.Native-Q8-x64.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace
+; Shared private .NET 10 runtime and Share Manager managed files (FMSWIN-1526/1570): always installed
+; so the Share Manager runs standalone without viewer, and reused by viewer when selected.
+Source: "{#SourceDir}\dotnet\*"; DestDir: "{app}\dotnet"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace
+Source: "{#SourceDir}\app\*"; DestDir: "{app}\app"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace
 Source: "..\..\assets\identity\out\server.ico"; DestDir: "{app}"; DestName: "server-edition.ico"; Flags: ignoreversion
-Source: "{#SourceDir}\companion\*"; DestDir: "{app}\companion"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "{#SourceDir}\filedo\*"; DestDir: "{app}\filedo"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: filedo
+Source: "{#SourceDir}\companion\*"; DestDir: "{app}\companion"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace
+Source: "{#SourceDir}\filedo\*"; DestDir: "{app}\filedo"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace; Components: filedo
 #ifdef HaveViewer
 ; The OPTIONAL viewer (unticked by default, ticket 132): the mainline exe and the libraries it
 ; loads, laid down NEXT TO the Share Manager exactly as the User edition lays them down - the
 ; viewer's "Share this folder" finds FastMediaSorterCompanion.exe beside itself.
-Source: "{#SourceDir}\viewer\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: viewer
+Source: "{#SourceDir}\viewer\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace; Components: viewer
 ; The viewer's offline support, laid down exactly as the User edition's codecs, pdf and ocr items do
 ; (L0307). Staged under viewer-support\ by scripts\Stage-ServerViewerPayload.ps1 from the same-version User
 ; stage. No skipifsourcedoesntexist: a setup that offers an item carries it, and a missing payload fails
 ; the compile. The OCR models are an explicit choice of the pair (/DNoOcrModels), never a silent omission.
-Source: "{#SourceDir}\viewer-support\libvlc\*"; DestDir: "{app}\libvlc"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: viewer\codecs
-Source: "{#SourceDir}\viewer-support\pdfium.dll"; DestDir: "{app}"; Flags: ignoreversion; Components: viewer\pdf
+Source: "{#SourceDir}\viewer-support\libvlc\*"; DestDir: "{app}\libvlc"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace; Components: viewer\codecs
+Source: "{#SourceDir}\viewer-support\pdfium.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace; Components: viewer\pdf
 #ifndef NoOcrModels
 Source: "{#SourceDir}\viewer-support\tessdata\*"; DestDir: "{app}\tessdata"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: viewer\ocr
 #ifdef OcrBest
@@ -302,7 +321,7 @@ Source: "{#SourceDir}\viewer-support\tessdata-best\*"; DestDir: "{app}\tessdata-
 ; The Media Exchange Server tree (exe, .sha256, the two helpers, README.txt). Without
 ; skipifsourcedoesntexist: a setup that claims the component carries it. The service helper
 ; stages the exe into ProgramData at registration; the firewall helper is run by the Share Manager.
-Source: "{#SourceDir}\exchange\*"; DestDir: "{app}\exchange"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: exchange
+Source: "{#SourceDir}\exchange\*"; DestDir: "{app}\exchange"; Flags: recursesubdirs createallsubdirs ignoreversion restartreplace; Components: exchange
 ; The offline state collector (ticket 182 L-9): read-only, works when the Share Manager does not start
 ; and no mail client exists. Gated with the exchange tree, so a gate-shut build carries nothing new.
 Source: "collect-host-state.ps1"; DestDir: "{app}"; Flags: ignoreversion
@@ -352,12 +371,22 @@ Type: files; Name: "{autodesktop}\Fast Media Sorter Folder Share Server.lnk"
 ; (which would break a taskbar pin resolving through it). [InstallDelete] runs before
 ; [Icons], so the current language's copy is written back immediately.
 Type: files; Name: "{group}\* {#AppShortcutName}.lnk"
+; Single-file to shared .NET 10 runtime upgrade cleanup (FMSWIN-1570): drop obsolete root
+; single-file native libraries (SetDllDirectoryW searches {app}\ first) and stale app\/dotnet\
+; payloads before the current release's files are written back by [Files].
+Type: files; Name: "{app}\D3DCompiler_47_cor3.dll"
+Type: files; Name: "{app}\PenImc_cor3.dll"
+Type: files; Name: "{app}\PresentationNative_cor3.dll"
+Type: files; Name: "{app}\vcruntime140_cor3.dll"
+Type: files; Name: "{app}\wpfgfx_cor3.dll"
+Type: filesandordirs; Name: "{app}\dotnet"
+Type: filesandordirs; Name: "{app}\app"
 
 ; SIBLING-INVOCATION 0.1 rule 1 (FMSWIN-0907): one per-user install record per program, removed by the
 ; uninstaller. ManifestVersion is the program's APP-COMMANDS cliVersion; keep these two defines equal to
 ; ViewerCommandTable.CliVersion and ShareManagerCommandTable.CliVersion (SiblingInstallRecordTests holds it).
-#define ViewerCliVersion "1.19"
-#define ShareManagerCliVersion "1.34"
+#define ViewerCliVersion "1.21"
+#define ShareManagerCliVersion "1.38"
 [Registry]
 #if FileExists(AddBackslash(SourceDir) + "viewer\FastMediaSorter_LITE.exe")
 Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter"; ValueType: string; ValueName: "Exe"; ValueData: "{app}\{#ViewerExe}"; Flags: uninsdeletekey; Components: viewer
@@ -375,7 +404,11 @@ Root: HKCU; Subkey: "Software\SZA\Programs\SerZhyAle.FastMediaSorter.ShareManage
 ; nothing else removes it (ticket 055 I-03, the same entries as the User installer).
 Type: files; Name: "{app}\companion.log"
 Type: files; Name: "{app}\companion.log.old"
+Type: files; Name: "{app}\companion-*.log"
 Type: files; Name: "{app}\companion\firewall-prepared.marker"
+; Shared .NET 10 runtime and managed app\ payloads are wholly installer-owned (FMSWIN-1570).
+Type: filesandordirs; Name: "{app}\dotnet"
+Type: filesandordirs; Name: "{app}\app"
 #ifndef NoExchange
 ; The exchange tree is wholly ours. Its DATA (certificate identity, settings, log) lives under
 ; %ProgramData%\FastMediaSorterExchange and is NEVER listed: it holds the identity paired
@@ -388,6 +421,7 @@ Type: filesandordirs; Name: "{app}\exchange"
 ; entries, so without these the install folder survives an uninstall that removed the viewer.
 Type: files; Name: "{app}\current.log"
 Type: files; Name: "{app}\previous.log"
+Type: files; Name: "{app}\viewer-*.log"
 #endif
 
 [Icons]
@@ -881,40 +915,195 @@ end;
   removes their files. Best-effort: a hiccup here must not abort Setup. -AppDir scopes
   the kill to THIS installation's processes, so another account's own sharing from
   another installation is left running (ticket 054 H-26). }
-procedure StopEverything(const ScriptPath: String);
+function CompanionSessionsRecordPath: String;
+begin
+  Result := ExpandConstant('{tmp}\fms-companion-sessions.json');
+end;
+
+function CompanionStopLogPath: String;
+begin
+  Result := ExpandConstant('{tmp}\fms-companion-stop.log');
+end;
+
+function CompanionRestartLogPath: String;
+begin
+  Result := ExpandConstant('{tmp}\fms-companion-restart.log');
+end;
+
+function ResolveCompanionHelperPath: String;
+begin
+  Result := ExpandConstant('{tmp}\stop-companion.ps1');
+  if not FileExists(Result) then
+    Result := ExpandConstant('{app}\stop-companion.ps1');
+end;
+
+procedure LogLinesFromFile(const FilePath: String);
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  LineText: String;
+begin
+  if not FileExists(FilePath) then
+    exit;
+  if not LoadStringsFromFile(FilePath, Lines) then
+    exit;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    LineText := Trim(Lines[I]);
+    if LineText <> '' then
+      Log(LineText);
+  end;
+end;
+
+procedure StopEverythingWithRecord(const ScriptPath, RecordPath, LogPath: String);
 var
   ResultCode: Integer;
+  Params: String;
 begin
   if not FileExists(ScriptPath) then
     exit;
-  Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '"' +
-    ' -AppDir "' + ExpandConstant('{app}') + '"',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath +
+    '" -Action stop -AppDir "' + ExpandConstant('{app}') + '"';
+  if RecordPath <> '' then
+    Params := Params + ' -RecordPath "' + RecordPath + '"';
+  if LogPath <> '' then
+    Params := Params + ' -LogPath "' + LogPath + '"';
+  Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure StopEverything(const ScriptPath: String);
+begin
+  StopEverythingWithRecord(ScriptPath, '', '');
 end;
 
 var
-  { The Share Manager ran when Setup started (FMSWIN-0932): Setup ends it to replace its
-    files, so Setup starts it again at the end, in a silent run (winget) too. }
+  { The Share Manager ran when Setup started (FMSWIN-0932, FMSWIN-1535): Setup ends it to
+    replace its files, so Setup starts it again at the end in each recorded user session -
+    in a silent or cross-session run too. }
+  PrepareToInstallRan: Boolean;
+  SetupCompletedSuccessfully: Boolean;
+  StoppedItemsRestored: Boolean;
+  ShareManagerMutexWasActive: Boolean;
   ShareManagerWasRunning: Boolean;
   ShareManagerRelaunched: Boolean;
 
-{ Starts the Share Manager again, to the tray, after Setup ended it. Unelevated, as the
-  user who ran Setup. A Share Manager that finds its published folders on a stopped server
-  starts it and checks the port itself (FMSWIN-0932), and shows a failure on its overview. }
+procedure RestartShareServiceIfAutomatic;
+var
+  ResultCode: Integer;
+begin
+  Exec('powershell.exe',
+    '-NoProfile -ExecutionPolicy Bypass -Command "Get-Service -Name ''' + ShareServiceName +
+    ''' -ErrorAction SilentlyContinue | Where-Object { $_.StartType -eq ''Automatic'' -and $_.Status -ne ''Running'' } | Start-Service -ErrorAction SilentlyContinue"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+procedure LogLockedFileHolders;
+var
+  HelperPath: String;
+  LogPath: String;
+  Params: String;
+  ResultCode: Integer;
+begin
+  HelperPath := ResolveCompanionHelperPath;
+  if not FileExists(HelperPath) then
+    exit;
+  LogPath := ExpandConstant('{tmp}\fms-lock-holders.log');
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + HelperPath +
+    '" -Action diagnose-locks -AppDir "' + ExpandConstant('{app}') +
+    '" -LogPath "' + LogPath + '"';
+  if Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    LogLinesFromFile(LogPath);
+end;
+
+{ False when a viewer stayed open. A silent Setup stops then, with every file still the old
+  one: replacing only the files nobody holds left a new Share Manager beside old libraries,
+  and it crashed at every start until Windows was restarted (FMSWIN-1594). }
+function CloseIdleViewerIfSilent: Boolean;
+var
+  HelperPath: String;
+  LogPath: String;
+  Params: String;
+  ResultCode: Integer;
+begin
+  Result := True;
+  if not WizardSilent then
+    exit;
+  HelperPath := ResolveCompanionHelperPath;
+  if not FileExists(HelperPath) then
+    exit;
+  LogPath := ExpandConstant('{tmp}\fms-viewer-close.log');
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + HelperPath +
+    '" -Action close-viewer -AppDir "' + ExpandConstant('{app}') +
+    '" -LogPath "' + LogPath + '"';
+  if Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  begin
+    LogLinesFromFile(LogPath);
+    Result := ResultCode <> 3;
+  end;
+end;
+
+{ Starts the Share Manager again, to the tray, after Setup ended it. Unelevated, in each
+  user session where it ran before Setup (via stop-companion.ps1 -Action restart). }
 procedure RelaunchShareManagerToTray;
 var
   ResultCode: Integer;
   Exe: String;
+  HelperPath: String;
+  RecordPath: String;
+  LogPath: String;
+  Params: String;
   Launched: Boolean;
+  ExecOk: Boolean;
 begin
-  if (not ShareManagerWasRunning) or ShareManagerRelaunched then
+  if not ShareManagerWasRunning then
+  begin
+    if ShareManagerRelaunched then
+      Log('Share Manager was already started by Setup.')
+    else
+      Log('Share Manager was not started after Setup: it was not running before Setup.');
     exit;
+  end;
   Exe := ExpandConstant('{app}\{#CompanionExe}');
   if not FileExists(Exe) then
   begin
-    Log('Share Manager not started again: ' + Exe + ' is not installed.');
+    Log('Share Manager was not started after Setup: ' + Exe + ' is not installed.');
     exit;
   end;
+
+  RecordPath := CompanionSessionsRecordPath;
+  LogPath := CompanionRestartLogPath;
+  if FileExists(RecordPath) then
+  begin
+    HelperPath := ResolveCompanionHelperPath;
+    if FileExists(HelperPath) then
+    begin
+      Params := '-NoProfile -ExecutionPolicy Bypass -File "' + HelperPath +
+        '" -Action restart -AppDir "' + ExpandConstant('{app}') +
+        '" -RecordPath "' + RecordPath +
+        '" -LogPath "' + LogPath + '"';
+      if ShareManagerRelaunched then
+        Params := Params + ' -SkipCurrentSession';
+      ExecOk := Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      if ExecOk then
+        LogLinesFromFile(LogPath);
+      if ExecOk and (ResultCode = 0) then
+      begin
+        ShareManagerRelaunched := True;
+        exit;
+      end;
+      Log('Share Manager restart helper did not finish cleanly (execOk=' + IntToStr(Ord(ExecOk)) + ', code ' + IntToStr(ResultCode) + ').');
+    end
+    else
+      Log('Share Manager restart helper was not found: ' + HelperPath);
+    if ShareManagerRelaunched or (not ShareManagerMutexWasActive) then
+      exit;
+  end
+  else if ShareManagerRelaunched then
+  begin
+    Log('Share Manager was already started by Setup.');
+    exit;
+  end;
+
   Launched := False;
   try
     Launched := ShellExecAsOriginalUser('open', Exe, '--tray', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
@@ -931,21 +1120,43 @@ begin
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  RecordPath: String;
+  StopLogPath: String;
 begin
   Result := '';
-  ShareManagerWasRunning := CheckForMutexes('FastMediaSorterCompanionSingleInstanceMutex');
-  if ShareManagerWasRunning then
-    Log('Share Manager is running: Setup ends it now and starts it again when done.');
+  PrepareToInstallRan := True;
+  SetupCompletedSuccessfully := False;
+  StoppedItemsRestored := False;
+  ShareManagerMutexWasActive := CheckForMutexes('FastMediaSorterCompanionSingleInstanceMutex');
+  ShareManagerRelaunched := False;
+  RecordPath := CompanionSessionsRecordPath;
+  StopLogPath := CompanionStopLogPath;
   ExtractTemporaryFile('stop-companion.ps1');
-  StopEverything(ExpandConstant('{tmp}\stop-companion.ps1'));
+  StopEverythingWithRecord(ExpandConstant('{tmp}\stop-companion.ps1'), RecordPath, StopLogPath);
+  LogLinesFromFile(StopLogPath);
+  ShareManagerWasRunning := FileExists(RecordPath) or ShareManagerMutexWasActive;
+  if ShareManagerWasRunning then
+    Log('Share Manager was running before Setup: Setup ended it and will start it again when done.')
+  else
+    Log('Share Manager was not running before Setup.');
+  if not CloseIdleViewerIfSilent then
+  begin
+    Log('The viewer is still open: silent Setup stops here, before any file is changed.');
+    Result := CustomMessage('ViewerStillOpen');
+    exit;
+  end;
+  if WizardSilent then
+    LogLockedFileHolders;
 end;
 
-procedure LaunchShareManager;
+function LaunchShareManager: Boolean;
 var
   ResultCode: Integer;
   Exe: String;
   Launched: Boolean;
 begin
+  Result := False;
   Exe := ExpandConstant('{app}\{#CompanionExe}');
   if not FileExists(Exe) then
     exit;
@@ -961,16 +1172,19 @@ begin
     Log('ShellExecAsOriginalUser failed for Share Manager: ' + GetExceptionMessage);
   end;
   if (not Launched) and (not IsAdmin) then
-    ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+    Launched := ShellExec('open', Exe, '--show', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, ResultCode);
+  Result := Launched;
 end;
 
 procedure PrepareInstalledWorkerFirewallRule;
 var
   ResultCode: Integer;
+  TcpOk: Boolean;
+  UdpOk: Boolean;
   Exe: String;
 begin
-  { REMOTE-CONTROL 0.29 rule 34 (Q3) + canon invariant 11: prepare the program-scoped rule
-    for the installed worker copy (distinct from the service's staged copy under
+  { REMOTE-CONTROL 0.29 rule 34 (Q3) + canon invariant 11: prepare the program-scoped TCP+UDP
+    rules for the installed worker copy (distinct from the service's staged copy under
     ProgramData\FastMediaSorterCompanion\bin\) so personal-mode linking needs zero UAC
     prompts. NEVER delete by rule name alone (FMSWIN-0372), and NEVER open a listening
     port or write server-features.enabled here. }
@@ -979,15 +1193,18 @@ begin
     exit;
   Exec('netsh', 'advfirewall firewall delete rule name=all program="' + Exe + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  if Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=TCP profile=domain,private,public enable=yes',
-    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+  TcpOk := Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=TCP profile=domain,private,public enable=yes',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+  UdpOk := Exec('netsh', 'advfirewall firewall add rule name="FastMediaSorter Companion SFTP" dir=in action=allow program="' + Exe + '" protocol=UDP profile=domain,private,public enable=yes',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
+  if TcpOk and UdpOk then
   begin
     SaveStringToFile(ExpandConstant('{app}\companion\firewall-prepared.marker'),
       'prepared ' + GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':') + #13#10, False);
-    Log('Prepared program-scoped firewall rule for installed fms-share-worker.exe.');
+    Log('Prepared program-scoped TCP and UDP firewall rules for installed fms-share-worker.exe.');
   end
   else
-    Log('WARNING: could not prepare program-scoped firewall rule for installed fms-share-worker.exe (code ' + IntToStr(ResultCode) + ').');
+    Log('WARNING: could not prepare program-scoped TCP/UDP firewall rules for installed fms-share-worker.exe (code ' + IntToStr(ResultCode) + ').');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -1020,13 +1237,28 @@ begin
   { The service is up but shares nothing until roots are chosen - it must never guess
     which folders to publish (spec §0.1). So the last step is to open the console. }
   if (CurStep = ssDone) and (not WizardSilent) and WizardIsTaskSelected('openmanager') then
-  begin
-    LaunchShareManager;
-    ShareManagerRelaunched := True;
-  end;
+    ShareManagerRelaunched := LaunchShareManager;
   { Whatever ran before Setup runs again, interactive or silent (FMSWIN-0932). }
   if CurStep = ssDone then
+  begin
+    SetupCompletedSuccessfully := True;
     RelaunchShareManagerToTray;
+    StoppedItemsRestored := True;
+  end;
+end;
+
+{ If Setup was aborted or rolled back after PrepareToInstall stopped the service or
+  Share Manager, log any file holders and restart everything that was stopped (FMSWIN-1594). }
+procedure DeinitializeSetup;
+begin
+  if PrepareToInstallRan and (not SetupCompletedSuccessfully) and (not StoppedItemsRestored) then
+  begin
+    StoppedItemsRestored := True;
+    Log('Setup ended before completion (aborted or rolled back); recording file holders and restarting everything Setup stopped.');
+    LogLockedFileHolders;
+    RestartShareServiceIfAutomatic;
+    RelaunchShareManagerToTray;
+  end;
 end;
 
 { The Share Manager's logon autostart (HKCU Run value "FastMediaSorterShare", written by

@@ -185,6 +185,7 @@ Partial Public Class Main_Form
             If is_Vlc_Playing Then StopVlcPlayback()
             SecureReleaseCurrent()
         End If
+        ReleaseRemoteStreamBeforeNextMedia()
         ClearAudioSurface()
         ' A stream is shown as video, whatever it carries: its picture goes on the VideoView,
         ' and the audio plate, the audio sleep timer and the audio end action stay with files.

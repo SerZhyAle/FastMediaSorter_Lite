@@ -120,7 +120,7 @@ Partial Public NotInheritable Class Localization
             "服务器没有响应。请检查网络连接后重试。")
         Add("Диск или сетевая папка не отвечает. Проверьте подключение и повторите попытку.",
             "The disk or network folder is not responding. Check the connection and try again.",
-            "Диск або мережева тека не відповідає. Перевірте підключення та спробуйте ще раз.",
+            "Диск або мережева папка не відповідає. Перевірте підключення та спробуйте ще раз.",
             "Das Laufwerk oder der Netzwerkordner antwortet nicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
             "Il disco o la cartella di rete non risponde. Controlla la connessione e riprova.",
             "El disco o la carpeta de red no responde. Compruebe la conexión y vuelva a intentarlo.",
@@ -146,7 +146,7 @@ Partial Public NotInheritable Class Localization
             "磁盘空间不足。请释放一些空间后重试。")
         Add("Файл или папка не найдены - возможно, их переместили или удалили.",
             "The file or folder was not found - it may have been moved or deleted.",
-            "Файл або теку не знайдено - можливо, їх перемістили або видалили.",
+            "Файл або папку не знайдено - можливо, їх перемістили або видалили.",
             "Die Datei oder der Ordner wurde nicht gefunden - vielleicht wurde sie verschoben oder gelöscht.",
             "File o cartella non trovati: forse sono stati spostati o eliminati.",
             "No se encontró el archivo o la carpeta; puede que se haya movido o eliminado.",
@@ -494,7 +494,7 @@ Partial Public NotInheritable Class Localization
             "文件正被其他程序（{0}）使用。请关闭该程序后重试。")
         Add("Операция завершилась частично (конфликтов: {0}, ошибок: {1}). Проверьте папку и повторите попытку.",
             "The operation finished partially (conflicts: {0}, errors: {1}). Check the folder and try again.",
-            "Операція завершилася частково (конфліктів: {0}, помилок: {1}). Перевірте теку та спробуйте ще раз.",
+            "Операція завершилася частково (конфліктів: {0}, помилок: {1}). Перевірте папку та спробуйте ще раз.",
             "Der Vorgang wurde teilweise abgeschlossen (Konflikte: {0}, Fehler: {1}). Prüfen Sie den Ordner und versuchen Sie es erneut.",
             "L'operazione è stata completata parzialmente (conflitti: {0}, errori: {1}). Controlla la cartella e riprova.",
             "La operación terminó parcialmente (conflictos: {0}, errores: {1}). Revise la carpeta y vuelva a intentarlo.",

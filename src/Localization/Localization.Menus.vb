@@ -57,7 +57,7 @@ Partial Public NotInheritable Class Localization
             "Remover todos os pontos de triagem?", "هل تريد إزالة جميع نقاط الفرز؟", "सभी छँटाई बिंदु हटाएँ?",
             "বাছাইয়ের সব বিন্দু মুছবেন?", "چھانٹی کے تمام مقامات حذف کریں؟", "删除所有整理进度？")
         Add("Открыть папку с первого файла",
-            "Open folder at first file", "Відкрити теку з першого файлу", "Ordner bei erster Datei öffnen",
+            "Open folder at first file", "Відкрити папку з першого файлу", "Ordner bei erster Datei öffnen",
             "Apri la cartella dal primo file", "Abrir la carpeta en el primer archivo", "Ouvrir le dossier au premier fichier",
             "Abrir a pasta no primeiro arquivo", "فتح المجلد عند أول ملف", "फ़ोल्डर की पहली फ़ाइल खोलें",
             "ফোল্ডারের প্রথম ফাইল খুলুন", "فولڈر کی پہلی فائل کھولیں", "打开文件夹中的第一个文件")
@@ -602,7 +602,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Медиа- и файловый менеджер: просмотр и сортировка фото и видео одной клавишей, работа с файлами в папках, на серверах и устройствах." & vbCrLf & "Версия {0}",
             "A media and file manager: view and sort photos and videos with one key, manage files in folders, on servers and on devices." & vbCrLf & "Version {0}",
-            "Медіа- та файловий менеджер: перегляд і сортування фото та відео однією клавішею, робота з файлами в теках, на серверах і пристроях." & vbCrLf & "Версія {0}",
+            "Медіа- та файловий менеджер: перегляд і сортування фото та відео однією клавішею, робота з файлами в папках, на серверах і пристроях." & vbCrLf & "Версія {0}",
             "Medien- und Dateimanager: Fotos und Videos mit einer Taste ansehen und sortieren, Dateien in Ordnern, auf Servern und auf Geräten verwalten." & vbCrLf & "Version {0}",
             "Gestore di media e file: visualizza e ordina foto e video con un tasto, gestisci i file in cartelle, su server e su dispositivi." & vbCrLf & "Versione {0}",
             "Gestor de medios y archivos: ve y ordena fotos y vídeos con una tecla, gestiona archivos en carpetas, en servidores y en dispositivos." & vbCrLf & "Versión {0}",
@@ -747,7 +747,7 @@ Partial Public NotInheritable Class Localization
 
         ' The folder box's tooltip: what its right button opens (125 UX-306).
         Add("Правая кнопка - меню: папка, файл, архив, ресурсы, раздача",
-            "Right button - menu: folder, file, archive, resources, sharing", "Права кнопка - меню: тека, файл, архів, ресурси, роздача",
+            "Right button - menu: folder, file, archive, resources, sharing", "Права кнопка - меню: папка, файл, архів, ресурси, роздача",
             "Rechte Taste - Menü: Ordner, Datei, Archiv, Ressourcen, Freigabe", "Tasto destro - menu: cartella, file, archivio, risorse, condivisione",
             "Botón derecho - menú: carpeta, archivo, archivo comprimido, recursos, compartir", "Clic droit - menu : dossier, fichier, archive, ressources, partage",
             "Botão direito - menu: pasta, arquivo, arquivo compactado, recursos, compartilhamento", "الزر الأيمن - قائمة: المجلد، الملف، الأرشيف، الموارد، المشاركة",

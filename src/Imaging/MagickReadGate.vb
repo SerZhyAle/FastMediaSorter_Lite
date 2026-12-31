@@ -1,7 +1,10 @@
 #If Not NETFRAMEWORK Then
 Option Strict On
 
+Imports System.Drawing
+Imports System.Drawing.Imaging
 Imports System.IO
+Imports System.Runtime.InteropServices
 Imports ImageMagick
 
 ''' <summary>
@@ -28,6 +31,8 @@ Friend Module MagickReadGate
 
     ''' <summary>The zlib level of <see cref="ToPngBytes"/> - see there.</summary>
     Friend Const Png_Compression_Level As String = "1"
+
+    Private Const Bitmap_Strip_Rows As Integer = 256
 
     ''' <summary>The coder for a container; <see cref="MagickFormat.Unknown"/> when it has none here.</summary>
     Friend Function FormatOf(container As ImageContainer) As MagickFormat
@@ -168,6 +173,108 @@ Friend Module MagickReadGate
         Using png As New MemoryStream()
             image.Write(png, MagickFormat.Png)
             Return png.ToArray()
+        End Using
+    End Function
+
+    ''' <summary>
+    ''' Hands a decoded still frame directly to a detached 32-bit BGRA GDI+ <see cref="Bitmap"/>
+    ''' without round-tripping through PNG. Copies in 256-row strips to avoid a single ~96 MB LOH
+    ''' allocation on 24 MP photos, normalizes non-sRGB/Gray color spaces to match PNG output, and
+    ''' preserves DPI metadata.
+    ''' </summary>
+    Friend Function ToBitmap(image As IMagickImage(Of Byte)) As Bitmap
+        If image Is Nothing OrElse image.Width = 0UI OrElse image.Height = 0UI OrElse
+           image.Width > CUInt(Integer.MaxValue) OrElse image.Height > CUInt(Integer.MaxValue) Then
+            Return Nothing
+        End If
+
+        Dim width As Integer = CInt(image.Width)
+        Dim height As Integer = CInt(image.Height)
+        If CLng(width) * 4L > Integer.MaxValue Then Return Nothing
+
+        If image.ColorSpace <> ColorSpace.sRGB AndAlso image.ColorSpace <> ColorSpace.Gray Then
+            image.ColorSpace = ColorSpace.sRGB
+        End If
+
+        Dim bmp As New Bitmap(width, height, PixelFormat.Format32bppArgb)
+        Try
+            If image.Density.X > 0 AndAlso image.Density.Y > 0 Then
+                Dim ppi As Density = image.Density.ChangeUnits(DensityUnit.PixelsPerInch)
+                If ppi.X > 0 AndAlso ppi.Y > 0 AndAlso ppi.X <= Single.MaxValue AndAlso ppi.Y <= Single.MaxValue Then
+                    bmp.SetResolution(CSng(ppi.X), CSng(ppi.Y))
+                End If
+            End If
+
+            Dim rect As New Rectangle(0, 0, width, height)
+            Dim rowBytes As Integer = width * 4
+            Dim data As BitmapData = bmp.LockBits(rect, ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb)
+            Try
+                Using pixels As IPixelCollection(Of Byte) = image.GetPixelsUnsafe()
+                    Dim baseAddress As Long = data.Scan0.ToInt64()
+                    Dim stride As Long = CLng(data.Stride)
+                    For y As Integer = 0 To height - 1 Step Bitmap_Strip_Rows
+                        Dim rows As Integer = Math.Min(Bitmap_Strip_Rows, height - y)
+                        Dim strip As Byte() = pixels.ToByteArray(0, y, CUInt(width), CUInt(rows), PixelMapping.BGRA)
+                        Dim dstAddress As Long = baseAddress + CLng(y) * stride
+                        If stride = CLng(rowBytes) Then
+                            Marshal.Copy(strip, 0, New IntPtr(dstAddress), strip.Length)
+                        Else
+                            For row As Integer = 0 To rows - 1
+                                Marshal.Copy(strip, row * rowBytes, New IntPtr(dstAddress + CLng(row) * stride), rowBytes)
+                            Next
+                        End If
+                    Next
+                End Using
+            Finally
+                bmp.UnlockBits(data)
+            End Try
+            Return bmp
+        Catch
+            bmp.Dispose()
+            Throw
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Decodes a single standalone WEBP frame directly to a tightly packed 32-bit BGRA byte array
+    ''' without using <see cref="ReadAll"/> or <see cref="MagickImageCollection"/>. Refuses inputs
+    ''' that do not sniff as WEBP, applies <see cref="MagickResourceLimits"/>, pins
+    ''' <see cref="MagickFormat.WebP"/> with <c>FrameIndex = 0</c> / <c>FrameCount = 1</c>, and
+    ''' normalizes non-sRGB/Gray color spaces to match <see cref="ToBitmap"/>.
+    ''' </summary>
+    Friend Function DecodeSingleWebpFrameBgra(frameBytes As Byte(), ByRef width As Integer, ByRef height As Integer) As Byte()
+        width = 0
+        height = 0
+        If frameBytes Is Nothing OrElse frameBytes.Length < 12 Then Return Nothing
+        If ImageSignature.Sniff(frameBytes) <> ImageContainer.Webp Then Return Nothing
+
+        MagickResourceLimits.EnsureApplied()
+        Dim settings As MagickReadSettings = SettingsFor(ImageContainer.Webp)
+        settings.FrameIndex = 0UI
+        settings.FrameCount = 1UI
+
+        Using image As New MagickImage(frameBytes, settings)
+            If image.Width = 0UI OrElse image.Height = 0UI OrElse
+               image.Width > CUInt(Integer.MaxValue) OrElse image.Height > CUInt(Integer.MaxValue) Then
+                Return Nothing
+            End If
+
+            Dim w As Integer = CInt(image.Width)
+            Dim h As Integer = CInt(image.Height)
+            Dim byteCount As Long = CLng(w) * CLng(h) * 4L
+            If byteCount <= 0L OrElse byteCount > Integer.MaxValue Then Return Nothing
+
+            If image.ColorSpace <> ColorSpace.sRGB AndAlso image.ColorSpace <> ColorSpace.Gray Then
+                image.ColorSpace = ColorSpace.sRGB
+            End If
+
+            Using pixels As IPixelCollection(Of Byte) = image.GetPixelsUnsafe()
+                Dim bgra As Byte() = pixels.ToByteArray(0, 0, CUInt(w), CUInt(h), PixelMapping.BGRA)
+                If bgra Is Nothing OrElse bgra.Length < CInt(byteCount) Then Return Nothing
+                width = w
+                height = h
+                Return bgra
+            End Using
         End Using
     End Function
 

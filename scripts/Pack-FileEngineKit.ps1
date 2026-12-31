@@ -3,11 +3,11 @@
     Packs the Sza.FileEngineKit package into the local feed and runs E6 read-back verification (FMSWIN-1283).
 
 .DESCRIPTION
-    The pack step of the shared Windows FileDO engine client package (WINDOWS-FILE-ENGINE v0.1 rule 11,
+    The pack step of the shared Windows FileDO engine client package (WINDOWS-FILE-ENGINE v0.3 rule 11,
     conformance E6), reusing scripts/lib/KitLibraryGate.ps1 (FMSWIN-1388) and modelled on
     scripts/Pack-ScheduledKit.ps1 and scripts/Pack-ExchangeKit.ps1:
     copies the root LICENSE to dist\nuget\LICENSE.txt, writes dist\nuget\fileenginekit\sza-library.json
-    via Write-KitLibraryManifest (SIBLING-INVOCATION 0.7, WINDOWS-FILE-ENGINE 0.1), resolves the previous
+    via Write-KitLibraryManifest (SIBLING-INVOCATION 0.7, WINDOWS-FILE-ENGINE 0.3), resolves the previous
     release baseline via Resolve-KitBaselinePackage (-RequireBaseline) for .NET SDK package validation,
     packs src/FileEngineKit (multi-targeted across net48, net8.0-windows, and net10.0-windows) at its
     package version with the MIT licence into dist\nuget - the local feed folder, git-ignored, the only
@@ -248,7 +248,7 @@ if (-not $expectedVersion) {
 }
 $fileEngineKitContracts = @(
     [ordered]@{ id = 'SIBLING-INVOCATION'; version = '0.7' }
-    [ordered]@{ id = 'WINDOWS-FILE-ENGINE'; version = '0.1' }
+    [ordered]@{ id = 'WINDOWS-FILE-ENGINE'; version = '0.3' }
 )
 # The LIBRARY-PACKAGE manifest packed at the package root.
 $manifestRes = Write-KitLibraryManifest -FeedDir $feed -KitSlug 'fileenginekit' -LibraryId 'Sza.FileEngineKit' `

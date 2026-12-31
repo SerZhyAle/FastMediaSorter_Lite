@@ -424,5 +424,5 @@ func serveCore(ctx context.Context, cmd command, console bool, stdout, stderr io
 }
 
 func serveFeatures() rendezvous.Features {
-	return rendezvous.Features{Cast: true, Sealed: true, Schedule: true, Command: true, StreamMarks: true}
+	return rendezvous.Features{Cast: true, Sealed: true, Schedule: true, Command: true, StreamMarks: true, RelayListenerCount: true}
 }

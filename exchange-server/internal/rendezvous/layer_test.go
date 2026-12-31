@@ -834,6 +834,7 @@ func TestIdleConnectionsCannotStarveTheServer(t *testing.T) {
 func TestConnectionRatePerAddress(t *testing.T) {
 	lc := limits.DefaultConfig()
 	lc.Rates[limits.Connection] = limits.Rate{PerMinute: 1, Burst: 3}
+	lc.LoopbackConnectionFactor = 1
 	env := startLayer(t, func(c *rendezvous.Config) { c.Limiter = limits.NewLimiter(lc, nil) })
 	ok, dropped := 0, 0
 	for i := 0; i < 8; i++ {

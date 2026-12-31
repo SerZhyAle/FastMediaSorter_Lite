@@ -3,6 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.Linq
 Imports System.Text
+Imports Sza.AppCommandsKit
 Imports Xunit
 Imports fmsl.AppCommands
 
@@ -21,46 +22,48 @@ Public Class AppCommandsWireSnapshotTests
         Return text.Replace("'"c, """"c)
     End Function
 
-    Private Shared Function Manifest() As CommandManifest
-        Dim m As New CommandManifest With {.Product = "Sample", .Exe = "sample.exe", .CliVersion = "1.0"}
-        Dim show As New CommandSpec With {.Name = "show", .Summary = "Show", .Synopsis = "show", .ColdStart = "start", .Since = "1.0",
-                                          .DefaultFor = "sample.exe"}
-        show.AddAlias("", New CommandAliasInfo With {.Legacy = True, .Answers = False})
-        show.AddAlias("display", Nothing)
+    Private Shared Function Manifest() As AppCommandManifest
+        Dim m As New AppCommandManifest With {.Product = "Sample", .Exe = "sample.exe", .CliVersion = "1.0"}
+        Dim show As New AppManifestCommand With {.Name = "show", .Summary = "Show", .Synopsis = "show", .ColdStart = AppColdStart.Start, .Since = "1.0",
+                                                 .DefaultFor = "sample.exe"}
+        show.Aliases.Add(New AppManifestAlias With {.Spelling = "", .Legacy = True, .Answers = False, .AsObject = True})
+        show.Aliases.Add(New AppManifestAlias("display"))
         m.Commands.Add(show)
-        Dim open As New CommandSpec With {.Name = "item open", .Summary = "Open", .Synopsis = "item open <target>", .ColdStart = "refuse",
-                                          .Since = "1.0", .Risk = CommandRisk.WritesUserData, .Remote = CommandRemote.Grant("1.0")}
-        open.Args.Add(New CommandArg With {.Name = "target", .Kind = "path", .Positional = True, .Sensitive = True, .Description = "Target"})
-        open.Args.Add(New CommandArg With {.Name = "target-file", .Kind = "path", .Description = "File"})
-        open.Args.Add(New CommandArg With {.Name = "count", .Kind = "int", .DefaultValue = 1, .Description = "Count"})
-        open.Args.Add(New CommandArg With {.Name = "mode", .Kind = "enum", .Values = {"fast", "slow"}, .Description = "Mode"})
-        open.Args.Add(New CommandArg With {.Name = "device", .Kind = "guid", .Description = "Device"})
-        open.Args.Add(New CommandArg With {.Name = "text", .Kind = "string", .RemoteData = True, .Description = "Text"})
-        open.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Description = "Json"})
+        Dim open As New AppManifestCommand With {.Name = "item open", .Summary = "Open", .Synopsis = "item open <target>", .ColdStart = AppColdStart.Refuse,
+                                                 .Since = "1.0", .Risk = AppCommandRisk.WritesUserData, .Remote = AppManifestRemote.Grant("1.0")}
+        open.Args.Add(New AppManifestArg With {.Name = "target", .Kind = AppArgumentKind.Path, .Positional = True, .Sensitive = True, .Description = "Target"})
+        open.Args.Add(New AppManifestArg With {.Name = "target-file", .Kind = AppArgumentKind.Path, .Description = "File"})
+        open.Args.Add(New AppManifestArg With {.Name = "count", .Kind = AppArgumentKind.Int, .DefaultValue = AppJsonValue.Number(1L), .Description = "Count"})
+        open.Args.Add(New AppManifestArg With {.Name = "mode", .Kind = AppArgumentKind.Enum, .Values = New List(Of String) From {"fast", "slow"}, .Description = "Mode"})
+        open.Args.Add(New AppManifestArg With {.Name = "device", .Kind = AppArgumentKind.Guid, .Description = "Device"})
+        open.Args.Add(New AppManifestArg With {.Name = "text", .Kind = AppArgumentKind.String, .RemoteData = True, .Description = "Text"})
+        open.Args.Add(New AppManifestArg With {.Name = "json", .Kind = AppArgumentKind.Bool, .Description = "Json"})
         open.OneOf.Add({"target", "target-file"})
-        open.Returns.Add(New CommandReturn With {.Name = "kind", .Kind = "string", .Description = "Kind"})
-        open.ExitCodes.Add(New CommandExitCode With {.Code = 0, .Meaning = "Done"})
-        open.Examples.Add(New CommandExample With {.Shell = "cmd", .Line = "sample item open C:\a", .Expect = "exit 0"})
+        open.Returns.Add(New AppManifestReturn With {.Name = "kind", .Kind = AppArgumentKind.String, .Description = "Kind"})
+        open.ExitCodes.Add(New AppManifestExitCode With {.Code = 0, .Meaning = "Done"})
+        open.Examples.Add(New AppManifestExample With {.Shell = "cmd", .Line = "sample item open C:\a", .Expect = "exit 0"})
         m.Commands.Add(open)
-        Dim build As New CommandSpec With {.Name = "build", .Summary = "Build", .Synopsis = "build --out <path>", .ColdStart = "oneshot",
-                                           .Since = "1.0", .Forward = CommandForward.Never, .Audience = CommandAudience.Developer, .TimeoutMs = 5000}
-        build.Args.Add(New CommandArg With {.Name = "out", .Kind = "path", .Required = True, .Description = "Out"})
+        Dim build As New AppManifestCommand With {.Name = "build", .Summary = "Build", .Synopsis = "build --out <path>", .ColdStart = AppColdStart.Oneshot,
+                                                  .Since = "1.0", .Forward = AppCommandForward.Never, .Audience = AppCommandAudience.Developer, .TimeoutMs = 5000}
+        build.Args.Add(New AppManifestArg With {.Name = "out", .Kind = AppArgumentKind.Path, .Required = True, .Description = "Out"})
         m.Commands.Add(build)
         Return m
     End Function
 
     ''' <summary>One line for either outcome: "verb | options | values | raw" or "reason/detail/token".</summary>
     Private Shared Function Read(ParamArray args As String()) As String
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(args, Manifest(), parsed)
-        If refusal IsNot Nothing Then
-            Assert.Null(parsed)
-            Return refusal.Reason & "/" & refusal.Detail & "/" & If(refusal.Token, "(none)")
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(Manifest(), args, AppCommandsProtocol.FmsParseOptions)
+        If result.IsRefused Then
+            Assert.Null(result.Parsed)
+            Dim refusal As AppCommandRefusal = result.Refusal
+            Return refusal.Reason & "/" & AppCommandsProtocol.MapParseDetail(refusal) & "/" & If(AppCommandsProtocol.NormalizeOffendingWord(refusal), "(none)")
         End If
+        Assert.True(result.IsParsed)
+        Dim parsed As AppParsedCommand = result.Parsed
         Dim options As IEnumerable(Of String) = parsed.Options.OrderBy(Function(p) p.Key, StringComparer.Ordinal).
             Select(Function(p) p.Key & "=" & String.Join("+", p.Value.ToArray()))
-        Return parsed.Spec.Name & " | " & String.Join(",", options.ToArray()) & " | " & String.Join(",", parsed.Positionals.ToArray()) &
-               " | " & String.Join(" ", parsed.RawArgs.ToArray())
+        Return parsed.Command.Name & " | " & String.Join(",", options.ToArray()) & " | " & String.Join(",", parsed.Values.ToArray()) &
+               " | " & String.Join(" ", parsed.ArgumentsAfterVerb.ToArray())
     End Function
 
     <Fact>
@@ -117,41 +120,46 @@ Public Class AppCommandsWireSnapshotTests
 
     <Fact>
     Public Sub The_request_line_keeps_its_members_order_and_escaping()
-        Dim r As New CommandRequest With {.Command = "item open", .WorkingDir = "C:\work", .RequestId = Id}
-        r.Args.AddRange({"--text", "a""b"})
+        Dim r As New AppCommandRequest With {
+            .Command = "item open",
+            .WorkingDir = "C:\work",
+            .RequestId = Id,
+            .Args = New String() {"--text", "a""b"},
+            .Extra = AppCommandsProtocol.CreateRequestExtra(0, False)
+        }
         Assert.Equal(J("{'schemaVersion':1,'command':'item open','args':['--text','a\'b'],'workingDir':'C:\\work','origin':'cli'," &
-                       "'requestId':'" & Id & "','wait':'done','callerPid':0,'callerElevated':false}"), r.ToLine())
-        r.Args.Clear()
+                       "'requestId':'" & Id & "','wait':'done','callerPid':0,'callerElevated':false}"), AppCommandsProtocol.WriteRequestLine(r))
+        r.Args = Array.Empty(Of String)()
         r.Legacy = True
         r.ResultPath = "r"
         r.EventsPath = "e"
         r.ReplyPath = "p"
-        r.CallerPid = 7
-        r.CallerElevated = True
-        r.IssuedAtMs = 5000000000L
+        r.Extra = AppCommandsProtocol.CreateRequestExtra(7, True, 5000000000L)
         Assert.Equal(J("{'schemaVersion':1,'command':'item open','args':[],'workingDir':'C:\\work','origin':'cli','legacy':true," &
                        "'requestId':'" & Id & "','wait':'done','resultPath':'r','eventsPath':'e','replyPath':'p','callerPid':7," &
-                       "'callerElevated':true,'issuedAtMs':5000000000}"), r.ToLine())
+                       "'callerElevated':true,'issuedAtMs':5000000000}"), AppCommandsProtocol.WriteRequestLine(r))
     End Sub
 
     <Fact>
     Public Sub The_response_line_keeps_its_members_order_and_escaping()
-        Dim data As New JsonObject()
-        data.Add("name", ChrW(&H436) & "<&>'" & ChrW(&H2028) & ChrW(1) & vbTab & "/")
-        data.Add("count", 3)
-        data.Add("long", 5000000000L)
-        data.Add("ratio", 0.5R)
-        data.Add("none", Nothing)
-        data.Add("list", New List(Of Object) From {True, New JsonObject()})
-        Dim done As CommandResponse = CommandResponse.Done(Id, "ok", data)
-        done.Command = "show"
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("name", AppJsonValue.Text(ChrW(&H436) & "<&>'" & ChrW(&H2028) & ChrW(1) & vbTab & "/"))
+        data.Add("count", AppJsonValue.Number(3L))
+        data.Add("long", AppJsonValue.Number(5000000000L))
+        data.Add("ratio", AppJsonValue.Number(0.5R))
+        data.Add("none", AppJsonValue.Null)
+        Dim list As AppJsonValue = AppCommandsProtocol.JsonArr()
+        list.Add(AppJsonValue.Flag(True))
+        list.Add(AppCommandsProtocol.JsonObj())
+        data.Add("list", list)
+        Dim done As AppCommandResponse = AppCommandsProtocol.DoneResponse(Id, "ok", data, command:="show")
         Dim dq As String = """"
         Dim head As String = J("{'schemaVersion':1,'requestId':'" & Id & "','command':'show','status':'done','verdict':'Done','exitCode':0,'message':'ok','data':")
         Assert.Equal(head & "{" & dq & "name" & dq & ":" & dq & ChrW(&H436) & "<&>'\u2028\u0001\t/" & dq &
-                     J(",'count':3,'long':5000000000,'ratio':0.5,'none':null,'list':[true,{}]}}"), done.ToLine())
+                     J(",'count':3,'long':5000000000,'ratio':0.5,'none':null,'list':[true,{}]}}"), AppCommandsProtocol.WriteResponseLine(done))
         ' No command, no message: both members are left out, never null. An accepted answer carries no reason.
-        Dim accepted As New CommandResponse With {.RequestId = Id, .Status = CommandStatus.Accepted, .Reason = "busy"}
-        Assert.Equal(J("{'schemaVersion':1,'requestId':'" & Id & "','status':'accepted','verdict':'Done','exitCode':0}"), accepted.ToLine())
+        Dim accepted As New AppCommandResponse With {.RequestId = Id, .Status = AppCommandStatus.Accepted, .Reason = "busy"}
+        Assert.Equal(J("{'schemaVersion':1,'requestId':'" & Id & "','status':'accepted','verdict':'Done','exitCode':0}"), AppCommandsProtocol.WriteResponseLine(accepted))
     End Sub
 
     <Fact>
@@ -162,7 +170,8 @@ Public Class AppCommandsWireSnapshotTests
             "busy busy/Not proven/11", "not-running refused/Not proven/11", "target-missing failed/Not proven/11",
             "timeout failed/Not proven/2", "cancelled failed/Stopped/16", "error failed/Failed/1", "no-space failed/Not proven/13",
             "io-error failed/Not proven/14", "network failed/Not proven/15", "response-too-large failed/Failed/1",
-            "exists failed/Not proven/11", "untrusted-cert refused/Not proven/10"}
+            "exists failed/Not proven/11", "untrusted-cert refused/Not proven/10",
+            "needs-person refused/Not proven/12"}
         Assert.Equal(expected, CommandReasons.All.Select(AddressOf Answer).ToArray())
         ' A token outside the closed list: a remote one with its own row, and one nobody knows.
         Assert.Equal("power-cancelled refused/Stopped/16", Answer(CommandReasons.PowerCancelled))
@@ -170,18 +179,18 @@ Public Class AppCommandsWireSnapshotTests
     End Sub
 
     Private Shared Function Answer(reason As String) As String
-        Dim back As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse(CommandResponse.ForReason(Id, reason, "m").ToLine(), back))
+        Dim back As AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse(AppCommandsProtocol.WriteResponseLine(AppCommandsProtocol.ReasonResponse(Id, reason, "m")), back))
         Assert.Equal(reason, back.Reason)
         Return reason & " " & back.Status & "/" & back.Verdict & "/" & back.ExitCode.ToString(Globalization.CultureInfo.InvariantCulture)
     End Function
 
     <Fact>
     Public Sub The_reader_takes_and_refuses_the_same_lines()
-        Dim r As CommandRequest = Nothing
+        Dim r As AppCommandRequest = Nothing
         Dim head As String = "{'schemaVersion':1,'command':'show','requestId':'" & Id & "'"
         ' Unknown members are ignored, an absent wait is done, a claimed origin is dropped, one line end is allowed.
-        Assert.True(CommandRequest.TryParse(J(head & ",'origin':'sibling','later':{'a':[1]}}") & vbCrLf, r))
+        Assert.True(AppCommandsProtocol.TryReadRequest(J(head & ",'origin':'sibling','later':{'a':[1]}}") & vbCrLf, r))
         Assert.Equal("cli", r.Origin)
         Assert.Equal("done", r.Wait)
         Assert.Empty(r.Args)
@@ -189,31 +198,39 @@ Public Class AppCommandsWireSnapshotTests
         For Each bad As String In {"", "null", "[]", "{", head & "}}", head & ",'args':'x'}", head & ",'args':[1]}", head & ",}",
                                    "{'schemaVersion':0,'command':'show','requestId':'x'}", "{'schemaVersion':1,'requestId':'x'}",
                                    "{'schemaVersion':1,'command':'show'}"}
-            Assert.False(CommandRequest.TryParse(J(bad), r), bad)
+            Assert.False(AppCommandsProtocol.TryReadRequest(J(bad), r), bad)
             Assert.Null(r)
         Next
-        Dim value As Object = Nothing
-        Assert.True(CommandJson.TryParse(New String("["c, 33) & New String("]"c, 33), value))
-        Assert.False(CommandJson.TryParse(New String("["c, 34) & New String("]"c, 34), value))
+        Dim value As AppJsonValue = Nothing
+        Assert.True(AppJson.TryParse(New String("["c, 33) & New String("]"c, 33), value))
+        Assert.False(AppJson.TryParse(New String("["c, 34) & New String("]"c, 34), value))
     End Sub
+
+    Private Shared Function Decide(request As AppCommandRequest, manifest As AppCommandManifest,
+                                   restrictedAllowed As Boolean, busy As Boolean, receiverElevated As Boolean) As AppDispatchDecision
+        Dim dispatcher As New AppCommandDispatcher(manifest, AppCommandsProtocol.CreateDispatchOptions(restrictedAllowed, busy, receiverElevated))
+        Dim caller As New AppCallerInfo(processId:=AppCommandsProtocol.GetCallerPid(request),
+                                        isElevated:=AppCommandsProtocol.GetCallerElevated(request))
+        Return dispatcher.Evaluate(AppCommandRequestContext.FromRequest(request, caller))
+    End Function
 
     <Fact>
     Public Sub The_first_instance_refuses_in_the_same_order()
-        Dim m As CommandManifest = Manifest()
-        Dim r As New CommandRequest With {.SchemaVersion = 2, .Command = "nothing", .RequestId = Id}
-        Assert.Equal("schema", CommandDispatch.Decide(r, m, False, True, True).RefusalReason)
+        Dim m As AppCommandManifest = Manifest()
+        Dim r As New AppCommandRequest With {.SchemaVersion = 2, .Command = "nothing", .RequestId = Id}
+        Assert.Equal("schema", Decide(r, m, False, True, True).Refusal.Reason)
         r.SchemaVersion = 1
-        Assert.Equal("unknown-verb", CommandDispatch.Decide(r, m, False, True, True).RefusalReason)
+        Assert.Equal("unknown-verb", Decide(r, m, False, True, True).Refusal.Reason)
         r.Command = "item open"
-        Assert.Equal("bad-argument", CommandDispatch.Decide(r, m, False, True, True).RefusalReason)
-        r.Args.Add("C:\a")
-        Assert.Equal("elevation", CommandDispatch.Decide(r, m, False, True, True).RefusalReason)
-        r.CallerElevated = True
-        Assert.Equal("switch-off", CommandDispatch.Decide(r, m, False, True, True).RefusalReason)
-        Assert.Equal("busy", CommandDispatch.Decide(r, m, True, True, True).RefusalReason)
-        Dim taken As DispatchDecision = CommandDispatch.Decide(r, m, True, False, True)
-        Assert.Null(taken.RefusalReason)
-        Assert.Equal("item open", taken.Parsed.Spec.Name)
+        Assert.Equal("bad-argument", Decide(r, m, False, True, True).Refusal.Reason)
+        r.Args = New String() {"C:\a"}
+        Assert.Equal("elevation", Decide(r, m, False, True, True).Refusal.Reason)
+        r.Extra = AppCommandsProtocol.CreateRequestExtra(0, True)
+        Assert.Equal("switch-off", Decide(r, m, False, True, True).Refusal.Reason)
+        Assert.Equal("busy", Decide(r, m, True, True, True).Refusal.Reason)
+        Dim taken As AppDispatchDecision = Decide(r, m, True, False, True)
+        Assert.Null(taken.Refusal)
+        Assert.Equal("item open", taken.Command.Name)
     End Sub
 
     <Fact>
@@ -226,7 +243,7 @@ Public Class AppCommandsWireSnapshotTests
             "      'args': [],", "      'returns': [],", "      'risk': 'safe',", "      'coldStart': 'start',", "      'wait': 'done',",
             "      'timeoutMs': 10000,", "      'interactive': false,", "      'idempotent': false,", "      'exitCodes': [],",
             "      'examples': [],", "      'since': '1.0'", "    },"})) & vbLf
-        Dim text As String = Manifest().ToJsonText()
+        Dim text As String = Manifest().ToJson(AppManifestWriteOptions.Default)
         Assert.StartsWith(expected, text, StringComparison.Ordinal)
         Assert.EndsWith("  ]" & vbLf & "}" & vbLf, text, StringComparison.Ordinal)
         Assert.DoesNotContain(vbCr, text)
@@ -248,15 +265,20 @@ Public Class AppCommandsWireSnapshotTests
     Public Sub The_readable_list_is_the_same()
         Dim user As String = "Sample - sample.exe, command set 1.0" & vbLf & "  show" & vbLf & "      Show" & vbLf &
                              "  item open <target>" & vbLf & "      Open" & vbLf
-        Assert.Equal(user, Manifest().ToReadableList())
-        Assert.Equal(user & "  build --out <path>" & vbLf & "      Build" & vbLf, Manifest().ToReadableList(True))
+        Assert.Equal(user, AppCommandsProtocol.ToReadableList(Manifest()))
+        Assert.Equal(user & "  build --out <path>" & vbLf & "      Build" & vbLf, AppCommandsProtocol.ToReadableList(Manifest(), True))
     End Sub
 
     <Fact>
     Public Sub The_log_line_is_the_same()
-        Dim r As New CommandRequest With {.Command = "item open", .RequestId = Id, .CallerPid = 7, .Legacy = True}
-        r.Args.AddRange({"--text=secret", "--json", "--C:\x", "C:\a"})
+        Dim r As New AppCommandRequest With {
+            .Command = "item open",
+            .RequestId = Id,
+            .Legacy = True,
+            .Args = New String() {"--text=secret", "--json", "--C:\x", "C:\a"},
+            .Extra = AppCommandsProtocol.CreateRequestExtra(7, False)
+        }
         Assert.Equal("App command: item open | origin=cli legacy | caller=7 | outcome=busy/busy | options=--text,--json,--? | values=2 redacted",
-                     CommandDispatch.DescribeForLog(r, CommandResponse.ForReason(Id, "busy", "m")))
+                     AppCommandsProtocol.DescribeForLog(r, AppCommandsProtocol.ReasonResponse(Id, "busy", "m")))
     End Sub
 End Class

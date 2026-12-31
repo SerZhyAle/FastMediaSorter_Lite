@@ -80,7 +80,7 @@ Partial Public Class Main_Form
         ' first frame and never plays it, and converting it to a video is the way out for exactly
         ' such a file. The conversion reads the file with FFmpeg, not the picture on screen.
 #If Not NETFRAMEWORK Then
-        Return IsCurrentFileEligibleImage() AndAlso (gif_Restart_Image_Ref IsNot Nothing OrElse TooLongAnimationInfo() IsNot Nothing OrElse IsAnimationVideoPlaying())
+        Return IsCurrentFileEligibleImage() AndAlso (gif_Restart_Image_Ref IsNot Nothing OrElse TooLongAnimationInfo() IsNot Nothing OrElse IsAnimationVideoPlaying() OrElse IsWebpStreamingActive())
 #Else
         Return IsCurrentFileEligibleImage() AndAlso (gif_Restart_Image_Ref IsNot Nothing OrElse TooLongAnimationInfo() IsNot Nothing)
 #End If
@@ -111,7 +111,7 @@ Partial Public Class Main_Form
         Dim sourcePath As String = Current_File_Name
         If String.IsNullOrEmpty(sourcePath) OrElse Not File.Exists(sourcePath) Then Return
 
-        ' The facts of an over-budget animation come from its header (the picture on screen is one frame);
+        ' The facts of an over-budget, video, or streaming WebP animation come from its staged info;
         ' everything else reads them off the animation being played.
         Dim tooLong As StagedInfo = TooLongAnimationInfo()
         Dim frameCount As Integer = If(tooLong IsNot Nothing, tooLong.Frames, CurrentAnimationFrameCount())

@@ -10,7 +10,7 @@ Imports Sza.ClipboardGuard
 
 ' Spec 230 T-1 / FMSWIN-1427: the Windows clipboard behind a seam, delegating raw Win32 access,
 ' exchange read order, unmarked receive writes, drop-file construction, and line-end normalization
-' to Sza.ClipboardGuard (CLIPBOARD-GUARD 0.12 section 8, items L-R; section 9, item S;
+' to Sza.ClipboardGuard (CLIPBOARD-GUARD 0.13 section 8, items L-R; section 9, item S; section 10, items U-V;
 ' DEVICE-EXCHANGE section 22 items BU, CC):
 '   - the clipboard is read and written through Sza.ClipboardGuard on a DEDICATED background thread,
 '     never on the UI thread, and the caller waits for it under a bound: a program that holds the
@@ -20,8 +20,8 @@ Imports Sza.ClipboardGuard
 '     size and the content (or the path) are read inside that one open and the clipboard is closed
 '     BEFORE a byte goes to the network or to the disk (items B, N, O);
 '   - the order of the kinds is the contract's: ONE regular file in a file drop, else an image (the
-'     registered PNG format, else CF_DIBV5 or CF_DIB converted to PNG), else Unicode text; several
-'     files or a folder are refused (item BU);
+'     registered PNG format, else CF_DIBV5 or CF_DIB converted to PNG, each tried in turn), else
+'     Unicode text; several files or a folder, and a file list that cannot be read, are refused;
 '   - a received value is placed in one open-empty-set-close pass via ClipboardExchangeWriter, with
 '     NO privacy marker: the person asked for it, and the Windows history may keep it (item Q);
 '   - nothing here logs a value, a name or a path - the caller logs the kind and a size class only (item R).
@@ -301,7 +301,13 @@ Friend NotInheritable Class ClipboardWin32
     ' --- reading (runs on the worker thread) ----------------------------------------------------------------
 
     Private Shared Function ReadNow() As ClipboardSnapshot
-        Dim reader As New CappedClipboardReader(Win32Clipboard.Default, MaxInMemoryBytes)
+        Return ReadFrom(Win32Clipboard.Default)
+    End Function
+
+    ''' <summary>The exchange read over any clipboard, so the catalog vectors run the production path without Win32.</summary>
+    Friend Shared Function ReadFrom(clipboard As IClipboardReader,
+                                    Optional maxInMemoryBytes As Long = MaxInMemoryBytes) As ClipboardSnapshot
+        Dim reader As New CappedClipboardReader(clipboard, maxInMemoryBytes)
         Dim result As ClipboardOperationResult(Of ClipboardExchangePayload) =
             ClipboardExchangeReader.Read(reader, MaxFilePassThroughBytes, New GdiImageCodec(), ClipboardFormatIds.Win32)
         If Not result.Succeeded Then
@@ -316,10 +322,10 @@ Friend NotInheritable Class ClipboardWin32
                     Return ClipboardSnapshot.OfKind(ClipboardReadKind.Failed)
                 End Try
             Case ClipboardExchangeKind.Image
-                If payload.ClearSize > MaxInMemoryBytes Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
+                If payload.ClearSize > maxInMemoryBytes Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
                 Return New ClipboardSnapshot(ClipboardReadKind.Image, payload.Bytes, "", payload.ClearSize)
             Case ClipboardExchangeKind.Text
-                If payload.ClearSize > MaxInMemoryBytes Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
+                If payload.ClearSize > maxInMemoryBytes Then Return ClipboardSnapshot.OfKind(ClipboardReadKind.TooLarge)
                 Return New ClipboardSnapshot(ClipboardReadKind.Text, payload.Bytes, "", payload.ClearSize)
             Case Else
                 Return ClipboardSnapshot.OfKind(ClipboardReadKind.Empty)

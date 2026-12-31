@@ -279,7 +279,8 @@ Public Class ExchangeStoresTests
         store.Forget()
         Assert.Null(store.Load())
         Assert.Equal(Id, port.Values(ExchangeAccountStore.DeviceIdName))   ' it names this Windows user, not the account
-        Assert.Single(port.Values)
+        Assert.Equal(2, port.Values.Count)                                  ' and the digest of the account that id was saved for
+        Assert.True(port.Values.ContainsKey(ExchangeAccountStore.DeviceIdOwnerName))
     End Sub
 
     <Fact>
@@ -548,23 +549,21 @@ Public Class ExchangeStoresTests
             Dim store As New ExchangeCredentialStore(dir, New XorCipher())
             Assert.True(store.Save(Id, Token))
             Dim secondToken As String = New String("V"c, 42) & "A"
-            Dim locked As New ManualResetEventSlim(False)
-            Dim release As New ManualResetEventSlim(False)
-            Dim holder As Task = Task.Run(
+            Dim locked As New System.Threading.ManualResetEventSlim(False)
+            Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+            Dim holder As New System.Threading.Thread(
                 Sub()
                     Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                         locked.Set()
-                        release.Wait(2000)
+                        startedWrite.Wait(5000)
+                        System.Threading.Thread.Sleep(120)
                     End Using
-                End Sub)
-            Assert.True(locked.Wait(2000))
-            Dim releaser As Task = Task.Run(
-                Sub()
-                    Thread.Sleep(120)
-                    release.Set()
-                End Sub)
+                End Sub) With {.IsBackground = True}
+            holder.Start()
+            Assert.True(locked.Wait(10000))
+            startedWrite.Set()
             Assert.True(store.Save(Id, secondToken))
-            Task.WaitAll(holder, releaser)
+            Assert.True(holder.Join(5000))
             Dim loaded As String = ""
             Assert.True(store.TryLoad(Id, loaded))
             Assert.Equal(secondToken, loaded)
@@ -579,6 +578,239 @@ Public Class ExchangeStoresTests
         Finally
             If Directory.Exists(dir) Then Directory.Delete(dir, True)
         End Try
+    End Sub
+
+    <Fact>
+    Public Sub Entry_store_matches_same_account_by_pin_and_keeps_retired_ids_hashed_only()
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            Dim pin As String = ExchangeTrust.FingerprintOf(New Byte() {7, 8, 9})
+            Dim first As ExchangeEntry = store.Propose("192.0.2.10:22022", "Alice", "Home", "PC (FMS Viewer)", pin).WithPin(pin, ExchangeCertificateKind.Pinned)
+            Assert.True(store.Upsert(first))
+
+            ' Different endpoint spelling with the same login and pin reuses the exact same entry and device id.
+            Dim relinked As ExchangeEntry = store.Propose("home.example:22022", "alice", "", "", pin)
+            Assert.Equal(first.Id, relinked.Id)
+            Assert.Equal(first.DeviceId, relinked.DeviceId)
+            Assert.Equal("home.example:22022", relinked.Server)
+            Assert.Equal("PC (FMS Viewer)", relinked.DeviceName)
+
+            ' Different pin never matches even with the same login.
+            Dim otherPin As String = ExchangeTrust.FingerprintOf(New Byte() {4, 5, 6})
+            Assert.Null(store.FindByAccount("other.example:22022", "alice", otherPin))
+
+            ' Removing remembers the device id under SHA-256 digests only (never cleartext server/login/pin).
+            Assert.True(store.Remove(first.Id))
+            Dim rawRetired As String = settings.GetValue(ExchangeEntryStore.RetiredDeviceIdsValueName)
+            Assert.Contains(first.DeviceId, rawRetired)
+            Assert.DoesNotContain("192.0.2.10", rawRetired)
+            Assert.DoesNotContain("Alice", rawRetired)
+            Assert.DoesNotContain(pin, rawRetired)
+            Assert.Contains(first.DeviceId, store.RetiredDeviceIdsFor("home.example:22022", "alice", pin))
+            Assert.Empty(store.RetiredDeviceIdsFor("other.example:22022", "bob", otherPin))
+
+            store.ClearRetiredDeviceIdsFor("home.example:22022", "alice", pin)
+            Assert.Equal("", settings.GetValue(ExchangeEntryStore.RetiredDeviceIdsValueName))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Entry_store_matches_same_account_by_key_pin_across_endpoint_and_leaf_rotation()
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            Dim leaf1 As String = ExchangeTrust.FingerprintOf(New Byte() {1, 2, 3})
+            Dim leaf2 As String = ExchangeTrust.FingerprintOf(New Byte() {4, 5, 6})
+            Dim keyPin As String = ExchangeTrust.FingerprintOf(New Byte() {7, 8, 9})
+            Dim otherKeyPin As String = ExchangeTrust.FingerprintOf(New Byte() {10, 11, 12})
+
+            Dim first As ExchangeEntry = store.Propose("192.0.2.10:22022", "Alice", "Home", "PC (FMS Viewer)", leaf1, keyPin).
+                WithPin(leaf1, ExchangeCertificateKind.Pinned, keyPin)
+            Assert.True(store.Upsert(first))
+
+            Dim byKey As ExchangeEntry = store.FindByAccount("renewed.example:22022", "alice", leaf2, keyPin)
+            Assert.NotNull(byKey)
+            Assert.Equal(first.Id, byKey.Id)
+            Assert.Single(store.FindAllByAccount("renewed.example:22022", "ALICE", leaf2, keyPin))
+
+            Dim proposed As ExchangeEntry = store.Propose("renewed.example:22022", "alice", "", "", leaf2, keyPin)
+            Assert.Equal(first.Id, proposed.Id)
+            Assert.Equal(first.DeviceId, proposed.DeviceId)
+
+            Assert.Null(store.FindByAccount("renewed.example:22022", "bob", leaf2, keyPin))
+            Assert.Null(store.FindByAccount("renewed.example:22022", "alice", leaf2, otherKeyPin))
+            Assert.Empty(store.FindAllByAccount("renewed.example:22022", "bob", leaf2, keyPin))
+            Assert.Empty(store.FindAllByAccount("renewed.example:22022", "alice", leaf2, otherKeyPin))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub PlanSamePcAutoJoin_follows_item_JK_for_empty_matching_stale_and_other_account_stores()
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            Dim pin As String = ExchangeTrust.FingerprintOf(New Byte() {11, 22, 33})
+            Dim keyPin As String = ExchangeTrust.FingerprintOf(New Byte() {44, 55, 66})
+            Dim leaf2 As String = ExchangeTrust.FingerprintOf(New Byte() {77, 88, 99})
+
+            ' Empty store -> EnrollFresh
+            Dim emptyPlan As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("203.0.113.5:22022", "alice", pin, keyPin)
+            Assert.Equal(ExchangeSamePcJoinAction.EnrollFresh, emptyPlan.Action)
+            Assert.Null(emptyPlan.Entry)
+            Assert.Equal("ExchangeSamePcJoinPlan", emptyPlan.ToString())
+
+            ' SZAMEDIA regression: same server + same pin, different login -> SkipOtherAccounts
+            Dim other As ExchangeEntry = store.Propose("203.0.113.5:22022", "otheruser", "Home", "PC (FMS Viewer)", pin, keyPin).
+                WithPin(pin, ExchangeCertificateKind.Pinned, keyPin)
+            Assert.True(store.Upsert(other))
+            Assert.True(store.TokenStoreFor(other.Id).Save(other.DeviceId, Token))
+            Dim skipPlan As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("203.0.113.5:22022", "alice", pin, keyPin)
+            Assert.Equal(ExchangeSamePcJoinAction.SkipOtherAccounts, skipPlan.Action)
+            Assert.Null(skipPlan.Entry)
+
+            ' Multi-entry store with other + matching account -> ReuseExisting for matching entry
+            Dim matching As ExchangeEntry = store.Propose("203.0.113.5:22022", "alice", "Home", "PC (FMS Viewer)", pin, keyPin).
+                WithPin(pin, ExchangeCertificateKind.Pinned, keyPin)
+            Assert.True(store.Upsert(matching))
+            Assert.True(store.TokenStoreFor(matching.Id).Save(matching.DeviceId, Token))
+
+            Dim exactReuse As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("203.0.113.5:22022", "ALICE", pin, keyPin)
+            Assert.Equal(ExchangeSamePcJoinAction.ReuseExisting, exactReuse.Action)
+            Assert.Equal(matching.Id, exactReuse.Entry.Id)
+
+            Dim pinReuse As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("alt.example:22022", "alice", pin, "")
+            Assert.Equal(ExchangeSamePcJoinAction.ReuseExisting, pinReuse.Action)
+            Assert.Equal(matching.Id, pinReuse.Entry.Id)
+
+            Dim keyPinReuse As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("alt.example:22022", "alice", leaf2, keyPin)
+            Assert.Equal(ExchangeSamePcJoinAction.ReuseExisting, keyPinReuse.Action)
+            Assert.Equal(matching.Id, keyPinReuse.Entry.Id)
+
+            ' hasUsableToken=False -> ReenrollExisting with same Id
+            Dim unusablePlan As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("203.0.113.5:22022", "alice", pin, keyPin, hasUsableToken:=Function(e) False)
+            Assert.Equal(ExchangeSamePcJoinAction.ReenrollExisting, unusablePlan.Action)
+            Assert.Equal(matching.Id, unusablePlan.Entry.Id)
+
+            ' Missing token -> ReenrollExisting with same Id
+            store.TokenStoreFor(matching.Id).Delete()
+            Dim missingTokenPlan As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("203.0.113.5:22022", "alice", pin, keyPin)
+            Assert.Equal(ExchangeSamePcJoinAction.ReenrollExisting, missingTokenPlan.Action)
+            Assert.Equal(matching.Id, missingTokenPlan.Entry.Id)
+
+            ' Guest entry with token -> ReenrollExisting with same Id
+            Assert.True(store.TokenStoreFor(matching.Id).Save(matching.DeviceId, Token))
+            Assert.True(store.Upsert(matching.WithAccountKind("guest")))
+            Dim guestPlan As ExchangeSamePcJoinPlan = store.PlanSamePcAutoJoin("203.0.113.5:22022", "alice", pin, keyPin)
+            Assert.Equal(ExchangeSamePcJoinAction.ReenrollExisting, guestPlan.Action)
+            Assert.Equal(matching.Id, guestPlan.Entry.Id)
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_program_the_person_took_out_keeps_the_local_join_mark_across_restarts_until_it_is_cleared()
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            Assert.False(store.LocalJoinDeclined())
+            store.SetLocalJoinDeclined(False)
+            Assert.Equal(0, settings.Writes)
+
+            Dim alice As ExchangeEntry = store.Propose("203.0.113.5:22022", "alice", "", "PC")
+            Dim bob As ExchangeEntry = store.Propose("203.0.113.5:22022", "bob", "", "PC")
+            Dim guest As ExchangeEntry = store.Propose("203.0.113.5:22022", "visitor", "", "PC").WithAccountKind("guest")
+            For Each entry As ExchangeEntry In {alice, bob, guest}
+                Assert.True(store.Upsert(entry))
+            Next
+
+            ' a guest entry and one account of two are not the program leaving the linked devices
+            Assert.True(store.Remove(guest.Id))
+            Assert.True(store.Remove(bob.Id))
+            Assert.False(store.LocalJoinDeclined())
+
+            ' a duplicate the program drops by itself is not the person's choice
+            Assert.True(store.Remove(alice.Id, rememberForRetire:=False))
+            Assert.False(store.LocalJoinDeclined())
+
+            Assert.True(store.Upsert(alice))
+            Assert.True(store.Remove(alice.Id))
+            Assert.True(New ExchangeEntryStore(settings, dir, New XorCipher()).LocalJoinDeclined())   ' the next start reads it
+            Assert.Equal("1", settings.GetValue(ExchangeEntryStore.LocalJoinDeclinedValueName))
+
+            store.SetLocalJoinDeclined(False)
+            Assert.False(settings.Values.ContainsKey(ExchangeEntryStore.LocalJoinDeclinedValueName))
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub A_device_revoked_elsewhere_sets_the_local_join_mark_and_a_replaced_id_does_not()
+        Dim settings As New MemorySettings()
+        Dim dir As String = TempDir()
+        Try
+            Dim store As New ExchangeEntryStore(settings, dir, New XorCipher())
+            Dim old As ExchangeEntry = store.Propose("203.0.113.5:22022", "alice", "", "PC")
+            Dim fresh As New ExchangeEntry(old.Id, old.Server, old.Login, "", ExchangeCertificateKind.CaSigned, ExchangeIds.NewId(), "PC", "", False)
+            Assert.True(store.Upsert(fresh))
+
+            store.DeclineLocalJoinAfterRevoke(old)   ' the program enrolled again under a new id and retired this one itself
+            store.DeclineLocalJoinAfterRevoke(Nothing)
+            Assert.False(store.LocalJoinDeclined())
+
+            store.DeclineLocalJoinAfterRevoke(fresh)
+            Assert.True(store.LocalJoinDeclined())
+        Finally
+            If Directory.Exists(dir) Then Directory.Delete(dir, True)
+        End Try
+    End Sub
+
+    <Fact>
+    Public Sub Account_store_matches_device_id_owner_by_server_or_pin_without_extra_keys()
+        Dim port As New MemorySettings()
+        Dim store As New ExchangeAccountStore(port)
+        Dim pin As String = ExchangeTrust.FingerprintOf(New Byte() {1, 2, 3, 4})
+        store.Save(New ExchangeAccount("192.0.2.20:22022", "alice", pin, ExchangeCertificateKind.Pinned, Id, "PC (FMS Share)"))
+        store.Forget()
+        Assert.Equal(2, port.Values.Count)
+        Assert.True(store.IsDeviceIdOwnedBy("192.0.2.20:22022", "alice"))
+        Assert.True(store.IsDeviceIdOwnedBy("alt.example:22022", "ALICE", pin))
+        Assert.False(store.IsDeviceIdOwnedBy("alt.example:22022", "bob", pin))
+        Assert.False(store.IsDeviceIdOwnedBy("alt.example:22022", "alice", ExchangeTrust.FingerprintOf(New Byte() {9, 9, 9})))
+    End Sub
+
+    <Fact>
+    Public Sub Account_store_retires_device_id_and_clears_on_save_without_extra_keys()
+        Dim port As New MemorySettings()
+        Dim store As New ExchangeAccountStore(port)
+        Dim pin As String = ExchangeTrust.FingerprintOf(New Byte() {5, 6, 7, 8})
+        Dim oldId As String = ExchangeIds.NewId()
+        Dim newId As String = ExchangeIds.NewId()
+        store.Save(New ExchangeAccount("192.0.2.20:22022", "alice", pin, ExchangeCertificateKind.Pinned, oldId, "PC (FMS Share)"))
+        store.RetireDeviceId("192.0.2.20:22022", "alice", pin, oldId)
+        store.Forget()
+        Assert.Equal(2, port.Values.Count)
+        Assert.True(store.IsDeviceIdRefused())
+        Assert.False(store.IsDeviceIdOwnedBy("192.0.2.20:22022", "alice", pin))
+        Dim retired As String = ""
+        Assert.True(store.TryGetRetiredDeviceIdFor("192.0.2.20:22022", "ALICE", "", retired))
+        Assert.Equal(oldId, retired)
+        Assert.True(store.TryGetRetiredDeviceIdFor("alt.example:22022", "alice", pin, retired))
+        Assert.Equal(oldId, retired)
+        Assert.False(store.TryGetRetiredDeviceIdFor("alt.example:22022", "bob", pin, retired))
+        store.Save(New ExchangeAccount("192.0.2.20:22022", "alice", pin, ExchangeCertificateKind.Pinned, newId, "PC (FMS Share)"))
+        Assert.False(store.IsDeviceIdRefused())
+        Assert.True(store.IsDeviceIdOwnedBy("192.0.2.20:22022", "alice", pin))
     End Sub
 
 End Class

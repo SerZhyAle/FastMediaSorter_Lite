@@ -45,9 +45,9 @@ Friend NotInheritable Class Catalogs
 
     Friend Shared Function ProgramOf(windowId As String) As String
         Select Case windowId
-            Case "settings", "files", "editor", "ask", "hotkeys", "photo-compare"
+            Case "settings", "files", "editor", "ask", "hotkeys", "photo-compare", "my-devices"
                 Return Viewer
-            Case "share-main", "scheduled-manager", "scheduled-history", "exchange-server"
+            Case "share-main", "scheduled-manager", "scheduled-history", "exchange-server", "offered-screen"
                 Return Manager
             Case FixtureCatalog.WindowId
                 Return Fixture

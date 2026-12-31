@@ -37,11 +37,17 @@ Friend NotInheritable Class AboutPage
     ''' <summary>Starts the animated wallpaper CLI flag (<see cref="WallpaperAutostart.StartCli"/>); a test replaces it so no process starts.</summary>
     Friend Shared LaunchWallpaper As Func(Of String, Boolean) = AddressOf WallpaperAutostart.StartCli
 
-    ''' <summary>Resolves the current program folder for Windows Defender exclusion; a test replaces it.</summary>
-    Friend Shared ResolveDefenderFolder As Func(Of String) = AddressOf DefenderExclusion.CurrentProgramFolder
+    ''' <summary>The installation folder of the running program, or an empty string; a test replaces it.</summary>
+    Friend Shared ResolveDefenderFolder As Func(Of String) = Function() AntivirusExclusion.NormalizeFolder(AppContext.BaseDirectory)
 
-    ''' <summary>Adds the current program folder to Windows Defender exclusions; a test replaces it so no UAC prompt opens.</summary>
-    Friend Shared AddDefenderExclusion As Func(Of DefenderExclusionResult) = AddressOf DefenderExclusion.AddCurrentProgramFolder
+    ''' <summary>Whether this process already holds administrator rights; a test replaces it.</summary>
+    Friend Shared IsDefenderCallerElevated As Func(Of Boolean) = AddressOf SingleInstanceProtocol.IsProcessElevated
+
+    ''' <summary>Adds the program to the Defender exclusions; a test replaces it so no UAC prompt opens.</summary>
+    Friend Shared AddDefenderExclusion As Func(Of String, Boolean, AntivirusExclusionResult) = AddressOf AntivirusExclusion.Add
+
+    ''' <summary>Takes the program out of the Defender exclusions; a test replaces it so no UAC prompt opens.</summary>
+    Friend Shared RemoveDefenderExclusion As Func(Of String, Boolean, AntivirusExclusionResult) = AddressOf AntivirusExclusion.Remove
 
     ''' <summary>The running version without the part after "+" (the old <c>ShortSettingsVersion</c>; memory only).</summary>
     Friend Shared Function RunningVersion() As String
@@ -160,34 +166,84 @@ Friend NotInheritable Class AboutPage
                     Localization.T("Написать автору проекта по электронной почте.")))
     End Function
 
-    ''' <summary>Adds the current program folder to Windows Defender exclusions via an explicit confirmation and UAC prompt (FMSWIN-1178).</summary>
+    ''' <summary>Adds the program to the Windows Defender exclusions or takes it out; each command names its targets and
+    ''' asks first (APP-COMMANDS section 22, FMSWIN-1475).</summary>
     Private Shared Function DefenderExclusionRow() As ActionSetting
-        Dim command As New KitCommand("support_defender_exclusion", Localization.T("Добавить в исключения"),
-            Function(c) RunDefenderExclusion(c)) With {
+        Dim add As New KitCommand("support_defender_exclusion", Localization.T("Добавить в исключения"),
+            Function(c) RunDefenderExclusion(c, remove:=False)) With {
             .Glyph = "action.secure",
-            .Confirm = Function(c)
-                           Dim folder As String = ResolveDefenderFolder.Invoke()
-                           If String.IsNullOrEmpty(folder) Then Return Nothing
-                           Return DefenderExclusionQuestion(folder)
-                       End Function}
+            .Confirm = Function(c) ConfirmDefenderExclusion(remove:=False)}
+        Dim takeBack As New KitCommand("support_defender_exclusion_remove", Localization.T("Убрать из исключений"),
+            Function(c) RunDefenderExclusion(c, remove:=True)) With {
+            .Glyph = "action.remove",
+            .Confirm = Function(c) ConfirmDefenderExclusion(remove:=True)}
         Return New ActionSetting("support_defender_exclusion", Localization.T("Исключения Защитника Windows")) With {
-            .Description = Localization.T("Добавляет папку программы в исключения Защитника Windows, чтобы избежать ложных срабатываний и замедления работы. Потребуются права администратора."),
-            .Commands = New KitCommand() {command}}
+            .Description = Localization.T("Добавляет файлы программы в исключения Защитника Windows по путям и процессам или убирает их оттуда. Папка целиком добавляется, только если изменять её могут одни администраторы. Потребуются права администратора."),
+            .Commands = New KitCommand() {add, takeBack}}
     End Function
 
-    Friend Shared Function DefenderExclusionQuestion(folder As String) As QuestionDialog
-        Return PageRows.Question("q.defender-exclusion",
+    ''' <summary>Nothing when there is nothing to name: the engine then refuses without any elevation prompt.</summary>
+    Private Shared Function ConfirmDefenderExclusion(remove As Boolean) As QuestionDialog
+        Dim folder As String = ResolveDefenderFolder.Invoke()
+        If String.IsNullOrEmpty(folder) Then Return Nothing
+        Dim targets As AntivirusExclusionTargets =
+            If(remove, AntivirusExclusion.PlanRemoveTargets(folder), AntivirusExclusion.PlanAddTargets(folder))
+        If targets.Processes.Count = 0 Then Return Nothing
+        Return DefenderExclusionQuestion(targets, remove)
+    End Function
+
+    Friend Shared Function DefenderExclusionQuestion(targets As AntivirusExclusionTargets, remove As Boolean) As QuestionDialog
+        Dim paths As String = TargetLines(targets.Paths)
+        Dim processes As String = TargetLines(targets.Processes)
+        Return PageRows.Question(If(remove, "q.defender-exclusion-remove", "q.defender-exclusion"),
             Localization.T("Исключения Защитника Windows"),
-            Localization.TF("Добавить папку программы в исключения Защитника Windows? Потребуются права администратора. Папка: {0}",
-                            Localization.LtrValue(folder)),
-            Localization.T("Добавить в исключения"))
+            If(remove,
+               Localization.TF("Убрать программу из исключений Защитника Windows? Потребуются права администратора. Пути: {0} Процессы: {1}",
+                               paths, processes),
+               Localization.TF("Добавить программу в исключения Защитника Windows? Потребуются права администратора. Пути: {0} Процессы: {1}",
+                               paths, processes)),
+            If(remove, Localization.T("Убрать из исключений"), Localization.T("Добавить в исключения")))
     End Function
 
-    Friend Shared Async Function RunDefenderExclusion(c As CommandContext) As Task
-        Dim outcome As DefenderExclusionResult = Await Task.Run(AddDefenderExclusion)
+    Private Shared Function TargetLines(values As IReadOnlyList(Of String)) As String
+        Dim lines As New System.Text.StringBuilder()
+        For Each value As String In values
+            lines.Append(vbLf).Append(Localization.LtrValue(value))
+        Next
+        Return lines.Append(vbLf).ToString()
+    End Function
+
+    Friend Shared Async Function RunDefenderExclusion(c As CommandContext, remove As Boolean) As Task
+        Dim folder As String = ResolveDefenderFolder.Invoke()
+        Dim elevated As Boolean = IsDefenderCallerElevated.Invoke()
+        Dim change As Func(Of String, Boolean, AntivirusExclusionResult) =
+            If(remove, RemoveDefenderExclusion, AddDefenderExclusion)
+        Dim outcome As AntivirusExclusionResult = Await Task.Run(Function() change.Invoke(folder, elevated))
         If c Is Nothing OrElse c.Session Is Nothing OrElse c.Session.Cancel.IsCancellationRequested Then Return
-        Dim result As CommandResult = outcome.ToCommandResult()
-        If result IsNot Nothing Then c.Session.Notify(result.Text, PageRows.ToneOf(result.Tone))
+        Dim result As CommandResult = DefenderExclusionAnswer(outcome.Outcome, remove)
+        c.Session.Notify(result.Text, PageRows.ToneOf(result.Tone))
+    End Function
+
+    ''' <summary>One sentence for every outcome of the engine.</summary>
+    Friend Shared Function DefenderExclusionAnswer(outcome As AntivirusExclusionOutcome, remove As Boolean) As CommandResult
+        Select Case outcome
+            Case AntivirusExclusionOutcome.Done
+                Return CommandResult.Ok(If(remove,
+                    Localization.T("Программа убрана из исключений антивируса."),
+                    Localization.T("Программа добавлена в исключения антивируса.")))
+            Case AntivirusExclusionOutcome.NotConfirmed
+                Return CommandResult.Warning(Localization.T("Защитник Windows не подтвердил изменение. Проверьте защиту от подделки и политику компьютера."))
+            Case AntivirusExclusionOutcome.NotActive
+                Return CommandResult.Warning(Localization.T("Защитник Windows сейчас не является действующим антивирусом."))
+            Case AntivirusExclusionOutcome.Cancelled
+                Return CommandResult.Warning(Localization.T("Запрос прав администратора отменён."))
+            Case AntivirusExclusionOutcome.InvalidFolder
+                Return CommandResult.Warning(Localization.T("Не удалось найти файлы программы для исключений Защитника Windows."))
+            Case AntivirusExclusionOutcome.PowerShellMissing
+                Return CommandResult.Warning(Localization.T("Не удалось найти Windows PowerShell для настройки исключений Защитника Windows."))
+            Case Else
+                Return CommandResult.Warning(Localization.T("Не удалось изменить исключения Защитника Windows. Возможно, Защитник отключён или управляется политикой системы."))
+        End Select
     End Function
 
     ' ---- 14.4 links -----------------------------------------------------------------------------------------------

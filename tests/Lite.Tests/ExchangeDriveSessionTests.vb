@@ -105,12 +105,18 @@ Public Class ExchangeDriveSessionTests
                 Async Function() As Task
                     Using http As New HttpClient()
                         If SendStray Then
-                            Using stray As HttpResponseMessage = Await http.GetAsync(redirect & "favicon.ico")
-                                StrayStatus = CInt(stray.StatusCode)
+                            Using strayReq As New HttpRequestMessage(HttpMethod.Get, redirect & "favicon.ico")
+                                strayReq.Headers.ConnectionClose = True
+                                Using stray As HttpResponseMessage = Await http.SendAsync(strayReq)
+                                    StrayStatus = CInt(stray.StatusCode)
+                                End Using
                             End Using
                         End If
-                        Using landing As HttpResponseMessage = Await http.GetAsync(redirect & "?" & answer)
-                            LandingPage = Await landing.Content.ReadAsStringAsync()
+                        Using landingReq As New HttpRequestMessage(HttpMethod.Get, redirect & "?" & answer)
+                            landingReq.Headers.ConnectionClose = True
+                            Using landing As HttpResponseMessage = Await http.SendAsync(landingReq)
+                                LandingPage = Await landing.Content.ReadAsStringAsync()
+                            End Using
                         End Using
                     End Using
                 End Function)
@@ -639,23 +645,21 @@ Public Class ExchangeDriveSessionTests
     Public Sub Token_store_save_retries_transient_lock_and_fails_safely_on_persistent_lock()
         Dim store As ExchangeDriveTokenStore = NewStore(New ReversingCipher())
         Assert.True(store.Save(ClientId, "first-token"))
-        Dim locked As New ManualResetEventSlim(False)
-        Dim release As New ManualResetEventSlim(False)
-        Dim holder As Task = Task.Run(
+        Dim locked As New System.Threading.ManualResetEventSlim(False)
+        Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+        Dim holder As New System.Threading.Thread(
             Sub()
                 Using fs As New FileStream(store.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read)
                     locked.Set()
-                    release.Wait(2000)
+                    startedWrite.Wait(5000)
+                    System.Threading.Thread.Sleep(120)
                 End Using
-            End Sub)
-        Assert.True(locked.Wait(2000))
-        Dim releaser As Task = Task.Run(
-            Sub()
-                Thread.Sleep(120)
-                release.Set()
-            End Sub)
+            End Sub) With {.IsBackground = True}
+        holder.Start()
+        Assert.True(locked.Wait(10000))
+        startedWrite.Set()
         Assert.True(store.Save(ClientId, "second-token"))
-        Task.WaitAll(holder, releaser)
+        Assert.True(holder.Join(5000))
         Dim loaded As String = ""
         Assert.True(store.TryLoad(ClientId, loaded))
         Assert.Equal("second-token", loaded)

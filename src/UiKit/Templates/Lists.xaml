@@ -29,7 +29,7 @@
                             <ContentPresenter Margin="{TemplateBinding Padding}"
                                               RecognizesAccessKey="True" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <Rectangle x:Name="FocusRect"
-                                       Margin="2,1,2,1"
+                                       Margin="{DynamicResource Metric.FocusRectMargin}"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.TextPrimary}"
                                        StrokeThickness="{DynamicResource Metric.Border}"
@@ -322,7 +322,7 @@
                                 Visibility="Collapsed"
                                 IsHitTestVisible="False" />
                         <Rectangle x:Name="FocusFrame"
-                                   Margin="2,1,2,1"
+                                   Margin="{DynamicResource Metric.FocusRectMargin}"
                                    Fill="Transparent"
                                    Stroke="{TemplateBinding Foreground}"
                                    StrokeThickness="{DynamicResource Metric.Border}"
@@ -413,7 +413,7 @@
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
                             <Rectangle x:Name="FocusRect"
-                                       Margin="2,1,2,1"
+                                       Margin="{DynamicResource Metric.FocusRectMargin}"
                                        Fill="Transparent"
                                        Stroke="{DynamicResource Theme.AccentRing}"
                                        StrokeThickness="{DynamicResource Metric.Border}"

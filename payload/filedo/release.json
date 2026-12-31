@@ -1,8 +1,8 @@
 {
-  "version": "v2612260100",
+  "version": "v2612300520",
   "origin": "github release",
-  "asset": "FileDO-2612260100-windows-x64.zip",
-  "archiveSha256": "f202ed687a634c9fc0b26dda5f0cdfd1abf9595a50b2cfb4dd0d756ea303fc13",
-  "binarySha256": "4874db71e6f50442c6f66aec1d8bfbc9444cff834a23e70b33c4d476fc467b0f",
-  "source": "https://github.com/SerZhyAle/FileDO/releases/download/v2612260100/FileDO-2612260100-windows-x64.zip"
+  "asset": "FileDO-2612300520-windows-x64.zip",
+  "archiveSha256": "140e55b2dbeffe8674899951ab2ecc4e5c8a1b4f4297cd8b53069e162559f88c",
+  "binarySha256": "b957f8f65f4592b4a8b8bcc344c34617d06296765c48a12d8d5434f2cf0e03e0",
+  "source": "https://github.com/SerZhyAle/FileDO/releases/download/v2612300520/FileDO-2612300520-windows-x64.zip"
 }

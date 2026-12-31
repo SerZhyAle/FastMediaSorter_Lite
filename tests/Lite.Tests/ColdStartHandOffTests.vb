@@ -116,8 +116,8 @@ Public Class ColdStartHandOffTests
         Dim first As HandOffResult = HandOffResult.StartFailed
         Dim second As HandOffResult = HandOffResult.StartFailed
         Dim callers As Thread() = {
-            New Thread(Sub() first = ColdStartHandOff.EnsureListening(name, start, CommandRequest.MonotonicMs() + 4000)),
-            New Thread(Sub() second = ColdStartHandOff.EnsureListening(name, start, CommandRequest.MonotonicMs() + 4000))}
+            New Thread(Sub() first = ColdStartHandOff.EnsureListening(name, start, AppCommandsProtocol.MonotonicMs() + 4000)),
+            New Thread(Sub() second = ColdStartHandOff.EnsureListening(name, start, AppCommandsProtocol.MonotonicMs() + 4000))}
         Try
             For Each caller As Thread In callers
                 caller.Start()

@@ -415,6 +415,14 @@ Friend NotInheritable Class ExchangeSealedRecipients
         If raise Then RaiseEvent Changed(Me, EventArgs.Empty)
     End Sub
 
+    ''' <summary>True when <paramref name="deviceId"/> was explicitly revoked locally via <see cref="Forget"/>.</summary>
+    Friend Function IsLocallyRevoked(deviceId As String) As Boolean
+        If String.IsNullOrEmpty(deviceId) Then Return False
+        SyncLock _gate
+            Return _revoked.Contains(deviceId)
+        End SyncLock
+    End Function
+
     ''' <summary>The person revoked the device (`revoke`, 5.2): its kept key is dropped (item DG) and it is no longer listed, nor
     ''' trusted anew while the directory still lists it. Call it when the server has answered the revoke.</summary>
     Public Sub Forget(deviceId As String)
@@ -426,6 +434,15 @@ Friend NotInheritable Class ExchangeSealedRecipients
             _revoked.Add(deviceId)
         End SyncLock
         Refresh()
+    End Sub
+
+    ''' <summary>A previously revoked device id was safely healed at localEpoch or lifted via explicit out-of-band join proof:
+    ''' allow it back into the live sealed directory view (DEVICE-EXCHANGE 1.63 item KD).</summary>
+    Friend Sub AllowRejoined(deviceId As String)
+        If String.IsNullOrEmpty(deviceId) Then Return
+        SyncLock _gate
+            _revoked.Remove(deviceId)
+        End SyncLock
     End Sub
 
     ''' <summary>The entry is removed or the account is left: every kept key of the entry goes.</summary>

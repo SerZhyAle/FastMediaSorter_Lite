@@ -19,8 +19,10 @@ Imports Renci.SshNet.Sftp
 Friend NotInheritable Class SftpProvider
     Implements IFileSystemProvider
     Implements IResumableDownloadProvider
+    Implements IStreamableReadProvider
     Implements ITypedStatProvider
     Implements IManagerDirectoryProvider
+    Implements ISetLastWriteTimeProvider
     Implements IDisposable
 
     Private ReadOnly descriptor_Value As ResourceDescriptor
@@ -29,6 +31,8 @@ Friend NotInheritable Class SftpProvider
     Private ReadOnly include_Subfolders As Func(Of Boolean)
     Private ReadOnly password_Value As String
     Private ReadOnly gate As New Object()
+    Private ReadOnly stream_Gate As New Object()
+    Private ReadOnly active_Streams As New HashSet(Of IDisposable)()
 
     Private client As SftpClient
     Private is_Disposed As Boolean
@@ -39,6 +43,7 @@ Friend NotInheritable Class SftpProvider
     Private listing_Timed_Out As Integer
     Private ReadOnly listing_Max_Depth As Integer
     Private ReadOnly listing_Max_Entries As Integer
+    Private ReadOnly listing_Max_Folders As Integer
     Private ReadOnly resource_Pin As String
 
     ' The logical resource owns the candidate set and gate. A winning endpoint alone cannot reconstruct them.
@@ -50,6 +55,8 @@ Friend NotInheritable Class SftpProvider
     Private Const ListingTimeoutSeconds As Integer = 10
     Private Const MaxListingDepth As Integer = 32
     Private Const MaxListingEntries As Integer = 100000
+    Friend Const DefaultMaxListingEntries As Integer = MaxListingEntries
+    Private Const MaxListingFolders As Integer = Integer.MaxValue
 
     Friend Sub New(descriptor As ResourceDescriptor,
                    password As String,
@@ -58,12 +65,15 @@ Friend NotInheritable Class SftpProvider
                    Optional includeSubfolders As Func(Of Boolean) = Nothing,
                    Optional maxListingDepth As Integer = MaxListingDepth,
                    Optional maxListingEntries As Integer = MaxListingEntries,
-                   Optional resourcePin As String = Nothing)
+                   Optional resourcePin As String = Nothing,
+                   Optional maxListingFolders As Integer = MaxListingFolders)
         If descriptor Is Nothing Then Throw New ArgumentNullException(NameOf(descriptor))
         If maxListingDepth < 0 Then Throw New ArgumentOutOfRangeException(NameOf(maxListingDepth))
         If maxListingEntries < 1 Then Throw New ArgumentOutOfRangeException(NameOf(maxListingEntries))
+        If maxListingFolders < 1 Then Throw New ArgumentOutOfRangeException(NameOf(maxListingFolders))
         listing_Max_Depth = maxListingDepth
         listing_Max_Entries = maxListingEntries
+        listing_Max_Folders = maxListingFolders
         descriptor_Value = descriptor
         resource_Pin = If(resourcePin, ResourcePinMemory.GetPin(descriptor))
         password_Value = If(password, "")
@@ -83,7 +93,8 @@ Friend NotInheritable Class SftpProvider
             isMetered:=False,
             supportsAtomicOverwriteRename:=False,
             supportsStableSourceDelete:=False,
-            supportsCheckedSourceDelete:=canWrite)
+            supportsCheckedSourceDelete:=canWrite,
+            supportsStreamingRead:=True)
         capabilities_Value = If(capabilities, defaultCaps)
     End Sub
 
@@ -477,6 +488,7 @@ Friend NotInheritable Class SftpProvider
     End Function
 
     Private Sub DisposeClientLocked()
+        DisposeActiveStreams()
         If client IsNot Nothing Then
             Try
                 RemoveHandler client.HostKeyReceived, AddressOf OnHostKeyReceived
@@ -489,6 +501,38 @@ Friend NotInheritable Class SftpProvider
         End If
     End Sub
 
+    Private Function RegisterActiveStream(stream As IDisposable) As Boolean
+        If stream Is Nothing Then Return False
+        SyncLock stream_Gate
+            If is_Disposed Then Return False
+            active_Streams.Add(stream)
+            Return True
+        End SyncLock
+    End Function
+
+    Private Sub UnregisterActiveStream(stream As IDisposable)
+        If stream Is Nothing Then Return
+        SyncLock stream_Gate
+            active_Streams.Remove(stream)
+        End SyncLock
+    End Sub
+
+    Private Sub DisposeActiveStreams()
+        Dim snapshot As IDisposable()
+        SyncLock stream_Gate
+            If active_Streams.Count = 0 Then Return
+            snapshot = New IDisposable(active_Streams.Count - 1) {}
+            active_Streams.CopyTo(snapshot)
+            active_Streams.Clear()
+        End SyncLock
+        For Each tracked As IDisposable In snapshot
+            Try
+                tracked.Dispose()
+            Catch
+            End Try
+        Next
+    End Sub
+
     Private Sub CheckNotDisposed()
         If is_Disposed Then
             Throw New ObjectDisposedException(NameOf(SftpProvider), "The SFTP provider has been disposed.")
@@ -496,20 +540,71 @@ Friend NotInheritable Class SftpProvider
     End Sub
 
     Public Function ListEntries(dirPath As String, ct As CancellationToken) As IReadOnlyList(Of ResourceEntry) Implements IFileSystemProvider.ListEntries
+        Dim includeSubfolders As Boolean = include_Subfolders IsNot Nothing AndAlso include_Subfolders()
+        Return ListEntriesBounded(dirPath, includeSubfolders, listing_Max_Depth, listing_Max_Folders, listing_Max_Entries, ct)
+    End Function
+
+    ''' <summary>
+    ''' Lists <paramref name="dirPath"/> with explicit bounded recursive limits (depth, folders, entries).
+    ''' Keeps <see cref="SftpProvider"/> decoupled from viewer-only policy types so Sza.ScheduledKit continues to link cleanly.
+    ''' Sets <see cref="WasTruncated"/> when any bound is hit or a child folder cannot be read.
+    ''' </summary>
+    Friend Function ListEntriesBounded(dirPath As String,
+                                         includeSubfolders As Boolean,
+                                         maxDepth As Integer,
+                                         maxFolders As Integer,
+                                         maxEntries As Integer,
+                                         ct As CancellationToken) As IReadOnlyList(Of ResourceEntry)
         CheckNotDisposed()
+        If maxDepth < 0 Then Throw New ArgumentOutOfRangeException(NameOf(maxDepth))
+        If maxFolders < 1 Then Throw New ArgumentOutOfRangeException(NameOf(maxFolders))
+        If maxEntries < 1 Then Throw New ArgumentOutOfRangeException(NameOf(maxEntries))
         Return Guarded(Of IReadOnlyList(Of ResourceEntry))(
             Function()
                 EnsureConnected(ct)
 
                 Dim canonicalDir As String = CanonicalizePath(dirPath)
-                Dim includeSubfolders As Boolean = include_Subfolders IsNot Nothing AndAlso include_Subfolders()
                 Dim results As New List(Of ResourceEntry)()
 
-                Dim truncated As Boolean
-                Dim timedOut As Boolean
-                EnumerateDirectoryInternal(canonicalDir, results, currentDepth:=0, includeSubfolders:=includeSubfolders, ct:=ct, truncated:=truncated, timedOut:=timedOut)
-                Volatile.Write(listing_Truncated, If(truncated, 1, 0))
-                Volatile.Write(listing_Timed_Out, If(timedOut, 1, 0))
+                Dim walk As BoundedWalkOutcome = WalkDirectoryBounded(
+                    canonicalDir,
+                    includeSubfolders,
+                    maxDepth,
+                    maxFolders,
+                    maxEntries,
+                    Function(currentDir As String, remainingEntries As Integer, onEntry As Action(Of ResourceEntry), token As CancellationToken) As DirectoryReadOutcome
+                        SyncLock gate
+                            EnsureConnected(token)
+                            client.OperationTimeout = TimeSpan.FromSeconds(ListingTimeoutSeconds)
+                            Return ReadDirectoryWithSilenceTimeout(
+                                Function(streamToken) client.ListDirectoryAsync(currentDir, streamToken),
+                                TimeSpan.FromSeconds(ListingTimeoutSeconds),
+                                remainingEntries,
+                                Function(f) f.Name <> "." AndAlso f.Name <> "..",
+                                Sub(f)
+                                    Dim fullPath As String = CanonicalizePath(f.FullName)
+                                    Dim isDir As Boolean = f.IsDirectory
+                                    Dim entry As New ResourceEntry With {
+                                        .FullPath = fullPath,
+                                        .Name = f.Name,
+                                        .Length = If(isDir, 0L, f.Attributes.Size),
+                                        .LastWriteUtc = f.Attributes.LastWriteTimeUtc,
+                                        .IsDirectory = isDir,
+                                        .LocalPath = "",
+                                        .IsLink = f.IsSymbolicLink,
+                                        .IsHidden = f.Name.StartsWith(".", StringComparison.Ordinal),
+                                        .VersionTag = f.Attributes.Size.ToString(CultureInfo.InvariantCulture) & ":" & f.Attributes.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)
+                                    }
+                                    onEntry(entry)
+                                End Sub,
+                                token)
+                        End SyncLock
+                    End Function,
+                    results,
+                    ct,
+                    AddressOf IsSkippableSubfolderFailure)
+                Volatile.Write(listing_Truncated, If(walk.Truncated, 1, 0))
+                Volatile.Write(listing_Timed_Out, If(walk.TimedOut, 1, 0))
                 Return results
             End Function, retryRead:=True, ct:=ct)
     End Function
@@ -518,6 +613,101 @@ Friend NotInheritable Class SftpProvider
         Friend Property Truncated As Boolean
         Friend Property TimedOut As Boolean
     End Structure
+
+    Friend Structure BoundedWalkOutcome
+        Friend Property Truncated As Boolean
+        Friend Property TimedOut As Boolean
+        Friend Property FoldersVisited As Integer
+    End Structure
+
+    ''' <summary>
+    ''' Pure breadth-first bounded directory walk over <paramref name="readSingleDir"/>.
+    ''' Enforces <paramref name="maxDepth"/>, <paramref name="maxFolders"/>, and <paramref name="maxEntries"/>;
+    ''' skips symbolic link directories and skippable child errors (marking <see cref="BoundedWalkOutcome.Truncated"/>),
+    ''' while always propagating failures of the root directory.
+    ''' </summary>
+    Friend Shared Function WalkDirectoryBounded(
+        rootDir As String,
+        includeSubfolders As Boolean,
+        maxDepth As Integer,
+        maxFolders As Integer,
+        maxEntries As Integer,
+        readSingleDir As Func(Of String, Integer, Action(Of ResourceEntry), CancellationToken, DirectoryReadOutcome),
+        results As List(Of ResourceEntry),
+        ct As CancellationToken,
+        Optional isSkippableChildError As Func(Of Exception, Boolean) = Nothing) As BoundedWalkOutcome
+
+        If readSingleDir Is Nothing Then Throw New ArgumentNullException(NameOf(readSingleDir))
+        If results Is Nothing Then Throw New ArgumentNullException(NameOf(results))
+        If maxDepth < 0 Then Throw New ArgumentOutOfRangeException(NameOf(maxDepth))
+        If maxFolders < 1 Then Throw New ArgumentOutOfRangeException(NameOf(maxFolders))
+        If maxEntries < 1 Then Throw New ArgumentOutOfRangeException(NameOf(maxEntries))
+
+        ct.ThrowIfCancellationRequested()
+
+        Dim outcome As New BoundedWalkOutcome()
+        Dim queue As New Queue(Of KeyValuePair(Of String, Integer))()
+        queue.Enqueue(New KeyValuePair(Of String, Integer)(rootDir, 0))
+        Dim foldersVisited As Integer = 1
+
+        While queue.Count > 0
+            ct.ThrowIfCancellationRequested()
+            Dim current As KeyValuePair(Of String, Integer) = queue.Dequeue()
+            Dim currentDir As String = current.Key
+            Dim depth As Integer = current.Value
+
+            If depth > 0 AndAlso results.Count >= maxEntries Then
+                outcome.Truncated = True
+                Exit While
+            End If
+
+            Dim childDirs As New List(Of String)()
+            Dim dirOutcome As DirectoryReadOutcome
+            Try
+                dirOutcome = readSingleDir(
+                    currentDir,
+                    Math.Max(0, maxEntries - results.Count),
+                    Sub(entry As ResourceEntry)
+                        results.Add(entry)
+                        If includeSubfolders AndAlso entry.IsDirectory AndAlso Not entry.IsLink Then
+                            childDirs.Add(entry.FullPath)
+                        End If
+                    End Sub,
+                    ct)
+            Catch ex As Exception When depth > 0 AndAlso isSkippableChildError IsNot Nothing AndAlso isSkippableChildError(ex)
+                ' Only a missing or denied child may be skipped. A broken link must fail the
+                ' entire refresh so ResourceSession retains the previous complete listing.
+                outcome.Truncated = True
+                Continue While
+            End Try
+
+            If dirOutcome.Truncated Then outcome.Truncated = True
+            If dirOutcome.TimedOut Then
+                If results.Count = 0 Then Throw New TimeoutException("SFTP listing timed out.")
+                outcome.Truncated = True
+                outcome.TimedOut = True
+                Exit While
+            End If
+
+            If includeSubfolders Then
+                For Each childDir As String In childDirs
+                    If depth >= maxDepth Then
+                        outcome.Truncated = True
+                    ElseIf foldersVisited >= maxFolders Then
+                        outcome.Truncated = True
+                    ElseIf results.Count >= maxEntries Then
+                        outcome.Truncated = True
+                    Else
+                        foldersVisited += 1
+                        queue.Enqueue(New KeyValuePair(Of String, Integer)(childDir, depth + 1))
+                    End If
+                Next
+            End If
+        End While
+
+        outcome.FoldersVisited = foldersVisited
+        Return outcome
+    End Function
 
     ''' <summary>Reads an async directory stream with a per-silence timeout: the deadline resets on every arrived
     ''' item so a slow but responsive server finishes, while silence for <paramref name="silenceTimeout"/> stops
@@ -576,75 +766,6 @@ Friend NotInheritable Class SftpProvider
 
         Return outcome
     End Function
-
-    Private Sub EnumerateDirectoryInternal(dirPath As String,
-                                           results As List(Of ResourceEntry),
-                                           currentDepth As Integer,
-                                           includeSubfolders As Boolean,
-                                           ct As CancellationToken, ByRef truncated As Boolean, ByRef timedOut As Boolean)
-        ct.ThrowIfCancellationRequested()
-
-        Dim subdirs As New List(Of String)()
-        Dim isTruncated As Boolean = truncated
-        SyncLock gate
-            EnsureConnected(ct)
-            client.OperationTimeout = TimeSpan.FromSeconds(ListingTimeoutSeconds)
-            Dim outcome As DirectoryReadOutcome = ReadDirectoryWithSilenceTimeout(
-                Function(token) client.ListDirectoryAsync(dirPath, token),
-                TimeSpan.FromSeconds(ListingTimeoutSeconds),
-                Math.Max(0, listing_Max_Entries - results.Count),
-                Function(f) f.Name <> "." AndAlso f.Name <> "..",
-                Sub(f)
-                    Dim fullPath As String = CanonicalizePath(f.FullName)
-                    Dim isDir As Boolean = f.IsDirectory
-
-                    Dim entry As New ResourceEntry With {
-                        .FullPath = fullPath,
-                        .Name = f.Name,
-                        .Length = If(isDir, 0L, f.Attributes.Size),
-                        .LastWriteUtc = f.Attributes.LastWriteTimeUtc,
-                        .IsDirectory = isDir,
-                        .LocalPath = "",
-                        .VersionTag = f.Attributes.Size.ToString(CultureInfo.InvariantCulture) & ":" & f.Attributes.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)
-                    }
-                    results.Add(entry)
-
-                    If isDir AndAlso includeSubfolders AndAlso Not f.IsSymbolicLink Then
-                        If currentDepth >= listing_Max_Depth Then
-                            isTruncated = True
-                        Else
-                            subdirs.Add(fullPath)
-                        End If
-                    End If
-                End Sub,
-                ct)
-            If outcome.Truncated Then isTruncated = True
-            If outcome.TimedOut Then
-                If results.Count = 0 Then Throw New TimeoutException("SFTP listing timed out.")
-                truncated = True
-                timedOut = True
-                Return
-            End If
-        End SyncLock
-        truncated = isTruncated
-
-        If includeSubfolders Then
-            For Each subDir In subdirs
-                If timedOut Then Exit For
-                If results.Count >= listing_Max_Entries Then
-                    truncated = True
-                    Exit For
-                End If
-                Try
-                    EnumerateDirectoryInternal(subDir, results, currentDepth + 1, includeSubfolders, ct, truncated, timedOut)
-                Catch ex As Exception When IsSkippableSubfolderFailure(ex)
-                    ' Only a missing or denied child may be skipped. A broken link must fail the
-                    ' entire refresh so ResourceSession retains the previous complete listing.
-                    truncated = True
-                End Try
-            Next
-        End If
-    End Sub
 
     Friend Shared Function IsSkippableSubfolderFailure(ex As Exception) As Boolean
         Dim failure As ResourceFailure = Classify(ex)
@@ -970,6 +1091,105 @@ Friend NotInheritable Class SftpProvider
         End Try
     End Sub
 
+    ''' <summary>Opens a seekable, zero-disk-cache buffered read stream over the remote SFTP file.
+    ''' Releases <see cref="gate"/> immediately after opening the SFTP handle so playback reads do not
+    ''' block or deadlock directory listings or stat calls.</summary>
+    Public Function OpenReadStream(remotePath As String, lengthHint As Long, ct As CancellationToken) As Stream Implements IStreamableReadProvider.OpenReadStream
+        CheckNotDisposed()
+        ct.ThrowIfCancellationRequested()
+        If descriptor_Value.PinRequired Then EnsureResourceAuthorization(ct)
+        Dim canonical As String = CanonicalizePath(remotePath)
+        If String.IsNullOrEmpty(canonical) Then
+            Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.SftpStatus, 2, "no such file"))
+        End If
+        Return Guarded(Of Stream)(Function() OpenReadStreamOnce(canonical, lengthHint, ct), retryRead:=True, ct:=ct)
+    End Function
+
+    Private Function OpenReadStreamOnce(canonical As String, lengthHint As Long, ct As CancellationToken) As Stream
+        CheckNotDisposed()
+        ct.ThrowIfCancellationRequested()
+
+        Dim sftpStream As SftpFileStream = Nothing
+        Dim fileLength As Long
+        SyncLock gate
+            EnsureConnected(ct)
+            client.OperationTimeout = TimeSpan.FromSeconds(StallWatchdogSeconds)
+            sftpStream = client.OpenAsync(canonical, FileMode.Open, FileAccess.Read, ct).GetAwaiter().GetResult()
+            Try
+                If sftpStream Is Nothing OrElse Not sftpStream.CanSeek Then
+                    Throw New ResourceFailureException(New ResourceFailure(ResourceFailureKind.Unsupported, Nothing, "Remote SFTP stream does not support seeking."))
+                End If
+                fileLength = If(lengthHint >= 0, lengthHint, sftpStream.Length)
+            Catch
+                Try : sftpStream?.Dispose() : Catch : End Try
+                Throw
+            End Try
+        End SyncLock
+
+        Dim source As New SftpRandomAccessReadSource(sftpStream, fileLength, Me)
+        Dim buffered As New RemoteBufferedReadStream(source, RemoteBufferedReadStream.DefaultWindowSize, ct)
+        source.SetTrackedHandle(buffered)
+        If Not RegisterActiveStream(buffered) Then
+            buffered.Dispose()
+            Throw New ObjectDisposedException(NameOf(SftpProvider), "The SFTP provider has been disposed.")
+        End If
+        Return buffered
+    End Function
+
+    Private NotInheritable Class SftpRandomAccessReadSource
+        Implements IRandomAccessReadSource
+
+        Private ReadOnly inner_Stream As SftpFileStream
+        Private ReadOnly file_Length As Long
+        Private ReadOnly owner As SftpProvider
+        Private tracked_Handle As IDisposable
+        Private disposed_Flag As Integer
+
+        Friend Sub New(innerStream As SftpFileStream, fileLength As Long, owner As SftpProvider)
+            inner_Stream = innerStream
+            file_Length = fileLength
+            Me.owner = owner
+        End Sub
+
+        Friend Sub SetTrackedHandle(handle As IDisposable)
+            tracked_Handle = handle
+        End Sub
+
+        Public ReadOnly Property Length As Long Implements IRandomAccessReadSource.Length
+            Get
+                Return file_Length
+            End Get
+        End Property
+
+        Public Function ReadAt(position As Long, buffer As Byte(), offset As Integer, count As Integer, ct As CancellationToken) As Integer Implements IRandomAccessReadSource.ReadAt
+            If Volatile.Read(disposed_Flag) <> 0 Then Throw New ObjectDisposedException(NameOf(SftpRandomAccessReadSource))
+            ct.ThrowIfCancellationRequested()
+            If position >= file_Length OrElse count <= 0 Then Return 0
+            Try
+                If inner_Stream.Position <> position Then
+                    inner_Stream.Seek(position, SeekOrigin.Begin)
+                End If
+                Return inner_Stream.ReadAsync(buffer, offset, count, ct).GetAwaiter().GetResult()
+            Catch ex As OperationCanceledException
+                Throw
+            Catch ex As ObjectDisposedException
+                Throw
+            Catch ex As Exception
+                Throw New IOException("SFTP stream read failed.", New ResourceFailureException(Classify(ex)))
+            End Try
+        End Function
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            If Interlocked.Exchange(disposed_Flag, 1) = 0 Then
+                owner.UnregisterActiveStream(tracked_Handle)
+                Try
+                    inner_Stream.Dispose()
+                Catch
+                End Try
+            End If
+        End Sub
+    End Class
+
     Public Sub Upload(localPath As String, remotePath As String, progress As IProgress(Of Long), ct As CancellationToken) Implements IFileSystemProvider.Upload
         CheckNotDisposed()
         RequireCapability(Capabilities.CanWrite)
@@ -982,6 +1202,22 @@ Friend NotInheritable Class SftpProvider
                         Using fs As New FileStream(localPath, FileMode.Open, FileAccess.Read, FileShare.Read)
                             RunTransfer(ct, progress, Function(watch, token) client.UploadFileAsync(fs, canonical, True, watch, token))
                         End Using
+                    End SyncLock
+                End Sub)
+    End Sub
+
+    Public Sub SetLastWriteTimeUtc(remotePath As String, lastWriteUtc As Date) Implements ISetLastWriteTimeProvider.SetLastWriteTimeUtc
+        CheckNotDisposed()
+        RequireCapability(Capabilities.CanWrite)
+        Dim canonical As String = CanonicalizePath(remotePath)
+        Dim utc As Date = If(lastWriteUtc.Kind = DateTimeKind.Utc, lastWriteUtc,
+                             If(lastWriteUtc.Kind = DateTimeKind.Local, lastWriteUtc.ToUniversalTime(),
+                                DateTime.SpecifyKind(lastWriteUtc, DateTimeKind.Utc)))
+        Guarded(Sub()
+                    SyncLock gate
+                        EnsureConnected()
+                        client.OperationTimeout = TimeSpan.FromSeconds(ListingTimeoutSeconds)
+                        client.SetLastWriteTimeUtc(canonical, utc)
                     End SyncLock
                 End Sub)
     End Sub
@@ -1035,8 +1271,15 @@ Friend NotInheritable Class SftpProvider
     Friend Property OwnedResource As IDisposable
 
     Public Sub Dispose() Implements IDisposable.Dispose
-        If Not is_Disposed Then
-            is_Disposed = True
+        Dim shouldDispose As Boolean = False
+        SyncLock stream_Gate
+            If Not is_Disposed Then
+                is_Disposed = True
+                shouldDispose = True
+            End If
+        End SyncLock
+        If shouldDispose Then
+            DisposeActiveStreams()
             SyncLock gate
                 DisposeClientLocked()
             End SyncLock

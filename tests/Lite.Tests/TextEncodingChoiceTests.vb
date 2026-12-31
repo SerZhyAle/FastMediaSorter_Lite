@@ -262,23 +262,21 @@ Public Class TextEncodingChoiceTests
             Dim folder As String = System.IO.Path.GetDirectoryName(path)
             Dim memory As New TextEncodingMemory(path)
             memory.Remember(Identity("C:\docs\a.txt"), 866)
-            Dim locked As New ManualResetEventSlim(False)
-            Dim release As New ManualResetEventSlim(False)
-            Dim holder As Task = Task.Run(
+            Dim locked As New System.Threading.ManualResetEventSlim(False)
+            Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+            Dim holder As New System.Threading.Thread(
                 Sub()
                     Using fs As New FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
                         locked.Set()
-                        release.Wait(2000)
+                        startedWrite.Wait(5000)
+                        System.Threading.Thread.Sleep(120)
                     End Using
-                End Sub)
-            Assert.True(locked.Wait(2000))
-            Dim releaser As Task = Task.Run(
-                Sub()
-                    Thread.Sleep(120)
-                    release.Set()
-                End Sub)
+                End Sub) With {.IsBackground = True}
+            holder.Start()
+            Assert.True(locked.Wait(10000))
+            startedWrite.Set()
             memory.Remember(Identity("C:\docs\a.txt"), 1251)
-            Task.WaitAll(holder, releaser)
+            Assert.True(holder.Join(5000))
             Assert.Equal("", memory.Diagnostic)
             Dim reloaded As New TextEncodingMemory(path)
             reloaded.Load()

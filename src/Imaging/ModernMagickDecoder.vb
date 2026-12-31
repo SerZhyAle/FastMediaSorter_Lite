@@ -28,7 +28,7 @@ Imports ImageMagick
 ''' the payload interface exists to avoid.
 ''' </summary>
 Friend NotInheritable Class ModernMagickDecoder
-    Implements IImageDecoder, IImageDecoderPayload
+    Implements IImageDecoder, IImageDecoderPayload, IImageDecoderDirect
 
     ''' <summary>What the header says before any pixel is decoded.</summary>
     Private NotInheritable Class HeaderFacts
@@ -47,11 +47,13 @@ Friend NotInheritable Class ModernMagickDecoder
     End Property
 
     Public Function DecodeToImage(stream As MemoryStream) As Image Implements IImageDecoder.DecodeToImage
-        Dim payload As DecodedPayload = DecodeToPayload(stream)
-        If payload Is Nothing OrElse payload.Bytes Is Nothing Then Return Nothing
+        Dim result As DecodedImageResult = DecodeToDirect(stream, keepMagickForCache:=False)
+        If result Is Nothing Then Return Nothing
+        If result.Bitmap IsNot Nothing Then Return result.Bitmap
+        If result.Payload Is Nothing OrElse result.Payload.Bytes Is Nothing Then Return Nothing
 
-        Dim payloadStream As New MemoryStream(payload.Bytes)
-        If payload.Kind = DecodedPayloadKind.Gif Then
+        Dim payloadStream As New MemoryStream(result.Payload.Bytes)
+        If result.Payload.Kind = DecodedPayloadKind.Gif Then
             ' The GIF stream is intentionally NOT disposed: GDI+ streams later frames from
             ' it for the lifetime of the Image (the caller-side file stream in
             ' LoadImageWithStream stays open the same way).
@@ -62,6 +64,107 @@ Friend NotInheritable Class ModernMagickDecoder
             Using pngImage As Image = Image.FromStream(payloadStream)
                 Return New Bitmap(pngImage)
             End Using
+        End Using
+    End Function
+
+    ''' <summary>
+    ''' Direct-pixel decode for stills (and GIF payload for multi-frame animations). Bypasses the
+    ''' in-memory PNG roundtrip for still WEBP, HEIC, AVIF and JXL. When
+    ''' <paramref name="keepMagickForCache"/> is True for a still, ownership of the decoded
+    ''' <see cref="MagickImage"/> moves to <see cref="DecodedImageResult.SourceImageForCache"/>.
+    ''' </summary>
+    Public Function DecodeToDirect(stream As MemoryStream, Optional sourceLabel As String = "",
+                                   Optional keepMagickForCache As Boolean = False) As DecodedImageResult Implements IImageDecoderDirect.DecodeToDirect
+        Dim watch As Stopwatch = Stopwatch.StartNew()
+        stream.Position = 0
+        Dim container As ImageContainer = MagickReadGate.Sniff(stream)
+        If container = ImageContainer.Unknown Then
+            AppFileLogger.WriteLine("Decode refused, unrecognised image format" & LabelSuffix(sourceLabel))
+            Return Nothing
+        End If
+
+        Dim facts As HeaderFacts = ReadHeaderFacts(stream, container)
+        If facts Is Nothing Then Return Nothing
+        If Not DecodeBudget.IsWithinBudget(facts.Width, facts.Height, facts.Frames) Then
+            AppFileLogger.WriteLine(RefusalText(facts.Width, facts.Height, facts.Frames, sourceLabel))
+            Return Nothing
+        End If
+
+        If facts.Frames > 1 Then
+            Dim gifPayload As DecodedPayload = TranscodeAnimationToGif(stream, container, watch)
+            If gifPayload Is Nothing Then Return Nothing
+            Return New DecodedImageResult With {
+                .Payload = gifPayload,
+                .IsAnimation = True,
+                .DecodeMs = gifPayload.DecodeMs,
+                .Width = gifPayload.Width,
+                .Height = gifPayload.Height,
+                .Frames = gifPayload.Frames
+            }
+        End If
+
+        Dim still As MagickImage = MagickReadGate.ReadFirstFrame(stream, container)
+        Dim handOffOwnership As Boolean = False
+        Try
+            If Is_Exif_AutoRotate AndAlso OrientsHere(container) Then still.AutoOrient()
+            Dim bmp As Bitmap = MagickReadGate.ToBitmap(still)
+            If bmp Is Nothing Then Return Nothing
+            Dim elapsedMs As Long = watch.ElapsedMilliseconds
+            Dim hasAlpha As Boolean = still.HasAlpha
+            handOffOwnership = keepMagickForCache
+            Return New DecodedImageResult With {
+                .Bitmap = bmp,
+                .SourceImageForCache = If(handOffOwnership, still, Nothing),
+                .IsAnimation = False,
+                .DecodeMs = elapsedMs,
+                .Width = bmp.Width,
+                .Height = bmp.Height,
+                .Frames = 1,
+                .HasAlpha = hasAlpha
+            }
+        Finally
+            If Not handOffOwnership Then still.Dispose()
+        End Try
+    End Function
+
+    ''' <summary>
+    ''' Stage 1 of a long animation using direct pixel transfer instead of an intermediate PNG.
+    ''' </summary>
+    Public Function DecodeFirstFrameDirect(stream As MemoryStream, Optional sourceLabel As String = "",
+                                             Optional keepMagickForCache As Boolean = False) As DecodedImageResult Implements IImageDecoderDirect.DecodeFirstFrameDirect
+        Dim watch As Stopwatch = Stopwatch.StartNew()
+        stream.Position = 0
+        Dim container As ImageContainer = MagickReadGate.Sniff(stream)
+
+        If container = ImageContainer.Unknown OrElse OrientsHere(container) Then
+            Return DecodeToDirect(stream, sourceLabel, keepMagickForCache)
+        End If
+
+        Dim facts As HeaderFacts = ReadHeaderFacts(stream, container)
+        If facts Is Nothing Then Return Nothing
+        Dim verdict As BudgetVerdict = DecodeBudget.Classify(facts.Width, facts.Height, facts.Frames)
+        If verdict = BudgetVerdict.FrameTooLarge Then
+            AppFileLogger.WriteLine(RefusalText(facts.Width, facts.Height, facts.Frames, sourceLabel))
+            Return Nothing
+        End If
+        If facts.Frames <= 1 Then Return DecodeToDirect(stream, sourceLabel, keepMagickForCache)
+        If verdict = BudgetVerdict.AnimationTooLong Then AppFileLogger.WriteLine(RefusalText(facts.Width, facts.Height, facts.Frames, sourceLabel))
+
+        Using firstFrame As MagickImage = MagickReadGate.ReadFirstFrame(stream, container)
+            Dim bmp As Bitmap = MagickReadGate.ToBitmap(firstFrame)
+            If bmp Is Nothing Then Return Nothing
+            Return New DecodedImageResult With {
+                .Bitmap = bmp,
+                .IsAnimation = False,
+                .IsPreview = True,
+                .IsTooLong = (verdict = BudgetVerdict.AnimationTooLong),
+                .DecodeMs = watch.ElapsedMilliseconds,
+                .Width = CInt(facts.Width),
+                .Height = CInt(facts.Height),
+                .Frames = facts.Frames,
+                .DurationMs = facts.DurationMs,
+                .HasAlpha = If(facts.HasAlpha, firstFrame.HasAlpha)
+            }
         End Using
     End Function
 

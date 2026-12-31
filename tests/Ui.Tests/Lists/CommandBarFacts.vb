@@ -486,9 +486,9 @@ Public NotInheritable Class CommandBarFacts
                     Assert.Same(captionBtn.TryFindResource("Theme.TextPrimary"),
                                 System.Windows.Documents.TextElement.GetForeground(captionDrop))
 
-                    Dim labelRect = captionLabel.TransformToAncestor(captionBtn).TransformBounds(
+                    Dim labelRect = captionLabel.TransformToAncestor(window).TransformBounds(
                         New Rect(0, 0, captionLabel.ActualWidth, captionLabel.ActualHeight))
-                    Dim dropRect = captionDrop.TransformToAncestor(captionBtn).TransformBounds(
+                    Dim dropRect = captionDrop.TransformToAncestor(window).TransformBounds(
                         New Rect(0, 0, captionDrop.ActualWidth, captionDrop.ActualHeight))
                     If rtl Then
                         Assert.True(dropRect.Right <= labelRect.Left + 0.5, $"RTL dropdown {dropRect} should sit left of label {labelRect}")

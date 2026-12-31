@@ -188,7 +188,7 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 			status = logx.AuditRefusal("rate-limited")
 			return cs.Send(wire.Refuse(wire.ReasonRateLimited)) == nil
 		}
-		id, err := e.cfg.Dir.BroadcastStartFull(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint, m.ListenersFull)
+		id, err := e.cfg.Dir.BroadcastStartAll(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint, m.ListenersFull, m.ListenerCount)
 		if err != nil {
 			e.cfg.Log.Info("broadcast-refused", logx.Device(dev), logx.Text("why", publishWhy(err)))
 			status = logx.AuditRefusal(publishWhy(err))
@@ -196,19 +196,28 @@ func (e *Engine) handle(cs *ControlStream, sess *Session, env wire.Envelope) boo
 		}
 		status, target = logx.AuditStatusOK, id
 		e.cfg.Log.State("broadcast-started", logx.Device(dev), logx.Broadcast(id))
-		return cs.Send(&wire.BroadcastStarted{BroadcastID: id}) == nil
+		if cs.Send(&wire.BroadcastStarted{BroadcastID: id}) != nil {
+			return false
+		}
+		if m.ListenerCount != nil && *m.ListenerCount {
+			e.sendBroadcastListenersNow(cs, id)
+		}
+		return true
 	case *wire.BroadcastUpdate:
 		op = "broadcast.update"
 		if rec, err := wire.ParseRecord(m.Broadcast); err == nil {
 			target, _ = rec.Str("broadcastId")
 		}
 		_, owner, exists := e.cfg.Dir.LiveBroadcast(acct, target)
-		if err := e.cfg.Dir.BroadcastUpdateFull(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint, m.ListenersFull); err != nil {
+		if err := e.cfg.Dir.BroadcastUpdateAll(acct, dev, m.Broadcast, m.MaxListeners, m.Verifiers, m.KeyframeHint, m.ListenersFull, m.ListenerCount); err != nil {
 			status = logx.AuditRefusal(publishWhy(err))
 			return e.refuseOrClose(cs, err)
 		}
 		if exists && owner == dev {
 			status = logx.AuditStatusOK
+			if m.ListenerCount != nil && *m.ListenerCount {
+				e.sendBroadcastListenersNow(cs, target)
+			}
 		}
 		return true
 	case *wire.BroadcastEnd:
@@ -534,6 +543,19 @@ func (e *Engine) handleAccountDelete(cs *ControlStream, sess *Session, m *wire.A
 		e.cfg.Log.State("account-deleted", logx.Device(dev), logx.Login(acct))
 	}
 	return false
+}
+
+// sendBroadcastListenersNow sends the current relay listener figure on the broadcaster's control stream
+// right after accepting a start or update that asked for `listenerCount: true` (DEVICE-EXCHANGE 1.58 item KA, fill 1).
+func (e *Engine) sendBroadcastListenersNow(cs *ControlStream, id string) {
+	if cs == nil || id == "" || e.cfg.Relay == nil {
+		return
+	}
+	n := e.cfg.Relay.Listeners(id)
+	if n < 0 {
+		n = 0
+	}
+	_ = cs.Send(&wire.BroadcastListeners{BroadcastID: id, RelayListeners: n})
 }
 
 // publishWhy is a short, secret-free word for a refused publish, for the log.

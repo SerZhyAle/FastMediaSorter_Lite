@@ -51,6 +51,8 @@ Friend NotInheritable Class ExchangeEntrySession
     Private ReadOnly _upgradeGate As New ExchangeKeyUpgradeGate()
     ''' <summary>Paces the refresh of the declaration of `command-v1` on its own, apart from the key upgrade (FMSWIN-0373 P5).</summary>
     Private ReadOnly _declarationGate As New ExchangeKeyUpgradeGate()
+    ''' <summary>Keeps what the server lists for this device equal to what this build can declare (DEVICE-EXCHANGE item JM).</summary>
+    Private ReadOnly _capabilityDeclaration As ExchangeCapabilityDeclaration
     ''' <summary>The old stream is gone and the new one is being enrolled: nobody may start another session meanwhile.</summary>
     Private _swapping As Boolean
     Private _swapCompletion As TaskCompletionSource(Of Boolean)
@@ -69,8 +71,10 @@ Friend NotInheritable Class ExchangeEntrySession
         _entry = entry
         _ports = If(ports, New ExchangeConsumerPorts())
         _configure = configure
+        _capabilityDeclaration = New ExchangeCapabilityDeclaration(_ports.CommandDeclared)
         ' the person's own change of the switch asks for the refresh of what this device declares; the session lets go of it in Dispose
         If _ports.CommandSwitch IsNot Nothing Then AddHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
+        If _ports.AccessMode IsNot Nothing Then AddHandler _ports.AccessMode.Changed, AddressOf OnCommandSwitchChanged
     End Sub
 
     Friend ReadOnly Property Entry As ExchangeEntry
@@ -277,6 +281,7 @@ Friend NotInheritable Class ExchangeEntrySession
             If completion IsNot Nothing Then
                 If swap IsNot Nothing Then Await swap.ConfigureAwait(False)
                 If _ports.CommandSwitch IsNot Nothing Then RemoveHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
+                If _ports.AccessMode IsNot Nothing Then RemoveHandler _ports.AccessMode.Changed, AddressOf OnCommandSwitchChanged
             End If
             WakeWaiters()
             completion?.TrySetResult(True)
@@ -326,12 +331,18 @@ Friend NotInheritable Class ExchangeEntrySession
         Return _ports.Entries.DeviceKeysFor(_entry.Id).Exists(_entry.DeviceId)
     End Function
 
-    ''' <summary>True when what this device declared at its last `enroll` differs from what its switch and key say it should: a refresh is owed.
-    ''' Local only - no connection, no frame. The binding of the viewer reads it, and the session asks it at every change of state or directory.</summary>
-    Friend Function IsCommandDeclarationDue() As Boolean
+    ''' <summary>True when what this device declared at its last `enroll` differs from what its switch and key say it should, or the server's
+    ''' record of it differs from what this build can declare (an update in place, item JM): a refresh is owed. No connection, no frame - it
+    ''' reads the directory of the given or the current session. The binding of the viewer reads it, and the session asks it at every change
+    ''' of state or directory.</summary>
+    Friend Function IsCommandDeclarationDue(Optional session As ExchangeControlSession = Nothing) As Boolean
+        Dim own As ExchangeDeviceRecord = ExchangeKeyUpgrade.OwnRecordOf(If(session, Current()))
+        Dim consumer As Boolean = ExchangeHost.Current.Roles.Contains(ExchangeWire.RoleResourceConsumer)
+        If _capabilityDeclaration.IsDue(own, consumer) AndAlso HasOwnKey() Then Return True
         Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch
-        Dim hasKey As Boolean = commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn AndAlso HasOwnKey()
-        Dim wanted As Boolean = ExchangeCommandDeclaration.Wanted(commandSwitch, hasKey)
+        Dim personalActive As Boolean = ExchangeConsumer.IsPersonalCircleActive(_entry, _ports)
+        Dim hasKey As Boolean = (personalActive OrElse (commandSwitch IsNot Nothing AndAlso commandSwitch.IsOn)) AndAlso HasOwnKey()
+        Dim wanted As Boolean = ExchangeCommandDeclaration.Wanted(commandSwitch, hasKey, personalActive)
         Dim declared As Boolean = _ports.CommandDeclared IsNot Nothing AndAlso _ports.CommandDeclared.IsDeclared(_entry.DeviceId)
         Return ExchangeCommandDeclaration.IsDue(wanted, declared)
     End Function
@@ -339,7 +350,7 @@ Friend NotInheritable Class ExchangeEntrySession
     ''' <summary>The refresh starts by itself when it is owed and the live stream can carry it. Not while another swap runs, and never faster than
     ''' the gate allows: a refusal or a lost answer is asked again at the next session start or change of the directory, not in a loop.</summary>
     Private Sub ConsiderCommandDeclaration(session As ExchangeControlSession)
-        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue() Then Return
+        If Not ExchangeKeyUpgrade.CanPresentDeclaration(session) OrElse Not IsCommandDeclarationDue(session) Then Return
         SyncLock _gate
             If _disposed OrElse _swapping OrElse Not Object.ReferenceEquals(session, _session) Then Return
             If Not _declarationGate.TryBegin(ExchangeCompat.TickCount64) Then Return
@@ -374,6 +385,12 @@ Friend NotInheritable Class ExchangeEntrySession
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
             _ports.Log.Invoke("Exchange: refreshing the declaration did not finish: " & ex.GetType().Name)
         End Try
+    End Function
+
+    ''' <summary>Before this device hands out a circle link: a server that does not yet list it with `circle-v1` would refuse every device
+    ''' using the link, so the declaration is refreshed and waited for first. False when the server still does not list it.</summary>
+    Friend Function EnsureCircleDeclaredAsync(ct As CancellationToken) As Task(Of Boolean)
+        Return ExchangeCapabilityDeclaration.EnsureLinkableAsync(Function() Current(), Function() RefreshDeclarationAsync(ct), ct)
     End Function
 
     ''' <summary>Presents what the switch now says by an `enroll` under this device's id, with a pairing code asked from the live stream (item AG;
@@ -481,6 +498,8 @@ Friend NotInheritable Class ExchangeEntrySession
         End If
         ' what this `enroll` declared is what the server holds now: the refresh of the declaration compares the switch with it
         If _ports.CommandDeclared IsNot Nothing Then _ports.CommandDeclared.Record(_entry.DeviceId, description.CarriesCommandCapability())
+        _capabilityDeclaration.RecordAccepted(_entry.DeviceId,
+            ExchangeCapabilityDeclaration.Declarable(description.Roles.Contains(ExchangeWire.RoleResourceConsumer), True))
         _ports.Log.Invoke("Exchange: device " & ExchangeIds.ForLog(_entry.DeviceId) & " presented its key")
         Return opened
     End Function
@@ -547,12 +566,30 @@ Friend NotInheritable Class ExchangeEntrySession
     End Function
 
     Private Sub OnRevoked(sender As Object, e As EventArgs)
-        ' the server no longer knows this device: its token is useless; the entry stays so the view can say "sign in again"
+        ' the server no longer knows this device: its token, circle state, known members, and device key are retired
+        ' (DEVICE-EXCHANGE 1.63 item KC); the entry stays so the view can say "sign in again"
         Try
             _ports.Entries.TokenStoreFor(_entry.Id).Delete()
         Catch ex As ArgumentException
         End Try
-        _ports.Log.Invoke("Exchange: a device of the viewer was revoked - the token was discarded")
+        Try
+            _ports.Entries.CircleStoreFor(_entry.Id)?.TryDelete()
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Try
+            _ports.Entries.KnownMembersFor(_entry.Id)?.Clear()
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Try
+            _ports.Entries.DeviceKeysFor(_entry.Id)?.Delete(_entry.DeviceId)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        Try
+            _ports.Entries.RememberRetiredDeviceId(_entry)
+            _ports.Entries.DeclineLocalJoinAfterRevoke(_entry)
+        Catch ex As Exception When TypeOf ex Is ArgumentException OrElse TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
+        End Try
+        _ports.Log.Invoke("Exchange: a device of the viewer was revoked - the token and identity were retired")
     End Sub
 
     Private Sub OnStateChanged(sender As Object, e As EventArgs)
@@ -864,6 +901,7 @@ Friend NotInheritable Class ExchangeEntrySession
 
     Public Sub Dispose() Implements IDisposable.Dispose
         If _ports.CommandSwitch IsNot Nothing Then RemoveHandler _ports.CommandSwitch.Changed, AddressOf OnCommandSwitchChanged
+        If _ports.AccessMode IsNot Nothing Then RemoveHandler _ports.AccessMode.Changed, AddressOf OnCommandSwitchChanged
         SyncLock _gate
             _disposed = True
             _leases = 0

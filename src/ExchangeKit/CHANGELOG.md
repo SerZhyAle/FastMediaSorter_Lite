@@ -1,5 +1,128 @@
 # Sza.ExchangeKit changelog
 
+## 26.1230.2059
+
+- `RemoteControlPeerCopyStatusResult` reads the optional `currentFiles[]` member of a peer copy status page (`FMSWIN-1607`): `CurrentFiles` lists every file in transfer with `Path`, `BytesDone` and `BytesTotal`; `ReportsCurrentFiles` is False for an executor that omits the member, and the reader then falls back to `CurrentFile`.
+- The member is an additive `REMOTE-CONTROL` proposal dated 2026-12-30, not yet accepted; the packages declare `DEVICE-EXCHANGE` 1.64 (item `KF` is a permitted wording only, no code, shape or vector change) and `REMOTE-CONTROL` 0.45. The outer package pins `Sza.ExchangeKit.Core` `[26.1230.2059]`.
+- Both packages passed ApiCompat against `26.1230.1334`, the strict pack gate and the catalog vector replay (`DEVICE-EXCHANGE` 1.64: 469, `ANYWHERE-ACCESS` 1.1: 22, `REMOTE-CONTROL` 0.45: 103).
+
+| Package | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1230.2059.nupkg` | `74574ed515b530bbd359470d7451ad0485c92562152796e19d4b458193330198` |
+| `Sza.ExchangeKit.26.1230.2059.nupkg` | `ed5db5260dc88a04372072598e5ee845073d6f45c3eccaa6f32ab000f0234ab4` |
+
+## 26.1230.1334
+
+- Implements `DEVICE-EXCHANGE` 1.63 (section 82, items `KC` to `KE`) / `REMOTE-CONTROL` 0.45 (`C21` to `C23`, `R54` to `R56`, `FMSWIN-1592`):
+  - Rule 1 (fresh identity on explicit re-join after removal/Undo/Unlink/`device-revoked`): retires `(deviceId, e2eKey, deviceToken)` via `ExchangeAccountStore.RetireDeviceId` / `ExchangeEntryStore.RememberRetiredDeviceId` and mints a fresh `(deviceId, e2eKey)` on explicit re-join while preserving password-change `signed-out`, first-time strict-mode link, and active Drive keys. Adds `ForceFreshDeviceId` on enroll requests and non-breaking `ExchangeConnectFlow.RunAsync`/`RunClassifiedAsync` overloads.
+  - Rule 2 (safe strict-`localEpoch` tag-verified healing and OOB inviter lift): adds optional local-only `PendingEvictionDeviceIds` on `ExchangeCircleState` (non-breaking 10-param `TryCreate` overload, omitted from `circle-state.dat` when empty, set during concurrent tie-breaker adoption and cleared on follow-up rotation commit), `ExchangeCircleRotation.EvaluateDirectoryHeal`, `ExchangeCircleRotationProcessor.RefreshTrustedMembersAndHeal`, `LiftRemovedAndTrustMember`, `ExchangeSealedRecipients.AllowRejoined`, and `ExchangeControlSession.NotifyCircleMemberHealed`.
+  - Rule 2 silent local handover (`C23`/`R56`): prioritizes `error: "removed"` over `not-ahead`, stops `ExchangeCircleLocalRepairPacer` permanently for that circle on `error: "removed"` (`StoppedForRemoved` / `IsStoppedForRemoved`), retires local identity, and surfaces `ShowRelinkNote`.
+- Replays `vectors/circle-v1/08-rejoin-after-removal.json` (`C21`, `C22`, `C23`) and declares `DEVICE-EXCHANGE` 1.63 and `REMOTE-CONTROL` 0.45.
+- Both packages passed ApiCompat against `26.1230.1050`, strict pack gate, and catalog vector replay (`DEVICE-EXCHANGE` 1.63: 469, `ANYWHERE-ACCESS` 1.1: 22, `REMOTE-CONTROL` 0.45: 103).
+
+| Local package in `dist/nuget/` | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1230.1334.nupkg` | `6aea1021ea2b422ff28495d222d4df7b4b891208ad66b31d2c01e3f242ca53a6` |
+| `Sza.ExchangeKit.26.1230.1334.nupkg` | `abc63c450770622fe90a1354e4a08fecee51c853072616d8ed6921a34a62e189` |
+
+## 26.1230.1050
+
+- Vendors a new `fms-share-worker.exe` (SHA-256 `a610c5e68077d1c54f4457d8b557d0bda4d92c41efb6ba0aecb69ffb9cd643d1`, `fms_companion:S0009`, `FMSWIN-1562`): the worker now applies the modified time a client sends over SFTP (`SETSTAT` with `ACMODTIME`), also while the file is still open, and keeps it across the rename from a temporary name. Earlier workers answered success and ignored it, so every uploaded file carried the time of the copy. The served root's read-only and blocked-path rules apply to the date as to any other write. No change on the pipe.
+- `Sza.ExchangeKit.Core` carries the source changes made since `26.1230.354`:
+  - the follow-up circle rotation after a concurrent removal stops while this device is behind (`FMSWIN-1559`);
+  - same-PC join matches an existing entry by key pin and plans join, replace or keep, and can ask whether any handover pipe listens (`FMSWIN-1580`);
+  - a stored list of known circle members for the added-device notice (`FMSWIN-1563`), and connection diagnosis wording per IP family (`FMSWIN-1567`). Both are internal to the hosts in this repository.
+- Both packages declare `DEVICE-EXCHANGE` 1.62. The outer package pins `Sza.ExchangeKit.Core` `[26.1230.1050]`.
+- `Test-ExchangeKitWorkerProtection.ps1` sends a date over real SFTP and reads it back; the worker of `26.1229.2123` fails that check.
+- Both packages passed ApiCompat (Core against `26.1230.354`, outer against `26.1229.2123`), the strict pack gate and the catalog vector replay (`DEVICE-EXCHANGE` 1.62: 452, `ANYWHERE-ACCESS` 1.1: 22, `REMOTE-CONTROL` 0.43: 86).
+
+| Local package in `dist/nuget/` | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1230.1050.nupkg` | `84da2a1bf54b82d3c7192f1ebd74a01f62ac5811d2f7bd17711e3ba7bc9609e0` |
+| `Sza.ExchangeKit.26.1230.1050.nupkg` | `376cc39de80bed6abc40991622f7435ffee2fdfcf21ae7e4ebe732d0e615399b` |
+
+## Core 26.1230.0354
+
+- Fixes four same-PC local circle handover gaps in `src/Exchange/ExchangeCircleLocalHandover.vb` (`FMSWIN-1524`, reported in `streams-win:STRWIN-0758`) with pipe name, frames, caller check, and time limits unchanged:
+  - `ExchangeCircleLocalHandoverServer.HandleLocalJoin` now refuses devices listed in `circleState.RemovedDeviceIds` with `removed` for ordinary local joins too (not only repair requests), before loading own key or pinning.
+  - `ExchangeCircleLocalHandoverClient.VerifyAndCommitLocalJoin` rejects empty `ownDeviceId` alongside the existing `reply.Scope` mismatch check before pinning or persisting circle state.
+  - Adds `ExchangeCircleLocalHandoverClient.TryValidateEnrollInfo` (validating endpoint, canonical fingerprint or empty, login via `ExchangeConnectionString.Build`, and pairing code via `ExchangeLinkString.IsValidPairingCode`), enforces strict string JSON typing for `fingerprint`, and catches `InvalidOperationException` on lone UTF-16 surrogates as `Malformed` in `RequestEnrollInfoAsync`.
+  - `ExchangeCircleLocalHandoverServer.AcceptLoopAsync` retries `CreateInstance(False)` with bounded exponential backoff (`50 ms` to `1000 ms`, max `25` retries) on `IOException`, logs retry/recovery/stop transitions, and exposes `Friend AcceptLoopStopped` when the accept loop exits.
+- Outer `Sza.ExchangeKit` remains at `26.1229.2123` (matching `FMSWIN-1479`/`FMSWIN-1480`). `streams-win` can pin `Sza.ExchangeKit.Core` `[26.1230.354]` and drop its two host checks.
+
+| Local package in `dist/nuget/` | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1230.354.nupkg` | `40a5f5542f2e8d8a3e3e419138b7764f72ea0bb12d04bb24aea104907c83df7a` |
+
+## 26.1229.2123
+
+- Hardens direct peer-to-peer SFTP copy (`FMSWIN-1504` umbrella audit remediation, `REMOTE-CONTROL` 0.38 rule 38, `DEVICE-EXCHANGE` 1.54 item `JU`, `SHARE-SESSION` 1.4 rules 6-10):
+  - Rejects drive-relative/colon (`C:version.dll`, ADS), trailing dot/space, and dot-only segments (`...`, `.. `, `. `) in `RemoteControlPeerCopyValidation.IsValidItemName` and `IsValidRelativePath` (plus Windows reserved device names in Share Manager local confinement).
+  - Status poll failures (`timeout`, `unavailable`, `not-found`, `busy`, or failed subsequent pages in `CollectStatusAsync`) now classify as `SurfaceError` rather than `FallbackToRelayed`, preserving partial progress so controllers never launch duplicate relayed copies beside a running job.
+  - Adds status-bound Move verification overloads (`FilterDeletableItems` / `DeleteVerifiedSourceItemsAsync` taking `status` and `expectedJobId`) requiring a complete terminal status matching `jobId` with no `failures[]` entry or conflicting `verified: false` record for the item (existing overloads preserved for binary compatibility; `FilterDeletableItems` now also excludes items with conflicting unverified records).
+  - Updates `ExchangeCommandTarget.OnDirectoryChanged` to refresh `_latestChannel` so active `ExchangeCommandPermissionWatch` instances observe trusted-key changes after an exchange-session reconnect.
+- Outer package pins `Sza.ExchangeKit.Core` `[26.1229.2123]`. Both packages passed ApiCompat against `26.1229.2000`, strict pack gates, and catalog vector replay (`DEVICE-EXCHANGE` 1.58: 452, `ANYWHERE-ACCESS` 1.1: 22, `REMOTE-CONTROL` 0.41: 86).
+
+| Local package in `dist/nuget/` | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1229.2123.nupkg` | `ed8f6432c82af3386d42243ab03e58cfbed5ba78256b4955914f9b62d9be7480` |
+| `Sza.ExchangeKit.26.1229.2123.nupkg` | `adcfc14e8a3a7a8c0fe202f61d2f8754a979f0356f0afa605e28696577c7cf58` |
+
+## 26.1229.2000
+
+- Completes `DEVICE-EXCHANGE` 1.57 section 79 items `JW` to `JZ` (`C17` to `C20`) and `REMOTE-CONTROL` 0.41 (`R50` to `R53`) across the shared kit and Windows hosts (`FMSWIN-1544`, consolidating `FMSWIN-1532`/`1533`/`1543`):
+  - `UndoLocalJoinAsync` checks `CheckFallenOut` while behind and revokes without rotating, emitting `circle-box-put`, or bumping the epoch (`JX`, `C19`, `R52`).
+  - Added additive `Rotated` on `ExchangeCircleLocalUndoResult` and `ExchangeKitCircleRotationResult` (defaulting to `outcome = Ok` on `Friend Sub New` for binary/source compatibility), propagated through `UndoLocalCircleJoinAsync`, behind revoke-only `RemoveCircleMemberAsync` calls, and Viewer CLI `exchange device-remove`.
+  - Carries `FMSWIN-1533` (`JY` / `C18` / `R51` directory-confirmed highest-epoch multi-pipe local handover selection) and `FMSWIN-1543` (`JZ` / `C20` / `R53` client-side `InOwnCircleWithoutCapability` and returning `circle-v1` re-declaration), with all three sections of `07-behind-and-handover.json` (`behind.cases`, `handover.orders`, `olderBuildEnroll`) replayed in `Test-ExchangeKitVectors.ps1`.
+- Both packages declare `DEVICE-EXCHANGE` 1.58 (current catalog version; additive MINOR item `KA` `broadcast-listeners` is not asked by the kit yet and nothing is owed until a producer asks) and `REMOTE-CONTROL` 0.41; outer pins `Sza.ExchangeKit.Core` `[26.1229.2000]`. Strict pack gates, packaged vector replay, and `26.1229.1650` -> `26.1229.2000` sample swap passed.
+
+| Local package in `dist/nuget/` | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1229.2000.nupkg` | `9c60c91d428f70c558ff81fc44ae174e9fad06a1edfdae514185ba94c251957c` |
+| `Sza.ExchangeKit.26.1229.2000.nupkg` | `68fa2dbafb272439c36195accb0a6896e490ca8507acdb9c522776cfadd2013a` |
+
+## 26.1229.1650
+
+The kit detects a higher epoch even when peers still verify each other at the old epoch. It offers relinking and refuses to issue a fresh invitation while behind (DEVICE-EXCHANGE 1.57 JW/JX, FMSWIN-1545, FMSWIN-1546). Both packages declare REMOTE-CONTROL 0.41. The outer package pins Core [26.1229.1650]. FMSWIN-1547 verified all six behind cases in vector 07 and the binary swap from 26.1229.1005. Sibling handover selection is tracked in FMSWIN-1533.
+
+| Local package in `dist/nuget/` | SHA-256 |
+| --- | --- |
+| `Sza.ExchangeKit.Core.26.1229.1650.nupkg` | `325871dc2d86de7505bb9341ed6383096575ee0d44596a340584650ad81299d2` |
+| `Sza.ExchangeKit.26.1229.1650.nupkg` | `389737361aec60031905d977ccfa295fa62943f901f7d62d56068cfd0851a17d` |
+
+## 26.1229.1005
+
+- Implements `DEVICE-EXCHANGE` 1.54 section 77 item `JU`, `REMOTE-CONTROL` 0.38 section 2.19 rule 38 (`R46`-`R49`), `SHARE-SESSION` 1.4 rule 10, and `APP-COMMANDS` 0.17 section 21 item `AQ` (`canon:CANONR-1437`, `FMSWIN-1504` / `FMSWIN-1512`..`1514`): direct peer-to-peer SFTP copy commanded by a third device.
+- `Sza.ExchangeKit.Core` `26.1229.1005` (multi-targeted `net48;net8.0-windows;net10.0-windows`): adds remote-only string-array argument descriptors and strict parsing, the 13 `RemoteControlPeerCopyReasons` tokens and 3 verb constants, additive `ItemKind` on `RemoteControlOfferedArg` (preserving the 6-parameter constructor for binary compatibility), out-of-band queue bypass (`share peer-copy-status` / `share peer-copy-cancel`) and live `ExchangeCommandPermissionWatch` / `IRemoteControlContextAwareRunner` seam in `ExchangeCommandTarget`, and the typed `RemoteControlPeerCopyClient` / `RemoteControlPeerCopyMoveHelper` helper for `filedo:FILEDO-1929`.
+- `Sza.ExchangeKit` `26.1229.1005` (pinning `Sza.ExchangeKit.Core` `[26.1229.1005]`): adds public peer-copy facade (`ExchangeKitPeerCopy.vb`) and `ExchangeKitCommandArg.ItemKind`, paired with Share Manager `cliVersion` `1.37` (`share peer-copy-start`, `share peer-copy-status`, `share peer-copy-cancel`), 13-language T3/argument titles, bounded `SharePeerCopyJobs` wiring, and `R46`-`R49` conformance tests.
+- Backward-compatible additive minor; zero exchange-server changes, zero `schemaVersion` changes, and zero section 7.10 refusal changes.
+
+## 26.1229.0839
+
+- Implements `DEVICE-EXCHANGE` 1.55 section 78 item `JV` (`canon:CANONR-1438` / `FMSWIN-1505`) optional non-secret `drive` metadata on `sftp-share` resource records (`letter`, `volumeLabel`, `driveType`, `freeBytes`, `totalBytes`).
+- `Sza.ExchangeKit.Core` `26.1229.0839`: adds `ExchangeResourceDrive` (canonical `"A"`..`"Z"` letter normalization, trimmed/control-stripped 64-char `volumeLabel` with surrogate-safe clipping, closed 6-token `driveType` enum degrading unknown values to `"other"`, non-negative int64 bounds with clamping, lone-surrogate safety, `NonSpaceEquals`, `SpaceChangeThreshold`, and 300 s `ShouldRepublishSpaceOnly` hysteresis), adds `ExchangeResourceRecord.Drive` / `IsDrive`, reads `drive` in `ExchangeRecordReader.TryReadResource` (kept by `WithoutSecrets`), and adds optional `drive` to `ExchangeResourceRecordBuilder.TryBuild` (omitted for single shared folders and legacy callers).
+- `Sza.ExchangeKit` `26.1229.0839` (pinning `Sza.ExchangeKit.Core` `[26.1229.839]`): exposes public `ExchangeKitResourceDrive`, `ExchangeKitResource.Drive` / `IsDrive`, and `ExchangeKitPublishRequest.Drive`, forwarding drive metadata through both initial publish and reconnect/recipient-set republishes while keeping sealed-only access.
+- Both packages declare `DEVICE-EXCHANGE` 1.55 and `REMOTE-CONTROL` 0.38; backward-compatible additive MINOR with no `schemaVersion` or section 7.10 reason changes.
+
+## Core 26.1229.0154
+
+- `Sza.ExchangeKit.Core` `26.1229.0154`: `ExchangeCircleRecord.TryRead` now returns `False` without throwing on lone UTF-16 surrogate escapes and rejects `v != 1`, `epoch < 1`, and non-canonical or wrong-length base64url `id`/`tag`; `ExchangeCircleBoxes` payload parsers (`TryParseJoinPayload`, `TryParseSecretPayload`) return `False` without throwing on lone surrogates; `ExchangeCircleCrypto.TryComputeBoxHash` enforces `box.Version = ExchangeSealedBox.CurrentVersion` (`1`) (`FMSWIN-1480`).
+- Confirmed against `DEVICE-EXCHANGE` section 67: `"proof": null` is rejected for all join methods (`watch`/`local` must omit `proof`) and `issuedAt` rejects non-`Z` UTC offsets.
+- Public API and friend entries (including the four Streams_Player ones) are unchanged; outer `Sza.ExchangeKit` stays at `26.1228.1943` pinning Core `[26.1228.1943]`.
+
+## Core 26.1229.0141
+
+- `Sza.ExchangeKit.Core` `26.1229.0141`: `ExchangeSealedBox.TryRead` and `ExchangeSealedBox.TryParse` now return `False` without throwing on strings containing lone UTF-16 surrogates, and reject boxes with an empty `from` or any key entry with an empty `to` (`FMSWIN-1479`).
+- Public API and friend entries (including the four Streams_Player ones) are unchanged; outer `Sza.ExchangeKit` stays at `26.1228.1943` pinning Core `[26.1228.1943]`.
+- The package declares `DEVICE-EXCHANGE` 1.52 and `REMOTE-CONTROL` 0.36, the current catalog versions; no wire shape changes.
+
+## Core 26.1229.0042
+
+- `Sza.ExchangeKit.Core` `26.1229.0042`: `QrCodeMatrix` now encodes QR versions 1..40 (was 1..20) at L/M/Q/H, up to 2953 bytes at Low. Output for payloads that fit versions 1..20 is identical (`FMSWIN-1471`).
+- **`QrCodeMatrix.MaxVersion` is a public constant and changes from 20 to 40.** Consumers compile its value in: rebuild against this version to see 40.
+- Friend entries, including the four Streams_Player ones, are unchanged. Outer `Sza.ExchangeKit` is not repacked and stays at `26.1228.1943`, pinning Core `[26.1228.1943]`; a host that uses both keeps that pair.
+- The package declares `DEVICE-EXCHANGE` 1.52 and `REMOTE-CONTROL` 0.36, the current catalog versions; this ticket changes no wire shape.
+
 ## 26.1228.1943
 
 - `Sza.ExchangeKit.Core` `26.1228.1943` grants staged `InternalsVisibleTo` access to `StreamsPlayer.Core`, `StreamsPlayer`, `StreamsPlayer.Core.Tests` and `StreamsPlayer.Exchange.Tests` on all three TFMs, keeping every earlier friend entry and the public API (`FMSWIN-1436`).

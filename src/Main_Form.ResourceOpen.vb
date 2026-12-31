@@ -88,20 +88,36 @@ Partial Public Class Main_Form
     Friend Sub OpenLinkDeviceFromExternal(input As String, Optional isFile As Boolean = False)
         SlideShowStop()
         Dim backend As New LiveDevicesPageBackend()
-        Dim initialText As String = If(input, String.Empty).Trim()
-        If isFile AndAlso initialText.Length > 0 Then
-            Try
-                initialText = File.ReadAllText(initialText, System.Text.Encoding.UTF8).Trim()
-            Catch ex As Exception When TypeOf ex Is IOException OrElse TypeOf ex Is UnauthorizedAccessException
-                initialText = String.Empty
-            End Try
+        Dim rawInput As String = If(input, String.Empty).Trim()
+        Dim filePath As String = If(isFile, rawInput, String.Empty)
+        Dim linkText As String = If(isFile, String.Empty, rawInput)
+        If filePath.Length > 0 OrElse linkText.Length > 0 Then
+            Dim preview As LinkPreviewInfo = LinkScreenDialogs.InspectInput(linkText, filePath)
+            If Not preview.IsValid Then
+                KitDialogHost.Show(Me, LinkScreenDialogs.InvalidLinkDialog(ExchangeEntryText.InputRefusal(preview.ErrorReason, String.Empty)))
+                Return
+            End If
         End If
+        Dim isBehind As Boolean = ViewerCircleRuntime.Current.BuildMyDevicesSnapshot().IsFallenOut
         Dim actions As New ExternalLinkScreenActions(Me, backend)
-        Dim dlg As Sza.UiKit.Model.EditorDialog = ViewerLinkDeviceDialog.CreateDialog(actions, initialLinkText:=initialText, ownerHandle:=Me.Handle)
+        Dim dlg As Sza.UiKit.Model.EditorDialog = ViewerLinkDeviceDialog.CreateDialog(actions, initialLinkText:=linkText, ownerHandle:=Me.Handle, joinOnly:=isBehind, initialLinkFilePath:=filePath)
         Dim outcome As Sza.UiKit.Model.DialogOutcome = KitDialogHost.Show(Me, dlg)
         If outcome IsNot Nothing AndAlso outcome.IsAffirmative Then
             ApplyResourceChanges(Array.Empty(Of String)())
+            ShowLinkDone()
         End If
+    End Sub
+
+    ''' <summary>FMSWIN-1489: the "Done" window after a link that came from outside (a .fmslink file or a pasted link).</summary>
+    Private Async Sub ShowLinkDone()
+        Try
+            Await ViewerLinkDeviceDialog.ShowDoneAsync(Me.Handle,
+                Function(spec) Task.FromResult(KitDialogHost.Show(Me, spec)),
+                Sub() RestoreMainWindow(),
+                CancellationToken.None)
+        Catch ex As Exception
+            AppFileLogger.LogException("Viewer circle: the window after a link failed", ex)
+        End Try
     End Sub
 
     Private NotInheritable Class ExternalLinkScreenActions
@@ -126,6 +142,8 @@ Partial Public Class Main_Form
                 End Function
             Dim res As ExchangeKitCircleJoinResult = Await ViewerCircleRuntime.Current.JoinByLinkInputAsync(input, confirmTrust, ct).ConfigureAwait(False)
             If res.Succeeded Then Return String.Empty
+            Dim why As String = LinkJoinFailureText.Text(res)
+            If why.Length > 0 Then Return why
             If res.Outcome = ExchangeKitCircleOutcome.Expired Then
                 Return ExchangeEntryText.InputRefusal(ExchangeLinkStringReason.BadExpiry, String.Empty)
             End If
@@ -134,12 +152,12 @@ Partial Public Class Main_Form
 
         Public Function PickLinkFile(ownerHandle As IntPtr) As String Implements IViewerLinkScreenActions.PickLinkFile
             Return ViewerDialogDoors.PickOpenFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen),
-                                                  "FMSLINK (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg")
+                                                  LinkScreenDialogs.OpenLinkFileFilter())
         End Function
 
         Public Function PickSaveLinkFile(ownerHandle As IntPtr, defaultFileName As String) As String Implements IViewerLinkScreenActions.PickSaveLinkFile
             Return ViewerDialogDoors.PickSaveFile(ownerHandle, ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
-                                                  defaultFileName, "FMSLINK (*.fmslink)|*.fmslink", ".fmslink")
+                                                  defaultFileName, LinkScreenDialogs.SaveLinkFileFilter(), ".fmslink")
         End Function
 
         Public Function ConfirmSasAsync(ct As CancellationToken) As Task(Of String) Implements IViewerLinkScreenActions.ConfirmSasAsync
@@ -225,6 +243,9 @@ Partial Public Class Main_Form
             Dim chosen As ResourceDescriptor = r
             entries.Add(New ChromeMenuItem("resource_" & r.Id) With {.Caption = r.DisplayName, .Tooltip = ResourceMessages.DisplayAddress(r), .Action = Sub() ConnectAndEnterResource(chosen, "")})
         Next
+        If ExchangeFeatures.IsEnabled() Then
+            entries.Add(New ChromeMenuItem("resource_my_devices") With {.Caption = ExternalControlWords.Text(ExternalControlKeys.MyDevices), .Action = Sub() OpenMyDevicesWindow()})
+        End If
         entries.Add(New ChromeMenuItem("resource_manage") With {.Caption = Localization.T("Управление ресурсами.."), .Action = Sub() ShowResourceManager()})
         Return entries
     End Function
@@ -242,7 +263,14 @@ Partial Public Class Main_Form
             session.Entries.ToDictionary(Function(entry) entry.LocalPath, Function(entry) entry.FullPath, StringComparer.OrdinalIgnoreCase), Nothing)
         lbl_Status.Text = Localization.TF("Обновление списка «{0}»..", session.Resource.DisplayName)
         Try
-            Await Task.Run(Sub() session.LoadListing(session.CurrentDirectory, session.Cancellation))
+            Await Task.Run(
+                Sub()
+                    If session.IncludedSubfolders Then
+                        session.LoadListing(session.CurrentDirectory, True, session.Cancellation)
+                    Else
+                        session.LoadListing(session.CurrentDirectory, session.Cancellation)
+                    End If
+                End Sub)
             If generation <> resource_Open_Generation OrElse IsDisposed Then Return
             If preserveCurrent Then
                 Dim logicalPath As String = Nothing
@@ -324,32 +352,41 @@ Partial Public Class Main_Form
     ''' pointed into it); empty for the root.</param>
     ''' <param name="selectRemotePath">Optional remote file path inside <paramref name="startPath"/> to
     ''' display first after listing (for example, a file chosen in the F3 File Manager).</param>
+    ''' <param name="holdFirstFile">FMSWIN-1453: list and describe the folder, show nothing until the person asks
+    ''' (the "Open files" road of another computer).</param>
     Friend Async Sub ConnectAndEnterResource(descriptor As ResourceDescriptor, startPath As String,
                                               Optional notifyFailure As Action(Of String) = Nothing,
                                               Optional selectRemotePath As String = Nothing,
-                                              Optional onOpened As Action = Nothing)
+                                              Optional onOpened As Action = Nothing,
+                                              Optional holdFirstFile As Boolean = False,
+                                              Optional includeSubfolders As Boolean? = Nothing)
         If descriptor Is Nothing Then Return
+        Dim wasLoading As Boolean = IsRemoteFolderLoading()
         LeaveArchive()
-        LeaveResource()
+        LeaveResource(preserveRemoteLoading:=wasLoading)
         SlideShowStop()
 
         ' A share of the local SFTP server is a folder of this machine: it opens the plain
         ' local way - no credential, no dial - and the server's own read-only rule keeps
         ' living on its phone side, in the Share Manager.
         If WorkerShares.IsManaged(descriptor) AndAlso Not descriptor.PinRequired Then
-            OpenManagedShareFolder(descriptor, notifyFailure, onOpened)
+            ClearRemoteFolderLoading(restoreStartIfEmpty:=False)
+            OpenManagedShareFolder(descriptor, notifyFailure, onOpened, holdFirstFile, startPath)
             Return
         End If
 
         ' A folder attached through Google Drive has no connection to make: it has no address and no credential, and the first listing is
         ' what asks the other device (ticket 269 P3.3).
         If descriptor.Kind = ResourceKind.Drive Then
-            EnterResource(CloneForOpen(descriptor, startPath), New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName), notifyFailure, selectRemotePath, onOpened)
+            BeginRemoteFolderLoading(RemoteFolderLoadingRules.TargetName(descriptor), Sub() LeaveResource(), keepElapsed:=wasLoading)
+            EnterResource(CloneForOpen(descriptor, startPath), New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName), notifyFailure, selectRemotePath, onOpened, holdFirstFile, startPath:=startPath, includeSubfolders:=includeSubfolders)
             Return
         End If
 
         Dim cancel As New CancellationTokenSource()
         resource_Connect_Cancel = cancel
+        Dim loadingId As Integer = BeginRemoteFolderLoading(RemoteFolderLoadingRules.TargetName(descriptor), Sub() CancelResourceConnect(), keepElapsed:=wasLoading)
+        Dim handedToEnter As Boolean = False
         Try
             ' Says how to stop it: a dial to a server can wait a long time, and Esc reads as "close the program" (124 UX-211).
             lbl_Status.Text = Localization.TF("Подключение к «{0}».. Esc - отмена", descriptor.DisplayName)
@@ -411,7 +448,7 @@ Partial Public Class Main_Form
                 outcome = Await ResourceConnect.ConnectAsync(chosen, password,
                     Function(fingerprint As String, ct As CancellationToken) AskTrust(chosen, fingerprint),
                     Function(fingerprint As String) ResourcePins.Persist(chosen, fingerprint, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite),
-                    Function() If(chosen.IncludeSubfolders.HasValue, chosen.IncludeSubfolders.Value, modern_Preferences IsNot Nothing AndAlso modern_Preferences.IncludeSubfolders),
+                    Function() If(includeSubfolders.HasValue, includeSubfolders.Value, If(chosen.IncludeSubfolders.HasValue, chosen.IncludeSubfolders.Value, modern_Preferences IsNot Nothing AndAlso modern_Preferences.IncludeSubfolders)),
                     cancel.Token, Nothing, tunnel, resourcePin)
                 If cancel.IsCancellationRequested OrElse IsDisposed Then
                     DirectCast(outcome.Provider, IDisposable)?.Dispose()
@@ -440,7 +477,10 @@ Partial Public Class Main_Form
                     resource_Session_Passwords.Remove(descriptor.Id)
                     Continue Do
                 End If
-                If Await TryOpenThroughDrive(descriptor, outcome.Failure, cancel, notifyFailure, onOpened) Then Return
+                If Await TryOpenThroughDrive(descriptor, outcome.Failure, cancel, notifyFailure, onOpened, holdFirstFile, startPath, includeSubfolders) Then
+                    handedToEnter = True
+                    Return
+                End If
                 ReportConnectFailure(descriptor, outcome, notifyFailure)
                 Return
             Loop
@@ -450,7 +490,8 @@ Partial Public Class Main_Form
             If resource_Connect_Cancel Is cancel Then resource_Connect_Cancel = Nothing
 
             Dim opened As ResourceDescriptor = CloneForOpen(descriptor, startPath)
-            EnterResource(opened, outcome.Provider, notifyFailure, selectRemotePath, onOpened)
+            handedToEnter = True
+            EnterResource(opened, outcome.Provider, notifyFailure, selectRemotePath, onOpened, holdFirstFile, startPath:=startPath, includeSubfolders:=includeSubfolders)
         Catch ex As Exception
             AppFileLogger.LogException("Resource: connecting to " & descriptor.DisplayName, ex)
             If resource_Connect_Cancel Is cancel AndAlso Not cancel.IsCancellationRequested AndAlso Not IsDisposed Then
@@ -460,9 +501,148 @@ Partial Public Class Main_Form
             End If
         Finally
             If resource_Connect_Cancel Is cancel Then resource_Connect_Cancel = Nothing
+            If Not handedToEnter Then EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=True)
             cancel.Dispose()
         End Try
     End Sub
+
+    ''' <summary>Opens a temporary browse connection for the remote peer folder browser dialog (FMSWIN-1502)
+    ''' without changing the viewer's active resource session or status bar.</summary>
+    Friend Async Function ConnectResourceForBrowseAsync(descriptor As ResourceDescriptor,
+                                                        ct As CancellationToken) As Task(Of RemotePeerBrowseConnection)
+        If descriptor Is Nothing Then
+            Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Unsupported)))
+        End If
+
+        If WorkerShares.IsManaged(descriptor) AndAlso Not descriptor.PinRequired Then
+            Dim path As String = If(descriptor.RootPath, "").Trim()
+            Select Case WorkerShares.ClassifyFolder(path)
+                Case WorkerShares.FolderPresence.Present
+                    Return RemotePeerBrowseConnection.FromDirectoryProvider(
+                        descriptor, New LocalProvider(Function() False), ResourceKind.Local, path, Nothing)
+                Case WorkerShares.FolderPresence.Denied
+                    Return RemotePeerBrowseConnection.Failed(
+                        Localization.TF("«{0}»: нет доступа к папке на этом компьютере - она смонтирована службой. Проверьте общую папку в Share Manager", descriptor.DisplayName))
+                Case Else
+                    Return RemotePeerBrowseConnection.Failed(
+                        Localization.TF("«{0}»: папки нет на диске - проверьте общую папку в Share Manager", descriptor.DisplayName))
+            End Select
+        End If
+
+        If descriptor.Kind = ResourceKind.Drive Then
+            Dim drive As New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName)
+            Return RemotePeerBrowseConnection.FromDriveProvider(descriptor, drive, "/")
+        End If
+
+        Try
+            If ResourceOrigin.IsExchange(descriptor) AndAlso ExchangeFeatures.IsEnabled() Then
+                Dim followSync As ExchangeSync = ExchangeFollowSync.For(descriptor)
+                If followSync IsNot Nothing Then
+                    Dim followed As ExchangeFollowOutcome = Await followSync.FollowOneAsync(descriptor, descriptor.ExchangeDeviceName, ct)
+                    If ct.IsCancellationRequested OrElse IsDisposed Then
+                        Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Cancelled)))
+                    End If
+                    descriptor = followed.Descriptor
+                End If
+            End If
+
+            Dim password As String = StoredPassword(descriptor)
+            Dim typed As Boolean
+            Dim remember As Boolean
+            Dim retry As Boolean
+            Dim outcome As ConnectOutcome = Nothing
+            Do
+                If password Is Nothing Then
+                    Dim answer As SecretAnswer = ViewerDialogDoors.AskPassword(Me, descriptor.DisplayName, descriptor.UserName, retry, showRemember:=True)
+                    If answer Is Nothing Then
+                        Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Cancelled)))
+                    End If
+                    password = answer.Secret
+                    remember = answer.Remember
+                    typed = True
+                End If
+                If ct.IsCancellationRequested OrElse IsDisposed Then
+                    Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Cancelled)))
+                End If
+
+                Dim chosen As ResourceDescriptor = descriptor
+                Dim resourcePin As String = ResourcePinMemory.GetPin(chosen)
+                If chosen.PinRequired AndAlso Not chosen.ProtectionUnsupported AndAlso resourcePin Is Nothing Then
+                    If Not String.IsNullOrEmpty(chosen.PinSecretHandle) AndAlso Not chosen.PinChanged Then
+                        Dim pinRead As CredentialReadResult = ResourceCommit.ReadPin(chosen, resource_Secrets)
+                        If pinRead.Outcome = CredentialReadOutcome.Ok Then
+                            resourcePin = pinRead.Secret
+                        End If
+                    End If
+                    If resourcePin Is Nothing Then
+                        resourcePin = ResourcePinPromptUi.Ask(Me, chosen.DisplayName, retry)
+                        If resourcePin Is Nothing Then
+                            Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Cancelled)))
+                        End If
+                    End If
+                End If
+
+                Dim tunnel As IExchangeTunnelSource = ExchangeTunnelSources.For(chosen, resource_Secrets,
+                    Function(fingerprint As String, token As CancellationToken) AskExchangeTrust(chosen, fingerprint),
+                    Function(fingerprint As String) PersistTunnelPin(chosen, fingerprint))
+                outcome = Await ResourceConnect.ConnectAsync(chosen, password,
+                    Function(fingerprint As String, token As CancellationToken) AskTrust(chosen, fingerprint),
+                    Function(fingerprint As String) ResourcePins.Persist(chosen, fingerprint, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite),
+                    Function() False,
+                    ct, Nothing, tunnel, resourcePin)
+                If ct.IsCancellationRequested OrElse IsDisposed Then
+                    TryCast(outcome.Provider, IDisposable)?.Dispose()
+                    Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Cancelled)))
+                End If
+                If outcome.Succeeded Then
+                    If descriptor.PinRequired AndAlso Not String.IsNullOrEmpty(resourcePin) Then
+                        ResourceCommit.SavePin(descriptor, resourcePin, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite, resource_Secrets)
+                    End If
+                    Exit Do
+                End If
+
+                If outcome.Failure.Kind = ResourceFailureKind.Auth AndAlso Not ExchangeTunnelRules.NeedsSignIn(outcome.Failure) Then
+                    If descriptor.PinRequired Then
+                        ResourcePinMemory.Forget(descriptor)
+                        If Not String.IsNullOrEmpty(descriptor.PinSecretHandle) Then
+                            ResourceCommit.MarkPinChanged(descriptor, AddressOf ResourceRegistry.HiveRead, AddressOf ResourceRegistry.HiveWrite)
+                        End If
+                        retry = True
+                        Continue Do
+                    End If
+                    password = Nothing
+                    retry = True
+                    resource_Session_Passwords.Remove(descriptor.Id)
+                    Continue Do
+                End If
+
+                If ResourceOrigin.IsExchange(descriptor) AndAlso Not descriptor.PinRequired AndAlso ExchangeFeatures.IsEnabled() AndAlso
+                   outcome.Failure IsNot Nothing AndAlso outcome.Failure.IsRetryable AndAlso Not String.IsNullOrEmpty(descriptor.ExchangeResourceId) Then
+                    Dim fallbackDrive As New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName)
+                    If Await Task.Run(Function() fallbackDrive.TryStartListing("/", ct), ct) Then
+                        Return RemotePeerBrowseConnection.FromDriveProvider(descriptor, fallbackDrive, "/")
+                    End If
+                End If
+
+                Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(outcome.Failure))
+            Loop
+
+            RememberAfterSuccess(descriptor, password, typed, remember)
+            Dim dirProvider As IManagerDirectoryProvider = TryCast(outcome.Provider, IManagerDirectoryProvider)
+            If dirProvider Is Nothing Then
+                TryCast(outcome.Provider, IDisposable)?.Dispose()
+                Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Unsupported)))
+            End If
+            Dim rootPath As String = RemotePeerBrowserModel.EffectiveRoot(outcome.Provider.Kind, descriptor.RootPath)
+            Return RemotePeerBrowseConnection.FromDirectoryProvider(
+                descriptor, dirProvider, outcome.Provider.Kind, rootPath, TryCast(outcome.Provider, IDisposable))
+        Catch ex As OperationCanceledException
+            Return RemotePeerBrowseConnection.Failed(ResourceMessages.ForFailure(New ResourceFailure(ResourceFailureKind.Cancelled)))
+        Catch ex As Exception
+            AppFileLogger.LogException("Resource: browse-connecting to " & descriptor.DisplayName, ex)
+            Return RemotePeerBrowseConnection.Failed(Localization.TF("«{0}»: {1}", descriptor.DisplayName, FailureText.Describe(ex)))
+        End Try
+    End Function
 
     ''' <summary>A managed share opens like the folder it is: the path goes into the folder
     ''' box and the ordinary local scan reads it - the same triple the typed-folder path
@@ -471,14 +651,24 @@ Partial Public Class Main_Form
     ''' apart - a service-held FileDO disk is mounted with FileDO's private SYSTEM-only
     ''' DACL, which is a refusal, not an absence.</summary>
     Private Sub OpenManagedShareFolder(descriptor As ResourceDescriptor, notifyFailure As Action(Of String),
-                                       Optional onOpened As Action = Nothing)
-        Dim path As String = If(descriptor.RootPath, "").Trim()
+                                       Optional onOpened As Action = Nothing, Optional holdFirstFile As Boolean = False,
+                                       Optional startPath As String = Nothing)
+        Dim rootPath As String = If(descriptor.RootPath, "").Trim()
+        Dim path As String = rootPath
+        If Not String.IsNullOrWhiteSpace(startPath) AndAlso
+           RemotePeerBrowserModel.Contains(ResourceKind.Local, rootPath, startPath) Then
+            path = RemotePeerBrowserModel.NormalizePath(ResourceKind.Local, startPath)
+        End If
         Dim message As String
         Select Case WorkerShares.ClassifyFolder(path)
             Case WorkerShares.FolderPresence.Present
                 Current_Folder_Path = path
                 cmbox_Media_Folder.Text = path
-                ReadShowMediaFile(Mode_FolderAndFile)
+                If holdFirstFile Then
+                    EnterHeldFolder(descriptor)
+                Else
+                    ReadShowMediaFile(Mode_FolderAndFile)
+                End If
                 RecordResourceLastUsed(descriptor.Id)
                 ResourceUiRules.NotifySettingsOpened(onOpened)
                 Return
@@ -550,7 +740,11 @@ Partial Public Class Main_Form
     ''' The registry entry is untouched - a path typed once is not a new root.</summary>
     Private Shared Function CloneForOpen(descriptor As ResourceDescriptor, startPath As String) As ResourceDescriptor
         Dim opened As ResourceDescriptor = System.Text.Json.JsonSerializer.Deserialize(Of ResourceDescriptor)(System.Text.Json.JsonSerializer.Serialize(descriptor))
-        If Not String.IsNullOrEmpty(startPath) AndAlso (descriptor.Kind = ResourceKind.Sftp OrElse descriptor.Kind = ResourceKind.Smb OrElse descriptor.Kind = ResourceKind.Drive) Then opened.RootPath = startPath
+        If Not String.IsNullOrEmpty(startPath) AndAlso
+           (descriptor.Kind = ResourceKind.Sftp OrElse descriptor.Kind = ResourceKind.Smb OrElse descriptor.Kind = ResourceKind.Drive) AndAlso
+           Not RemotePeerBrowserModel.Contains(descriptor.Kind, descriptor.RootPath, startPath) Then
+            opened.RootPath = startPath
+        End If
         Return opened
     End Function
 
@@ -559,7 +753,10 @@ Partial Public Class Main_Form
     ''' it is, so the next open tries the live roads again; a typed password was not proved and is not remembered. False leaves the failure of
     ''' the live roads as the one to report: the folder is not listed on Drive, or nobody is signed in there.</summary>
     Private Async Function TryOpenThroughDrive(descriptor As ResourceDescriptor, failure As ResourceFailure, cancel As CancellationTokenSource,
-                                               notifyFailure As Action(Of String), Optional onOpened As Action = Nothing) As Task(Of Boolean)
+                                               notifyFailure As Action(Of String), Optional onOpened As Action = Nothing,
+                                               Optional holdFirstFile As Boolean = False,
+                                               Optional startPath As String = "",
+                                               Optional includeSubfolders As Boolean? = Nothing) As Task(Of Boolean)
         If Not ResourceOrigin.IsExchange(descriptor) OrElse descriptor.PinRequired OrElse Not ExchangeFeatures.IsEnabled() Then Return False
         If failure Is Nothing OrElse Not failure.IsRetryable OrElse String.IsNullOrEmpty(descriptor.ExchangeResourceId) Then Return False
         Dim provider As New DriveProvider(New ExchangeAgentDriveChannel(), descriptor.ExchangeResourceId, descriptor.ExchangeDeviceName)
@@ -570,7 +767,8 @@ Partial Public Class Main_Form
         opened.Kind = ResourceKind.Drive
         opened.RootPath = "/"
         opened.ReadOnlyHint = True
-        EnterResource(opened, provider, notifyFailure, onOpened:=onOpened)
+        Dim driveStart As String = If(Not String.IsNullOrEmpty(startPath) AndAlso RemotePeerBrowserModel.Contains(ResourceKind.Drive, "/", startPath), startPath, "/")
+        EnterResource(opened, provider, notifyFailure, onOpened:=onOpened, holdFirstFile:=holdFirstFile, startPath:=driveStart, includeSubfolders:=includeSubfolders)
         Return True
     End Function
 

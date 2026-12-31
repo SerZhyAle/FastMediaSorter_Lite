@@ -125,6 +125,9 @@ Public NotInheritable Class ConnectionDiagnosisMessages
     Public Shared ReadOnly LimitReachedFile As New ConnectionDiagnosisMessage("limit-reached-file", ConnectionDiagnosisKind.File, Nothing, False)
     Public Shared ReadOnly CapacityFile As New ConnectionDiagnosisMessage("capacity-file", ConnectionDiagnosisKind.File, Nothing, False)
 
+    ' DEVICE-EXCHANGE 1.10 item DY (FMSWIN-1481): a tunnel `connect` by `broadcastId` for an ended broadcast.
+    Public Shared ReadOnly Ended As New ConnectionDiagnosisMessage("ended", ConnectionDiagnosisKind.Wire, Nothing, False)
+
     ' Fallback generic refusal (DEVICE-EXCHANGE 7.10)
     Public Shared ReadOnly Refused As New ConnectionDiagnosisMessage("refused", ConnectionDiagnosisKind.Wire, ConnectionDiagnosisStep.Operator, False)
 
@@ -136,7 +139,7 @@ Public NotInheritable Class ConnectionDiagnosisMessages
         UnreachableServer, UnreachableDevice, Unanswered, TlsFailed, CertificateChanged, CertificateNotNamed,
         EmptyCredential, ServerOffline, ResourceLocked, ClipboardEmpty,
         SharePaused, SessionReplaced, E2eMissing, NoOtherDevice, E2eMissingPeer, KeyChanged, ServerNoE2e, SealedFailed, FormatUnsupported, SettingsNotAddressed, AdminDisabled,
-        NotFound, InvalidPayload, AppIdMismatch, VersionIncompatible, NoReceiverFile, LimitReachedFile, CapacityFile, Refused
+        NotFound, InvalidPayload, AppIdMismatch, VersionIncompatible, NoReceiverFile, LimitReachedFile, CapacityFile, Ended, Refused
     }
 
     Public Shared Function OfCode(code As String) As ConnectionDiagnosisMessage
@@ -199,6 +202,8 @@ Public NotInheritable Class ConnectionDiagnosisMessages
                 Return AppIdMismatch
             Case "version-incompatible"
                 Return VersionIncompatible
+            Case "ended"
+                Return Ended
             Case Else
                 Return Refused
         End Select

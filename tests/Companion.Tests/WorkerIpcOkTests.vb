@@ -155,6 +155,26 @@ Public Class WorkerIpcOkTests
         End Using
     End Function
 
+    ' --- the computer was removed from the person's devices (FMSWIN-1595) ----------------
+
+    ''' <summary>The window says "off" once the link is gone; the worker went on serving the drives and kept them for its
+    ''' next start. The empty list ends both, and FileDO's own folders in the same worker are not stopped.</summary>
+    <Fact>
+    Public Async Function Unlinked_TakesThisProgramsFoldersOutOfTheWorker() As Task
+        Using stub As New StubWorker(Function(t) Accept)
+            Assert.True(Await ShareController.EnsureDormantIfUnlinkedAsync(False, stub.PipeName))
+            Assert.Equal(New String() {"GetStatus", "SetSharedFolders", "GetStatus"}, stub.Seen().ToArray())
+            Assert.Contains("""folders"":[]", stub.SeenRequests()(1).Replace(" ", ""))
+        End Using
+    End Function
+
+    <Fact>
+    Public Async Function StillLinked_LeavesTheWorkerAlone() As Task
+        Using stub As New StubWorker(Function(t) Accept)
+            Assert.False(Await ShareController.EnsureDormantIfUnlinkedAsync(True, stub.PipeName))
+            Assert.Empty(stub.Seen())
+        End Using
+    End Function
     ' --- ResetStats -------------------------------------------------------------------
 
     <Fact>

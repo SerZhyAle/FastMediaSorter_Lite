@@ -19,6 +19,7 @@ Friend NotInheritable Class LocalProvider
     Implements IFileSystemProvider
     Implements ITypedStatProvider
     Implements IManagerDirectoryProvider
+    Implements ISetLastWriteTimeProvider
 
     Private ReadOnly include_Subfolders As Func(Of Boolean)
 
@@ -279,6 +280,13 @@ Friend NotInheritable Class LocalProvider
             File.Copy(localPath, remotePath, True)
         End If
         progress?.Report(New FileInfo(remotePath).Length)
+    End Sub
+
+    Public Sub SetLastWriteTimeUtc(remotePath As String, lastWriteUtc As Date) Implements ISetLastWriteTimeProvider.SetLastWriteTimeUtc
+        Dim utc As Date = If(lastWriteUtc.Kind = DateTimeKind.Utc, lastWriteUtc,
+                             If(lastWriteUtc.Kind = DateTimeKind.Local, lastWriteUtc.ToUniversalTime(),
+                                DateTime.SpecifyKind(lastWriteUtc, DateTimeKind.Utc)))
+        File.SetLastWriteTimeUtc(remotePath, utc)
     End Sub
 
     Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile

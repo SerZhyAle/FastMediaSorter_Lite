@@ -8,7 +8,13 @@
       "id": "viewer", "label": "Media and file manager", "payload": "always",
       "user":   { "component": "core",   "default": "fixed" },
       "server": { "component": "viewer", "default": "unticked", "root": "viewer" },
-      "note": "Both viewer executables and the libraries they load; everything of the User stage that no other row claims. The Server setup does not offer it next to an installed User edition (coexistence rule)."
+      "note": "Both viewer executables, their managed assemblies in app\\, and the libraries they load; everything of the User stage that no other row claims. The Server setup does not offer it next to an installed User edition (coexistence rule)."
+    },
+    {
+      "id": "dotnet-runtime", "label": "Shared .NET 10 runtime", "payload": "always", "stage": ["dotnet"],
+      "user":   { "component": "core share scheduled", "default": "fixed" },
+      "server": { "component": "server", "default": "fixed", "root": "" },
+      "note": "One private .NET 10 runtime shared by the 64-bit viewer and the Share Manager (FMSWIN-1526/1570). Installed once in both setups; selecting viewer in the Server setup reuses it without duplicating it."
     },
     {
       "id": "codecs", "label": "Video codecs (VLC)", "payload": "always", "stage": ["libvlc"],
@@ -36,10 +42,10 @@
     },
     {
       "id": "share", "label": "Local sharing and scheduled file operations (Share Manager and SFTP worker)", "payload": "always",
-      "stage": ["FastMediaSorterCompanion.exe", "companion"],
+      "stage": ["FastMediaSorterCompanion.exe", "app\\FastMediaSorterCompanion.dll", "app\\FastMediaSorterCompanion.deps.json", "app\\FastMediaSorterCompanion.runtimeconfig.json", "companion"],
       "user":   { "component": "share scheduled", "default": "ticked-in-full" },
       "server": { "component": "server", "default": "fixed", "root": "" },
-      "note": "One payload for both User components (share and scheduled, L0297); the Server setup always installs it."
+      "note": "One payload for both User components (share and scheduled, L0297), including the Share Manager managed files in app\\ and sharing the bundled .NET 10 runtime; the Server setup always installs it."
     },
     {
       "id": "filedo", "label": "FileDO disk hosting", "payload": "always", "stage": ["filedo"],

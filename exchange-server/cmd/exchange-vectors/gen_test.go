@@ -722,6 +722,11 @@ func TestTheFramesCoverEveryEnvelopeEveryReasonAndEveryOpening(t *testing.T) {
 		if typ == wire.TypeBroadcastKeyframeHint {
 			continue
 		}
+		// `broadcast-listeners` (1.58, item KA) ships in the standalone `-broadcast-listeners` transcript, not the
+		// pinned frames-v2 corpus, and is proven by relay_listener_count_test.go and scripts_broadcast_listeners_test.go.
+		if typ == wire.TypeBroadcastListeners {
+			continue
+		}
 		// `session-replaced` (1.41, item IJ) ships in the standalone replaced-control-stream transcript
 		// (`--replaced-control-stream`), not the pinned frames-v2 corpus, and is proven by
 		// TestReplacedControlStreamTranscriptIsDeterministicAndCoversReplacementAndCarryover.

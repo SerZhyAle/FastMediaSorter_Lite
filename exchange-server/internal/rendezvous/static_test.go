@@ -320,6 +320,7 @@ func TestStatic404And405DoNotRefundConnectionLimit(t *testing.T) {
 
 	lc := limits.DefaultConfig()
 	lc.Rates[limits.Connection] = limits.Rate{PerMinute: 1, Burst: 3}
+	lc.LoopbackConnectionFactor = 1
 	env := startLayer(t, func(c *rendezvous.Config) {
 		c.WebDir = root
 		c.Limiter = limits.NewLimiter(lc, nil)

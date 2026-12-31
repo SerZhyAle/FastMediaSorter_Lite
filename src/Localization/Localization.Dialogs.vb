@@ -14,7 +14,7 @@ Partial Public NotInheritable Class Localization
 
         ' --- a name collision, its two files and its three answers -------------------------------
         Add("В папке назначения уже есть файл {0}.",
-            "The destination folder already has a file named {0}.", "У теці призначення вже є файл {0}.", "Im Zielordner gibt es bereits eine Datei {0}.",
+            "The destination folder already has a file named {0}.", "У папці призначення вже є файл {0}.", "Im Zielordner gibt es bereits eine Datei {0}.",
             "Nella cartella di destinazione esiste già un file {0}.", "La carpeta de destino ya tiene un archivo {0}.", "Le dossier de destination contient déjà un fichier {0}.",
             "A pasta de destino já tem um arquivo {0}.", "يوجد في المجلد الوجهة ملف باسم {0} بالفعل.", "गंतव्य फ़ोल्डर में {0} नाम की फ़ाइल पहले से है।",
             "গন্তব্য ফোল্ডারে {0} নামে একটি ফাইল আগে থেকেই আছে।", "منزل فولڈر میں {0} نام کی فائل پہلے سے موجود ہے۔", "目标文件夹中已有名为 {0} 的文件。")
@@ -24,7 +24,7 @@ Partial Public NotInheritable Class Localization
             "{0}, modificado {1}", "{0}، تاريخ التعديل {1}", "{0}, परिवर्तित {1}",
             "{0}, পরিবর্তিত {1}", "{0}، ترمیم {1}", "{0}，修改于 {1}")
         Add("Уже в папке: {0}",
-            "Already in the folder: {0}", "Уже в теці: {0}", "Bereits im Ordner: {0}",
+            "Already in the folder: {0}", "Уже в папці: {0}", "Bereits im Ordner: {0}",
             "Già nella cartella: {0}", "Ya en la carpeta: {0}", "Déjà dans le dossier : {0}",
             "Já na pasta: {0}", "الموجود في المجلد: {0}", "फ़ोल्डर में पहले से: {0}",
             "ফোল্ডারে আগে থেকেই: {0}", "فولڈر میں پہلے سے: {0}", "文件夹中已有：{0}")
@@ -106,7 +106,7 @@ Partial Public NotInheritable Class Localization
             "Endereço de uma transmissão de vídeo ou de um arquivo em um servidor:", "عنوان بث فيديو أو ملف على خادم:", "सर्वर पर वीडियो स्ट्रीम या फ़ाइल का पता:",
             "সার্ভারে ভিডিও স্ট্রিম বা ফাইলের ঠিকানা:", "سرور پر ویڈیو سٹریم یا فائل کا پتہ:", "视频流或服务器上文件的地址：")
         Add("Обычные сетевые папки (\\сервер\шара\..) открываются кнопкой «Выбрать файл..» как есть.",
-            "Ordinary network folders (\\server\share\..) open as they are with the «Choose file..» button.", "Звичайні мережеві теки (\\сервер\ресурс\..) відкриваються кнопкою «Вибрати файл..» як є.", "Normale Netzwerkordner (\\Server\Freigabe\..) öffnen Sie unverändert mit der Schaltfläche «Datei wählen..».",
+            "Ordinary network folders (\\server\share\..) open as they are with the «Choose file..» button.", "Звичайні мережеві папки (\\сервер\ресурс\..) відкриваються кнопкою «Вибрати файл..» як є.", "Normale Netzwerkordner (\\Server\Freigabe\..) öffnen Sie unverändert mit der Schaltfläche «Datei wählen..».",
             "Le normali cartelle di rete (\\server\condivisione\..) si aprono così come sono con il pulsante «Scegli file..».", "Las carpetas de red normales (\\servidor\compartido\..) se abren tal cual con el botón «Elegir archivo..».", "Les dossiers réseau ordinaires (\\serveur\partage\..) s'ouvrent tels quels avec le bouton «Choisir un fichier..».",
             "As pastas de rede comuns (\\servidor\compartilhamento\..) abrem como estão com o botão «Escolher arquivo..».", "تُفتح مجلدات الشبكة العادية (\\الخادم\المشاركة\..) كما هي بزر «اختيار ملف..».", "सामान्य नेटवर्क फ़ोल्डर (\\सर्वर\शेयर\..) «फ़ाइल चुनें..» बटन से जैसे हैं वैसे ही खुलते हैं।",
             "সাধারণ নেটওয়ার্ক ফোল্ডার (\\সার্ভার\শেয়ার\..) «ফাইল বেছে নিন..» বোতামে যেমন আছে তেমনই খোলে।", "عام نیٹ ورک فولڈرز (\\سرور\شیئر\..) «فائل منتخب کریں..» بٹن سے جوں کے توں کھلتے ہیں۔", "普通网络文件夹 (\\服务器\共享\..) 可直接用「选择文件..」按钮打开。")
@@ -117,7 +117,7 @@ Partial Public NotInheritable Class Localization
             "{0}: {1}", "{0}: {1}", "{0}: {1}",
             "{0}: {1}", "{0}: {1}", "{0}：{1}")
         Add("F4 - открыть файл из другой папки",
-            "F4 - open a file from another folder", "F4 - відкрити файл з іншої теки", "F4 - eine Datei aus einem anderen Ordner öffnen",
+            "F4 - open a file from another folder", "F4 - відкрити файл з іншої папки", "F4 - eine Datei aus einem anderen Ordner öffnen",
             "F4 - apri un file da un'altra cartella", "F4 - abrir un archivo de otra carpeta", "F4 - ouvrir un fichier d'un autre dossier",
             "F4 - abrir um arquivo de outra pasta", "F4 - فتح ملف من مجلد آخر", "F4 - किसी दूसरे फ़ोल्डर की फ़ाइल खोलें",
             "F4 - অন্য ফোল্ডারের ফাইল খুলুন", "F4 - کسی دوسرے فولڈر کی فائل کھولیں", "F4 - 打开其他文件夹中的文件")
@@ -146,7 +146,7 @@ Partial Public NotInheritable Class Localization
             "按文档设置隐藏：{0}。请在下方开启显示文档，或按 F4 打开文件。")
         Add("Найдено архивов: {0}. Чтобы открыть архив, нажмите правой кнопкой по полю папки и выберите «Открыть архив..» или перетащите архив в окно.",
             "Archives found: {0}. Right-click the folder box and choose «Open archive..», or drag an archive onto the window.",
-            "Знайдено архівів: {0}. Щоб відкрити архів, клацніть правою кнопкою по полю теки й виберіть «Відкрити архів..» або перетягніть архів у вікно.",
+            "Знайдено архівів: {0}. Щоб відкрити архів, клацніть правою кнопкою по полю папки й виберіть «Відкрити архів..» або перетягніть архів у вікно.",
             "Gefundene Archive: {0}. Klicken Sie mit der rechten Maustaste auf das Ordnerfeld und wählen Sie «Archiv öffnen..», oder ziehen Sie ein Archiv in das Fenster.",
             "Archivi trovati: {0}. Fai clic destro sul campo cartella e scegli «Apri archivio..», oppure trascina un archivio nella finestra.",
             "Archivos comprimidos encontrados: {0}. Haga clic derecho en el campo de carpeta y elija «Abrir archivo comprimido..», o arrastre un archivo comprimido a la ventana.",
@@ -163,7 +163,7 @@ Partial Public NotInheritable Class Localization
             "Verifique se o recurso está ligado e conectado", "تحقق من تشغيل المورد وتوصيله", "जाँचें कि संसाधन चालू और जुड़ा हुआ है",
             "রিসোর্সটি চালু এবং সংযুক্ত আছে কিনা তা পরীক্ষা করুন", "چیک کریں کہ وسیلہ آن اور منسلک ہے", "请检查资源是否已开启并连接")
         Add("Сначала откройте файл (F4) или папку с медиафайлами",
-            "First open a file (F4) or a folder with media files", "Спершу відкрийте файл (F4) або теку з медіафайлами", "Öffnen Sie zuerst eine Datei (F4) oder einen Ordner mit Mediendateien",
+            "First open a file (F4) or a folder with media files", "Спершу відкрийте файл (F4) або папку з медіафайлами", "Öffnen Sie zuerst eine Datei (F4) oder einen Ordner mit Mediendateien",
             "Apri prima un file (F4) o una cartella con file multimediali", "Primero abra un archivo (F4) o una carpeta con archivos multimedia", "Ouvrez d'abord un fichier (F4) ou un dossier de fichiers multimédias",
             "Abra primeiro um arquivo (F4) ou uma pasta com arquivos de mídia", "افتح أولاً ملفاً (F4) أو مجلداً يحتوي على ملفات وسائط", "पहले कोई फ़ाइल (F4) या मीडिया फ़ाइलों वाला फ़ोल्डर खोलें",
             "প্রথমে একটি ফাইল (F4) বা মিডিয়া ফাইলসহ ফোল্ডার খুলুন", "پہلے کوئی فائل (F4) یا میڈیا فائلوں والا فولڈر کھولیں", "请先打开文件 (F4) 或包含媒体文件的文件夹")
@@ -194,7 +194,7 @@ Partial Public NotInheritable Class Localization
             "A entrada está compactada demais para ser aberta com segurança. Extraia o arquivo compactado com um compactador e verifique o arquivo.", "الإدخال مضغوط بشدة ولا يمكن فتحه بأمان. فُكّ الأرشيف ببرنامج أرشفة وافحص الملف.", "यह प्रविष्टि इतनी अधिक संपीड़ित है कि उसे सुरक्षित रूप से नहीं खोला जा सकता। आर्काइवर से संग्रह खोलें और फ़ाइल जाँचें।",
             "এন্ট্রিটি এত বেশি সংকুচিত যে নিরাপদে খোলা যায় না। আর্কাইভার দিয়ে আর্কাইভ খুলে ফাইলটি পরীক্ষা করুন।", "اندراج اتنا زیادہ کمپریس ہے کہ اسے محفوظ طریقے سے نہیں کھولا جا سکتا۔ آرکائیور سے آرکائیو کھولیں اور فائل جانچیں۔", "该条目压缩过度，无法安全打开。请用压缩软件解压后检查该文件。")
         Add("Архив защищён паролем, а программа такие не открывает. Распакуйте его архиватором и откройте папку.",
-            "The archive is password-protected and this program cannot open those. Unpack it with an archiver and open the folder.", "Архів захищено паролем, а програма такі не відкриває. Розпакуйте його архіватором і відкрийте теку.", "Das Archiv ist passwortgeschützt, und dieses Programm kann solche nicht öffnen. Entpacken Sie es mit einem Archivierungsprogramm und öffnen Sie den Ordner.",
+            "The archive is password-protected and this program cannot open those. Unpack it with an archiver and open the folder.", "Архів захищено паролем, а програма такі не відкриває. Розпакуйте його архіватором і відкрийте папку.", "Das Archiv ist passwortgeschützt, und dieses Programm kann solche nicht öffnen. Entpacken Sie es mit einem Archivierungsprogramm und öffnen Sie den Ordner.",
             "L'archivio è protetto da password e questo programma non può aprirli. Estrailo con un programma di archiviazione e apri la cartella.", "El archivo está protegido con contraseña y este programa no puede abrirlos. Extráigalo con un compresor y abra la carpeta.", "L'archive est protégée par un mot de passe et ce programme ne peut pas les ouvrir. Extrayez-la avec un logiciel d'archivage et ouvrez le dossier.",
             "O arquivo compactado está protegido por senha e este programa não consegue abrir esse tipo de arquivo. Extraia-o com um compactador e abra a pasta.", "الأرشيف محمي بكلمة مرور وهذا البرنامج لا يفتح مثله. فُكّه ببرنامج أرشفة ثم افتح المجلد.", "संग्रह पासवर्ड से सुरक्षित है और यह प्रोग्राम ऐसे संग्रह नहीं खोल सकता। उसे आर्काइवर से खोलें और फ़ोल्डर खोलें।",
             "আর্কাইভটি পাসওয়ার্ড দিয়ে সুরক্ষিত এবং এই প্রোগ্রাম তা খুলতে পারে না। আর্কাইভার দিয়ে খুলে ফোল্ডারটি খুলুন।", "آرکائیو پاس ورڈ سے محفوظ ہے اور یہ پروگرام ایسے آرکائیو نہیں کھول سکتا۔ اسے آرکائیور سے کھولیں اور فولڈر کھولیں۔", "压缩包有密码保护，本程序无法打开。请用压缩软件解压后打开该文件夹。")
@@ -225,7 +225,7 @@ Partial Public NotInheritable Class Localization
             "Desativar as confirmações antes das operações com arquivos: as ações serão executadas sem perguntar.", "إيقاف التأكيدات قبل عمليات الملفات: ستُنفَّذ الإجراءات دون سؤال.", "फ़ाइल संचालन से पहले की पुष्टि बंद करें: क्रियाएँ बिना पूछे चलेंगी।",
             "ফাইল অপারেশনের আগে নিশ্চিতকরণ বন্ধ করুন: কাজগুলো জিজ্ঞাসা ছাড়াই চলবে।", "فائل آپریشنز سے پہلے کی تصدیق بند کریں: عمل بغیر پوچھے ہوں گے۔", "关闭文件操作前的确认：操作将不再询问直接执行。")
         Add("Начните с F4: выберите файл - откроется вся его папка.",
-            "Start with F4: choose a file - its whole folder opens.", "Почніть з F4: виберіть файл - відкриється вся його тека.", "Beginnen Sie mit F4: Wählen Sie eine Datei - ihr ganzer Ordner wird geöffnet.",
+            "Start with F4: choose a file - its whole folder opens.", "Почніть з F4: виберіть файл - відкриється вся його папка.", "Beginnen Sie mit F4: Wählen Sie eine Datei - ihr ganzer Ordner wird geöffnet.",
             "Inizia con F4: scegli un file - si apre l'intera cartella.", "Empiece con F4: elija un archivo - se abrirá toda su carpeta.", "Commencez par F4 : choisissez un fichier - tout son dossier s'ouvre.",
             "Comece com F4: escolha um arquivo - a pasta inteira é aberta.", "ابدأ بـ F4: اختر ملفاً - ويُفتح مجلده بالكامل.", "F4 से शुरू करें: कोई फ़ाइल चुनें - उसका पूरा फ़ोल्डर खुल जाएगा।",
             "F4 দিয়ে শুরু করুন: একটি ফাইল বেছে নিন - তার পুরো ফোল্ডার খুলে যাবে।", "F4 سے شروع کریں: کوئی فائل منتخب کریں - اس کا پورا فولڈر کھل جائے گا۔", "从 F4 开始：选择一个文件，其所在文件夹将整个打开。")
@@ -264,7 +264,7 @@ Partial Public NotInheritable Class Localization
             "Current: {0}", "Поточний: {0}", "Aktuell: {0}", "Corrente: {0}", "Actual: {0}",
             "Actuel : {0}", "Atual: {0}", "الحالي: {0}", "मौजूदा: {0}", "বর্তমান: {0}", "موجودہ: {0}", "当前：{0}")
         Add("выбрана папка: {0}",
-            "folder selected: {0}", "теку вибрано: {0}", "Ordner gewählt: {0}", "cartella selezionata: {0}", "carpeta seleccionada: {0}",
+            "folder selected: {0}", "папку вибрано: {0}", "Ordner gewählt: {0}", "cartella selezionata: {0}", "carpeta seleccionada: {0}",
             "dossier sélectionné : {0}", "pasta selecionada: {0}", "تم اختيار المجلد: {0}", "फ़ोल्डर चुना गया: {0}",
             "ফোল্ডার নির্বাচিত: {0}", "فولڈر منتخب ہوا: {0}", "已选择文件夹：{0}")
         Add("удалён: {0}",

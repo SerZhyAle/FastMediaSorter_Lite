@@ -36,7 +36,7 @@ Friend NotInheritable Class CameraCaptureSource
 
     Private ReadOnly _deviceIndex As Integer
     Private ReadOnly _modeIndex As Integer
-    Private _displayName As String = "camera"
+    Private _displayName As String = Localization.T("Камера")
     Private _width As Integer
     Private _height As Integer
     Private _framesPerSecond As Integer = 25
@@ -57,6 +57,12 @@ Friend NotInheritable Class CameraCaptureSource
         _deviceIndex = Math.Max(0, deviceIndex)
         _modeIndex = modeIndex
     End Sub
+
+    Friend Shared Function DefaultDisplayName(deviceName As String, deviceIndex As Integer) As String
+        Dim trimmed As String = If(deviceName, "").Trim()
+        If trimmed.Length > 0 Then Return trimmed
+        Return Localization.TF("Камера {0}", (Math.Max(0, deviceIndex) + 1).ToString(Globalization.CultureInfo.InvariantCulture))
+    End Function
 
     Public ReadOnly Property DisplayName As String Implements ILiveVideoSource.DisplayName
         Get
@@ -174,9 +180,7 @@ Friend NotInheritable Class CameraCaptureSource
             _height = picked.Height
             _fixedBuffer = New Byte(_width * _height * 4 - 1) {}
             _sendBuffer = New Byte(_width * _height * 4 - 1) {}
-            _displayName = "camera " & device.Name &
-                           " (" & _width.ToString(Globalization.CultureInfo.InvariantCulture) & "x" &
-                           _height.ToString(Globalization.CultureInfo.InvariantCulture) & ")"
+            _displayName = DefaultDisplayName(device.Name, index)
 
             Dim reader As MediaFrameReader = Await capture.CreateFrameReaderAsync(source)
             If reader Is Nothing Then

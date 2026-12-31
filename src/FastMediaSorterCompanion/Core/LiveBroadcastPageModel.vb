@@ -7,6 +7,12 @@ Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Threading
 
+Friend Enum LiveServerTone
+    Neutral = 0
+    Listed = 1
+    Failed = 2
+End Enum
+
 ''' <summary>Every predicate, summary, state line and live subscription of the <c>live</c> page (FMSWIN-0393 stage
 ''' 16-A1c / 16-D2, structure/sm-broadcasts.md 2.2-2.7 and 10.3). Touches no UI type and reads no device.</summary>
 Friend NotInheritable Class LiveBroadcastPageModel
@@ -19,6 +25,8 @@ Friend NotInheritable Class LiveBroadcastPageModel
     Private ReadOnly _readHasAgent As Func(Of Boolean)
     Private ReadOnly _readAccountBroadcasts As Func(Of IReadOnlyList(Of ExchangeBroadcastRecord))
     Private ReadOnly _clockUtc As Func(Of Date)
+    Private ReadOnly _readServerStatus As Func(Of ExchangeDeviceStatus)
+    Private ReadOnly _readServerAnswer As Func(Of String, (Listed As Boolean, Refusal As ExchangeRefusal?))
 
     Friend Sub New(session As LiveSessionState,
                    onAir As LiveOnAirState,
@@ -27,7 +35,9 @@ Friend NotInheritable Class LiveBroadcastPageModel
                    Optional readCanRotate As Func(Of Boolean) = Nothing,
                    Optional readHasAgent As Func(Of Boolean) = Nothing,
                    Optional clockUtc As Func(Of Date) = Nothing,
-                   Optional readAccountBroadcasts As Func(Of IReadOnlyList(Of ExchangeBroadcastRecord)) = Nothing)
+                   Optional readAccountBroadcasts As Func(Of IReadOnlyList(Of ExchangeBroadcastRecord)) = Nothing,
+                   Optional readServerStatus As Func(Of ExchangeDeviceStatus) = Nothing,
+                   Optional readServerAnswer As Func(Of String, (Listed As Boolean, Refusal As ExchangeRefusal?)) = Nothing)
         If session Is Nothing Then Throw New ArgumentNullException(NameOf(session))
         If onAir Is Nothing Then Throw New ArgumentNullException(NameOf(onAir))
         If sources Is Nothing Then Throw New ArgumentNullException(NameOf(sources))
@@ -39,7 +49,15 @@ Friend NotInheritable Class LiveBroadcastPageModel
         _readHasAgent = If(readHasAgent, Function() ExchangeDeviceHost.Current IsNot Nothing)
         _readAccountBroadcasts = If(readAccountBroadcasts, AddressOf DefaultReadAccountBroadcasts)
         _clockUtc = If(clockUtc, Function() Date.UtcNow)
+        _readServerStatus = If(readServerStatus, Function() ExchangeDeviceHost.Current?.GetStatus())
+        _readServerAnswer = If(readServerAnswer, AddressOf DefaultReadServerAnswer)
     End Sub
+
+    Private Shared Function DefaultReadServerAnswer(broadcastId As String) As (Listed As Boolean, Refusal As ExchangeRefusal?)
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing Then Return (False, Nothing)
+        Return agent.BroadcastServerAnswer(broadcastId)
+    End Function
 
     Private Shared Function DefaultReadAccountBroadcasts() As IReadOnlyList(Of ExchangeBroadcastRecord)
         Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
@@ -87,6 +105,12 @@ Friend NotInheritable Class LiveBroadcastPageModel
         End Get
     End Property
 
+    Friend ReadOnly Property SourceChosen As Boolean
+        Get
+            Return _session.SourceChosen OrElse OnAir
+        End Get
+    End Property
+
     Friend ReadOnly Property Kind As LiveSessionKind
         Get
             Return _session.Kind
@@ -95,7 +119,7 @@ Friend NotInheritable Class LiveBroadcastPageModel
 
     Friend ReadOnly Property IsVideo As Boolean
         Get
-            Return Kind = LiveSessionKind.Screen OrElse Kind = LiveSessionKind.Camera
+            Return SourceChosen AndAlso (Kind = LiveSessionKind.Screen OrElse Kind = LiveSessionKind.Camera)
         End Get
     End Property
 
@@ -107,19 +131,19 @@ Friend NotInheritable Class LiveBroadcastPageModel
 
     Friend ReadOnly Property HasAudio As Boolean
         Get
-            Return Kind = LiveSessionKind.Microphone OrElse Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso _session.VideoAudio <> LiveVideoAudioSource.None)
+            Return SourceChosen AndAlso (Kind = LiveSessionKind.Microphone OrElse Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso _session.VideoAudio <> LiveVideoAudioSource.None))
         End Get
     End Property
 
     Friend ReadOnly Property HasMicrophoneSound As Boolean
         Get
-            Return Kind = LiveSessionKind.Microphone OrElse (IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.Microphone)
+            Return SourceChosen AndAlso (Kind = LiveSessionKind.Microphone OrElse (IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.Microphone))
         End Get
     End Property
 
     Friend ReadOnly Property UsesSystemAudio As Boolean
         Get
-            Return Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.SystemAudio)
+            Return SourceChosen AndAlso (Kind = LiveSessionKind.SystemAudio OrElse (IsVideo AndAlso _session.VideoAudio = LiveVideoAudioSource.SystemAudio))
         End Get
     End Property
 
@@ -138,6 +162,14 @@ Friend NotInheritable Class LiveBroadcastPageModel
     Friend ReadOnly Property ExchangeAgent As Boolean
         Get
             Return _readHasAgent()
+        End Get
+    End Property
+
+    Friend ReadOnly Property ShowOwnDevicesNotice As Boolean
+        Get
+            If Not ExchangeAgent Then Return False
+            If OnAir AndAlso (Not String.IsNullOrEmpty(_session.ExchangeNote) OrElse ServerLine().Tone = LiveServerTone.Failed) Then Return False
+            Return True
         End Get
     End Property
 
@@ -180,10 +212,16 @@ Friend NotInheritable Class LiveBroadcastPageModel
 
     ' --- texts (table 2.7 and 2.3) ---
 
+    Friend Function OwnDevicesText() As String
+        If OnAir Then
+            Return Localization.T("Ваши устройства уже видят трансляцию: откройте на них StreamsPlayer или FMS")
+        End If
+        Return Localization.T("Ваши устройства увидят трансляцию сами: откройте на них StreamsPlayer или FMS.")
+    End Function
+
     Friend Function AirStateText() As String
         If Casting Then Return Localization.TF("Воспроизводится на: {0}", _session.CastReceiverName)
         If OnAir Then
-            If Not String.IsNullOrEmpty(_session.ExchangeNote) Then Return _session.ExchangeNote
             Return Localization.TF("Идёт живая трансляция - {0}.", SourceDisplayName())
         End If
         If _session.IdleCause = LiveIdleCause.NeverStarted Then
@@ -192,9 +230,66 @@ Friend NotInheritable Class LiveBroadcastPageModel
         Return Localization.T("Трансляция остановлена.")
     End Function
 
+    ''' <summary>FMSWIN-1606 (DEVICE-EXCHANGE item DU): the one line about the exchange server while on air. This program holds
+    ''' one producer entry with no name of its own, so the caption "exchange server" names it without an address (item KF).
+    ''' Text is "" while nothing is on air.</summary>
+    Friend Function ServerLine() As (Text As String, Tone As LiveServerTone)
+        If Not OnAir Then Return ("", LiveServerTone.Neutral)
+        Dim status As ExchangeDeviceStatus = _readServerStatus()
+        If Not ExchangeAgent OrElse (status IsNot Nothing AndAlso
+                (Not status.Configured OrElse String.Equals(status.AccountKind, "guest", StringComparison.Ordinal))) Then
+            Return (Localization.T("Трансляция доступна только в этой сети."), LiveServerTone.Neutral)
+        End If
+        If status IsNot Nothing AndAlso status.State <> ExchangeAgentState.Online AndAlso status.State <> ExchangeAgentState.Connecting Then
+            Return (ExchangeDeviceText.TableText(ServerFailureRow(status)), LiveServerTone.Failed)
+        End If
+        Dim st As LiveProducerState = _readState()
+        Dim id As String = If(Not String.IsNullOrEmpty(_session.OnAirBroadcastId), _session.OnAirBroadcastId, st?.BroadcastId)
+        Dim answer = _readServerAnswer(id)
+        If answer.Listed Then
+            If UploadBytesPerSecond() > 0L Then
+                Return (Localization.T("Трансляция на сервере, идёт раздача потока через сервер."), LiveServerTone.Listed)
+            End If
+            Return (Localization.T("Трансляция на сервере."), LiveServerTone.Listed)
+        End If
+        If Not String.IsNullOrEmpty(_session.ExchangeNote) Then Return (_session.ExchangeNote, LiveServerTone.Failed)
+        If answer.Refusal.HasValue Then
+            Return (LiveStartRefusals.StartRefusalLine(answer.Refusal.Value, st IsNot Nothing AndAlso st.LanEndpointOn), LiveServerTone.Failed)
+        End If
+        Return (Localization.T("Трансляция объявляется на сервере.."), LiveServerTone.Neutral)
+    End Function
+
+    Private Shared Function ServerFailureRow(status As ExchangeDeviceStatus) As ConnectionDiagnosisMessage
+        Select Case status.State
+            Case ExchangeAgentState.Reconnecting
+                Select Case status.LastReason
+                    Case "session-replaced" : Return ConnectionDiagnosisMessages.SessionReplaced
+                    Case "rate-limited" : Return ConnectionDiagnosisMessages.RateLimited
+                    Case "capacity" : Return ConnectionDiagnosisMessages.Capacity
+                    Case Else : Return ConnectionDiagnosisMessages.UnreachableServer
+                End Select
+            Case ExchangeAgentState.SignInAgain
+                Select Case status.LastReason
+                    Case "device-revoked" : Return ConnectionDiagnosisMessages.DeviceRevoked
+                    Case "signed-out" : Return ConnectionDiagnosisMessages.SignedOut
+                    Case Else : Return ConnectionDiagnosisMessages.BadCredentials
+                End Select
+            Case ExchangeAgentState.PinMismatch
+                Return ConnectionDiagnosisMessages.CertificateChanged
+            Case ExchangeAgentState.UpdateNeeded
+                Return ConnectionDiagnosisMessages.VersionUnsupported
+            Case Else
+                Return ConnectionDiagnosisMessages.Unavailable
+        End Select
+    End Function
+
     Friend Function ListenersText() As String
         Dim st As LiveProducerState = _readState()
         If st IsNot Nothing AndAlso Not String.IsNullOrEmpty(st.RelayUrl) Then
+            Dim relay As Integer? = _onAir.RelayListeners
+            If relay.HasValue Then
+                Return (_onAir.Listeners + relay.Value).ToString(CultureInfo.CurrentCulture)
+            End If
             Return Localization.TF("{0} (зрители через сервер не учитываются)", _onAir.Listeners)
         End If
         Return _onAir.Listeners.ToString(CultureInfo.CurrentCulture)
@@ -268,10 +363,11 @@ Friend NotInheritable Class LiveBroadcastPageModel
             Return Localization.T("Не в эфире")
         End If
         Return Localization.TF("В эфире: {0}, {1}, слушателей: {2}",
-                               SourceDisplayName(), ElapsedText(_clockUtc()), _onAir.Listeners)
+                               SourceDisplayName(), ElapsedText(_clockUtc()), _onAir.TotalListeners)
     End Function
 
     Friend Function SourceSummary() As String
+        If Not SourceChosen Then Return Localization.T("Не выбрано")
         Select Case Kind
             Case LiveSessionKind.SystemAudio : Return Localization.T("Системный звук")
             Case LiveSessionKind.Screen : Return Localization.T("Экран")

@@ -111,6 +111,97 @@ Public NotInheritable Class ExchangeKitSendResult
     End Sub
 End Class
 
+''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 section 78 item JV: optional non-secret drive metadata carried on
+''' `sftp-share` records representing a whole drive or storage volume. Omitted for single shared folders.</summary>
+Public NotInheritable Class ExchangeKitResourceDrive
+
+    Public Const DriveTypeFixed As String = ExchangeResourceDrive.DriveTypeFixed
+    Public Const DriveTypeRemovable As String = ExchangeResourceDrive.DriveTypeRemovable
+    Public Const DriveTypeNetwork As String = ExchangeResourceDrive.DriveTypeNetwork
+    Public Const DriveTypeCdRom As String = ExchangeResourceDrive.DriveTypeCdRom
+    Public Const DriveTypeRam As String = ExchangeResourceDrive.DriveTypeRam
+    Public Const DriveTypeOther As String = ExchangeResourceDrive.DriveTypeOther
+    Public Const SpaceRepublishCooldownSeconds As Integer = ExchangeResourceDrive.SpaceRepublishCooldownSeconds
+    Public Const SpaceThresholdMinBytes As Long = ExchangeResourceDrive.SpaceThresholdMinBytes
+    Public Const SpaceThresholdMaxBytes As Long = ExchangeResourceDrive.SpaceThresholdMaxBytes
+
+    Private ReadOnly _core As ExchangeResourceDrive
+
+    ''' <summary>Canonical single uppercase ASCII letter ("A".."Z"), or "" for non-lettered whole volumes.</summary>
+    Public ReadOnly Property Letter As String
+        Get
+            Return _core.Letter
+        End Get
+    End Property
+
+    ''' <summary>OS-reported volume label (trimmed, control chars stripped, capped at 64 chars), or "" when unlabeled.</summary>
+    Public ReadOnly Property VolumeLabel As String
+        Get
+            Return _core.VolumeLabel
+        End Get
+    End Property
+
+    ''' <summary>Closed lowercase ASCII token: fixed, removable, network, cdrom, ram, or other.</summary>
+    Public ReadOnly Property DriveType As String
+        Get
+            Return _core.DriveType
+        End Get
+    End Property
+
+    ''' <summary>Available free space in bytes (&gt;= 0, clamped &lt;= TotalBytes when both known), or Nothing when unavailable.</summary>
+    Public ReadOnly Property FreeBytes As Long?
+        Get
+            Return _core.FreeBytes
+        End Get
+    End Property
+
+    ''' <summary>Total volume capacity in bytes (&gt; 0), or Nothing when unavailable.</summary>
+    Public ReadOnly Property TotalBytes As Long?
+        Get
+            Return _core.TotalBytes
+        End Get
+    End Property
+
+    Public Sub New(Optional letter As String = "",
+                   Optional volumeLabel As String = "",
+                   Optional driveType As String = DriveTypeOther,
+                   Optional freeBytes As Long? = Nothing,
+                   Optional totalBytes As Long? = Nothing)
+        _core = New ExchangeResourceDrive(letter, volumeLabel, driveType, freeBytes, totalBytes)
+    End Sub
+
+    Friend Sub New(core As ExchangeResourceDrive)
+        If core Is Nothing Then Throw New ArgumentNullException(NameOf(core))
+        _core = core
+    End Sub
+
+    Friend Function ToCore() As ExchangeResourceDrive
+        Return _core
+    End Function
+
+    ''' <summary>Maps System.IO.DriveType to the item JV lowercase ASCII token set.</summary>
+    Public Shared Function FromSystemDriveType(driveType As System.IO.DriveType) As String
+        Return ExchangeResourceDrive.FromSystemDriveType(driveType)
+    End Function
+
+    ''' <summary>True when presence and all non-space fields (letter, volumeLabel, driveType, totalBytes) match.</summary>
+    Public Shared Function NonSpaceEquals(a As ExchangeKitResourceDrive, b As ExchangeKitResourceDrive) As Boolean
+        Return ExchangeResourceDrive.NonSpaceEquals(a?.ToCore(), b?.ToCore())
+    End Function
+
+    ''' <summary>Item JV space-only republish hysteresis check (300 s cooldown plus threshold / &lt;1 GiB 64 MiB step / presence transition).</summary>
+    Public Shared Function ShouldRepublishSpaceOnly(lastPublished As ExchangeKitResourceDrive,
+                                                    current As ExchangeKitResourceDrive,
+                                                    elapsedSinceLastPublish As TimeSpan) As Boolean
+        Return ExchangeResourceDrive.ShouldRepublishSpaceOnly(lastPublished?.ToCore(), current?.ToCore(), elapsedSinceLastPublish)
+    End Function
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeKitResourceDrive"
+    End Function
+
+End Class
+
 ''' <summary>One shared folder of another device of the account.</summary>
 Public NotInheritable Class ExchangeKitResource
     Public ReadOnly Property ResourceId As String
@@ -126,6 +217,15 @@ Public NotInheritable Class ExchangeKitResource
     ''' <summary>FMSWIN-1338 / DEVICE-EXCHANGE 1.49 item JI: True when deleting a file under this root moves it to the
     ''' producing device's Recycle Bin / trash (and refuses what the bin cannot take); False when absent or permanent.</summary>
     Public ReadOnly Property RecycleBin As Boolean
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: optional non-secret drive metadata for whole drives;
+    ''' Nothing for single shared folders and older producers.</summary>
+    Public ReadOnly Property Drive As ExchangeKitResourceDrive
+    ''' <summary>True when this resource represents a whole drive (item JV <c>drive</c> object present).</summary>
+    Public ReadOnly Property IsDrive As Boolean
+        Get
+            Return Drive IsNot Nothing
+        End Get
+    End Property
 
     Friend Sub New(record As ExchangeResourceRecord, deviceName As String, isOnline As Boolean)
         ResourceId = record.ResourceId
@@ -137,6 +237,7 @@ Public NotInheritable Class ExchangeKitResource
         RequiresPin = record.IsProtected
         CanOpen = record.IsSupportedKind AndAlso record.CanAuthorize
         RecycleBin = record.RecycleBin
+        Drive = If(record.Drive IsNot Nothing, New ExchangeKitResourceDrive(record.Drive), Nothing)
     End Sub
 End Class
 

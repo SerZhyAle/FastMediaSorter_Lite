@@ -58,7 +58,8 @@ Friend NotInheritable Class ExternalControlPage
         Dim whoOpen As Boolean = False
         Dim entries As Func(Of IReadOnlyList(Of ExternalControlEntry)) =
             Function() If(ports.Entries Is Nothing, Array.Empty(Of ExternalControlEntry)(), ports.Entries.Invoke())
-        Dim listening As Func(Of Boolean) = Function() ports.Switch IsNot Nothing AndAlso ports.Switch.IsOn
+        Dim listening As Func(Of Boolean) = Function() (ports.Switch IsNot Nothing AndAlso ports.Switch.IsOn) OrElse
+                                                       ExternalControlPanel.IsPersonalLinked(ports)
 
         Dim choice As Func(Of ExternalControlStateChoice) = Function() StateOf(ports, entries())
         Dim toAccount As Func(Of CommandContext, Task) =
@@ -91,7 +92,8 @@ Friend NotInheritable Class ExternalControlPage
             Localization.T("Команды, которые другое устройство может попросить выполнить. Что из них разрешено, выбирается выше."))
         Dim recentGrp As SettingGroup = RecentGroup(ports)
 
-        Dim groups As New List(Of SettingGroup)()
+        ' FMSWIN-1488: External control stays a separate window that links to the dedicated "My devices" page.
+        Dim groups As New List(Of SettingGroup) From {MyDevicesSection.LinkToDevicesGroup(ctx)}
         If ports.AccessMode IsNot Nothing Then
             waitingGrp.VisibleWhen = Function() Not isPersonalMode()
         End If
@@ -126,6 +128,7 @@ Friend NotInheritable Class ExternalControlPage
         End If
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .RefreshEvery = TimeSpan.FromSeconds(3),
             .Subscribe = Function(changed) Subscribe(ctx, ports, accessState, viewState, changed),
             .Commands = New KitCommand() {
@@ -154,6 +157,8 @@ Friend NotInheritable Class ExternalControlPage
         If ports.Pending IsNot Nothing Then AddHandler ports.Pending.Changed, onPending
         If ports.Controller IsNot Nothing Then AddHandler ports.Controller.Changed, onController
         Dim account As IDisposable = ctx.SubscribeAccount(changed)
+        Dim circle As IDisposable = ctx.SubscribeCircle(post)
+        Dim mode As IDisposable = ctx.SubscribeAccessMode(post)
         Dim drive As IDisposable = If(ctx.IsFixture, Nothing, DriveChannelHosts.SubscribeChanged(Sub(s, e) post()))
         Return New Unsubscribe(Sub()
                                    If accessState IsNot Nothing Then accessState.RequestRefresh = Nothing
@@ -163,6 +168,8 @@ Friend NotInheritable Class ExternalControlPage
                                    If ports.Pending IsNot Nothing Then RemoveHandler ports.Pending.Changed, onPending
                                    If ports.Controller IsNot Nothing Then RemoveHandler ports.Controller.Changed, onController
                                    account?.Dispose()
+                                   circle?.Dispose()
+                                   mode?.Dispose()
                                    drive?.Dispose()
                                End Sub)
     End Function
@@ -207,7 +214,7 @@ Friend NotInheritable Class ExternalControlPage
                 If live Then serverLive = True
             End If
         Next
-        Return ExternalControlModel.ChooseState(ports.Switch IsNot Nothing AndAlso ports.Switch.IsOn,
+        Return ExternalControlModel.ChooseState((ports.Switch IsNot Nothing AndAlso ports.Switch.IsOn) OrElse ExternalControlPanel.IsPersonalLinked(ports),
                                                 serverCount, serverNeedsSignIn, serverLive,
                                                 driveConfigured, driveActive, supportsDrive:=True)
     End Function
@@ -219,6 +226,7 @@ Friend NotInheritable Class ExternalControlPage
                                         Optional elevated As Boolean = False) As SettingGroup
         Dim signIn As New KitCommand(ExternalControlKeys.SignIn, W(ExternalControlKeys.SignIn), toAccount) With {.Glyph = "nav.forward"}
         Dim openExchange As New KitCommand(ExternalControlKeys.OpenExchange, W(ExternalControlKeys.OpenExchange), toAccount) With {.Glyph = "nav.forward"}
+        Dim isLinked As Func(Of Boolean) = Function() ExternalControlPanel.IsPersonalLinked(ports)
 
         Return New SettingGroup(ExternalControlKeys.T1, W(ExternalControlKeys.T1)) With {
             .InitiallyOpen = True,
@@ -235,7 +243,9 @@ Friend NotInheritable Class ExternalControlPage
                                      SaveFailed()
                                  End If
                              End Sub,
-                    .DefaultValue = Function() False}},
+                    .DefaultValue = Function() False,
+                    .VisibleWhen = Function() Not isLinked()},
+                ExternalControlPanel.PersonalModeRow(isLinked, Nothing)},
             .DynamicRows = Function() DeviceDynamicRows(choice(), entries(), signIn, openExchange, elevated)}
     End Function
 
@@ -339,15 +349,17 @@ Friend NotInheritable Class ExternalControlPage
             .Columns = New ListColumn(Of LogRow)() {
                 New ListColumn(Of LogRow)("time", Localization.T("Время"),
                     Function(r) r.Line.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)) With {
-                    .LtrValue = True, .MinWidth = 130, .Weight = 1, .Sortable = False},
-                New ListColumn(Of LogRow)("device", Localization.T("Устройство"), Function(r) r.Who) With {.Weight = 2, .MinWidth = 130, .Sortable = False},
-                New ListColumn(Of LogRow)("program", Localization.T("Программа"), Function(r) r.Program) With {.Weight = 2, .MinWidth = 120, .Trim = ColumnTrim.End, .Sortable = False},
+                    .LtrValue = True, .MinWidth = 130, .Weight = 1, .Required = True, .Sortable = False},
+                New ListColumn(Of LogRow)("device", Localization.T("Устройство"), Function(r) r.Who) With {
+                    .Weight = 2, .MinWidth = 130, .Required = True, .Sortable = False},
+                New ListColumn(Of LogRow)("program", Localization.T("Программа"), Function(r) r.Program) With {
+                    .Weight = 2, .MinWidth = 120, .Trim = ColumnTrim.End, .Sortable = False},
                 New ListColumn(Of LogRow)("request", Localization.T("Запрос"),
                     Function(r) If(String.IsNullOrEmpty(r.Line.Verb), "", If(ports.VerbSummary(r.Line.Verb), r.Line.Verb))) With {
-                    .Weight = 3, .MinWidth = 160, .Sortable = False},
+                    .Weight = 3, .MinWidth = 160, .Priority = 1, .Sortable = False},
                 New ListColumn(Of LogRow)("result", Localization.T("Результат"),
                     Function(r) ExternalControlWords.OutcomeWord(r.Line.Outcome)) With {
-                    .Weight = 1, .MinWidth = 110, .Sortable = False, .Tone = Function(r) OutcomeTone(r.Line.Outcome)}},
+                    .Weight = 1, .MinWidth = 110, .Required = True, .Sortable = False, .Tone = Function(r) OutcomeTone(r.Line.Outcome)}},
             .Empty = Function() New EmptyState(W(ExternalControlKeys.T5Empty)) With {.AutomationId = ExternalControlKeys.T5Empty}}
     End Function
 

@@ -5,6 +5,7 @@ Option Compare Binary
 
 Imports System.Text.Json
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>Pure validation, consent context, and outcome formatting for remote <c>share add</c>.</summary>
 Friend Module RemoteShareAdd
@@ -71,7 +72,7 @@ Friend Module RemoteShareAdd
                                 published As Boolean,
                                 block As ExchangePublishBlock,
                                 agentState As ExchangeAgentState,
-                                row As ExchangePublishRow) As CommandResponse
+                                row As ExchangePublishRow) As AppCommandResponse
         Dim visibility As String
         If published Then
             visibility = ShareManagerCommandTable.VisibilityPublished
@@ -81,12 +82,12 @@ Friend Module RemoteShareAdd
             visibility = ShareManagerCommandTable.VisibilityPublishPending
         End If
 
-        Dim data As New JsonObject()
-        data.Add("folder", canonicalFolder)
-        data.Add("shared", True)
-        data.Add("writable", writable)
-        data.Add("published", published)
-        data.Add("visibility", visibility)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("folder", AppJsonValue.Text(canonicalFolder))
+        data.Add("shared", AppJsonValue.Flag(True))
+        data.Add("writable", AppJsonValue.Flag(writable))
+        data.Add("published", AppJsonValue.Flag(published))
+        data.Add("visibility", AppJsonValue.Text(visibility))
 
         Dim accessMode As String = If(writable, "read-write", "read-only")
         Dim remoteMsg As String
@@ -106,9 +107,7 @@ Friend Module RemoteShareAdd
             localMsg = ShareManagerCommandText.ShareAddedPublishPending(canonicalFolder)
         End If
 
-        Dim response As CommandResponse = CommandResponse.Done(requestId, localMsg, data)
-        response.RemoteMessage = remoteMsg
-        Return response
+        Return AppCommandsProtocol.DoneResponse(requestId, localMsg, data, remoteMessage:=remoteMsg)
     End Function
 
     Private Function PendingReasonText(block As ExchangePublishBlock, agentState As ExchangeAgentState, row As ExchangePublishRow) As String

@@ -4,8 +4,9 @@
 
 .DESCRIPTION
     Owner decision 2026-11-13: the UI form checks - tests that judge how a form or control looks or behaves on
-    screen (layout, scale factors, clicks, keys, focus, painted pixels) - are not part of the release run or of
-    scripts/Run-AllTests.ps1. They run only for forms that are new or were edited during development. Each such
+    screen (layout, scale factors, clicks, keys, focus, painted pixels) - are not part of scripts/Run-AllTests.ps1.
+    This script runs them per change, for forms that are new or were edited; at a release the stage gate
+    tests/Integration/ReleaseVisualGate.ps1 runs all of them (owner decision 2026-12-20). Each such
     test carries the xUnit traits Kind=UiForm and Form=<type name>; this script runs the ones whose Form trait
     names a type given in -Forms, in the viewer suite (net10, and net48 too with -Net48) and the Share Manager
     suite.

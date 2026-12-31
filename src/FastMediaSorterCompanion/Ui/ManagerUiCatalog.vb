@@ -86,8 +86,7 @@ Friend NotInheritable Class ManagerUiCatalog
     ''' <summary>True when <paramref name="pageId"/> is currently declared in <c>share-main</c>.</summary>
     Friend Shared Function HasShareMainPage(ctx As ManagerPageContext, pageId As String) As Boolean
         If String.IsNullOrEmpty(pageId) Then Return False
-        If String.Equals(pageId, "overview", StringComparison.Ordinal) Then Return True
-        For Each group As NavEntry() In {SharingEntries(ctx), AccountEntries(ctx), BroadcastEntries(ctx), SettingsEntries(ctx)}
+        For Each group As NavEntry() In {OverviewEntries(ctx), SharingEntries(ctx), AccountEntries(ctx), BroadcastEntries(ctx), SettingsEntries(ctx)}
             If ContainsPageId(group, pageId) Then Return True
         Next
         Return False
@@ -115,11 +114,11 @@ Friend NotInheritable Class ManagerUiCatalog
     End Function
 
     ' ---- slots: each owner adds its nodes here, in the order of structure/sm-shell.md 2.2 ----------------------
-    ''' <summary>The unnamed top section: the overview alone. The doors to the other windows are a block of their own
+    ''' <summary>The unnamed top section: overview and My devices (FMSWIN-1488). The doors to the other windows are a block
     ''' of their own (owner decision, 2026-12-02): a jump row is drawn as a button there, and a jump row with no header
     ''' of its own read as a tab of the section above it. The heading is «Переход» (owner decision, 2026-12-04).</summary>
     Private Shared Function OverviewEntries(ctx As ManagerPageContext) As NavEntry()
-        Return New NavEntry() {OverviewPage.Node(ctx)}
+        Return New NavEntry() {OverviewPage.Node(ctx), MyDevicesPage.Node(ctx)}
     End Function
 
     ''' <summary>Everything about sharing folders with a phone: the folders and disks, connecting a phone, and the
@@ -129,9 +128,9 @@ Friend NotInheritable Class ManagerUiCatalog
                                NetworkPage.Node(ctx), HostingPage.Node(ctx)}
     End Function
 
-    ''' <summary>Specification 13 + FMSWIN-1319: my-devices, exchange-account, exchange-publishing, exchange-clipboard, drive (external-control is its own window, FMSWIN-0778).</summary>
+    ''' <summary>Specification 13: exchange-account, exchange-publishing, exchange-clipboard, drive (external-control is its own window, FMSWIN-0778, and holds "My devices", FMSWIN-1456).</summary>
     Private Shared Function AccountEntries(ctx As ManagerPageContext) As NavEntry()
-        Return New NavEntry() {MyDevicesPage.Node(ctx), ExchangeAccountPage.Node(ctx), PublishingPage.Node(ctx), ClipboardPage.Node(ctx), DrivePage.Node(ctx)}
+        Return New NavEntry() {ExchangeAccountPage.Node(ctx), PublishingPage.Node(ctx), ClipboardPage.Node(ctx), DrivePage.Node(ctx)}
     End Function
 
     ''' <summary>Specification 16: live, broadcasts.</summary>

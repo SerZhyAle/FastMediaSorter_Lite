@@ -47,8 +47,15 @@ Public Class DualModeGateGuardTests
             Assert.EndsWith("#End If", source)
             hits.Remove(include)
         Next
+        Dim pkgs As String = File.ReadAllText(Path.Combine(RepoRoot(), "src", "packages.config"))
+        Dim coreMatch As Match = Regex.Match(pkgs, "id=""Sza\.ExchangeKit\.Core""\s+version=""([^""]+)""\s+targetFramework=""net48""")
+        If coreMatch.Success Then
+            Dim coreResource As String = "<EmbeddedResource Include=""..\packages\Sza.ExchangeKit.Core." & coreMatch.Groups(1).Value & "\lib\net48\Sza.ExchangeKit.Core.dll"""
+            hits.Remove(coreResource)
+        End If
         Assert.True(hits.Count = 0,
                     "src\FastMediaSorter.vbproj (net48 x86, outside the exchange program) lists an exchange item: " & String.Join("; ", hits))
+        Assert.DoesNotContain("EXCHANGEKIT_CORE", text, StringComparison.OrdinalIgnoreCase)
         ' A whole-folder include would pick src\Exchange up without naming it.
         Assert.DoesNotMatch("Include=""(\.\.\\)?\*\*|Include=""Exchange\\\*", text)
     End Sub
@@ -56,13 +63,24 @@ Public Class DualModeGateGuardTests
     <Fact>
     Public Sub Every_exchange_client_source_is_whole_file_modern_only()
         ' Belt and braces behind the project list: even a hand-added Compile entry cannot put exchange code into the
-        ' net48 exe, because the file compiles to nothing there.
+        ' net48 exe, because the file compiles to nothing there (FMSWIN-1354 allows EXCHANGEKIT_CORE only for the
+        ' WinForms-free core package, never defined in FastMediaSorter.vbproj).
+        Dim vbproj As String = File.ReadAllText(Path.Combine(RepoRoot(), "src", "FastMediaSorter.vbproj"))
+        Assert.DoesNotContain("EXCHANGEKIT_CORE", vbproj, StringComparison.OrdinalIgnoreCase)
         Dim dir As String = Path.Combine(RepoRoot(), "src", "Exchange")
         If Not Directory.Exists(dir) Then Return
+        Dim outerOnly As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase) From {
+            "ExchangeQrDecoder.vb",
+            "Connection_Diagnosis_Dialog.vb",
+            "ConnectionDiagnosisActions.vb"
+        }
         For Each f As String In Directory.GetFiles(dir, "*.vb", SearchOption.AllDirectories)
             Dim lines As List(Of String) = File.ReadAllLines(f).Where(Function(l) l.Trim().Length > 0).ToList()
             Assert.True(lines.Count >= 2, f & " is empty")
-            Assert.Equal("#If Not NETFRAMEWORK Then", lines(0).Trim())
+            Dim expectedOpen As String = If(outerOnly.Contains(Path.GetFileName(f)),
+                                            "#If Not NETFRAMEWORK Then",
+                                            "#If Not NETFRAMEWORK Or EXCHANGEKIT_CORE Then")
+            Assert.Equal(expectedOpen, lines(0).Trim())
             Assert.Equal("#End If", lines(lines.Count - 1).Trim())
         Next
     End Sub

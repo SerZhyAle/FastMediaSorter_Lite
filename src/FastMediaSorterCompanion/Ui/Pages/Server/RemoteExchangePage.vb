@@ -30,6 +30,7 @@ Friend NotInheritable Class RemoteExchangePage
 
     Private Shared Function Content(rc As RemoteExchangeContext) As PageContent
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Subscribe = Function(onChange) rc.Subscribe(onChange),
             .Commands = New KitCommand() {SignInCommand(rc)},
             .Groups = New SettingGroup() {

@@ -32,6 +32,10 @@ Friend NotInheritable Class ExternalControlPorts
     ''' <summary>The program's local-only target access mode store (REMOTE-CONTROL 0.29 rule 32).</summary>
     Public Property AccessMode As IExchangeAccessModeStore
 
+    ''' <summary>True while the program is in personal mode and holds a linked circle: it then accepts commands from the linked
+    ''' devices whatever the switch says (REMOTE-CONTROL rules 8 and 32). Nothing reads as False.</summary>
+    Public Property PersonalLinked As Func(Of Boolean)
+
     ''' <summary>The entries of the program now, in the order they were added. Called on a worker thread.</summary>
     Public Property Entries As Func(Of IReadOnlyList(Of ExternalControlEntry))
 

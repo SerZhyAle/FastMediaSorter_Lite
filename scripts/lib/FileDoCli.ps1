@@ -5362,6 +5362,43 @@ function Read-FileDoTexts {
 
 # --- 6. Write-FileDoText & 7. Add-FileDoText ---------------------------------
 
+# Many whole UTF-8 files in one `write-text --writes-from` run (FMSWIN-1621): $Items maps path -> text. Existing files are
+# replaced, the parent folders must exist. Chunked to stay under the manifest limit of 64 MiB.
+function Write-FileDoTexts {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Items,
+        [switch]$Bom
+    )
+    Set-StrictMode -Off
+    if ($Items.Count -eq 0) { return }
+    $paths = @($Items.Keys)
+    if (-not ((Test-FileDoCliOperation 'write-text') -and (Test-FileDoCliOption -Name 'write-text' -Option '--writes-from'))) {
+        foreach ($p in $paths) { [void](Write-FileDoTextNative (ConvertTo-FileDoFullPath $p) ([string]$Items[$p]) $true 'utf-8' ([bool]$Bom)) }
+        return
+    }
+    $manifest = [IO.Path]::Combine([IO.Path]::GetTempPath(), ('filedo-writetexts-' + [guid]::NewGuid().ToString('N') + '.jsonl'))
+    try {
+        $lines = New-Object System.Collections.Generic.List[string]
+        $chars = 0
+        for ($i = 0; $i -lt $paths.Count; $i++) {
+            $text = [string]$Items[$paths[$i]]
+            [void]$lines.Add((ConvertTo-Json -Compress -InputObject @{ path = (ConvertTo-FileDoFullPath $paths[$i]); text = $text }))
+            $chars += $text.Length
+            if ($chars -lt 8388608 -and $i -lt ($paths.Count - 1)) { continue }
+            [IO.File]::WriteAllLines($manifest, $lines, $global:FileDoCliUtf8NoBom)
+            $argsList = @('write-text', '--writes-from', $manifest, '--replace', '--encoding', 'utf-8', '--no-flush')
+            if ($Bom) { $argsList += '--bom' }
+            $res = Invoke-FileDoJson -Operation 'write-text' -Arguments $argsList -AllowExitCodes @(0) -NoStats
+            if (-not $res.Ok) { throw "filedo write-text --writes-from failed for $($lines.Count) file(s) (exit $($res.ExitCode)): $($res.Friction)" }
+            $lines.Clear()
+            $chars = 0
+        }
+    } finally {
+        if ([IO.File]::Exists($manifest)) { [IO.File]::Delete($manifest) }
+    }
+}
+
 function Write-FileDoTextNative([string]$FullPath, [string]$Text, [bool]$Replace, [string]$Encoding, [bool]$Bom) {
     $existed = [IO.File]::Exists($FullPath)
     if ($existed -and -not $Replace) {
@@ -7194,7 +7231,7 @@ function Invoke-FileDoCommandNative([string]$Program, [string[]]$ArgumentList, [
         $lk = Enter-FileDoLockNative $lFull $LockReason $LockWait $PID
         if (-not $lk.acquired) {
             return [pscustomobject]@{
-                ok = $false; status = 'lock-timeout'; exitCode = -1; filedoExitCode = 2; id = 0
+                ok = $false; status = 'lock-timeout'; exitCode = -1; filedoExitCode = 2; id = 0; mode = 'fallback'
                 durationMs = [int64][Math]::Round($sw.Elapsed.TotalMilliseconds)
                 logPath = $LogPath; errLogPath = $ErrLogPath; tail = @(); errorCount = 0; killedCount = 0
             }
@@ -7211,7 +7248,7 @@ function Invoke-FileDoCommandNative([string]$Program, [string[]]$ArgumentList, [
             $p = Start-Process @spArgs
             $sw.Stop()
             return [pscustomobject]@{
-                ok = $true; status = 'running'; exitCode = 0; filedoExitCode = 0; id = [int]$p.Id
+                ok = $true; status = 'running'; exitCode = 0; filedoExitCode = 0; id = [int]$p.Id; mode = 'fallback'
                 durationMs = [int64][Math]::Round($sw.Elapsed.TotalMilliseconds)
                 logPath = $LogPath; errLogPath = $ErrLogPath; tail = @(); errorCount = 0; killedCount = 0
             }
@@ -7268,7 +7305,7 @@ function Invoke-FileDoCommandNative([string]$Program, [string[]]$ArgumentList, [
         $status = if ($killed -gt 0) { 'timeout' } elseif ($exitCode -eq 0) { 'passed' } else { 'failed' }
         $fdCode = if ($killed -gt 0) { 2 } elseif ($exitCode -eq 0) { 0 } else { 1 }
         return [pscustomobject]@{
-            ok = ($fdCode -eq 0); status = $status; exitCode = $exitCode; filedoExitCode = $fdCode; id = 0
+            ok = ($fdCode -eq 0); status = $status; exitCode = $exitCode; filedoExitCode = $fdCode; id = 0; mode = 'fallback'
             durationMs = [int64][Math]::Round($sw.Elapsed.TotalMilliseconds)
             logPath = $LogPath; errLogPath = $ErrLogPath; tail = $tailArr; errorCount = 0; killedCount = $killed
         }
@@ -7365,6 +7402,7 @@ function Invoke-FileDoCommand {
                 exitCode       = if ($null -ne $d.exitCode) { [int]$d.exitCode } else { [int]$res.ExitCode }
                 filedoExitCode = [int]$res.ExitCode
                 id             = if ($null -ne $d.id) { [int]$d.id } else { 0 }
+                mode           = 'filedo'
                 durationMs     = if ($null -ne $d.durationMs) { [int64]$d.durationMs } else { [int64]0 }
                 logPath        = if ($d.logPath) { [string]$d.logPath } else { '' }
                 errLogPath     = if ($d.errLogPath) { [string]$d.errLogPath } else { '' }
@@ -7383,5 +7421,171 @@ function Invoke-FileDoCommand {
         throw
     } finally {
         if ($null -ne $statsTimer) { Write-FileDoStatsRecord -Timer $statsTimer -Operation 'run' -Mode $statsMode -FallbackReason $statsReason -ExitCode $statsExit -Ok $statsOk -ItemCount 1 -Target $Program }
+    }
+}
+
+function Get-FileDoRunStatus {
+    [CmdletBinding()]
+    param(
+        [psobject]$Run = $null,
+        [int]$Id = 0,
+        [ValidateSet('auto', 'filedo', 'fallback')][string]$Mode = 'auto'
+    )
+    Set-StrictMode -Off
+    $effectiveId = if ($null -ne $Run -and $null -ne $Run.PSObject.Properties['id'] -and $null -ne $Run.id) { [int]$Run.id } else { $Id }
+    $effectiveMode = $Mode
+    if ($Mode -eq 'auto' -and $null -ne $Run -and $null -ne $Run.PSObject.Properties['mode'] -and -not [string]::IsNullOrWhiteSpace([string]$Run.mode)) {
+        $effectiveMode = [string]$Run.mode
+    }
+    if ($effectiveId -le 0) {
+        return [pscustomobject]@{
+            ok = $false; found = $false; running = $false; status = 'missing'; exitCode = -1; filedoExitCode = 11
+            id = $effectiveId; mode = $effectiveMode; durationMs = [int64]0; logPath = ''; errLogPath = ''; killedCount = 0
+        }
+    }
+    $statsTimer = Start-FileDoStatsTimer
+    $statsMode = 'fallback'
+    $statsReason = ''
+    $statsExit = 0
+    $statsOk = $false
+    try {
+        $useFileDo = ($effectiveMode -eq 'filedo') -or ($effectiveMode -eq 'auto' -and (Test-FileDoCliOperation 'run'))
+        if ($useFileDo) {
+            $statsMode = 'filedo'
+            if (-not (Test-FileDoCliOperation 'run')) {
+                $statsExit = 2
+                $statsReason = if ($null -ne $statsTimer) { Get-FileDoFallbackReason -Operation 'run' } else { '' }
+                return [pscustomobject]@{
+                    ok = $false; found = $false; running = $false; status = 'unavailable'; exitCode = -1; filedoExitCode = 2
+                    id = $effectiveId; mode = 'filedo'; durationMs = [int64]0; logPath = ''; errLogPath = ''; killedCount = 0
+                }
+            }
+            $res = Invoke-FileDoJsonWithStdin -Operation 'run' -Arguments @('run', 'status', [string]$effectiveId) -StdinBytes ([byte[]]@()) -AllowExitCodes @(0, 11)
+            $statsExit = [int]$res.ExitCode
+            $d = if ($res.Json -and $res.Json.data) { $res.Json.data } else { $null }
+            $statsOk = ($res.ExitCode -eq 0 -or $res.ExitCode -eq 11)
+            $statusText = if ($null -ne $d -and $d.status) { [string]$d.status } elseif ($res.ExitCode -eq 11) { 'missing' } else { 'unknown' }
+            return [pscustomobject]@{
+                ok             = ($res.ExitCode -eq 0)
+                found          = ($res.ExitCode -eq 0 -and $null -ne $d)
+                running        = ($res.ExitCode -eq 0 -and $null -ne $d -and $statusText -eq 'running')
+                status         = $statusText
+                exitCode       = if ($null -ne $d -and $null -ne $d.exitCode) { [int]$d.exitCode } else { -1 }
+                filedoExitCode = [int]$res.ExitCode
+                id             = $effectiveId
+                mode           = 'filedo'
+                durationMs     = if ($null -ne $d -and $null -ne $d.durationMs) { [int64]$d.durationMs } else { [int64]0 }
+                logPath        = if ($null -ne $d -and $d.logPath) { [string]$d.logPath } else { '' }
+                errLogPath     = if ($null -ne $d -and $d.errLogPath) { [string]$d.errLogPath } else { '' }
+                killedCount    = if ($null -ne $d -and $null -ne $d.killedCount) { [int]$d.killedCount } else { 0 }
+            }
+        }
+        $statsMode = 'fallback'
+        $statsReason = if ($null -ne $statsTimer) { Get-FileDoFallbackReason -Operation 'run' } else { '' }
+        $proc = Get-Process -Id $effectiveId -ErrorAction SilentlyContinue
+        $isRunning = $false
+        if ($null -ne $proc) {
+            try { $isRunning = -not $proc.HasExited } catch { $isRunning = $true }
+        }
+        $statsExit = if ($isRunning) { 0 } else { 11 }
+        $statsOk = $true
+        return [pscustomobject]@{
+            ok             = $true
+            found          = $isRunning
+            running        = $isRunning
+            status         = $(if ($isRunning) { 'running' } else { 'exited' })
+            exitCode       = -1
+            filedoExitCode = $statsExit
+            id             = $effectiveId
+            mode           = 'fallback'
+            durationMs     = [int64]0
+            logPath        = ''
+            errLogPath     = ''
+            killedCount    = 0
+        }
+    } catch {
+        if ($statsExit -eq 0) { $statsExit = 1 }
+        throw
+    } finally {
+        if ($null -ne $statsTimer) { Write-FileDoStatsRecord -Timer $statsTimer -Operation 'run status' -Mode $statsMode -FallbackReason $statsReason -ExitCode $statsExit -Ok $statsOk -ItemCount 1 -Target ([string]$effectiveId) }
+    }
+}
+
+function Stop-FileDoRun {
+    [CmdletBinding()]
+    param(
+        [psobject]$Run = $null,
+        [int]$Id = 0,
+        [ValidateSet('auto', 'filedo', 'fallback')][string]$Mode = 'auto',
+        [string]$Name = '',
+        [string]$Wait = '5s'
+    )
+    Set-StrictMode -Off
+    $effectiveId = if ($null -ne $Run -and $null -ne $Run.PSObject.Properties['id'] -and $null -ne $Run.id) { [int]$Run.id } else { $Id }
+    $effectiveMode = $Mode
+    if ($Mode -eq 'auto' -and $null -ne $Run -and $null -ne $Run.PSObject.Properties['mode'] -and -not [string]::IsNullOrWhiteSpace([string]$Run.mode)) {
+        $effectiveMode = [string]$Run.mode
+    }
+    if ($effectiveId -le 0) {
+        return [pscustomobject]@{
+            ok = $true; stopped = $false; alreadyGone = $true; status = 'missing'; exitCode = -1; filedoExitCode = 11
+            id = $effectiveId; mode = $effectiveMode; killedCount = 0
+        }
+    }
+    $statsTimer = Start-FileDoStatsTimer
+    $statsMode = 'fallback'
+    $statsReason = ''
+    $statsExit = 0
+    $statsOk = $false
+    try {
+        $useFileDo = ($effectiveMode -eq 'filedo') -or ($effectiveMode -eq 'auto' -and (Test-FileDoCliOperation 'run'))
+        if ($useFileDo) {
+            $statsMode = 'filedo'
+            if (-not (Test-FileDoCliOperation 'run')) {
+                $statsExit = 2
+                $statsReason = if ($null -ne $statsTimer) { Get-FileDoFallbackReason -Operation 'run' } else { '' }
+                return [pscustomobject]@{
+                    ok = $false; stopped = $false; alreadyGone = $false; status = 'unavailable'; exitCode = -1; filedoExitCode = 2
+                    id = $effectiveId; mode = 'filedo'; killedCount = 0
+                }
+            }
+            $res = Invoke-FileDoJsonWithStdin -Operation 'run' -Arguments @('run', 'cancel', [string]$effectiveId) -StdinBytes ([byte[]]@()) -AllowExitCodes @(0, 11)
+            $statsExit = [int]$res.ExitCode
+            $d = if ($res.Json -and $res.Json.data) { $res.Json.data } else { $null }
+            $statsOk = ($res.ExitCode -eq 0 -or $res.ExitCode -eq 11)
+            $statusText = if ($null -ne $d -and $d.status) { [string]$d.status } elseif ($res.ExitCode -eq 11) { 'missing' } else { 'unknown' }
+            return [pscustomobject]@{
+                ok             = $statsOk
+                stopped        = ($statusText -eq 'cancelled')
+                alreadyGone    = ($res.ExitCode -eq 11 -or ($statusText -ne 'cancelled' -and $statusText -ne 'running'))
+                status         = $statusText
+                exitCode       = if ($null -ne $d -and $null -ne $d.exitCode) { [int]$d.exitCode } else { -1 }
+                filedoExitCode = [int]$res.ExitCode
+                id             = $effectiveId
+                mode           = 'filedo'
+                killedCount    = if ($null -ne $d -and $null -ne $d.killedCount) { [int]$d.killedCount } else { 0 }
+            }
+        }
+        $statsMode = 'fallback'
+        $statsReason = if ($null -ne $statsTimer) { Get-FileDoFallbackReason -Operation 'run' } else { '' }
+        $st = Stop-FileDoProcessNative $effectiveId $Name $true $true $Wait $false
+        $statsExit = [int]$st.exitCode
+        $statsOk = ($st.stillRunningCount -eq 0)
+        return [pscustomobject]@{
+            ok             = $statsOk
+            stopped        = [bool]$st.stopped
+            alreadyGone    = [bool]$st.alreadyGone
+            status         = $(if ($st.stopped) { 'cancelled' } elseif ($st.alreadyGone) { 'exited' } else { 'running' })
+            exitCode       = -1
+            filedoExitCode = [int]$st.exitCode
+            id             = $effectiveId
+            mode           = 'fallback'
+            killedCount    = [int]$st.stoppedCount
+        }
+    } catch {
+        if ($statsExit -eq 0) { $statsExit = 1 }
+        throw
+    } finally {
+        if ($null -ne $statsTimer) { Write-FileDoStatsRecord -Timer $statsTimer -Operation 'run cancel' -Mode $statsMode -FallbackReason $statsReason -ExitCode $statsExit -Ok $statsOk -ItemCount 1 -Target ([string]$effectiveId) }
     }
 }

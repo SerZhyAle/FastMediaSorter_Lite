@@ -143,6 +143,10 @@ Partial Public Class Main_Form
             OpenPhoneConnectionCodeFile(argument.Substring(PhoneCodeFileCommandPrefix.Length))
             Return
         End If
+        If String.Equals(argument, ShareActivationPolicy.CircleSignOutCommand, StringComparison.Ordinal) Then
+            ViewerCircleRuntime.Current.SignOutAllLocalFromSibling()
+            Return
+        End If
         If TryHandleExplorerConvertDocumentArgument(argument) Then Return
 #End If
 
@@ -841,7 +845,11 @@ Partial Public Class Main_Form
         WireSurfaceDragDrop()
 
         InitNew()
+#If Not NETFRAMEWORK Then
+        If Not ViewerStartCheck.IsActive Then CheckAndOfferImageAssociations()
+#Else
         CheckAndOfferImageAssociations()
+#End If
 
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n0010: init finished")
 
@@ -962,8 +970,11 @@ Partial Public Class Main_Form
 #If NETFRAMEWORK Then
         lbl_Help_Info.Visible = GetSetting(App_name, Second_App_Name, "FirstRun", "1") = "1"
 #Else
-        ' Do not show or flash the full "Start with F4" overlay when launched directly onto a file or folder.
-        lbl_Help_Info.Visible = Not welcome_File_Argument AndAlso GetSetting(App_name, Second_App_Name, "FirstRun", "1") = "1"
+        ' FMSWIN-1495: show the empty start screen with buttons and the F1 shortcuts link from the very first start;
+        ' the legacy white shortcut wall stays off on the modern build even on an empty profile.
+        lbl_Help_Info.Visible = ViewerReachPolicy.ShowLegacyFirstRunHelpWall(
+            GetSetting(App_name, Second_App_Name, "FirstRun", "1"),
+            welcome_File_Argument)
 #End If
 
         Is_Copying_not_Moving = GetSetting(App_name, Second_App_Name, "CopyMode", "0") = "1"
@@ -975,6 +986,14 @@ Partial Public Class Main_Form
         ' Default "0" = the wheel flips through files, i.e. a fresh install and an
         ' upgrade both behave exactly as before (spec 4.4 / O-Z-2).
         Zoom_Wheel_Zooms = GetSetting(App_name, Second_App_Name, "WheelZooms", "0") = "1"
+#If Not NETFRAMEWORK Then
+        If ViewerStartCheck.IsActive Then
+            lbl_Help_Info.Visible = False
+            chkbox_Top_Most.Checked = False
+            is_Table_Form_Open = False
+            Is_Show_Recipients_Overlay = False
+        End If
+#End If
 
         Dim video_Volume_String = GetSetting(App_name, Second_App_Name, "VideoVolume", "1.0")
         video_Volume_Level = ParseVideoVolumeSetting(video_Volume_String, video_Volume_Level)
@@ -1026,10 +1045,12 @@ Partial Public Class Main_Form
 
 
         Dim target_Follows As Boolean = False
+        Dim start_Check_Active As Boolean = False
 #If Not NETFRAMEWORK Then
         ' A viewer started by a command "open" gets its target in a request a moment later (APP-COMMANDS item AC):
         ' it must not start reading what was on screen last time.
         target_Follows = AppCommands.ColdStartHandOff.StartedWith = AppCommands.ColdStartHandOff.MarkTargetFollows
+        start_Check_Active = ViewerStartCheck.IsActive
 #End If
         If My.Application.CommandLineArgs.Count > 0 Then
             ' Branch 1 (§3.1): an explicit file always beats any memory.
@@ -1037,6 +1058,8 @@ Partial Public Class Main_Form
             ProcessArgument(fullCommandLine)
         ElseIf target_Follows Then
             Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n0038: a command's target follows, nothing is restored")
+        ElseIf start_Check_Active Then
+            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " n0038: start check active, nothing is restored")
         ElseIf TryResumeLastPlayedFile() Then
             ' Branch 2: the resume option took charge - independently of StartupOpenMode,
             ' including "home". It probes off the UI thread and finishes on its own, and a
@@ -1170,23 +1193,33 @@ Partial Public Class Main_Form
             app_Top_Int = Math.Max(workArea.Top, Math.Min(proposed.Y, workArea.Bottom - app_Height_Int))
         End If
 
+#If Not NETFRAMEWORK Then
+        If ViewerStartCheck.IsActive Then
+            Me.ShowInTaskbar = False
+            Me.Opacity = 0.0R
+            Me.StartPosition = FormStartPosition.Manual
+            Me.WindowState = FormWindowState.Normal
+            Me.SetBounds(-32000, -32000, first_run_width, first_run_height)
+        Else
+            Me.SetBounds(app_Left_Int, app_Top_Int, app_Width_Int, app_Height_Int)
+            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1950: Form_Sizes: " & app_Left_Int.ToString & " - " & app_Top_Int.ToString & " " & app_Width_Int.ToString & " - " & app_Height_Int.ToString)
+            ' The state comes back on top of the normal rectangle just set, so un-maximizing
+            ' returns to the size the window had. A second window of the viewer opens normal,
+            ' offset from the first, as before.
+            If Not MultiWindowPolicy.IsSecondaryInstance() Then
+                Select Case WindowPlacement.ParseState(GetSetting(App_name, Second_App_Name, "AppWindowState", ""))
+                    Case WindowPlacement.StateMaximized
+                        Me.WindowState = FormWindowState.Maximized
+                    Case WindowPlacement.StateFullScreen
+                        ' ISizeChanged below applies the border and the state together.
+                        is_Full_Screen_Mode = True
+                        is_Super_Full_Screen_Mode = GetSetting(App_name, Second_App_Name, "AppSuperFullScreen", "0") = "1"
+                End Select
+            End If
+        End If
+#Else
         Me.SetBounds(app_Left_Int, app_Top_Int, app_Width_Int, app_Height_Int)
         Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w1950: Form_Sizes: " & app_Left_Int.ToString & " - " & app_Top_Int.ToString & " " & app_Width_Int.ToString & " - " & app_Height_Int.ToString)
-
-#If Not NETFRAMEWORK Then
-        ' The state comes back on top of the normal rectangle just set, so un-maximizing
-        ' returns to the size the window had. A second window of the viewer opens normal,
-        ' offset from the first, as before.
-        If Not MultiWindowPolicy.IsSecondaryInstance() Then
-            Select Case WindowPlacement.ParseState(GetSetting(App_name, Second_App_Name, "AppWindowState", ""))
-                Case WindowPlacement.StateMaximized
-                    Me.WindowState = FormWindowState.Maximized
-                Case WindowPlacement.StateFullScreen
-                    ' ISizeChanged below applies the border and the state together.
-                    is_Full_Screen_Mode = True
-                    is_Super_Full_Screen_Mode = GetSetting(App_name, Second_App_Name, "AppSuperFullScreen", "0") = "1"
-            End Select
-        End If
 #End If
 
         ResizeDebounceTimer.Stop()
@@ -1235,6 +1268,12 @@ Partial Public Class Main_Form
         ' The floating chrome: its window needs the final geometry, like the overlay above.
         ApplyModernChrome()
 
+        If ViewerStartCheck.IsActive Then
+            ShowStartStateIfNothingOpened()
+            BeginInvoke(New Action(AddressOf CompleteViewerStartCheck))
+            Return
+        End If
+
         ' Ask the ten slots whether they are alive, in the background (§3.3, Ф4). Here
         ' rather than in Form1_Load on purpose: the first image has been painted by now
         ' (PaintFirstPicture), so ten probes against a share that may be asleep cannot delay
@@ -1243,6 +1282,8 @@ Partial Public Class Main_Form
         PrewarmSlotHealth()
 
         ResumeDeferredBackgroundPreload()
+
+        ShowStartStateIfNothingOpened()
 
         ShowProfileResetOutcome()
 
@@ -1259,6 +1300,21 @@ Partial Public Class Main_Form
         AppCommands.ColdStartHandOff.AnnounceListening()
 #End If
     End Sub
+
+#If Not NETFRAMEWORK Then
+    Private Sub CompleteViewerStartCheck()
+        Try
+            RefreshEmptyStateForLanguage()
+            PositionEmptyStateActions()
+            ViewerStartCheck.WriteResult("ok", Application.ProductVersion, CurrentEmptyStateActionCount(), shown:=True)
+            Environment.ExitCode = 0
+            Me.Close()
+        Catch ex As Exception
+            ViewerStartCheck.WriteResult("error", Application.ProductVersion, 0, False, ex.GetType().Name & ": " & ex.Message)
+            Environment.Exit(1)
+        End Try
+    End Sub
+#End If
 
     ''' <summary>Set by FormClosed: the close really happened (FormClosing alone can be vetoed).</summary>
     Private is_Form_Closed As Boolean
@@ -1277,6 +1333,14 @@ Partial Public Class Main_Form
     ''' a dialog raised from inside a fault can itself fault, or stack up once per
     ''' repaint. The message names the cause and points at the log.</summary>
     Private Sub ReportUiFault(ex As Exception)
+#If Not NETFRAMEWORK Then
+        If ViewerStartCheck.IsActive Then
+            Dim detail As String = If(ex Is Nothing, "unknown UI fault", ex.GetType().Name & ": " & ex.Message)
+            ViewerStartCheck.WriteResult("error", Application.ProductVersion, 0, False, detail)
+            Environment.Exit(1)
+            Return
+        End If
+#End If
         If Me.IsDisposed OrElse lbl_Status Is Nothing OrElse lbl_Status.IsDisposed Then Return
 #If Not NETFRAMEWORK Then
         ' One sentence, not two: FailureText.Describe already says where the details are for an unclassified failure
@@ -1306,9 +1370,11 @@ Partial Public Class Main_Form
             ' cancelled shutdown with disposed timers and images - and, with the slot array
             ' cleared, a flush a minute later that wiped all ten destination folders (053 F-01).
             If e.CloseReason = CloseReason.WindowsShutDown Then
-                SettingsFlush.SaveNow()
 #If Not NETFRAMEWORK Then
+                If Not ViewerStartCheck.IsActive Then SettingsFlush.SaveNow()
                 e.Cancel = TextEditStopsShutdown()
+#Else
+                SettingsFlush.SaveNow()
 #End If
                 Return
             End If
@@ -1359,7 +1425,11 @@ Partial Public Class Main_Form
             ' ONLY from here - see B-1 in SPECIFICATION_LONG_RUN_STABILITY.md. Saved here, while
             ' the settings window and every control still report their live state; the
             ' teardown waits for FormClosed.
+#If Not NETFRAMEWORK Then
+            If Not ViewerStartCheck.IsActive Then SettingsFlush.SaveNow()
+#Else
             SettingsFlush.SaveNow()
+#End If
         Catch ex As Exception
             e.Cancel = True
 #If Not NETFRAMEWORK Then
@@ -1462,7 +1532,11 @@ Partial Public Class Main_Form
             ' FormClosing only persisted on this path. Save once more - the session may have
             ' moved on between the question and the answer - and run what an ordinary close
             ' runs before its queue drain. Both are no-ops when nothing is open.
+#If Not NETFRAMEWORK Then
+            If Not ViewerStartCheck.IsActive Then SettingsFlush.SaveNow()
+#Else
             SettingsFlush.SaveNow()
+#End If
 #If Not NETFRAMEWORK Then
             LeaveArchive()
             LeaveResource(preserveFolderForShutdown:=True)
@@ -1509,6 +1583,7 @@ Partial Public Class Main_Form
         If toolTip IsNot Nothing Then toolTip.Dispose()
 
 #If Not NETFRAMEWORK Then
+        DisposeWebpStreaming()
         DisposeAnimationVideoStore()
         ReleasePdfDocument()
         ReleaseEpubReader()
@@ -1629,6 +1704,9 @@ Partial Public Class Main_Form
     ''' configuration rather than a side effect of browsing (a destination folder edited in
     ''' the settings window). Cancels any pending lazy flush.</summary>
     Friend Sub SaveSettingsNow()
+#If Not NETFRAMEWORK Then
+        If ViewerStartCheck.IsActive Then Return
+#End If
         SettingsFlush.SaveNow(scheduleRetries:=True)
     End Sub
 

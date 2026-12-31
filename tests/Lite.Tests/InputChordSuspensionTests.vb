@@ -37,7 +37,7 @@ Public Class InputChordSuspensionTests
 
         ' Total: the holds ahead of that branch leave the box alone. The fourth one is the help card, a layer the user
         ' raises with its own fixed key; a new hold here must exclude the box before this count moves.
-        Assert.Contains("If resource_Pending IsNot Nothing AndAlso Not (folder_Box_Has_Keyboard AndAlso e.KeyCode <> Keys.Escape) Then", body)
+        Assert.Contains("If (resource_Pending IsNot Nothing OrElse IsRemoteFolderLoading()) AndAlso Not (folder_Box_Has_Keyboard AndAlso e.KeyCode <> Keys.Escape) Then", body)
         Assert.Contains("If destructive_Press AndAlso IsAutoRepeatOf(e.KeyCode) AndAlso Not folder_Box_Has_Keyboard Then", body)
         Assert.Contains("Not (e.KeyCode <> Keys.Escape AndAlso folder_Box_Has_Keyboard)", body)
         Assert.Equal(4, body.Substring(0, boxAt).Split({"e.Handled = True"}, StringSplitOptions.None).Length - 1)

@@ -4,6 +4,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.Text
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Ticket L0320: what the two conformance classes share - the repository root, a source file read with its
@@ -34,31 +35,36 @@ Friend Module ConformanceSupport
     End Function
 
     Friend Function Req(command As String, Optional origin As String = "cli", Optional callerElevated As Boolean = False,
-                        Optional args As IEnumerable(Of String) = Nothing) As CommandRequest
-        Dim r As New CommandRequest With {.Command = command, .Origin = origin, .RequestId = Guid.NewGuid().ToString("D"),
-                                          .CallerElevated = callerElevated}
-        If args IsNot Nothing Then r.Args.AddRange(args)
-        Return r
+                        Optional args As IEnumerable(Of String) = Nothing) As AppCommandRequest
+        Dim argList As List(Of String) = If(args Is Nothing, New List(Of String)(), New List(Of String)(args))
+        Return New AppCommandRequest With {
+            .SchemaVersion = AppCommandLines.SchemaVersion,
+            .Command = command,
+            .Origin = origin,
+            .RequestId = Guid.NewGuid().ToString("D"),
+            .Args = argList,
+            .Extra = AppCommandsProtocol.CreateRequestExtra(0, callerElevated)
+        }
     End Function
 
     ''' <summary>The shortest argument list the parser accepts for a verb: every required option with a sample value
     ''' of its kind, every required positional value as a plain word.</summary>
-    Friend Function ValidArgs(spec As CommandSpec) As List(Of String)
+    Friend Function ValidArgs(spec As AppManifestCommand) As List(Of String)
         Dim result As New List(Of String)()
         ' Item R.4: the first member of each oneOf group stands in for the group.
         Dim chosen As New HashSet(Of String)(StringComparer.Ordinal)
-        For Each g As String() In spec.OneOf
+        For Each g As IReadOnlyList(Of String) In spec.OneOf
             chosen.Add(g(0))
         Next
-        For Each a As CommandArg In spec.Args
+        For Each a As AppManifestArg In spec.Args
             If Not a.Required AndAlso Not chosen.Contains(a.Name) Then Continue For
-            Dim sample As String = If(String.Equals(a.Kind, "int", StringComparison.Ordinal), "1", "x")
-            If a.Values IsNot Nothing AndAlso a.Values.Length > 0 Then sample = a.Values(0)
+            Dim sample As String = If(String.Equals(a.Kind, AppArgumentKind.Int, StringComparison.Ordinal), "1", "x")
+            If a.Values IsNot Nothing AndAlso a.Values.Count > 0 Then sample = a.Values(0)
             If a.Positional Then
                 result.Add(sample)
             Else
                 result.Add("--" & a.Name)
-                If Not String.Equals(a.Kind, "bool", StringComparison.Ordinal) Then result.Add(sample)
+                If Not String.Equals(a.Kind, AppArgumentKind.Bool, StringComparison.Ordinal) Then result.Add(sample)
             End If
         Next
         Return result
@@ -78,6 +84,7 @@ Friend Module ConformanceSupport
     ''' <summary>Verbs a second process answers by itself, before any first instance is asked.</summary>
     Friend ReadOnly AnsweredByTheCaller As String() = {
         "commands", "version", "stream-catalog build", "stream-catalog check", "page status",
-        "picture info", "picture crop", "picture resize", "picture sheet", "picture compare"}
+        "picture info", "picture crop", "picture resize", "picture sheet", "picture compare",
+                      "antivirus status", "antivirus add", "antivirus remove"}
 
 End Module

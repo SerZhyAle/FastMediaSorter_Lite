@@ -8,7 +8,7 @@
     scripts/lib/KitPackImmutability.ps1 (FMSWIN-1314) and scripts/lib/KitLibraryGate.ps1 (FMSWIN-1388)
     and modelled on scripts/Pack-FileEngineKit.ps1 and scripts/Pack-ExchangeKit.ps1:
     copies the root LICENSE to dist\nuget\LICENSE.txt, writes dist\nuget\exchangekitcore\sza-library.json
-    (LIBRARY-PACKAGE 0.1/0.2: DEVICE-EXCHANGE 1.50, ANYWHERE-ACCESS 1.1, REMOTE-CONTROL 0.34,
+    (LIBRARY-PACKAGE 0.1/0.2: DEVICE-EXCHANGE 1.63, ANYWHERE-ACCESS 1.1, REMOTE-CONTROL 0.45,
     BROADCAST-RESOURCE 1.1), resolves any prior Sza.ExchangeKit.Core baseline package in dist\nuget\
     (clean-checkout safe unless -RequireBaseline is supplied), packs src/ExchangeKitCore at its
     YY.MMDD.HHmm version into a temporary stage directory, verifies the nuspec, MIT LICENSE.txt,
@@ -249,9 +249,9 @@ if (-not $version) {
     exit 1
 }
 $coreContracts = @(
-    [ordered]@{ id = 'DEVICE-EXCHANGE'; version = '1.50' }
+    [ordered]@{ id = 'DEVICE-EXCHANGE'; version = '1.64' }
     [ordered]@{ id = 'ANYWHERE-ACCESS'; version = '1.1' }
-    [ordered]@{ id = 'REMOTE-CONTROL'; version = '0.34' }
+    [ordered]@{ id = 'REMOTE-CONTROL'; version = '0.45' }
     [ordered]@{ id = 'BROADCAST-RESOURCE'; version = '1.1' }
 )
 $manifestRes = Write-KitLibraryManifest -FeedDir $feed -KitSlug 'exchangekitcore' -LibraryId 'Sza.ExchangeKit.Core' `

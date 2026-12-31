@@ -197,7 +197,7 @@ Partial Public NotInheritable Class Localization
             "ایک آپریشن جاری ہے - انتظار کریں، یا Esc دبائیں",
             "正在执行操作 - 请等待，或按 Esc")
         Add("Папка пуста",
-            "The folder is empty", "Тека порожня", "Der Ordner ist leer", "La cartella è vuota",
+            "The folder is empty", "Папка порожня", "Der Ordner ist leer", "La cartella è vuota",
             "La carpeta está vacía", "Le dossier est vide", "A pasta está vazia", "المجلد فارغ",
             "फ़ोल्डर खाली है", "ফোল্ডারটি খালি", "فولڈر خالی ہے", "文件夹为空")
         Add("Клавиши панели",
@@ -241,20 +241,20 @@ Partial Public NotInheritable Class Localization
             "بائیں طرف کی فہرست میں سے کوئی مقام منتخب کریں", "请在左侧列表中选择一个位置")
 
         ' What a listing that did not happen came to: each reason has its own sentence (AC257-2).
-        Add("Папка не найдена", "Folder not found", "Теку не знайдено", "Ordner nicht gefunden", "Cartella non trovata",
+        Add("Папка не найдена", "Folder not found", "Папку не знайдено", "Ordner nicht gefunden", "Cartella non trovata",
             "No se encontró la carpeta", "Dossier introuvable", "Pasta não encontrada", "لم يتم العثور على المجلد",
             "फ़ोल्डर नहीं मिला", "ফোল্ডার পাওয়া যায়নি", "فولڈر نہیں ملا", "未找到文件夹")
-        Add("Это не папка", "This is not a folder", "Це не тека", "Das ist kein Ordner", "Questa non è una cartella",
+        Add("Это не папка", "This is not a folder", "Це не папка", "Das ist kein Ordner", "Questa non è una cartella",
             "Esto no es una carpeta", "Ce n'est pas un dossier", "Isto não é uma pasta", "هذا ليس مجلدًا",
             "यह फ़ोल्डर नहीं है", "এটি একটি ফোল্ডার নয়", "یہ فولڈر نہیں ہے", "这不是文件夹")
-        Add("Нет доступа к папке", "No access to the folder", "Немає доступу до теки", "Kein Zugriff auf den Ordner",
+        Add("Нет доступа к папке", "No access to the folder", "Немає доступу до папки", "Kein Zugriff auf den Ordner",
             "Nessun accesso alla cartella", "Sin acceso a la carpeta", "Accès au dossier refusé", "Sem acesso à pasta",
             "لا يوجد وصول إلى المجلد", "फ़ोल्डर तक पहुँच नहीं है", "ফোল্ডারে প্রবেশাধিকার নেই",
             "فولڈر تک رسائی نہیں ہے", "无权访问该文件夹")
         Add("Нет связи с ресурсом", "The resource does not answer", "Ресурс не відповідає", "Die Ressource antwortet nicht",
             "La risorsa non risponde", "El recurso no responde", "La ressource ne répond pas", "O recurso não responde",
             "المورد لا يستجيب", "संसाधन उत्तर नहीं दे रहा", "রিসোর্স সাড়া দিচ্ছে না", "وسیلہ جواب نہیں دے رہا", "资源没有响应")
-        Add("Чтение папки отменено", "Reading the folder was cancelled", "Читання теки скасовано",
+        Add("Чтение папки отменено", "Reading the folder was cancelled", "Читання папки скасовано",
             "Das Lesen des Ordners wurde abgebrochen", "La lettura della cartella è stata annullata",
             "Se canceló la lectura de la carpeta", "La lecture du dossier a été annulée",
             "A leitura da pasta foi cancelada", "تم إلغاء قراءة المجلد", "फ़ोल्डर पढ़ना रद्द किया गया",
@@ -296,7 +296,7 @@ Partial Public NotInheritable Class Localization
             "এই অবস্থানটি পাওয়া যাচ্ছে না", "یہ مقام دستیاب نہیں ہے", "此位置不可用")
         Add("Показана только часть папки - список неполный",
             "Only part of the folder is shown - the list is incomplete",
-            "Показано лише частину теки - список неповний",
+            "Показано лише частину папки - список неповний",
             "Es wird nur ein Teil des Ordners angezeigt - die Liste ist unvollständig",
             "È mostrata solo una parte della cartella - l'elenco è incompleto",
             "Solo se muestra una parte de la carpeta: la lista está incompleta",
@@ -312,7 +312,7 @@ Partial Public NotInheritable Class Localization
             "Lecture : {0}.. (Échap - annuler)", "Lendo: {0}.. (Esc - cancelar)", "قراءة: {0}.. (Esc - إلغاء)",
             "पढ़ा जा रहा है: {0}.. (Esc - रद्द करें)", "পড়া হচ্ছে: {0}.. (Esc - বাতিল)",
             "پڑھا جا رہا ہے: {0}.. (Esc - منسوخ)", "正在读取：{0}.. (Esc - 取消)")
-        Add("Чтение папки..", "Reading folder..", "Читання теки..",
+        Add("Чтение папки..", "Reading folder..", "Читання папки..",
             "Ordner wird gelesen..", "Lettura della cartella..", "Leyendo carpeta..",
             "Lecture du dossier..", "Lendo pasta..", "جارٍ قراءة المجلد..",
             "फ़ोल्डर पढ़ा जा रहा है..", "ফোল্ডার পড়া হচ্ছে..",
@@ -433,7 +433,7 @@ Partial Public NotInheritable Class Localization
         ' The key help of the mode (F1 and the hover on empty space).
         Add("Файловый менеджер: двойной клик или Enter по папке - войти в неё; просмотр, выбор и закрытие панели не меняют то, что показывает главное окно",
             "File manager: double-click or Enter on a folder opens it; browsing, selecting and closing the panel do not change what the main window shows",
-            "Файловий менеджер: подвійний клік або Enter на теці - увійти в неї; перегляд, вибір і закриття панелі не змінюють те, що показує головне вікно",
+            "Файловий менеджер: подвійний клік або Enter на папці - увійти в неї; перегляд, вибір і закриття панелі не змінюють те, що показує головне вікно",
             "Dateimanager: Doppelklick oder Enter auf einem Ordner öffnet ihn; Durchsuchen, Auswählen und Schließen des Panels ändern nichts an der Anzeige im Hauptfenster",
             "Gestione file: doppio clic o Invio su una cartella per aprirla; navigare, selezionare e chiudere il pannello non cambia ciò che mostra la finestra principale",
             "Administrador de archivos: doble clic o Intro en una carpeta para abrirla; explorar, seleccionar y cerrar el panel no cambia lo que muestra la ventana principal",
@@ -459,7 +459,7 @@ Partial Public NotInheritable Class Localization
             "Alt+Left 和 Alt+Right：历史记录后退和前进；Alt+Up：上一级；F5：刷新；Alt+D：地址栏（Enter - 转到，Esc - 恢复地址）")
         Add("Ctrl+A: выделить всё; Ctrl+Shift+A: снять выделение; Ctrl+I: обратить; Пробел: отметить; Ctrl+L: плитки или список; Esc: отменить чтение папки, затем закрыть панель",
             "Ctrl+A: select all; Ctrl+Shift+A: clear selection; Ctrl+I: invert; Space: toggle; Ctrl+L: tiles or list; Esc: cancel reading the folder, then close the panel",
-            "Ctrl+A: виділити все; Ctrl+Shift+A: зняти виділення; Ctrl+I: обернути; Пробіл: відмітити; Ctrl+L: плитки або список; Esc: скасувати читання теки, потім закрити панель",
+            "Ctrl+A: виділити все; Ctrl+Shift+A: зняти виділення; Ctrl+I: обернути; Пробіл: відмітити; Ctrl+L: плитки або список; Esc: скасувати читання папки, потім закрити панель",
             "Ctrl+A: alles auswählen; Ctrl+Shift+A: Auswahl aufheben; Ctrl+I: umkehren; Leertaste: umschalten; Ctrl+L: Kacheln oder Liste; Esc: Lesen des Ordners abbrechen, dann das Panel schließen",
             "Ctrl+A: seleziona tutto; Ctrl+Shift+A: deseleziona; Ctrl+I: inverti; Spazio: attiva/disattiva; Ctrl+L: riquadri o elenco; Esc: annulla la lettura della cartella, poi chiude il pannello",
             "Ctrl+A: seleccionar todo; Ctrl+Shift+A: quitar selección; Ctrl+I: invertir; Espacio: marcar; Ctrl+L: mosaico o lista; Esc: cancelar la lectura de la carpeta y luego cerrar el panel",

@@ -7,6 +7,7 @@ Imports System.Globalization
 Imports System.Windows
 Imports System.Windows.Controls
 Imports System.Windows.Controls.Primitives
+Imports System.Windows.Documents
 Imports System.Windows.Media
 Imports Sza.UiKit.Model
 Imports Sza.UiKit.Rows
@@ -38,6 +39,25 @@ Namespace Probe
                 End If
             Next
         End Sub
+
+        ''' <summary>The size the runs of a line want when laid out the way the line itself draws them.</summary>
+        Private Shared Function MeasureRuns(source As TextBlock, width As Double, dpi As Double) As Size
+            Dim copy As New TextBlock With {
+                .FontFamily = source.FontFamily, .FontStyle = source.FontStyle, .FontWeight = source.FontWeight,
+                .FontStretch = source.FontStretch, .FontSize = source.FontSize, .Language = source.Language,
+                .FlowDirection = source.FlowDirection, .TextWrapping = source.TextWrapping,
+                .UseLayoutRounding = source.UseLayoutRounding}
+            TextOptions.SetTextFormattingMode(copy, TextOptions.GetTextFormattingMode(source))
+            VisualTreeHelper.SetRootDpi(copy, New DpiScale(dpi, dpi))
+            For Each r As Run In source.Inlines.OfType(Of Run)()
+                Dim run As New Run(r.Text)
+                Dim own As Object = r.ReadLocalValue(Inline.FlowDirectionProperty)
+                If own IsNot DependencyProperty.UnsetValue Then run.FlowDirection = r.FlowDirection
+                copy.Inlines.Add(run)
+            Next
+            copy.Measure(New Size(width, Double.PositiveInfinity))
+            Return copy.DesiredSize
+        End Function
 
         Friend Shared Sub CutText(stage As ProbeStage, walk As ProbeWalk, sink As ProbeSink, options As ProbeOptions)
             Dim t As Double = options.Tolerance
@@ -75,11 +95,19 @@ Namespace Probe
                     NumberSubstitution.GetSubstitution(tb))
                 Dim ft As New FormattedText(text, tbCulture, tb.FlowDirection, tf, tb.FontSize, Brushes.Black, numSub, mode, dpi)
 
+                ' A right-to-left line with digits, or one split into runs of their own direction, is drawn wider or
+                ' narrower than FormattedText says: measure it with the element that draws it.
+                Dim asRuns As Boolean = tb.FlowDirection = FlowDirection.RightToLeft AndAlso
+                    tb.Inlines.Count > 0 AndAlso tb.Inlines.All(Function(i) TypeOf i Is Run)
+
                 If tb.TextWrapping = TextWrapping.NoWrap Then
                     Dim neededW As Double = ft.Width
                     If tb.TextTrimming = TextTrimming.None AndAlso Double.IsNaN(tb.Width) AndAlso
                        Double.IsInfinity(tb.MaxWidth) AndAlso clipGeo Is Nothing AndAlso tb.DesiredSize.Width > 0.0 Then
                         neededW = Math.Min(neededW, Math.Max(0.0, tb.DesiredSize.Width - tb.Padding.Left - tb.Padding.Right))
+                    End If
+                    If asRuns AndAlso neededW > innerW + t Then
+                        neededW = Math.Min(neededW, MeasureRuns(tb, Double.PositiveInfinity, dpi).Width)
                     End If
                     If neededW > innerW + t Then
                         sink.Add(FaultCode.F2, e, String.Format(CultureInfo.InvariantCulture,
@@ -89,9 +117,13 @@ Namespace Probe
                     If innerW > 0.0 Then
                         ft.MaxTextWidth = innerW + t
                     End If
-                    If ft.Height > innerH + t Then
+                    Dim neededH As Double = ft.Height
+                    If asRuns AndAlso innerW > 0.0 AndAlso neededH > innerH + t Then
+                        neededH = Math.Min(neededH, MeasureRuns(tb, innerW + t, dpi).Height)
+                    End If
+                    If neededH > innerH + t Then
                         sink.Add(FaultCode.F2, e, String.Format(CultureInfo.InvariantCulture,
-                            "wrapped text needs height {0:0.#} of {1:0.#} units", ft.Height, innerH))
+                            "wrapped text needs height {0:0.#} of {1:0.#} units", neededH, innerH))
                     End If
                 End If
             Next

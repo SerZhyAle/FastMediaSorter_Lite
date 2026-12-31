@@ -39,9 +39,22 @@ if (-not (Test-FileDoPath -Path $atomicDll -PathType Leaf)) {
         $zip.Dispose()
     }
 }
+$appCommandsKitPkg = Join-Path $root 'packages\appcommandskit\Sza.AppCommandsKit.26.1230.1056.nupkg'
+if (-not (Test-FileDoPath -Path $appCommandsKitPkg -PathType Leaf)) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (missing Sza.AppCommandsKit 26.1230.1056)'; exit 2 }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$appCommandsKitDll = Join-Path $work 'Sza.AppCommandsKit.dll'
+$appZip = [IO.Compression.ZipFile]::OpenRead($appCommandsKitPkg)
+try {
+    $appEntry = $appZip.GetEntry('lib/net48/Sza.AppCommandsKit.dll')
+    if (-not $appEntry) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (missing lib/net48/Sza.AppCommandsKit.dll in nupkg)'; exit 2 }
+    [IO.Compression.ZipFileExtensions]::ExtractToFile($appEntry, $appCommandsKitDll, $true)
+} finally {
+    $appZip.Dispose()
+}
 $exe = Join-Path $work 'CliDocsGenerator.exe'
 $src = @(
     (Join-Path $root 'src\ProductNames.vb'),
+    (Join-Path $root 'src\AppCommands\AppCommandsProtocol.vb'),
     (Join-Path $root 'src\AppCommands\AppCommandsProfile.vb'),
     (Join-Path $root 'src\AppCommands\DeviceVerbRows.vb'),
     (Join-Path $root 'src\AppCommands\ViewerCommandTable.vb'),
@@ -53,6 +66,7 @@ $vbcArgs = @('-nologo', '-noconfig', '-target:exe', "-out:$exe", '-optionstrict+
     '-imports:Microsoft.VisualBasic,System,System.Collections.Generic,System.IO', '-rootnamespace:fmsl', '-nostdlib',
     "-sdkpath:$fw", "-r:$fw\mscorlib.dll", "-r:$fw\System.dll", "-r:$fw\System.Core.dll", "-r:$fw\Microsoft.VisualBasic.dll",
     "-r:$atomicDll",
+    "-r:$appCommandsKitDll",
     '-main:fmsl.CliDocsGenerator')
 & $vbc @vbcArgs @src
 if ($LASTEXITCODE -ne 0) { Write-Output 'Build-CliDocs: COULD NOT VERIFY (compile failed)'; exit 2 }

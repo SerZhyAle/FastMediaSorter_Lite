@@ -168,6 +168,22 @@ try {
     [void](New-FileDoDirectory -Path $mgr)
     [void](Write-FileDoText -Path (Join-Path $mgr 'FastMediaSorterCompanion.exe') -Text 'mgr' -Replace)
     Expect-Exit 'manager-only-passes' 0 { pwsh -NoProfile -File $gateScript -Path $mgr }
+
+    # 7. Shared-runtime viewer layout: native launcher + clean app\FastMediaSorter_LITE.dll -> PASS; stray app\LibVLCSharp.dll -> FAIL
+    $sharedOk = Join-Path $work 'stage-shared-ok'
+    Copy-FileDoItem -Source $stage -Destination $sharedOk -Replace -Permanent
+    [void](Write-FileDoText -Path (Join-Path $sharedOk 'FastMediaSorter_LITE.exe') -Text 'native-launcher-stub' -Replace)
+    $sharedApp = Join-Path $sharedOk 'app'
+    [void](New-FileDoDirectory -Path $sharedApp)
+    $sharedDll = Join-Path $sharedApp 'FastMediaSorter_LITE.dll'
+    & $csc /nologo /target:library "/out:$sharedDll" $csPath | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'csc failed for shared FastMediaSorter_LITE.dll' }
+    Expect-Exit 'shared-runtime-passes' 0 { pwsh -NoProfile -File $gateScript -Path $sharedOk }
+
+    $badAppDll = Join-Path $work 'stage-stray-app-dll'
+    Copy-FileDoItem -Source $sharedOk -Destination $badAppDll -Replace -Permanent
+    [void](Write-FileDoText -Path (Join-Path $badAppDll 'app\LibVLCSharp.dll') -Text 'stray' -Replace)
+    Expect-Exit 'stray-app-dll-fails' 1 { pwsh -NoProfile -File $gateScript -Path $badAppDll }
 } finally {
     Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }
@@ -176,4 +192,4 @@ if ($failures.Count) {
     foreach ($f in $failures) { Write-Host "  FAIL  $f" -ForegroundColor Red }
     Exit-Verdict $check 1 "$($failures.Count) fixture failure(s)"
 }
-Exit-Verdict $check 0 'all 7 positive and negative LibVLC compliance fixtures passed'
+Exit-Verdict $check 0 'all 9 positive and negative LibVLC compliance fixtures passed'

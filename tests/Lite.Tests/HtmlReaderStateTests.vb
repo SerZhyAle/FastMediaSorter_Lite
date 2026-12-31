@@ -310,26 +310,24 @@ Public Class HtmlReaderStateTests
         Dim state As New HtmlReaderState(_file)
         state.Record(Entry("a.html"), 500, True, True)
         state.Save()
-        Dim locked As New ManualResetEventSlim(False)
-        Dim release As New ManualResetEventSlim(False)
-        Dim holder As Task = Task.Run(
+        Dim locked As New System.Threading.ManualResetEventSlim(False)
+        Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+        Dim holder As New System.Threading.Thread(
             Sub()
                 Using fs As New FileStream(_file, FileMode.Open, FileAccess.Read, FileShare.Read)
                     locked.Set()
-                    release.Wait(2000)
+                    startedWrite.Wait(5000)
+                    System.Threading.Thread.Sleep(120)
                 End Using
-            End Sub)
-        Assert.True(locked.Wait(2000))
-        Dim releaser As Task = Task.Run(
-            Sub()
-                Thread.Sleep(120)
-                release.Set()
-            End Sub)
+            End Sub) With {.IsBackground = True}
+        holder.Start()
+        Assert.True(locked.Wait(10000))
+        startedWrite.Set()
         Dim updated = Entry("a.html")
         updated.Zoom = 200
         state.Record(updated, 500, True, True)
         state.Save()
-        Task.WaitAll(holder, releaser)
+        Assert.True(holder.Join(5000))
         Assert.Equal("", state.Diagnostic)
         Assert.Equal(200, Reloaded().Lookup("a.html", Version).Zoom)
         Assert.Empty(Directory.GetFiles(_folder, "*.tmp"))

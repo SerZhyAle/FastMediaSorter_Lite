@@ -3,6 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -19,16 +20,16 @@ Public Class ShareManagerCommandsTests
         Return LaunchArguments.Classify(args)
     End Function
 
-    Private Shared Function ParseOk(ParamArray words As String()) As ParsedCommand
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(words, ShareManagerCommandTable.Build(), parsed)
-        Assert.True(refusal Is Nothing, "refused: " & If(refusal Is Nothing, "", refusal.Detail))
+    Private Shared Function ParseOk(ParamArray words As String()) As AppParsedCommand
+        Dim parsed As AppParsedCommand = Nothing
+        Dim refusal As AppCommandRefusal = KitCommandTestSupport.ParseWords(words, ShareManagerCommandTable.Build(), parsed)
+        Assert.True(refusal Is Nothing, "refused: " & If(refusal Is Nothing, "", AppCommandsProtocol.MapParseDetail(refusal)))
         Return parsed
     End Function
 
     ''' <summary>The payload an older manager is sent for a verb, the folder resolved against a fixed working directory.</summary>
     Private Shared Function LegacyOf(ParamArray words As String()) As String
-        Dim parsed As ParsedCommand = ParseOk(words)
+        Dim parsed As AppParsedCommand = ParseOk(words)
         Dim badToken As String = Nothing
         Dim folder As String = LaunchArguments.TargetOf(parsed, "C:\Work", badToken)
         Assert.Null(badToken)
@@ -36,23 +37,20 @@ Public Class ShareManagerCommandsTests
     End Function
 
     Private Shared Function Req(command As String, Optional origin As String = "cli", Optional callerElevated As Boolean = False,
-                                Optional schema As Integer = 1, Optional args As String() = Nothing) As CommandRequest
-        Dim r As New CommandRequest With {.Command = command, .Origin = origin, .RequestId = Guid.NewGuid().ToString("D"),
-                                          .CallerElevated = callerElevated, .SchemaVersion = schema}
-        If args IsNot Nothing Then r.Args.AddRange(args)
-        Return r
+                                Optional schema As Integer = 1, Optional args As String() = Nothing) As AppCommandRequest
+        Return KitCommandTestSupport.NewRequest(command, origin, callerElevated, schema, args)
     End Function
 
-    Private Shared Function Decide(request As CommandRequest, restrictedAllowed As Boolean, Optional busy As Boolean = False,
-                                   Optional receiverElevated As Boolean = False) As DispatchDecision
-        Return CommandDispatch.Decide(request, ShareManagerCommandTable.Build(), restrictedAllowed, busy, receiverElevated)
+    Private Shared Function Decide(request As AppCommandRequest, restrictedAllowed As Boolean, Optional busy As Boolean = False,
+                                   Optional receiverElevated As Boolean = False) As KitCommandTestSupport.DispatchOutcome
+        Return KitCommandTestSupport.Decide(request, restrictedAllowed, busy, receiverElevated)
     End Function
 
     ' --- the table ---------------------------------------------------------------------------------------
 
     <Fact>
     Public Sub The_table_holds_the_thirty_six_verbs_and_names_this_program()
-        Dim m As CommandManifest = ShareManagerCommandTable.Build()
+        Dim m As AppCommandManifest = ShareManagerCommandTable.Build()
         Assert.Equal("FastMediaSorterCompanion.exe", m.Exe)
         ' 1.4 made the first-slice verbs remote (FMSWIN-0373 P6); 1.5 added show --page (FMSWIN-0393 30-A);
         ' 1.6 added the 15 Windows `device *` verbs of REMOTE-CONTROL 0.11 rule 19 (FMSWIN-0625);
@@ -83,14 +81,18 @@ Public Class ShareManagerCommandsTests
         ' 1.32 added `elevated` in `setup grant` and `setup status` (FMSWIN-1321).
         ' 1.33 adds `product` to `setup status`, `exchange ask`, and `exchange ask-cancel` device rows (FMSWIN-1386).
         ' 1.34 adds `offered-screen` to `show --page` (FMSWIN-1438).
-        Assert.Equal("1.34", ShareManagerCommandTable.CliVersion)
+        ' 1.35 added the halt reason to the remote schedule rows and run history (FMSWIN-1440).
+        ' 1.36 added the local `antivirus status`, `antivirus add` and `antivirus remove` (FMSWIN-1474).
+        ' 1.37 added remote-only `share peer-copy-start`, `share peer-copy-status` and `share peer-copy-cancel` (FMSWIN-1514).
+        Assert.Equal("1.38", ShareManagerCommandTable.CliVersion)
         Dim names As New List(Of String)()
-        For Each c As CommandSpec In m.Commands
+        For Each c As AppManifestCommand In m.Commands
             names.Add(c.Name)
         Next
         Assert.Equal(New String() {"commands", "version", "status", "show", "quit", "start", "share add", "share remove", "resource add",
                                    "schedule open", "broadcast open", "broadcast list", "broadcast stop", "clipboard send", "clipboard get",
-                                   "share list", "disk list", "schedule list", "exchange status", "exchange devices", "exchange sign-in", "exchange sign-out",
+                                   "share list", "share peer-copy-start", "share peer-copy-status", "share peer-copy-cancel",
+                                   "disk list", "schedule list", "exchange status", "exchange devices", "exchange sign-in", "exchange sign-out",
                                    "exchange device-remove", "exchange password-change", "exchange account-delete", "exchange pairing-code",
                                    "exchange link", "exchange mode",
                                    "file send", "file queue", "file cancel", "file received-folder", "exchange ask", "exchange ask-cancel",
@@ -99,6 +101,7 @@ Public Class ShareManagerCommandsTests
                                    "schedule add", "schedule remove", "schedule run", "schedule history",
                                    "schedule remote-places", "schedule remote-list", "schedule remote-save",
                                    "schedule remote-delete", "schedule remote-run", "schedule remote-history",
+                                   "antivirus status", "antivirus add", "antivirus remove",
                                    "device status", "device volume-get", "device volume-set", "device media-control",
                                    "device lock", "device screen-off", "device keep-awake", "device brightness-set",
                                    "device notify", "device ring", "device screenshot", "device sleep", "device hibernate",
@@ -122,6 +125,9 @@ Public Class ShareManagerCommandsTests
     <InlineData("commands", "oneshot")>
     <InlineData("version", "oneshot")>
     <InlineData("share list", "refuse")>
+    <InlineData("share peer-copy-start", "refuse")>
+    <InlineData("share peer-copy-status", "refuse")>
+    <InlineData("share peer-copy-cancel", "refuse")>
     <InlineData("disk list", "refuse")>
     <InlineData("schedule list", "oneshot")>
     <InlineData("exchange status", "oneshot")>
@@ -159,6 +165,9 @@ Public Class ShareManagerCommandsTests
     <InlineData("schedule remote-delete", "refuse")>
     <InlineData("schedule remote-run", "refuse")>
     <InlineData("schedule remote-history", "refuse")>
+    <InlineData("antivirus status", "oneshot")>
+    <InlineData("antivirus add", "oneshot")>
+    <InlineData("antivirus remove", "oneshot")>
     Public Sub Cold_start_of_each_verb_is_the_route_the_old_launch_took(verb As String, coldStart As String)
         Assert.Equal(coldStart, ShareManagerCommandTable.Build().Find(verb).ColdStart)
     End Sub
@@ -166,11 +175,12 @@ Public Class ShareManagerCommandsTests
     <Fact>
     Public Sub Only_the_non_safe_verbs_are_gated_by_the_setting()
         Dim restricted As New List(Of String)()
-        For Each c As CommandSpec In ShareManagerCommandTable.Build().Commands
-            If c.Risk <> CommandRisk.Safe Then restricted.Add(c.Name & ":" & c.Risk)
+        For Each c As AppManifestCommand In ShareManagerCommandTable.Build().Commands
+            ' A never-forwarded verb (`antivirus add` and `remove`) runs with the caller's own token, not through the setting.
+            If c.Risk <> AppCommandRisk.Safe AndAlso Not String.Equals(c.Forward, AppCommandForward.Never, StringComparison.Ordinal) Then restricted.Add(c.Name & ":" & c.Risk)
         Next
         Assert.Equal(New String() {"share add:leaves-machine", "share remove:leaves-machine", "clipboard send:leaves-machine", "clipboard get:writes-user-data",
-                                   "share list:reads-user-data", "disk list:reads-user-data", "schedule list:reads-user-data", "exchange devices:reads-user-data",
+                                   "share list:reads-user-data", "share peer-copy-start:writes-user-data", "disk list:reads-user-data", "schedule list:reads-user-data", "exchange devices:reads-user-data",
                                    "exchange sign-in:leaves-machine", "exchange sign-out:leaves-machine",
                                    "exchange device-remove:leaves-machine", "exchange password-change:leaves-machine",
                                    "exchange account-delete:leaves-machine", "exchange pairing-code:leaves-machine",
@@ -191,6 +201,29 @@ Public Class ShareManagerCommandsTests
                      restricted.ToArray())
     End Sub
 
+    <Fact>
+    Public Sub The_antivirus_verbs_are_local_oneshot_rows_that_refuse_before_Defender_is_touched()
+        ' APP-COMMANDS section 22 (FMSWIN-1474): the viewer's three rows. Both refusals below return before the engine runs.
+        Dim m As AppCommandManifest = ShareManagerCommandTable.Build()
+        For Each pair As String() In {New String() {"antivirus status", AppCommandRisk.Safe},
+                                      New String() {"antivirus add", AppCommandRisk.WritesUserData},
+                                      New String() {"antivirus remove", AppCommandRisk.WritesUserData}}
+            Dim spec As AppManifestCommand = m.Find(pair(0))
+            Assert.True(String.Equals(spec.Forward, AppCommandForward.Never, StringComparison.Ordinal), pair(0) & " can be forwarded")
+            Assert.Null(spec.Remote)
+            Assert.Equal(pair(1), spec.Risk)
+            Assert.True(AppCommandsProtocol.IsAdmittedByRisk(spec, False, False), pair(0) & " is held by the setting")
+        Next
+        Dim unconfirmed As AppCommandResponse = AntivirusCommands.RunKit("antivirus add", False, "id", "C:\Nowhere", True)
+        Assert.Equal(AppExitCode.Usage, unconfirmed.ExitCode)
+        Assert.Equal(AppCommandReason.BadArgument, unconfirmed.Reason)
+        For Each verb As String In {"antivirus add", "antivirus remove"}
+            Dim refused As AppCommandResponse = AntivirusCommands.RunKit(verb, True, "id", "C:\Nowhere", False)
+            Assert.Equal(AppExitCode.Permission, refused.ExitCode)
+            Assert.Equal(AppCommandReason.NeedsPerson, refused.Reason)
+        Next
+    End Sub
+
     ' --- rule 2: every spelling the program shipped stays an ordinary launch ------------------------------
 
     <Theory>
@@ -205,15 +238,34 @@ Public Class ShareManagerCommandsTests
     End Sub
 
     <Fact>
-    Public Sub An_empty_command_line_starts_plainly_and_a_second_one_asks_for_the_window()
-        ' APP-COMMANDS 0.4 item AA: the plain start is an alias of `show`. A first instance still applies its startup
-        ' option (the plan asks for no window); what a second one forwards to it is the show request.
+    Public Sub An_empty_command_line_opens_the_window_on_both_cold_and_warm_starts()
+        ' A bare manual start always asks for the window (cold and warm).
         Dim p As LaunchPlan = Plan()
         Assert.True(p.NoArguments)
         Assert.False(p.SilentTray)
-        Assert.False(p.WindowRequested)
+        Assert.True(p.WindowRequested)
         Assert.Null(p.Folder)
         Assert.Equal(Program.ShowWindowCommand, p.ForwardPayload())
+    End Sub
+
+    <Fact>
+    Public Sub A_packaged_startup_task_launch_stays_silently_in_the_tray()
+        Dim p As LaunchPlan = LaunchArguments.Classify(New String() {}, isStartupTask:=True)
+        Assert.True(p.NoArguments)
+        Assert.True(p.SilentTray)
+        Assert.False(p.WindowRequested)
+        Assert.Null(p.Folder)
+        Assert.Equal("", p.ForwardPayload())
+    End Sub
+
+    <Fact>
+    Public Sub An_explicit_plain_start_marker_is_not_treated_as_a_folder()
+        Dim p As LaunchPlan = Plan(Program.PlainStartCommand)
+        Assert.False(p.NoArguments)
+        Assert.False(p.SilentTray)
+        Assert.False(p.WindowRequested)
+        Assert.Null(p.Folder)
+        Assert.Equal(Program.PlainStartCommand, p.ForwardPayload())
     End Sub
 
     <Theory>
@@ -483,7 +535,7 @@ Public Class ShareManagerCommandsTests
     <InlineData("broadcast open")>
     <InlineData("exchange status")>
     Public Sub A_safe_verb_runs_with_the_setting_off(verb As String)
-        Dim d As DispatchDecision = Decide(Req(verb), restrictedAllowed:=False)
+        Dim d As KitCommandTestSupport.DispatchOutcome = Decide(Req(verb), restrictedAllowed:=False)
         Assert.Null(d.RefusalReason)
         Assert.NotNull(d.Parsed)
     End Sub
@@ -501,9 +553,9 @@ Public Class ShareManagerCommandsTests
     <InlineData("exchange sign-out", "--yes")>
     Public Sub A_gated_verb_from_a_command_line_is_refused_with_the_setting_off(verb As String, arg As String)
         Dim args As String() = If(arg Is Nothing, Nothing, New String() {arg})
-        Dim d As DispatchDecision = Decide(Req(verb, args:=args), restrictedAllowed:=False)
-        Assert.Equal(CommandReasons.SwitchOff, d.RefusalReason)
-        Assert.Equal(CommandExit.Permission, CommandReasons.ExitOf(d.RefusalReason))
+        Dim d As KitCommandTestSupport.DispatchOutcome = Decide(Req(verb, args:=args), restrictedAllowed:=False)
+        Assert.Equal(AppCommandReason.SwitchOff, d.RefusalReason)
+        Assert.Equal(AppExitCode.Permission, KitCommandTestSupport.ExitOf(d.RefusalReason))
         Assert.Null(d.Parsed)
     End Sub
 
@@ -523,30 +575,33 @@ Public Class ShareManagerCommandsTests
         ' No sibling exemption exists (APP-COMMANDS 0.2 item T.1: a window message cannot prove its sender,
         ' so a receiver reads every request as `cli` and the gate never looks at the origin) - a line that
         ' claims "sibling" is gated like any other; ShareManagerCommandsConformanceTests pins the parsing half.
-        Assert.Equal(CommandReasons.SwitchOff, Decide(Req(verb, origin:="sibling", args:=args), restrictedAllowed:=False).RefusalReason)
+        Assert.Equal(AppCommandReason.SwitchOff, Decide(Req(verb, origin:="sibling", args:=args), restrictedAllowed:=False).RefusalReason)
     End Sub
 
     <Fact>
     Public Sub An_unknown_verb_a_newer_schema_a_missing_folder_and_an_elevation_gap_are_refused_with_their_reason()
-        Assert.Equal(CommandReasons.UnknownVerb, Decide(Req("share frobnicate"), True).RefusalReason)
-        Assert.Equal(CommandReasons.Schema, Decide(Req("show", schema:=2), True).RefusalReason)
+        Assert.Equal(AppCommandReason.UnknownVerb, Decide(Req("share frobnicate"), True).RefusalReason)
+        Assert.Equal(AppCommandReason.Schema, Decide(Req("show", schema:=2), True).RefusalReason)
         ' A required positional that is missing is the parser's refusal, before the gate is looked at.
-        Dim missing As DispatchDecision = Decide(Req("share add"), restrictedAllowed:=False)
+        Dim missing As KitCommandTestSupport.DispatchOutcome = Decide(Req("share add"), restrictedAllowed:=False)
         Assert.NotNull(missing.Refusal)
-        Assert.Equal(CommandReasons.BadArgument, missing.RefusalReason)
-        Assert.Equal(CommandReasons.Elevation, Decide(Req("show"), True, receiverElevated:=True).RefusalReason)
+        Assert.Equal(AppCommandReason.BadArgument, missing.RefusalReason)
+        Assert.Equal(AppCommandReason.Elevation, Decide(Req("show"), True, receiverElevated:=True).RefusalReason)
         Assert.Null(Decide(Req("show", callerElevated:=True), True, receiverElevated:=True).RefusalReason)
     End Sub
 
     <Fact>
     Public Sub Busy_is_answered_busy_except_for_the_verbs_that_ignore_it()
-        Assert.Equal(CommandReasons.Busy, Decide(Req("show"), True, busy:=True).RefusalReason)
-        Assert.Equal(CommandReasons.Busy, Decide(Req("quit"), True, busy:=True).RefusalReason)
-        Assert.Equal(CommandReasons.Busy, Decide(Req("clipboard send"), True, busy:=True).RefusalReason)
+        Assert.Equal(AppCommandReason.Busy, Decide(Req("show"), True, busy:=True).RefusalReason)
+        Assert.Equal(AppCommandReason.Busy, Decide(Req("quit"), True, busy:=True).RefusalReason)
+        Assert.Equal(AppCommandReason.Busy, Decide(Req("clipboard send"), True, busy:=True).RefusalReason)
         Assert.True(ShareManagerCommandTable.IgnoresBusy("status"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("share add"))
         ' The observe verbs (ticket L0319, L0345) only read, so a question that is open does not hide their answer.
         Assert.True(ShareManagerCommandTable.IgnoresBusy("share list"))
+        Assert.True(ShareManagerCommandTable.IgnoresBusy("share peer-copy-status"))
+        Assert.True(ShareManagerCommandTable.IgnoresBusy("share peer-copy-cancel"))
+        Assert.False(ShareManagerCommandTable.IgnoresBusy("share peer-copy-start"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("disk list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("broadcast list"))
         Assert.True(ShareManagerCommandTable.IgnoresBusy("schedule list"))
@@ -570,8 +625,8 @@ Public Class ShareManagerCommandsTests
 
     <Fact>
     Public Sub The_log_line_of_a_command_carries_no_folder()
-        Dim request As CommandRequest = Req("share add", args:=New String() {"D:\Private\Photos"})
-        Dim line As String = CommandDispatch.DescribeForLog(request, CommandResponse.Done(request.RequestId, "x"))
+        Dim request As AppCommandRequest = Req("share add", args:=New String() {"D:\Private\Photos"})
+        Dim line As String = AppCommandsProtocol.DescribeForLog(request, AppCommandsProtocol.DoneResponse(request.RequestId, "x"))
         Assert.DoesNotContain("Private", line, StringComparison.Ordinal)
         Assert.DoesNotContain("D:\", line, StringComparison.Ordinal)
         Assert.Contains("share add", line, StringComparison.Ordinal)
@@ -623,7 +678,7 @@ Public Class ShareManagerCommandsTests
         Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(code), 5L)
         Assert.Equal(token, outcome.Token)
         Assert.Equal(exitCode, outcome.ExitCode)
-        Assert.True(CommandExit.IsKnown(outcome.ExitCode))
+        Assert.True(AppExitCode.IsKnown(outcome.ExitCode))
         Assert.False(String.IsNullOrWhiteSpace(outcome.Text))
     End Sub
 
@@ -634,7 +689,7 @@ Public Class ShareManagerCommandsTests
         For Each value As Object In [Enum].GetValues(GetType(ClipboardLineCode))
             Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(DirectCast(value, ClipboardLineCode)), 1L)
             Assert.True(Array.IndexOf(closed, outcome.Token) >= 0, value.ToString() & " -> " & outcome.Token)
-            Assert.True(CommandExit.IsKnown(outcome.ExitCode))
+            Assert.True(AppExitCode.IsKnown(outcome.ExitCode))
         Next
     End Sub
 
@@ -643,14 +698,14 @@ Public Class ShareManagerCommandsTests
         Dim unreachable As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(
             New ClipboardLine(ClipboardLineCode.Failure, "srv", ConnectionDiagnosisMessages.UnreachableServer.Code), 0L)
         Assert.Equal("no-answer", unreachable.Token)
-        Assert.Equal(CommandExit.Network, unreachable.ExitCode)
+        Assert.Equal(AppExitCode.Network, unreachable.ExitCode)
         Dim unanswered As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(
             New ClipboardLine(ClipboardLineCode.Failure, "srv", ConnectionDiagnosisMessages.Unanswered.Code), 0L)
         Assert.Equal("no-answer", unanswered.Token)
         Dim tls As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(
             New ClipboardLine(ClipboardLineCode.Failure, "srv", ConnectionDiagnosisMessages.TlsFailed.Code), 0L)
         Assert.Equal("failed", tls.Token)
-        Assert.Equal(CommandExit.Failed, tls.ExitCode)
+        Assert.Equal(AppExitCode.Failed, tls.ExitCode)
     End Sub
 
     <Fact>
@@ -667,7 +722,7 @@ Public Class ShareManagerCommandsTests
         Dim lines As New List(Of ClipboardLine) From {New ClipboardLine(ClipboardLineCode.NoServer), New ClipboardLine(ClipboardLineCode.Sent, "b")}
         Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.Of(New ClipboardRunResult(lines, True), 12L)
         Assert.Equal("sent", outcome.Token)
-        Assert.Equal(CommandExit.Done, outcome.ExitCode)
+        Assert.Equal(AppExitCode.Done, outcome.ExitCode)
         Assert.Equal(12L, outcome.Bytes)
     End Sub
 
@@ -676,60 +731,60 @@ Public Class ShareManagerCommandsTests
         Dim lines As New List(Of ClipboardLine) From {New ClipboardLine(ClipboardLineCode.TooLarge)}
         Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.Of(New ClipboardRunResult(lines, False), 12L)
         Assert.Equal("too-large", outcome.Token)
-        Assert.Equal(CommandExit.Resources, outcome.ExitCode)
+        Assert.Equal(AppExitCode.Resources, outcome.ExitCode)
         Dim none As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.Of(New ClipboardRunResult(New List(Of ClipboardLine)(), False), 0L)
         Assert.Equal("failed", none.Token)
-        Assert.Equal(CommandExit.Failed, none.ExitCode)
+        Assert.Equal(AppExitCode.Failed, none.ExitCode)
         Assert.Equal("failed", ShareManagerClipboardOutcome.Of(Nothing, 0L).Token)
     End Sub
 
     <Fact>
     Public Sub A_success_answers_done_with_the_token_and_the_byte_count_that_survive_a_round_trip()
         Dim outcome As ShareManagerClipboardOutcome = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(ClipboardLineCode.Sent), 5L)
-        Dim response As CommandResponse = outcome.ToResponse("id-1", outcome.Text)
-        Assert.Equal(CommandStatus.Done, response.Status)
-        Assert.Equal(CommandExit.Done, response.ExitCode)
-        Dim back As CommandResponse = Nothing
-        Assert.True(CommandResponse.TryParse(response.ToLine(), back))
-        Assert.Equal("sent", back.Data.GetString("outcome"))
-        Assert.Equal(5, back.Data.GetInt("bytes", -1))
+        Dim response As Sza.AppCommandsKit.AppCommandResponse = outcome.ToResponse("id-1", outcome.Text)
+        Assert.Equal(AppCommandStatus.Done, response.Status)
+        Assert.Equal(AppExitCode.Done, response.ExitCode)
+        Dim back As Sza.AppCommandsKit.AppCommandResponse = Nothing
+        Assert.True(AppCommandsProtocol.TryReadResponse(AppCommandsProtocol.WriteResponseLine(response), back))
+        Assert.Equal("sent", AppCommandsProtocol.GetString(back.Data, "outcome"))
+        Assert.Equal(5, AppCommandsProtocol.GetInt(back.Data, "bytes", -1))
     End Sub
 
     <Fact>
     Public Sub Nothing_to_move_is_busy_with_exit_11_and_every_other_failure_keeps_its_token()
-        Dim empty As CommandResponse = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(ClipboardLineCode.ServerEmpty), 0L).ToResponse("id-2", "m")
-        Assert.Equal(CommandStatus.Busy, empty.Status)
-        Assert.Equal(CommandExit.NotReady, empty.ExitCode)
-        Assert.Equal(CommandReasons.Busy, empty.Reason)
-        Assert.Equal("empty", empty.Data.GetString("outcome"))
-        Dim large As CommandResponse = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(ClipboardLineCode.TooLarge), 0L).ToResponse("id-3", "m")
-        Assert.Equal(CommandStatus.Failed, large.Status)
-        Assert.Equal(CommandExit.Resources, large.ExitCode)
+        Dim empty As Sza.AppCommandsKit.AppCommandResponse = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(ClipboardLineCode.ServerEmpty), 0L).ToResponse("id-2", "m")
+        Assert.Equal(AppCommandStatus.Busy, empty.Status)
+        Assert.Equal(AppExitCode.NotReady, empty.ExitCode)
+        Assert.Equal(AppCommandReason.Busy, empty.Reason)
+        Assert.Equal("empty", AppCommandsProtocol.GetString(empty.Data, "outcome"))
+        Dim large As Sza.AppCommandsKit.AppCommandResponse = ShareManagerClipboardOutcome.OfLine(New ClipboardLine(ClipboardLineCode.TooLarge), 0L).ToResponse("id-3", "m")
+        Assert.Equal(AppCommandStatus.Failed, large.Status)
+        Assert.Equal(AppExitCode.Resources, large.ExitCode)
         Assert.Null(large.Reason)
-        Assert.Equal("too-large", large.Data.GetString("outcome"))
+        Assert.Equal("too-large", AppCommandsProtocol.GetString(large.Data, "outcome"))
     End Sub
 
     ' --- the words ------------------------------------------------------------------------------------------
 
     <Fact>
     Public Sub The_not_running_sentence_names_the_share_manager_and_not_the_viewer()
-        Dim text As String = ShareManagerCommandText.ForReason(CommandReasons.NotRunning)
+        Dim text As String = ShareManagerCommandText.ForReason(AppCommandReason.NotRunning)
         Assert.Contains(ProductNames.ShareManager, text, StringComparison.Ordinal)
     End Sub
 
     <Fact>
     Public Sub The_alias_objects_say_what_a_spelling_implies_which_give_no_answer_and_only_the_plain_start_is_legacy()
         ' APP-COMMANDS 0.2 item E; 0.4 item AA makes the plain start the one spelling marked legacy.
-        Dim m As CommandManifest = ShareManagerCommandTable.Build()
-        Assert.Equal(New String() {"--silent"}, m.Find("start").AliasInfo("--tray").Implies)
-        Assert.Equal(New String() {"--camera"}, m.Find("resource add").AliasInfo("--add-resource-camera").Implies)
-        Assert.False(m.Find("clipboard get").AliasInfo("::fms-clipboard-get::").Answers)
-        Assert.False(m.Find("show").AliasInfo("--show").Answers)
-        Assert.True(m.Find("show").AliasInfo("").Legacy)
-        For Each spec As CommandSpec In m.Commands
-            Assert.Equal(String.Equals(spec.Name, "show", StringComparison.Ordinal), spec.HasLegacyAlias)
+        Dim m As AppCommandManifest = ShareManagerCommandTable.Build()
+        Assert.Equal(New String() {"--silent"}, KitCommandTestSupport.AliasOf(m.Find("start"), "--tray").Implies)
+        Assert.Equal(New String() {"--camera"}, KitCommandTestSupport.AliasOf(m.Find("resource add"), "--add-resource-camera").Implies)
+        Assert.False(KitCommandTestSupport.AliasOf(m.Find("clipboard get"), "::fms-clipboard-get::").Answers)
+        Assert.False(KitCommandTestSupport.AliasOf(m.Find("show"), "--show").Answers)
+        Assert.True(KitCommandTestSupport.AliasOf(m.Find("show"), "").Legacy)
+        For Each spec As AppManifestCommand In m.Commands
+            Assert.Equal(String.Equals(spec.Name, "show", StringComparison.Ordinal), KitCommandTestSupport.HasLegacyAlias(spec))
         Next
-        Dim json As String = CommandJson.ToLine(m.Find("start").ToJson())
+        Dim json As String = KitCommandTestSupport.ManifestLine(m.Find("start"))
         Assert.Contains("{""spelling"":""--tray"",""implies"":[""--silent""],""answers"":false}", json)
     End Sub
 
@@ -737,46 +792,46 @@ Public Class ShareManagerCommandsTests
 
     <Fact>
     Public Sub Show_page_enum_matches_ShareLanding_PageIds_and_rejects_unknown_page_with_exit_10()
-        Dim m As CommandManifest = ShareManagerCommandTable.Build()
-        Dim showSpec As CommandSpec = m.Find("show")
-        Dim pageArg As CommandArg = showSpec.Args.Find(Function(a) a.Name = "page")
+        Dim m As AppCommandManifest = ShareManagerCommandTable.Build()
+        Dim showSpec As AppManifestCommand = m.Find("show")
+        Dim pageArg As AppManifestArg = showSpec.Args.FirstOrDefault(Function(a) a.Name = "page")
         Assert.NotNull(pageArg)
         Assert.Equal("enum", pageArg.Kind)
         Assert.False(pageArg.Required)
         Assert.Equal(ShareLanding.PageIds, pageArg.Values)
         Assert.True(showSpec.ExitCodes.Exists(Function(e) e.Code = 10))
 
-        Dim parsed As ParsedCommand = ParseOk("show", "--page", "scheduled")
+        Dim parsed As AppParsedCommand = ParseOk("show", "--page", "scheduled")
         Assert.Equal("scheduled", parsed.Value("page"))
         Dim plan As LaunchPlan = LaunchArguments.FromCommand(parsed, "")
         Assert.True(plan.WindowRequested)
         Assert.Equal("scheduled", plan.PageId)
 
-        Dim offeredParsed As ParsedCommand = ParseOk("show", "--page", "offered-screen")
+        Dim offeredParsed As AppParsedCommand = ParseOk("show", "--page", "offered-screen")
         Assert.Equal("offered-screen", offeredParsed.Value("page"))
         Dim offeredPlan As LaunchPlan = LaunchArguments.FromCommand(offeredParsed, "")
         Assert.True(offeredPlan.WindowRequested)
         Assert.Equal("offered-screen", offeredPlan.PageId)
 
-        Dim badParsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse({"show", "--page", "nonsense"}, m, badParsed)
+        Dim badParsed As AppParsedCommand = Nothing
+        Dim refusal As AppCommandRefusal = KitCommandTestSupport.ParseWords({"show", "--page", "nonsense"}, m, badParsed)
         Assert.NotNull(refusal)
-        Assert.Equal(CommandReasons.BadArgument, refusal.Reason)
-        Assert.Equal(10, CommandResponse.ForReason("req-1", refusal.Reason, "bad").ExitCode)
+        Assert.Equal(AppCommandReason.BadArgument, refusal.Reason)
+        Assert.Equal(10, AppCommandsProtocol.ReasonResponse("req-1", refusal.Reason, "bad").ExitCode)
     End Sub
 
     <Fact>
     Public Sub CheckInstalledForPage_returns_target_missing_exit_11_when_component_is_absent()
         Dim noScheduling As New LandingFacts()
         noScheduling.Installed.Add(ShareLanding.PartSharing)
-        Dim refused As CommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r1", "scheduled", noScheduling)
+        Dim refused As Sza.AppCommandsKit.AppCommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r1", "scheduled", noScheduling)
         Assert.NotNull(refused)
-        Assert.Equal(CommandReasons.TargetMissing, refused.Reason)
+        Assert.Equal(AppCommandReason.TargetMissing, refused.Reason)
         Assert.Equal(11, refused.ExitCode)
 
-        Dim refusedJump As CommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r2", "jump-scheduled", noScheduling)
+        Dim refusedJump As Sza.AppCommandsKit.AppCommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r2", "jump-scheduled", noScheduling)
         Assert.NotNull(refusedJump)
-        Assert.Equal(CommandReasons.TargetMissing, refusedJump.Reason)
+        Assert.Equal(AppCommandReason.TargetMissing, refusedJump.Reason)
 
         Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r3", "overview", noScheduling))
         Assert.Null(ShareManagerScheduleCli.CheckInstalledForPage("r4", "folders", noScheduling))
@@ -784,30 +839,30 @@ Public Class ShareManagerCommandsTests
 
         Dim noSharing As New LandingFacts()
         noSharing.Installed.Add(ShareLanding.PartScheduling)
-        Dim refusedOffered As CommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r6", "offered-screen", noSharing)
+        Dim refusedOffered As Sza.AppCommandsKit.AppCommandResponse = ShareManagerScheduleCli.CheckInstalledForPage("r6", "offered-screen", noSharing)
         Assert.NotNull(refusedOffered)
-        Assert.Equal(CommandReasons.TargetMissing, refusedOffered.Reason)
+        Assert.Equal(AppCommandReason.TargetMissing, refusedOffered.Reason)
         Assert.Equal(11, refusedOffered.ExitCode)
     End Sub
 
     <Fact>
     Public Sub Quit_and_broadcast_open_summaries_reflect_10_G2_behaviour()
-        Dim m As CommandManifest = ShareManagerCommandTable.Build()
+        Dim m As AppCommandManifest = ShareManagerCommandTable.Build()
         Assert.Contains("without the question", m.Find("quit").Summary, StringComparison.Ordinal)
         Assert.Contains("broadcasts page", m.Find("broadcast open").Summary, StringComparison.Ordinal)
     End Sub
 
     <Fact>
     Public Sub Quit_accepts_stop_sharing_and_exit_text_distinguishes_running_and_stopped_worker()
-        Dim m As CommandManifest = ShareManagerCommandTable.Build()
-        Dim quitSpec As CommandSpec = m.Find("quit")
-        Dim stopArg As CommandArg = quitSpec.FindOption("stop-sharing")
+        Dim m As AppCommandManifest = ShareManagerCommandTable.Build()
+        Dim quitSpec As AppManifestCommand = m.Find("quit")
+        Dim stopArg As AppManifestArg = KitCommandTestSupport.OptionOf(quitSpec, "stop-sharing")
         Assert.NotNull(stopArg)
         Assert.Equal("bool", stopArg.Kind)
         Assert.False(stopArg.Required)
         Assert.Equal({"foldersOpen", "sharingStopped"}, quitSpec.Returns.ConvertAll(Function(r) r.Name).ToArray())
 
-        Dim parsed As ParsedCommand = ParseOk("quit", "--stop-sharing")
+        Dim parsed As AppParsedCommand = ParseOk("quit", "--stop-sharing")
         Assert.True(parsed.Flag("stop-sharing"))
 
         Dim saved As String = Localization.CurrentCode

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Proves blocked paths and Recycle Bin deletion of the share worker packed in Sza.ExchangeKit (FMSWIN-1338).
+    Proves blocked paths, Recycle Bin deletion and kept file dates of the share worker packed in Sza.ExchangeKit.
 
 .DESCRIPTION
     A host with nothing but the packed Sza.ExchangeKit + Sza.ExchangeKit.Core from dist/nuget: takes the assemblies and
@@ -10,6 +10,7 @@
       - list, read, write, delete and rename of the blocked folder are refused, directly and through the junction,
         while the same operations beside it work;
       - a file removed over SFTP is found in the Recycle Bin with its content;
+      - a modified time sent over SFTP after an upload is applied, reads back within 2 s and survives the rename;
       - a relative blocked path refuses the request, and a request without the list serves the folder again (the
         control that shows the refusals come from the list).
     The served root is a scratch folder under temp, or a whole drive with -DriveRoot. The worker, the scratch folder
@@ -98,6 +99,16 @@ if ($HostWork) {
             Confirm-That 'the open file reads' ($sftp.ReadAllText("$base/open.txt") -ceq 'open')
             $sftp.WriteAllText("$base/written.txt", 'written')
             Confirm-That 'a new file is written beside the blocked folder' ($sftp.ReadAllText("$base/written.txt") -ceq 'written')
+
+            # The order every client uses: upload under a temporary name, send the date, read it back, rename.
+            $date = [datetime]::new(2020, 2, 29, 12, 34, 56, [DateTimeKind]::Utc)
+            $sftp.WriteAllText("$base/dated.part", 'dated')
+            $sftp.SetLastWriteTimeUtc("$base/dated.part", $date)
+            $back = $sftp.GetAttributes("$base/dated.part").LastWriteTimeUtc
+            Confirm-That 'a date sent over SFTP reads back within 2 s' ([Math]::Abs(($back - $date).TotalSeconds) -le 2) "(read back: $($back.ToString('o')))"
+            $sftp.RenameFile("$base/dated.part", "$base/dated.txt")
+            $onDisk = [IO.File]::GetLastWriteTimeUtc((Join-Path ([IO.Path]::GetDirectoryName($plan.deletedPath)) 'dated.txt')) # native: read-back inside the host process
+            Confirm-That 'the date is on disk after the rename' ([Math]::Abs(($onDisk - $date).TotalSeconds) -le 2) "(on disk: $($onDisk.ToString('o')))"
 
             foreach ($way in 'secret', 'SECRET', 'junction', 'open/../secret') {
                 Confirm-Refused "list $way" { $sftp.ListDirectory("$base/$way") }

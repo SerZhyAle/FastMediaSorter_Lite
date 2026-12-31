@@ -206,6 +206,9 @@ type broState struct {
 	// listenersFull is the producer's "no room" (item IF): the latest start or update decides it, an update that
 	// omits it clears it. In memory only, with the broadcast; never part of rec or raw.
 	listenersFull bool
+	// listenerCount is the producer's relay listener count opt-in (item KA): absent on start is false,
+	// absent on update leaves the held value unchanged. In memory only; never part of rec or raw.
+	listenerCount bool
 	// verifiers are the credential pairs the relay checks a listener against (item BF): in memory only, with
 	// the broadcast, never part of rec or raw (so never in a directory, a changed push or an admin view).
 	// nil or empty: the relay checks nobody. Replaced wholesale, never edited in place, so a Target may share it.

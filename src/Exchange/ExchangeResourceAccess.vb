@@ -134,7 +134,8 @@ Friend NotInheritable Class ExchangeResourceRecordBuilder
     Public Shared Function TryBuild(resourceId As String, deviceId As String, name As String, accessJson As String, shareId As String,
                                     publicPortRequest As Integer?, updatedAtUtc As DateTime, ByRef json As String, Optional pinProtected As Boolean = False,
                                     Optional sealedAccessJson As String = "", Optional hostKeyFingerprint As String = "", Optional root As String = "",
-                                    Optional presence As String = "", Optional recycleBin As Boolean = False) As Boolean
+                                    Optional presence As String = "", Optional recycleBin As Boolean = False,
+                                    Optional drive As ExchangeResourceDrive = Nothing) As Boolean
         json = ""
         If Not ExchangeIds.IsValidId(resourceId) OrElse Not ExchangeIds.IsValidId(deviceId) Then Return False
         If String.IsNullOrWhiteSpace(name) OrElse name.Length > 256 Then Return False
@@ -174,6 +175,8 @@ Friend NotInheritable Class ExchangeResourceRecordBuilder
         If Not String.IsNullOrEmpty(root) Then o("root") = root
         ' item JI (1.49): optional boolean; emit only when True so older producers stay byte-identical
         If recycleBin Then o("recycleBin") = True
+        ' item JV (1.55): optional non-secret drive metadata; emit only for whole drives
+        If drive IsNot Nothing Then o("drive") = drive.ToJsonObject()
         If Not String.IsNullOrEmpty(shareId) Then o("shareId") = shareId
         If publicPortRequest.HasValue Then o("publicPort") = publicPortRequest.Value
         Dim text As String = o.ToJsonString(New JsonSerializerOptions With {.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping})

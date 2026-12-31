@@ -1,7 +1,7 @@
-Personal access circle (circle-v1) vectors for DEVICE-EXCHANGE 1.43 (rung 1, section 67, items IS to IZ).
+Personal access circle (circle-v1) vectors for DEVICE-EXCHANGE 1.43 (rung 1, section 67, items IS to IZ) and 1.57 (section 79, item JZ).
 
-origin:    canon session (ticket CANONR-1121, split child 5/5 of CANONR-1115)
-adopted:   2026-12-26
+origin:    canon session (ticket CANONR-1121, split child 5/5 of CANONR-1115; CANONR-1483 for 07-behind-and-handover.json)
+adopted:   2026-12-26 (00..05); 2026-12-29 (07-behind-and-handover.json)
 generator: device-exchange/reference/generate_circle_v1_vectors.py (Python cryptography RFC 9180 HPKE Auth + item DH AES-256-GCM, fixed-seed SHA-256 counter PRNG, self-verified against vectors/e2e-v1.json)
 note:      rung 1 conformance vectors (wire shapes + verified cryptography + negative cases); rung 2 live server frame transcripts are owed by FMS_Win (fms-lite)
 
@@ -12,3 +12,4 @@ a86e28160afb575926f0483242cb9fe09aa5928566653caa98ff0017e5bf4ef7  01-membership-
 e6087e7daf2b8eb0f7085e687945d112c9160ebb050a286658c8ba353f7e7e0f  03-secret-rotation.json
 a306ed586a89c35b49ea343503ffe68bfa326566e799a19514e32d527a083a63  04-sas-commitment.json
 f7e75848c61de2ae8eaba0a96cc797feb8b0e02d3a635ef854d3640fd1115949  05-password-change-keep-devices.json
+23df5cf057127410a8a01a4a834c51db509bede870d0b9b87180b375f15f2329  07-behind-and-handover.json

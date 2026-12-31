@@ -943,6 +943,7 @@ Public NotInheritable Class FileEngineTierBSession
                                 cancelSent,
                                 options.OperationName,
                                 requireProcessExitMatch:=False)
+                            classified = FileEngineControlledFolderAccess.Apply(classified, options)
                             Return New FileEngineTierBCallOutcome With {
                                 .RequestId = requestId,
                                 .CancelFrameSent = cancelSent,

@@ -262,7 +262,8 @@ func (s *sess) sendFrameBeforeClose(frame []byte) {
 }
 
 func (s *sess) recv() wire.Envelope {
-	e, err := s.c.Recv(5 * time.Second)
+	// Generous on purpose: a passing run never waits it out, and a release preflight loads the machine.
+	e, err := s.c.Recv(20 * time.Second)
 	if err != nil {
 		failf("%s: receive: %v", s.id, err)
 	}

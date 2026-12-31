@@ -50,6 +50,23 @@ Friend NotInheritable Class PhoneCodeRelay
         Return Relay(ShareActivationPolicy.PhoneCodeFileCommandPrefix & If(path, "").Trim())
     End Function
 
+    ''' <summary>FMSWIN-1540: sends a silent marker to already-running viewer instances supporting coordinated
+    ''' sign-out. Never cold-starts the viewer.</summary>
+    Friend Shared Function TrySendSilentToRunningViewer(payload As String) As Boolean
+        Dim bytes As Byte() = Nothing
+        Dim refusal As PayloadRefusal
+        If Not CopyDataTransport.TryEncode(If(payload, ""), bytes, refusal) Then Return False
+        Dim relay As New PhoneCodeRelay(Nothing)
+        Dim running As Version = relay.RunningViewerVersion()
+        If running Is Nothing OrElse Not ShareActivationPolicy.IsCircleSignOutCapable(running) Then Return False
+        Dim outcome As ForwardOutcome = CopyDataTransport.RunForward(
+            AddressOf MonotonicClock.NowMs,
+            Sub(pauseMs) Threading.Thread.Sleep(pauseMs),
+            Function(sendTimeoutMs) relay.TrySendOnce(bytes, sendTimeoutMs),
+            CopyDataTransport.Total_Budget_Ms)
+        Return outcome = ForwardOutcome.Delivered
+    End Function
+
     Private Function Relay(payload As String) As RelayOutcome
         Dim bytes As Byte() = Nothing
         Dim refusal As PayloadRefusal

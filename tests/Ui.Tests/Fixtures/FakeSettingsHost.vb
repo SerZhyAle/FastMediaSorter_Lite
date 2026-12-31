@@ -518,6 +518,10 @@ Namespace Fixtures
             Calls.Add("OpenExternalControlForDevice:" & If(deviceId, ""))
         End Sub
 
+        Public Sub OpenMyDevices() Implements ISettingsViewerHost.OpenMyDevices
+            Calls.Add("OpenMyDevices")
+        End Sub
+
         Public Sub OpenDevicesSettings() Implements ISettingsViewerHost.OpenDevicesSettings
             Calls.Add("OpenDevicesSettings")
         End Sub
@@ -656,6 +660,11 @@ Namespace Fixtures
             Return Task.CompletedTask
         End Function
 
+        Public Function SignOutThisDeviceAsync(session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SignOutThisDeviceAsync
+            Actions.Add("SignOutThisDevice")
+            Return Task.CompletedTask
+        End Function
+
         Public Function SetAutoAttachAsync(entryId As String, enabled As Boolean, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SetAutoAttachAsync
             _autoAttach = enabled
             Return If(session Is Nothing, Task.CompletedTask, session.RefreshAsync())
@@ -693,8 +702,42 @@ Namespace Fixtures
             Actions.Add("OpenPeerControl:" & deviceId)
         End Sub
 
-        Public Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.RemoveCircleMemberAsync
+        Public Function RemoveCircleMemberAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession, Optional deviceName As String = Nothing) As Task Implements IDevicesPageBackend.RemoveCircleMemberAsync
             Actions.Add("RemoveCircleMember:" & entryId & ":" & deviceId)
+            If session IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(deviceName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Sza.UiKit.Model.Tone.Ok)
+            End If
+            Return Task.CompletedTask
+        End Function
+
+        Public Function RemoveCircleMembersAsync(targets As IReadOnlyList(Of KeyValuePair(Of String, String)), session As Sza.UiKit.Model.IPageSession, Optional computerName As String = Nothing) As Task Implements IDevicesPageBackend.RemoveCircleMembersAsync
+            Dim list As IReadOnlyList(Of KeyValuePair(Of String, String)) = If(targets, Array.Empty(Of KeyValuePair(Of String, String))())
+            Actions.Add("RemoveCircleMembers:" & String.Join(",", list.Select(Function(t) t.Key & ":" & t.Value)))
+            If session IsNot Nothing AndAlso list.Count > 0 AndAlso Not String.IsNullOrWhiteSpace(computerName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(computerName), Sza.UiKit.Model.Tone.Ok)
+            End If
+            Return Task.CompletedTask
+        End Function
+
+        Public Function RemoveAccountDeviceAsync(entryId As String, deviceId As String, session As Sza.UiKit.Model.IPageSession, Optional deviceName As String = Nothing) As Task Implements IDevicesPageBackend.RemoveAccountDeviceAsync
+            Actions.Add("RemoveAccountDevice:" & entryId & ":" & deviceId)
+            If session IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(deviceName) Then
+                session.Notify(ExternalControlDialogs.RemovedMyDeviceNotice(deviceName), Sza.UiKit.Model.Tone.Ok)
+            End If
+            Return Task.CompletedTask
+        End Function
+
+        Public Function RemoveLongOfflineUnlinkedAsync(targets As IReadOnlyList(Of KeyValuePair(Of String, String)), session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.RemoveLongOfflineUnlinkedAsync
+            Dim list As IReadOnlyList(Of KeyValuePair(Of String, String)) = If(targets, Array.Empty(Of KeyValuePair(Of String, String))())
+            Actions.Add("RemoveLongOfflineUnlinked:" & String.Join(",", list.Select(Function(t) t.Key & ":" & t.Value)))
+            If session IsNot Nothing AndAlso list.Count > 0 Then
+                session.Notify(ExternalControlDialogs.CleanedOldUnlinkedNotice(list.Count), Sza.UiKit.Model.Tone.Ok)
+            End If
+            Return Task.CompletedTask
+        End Function
+
+        Public Function SwitchShareManagerToMyDevicesAsync(session As Sza.UiKit.Model.IPageSession) As Task Implements IDevicesPageBackend.SwitchShareManagerToMyDevicesAsync
+            Actions.Add("SwitchShareManagerToMyDevices")
             Return Task.CompletedTask
         End Function
 

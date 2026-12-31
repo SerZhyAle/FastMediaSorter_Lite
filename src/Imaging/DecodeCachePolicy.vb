@@ -57,5 +57,13 @@ Friend Module DecodeCachePolicy
         Return payload.DecodeMs >= Decode_Cache_Min_Ms
     End Function
 
+    ''' <summary>
+    ''' Whether a still image's decode time qualifies for background compact PNG storage, before
+    ''' the PNG bytes are encoded.
+    ''' </summary>
+    Friend Function ShouldStoreStillTiming(decodeMs As Long, budgetMb As Integer) As Boolean
+        Return IsEnabled(budgetMb) AndAlso decodeMs >= Decode_Cache_Min_Ms
+    End Function
+
 End Module
 #End If

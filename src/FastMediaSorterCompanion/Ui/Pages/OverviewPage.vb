@@ -6,7 +6,9 @@ Option Infer On
 Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.Linq
+Imports System.Threading
 Imports System.Threading.Tasks
+Imports System.Windows.Threading
 Imports Sza.UiKit.Model
 
 ''' <summary>Page "overview" of share-main: structure/sm-shell.md 4.
@@ -35,8 +37,11 @@ Friend NotInheritable Class OverviewPage
     End Function
 
     Friend Shared Function Build(ctx As ManagerPageContext) As SettingsPage
+        Dim myDevices As SettingGroup = MyDevicesGroup(ctx)
+
         Dim state As New SettingGroup("state", Localization.T("Состояние")) With {
             .Collapsible = False,
+            .ShowRowCount = False,
             .DynamicRows = Function() StateRows(ctx)}
 
         Dim attention As New SettingGroup("attention", Localization.T("Требует внимания")) With {
@@ -49,6 +54,7 @@ Friend NotInheritable Class OverviewPage
         Dim checks As New SettingGroup("checks", Localization.T("Проверки")) With {
             .Collapsible = True,
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .Summary = Function() ChecksSummary(SnapshotOf(ctx).Current),
             .DynamicRows = Function() CheckRows(ctx),
             .Commands = New KitCommand() {CopyCommand(ctx)}}
@@ -56,6 +62,7 @@ Friend NotInheritable Class OverviewPage
         Dim counters As New SettingGroup("counters", Localization.T("Подключения")) With {
             .Collapsible = True,
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .Part = "sharing",
             .VisibleWhen = Function() SnapshotOf(ctx).Current.Steps.ServerFeaturesOn,
             .Description = Localization.T("Счётчики хранятся только на этом ПК и никуда не отправляются."),
@@ -64,26 +71,157 @@ Friend NotInheritable Class OverviewPage
             .Commands = New KitCommand() {ResetCommand(ctx)}}
 
         Return New SettingsPage With {
-            .Groups = New SettingGroup() {state, attention, firstSteps, checks, counters},
+            .Groups = New SettingGroup() {myDevices, state, attention, firstSteps, checks, counters},
             .GroupOrder = Function() GroupOrder(ctx),
             .Commands = New KitCommand() {RecheckCommand(ctx)},
             .AsOf = Function() SnapshotOf(ctx).Current.TakenAtOrNothing,
             .Refresh = Function(ct) SnapshotOf(ctx).RefreshLocalAsync(ct),
-            .Subscribe = Function(changed) SnapshotOf(ctx).Subscribe(changed)}
+            .Subscribe = Function(changed) SubscribeOverview(ctx, changed)}
     End Function
 
-    ''' <summary>structure/sm-shell.md 4.2: three group orders.</summary>
+    ''' <summary>FMSWIN-1488: linked computers and "+ Add device" on the Overview in every state
+    ''' (clean, signed in by password, linked).</summary>
+    Private Shared Function MyDevicesGroup(ctx As ManagerPageContext) As SettingGroup
+        Dim addCmd As New KitCommand(ExternalControlElementIds.MyDevicesAdd,
+                                     ExternalControlWords.Text(ExternalControlKeys.MyDevicesAdd),
+                                     Function(c) If(ctx Is Nothing, Task.CompletedTask, ctx.OpenLinkScreenAsync(c.Session))) With {
+            .Glyph = "action.add",
+            .Rank = CommandRank.Primary,
+            .HelpAnchor = "overview-state",
+            .Visible = Function() ctx Is Nothing OrElse Not If(ctx.MyDevicesSnapshot(), ManagerMyDevicesSnapshot.Empty).IsFallenOut}
+        Dim openCmd As New KitCommand("overview-my-devices-open",
+                                      ExternalControlWords.Text(ExternalControlKeys.MyDevices),
+                                      Function(c)
+                                          If c IsNot Nothing AndAlso c.Session IsNot Nothing AndAlso ctx IsNot Nothing AndAlso ctx.OpenMyDevicesAction Is Nothing Then
+                                              c.Session.Navigate(ExternalControlElementIds.MyDevices, Nothing)
+                                          ElseIf ctx IsNot Nothing Then
+                                              ctx.OpenMyDevices()
+                                          End If
+                                          Return Task.CompletedTask
+                                      End Function) With {
+            .Glyph = "nav.forward",
+            .HelpAnchor = "overview-state"}
+        Return New SettingGroup(ExternalControlElementIds.MyDevices,
+                                ExternalControlWords.Text(ExternalControlKeys.MyDevices)) With {
+            .Collapsible = False,
+            .Flow = GroupFlow.OneColumn,
+            .ShowRowCount = False,
+            .Part = "exchange-account",
+            .VisibleWhen = Function() ctx IsNot Nothing AndAlso ctx.ExchangeGateOpen,
+            .Commands = New KitCommand() {addCmd, openCmd},
+            .DynamicRows = Function() MyDevicesOverviewRows(ctx)}
+    End Function
+
+    Private Shared Function MyDevicesOverviewRows(ctx As ManagerPageContext) As SettingBase()
+        If ctx Is Nothing OrElse Not ctx.ExchangeGateOpen OrElse
+           (ctx.Parts IsNot Nothing AndAlso Not ctx.Parts.Has("exchange-account")) Then
+            Return Array.Empty(Of SettingBase)()
+        End If
+        Dim snap As ManagerMyDevicesSnapshot = If(ctx.MyDevicesSnapshot(), ManagerMyDevicesSnapshot.Empty)
+        Dim computers As IReadOnlyList(Of LinkedComputer(Of ManagerMyDeviceItem)) = MyDevicesSection.OtherComputers(ctx)
+        Dim rows As New List(Of SettingBase)()
+        If snap.ShowRelinkNote Then
+            rows.Add(New InfoSetting(ExternalControlElementIds.MyDevicesRelinkNote, String.Empty) With {
+                .HelpAnchor = "overview-state",
+                .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesRelinkNote),
+                .Tone = Function() Tone.Warning,
+                .Command = New KitCommand(ExternalControlElementIds.MyDevicesRelink,
+                                          ExternalControlWords.Text(ExternalControlKeys.MyDevicesRelink),
+                                          Function(c) ctx.OpenLinkScreenAsync(c.Session)) With {
+                    .Rank = CommandRank.Primary,
+                    .Glyph = "action.add"}})
+        End If
+        Dim offerRow As SettingBase = MyDevicesSection.BuildPreLinkDrivesOfferRow(ctx, "overview.my-devices.pre-link-drives-offer")
+        If offerRow IsNot Nothing Then
+            offerRow.HelpAnchor = "overview-state"
+            rows.Add(offerRow)
+        End If
+        If computers.Count > 0 Then
+            Dim onlineWord As String = ExternalControlWords.Text(ExternalControlKeys.Online)
+            For i As Integer = 0 To computers.Count - 1
+                Dim comp As LinkedComputer(Of ManagerMyDeviceItem) = computers(i)
+                Dim member As ManagerMyDeviceItem = comp.StorageMember
+                Dim rowId As String = "overview.my-device." & (i + 1).ToString(CultureInfo.InvariantCulture)
+                Dim openCmd As KitCommand = Nothing
+                If comp.OffersStorage AndAlso member IsNot Nothing Then
+                    openCmd = New KitCommand("overview-my-device-open-" & (i + 1).ToString(CultureInfo.InvariantCulture),
+                                             ExternalControlWords.Text(ExternalControlKeys.MyDevicesOpenFiles),
+                                             Function(c) ctx.OpenPeerFilesAsync(member, c.Session)) With {
+                        .Glyph = "content.folder"}
+                End If
+                Dim isOnline As Boolean = (member IsNot Nothing AndAlso member.IsOnline) OrElse
+                                          String.Equals(comp.Presence, onlineWord, StringComparison.Ordinal)
+                Dim summaryText As String = comp.RowSummaryText()
+                rows.Add(New StateSetting(rowId, comp.Name) With {
+                    .HelpAnchor = "overview-state",
+                    .State = Function() Availability.Ready,
+                    .Text = Function() summaryText,
+                    .Tone = Function() If(isOnline, Tone.Ok, Tone.Neutral),
+                    .TargetPage = If(ManagerUiCatalog.HasShareMainPage(ctx, ExternalControlElementIds.MyDevices), ExternalControlElementIds.MyDevices, Nothing),
+                    .Command = openCmd})
+            Next
+            Return rows.ToArray()
+        End If
+        If snap.ShowRelinkNote Then Return rows.ToArray()
+        rows.Add(New InfoSetting("overview.my-devices.empty", String.Empty) With {
+            .HelpAnchor = "overview-state",
+            .Value = Function() ExternalControlWords.Text(ExternalControlKeys.MyDevicesEmpty),
+            .Tone = Function() Tone.Neutral})
+        Return rows.ToArray()
+    End Function
+
+    Private Shared Function SubscribeOverview(ctx As ManagerPageContext, changed As Action) As IDisposable
+        If changed Is Nothing Then Return Nothing
+        Dim snapSub As IDisposable = SnapshotOf(ctx).Subscribe(changed)
+        If ctx Is Nothing Then Return snapSub
+        Dim dispatcher As Dispatcher = Dispatcher.CurrentDispatcher
+        Dim post As Action = Sub()
+                                 Try
+                                     dispatcher.BeginInvoke(changed)
+                                 Catch
+                                 End Try
+                             End Sub
+        Dim accountSub As IDisposable = ctx.SubscribeAccount(changed)
+        Dim circleSub As IDisposable = ctx.SubscribeCircle(post)
+        Dim offeredSub As IDisposable = ctx.SubscribeOfferedFolders(post)
+        Return New CombinedOverviewSub(snapSub, accountSub, circleSub, offeredSub)
+    End Function
+
+    Private NotInheritable Class CombinedOverviewSub
+        Implements IDisposable
+
+        Private _a As IDisposable
+        Private _b As IDisposable
+        Private _c As IDisposable
+        Private _d As IDisposable
+
+        Friend Sub New(a As IDisposable, b As IDisposable, c As IDisposable, d As IDisposable)
+            _a = a
+            _b = b
+            _c = c
+            _d = d
+        End Sub
+
+        Public Sub Dispose() Implements IDisposable.Dispose
+            Interlocked.Exchange(_d, Nothing)?.Dispose()
+            Interlocked.Exchange(_c, Nothing)?.Dispose()
+            Interlocked.Exchange(_b, Nothing)?.Dispose()
+            Interlocked.Exchange(_a, Nothing)?.Dispose()
+        End Sub
+    End Class
+
+    ''' <summary>structure/sm-shell.md 4.2 + FMSWIN-1488: My devices leads every Overview group order.</summary>
     Friend Shared Function GroupOrder(ctx As ManagerPageContext) As String()
         Dim model As FirstStepsState = FirstStepsModel.StateFor(
             Function(p) ctx IsNot Nothing AndAlso ctx.Parts IsNot Nothing AndAlso ctx.Parts.Has(p),
             SnapshotOf(ctx).Current.Steps)
         If model.Dismissed OrElse model.Complete Then
-            Return New String() {"state", "attention", "checks", "counters", "first-steps"}
+            Return New String() {"my-devices", "state", "attention", "checks", "counters", "first-steps"}
         End If
         If model.NoStepDone Then
-            Return New String() {"first-steps", "state", "attention", "checks", "counters"}
+            Return New String() {"my-devices", "first-steps", "state", "attention", "checks", "counters"}
         End If
-        Return New String() {"state", "attention", "first-steps", "checks", "counters"}
+        Return New String() {"my-devices", "state", "attention", "first-steps", "checks", "counters"}
     End Function
 
     Private Shared Function RecheckCommand(ctx As ManagerPageContext) As KitCommand
@@ -154,6 +292,9 @@ Friend NotInheritable Class OverviewPage
                 follow = Sub(s) Call (New KitShellSession(s)).OpenWindow(targetWindow, Nothing)
             End If
         End If
+        Dim hideDuplicateEnable As Boolean = String.Equals(partId, "sharing", StringComparison.Ordinal) AndAlso
+                                             part.Action = ShellAction.EnableServerFeatures AndAlso
+                                             FirstStepsShowsServerFeaturesButton(ctx, snap)
         rows.Add(New StateSetting(rowId, caption) With {
             .HelpAnchor = "overview-state",
             .State = Function() Availability.Ready,
@@ -163,8 +304,17 @@ Friend NotInheritable Class OverviewPage
             .TargetPage = resolvedPage,
             .TargetWindow = resolvedWindow,
             .FollowAction = follow,
-            .Command = RepairCommand(rowId, part)})
+            .Command = If(hideDuplicateEnable, Nothing, RepairCommand(rowId, part))})
     End Sub
+
+    Private Shared Function FirstStepsShowsServerFeaturesButton(ctx As ManagerPageContext, snap As ManagerSnapshot) As Boolean
+        If snap Is Nothing OrElse snap.Steps Is Nothing Then Return False
+        If snap.Steps.ServerFeaturesOn OrElse snap.Steps.AutostartPackaged Then Return False
+        Dim hasPart As Func(Of String, Boolean) = Function(p) ctx IsNot Nothing AndAlso ctx.Parts IsNot Nothing AndAlso ctx.Parts.Has(p)
+        If Not hasPart("sharing") Then Return False
+        Dim fs As FirstStepsState = FirstStepsModel.StateFor(hasPart, snap.Steps)
+        Return Not fs.Dismissed AndAlso Not fs.Complete
+    End Function
 
     Private Shared Function ProgramRow(ctx As ManagerPageContext, snap As ManagerSnapshot) As SettingBase
         Dim hasSharing As Boolean = ctx IsNot Nothing AndAlso ctx.Parts IsNot Nothing AndAlso ctx.Parts.Has("sharing")
@@ -323,7 +473,46 @@ Friend NotInheritable Class OverviewPage
 
     Private Shared Function PartOf(ctx As ManagerPageContext, partId As String) As SnapshotPart
         Dim part As SnapshotPart = Nothing
-        Return If(SnapshotOf(ctx).Current.Parts.TryGetValue(partId, part), part, SnapshotPart.Empty)
+        Dim resolved As SnapshotPart = If(SnapshotOf(ctx).Current.Parts.TryGetValue(partId, part), part, SnapshotPart.Empty)
+        If String.Equals(partId, "exchange-account", StringComparison.Ordinal) Then
+            Return ReconcileAccountPart(ctx, resolved)
+        End If
+        Return resolved
+    End Function
+
+    ''' <summary>FMSWIN-1539: prevents the Overview account row from staying on "connecting.." after the agent is
+    ''' online or the device list has already arrived from the server. Never overrides real error states.</summary>
+    Friend Shared Function ReconcileAccountPart(ctx As ManagerPageContext, part As SnapshotPart) As SnapshotPart
+        If ctx Is Nothing OrElse part Is Nothing Then Return If(part, SnapshotPart.Empty)
+        If part.Mark <> OverviewMark.Attention Then Return part
+        Dim liveStatus As ExchangeDeviceStatus = ctx.AccountStatus()
+        If liveStatus IsNot Nothing AndAlso liveStatus.Configured AndAlso liveStatus.State = ExchangeAgentState.Online Then
+            Return New SnapshotPart With {
+                .Id = "exchange-account",
+                .Words = Localization.T("подключено"),
+                .Mark = OverviewMark.Working,
+                .Action = ShellAction.None,
+                .ActionText = "",
+                .Busy = False}
+        End If
+        Dim isHardError As Boolean = liveStatus IsNot Nothing AndAlso (
+            liveStatus.State = ExchangeAgentState.SignInAgain OrElse
+            liveStatus.State = ExchangeAgentState.PinMismatch OrElse
+            liveStatus.State = ExchangeAgentState.UpdateNeeded OrElse
+            liveStatus.State = ExchangeAgentState.Defect)
+        If Not isHardError Then
+            Dim devSnap As ManagerMyDevicesSnapshot = ctx.MyDevicesSnapshot()
+            If devSnap IsNot Nothing AndAlso devSnap.Configured AndAlso (devSnap.LinkedMembers.Count > 0 OrElse devSnap.UnlinkedPeers.Count > 0) Then
+                Return New SnapshotPart With {
+                    .Id = "exchange-account",
+                    .Words = Localization.T("подключено"),
+                    .Mark = OverviewMark.Working,
+                    .Action = ShellAction.None,
+                    .ActionText = "",
+                    .Busy = False}
+            End If
+        End If
+        Return part
     End Function
 
     Private Shared Function RepairCommand(rowId As String, part As SnapshotPart) As KitCommand

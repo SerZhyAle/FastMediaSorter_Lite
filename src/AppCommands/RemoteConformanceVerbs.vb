@@ -4,6 +4,8 @@ Option Strict On
 Option Infer On
 Option Compare Binary
 
+Imports Sza.AppCommandsKit
+
 ' REMOTE-CONTROL 0.6 rule 17 and case R13 (ticket FMSWIN-0373 P7): the two test verbs of the conformance build.
 '
 '   conformance read      risk reads-user-data, remote.confirm grant, answers done with data {"sample":"conformance"} - a constant
@@ -34,27 +36,27 @@ Namespace AppCommands
         ''' <summary>The one value <c>conformance read</c> returns, under the key <c>sample</c>.</summary>
         Friend Const SampleValue As String = "conformance"
 
-        Private Function Ex(code As Integer, meaning As String) As CommandExitCode
-            Return New CommandExitCode With {.Code = code, .Meaning = meaning}
+        Private Function Ex(code As Integer, meaning As String) As AppManifestExitCode
+            Return New AppManifestExitCode With {.Code = code, .Meaning = meaning}
         End Function
 
         ''' <summary>Adds both verbs to a program's manifest. <paramref name="since"/> is the cliVersion that made them remote.</summary>
-        Friend Sub AddTo(manifest As CommandManifest, since As String)
-            Dim read As New CommandSpec With {
+        Friend Sub AddTo(manifest As AppCommandManifest, since As String)
+            Dim read As New AppManifestCommand With {
                 .Name = ReadVerb, .Summary = "Answer with a constant sample; the test build's reading verb for the consent path.",
-                .Synopsis = ReadVerb, .ColdStart = "refuse", .TimeoutMs = 5000, .Risk = CommandRisk.ReadsUserData,
-                .Idempotent = True, .Since = since, .Remote = CommandRemote.Grant(since)}
-            read.Returns.Add(New CommandReturn With {.Name = "sample", .Kind = "string", .Description = "the constant " & SampleValue})
+                .Synopsis = ReadVerb, .ColdStart = AppColdStart.Refuse, .TimeoutMs = 5000, .Risk = AppCommandRisk.ReadsUserData,
+                .Idempotent = True, .Since = since, .Remote = AppManifestRemote.Grant(since)}
+            read.Returns.Add(New AppManifestReturn With {.Name = "sample", .Kind = AppArgumentKind.String, .Description = "the constant " & SampleValue})
             read.ExitCodes.Add(Ex(0, "answered"))
-            read.Examples.Add(New CommandExample With {.Shell = "cmd", .Line = "start /wait FastMediaSorter_LITE.exe " & ReadVerb, .Expect = "exit 0"})
+            read.Examples.Add(New AppManifestExample With {.Shell = "cmd", .Line = "start /wait FastMediaSorter_LITE.exe " & ReadVerb, .Expect = "exit 0"})
             manifest.Commands.Add(read)
 
-            Dim confirm As New CommandSpec With {
+            Dim confirm As New AppManifestCommand With {
                 .Name = ConfirmVerb, .Summary = "Change nothing and answer done; the test build's verb that always asks the person on the device.",
-                .Synopsis = ConfirmVerb, .ColdStart = "refuse", .TimeoutMs = 5000, .Risk = CommandRisk.Safe,
-                .Idempotent = True, .Since = since, .Remote = CommandRemote.Device(since)}
+                .Synopsis = ConfirmVerb, .ColdStart = AppColdStart.Refuse, .TimeoutMs = 5000, .Risk = AppCommandRisk.Safe,
+                .Idempotent = True, .Since = since, .Remote = AppManifestRemote.Device(since)}
             confirm.ExitCodes.Add(Ex(0, "answered"))
-            confirm.Examples.Add(New CommandExample With {.Shell = "cmd", .Line = "start /wait FastMediaSorter_LITE.exe " & ConfirmVerb, .Expect = "exit 0"})
+            confirm.Examples.Add(New AppManifestExample With {.Shell = "cmd", .Line = "start /wait FastMediaSorter_LITE.exe " & ConfirmVerb, .Expect = "exit 0"})
             manifest.Commands.Add(confirm)
         End Sub
 

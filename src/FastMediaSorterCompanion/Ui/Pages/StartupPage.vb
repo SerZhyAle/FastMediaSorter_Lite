@@ -63,7 +63,7 @@ Friend NotInheritable Class StartupPage
                 .Tone = Function() Tone.Danger,
                 .VisibleWhen = Function() Not packaged AndAlso st.AutostartNote.Length > 0},
             New BoolSetting("chkOpenOnStart", Localization.T("Открывать окно менеджера при запуске")) With {
-                .Description = Localization.T("Без галочки любой запуск программы оставляет только значок рядом с часами - окно открывается двойным щелчком по нему. С галочкой окно открывается сразу."),
+                .Description = Localization.T("Запуск вручную всегда открывает окно. Без галочки запуск от другой программы оставляет только значок рядом с часами - окно открывается двойным щелчком по нему. С галочкой окно открывается сразу."),
                 .Key = "Share_OpenWindowOnStartup",
                 .Read = Function() st.OpenWindowOnStart,
                 .Write = Sub(v)
@@ -111,6 +111,7 @@ Friend NotInheritable Class StartupPage
                 .Write = Sub(v) st.SetLanguage(v)}}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Groups = New SettingGroup() {
                 New SettingGroup("startup", "") With {.Collapsible = False, .Rows = rows}},
             .Refresh = Function(ct) Task.Run(Sub() st.Reload(), ct),

@@ -34,7 +34,8 @@ $scaleList = @(Split-UiList $Scales | ForEach-Object {
         [int]$_ })
 
 $programs = Get-UiWindowPrograms
-$known = @($programs.viewer + $programs.manager + $programs.fixture)
+# external-control is declared by both programs, so neither program list carries it.
+$known = @($programs.viewer + $programs.manager + $programs.fixture + 'external-control')
 if (-not $All -and -not $Window) { throw 'name a window with -Window or pass -All' }
 $wanted = if ($All) { $known | Where-Object { $_ -notin 'hotkeys', 'kit-fixture' } } else { $Window }
 $unknown = @($wanted | Where-Object { $_ -notin $known })

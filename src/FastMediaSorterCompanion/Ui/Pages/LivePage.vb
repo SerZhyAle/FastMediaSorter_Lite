@@ -42,6 +42,7 @@ Friend NotInheritable Class LivePage
         groups.Add(OptionsGroup(ctx, m, s))
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Groups = groups.ToArray(),
             .DraftSets = New DraftSet() {
                 New DraftSet("live_network", Localization.T("Применить"), Function(v) ApplyNetworkAsync(ctx, v, s)) With {
@@ -57,11 +58,24 @@ Friend NotInheritable Class LivePage
             .Summary = Function() m.AirSummary(),
             .Commands = New KitCommand() {AirToggle(ctx)},
             .Rows = New SettingBase() {
-                New StateSetting("air_state", Localization.T("Состояние")) With {
-                    .Description = Localization.T("Трансляция начинается только вашей командой на этой странице."),
+                New InfoSetting("air_own_devices", "") With {
                     .HelpAnchor = "air",
-                    .Text = Function() m.AirStateText(),
+                    .Value = Function() m.OwnDevicesText(),
+                    .Tone = Function() If(m.OnAir, Tone.Ok, Tone.Info),
+                    .VisibleWhen = Function() m.ShowOwnDevicesNotice},
+                New StateSetting("air_state", Localization.T("Состояние")) With {
+                    .HelpAnchor = "air",
+                    .Text = Function() AirStateRowText(m),
                     .Tone = Function() If(m.OnAir OrElse m.Casting, Tone.Info, Tone.Neutral)},
+                New InfoSetting("air_server", Localization.T("Сервер обмена")) With {
+                    .HelpAnchor = "air",
+                    .Value = Function() m.ServerLine().Text,
+                    .Tone = Function() ServerLineTone(m),
+                    .VisibleWhen = Function() m.OnAir},
+                New InfoSetting("air_source", Localization.T("Что передавать")) With {
+                    .HelpAnchor = "air",
+                    .Value = Function() m.SourceSummary(),
+                    .Tone = Function() If(m.SourceChosen, Tone.Neutral, Tone.Warning)},
                 New InfoSetting("air_time", Localization.T("Время в эфире")) With {
                     .HelpAnchor = "air",
                     .Value = Function() If(m.OnAir, m.ElapsedNowText(), "0:00:00")},
@@ -82,11 +96,25 @@ Friend NotInheritable Class LivePage
                     .VisibleWhen = Function() Not m.OnAir AndAlso m.LastRefusal.Length > 0}}}
     End Function
 
+    Private Shared Function ServerLineTone(m As LiveBroadcastPageModel) As Tone
+        Select Case m.ServerLine().Tone
+            Case LiveServerTone.Listed : Return Tone.Ok
+            Case LiveServerTone.Failed : Return Tone.Warning
+            Case Else : Return Tone.Info
+        End Select
+    End Function
+
+    ''' <summary>FMSWIN-1596: shows the manual-start note only while idle; omitted while on air or casting.</summary>
+    Friend Shared Function AirStateRowText(m As LiveBroadcastPageModel) As String
+        If m.OnAir OrElse m.Casting Then Return m.AirStateText()
+        Return m.AirStateText() & " " & Localization.T("Трансляция начинается только вашей командой на этой странице.")
+    End Function
+
     ''' <summary>The one air_toggle object: the page's group strip, the chip (16-E) and the overview row share it.</summary>
     Friend Shared Function AirToggle(ctx As ManagerPageContext) As KitCommand
         If ctx.LiveAirToggle IsNot Nothing Then Return ctx.LiveAirToggle
         Dim m As LiveBroadcastPageModel = ctx.Live
-        ctx.LiveAirToggle = New KitCommand("air_toggle", Localization.T("Начать трансляцию"), Function(c) ToggleAsync(c, m)) With {
+        ctx.LiveAirToggle = New KitCommand("air_toggle", Localization.T("Начать трансляцию"), Function(c) ToggleAsync(c, m, ctx)) With {
             .Rank = CommandRank.Primary,
             .Place = CommandPlace.Bar,
             .LiveCaption = Function() If(m.OnAir, Localization.T("Остановить трансляцию"), Localization.T("Начать трансляцию")),
@@ -97,12 +125,19 @@ Friend NotInheritable Class LivePage
         Return ctx.LiveAirToggle
     End Function
 
-    Private Shared Async Function ToggleAsync(c As CommandContext, m As LiveBroadcastPageModel) As Task
+    Private Shared Async Function ToggleAsync(c As CommandContext, m As LiveBroadcastPageModel, ctx As ManagerPageContext) As Task
         Dim session As LiveBroadcastSession = LiveBroadcastSession.Current
         If m.OnAir Then
             session.Stop()
             If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
             Return
+        End If
+        If Not m.SourceChosen Then
+            If c.Session Is Nothing Then Return
+            Dim choice As DialogOutcome = Await c.Session.ShowAsync(ChooseSourceQuestion())
+            If choice Is Nothing OrElse Not choice.IsAffirmative Then Return
+            LivePageSource.ApplyKind(ctx, m, choice.AnswerId)
+            Await c.Session.RefreshAsync()
         End If
         Dim need As RelayConsentNeed = session.RelayConsentNeed()
         If need IsNot Nothing Then
@@ -143,6 +178,20 @@ Friend NotInheritable Class LivePage
         Await c.Session.RefreshAsync()
         ' A start attempt adds rows to the page: bring the status and its Start/Stop button back into view.
         c.Session.Navigate("live", "air")
+    End Function
+
+    ''' <summary>FMSWIN-1595: asks which source to broadcast when the user clicks Start before choosing one.</summary>
+    Friend Shared Function ChooseSourceQuestion() As QuestionDialog
+        Return New QuestionDialog("live_choose_source",
+                                  Localization.T("Что передавать"),
+                                  Localization.T("Выберите источник для начала трансляции.")) With {
+            .Severity = Tone.Info,
+            .Answers = New DialogAnswer() {
+                New DialogAnswer("cancel", Localization.T("Отмена"), AnswerRole.Cancel) With {.IsDefault = True},
+                New DialogAnswer("screen", Localization.T("Экран"), AnswerRole.Affirmative),
+                New DialogAnswer("system", Localization.T("Системный звук"), AnswerRole.Affirmative),
+                New DialogAnswer("camera", Localization.T("Камера"), AnswerRole.Affirmative),
+                New DialogAnswer("microphone", Localization.T("Микрофон"), AnswerRole.Affirmative)}}
     End Function
 
     ''' <summary>FMSWIN-0835: one-button prompt when the live broadcast runtime is not yet on disk.</summary>

@@ -6,6 +6,7 @@ Imports System.Drawing.Drawing2D
 Imports System.Drawing.Imaging
 Imports System.IO
 Imports System.Runtime.InteropServices
+Imports System.Threading
 
 ' Thumbnails from the shell, with a decode of our own when the shell has none
 ' (005_SPECIFICATION_THUMBNAIL_GRID_TRIAGE_DOTNET10.md PG-3).
@@ -103,6 +104,29 @@ Friend Module ShellThumbnails
 
     Private ReadOnly IID_IShellItemImageFactory As New Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")
 
+    ' FMSWIN-1613: the FIRST shell item of the process is made by one thread alone. The loader starts two workers at once,
+    ' and two first calls together sometimes fault inside Windows (0xC0000005 in ntdll), which no Catch stops. Only the
+    ' first call queues: later ones run side by side, so a dead network path never holds the other worker.
+    Private ReadOnly firstItem As New Object()
+    Private firstItemMade As Integer
+
+    Private Function MakeItem(path As String) As IShellItemImageFactory
+        Dim iid As Guid = IID_IShellItemImageFactory
+        Dim factory As IShellItemImageFactory = Nothing
+        If Volatile.Read(firstItemMade) <> 0 Then
+            SHCreateItemFromParsingName(path, IntPtr.Zero, iid, factory)
+            Return factory
+        End If
+        SyncLock firstItem
+            Try
+                SHCreateItemFromParsingName(path, IntPtr.Zero, iid, factory)
+            Finally
+                Volatile.Write(firstItemMade, 1)
+            End Try
+        End SyncLock
+        Return factory
+    End Function
+
     ''' <summary>
     ''' The shell's thumbnail of <paramref name="path"/>, at most <paramref name="px"/> on its
     ''' longer side, or Nothing. <paramref name="cachedOnly"/> asks for what the system already
@@ -115,8 +139,7 @@ Friend Module ShellThumbnails
         Dim factory As IShellItemImageFactory = Nothing
         Dim handle As IntPtr = IntPtr.Zero
         Try
-            Dim iid As Guid = IID_IShellItemImageFactory
-            SHCreateItemFromParsingName(path, IntPtr.Zero, iid, factory)
+            factory = MakeItem(path)
             If factory Is Nothing Then Return Nothing
 
             Dim flags As Integer = SIIGBF_THUMBNAILONLY Or SIIGBF_BIGGERSIZEOK

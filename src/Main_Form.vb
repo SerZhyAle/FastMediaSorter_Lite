@@ -49,6 +49,15 @@ Public Class Main_Form
 #End If
     End Sub
 
+#If Not NETFRAMEWORK Then
+    Protected Overrides ReadOnly Property ShowWithoutActivation As Boolean
+        Get
+            If ViewerStartCheck.IsActive Then Return True
+            Return MyBase.ShowWithoutActivation
+        End Get
+    End Property
+#End If
+
     ' MEDIA-VIEWER rule 5: the slideshow interval is at least 1 s, including the repeated-start
     ' halving of the running interval (the stored preference stays unchanged). It was 30 ms, which
     ' flashes pictures at about 30 Hz.

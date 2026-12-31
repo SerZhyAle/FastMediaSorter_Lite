@@ -142,6 +142,16 @@ func TestFileReading(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// one leading byte-order mark only: a second one, or one that does not lead the file, is refused
+	const mark = "\xEF\xBB\xBF"
+	for name, text := range map[string]string{"two marks": mark + mark + line, "mark after a blank line": "\n" + mark + line} {
+		if _, err := ParseFile([]byte(text)); RefusedOf(err) != RefusedNotAString {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := Parse(mark + mark + line); RefusedOf(err) != RefusedNotAString {
+		t.Errorf("two marks in a text: %v", err)
+	}
 	if _, err := ParseFile([]byte(line + "\n" + line)); RefusedOf(err) != RefusedFileLines {
 		t.Errorf("two lines: %v", err)
 	}

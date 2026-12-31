@@ -88,6 +88,34 @@ Friend NotInheritable Class RemoteScheduleDefinition
 
 End Class
 
+' DEVICE-EXCHANGE 1.50 item JJ: the cause tokens of state.haltReason and runs[].reason.
+Friend Module RemoteScheduleReasons
+
+    Friend Const SourceMissing As String = "source-missing"
+    Friend Const SourceUnreachable As String = "source-unreachable"
+    Friend Const SourceDenied As String = "source-denied"
+    Friend Const DestinationMissing As String = "destination-missing"
+    Friend Const DestinationUnreachable As String = "destination-unreachable"
+    Friend Const DestinationDenied As String = "destination-denied"
+    Friend Const ResourceRemoved As String = "resource-removed"
+    Friend Const PinRequired As String = "pin-required"
+    Friend Const PermissionRequired As String = "permission-required"
+    Friend Const DiskFull As String = "disk-full"
+    Friend Const InvalidDefinition As String = "invalid-definition"
+
+    ''' <summary>The token when it is one of the vocabulary, else "": an unknown cause is read as no cause.</summary>
+    Friend Function Known(token As String) As String
+        Select Case If(token, String.Empty)
+            Case SourceMissing, SourceUnreachable, SourceDenied, DestinationMissing, DestinationUnreachable,
+                 DestinationDenied, ResourceRemoved, PinRequired, PermissionRequired, DiskFull, InvalidDefinition
+                Return token
+            Case Else
+                Return String.Empty
+        End Select
+    End Function
+
+End Module
+
 Friend NotInheritable Class RemoteScheduleState
 
     Public Property LastRunAt As String = String.Empty
@@ -98,6 +126,7 @@ Friend NotInheritable Class RemoteScheduleState
     Public Property LastFailedCount As Long
     Public Property Running As Boolean
     Public Property Halt As String = "none"
+    Public Property HaltReason As String = String.Empty
 
 End Class
 
@@ -123,15 +152,17 @@ Friend NotInheritable Class RemoteScheduleHistoryRun
     Public ReadOnly Property Outcome As String
     Public ReadOnly Property Files As Long
     Public ReadOnly Property Failed As Long
+    Public ReadOnly Property Reason As String
 
     Public Sub New(startedAt As String, finishedAt As String, trigger As String,
-                   outcome As String, files As Long, failed As Long)
+                   outcome As String, files As Long, failed As Long, Optional reason As String = "")
         Me.StartedAt = If(startedAt, String.Empty)
         Me.FinishedAt = If(finishedAt, String.Empty)
         Me.Trigger = If(trigger, String.Empty)
         Me.Outcome = If(outcome, String.Empty)
         Me.Files = files
         Me.Failed = failed
+        Me.Reason = If(reason, String.Empty)
     End Sub
 
 End Class
@@ -462,7 +493,8 @@ Friend Module RemoteSchedulePayload
                                 ReadText(item, "trigger"),
                                 ReadText(item, "outcome"),
                                 ReadInt64(item, "files"),
-                                ReadInt64(item, "failed")))
+                                ReadInt64(item, "failed"),
+                                RemoteScheduleReasons.Known(ReadText(item, "reason"))))
                         Next
                         reply = New RemoteScheduleReply(RemoteScheduleReplyKind.Ok, requestId, targetDeviceId,
                                                         rawJson:=clearJson, runs:=runs.AsReadOnly())
@@ -555,6 +587,7 @@ Friend Module RemoteSchedulePayload
             state.Running = ReadBool(stateEl, "running")
             Dim halt As String = ReadText(stateEl, "halt")
             If Not String.IsNullOrEmpty(halt) Then state.Halt = halt
+            state.HaltReason = RemoteScheduleReasons.Known(ReadText(stateEl, "haltReason"))
         End If
 
         op = New RemoteScheduleOperation(opId, def, state)

@@ -126,6 +126,7 @@ Friend NotInheritable Class InternetPage
                         Function() ctx.OpenAccessPortal())}}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Refresh = Function(ct) ctx.RefreshInternetAsync(ct),
             .Subscribe = Function(changed) ctx.OnFoldersChanged(changed),
             .Groups = New SettingGroup() {state, router}}

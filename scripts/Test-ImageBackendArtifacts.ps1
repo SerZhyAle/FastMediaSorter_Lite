@@ -82,24 +82,42 @@ foreach ($folder in $folders) {
             $findings.Add("${root}: $(& $rel $file.fullPath) carries SixLabors.ImageSharp")
         }
     }
+    $appDir = Join-Path $root 'app'
+    if (Test-FileDoPath -Path $appDir -PathType Container) {
+        foreach ($depsFile in @(Get-FileDoFiles -Path $appDir -Name '*.deps.json' -Depth 1)) {
+            $depsText = Read-FileDoText -Path $depsFile.fullPath -MaxBytes '16MB'
+            if ($depsText.IndexOf('SixLabors.ImageSharp', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $findings.Add("${root}: $(& $rel $depsFile.fullPath) references SixLabors.ImageSharp")
+            }
+        }
+    }
 
     $x86 = Join-Path $root 'FastMediaSorter_x86.exe'
     $lite = Join-Path $root 'FastMediaSorter_LITE.exe'
     $manager = Join-Path $root 'FastMediaSorterCompanion.exe'
+    $liteAppDll = Join-Path $root 'app\FastMediaSorter_LITE.dll'
+    $managerAppDll = Join-Path $root 'app\FastMediaSorterCompanion.dll'
+    $appMagickNative = Join-Path $root 'app\Magick.Native-Q8-x64.dll'
     $webp = Join-Path $root 'x86\libwebpdecoder.dll'
     $magickNative = Join-Path $root 'Magick.Native-Q8-x64.dll'
     $notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt'
-    $folderCheck = (Test-FileDoPaths -Path @($x86, $lite, $manager, $webp, $magickNative, $notices)).paths
+    $folderCheck = (Test-FileDoPaths -Path @($x86, $lite, $manager, $webp, $magickNative, $notices, $liteAppDll, $managerAppDll, $appMagickNative)).paths
     $hasX86 = $folderCheck[0].exists -and $folderCheck[0].kind -eq 'file'
     $hasLite = $folderCheck[1].exists -and $folderCheck[1].kind -eq 'file'
     $hasManager = $folderCheck[2].exists -and $folderCheck[2].kind -eq 'file'
     $hasWebp = $folderCheck[3].exists -and $folderCheck[3].kind -eq 'file'
     $hasMagickNative = $folderCheck[4].exists -and $folderCheck[4].kind -eq 'file'
     $hasNotices = $folderCheck[5].exists -and $folderCheck[5].kind -eq 'file'
+    $hasLiteAppDll = $folderCheck[6].exists -and $folderCheck[6].kind -eq 'file'
+    $hasManagerAppDll = $folderCheck[7].exists -and $folderCheck[7].kind -eq 'file'
+    $hasAppMagickNative = $folderCheck[8].exists -and $folderCheck[8].kind -eq 'file'
     $programs = @(@($hasX86, $hasLite, $hasManager) | Where-Object { $_ })
     if ($programs.Count -eq 0) { Exit-Verdict $check 2 "none of the three programs is in $root" }
     $inspected += $programs.Count
 
+    if ($hasAppMagickNative) {
+        $findings.Add("${root}: app\Magick.Native-Q8-x64.dll must live at the root, not inside app\")
+    }
     if ($hasX86) {
         if (-not $hasWebp) { $findings.Add("${root}: x86\libwebpdecoder.dll missing beside FastMediaSorter_x86.exe") }
         elseif ($hasPinnedWebp -and (Get-FileDoSha256 -Path $webp) -ne (Get-FileDoSha256 -Path $pinnedWebp)) {
@@ -112,14 +130,37 @@ foreach ($folder in $folders) {
     if ($hasManager -and -not $hasMagickNative) {
         $findings.Add("${root}: Magick.Native-Q8-x64.dll missing beside FastMediaSorterCompanion.exe")
     }
-    if ($hasManager -and $hasMagickNative) {
+    if (($hasLite -or $hasManager) -and $hasMagickNative) {
         # Native binary read: the PE header block (time stamp, section table) identifies this very file.
         $head = [byte[]]::new(1024)
         $stream = [IO.File]::OpenRead($magickNative)
         try { $got = $stream.ReadAtLeast($head, $head.Length, $false) } finally { $stream.Dispose() }
         if ($got -lt $head.Length) { $findings.Add("${root}: Magick.Native-Q8-x64.dll is not a library ($got bytes)") }
-        elseif (Test-Carries $manager $head) {
-            $findings.Add("${root}: FastMediaSorterCompanion.exe still bundles Magick.Native-Q8-x64.dll; it must stay a separate, replaceable file")
+        else {
+            if ($hasLite -and (Test-Carries $lite $head)) {
+                $findings.Add("${root}: FastMediaSorter_LITE.exe still bundles Magick.Native-Q8-x64.dll; it must stay a separate, replaceable file")
+            }
+            if ($hasManager -and (Test-Carries $manager $head)) {
+                $findings.Add("${root}: FastMediaSorterCompanion.exe still bundles Magick.Native-Q8-x64.dll; it must stay a separate, replaceable file")
+            }
+            if ($hasLiteAppDll -and (Test-Carries $liteAppDll $head)) {
+                $findings.Add("${root}: app\FastMediaSorter_LITE.dll still bundles Magick.Native-Q8-x64.dll; it must stay a separate, replaceable file")
+            }
+            if ($hasManagerAppDll -and (Test-Carries $managerAppDll $head)) {
+                $findings.Add("${root}: app\FastMediaSorterCompanion.dll still bundles Magick.Native-Q8-x64.dll; it must stay a separate, replaceable file")
+            }
+        }
+    }
+    if ($hasLiteAppDll -or $hasManagerAppDll) {
+        $parentDir = Split-Path $root -Parent
+        $isServerViewerOverlay = (-not $hasManager -and $parentDir -and (Test-FileDoPath -Path (Join-Path $parentDir 'app\FastMediaSorterCompanion.dll') -PathType Leaf))
+        foreach ($magickDll in @('Magick.NET-Q8-x64.dll', 'Magick.NET.Core.dll')) {
+            $localPath = Join-Path $appDir $magickDll
+            $parentPath = if ($isServerViewerOverlay) { Join-Path $parentDir "app\$magickDll" } else { '' }
+            $present = (Test-FileDoPath -Path $localPath -PathType Leaf) -or ($parentPath -and (Test-FileDoPath -Path $parentPath -PathType Leaf))
+            if (-not $present) {
+                $findings.Add("${root}: app\$magickDll missing in shared-runtime layout")
+            }
         }
     }
 

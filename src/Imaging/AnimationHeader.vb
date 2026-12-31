@@ -307,7 +307,8 @@ Friend Module AnimationHeader
     ''' An ANMF payload (16 bytes of frame header, then the frame's chunks) as a still WEBP. The
     ''' frame's chunks are copied verbatim; only the RIFF and VP8X headers are new.
     ''' </summary>
-    Private Function BuildStillFromFrame(frame As Byte()) As WebpFirstFrame
+    Friend Function BuildStillFromFrame(frame As Byte()) As WebpFirstFrame
+        If frame Is Nothing OrElse frame.Length < 16 Then Return Nothing
         Dim x As Integer = 2 * LittleEndian24(frame, 0)
         Dim y As Integer = 2 * LittleEndian24(frame, 3)
         Dim width As Integer = 1 + LittleEndian24(frame, 6)
@@ -347,6 +348,7 @@ Friend Module AnimationHeader
                 body.Write(frame, alphOffset, alphLength)
             End If
             body.Write(frame, bitstreamOffset, bitstreamLength)
+            If (bitstreamLength And 1) = 1 Then body.WriteByte(0)
 
             Dim riffSize As Long = 4L + body.Length
             output.Write(New Byte() {&H52, &H49, &H46, &H46}, 0, 4)

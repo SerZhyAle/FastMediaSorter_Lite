@@ -132,4 +132,20 @@ Public Class ShellActionsTests
         Assert.Equal("page=network", store(SettingsRoutes.SftpContextKey))
     End Sub
 
+    <Fact>
+    Public Sub FirewallRepair_QuestionFor_supports_portless_block_rule_repair_and_TrayContext_wires_confirm()
+        Dim userQ = FirewallRepair.QuestionFor(serviceHost:=False, port:=0)
+        Assert.False(String.IsNullOrWhiteSpace(userQ.Title))
+        Assert.False(String.IsNullOrWhiteSpace(userQ.Prompt))
+        Assert.DoesNotContain("{0}", userQ.Prompt)
+
+        Dim svcQ = FirewallRepair.QuestionFor(serviceHost:=True, port:=0)
+        Assert.False(String.IsNullOrWhiteSpace(svcQ.Title))
+        Assert.False(String.IsNullOrWhiteSpace(svcQ.Prompt))
+        Assert.DoesNotContain("{0}", svcQ.Prompt)
+
+        Dim trayCode As String = ExchangeTestSupport.ReadSource("TrayContext.vb")
+        Assert.Contains("ShellActions.ConfirmPortRepair = AddressOf ConfirmPortRepairPrompt", trayCode)
+    End Sub
+
 End Class

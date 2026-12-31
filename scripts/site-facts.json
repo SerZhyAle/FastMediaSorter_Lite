@@ -1093,7 +1093,7 @@
       },
       "zip-companion": {
         "file": ".github/workflows/release.yml",
-        "pattern": "Copy-Item \\$companionExe \\$stage",
+        "pattern": "Copy-Item \\$companionExe \\(Join-Path \\$stage 'FastMediaSorterCompanion\\.exe'\\)",
         "what": "the portable ZIP stage carries the Share Manager"
       },
       "zip-filedo": {
@@ -1128,7 +1128,7 @@
       },
       "server-share-required": {
         "file": "publishing/installer/FastMediaSorterServer.iss",
-        "pattern": "(?m)^Source: \"\\{#SourceDir\\}\\\\\\{#CompanionExe\\}\"; DestDir: \"\\{app\\}\"; Flags: ignoreversion\\s*$",
+        "pattern": "(?m)^Source: \"\\{#SourceDir\\}\\\\\\{#CompanionExe\\}\"; DestDir: \"\\{app\\}\"; Flags: ignoreversion( restartreplace)?\\s*$",
         "what": "the Share Manager is laid down by the Server edition with no component condition"
       },
       "server-filedo-ticked": {

@@ -12,6 +12,7 @@ Imports System.Threading
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
 Imports Xunit
+Imports Sza.AppCommandsKit
 
 Namespace Companion.Tests
 
@@ -22,6 +23,13 @@ Namespace Companion.Tests
     ''' </summary>
     <Collection(UiLanguageCollection.Name)>
     Public Class ScheduledRemoteRequesterTests
+
+    Private Shared Function ParseKit(words As String(), ByRef parsed As AppParsedCommand) As AppCommandRefusal
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(
+            ShareManagerCommandTable.BuildForParse(), words, AppCommandsProtocol.FmsParseOptions)
+        parsed = result.Parsed
+        Return result.Refusal
+    End Function
 
         Private Shared Function MakeDef() As RemoteScheduleDefinition
             Return New RemoteScheduleDefinition With {
@@ -251,34 +259,33 @@ Namespace Companion.Tests
 
         <Fact>
         Public Sub CliValidation_EnforcesRemoteScheduleArgumentsAndTimeouts()
-            Dim m As CommandManifest = ShareManagerCommandTable.Build()
-            Dim refusal As ParseRefusal = Nothing
+            Dim refusal As AppCommandRefusal = Nothing
 
-            Dim placesOk As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"schedule", "remote-places", "--device", "Phone", "--timeout", "45"}, m, placesOk))
+            Dim placesOk As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"schedule", "remote-places", "--device", "Phone", "--timeout", "45"}, placesOk))
             Assert.True(ShareManagerRemoteScheduleCli.ValidateArguments(placesOk, refusal))
             Assert.Equal(60000L, ShareManagerRemoteScheduleCli.ClientWaitBoundMs(placesOk))
 
-            Dim badTimeout As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"schedule", "remote-list", "--device", "Phone", "--timeout", "91"}, m, badTimeout))
+            Dim badTimeout As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"schedule", "remote-list", "--device", "Phone", "--timeout", "91"}, badTimeout))
             Assert.False(ShareManagerRemoteScheduleCli.ValidateArguments(badTimeout, refusal))
-            Assert.Equal("--timeout", refusal.Token)
+            Assert.Equal("--timeout", refusal.OffendingWord)
 
-            Dim badReqId As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"schedule", "remote-delete", "--device", "Phone", "--operation-id", "op1", "--request-id", "bad id"}, m, badReqId))
+            Dim badReqId As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"schedule", "remote-delete", "--device", "Phone", "--operation-id", "op1", "--request-id", "bad id"}, badReqId))
             Assert.False(ShareManagerRemoteScheduleCli.ValidateArguments(badReqId, refusal))
-            Assert.Equal("--request-id", refusal.Token)
+            Assert.Equal("--request-id", refusal.OffendingWord)
 
-            Dim saveCreateOk As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"schedule", "remote-save", "--device", "Phone", "--action", "copy",
-                                                 "--source-resource", "r1", "--dest-resource", "r2", "--at", "02:00", "--interval", "1440"}, m, saveCreateOk))
+            Dim saveCreateOk As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"schedule", "remote-save", "--device", "Phone", "--action", "copy",
+                                                 "--source-resource", "r1", "--dest-resource", "r2", "--at", "02:00", "--interval", "1440"}, saveCreateOk))
             Assert.True(ShareManagerRemoteScheduleCli.ValidateArguments(saveCreateOk, refusal))
 
-            Dim saveLowInterval As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"schedule", "remote-save", "--device", "Phone", "--action", "copy",
-                                                 "--source-resource", "r1", "--dest-resource", "r2", "--at", "02:00", "--interval", "5"}, m, saveLowInterval))
+            Dim saveLowInterval As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"schedule", "remote-save", "--device", "Phone", "--action", "copy",
+                                                 "--source-resource", "r1", "--dest-resource", "r2", "--at", "02:00", "--interval", "5"}, saveLowInterval))
             Assert.False(ShareManagerRemoteScheduleCli.ValidateArguments(saveLowInterval, refusal))
-            Assert.Equal("--interval", refusal.Token)
+            Assert.Equal("--interval", refusal.OffendingWord)
 
             Dim tmpDir As String = Path.Combine(Path.GetTempPath(), "fms_sched_cli_" & Guid.NewGuid().ToString("N"))
             Directory.CreateDirectory(tmpDir)
@@ -286,14 +293,14 @@ Namespace Companion.Tests
                 Dim defPath As String = Path.Combine(tmpDir, "def.json")
                 File.WriteAllText(defPath, "{""action"":""copy"",""unknownMember"":true}")
 
-                Dim defFileOk As ParsedCommand = Nothing
-                Assert.Null(CommandLineParser.Parse({"schedule", "remote-save", "--device", "Phone", "--definition-file", defPath}, m, defFileOk))
+                Dim defFileOk As AppParsedCommand = Nothing
+                Assert.Null(ParseKit({"schedule", "remote-save", "--device", "Phone", "--definition-file", defPath}, defFileOk))
                 Assert.True(ShareManagerRemoteScheduleCli.ValidateArguments(defFileOk, refusal, tmpDir))
 
-                Dim bothFlags As ParsedCommand = Nothing
-                Assert.Null(CommandLineParser.Parse({"schedule", "remote-save", "--device", "Phone", "--definition-file", defPath, "--action", "copy"}, m, bothFlags))
+                Dim bothFlags As AppParsedCommand = Nothing
+                Assert.Null(ParseKit({"schedule", "remote-save", "--device", "Phone", "--definition-file", defPath, "--action", "copy"}, bothFlags))
                 Assert.False(ShareManagerRemoteScheduleCli.ValidateArguments(bothFlags, refusal, tmpDir))
-                Assert.Equal("--definition-file", refusal.Token)
+                Assert.Equal("--definition-file", refusal.OffendingWord)
             Finally
                 Try : Directory.Delete(tmpDir, True) : Catch : End Try
             End Try

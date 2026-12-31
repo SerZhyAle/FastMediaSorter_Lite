@@ -6,6 +6,7 @@ Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ' FMSWIN-0373 P5 (REMOTE-CONTROL 0.6): the tray context as the host of the remote command runner (Core/RemoteCommandRunner.vb). A request from another
 ' device of the account is decided by the command target; what runs here is only its verb - through ExecuteAppCommandAsync, the executor the local
@@ -41,9 +42,11 @@ Partial Friend NotInheritable Class TrayContext
         ExchangeDeviceHost.InheritedCommandDevicesHandler = AddressOf OnInheritedCommandDevices
         ExchangeDeviceHost.CircleJoinNoticeHandler = AddressOf OnCircleJoinNotice
         ExchangeDeviceHost.CircleSasPromptHandler = AddressOf OnCircleSasPromptAsync
+        AddHandler ShareServing.Current.Changed, AddressOf OnShareServingChangedForPeerCopy
     End Sub
 
     Private Sub UnregisterRemoteCommandHost()
+        RemoveHandler ShareServing.Current.Changed, AddressOf OnShareServingChangedForPeerCopy
         ExchangeDeviceHost.CircleSasPromptHandler = Nothing
         ExchangeDeviceHost.CircleJoinNoticeHandler = Nothing
         ExchangeDeviceHost.InheritedCommandDevicesHandler = Nothing
@@ -93,14 +96,35 @@ Partial Friend NotInheritable Class TrayContext
                 If _disposed Then Return
                 KitWindows.EnsureApp()
                 Dim cmds As Sza.UiKit.Model.KitCommand() = Array.Empty(Of Sza.UiKit.Model.KitCommand)()
-                If notice.ActionElementId.Length > 0 AndAlso notice.ActionCaption.Length > 0 AndAlso notice.TargetDeviceId.Length > 0 Then
+                If notice.ActionElementId.Length > 0 AndAlso notice.ActionCaption.Length > 0 Then
                     Dim captured As ManagerJoinNotice = notice
                     cmds = New Sza.UiKit.Model.KitCommand() {
                         New Sza.UiKit.Model.KitCommand(captured.ActionElementId, captured.ActionCaption,
                             Async Function(c)
-                                Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
-                                If agent Is Nothing Then Return
-                                Await agent.RemoveCircleMemberAsync(captured.TargetDeviceId, CancellationToken.None)
+                                If captured.IsSamePc AndAlso captured.TargetDeviceId.Length > 0 Then
+                                    Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                                    If agent Is Nothing Then Return
+                                    Await agent.RemoveCircleMemberAsync(captured.TargetDeviceId, CancellationToken.None)
+                                ElseIf String.Equals(captured.ActionElementId, ExternalControlElementIds.NoticeDevicesAddedShow, StringComparison.Ordinal) Then
+                                    ShowShareMainKit(ExternalControlElementIds.MyDevices)
+                                ElseIf String.Equals(captured.ActionElementId, ExternalControlElementIds.NoticeDeviceAddedRemove, StringComparison.Ordinal) AndAlso
+                                       captured.TargetDeviceId.Length > 0 Then
+                                    Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+                                    If agent Is Nothing Then Return
+                                    Dim removeName As String = ExternalControlDialogs.DeviceNameForRemove(captured.TargetDeviceName, String.Empty)
+                                    Dim outcome As Sza.UiKit.Model.DialogOutcome = Sza.UiKit.Dialogs.KitDialogs.Show(
+                                        IntPtr.Zero, ExternalControlDialogs.RemoveMyDeviceQuestion(removeName))
+                                    If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, ExternalControlKeys.MyDevicesRemove, StringComparison.Ordinal) Then Return
+                                    Dim res As ExchangeKitCircleRotationResult = Await agent.RemoveCircleMemberAsync(captured.TargetDeviceId, CancellationToken.None)
+                                    If res IsNot Nothing AndAlso res.Succeeded Then
+                                        KitWindows.EnsureApp()
+                                        Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec(
+                                            ExternalControlElementIds.MyDevicesRemovedDone, Sza.UiKit.Model.NoticeKind.Toast,
+                                            Function() ExternalControlDialogs.RemovedMyDeviceNotice(removeName)) With {
+                                            .Tone = Sza.UiKit.Model.Tone.Ok,
+                                            .Timeout = TimeSpan.FromSeconds(10)})
+                                    End If
+                                End If
                             End Function)}
                 End If
                 Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec(
@@ -150,26 +174,26 @@ Partial Friend NotInheritable Class TrayContext
         Return SingleInstanceProtocol.IsProcessElevated()
     End Function
 
-    Private Function ExecuteRemoteAsync(request As CommandRequest, parsed As ParsedCommand) As Task(Of CommandResponse) Implements IRemoteCommandHost.ExecuteAsync
-        Dim done As New TaskCompletionSource(Of CommandResponse)(TaskCreationOptions.RunContinuationsAsynchronously)
+    Private Function ExecuteRemoteAsync(request As AppCommandRequest, parsed As AppParsedCommand) As Task(Of AppCommandResponse) Implements IRemoteCommandHost.ExecuteAsync
+        Dim done As New TaskCompletionSource(Of AppCommandResponse)(TaskCreationOptions.RunContinuationsAsynchronously)
         Dim context As SynchronizationContext = _uiContext
         If context Is Nothing OrElse _disposed Then
-            done.SetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning, String.Empty))
+            done.SetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.NotRunning, String.Empty))
             Return done.Task
         End If
         context.Post(
             Async Sub(state As Object)
                 Try
                     If _disposed Then
-                        done.TrySetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning, String.Empty))
+                        done.TrySetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.NotRunning, String.Empty))
                     ElseIf AppCommandBusy() AndAlso Not ShareManagerCommandTable.IgnoresBusy(request.Command) Then
-                        done.TrySetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.Busy, String.Empty))
+                        done.TrySetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Busy, String.Empty))
                     Else
                         done.TrySetResult(Await ExecuteAppCommandAsync(request, parsed))
                     End If
                 Catch ex As Exception
                     AppFileLogger.LogException("Remote command", ex)
-                    done.TrySetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, String.Empty))
+                    done.TrySetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], String.Empty))
                 End Try
             End Sub, Nothing)
         Return done.Task
@@ -179,53 +203,56 @@ Partial Friend NotInheritable Class TrayContext
         PostToUi(AddressOf ExitApplication)
     End Sub
 
-    Private Function ExecuteShareAddAsync(request As CommandRequest, folder As String, publishThisFolder As Boolean,
-                                        ct As CancellationToken) As Task(Of CommandResponse) Implements IRemoteShareAddHost.ExecuteShareAddAsync
-        Dim done As New TaskCompletionSource(Of CommandResponse)(TaskCreationOptions.RunContinuationsAsynchronously)
+    Private Sub OnShareServingChangedForPeerCopy(sender As Object, e As EventArgs)
+        Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+        If agent Is Nothing Then Return
+        Dim roots As IReadOnlyList(Of ShareFolder) = If(ShareServing.Current.LastStatus Is Nothing, Nothing, ShareServing.Current.LastStatus.Roots)
+        agent.NotifyPeerCopyServedFoldersChanged(roots)
+    End Sub
+
+    Private Function ExecuteShareAddAsync(request As AppCommandRequest, folder As String, publishThisFolder As Boolean,
+                                        ct As CancellationToken) As Task(Of AppCommandResponse) Implements IRemoteShareAddHost.ExecuteShareAddAsync
+        Dim done As New TaskCompletionSource(Of AppCommandResponse)(TaskCreationOptions.RunContinuationsAsynchronously)
         Dim context As SynchronizationContext = _uiContext
         If context Is Nothing OrElse _disposed Then
-            done.SetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning, String.Empty))
+            done.SetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.NotRunning, String.Empty))
             Return done.Task
         End If
         context.Post(
             Async Sub(state As Object)
                 Try
                     If _disposed Then
-                        done.TrySetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.NotRunning, String.Empty))
+                        done.TrySetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.NotRunning, String.Empty))
                     Else
                         done.TrySetResult(Await ExecuteRemoteShareAddAsync(request, folder, publishThisFolder, ct))
                     End If
                 Catch ex As Exception
                     AppFileLogger.LogException("Remote command: share add", ex)
-                    done.TrySetResult(CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, String.Empty))
+                    done.TrySetResult(AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], String.Empty))
                 End Try
             End Sub, Nothing)
         Return done.Task
     End Function
 
-    Private Async Function ExecuteRemoteShareAddAsync(request As CommandRequest, folder As String, publishThisFolder As Boolean,
-                                                      ct As CancellationToken) As Task(Of CommandResponse)
+    Private Async Function ExecuteRemoteShareAddAsync(request As AppCommandRequest, folder As String, publishThisFolder As Boolean,
+                                                      ct As CancellationToken) As Task(Of AppCommandResponse)
         Dim canonical As String = LaunchArguments.ResolveFolder(folder, If(request.WorkingDir, String.Empty))
         If canonical.Length = 0 Then
-            Dim invalidResp As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("folder"))
-            invalidResp.RemoteMessage = RemoteShareAdd.InvalidFolderMessage
-            Return invalidResp
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("folder"),
+                                                      remoteMessage:=RemoteShareAdd.InvalidFolderMessage)
         End If
         If ProtectedFolders.ForThisMachine().Covers(canonical) Then
-            Dim protectedResp As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.BadArgument, ShareManagerCommandText.ProtectedFolder())
-            protectedResp.RemoteMessage = RemoteShareAdd.ProtectedFolderMessage
-            Return protectedResp
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.BadArgument, ShareManagerCommandText.ProtectedFolder(),
+                                                      remoteMessage:=RemoteShareAdd.ProtectedFolderMessage)
         End If
         Dim exists As Boolean = Await Task.Run(Function() Directory.Exists(canonical), ct)
         If Not exists Then
-            Dim missingResp As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.TargetMissing, ShareManagerCommandText.FolderNotFound(canonical))
-            missingResp.RemoteMessage = "The requested folder does not exist on this PC."
-            Return missingResp
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.TargetMissing, ShareManagerCommandText.FolderNotFound(canonical),
+                                                      remoteMessage:="The requested folder does not exist on this PC.")
         End If
         If Not ServerFeatures.IsEnabled() OrElse Not WorkerProcess.IsAvailable() Then
-            Dim unavailResp As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.SharingUnavailable())
-            unavailResp.RemoteMessage = "Folder sharing is not enabled on this PC."
-            Return unavailResp
+            Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], ShareManagerCommandText.SharingUnavailable(),
+                                                      remoteMessage:="Folder sharing is not enabled on this PC.")
         End If
 
         Dim status As WorkerStatus = Await ShareController.GetStatusAsync()
@@ -237,9 +264,8 @@ Partial Friend NotInheritable Class TrayContext
             If added Is Nothing OrElse Not added.Done OrElse
                (added.Outcome IsNot Nothing AndAlso
                 (added.Outcome.Kind <> ServeOutcomeKind.Applied OrElse Not String.IsNullOrEmpty(added.Outcome.Refused))) Then
-                Dim failResp As CommandResponse = CommandResponse.ForReason(request.RequestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed())
-                failResp.RemoteMessage = "Could not share the folder on this PC."
-                Return failResp
+                Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.[Error], ShareManagerCommandText.Failed(),
+                                                          remoteMessage:="Could not share the folder on this PC.")
             End If
         End If
 

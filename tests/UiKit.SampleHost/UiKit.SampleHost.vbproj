@@ -20,7 +20,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <PackageReference Include="Sza.UiKit" Version="26.1231.0925" />
     <Compile Include="..\UiKit.NativeConsumer\NativeChoiceTableWindow.vb" Link="NativeChoiceTableWindow.vb" />
   </ItemGroup>
 </Project>

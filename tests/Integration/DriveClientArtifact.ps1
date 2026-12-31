@@ -63,9 +63,40 @@ function New-Exe([string]$folder, [object[]]$pairs, [bool]$marker = $true) {
     $exe
 }
 
+function New-ManagedDll([string]$folder, [string]$fileName, [object[]]$pairs, [bool]$marker = $true) {
+    $dir = Join-Path $work $folder
+    [void](New-FileDoDirectory -Path $dir)
+    $src = Join-Path $dir 'lib.cs'
+    $sb = [Text.StringBuilder]::new()
+    for ($i = 0; $i -lt $pairs.Count; $i += 2) {
+        [void]$sb.AppendLine("[assembly: System.Reflection.AssemblyMetadata(`"$($pairs[$i])`", `"$($pairs[$i + 1])`")]")
+    }
+    [void]$sb.AppendLine('[assembly: System.Reflection.AssemblyMetadata("Unrelated", "value")]')
+    $type = if ($marker) { 'ExchangeDriveClientConfig' } else { 'SomethingElse' }
+    [void]$sb.AppendLine("public class $type { }")
+    [void](Write-FileDoText -Path $src -Text $sb.ToString() -Replace)
+    $dll = Join-Path $dir $fileName
+    $out = & $csc /nologo /target:library "/out:$dll" $src 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "csc failed for ${folder}/${fileName}: $out" }
+    Remove-FileDoItem -Path $src -Permanent
+    $dll
+}
+
 function New-Archive([string]$fileName, [string]$exe, [string]$entryName) {
     $path = Join-Path $work $fileName
     $null = Add-FileDoArchiveEntry -ArchivePath $path -FilePath $exe -NameInArchive $entryName -Create
+    $path
+}
+
+function New-ArchiveMap([string]$fileName, [hashtable]$entries) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction SilentlyContinue
+    $path = Join-Path $work $fileName
+    $zip = [IO.Compression.ZipFile]::Open($path, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($kv in $entries.GetEnumerator()) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, [string]$kv.Value, [string]$kv.Key)
+        }
+    } finally { $zip.Dispose() }
     $path
 }
 
@@ -124,6 +155,33 @@ try {
     Expect 'matches the shell pair'                   0 'matches this shell'             @('-Path', $configured, '-CompareEnvironment') @{ id = $idA; secret = $secretA }
     Expect 'differs from the shell pair'              1 'differs from this shell'        @('-Path', $configured, '-CompareEnvironment') @{ id = $idB; secret = $secretB }
     Expect 'no shell pair to compare with'            2 'not both set'                   @('-Path', $configured, '-CompareEnvironment')
+
+    # Shared-runtime layout (native launcher stub + managed FastMediaSorterCompanion.dll)
+    $sharedDir = Join-Path $work 'shared-layout'
+    $sharedAppDir = Join-Path $sharedDir 'app'
+    [void](New-FileDoDirectory -Path $sharedAppDir)
+    $sharedLauncher = Join-Path $sharedDir 'FastMediaSorterCompanion.exe'
+    Copy-FileDoItem -Source $noMarker -Destination $sharedLauncher -Replace -Permanent
+    $sharedDll = New-ManagedDll 'shared-layout\app' 'FastMediaSorterCompanion.dll' @('FmsDriveClientId', $idA, 'FmsDriveClientSecret', $secretA)
+    $siblingDir = Join-Path $work 'sibling-layout'
+    [void](New-FileDoDirectory -Path $siblingDir)
+    $siblingLauncher = Join-Path $siblingDir 'FastMediaSorterCompanion.exe'
+    Copy-FileDoItem -Source $noMarker -Destination $siblingLauncher -Replace -Permanent
+    [void](New-ManagedDll 'sibling-layout' 'FastMediaSorterCompanion.dll' @('FmsDriveClientId', $idA, 'FmsDriveClientSecret', $secretA))
+    $sharedZip = New-ArchiveMap 'shared.zip' @{ 'FastMediaSorterCompanion.exe' = $sharedLauncher; 'app/FastMediaSorterCompanion.dll' = $sharedDll }
+    $sharedMsix = New-ArchiveMap 'shared.msix' @{ 'FastMediaSorterCompanion.exe' = $sharedLauncher; 'app/FastMediaSorterCompanion.dll' = $sharedDll }
+    $loneLauncher = Join-Path $work 'lone'
+    [void](New-FileDoDirectory -Path $loneLauncher)
+    $loneExe = Join-Path $loneLauncher 'FastMediaSorterCompanion.exe'
+    Copy-FileDoItem -Source $noMarker -Destination $loneExe -Replace -Permanent
+
+    Expect 'shared folder reads app DLL'              0 'client pair present'            @('-Path', $sharedDir)
+    Expect 'shared zip reads app DLL'                 0 'shared.zip!app/'                @('-Path', $sharedZip)
+    Expect 'shared msix reads app DLL'                0 'shared.msix!app/'               @('-Path', $sharedMsix)
+    Expect 'direct launcher resolves app DLL'         0 'client pair present'            @('-Path', $sharedLauncher)
+    Expect 'direct launcher resolves sibling DLL'     0 'client pair present'            @('-Path', $siblingLauncher)
+    Expect 'direct managed DLL path'                  0 'client pair present'            @('-Path', $sharedDll)
+    Expect 'lone launcher without DLL is unreadable'  2 'not readable'                   @('-Path', $loneExe)
 } finally {
     Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }

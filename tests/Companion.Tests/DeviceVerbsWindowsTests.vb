@@ -8,6 +8,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -21,10 +22,10 @@ Public Class DeviceVerbsWindowsTests
 
     Private Const EnumeratorClass As String = "BCDE0395-E52F-467C-8E3D-C4579291692E"
 
-    Private Shared Function Run(ParamArray words As String()) As Task(Of CommandResponse)
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(words, ShareManagerCommandTable.Build(), parsed)
-        Assert.True(refusal Is Nothing, "refused: " & If(refusal Is Nothing, "", refusal.Detail & " " & refusal.Token))
+    Private Shared Function Run(ParamArray words As String()) As Task(Of AppCommandResponse)
+        Dim parsed As AppParsedCommand = Nothing
+        Dim refusal As AppCommandRefusal = KitCommandTestSupport.ParseWords(words, ShareManagerCommandTable.Build(), parsed)
+        Assert.True(refusal Is Nothing, "refused: " & If(refusal Is Nothing, "", AppCommandsProtocol.MapParseDetail(refusal) & " " & AppCommandsProtocol.NormalizeOffendingWord(refusal)))
         Return DeviceVerbs.RunAsync(parsed, "r-748", "test", CancellationToken.None)
     End Function
 
@@ -64,14 +65,14 @@ Public Class DeviceVerbsWindowsTests
     <InlineData("--level", "loud")>
     <InlineData("--delta", "101")>
     Public Async Function A_wrong_volume_value_is_a_bad_argument_with_or_without_an_audio_device(name As String, value As String) As Task
-        Dim parsed As ParsedCommand = Nothing
-        Dim refusal As ParseRefusal = CommandLineParser.Parse(New String() {"device", "volume-set", name & "=" & value}, ShareManagerCommandTable.Build(), parsed)
+        Dim parsed As AppParsedCommand = Nothing
+        Dim refusal As AppCommandRefusal = KitCommandTestSupport.ParseWords(New String() {"device", "volume-set", name & "=" & value}, ShareManagerCommandTable.Build(), parsed)
         If refusal IsNot Nothing Then
-            Assert.Equal(CommandReasons.BadArgument, refusal.Reason)
+            Assert.Equal(AppCommandReason.BadArgument, refusal.Reason)
             Return
         End If
-        Dim response As CommandResponse = Await DeviceVerbs.RunAsync(parsed, "r-748", "test", CancellationToken.None)
-        Assert.Equal(CommandReasons.BadArgument, response.Reason)
+        Dim response As AppCommandResponse = Await DeviceVerbs.RunAsync(parsed, "r-748", "test", CancellationToken.None)
+        Assert.Equal(AppCommandReason.BadArgument, response.Reason)
     End Function
 
     ' ---------------------------------------------------------------- the answer and the words of a request
@@ -82,7 +83,7 @@ Public Class DeviceVerbsWindowsTests
     <InlineData("device power-cancel")>
     Public Async Function The_answer_carries_the_id_of_its_request(verb As String) As Task
         ' The program that started a local command takes only the answer with its own id; any other is no answer (exit 2).
-        Assert.True((Await Run(verb.Split(" "c))).IsAnswerTo("r-748"))
+        Assert.True(AppCommandsProtocol.IsAnswerTo(Await Run(verb.Split(" "c)), "r-748"))
     End Function
 
     <Theory>
@@ -91,8 +92,8 @@ Public Class DeviceVerbsWindowsTests
     Public Sub Another_device_can_turn_the_sound_off_and_on_again(args As String, expected As String)
         Dim words As New List(Of String) From {"device", "volume-set"}
         Assert.True(RemoteCommandAnswers.TryArgWords(args, words))
-        Dim parsed As ParsedCommand = Nothing
-        Assert.Null(CommandLineParser.Parse(words, ShareManagerRemoteTable.Manifest, parsed))
+        Dim parsed As AppParsedCommand = Nothing
+        Assert.Null(KitCommandTestSupport.ParseWords(words, ShareManagerRemoteTable.Manifest, parsed))
         Assert.Equal(expected, parsed.Value("mute"))
     End Sub
 
@@ -100,8 +101,8 @@ Public Class DeviceVerbsWindowsTests
     Public Sub A_text_that_looks_like_an_option_stays_a_text()
         Dim words As New List(Of String) From {"device", "notify"}
         Assert.True(RemoteCommandAnswers.TryArgWords("{""title"":""--sound"",""text"":""a=b""}", words))
-        Dim parsed As ParsedCommand = Nothing
-        Assert.Null(CommandLineParser.Parse(words, ShareManagerRemoteTable.Manifest, parsed))
+        Dim parsed As AppParsedCommand = Nothing
+        Assert.Null(KitCommandTestSupport.ParseWords(words, ShareManagerRemoteTable.Manifest, parsed))
         Assert.Equal("--sound", parsed.Value("title"))
         Assert.Equal("a=b", parsed.Value("text"))
         Assert.False(parsed.Flag("sound"))
@@ -180,21 +181,21 @@ Public Class DeviceVerbsWindowsTests
     <InlineData(True, "Restart was blocked by ThermoHID.exe.")>
     <InlineData(False, "Shutdown was blocked by ThermoHID.exe.")>
     Public Sub Failed_shutdown_response_names_blocking_app_in_message_and_data_for_both_restart_and_shutdown(restart As Boolean, expectedRemote As String)
-        Dim req As New CommandRequest With {.RequestId = "r-758", .Command = If(restart, "device restart", "device shutdown")}
-        Dim resp As CommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, "C:\Vendor\ThermoHID.exe")
-        Assert.Equal(CommandStatus.Failed, resp.Status)
-        Assert.Equal(CommandExit.Failed, resp.ExitCode)
-        Assert.Equal(CommandReasons.OperationFailed, resp.Reason)
+        Dim req As New AppCommandRequest With {.RequestId = "r-758", .Command = If(restart, "device restart", "device shutdown")}
+        Dim resp As AppCommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, "C:\Vendor\ThermoHID.exe")
+        Assert.Equal(AppCommandStatus.Failed, resp.Status)
+        Assert.Equal(AppExitCode.Failed, resp.ExitCode)
+        Assert.Equal(AppCommandReason.[Error], resp.Reason)
         Assert.NotNull(resp.Data)
-        Assert.Equal("ThermoHID.exe", resp.Data.GetString("blockedBy"))
+        Assert.Equal("ThermoHID.exe", AppCommandsProtocol.GetString(resp.Data, "blockedBy"))
         Assert.Contains("ThermoHID.exe", resp.Message)
-        Assert.Equal(expectedRemote, resp.RemoteMessage)
+        Assert.Equal(expectedRemote, AppCommandsProtocol.GetRemoteMessage(resp))
 
-        Dim unknown As CommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, Nothing)
-        Assert.Equal(CommandStatus.Failed, unknown.Status)
-        Assert.Equal(CommandExit.Failed, unknown.ExitCode)
+        Dim unknown As AppCommandResponse = DeviceVerbs.BuildShutdownFailedResponse(req, restart, Nothing)
+        Assert.Equal(AppCommandStatus.Failed, unknown.Status)
+        Assert.Equal(AppExitCode.Failed, unknown.ExitCode)
         Assert.Null(unknown.Data)
-        Assert.NotEmpty(unknown.RemoteMessage)
+        Assert.NotEmpty(AppCommandsProtocol.GetRemoteMessage(unknown))
     End Sub
 
     <Fact>
@@ -398,12 +399,12 @@ Public Class DeviceVerbsWindowsTests
     <InlineData(True, "by-itself", "Restart accepted. The device will return by itself.")>
     <InlineData(False, "after-sign-in", "Restart accepted. The device will return only after somebody signs in on it.")>
     Public Sub BuildRestartAcceptedResponse_preserves_returns_token_and_remote_message(returnsByItself As Boolean, expectedToken As String, expectedRemoteMsg As String)
-        Dim req As New CommandRequest With {.RequestId = "r-759", .Command = "device restart"}
-        Dim resp As CommandResponse = DeviceVerbs.BuildRestartAcceptedResponse(req, returnsByItself)
-        Assert.Equal(CommandStatus.Accepted, resp.Status)
-        Assert.Equal(CommandExit.Done, resp.ExitCode)
-        Assert.Equal(expectedToken, resp.Data.GetString("returns"))
-        Assert.Equal(expectedRemoteMsg, resp.RemoteMessage)
+        Dim req As New AppCommandRequest With {.RequestId = "r-759", .Command = "device restart"}
+        Dim resp As AppCommandResponse = DeviceVerbs.BuildRestartAcceptedResponse(req, returnsByItself)
+        Assert.Equal(AppCommandStatus.Accepted, resp.Status)
+        Assert.Equal(AppExitCode.Done, resp.ExitCode)
+        Assert.Equal(expectedToken, AppCommandsProtocol.GetString(resp.Data, "returns"))
+        Assert.Equal(expectedRemoteMsg, AppCommandsProtocol.GetRemoteMessage(resp))
 
         Dim answer As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(resp)
         Assert.Equal(RemoteControlStatus.Accepted, answer.Status)
@@ -441,13 +442,13 @@ Public Class DeviceVerbsWindowsTests
     <InlineData(True, "switch-off", 12)>
     Public Async Function A_stopped_or_no_longer_permitted_power_verb_is_refused_and_does_not_run(waitedOut As Boolean, reason As String, exitCode As Integer) As Task
         ' screen-off is the harmless one of the class, should this ever run it.
-        Dim parsed As ParsedCommand = Nothing
-        Assert.Null(CommandLineParser.Parse(New String() {"device", "screen-off"}, ShareManagerCommandTable.Build(), parsed))
+        Dim parsed As AppParsedCommand = Nothing
+        Assert.Null(KitCommandTestSupport.ParseWords(New String() {"device", "screen-off"}, ShareManagerCommandTable.Build(), parsed))
         Dim before As DeviceVerbHost = DeviceVerbHosts.Current()
         DeviceVerbHosts.Register(New DeviceVerbHost("test", Nothing, Nothing, New ScriptedGuard() With {.Answer = waitedOut}, Nothing))
         Try
-            Dim response As CommandResponse = Await DeviceVerbs.RunAsync(parsed, "r-748", "test", CancellationToken.None, Function() False)
-            Assert.Equal(CommandStatus.Refused, response.Status)
+            Dim response As AppCommandResponse = Await DeviceVerbs.RunAsync(parsed, "r-748", "test", CancellationToken.None, Function() False)
+            Assert.Equal(AppCommandStatus.Refused, response.Status)
             Assert.Equal(reason, response.Reason)
             Assert.Equal(exitCode, response.ExitCode)
             Dim answer As RemoteControlAnswer = RemoteCommandAnswers.FromResponse(response)
@@ -485,12 +486,12 @@ Public Class DeviceVerbsWindowsTests
 
     <Fact>
     Public Sub The_verbs_that_end_the_session_promise_only_that_Windows_took_them()
-        Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
+        Dim manifest As AppCommandManifest = ShareManagerCommandTable.Build()
         For Each verb As String In {"device sleep", "device hibernate", "device restart", "device shutdown"}
-            Assert.Equal(CommandStatus.Accepted, manifest.Find(verb).Wait)
+            Assert.Equal(AppCommandStatus.Accepted, manifest.Find(verb).Wait)
         Next
         For Each verb As String In {"device lock", "device screen-off"}
-            Assert.Equal(CommandStatus.Done, manifest.Find(verb).Wait)
+            Assert.Equal(AppCommandStatus.Done, manifest.Find(verb).Wait)
             Assert.True(manifest.Find(verb).TimeoutMs >= 20000, verb & " has no room for its countdown of 15 seconds")
         Next
     End Sub

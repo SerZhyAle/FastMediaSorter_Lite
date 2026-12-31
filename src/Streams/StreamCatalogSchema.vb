@@ -5,6 +5,7 @@ Option Explicit On
 Imports System
 Imports System.Collections.Generic
 Imports System.Collections.ObjectModel
+Imports Sza.StreamsKit
 
 Namespace Streams
 
@@ -49,27 +50,7 @@ Namespace Streams
         ''' <summary>
         ''' The 19 canonical columns in exact producer order (STREAM-BANK 2.1 / 03 §1.1).
         ''' </summary>
-        Public ReadOnly ProducerColumns As ReadOnlyCollection(Of String) = New ReadOnlyCollection(Of String)(New String() {
-            "category",
-            "topic",
-            "name",
-            "url",
-            "media_kind",
-            "protocol",
-            "format",
-            "bitrate",
-            "is_live",
-            "https",
-            "language",
-            "country",
-            "homepage",
-            "source_kind",
-            "license_note",
-            "notes",
-            "confidence",
-            "favicon_index",
-            "access"
-        })
+        Public ReadOnly ProducerColumns As ReadOnlyCollection(Of String) = New ReadOnlyCollection(Of String)(New List(Of String)(StreamBankTable.ProducerColumns))
 
         ''' <summary>
         ''' Launchable URL schemes admitted into the published catalog.

@@ -11,6 +11,8 @@ param(
     [Parameter(Mandatory, ParameterSetName = 'ByManifest')][string]$Manifest,
     # Windows the captured package does not ship; their manifest targets are left out.
     [Parameter(ParameterSetName = 'ByManifest')][string[]]$ExcludeWindow,
+    # language:theme combinations to capture instead of the full languages x themes product, such as ru:light,ar:dark.
+    [Parameter(ParameterSetName = 'ByManifest')][string[]]$Pairs,
     [Parameter(ParameterSetName = 'ByWindow')][string[]]$Page,
     [Parameter(ParameterSetName = 'ByWindow')][string[]]$Dialog,
     [string[]]$Theme = 'light',
@@ -35,6 +37,52 @@ $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\UiCapture.ps1')
 trap { Write-Host "  $($_.Exception.Message)"; Exit-Verdict 'Capture-UiWindow' 2 'the script itself failed' }
+
+# The folder of the built programs for a live set; a program without its exe ends the run.
+function Set-CaptureProductDir([string[]]$Programs) {
+    # FMS_UI_CAPTURE_PRODUCT_DIR: another folder with the built programs (a fresh publish or pushed stage dir); the product host reads it too.
+    $dir = if ($ProductDir) { $ProductDir } elseif ($env:FMS_UI_CAPTURE_PRODUCT_DIR) { $env:FMS_UI_CAPTURE_PRODUCT_DIR } else { Join-Path $root 'bin\Release' }
+    # The test host runs from its own folder: a relative folder from the caller means nothing there, so the host gets the full path.
+    $dir = [System.IO.Path]::GetFullPath($dir, (Get-Location).ProviderPath)
+    $env:FMS_UI_CAPTURE_PRODUCT_DIR = $dir
+    foreach ($name in $Programs) {
+        $exeRel = if ($name -eq 'viewer') { 'FastMediaSorter_LITE.exe' } elseif ($name -eq 'manager') { 'FastMediaSorterCompanion.exe' } else {
+            Exit-Verdict 'Capture-UiWindow' 2 "program '$name' has no product host"
+        }
+        if (-not (Test-FileDoPath -Path (Join-Path $dir $exeRel) -PathType Leaf)) {
+            Exit-Verdict 'Capture-UiWindow' 2 "product folder ($dir) has no $exeRel; run the build or pass -ProductDir"
+        }
+    }
+}
+
+# '' means: run the test project; otherwise the pre-built Ui.Tests.dll to run.
+function Resolve-CaptureAssembly([string]$Project) {
+    if ($TestAssembly) {
+        $dll = Resolve-UiTestAssembly -RepoRoot $root -ExplicitPath $TestAssembly
+        if (-not $dll) { Exit-Verdict 'Capture-UiWindow' 2 "pre-built test assembly not found: $TestAssembly" }
+        return $dll
+    }
+    if ((Test-FileDoPath -Path $Project -PathType Leaf) -and (Test-DotnetSdkAvailable)) { return '' }
+    $dll = Resolve-UiTestAssembly -RepoRoot $root
+    if ($dll) { return $dll }
+    if (-not (Test-FileDoPath -Path $Project -PathType Leaf)) {
+        Exit-Verdict 'Capture-UiWindow' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent and no pre-built Ui.Tests.dll was found (pass -TestAssembly)'
+    }
+    Exit-Verdict 'Capture-UiWindow' 2 'dotnet SDK is unavailable and no pre-built Ui.Tests.dll was found (pass -TestAssembly)'
+}
+
+# The verdict of one result file: Code 0 or 2, and the line that says why.
+function Get-CaptureOutcome([string]$ResultFile, [string]$Log) {
+    if (-not (Test-FileDoPath -Path $ResultFile)) { return [pscustomobject]@{ Code = 2; Detail = "capture produced no result file: $Log"; Ok = @() } }
+    $rows = @(Read-FileDoLines -Path $ResultFile | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+    if (-not $rows) { return [pscustomobject]@{ Code = 2; Detail = "capture result file is empty: $Log"; Ok = @() } }
+    $bad = @($rows | Where-Object { $_.status -eq 'blank' }) + @($rows | Where-Object { $_.status -eq 'error' })
+    if ($bad) {
+        $detail = if ($bad[0].detail) { $bad[0].detail } elseif ($bad[0].status -eq 'blank') { 'blank render' } else { "capture error: $Log" }
+        return [pscustomobject]@{ Code = 2; Detail = $detail; Ok = @() }
+    }
+    return [pscustomobject]@{ Code = 0; Detail = ''; Ok = @($rows | Where-Object { $_.status -eq 'ok' }) }
+}
 
 if ($PSCmdlet.ParameterSetName -eq 'ByManifest') {
     $manifestPath = if ([System.IO.Path]::IsPathRooted($Manifest)) { $Manifest } else { Join-Path (Get-Location).Path $Manifest }
@@ -75,51 +123,84 @@ if ($PSCmdlet.ParameterSetName -eq 'ByManifest') {
         }
     }
 
-    $results = [System.Collections.Generic.List[object]]::new()
-    $firstGroup = $true
-    foreach ($grp in $groups) {
-        $entryParam = if ($grp.Kind -eq 'dialog') { '-Dialog' } else { '-Page' }
-        $childArgs = @(
-            '-Window', $grp.Window,
-            $entryParam, ($grp.Entries -join ','),
-            '-Theme', ($mTheme -join ','),
-            '-Scale', ($mScale -join ','),
-            '-Language', ($mLang -join ','),
-            '-Set', $mSet,
-            '-State', $grp.State,
-            '-UiProfile', $mProfile,
-            '-Interface', "$Interface",
-            '-Text', "$Text",
-            '-Shown',
-            '-OutDir', $resolvedOutManifest
-        )
-        if ($NoBuild -or -not $firstGroup) { $childArgs += '-NoBuild' }
-        if ($ProductDir) { $childArgs += @('-ProductDir', $ProductDir) }
-        if ($TestAssembly) { $childArgs += @('-TestAssembly', $TestAssembly) }
-        if ($OwnProfile) { $childArgs += '-OwnProfile' }
-        $firstGroup = $false
-        $res = Invoke-ChildCheck -Script $PSCommandPath -Arguments $childArgs
-        $results.Add($res)
-    }
+    # One test host serves every group: each group and language:theme combination is one request of the batch.
+    if ($mSet -ne 'live' -and -not (Split-UiList $mSet)) { Exit-Verdict 'Capture-UiWindow' 2 'the manifest names no set' }
+    $combos = @(if ($Pairs) {
+            foreach ($pair in @(Split-UiList $Pairs)) {
+                if ($pair -notmatch '^(?<language>[^:]+):(?<theme>light|dark|contrast)$') { throw "-Pairs takes language:theme; got '$pair'" }
+                [pscustomobject]@{ Languages = @($Matches.language); Themes = @($Matches.theme) }
+            }
+        } else { [pscustomobject]@{ Languages = @($mLang); Themes = @($mTheme) } })
+    $work = Join-Path $env:TEMP 'fms-tests'
+    New-FileDoDirectory -Path $work | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $request = Join-Path $work "ui-capture-$stamp.request.json"
+    $log = Join-Path $work "ui-capture-$stamp.log"
+    $treeLabel = Get-TreeLabel $root
+    $index = 0
+    $batch = @(foreach ($grp in $groups) {
+            $index++
+            $resultFile = Join-Path $work "ui-capture-$stamp-$index.results.jsonl"
+            $grp | Add-Member -NotePropertyName ResultFile -NotePropertyValue $resultFile
+            foreach ($combo in $combos) {
+                [ordered]@{
+                    window = $grp.Window
+                    pages = @(if ($grp.Kind -ne 'dialog') { $grp.Entries })
+                    dialogs = @(if ($grp.Kind -eq 'dialog') { $grp.Entries })
+                    themes = @($combo.Themes)
+                    scales = @($mScale | ForEach-Object { [int]$_ })
+                    languages = @($combo.Languages)
+                    sets = @(Split-UiList $mSet)
+                    states = @(Split-UiList $grp.State)
+                    size = 'default'
+                    profile = $mProfile
+                    interface = $Interface
+                    text = $Text
+                    shown = $true
+                    outDir = $resolvedOutManifest
+                    resultFile = $resultFile
+                    treeLabel = $treeLabel
+                }
+            }
+        })
+    if (-not $batch.Count) { Exit-Verdict 'Capture-UiWindow' 2 'every manifest target is excluded' }
+    [void](Write-FileDoText -Path $request -Text ([ordered]@{ shown = $true; batch = $batch } | ConvertTo-Json -Depth 6) -Replace -Encoding 'utf-8')
 
-    # A listed target that nothing can capture is a gap in the release gate, never a pass: a group that answered
-    # NOT APPLICABLE becomes COULD NOT VERIFY here. An intentional gap belongs in the manifest's notCaptured list.
-    foreach ($res in $results) {
-        if ($res.NotApplicable) {
-            $res.Code = 2
-            $res.NotApplicable = $false
-            $res.Verdict = "$($res.Name): COULD NOT VERIFY - a manifest target has no page, set or state to capture (fix the typo or move the gap to notCaptured)"
-            Write-Host $res.Verdict -ForegroundColor Magenta
+    $prevProductDir = $env:FMS_UI_CAPTURE_PRODUCT_DIR
+    $prevOwnProfile = $env:FMS_UI_CAPTURE_OWN_PROFILE
+    try {
+        if ($OwnProfile) { $env:FMS_UI_CAPTURE_OWN_PROFILE = '1' }
+        if ('live' -in (Split-UiList $mSet)) {
+            Set-CaptureProductDir @($groups | ForEach-Object { Get-UiWindowProgram -WindowId $_.Window } | Select-Object -Unique)
         }
+        $proj = Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj'
+        $assembly = Resolve-CaptureAssembly $proj
+        $logText = Invoke-UiTestHost -ProjectPath $proj -Filter 'Kind=UiLayout&FullyQualifiedName~ShownCapture' -Variable 'FMS_UI_CAPTURE_REQUEST' `
+            -RequestPath $request -LogPath $log -NoBuild:$NoBuild -TestAssembly $assembly -RepoRoot $root
+    } finally {
+        [System.Environment]::SetEnvironmentVariable('FMS_UI_CAPTURE_PRODUCT_DIR', $prevProductDir, 'Process')
+        [System.Environment]::SetEnvironmentVariable('FMS_UI_CAPTURE_OWN_PROFILE', $prevOwnProfile, 'Process')
+    }
+    if ($logText -match 'No test matches the given testcase filter') {
+        Exit-Verdict 'Capture-UiWindow' 2 'no capture fact matched the shown captures'
     }
 
-    $codes = @($results | ForEach-Object { [int]$_.Code })
-    $agg = Get-AggregateCode $codes
-    $passed = @($results | Where-Object { $_.Code -eq 0 }).Count
-    $failed = @($results | Where-Object { $_.Code -ne 0 }).Count
-    Exit-Verdict 'Capture-UiWindow' $agg "$passed/$($results.Count) manifest groups passed, $failed failed, $resolvedOutManifest"
+    $codes = @(foreach ($grp in $groups) {
+            $outcome = Get-CaptureOutcome $grp.ResultFile $log
+            # A listed target that nothing can capture is a gap in the release gate, never a pass. An intentional gap
+            # belongs in the manifest's notCaptured list.
+            if ($outcome.Code -eq 0 -and -not $outcome.Ok.Count) {
+                $outcome.Code = 2
+                $outcome.Detail = 'a manifest target has no page, set or state to capture (fix the typo or move the gap to notCaptured)'
+            }
+            $line = if ($outcome.Code -eq 0) { "PASS - $($outcome.Ok.Count) captures" } else { "COULD NOT VERIFY - $($outcome.Detail)" }
+            Write-Host "  $($grp.Window) $($grp.Kind) $($grp.State): $line"
+            foreach ($capture in $outcome.Ok) { if ($capture.detail) { Write-Host "    $($capture.detail)" } }
+            $outcome.Code
+        })
+    $passed = @($codes | Where-Object { $_ -eq 0 }).Count
+    Exit-Verdict 'Capture-UiWindow' (Get-AggregateCode $codes) "$passed/$($codes.Count) manifest groups passed, $($codes.Count - $passed) failed, $resolvedOutManifest"
 }
-
 $program = Get-UiWindowProgram -WindowId $Window
 $themeList = Split-UiList $Theme
 if (-not $themeList) { $themeList = @('light') }
@@ -154,42 +235,12 @@ if ($Shown) {
         Exit-Verdict 'Capture-UiWindow' 2 '-Set is required with -Shown'
     }
     if ('live' -in $setList) {
-        # FMS_UI_CAPTURE_PRODUCT_DIR: another folder with the built programs (a fresh publish or pushed stage dir); the product host reads it too.
-        $productDir = if ($ProductDir) { $ProductDir } elseif ($env:FMS_UI_CAPTURE_PRODUCT_DIR) { $env:FMS_UI_CAPTURE_PRODUCT_DIR } else { Join-Path $root 'bin\Release' }
-        # The test host runs from its own folder: a relative folder from the caller means nothing there, so the host gets the full path.
-        $productDir = [System.IO.Path]::GetFullPath($productDir, (Get-Location).ProviderPath)
-        $env:FMS_UI_CAPTURE_PRODUCT_DIR = $productDir
-        if ($program -eq 'viewer') {
-            $exeRel = 'FastMediaSorter_LITE.exe'
-            $exePath = Join-Path $productDir $exeRel
-        } elseif ($program -eq 'manager') {
-            $exeRel = 'FastMediaSorterCompanion.exe'
-            $exePath = Join-Path $productDir $exeRel
-        } else {
-            Exit-Verdict 'Capture-UiWindow' 2 "window '$Window' has no product host"
-        }
-        if (-not (Test-FileDoPath -Path $exePath -PathType Leaf)) {
-            Exit-Verdict 'Capture-UiWindow' 2 "product folder ($productDir) has no $exeRel; run the build or pass -ProductDir"
-        }
+        Set-CaptureProductDir @($program)
     }
 }
 
 $proj = Join-Path $root 'tests\Ui.Tests\Ui.Tests.vbproj'
-$resolvedTestAssembly = ''
-if ($TestAssembly) {
-    $resolvedTestAssembly = Resolve-UiTestAssembly -RepoRoot $root -ExplicitPath $TestAssembly
-    if (-not $resolvedTestAssembly) {
-        Exit-Verdict 'Capture-UiWindow' 2 "pre-built test assembly not found: $TestAssembly"
-    }
-} elseif (-not (Test-FileDoPath -Path $proj -PathType Leaf) -or -not (Test-DotnetSdkAvailable)) {
-    $resolvedTestAssembly = Resolve-UiTestAssembly -RepoRoot $root
-    if (-not $resolvedTestAssembly) {
-        if (-not (Test-FileDoPath -Path $proj -PathType Leaf)) {
-            Exit-Verdict 'Capture-UiWindow' 2 'tests\Ui.Tests\Ui.Tests.vbproj is absent and no pre-built Ui.Tests.dll was found (pass -TestAssembly)'
-        }
-        Exit-Verdict 'Capture-UiWindow' 2 'dotnet SDK is unavailable and no pre-built Ui.Tests.dll was found (pass -TestAssembly)'
-    }
-}
+$resolvedTestAssembly = Resolve-CaptureAssembly $proj
 
 $resolvedOut = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path (Get-Location).ProviderPath $OutDir }
 $resolvedOut = [System.IO.Path]::GetFullPath($resolvedOut)
@@ -236,22 +287,9 @@ if (-not (Test-FileDoPath -Path $resultFile)) {
     Exit-Verdict 'Capture-UiWindow' 2 "capture produced no result file: $log"
 }
 
-$rows = @(Read-FileDoLines -Path $resultFile | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
-if (-not $rows) {
-    Exit-Verdict 'Capture-UiWindow' 2 "capture result file is empty: $log"
-}
-
-$blank = @($rows | Where-Object { $_.status -eq 'blank' })
-if ($blank) {
-    $detail = if ($blank[0].detail) { $blank[0].detail } else { 'blank render' }
-    Exit-Verdict 'Capture-UiWindow' 2 $detail
-}
-$errors = @($rows | Where-Object { $_.status -eq 'error' })
-if ($errors) {
-    $detail = if ($errors[0].detail) { $errors[0].detail } else { "capture error: $log" }
-    Exit-Verdict 'Capture-UiWindow' 2 $detail
-}
-$ok = @($rows | Where-Object { $_.status -eq 'ok' })
+$outcome = Get-CaptureOutcome $resultFile $log
+if ($outcome.Code -ne 0) { Exit-Verdict 'Capture-UiWindow' $outcome.Code $outcome.Detail }
+$ok = @($outcome.Ok)
 foreach ($capture in $ok) {
     if ($capture.detail) { Write-Host "  $($capture.detail)" }
 }

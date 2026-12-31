@@ -294,7 +294,7 @@ Public Class ScheduledPageTests
                                     .Conditions = New ScheduledConditions With {.TypeMask = ScheduledTypeMask.AllFiles}
                                 }
                                 Assert.Empty(engine.Upsert(secondOp))
-                                body.RefreshInPlace().GetAwaiter().GetResult()
+                                ListTestHost.WaitFor(body.RefreshInPlace(), win.Dispatcher)
                                 ListTestHost.WaitFor(body.List.RefreshAsync(), win.Dispatcher)
                                 ListTestHost.Pump(win.Dispatcher)
 

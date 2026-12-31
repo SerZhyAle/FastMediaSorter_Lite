@@ -383,7 +383,7 @@ Partial Public NotInheritable Class Localization
             "退出会停止当前正在运行的内容。要退出程序吗？")
         Add("Общие папки останутся открыты в этой сети после выхода, пока их не закрыть.",
             "Shared folders will stay open on this network after exit until you close them.",
-            "Спільні теки залишаться відкритими в цій мережі після виходу, доки їх не закрити.",
+            "Спільні папки залишаться відкритими в цій мережі після виходу, доки їх не закрити.",
             "Freigegebene Ordner bleiben nach dem Beenden in diesem Netzwerk offen, bis Sie sie schließen.",
             "Le cartelle condivise resteranno aperte in questa rete dopo l'uscita finché non le chiudi.",
             "Las carpetas compartidas seguirán abiertas en esta red al salir hasta que las cierre.",
@@ -396,7 +396,7 @@ Partial Public NotInheritable Class Localization
             "退出后，共享文件夹仍将在此网络上保持开启，直到您将其关闭。")
         Add("Общие папки закрыты.",
             "Shared folders are closed.",
-            "Спільні теки закрито.",
+            "Спільні папки закрито.",
             "Freigegebene Ordner sind geschlossen.",
             "Le cartelle condivise sono chiuse.",
             "Las carpetas compartidas están cerradas.",
@@ -409,7 +409,7 @@ Partial Public NotInheritable Class Localization
             "共享文件夹已关闭。")
         Add("В учётной записи обмена этот ПК станет не в сети. Можно закрыть папки вместе с выходом.",
             "This PC will appear offline in the exchange account. You can close the folders as you exit.",
-            "В обліковому записі обміну цей ПК стане не в мережі. Можна закрити теки разом із виходом.",
+            "В обліковому записі обміну цей ПК стане не в мережі. Можна закрити папки разом із виходом.",
             "Dieser PC wird im Austauschkonto als offline angezeigt. Sie können die Ordner beim Beenden schließen.",
             "Questo PC risulterà non in linea nell'account di scambio. Puoi chiudere le cartelle all'uscita.",
             "Este PC aparecerá sin conexión en la cuenta de intercambio. Puede cerrar las carpetas al salir.",
@@ -422,7 +422,7 @@ Partial Public NotInheritable Class Localization
             "在交换账户中此电脑将显示为离线。您可以在退出时关闭这些文件夹。")
         Add("Оставить папки и выйти",
             "Keep folders open and exit",
-            "Залишити теки й вийти",
+            "Залишити папки й вийти",
             "Ordner offen lassen und beenden",
             "Lascia aperte le cartelle ed esci",
             "Dejar carpetas abiertas y salir",
@@ -435,7 +435,7 @@ Partial Public NotInheritable Class Localization
             "保持文件夹开启并退出")
         Add("Закрыть папки и выйти",
             "Close folders and exit",
-            "Закрити теки й вийти",
+            "Закрити папки й вийти",
             "Ordner schließen und beenden",
             "Chiudi le cartelle ed esci",
             "Cerrar carpetas y salir",

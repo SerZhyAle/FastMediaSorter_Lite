@@ -25,6 +25,7 @@ Friend NotInheritable Class ExchangeCircleCrypto
     Private Shared ReadOnly SasCommitDomain As Byte() = Encoding.ASCII.GetBytes("fmsx-circle-v1 sas-commit")
     Private Shared ReadOnly SasCodeDomain As Byte() = Encoding.ASCII.GetBytes("fmsx-circle-v1 sas-code")
     Private Shared ReadOnly BoxHashDomain As Byte() = Encoding.ASCII.GetBytes("fmsx-circle-v1 box-hash")
+    Private Shared ReadOnly RotPrevDomain As Byte() = Encoding.ASCII.GetBytes("fmsx-circle-v1 rot-prev")
     Private Shared ReadOnly DriveScopeBytes As Byte() = Encoding.ASCII.GetBytes("drive")
 
     Private Sub New()
@@ -216,6 +217,37 @@ Friend NotInheritable Class ExchangeCircleCrypto
         End Try
     End Function
 
+    ''' <summary>Verifies a peer device record against the retained previous epoch secret (<see cref="ExchangeCircleState.PrevEpoch"/>)
+    ''' so trusted peers that joined before a rotation while offline stay recognizable before they adopt the new secret (FMSWIN-1536).</summary>
+    Public Shared Function VerifyPrevEpochMember(localState As ExchangeCircleState, scopeBytes As Byte(),
+                                                 deviceId As String, kem As String, capabilities As IReadOnlyList(Of String),
+                                                 isKeyChanged As Boolean, circleRecord As ExchangeCircleRecord) As Boolean
+        If localState Is Nothing OrElse localState.PrevEpoch < ExchangeCircleConstants.MinEpoch OrElse
+           scopeBytes Is Nothing OrElse scopeBytes.Length = 0 Then Return False
+        If isKeyChanged Then Return False
+        If Not HasCapability(capabilities, ExchangeCircleConstants.CapabilityE2e) Then Return False
+        If Not HasCapability(capabilities, ExchangeCircleConstants.CapabilityCircle) Then Return False
+        If circleRecord Is Nothing OrElse circleRecord.Version <> ExchangeCircleConstants.FormatVersion Then Return False
+        If Not String.Equals(circleRecord.Id, localState.CircleId, StringComparison.Ordinal) Then Return False
+        If circleRecord.Epoch <> localState.PrevEpoch Then Return False
+        If String.IsNullOrEmpty(deviceId) Then Return False
+
+        Dim kemRaw As Byte() = Nothing
+        If Not ExchangeDeviceKey.TryParseKem(kem, kemRaw) Then Return False
+        Dim presentedTag As Byte() = Nothing
+        If Not TryDecodeBase64Url(circleRecord.Tag, ExchangeCircleConstants.TagBytes, presentedTag) Then Return False
+        Dim circleIdRaw As Byte() = Nothing
+        If Not TryDecodeBase64Url(localState.CircleId, ExchangeCircleConstants.CircleIdBytes, circleIdRaw) Then Return False
+        Dim prevSecret As Byte() = localState.CopyPrevSecret()
+        If prevSecret Is Nothing Then Return False
+        Try
+            Dim expectedTag As Byte() = ComputeCircleTag(prevSecret, circleIdRaw, localState.PrevEpoch, scopeBytes, deviceId, kemRaw)
+            Return CryptographicOperations.FixedTimeEquals(expectedTag, presentedTag)
+        Finally
+            CryptographicOperations.ZeroMemory(prevSecret)
+        End Try
+    End Function
+
     ' ---------------------------------------------------------------- boxHash (section 6.2)
 
     ''' <summary>Computes canonical SHA-256 boxHash over an item DH box with keys sorted ascending by UTF-8 `to`.
@@ -223,7 +255,7 @@ Friend NotInheritable Class ExchangeCircleCrypto
     Public Shared Function TryComputeBoxHash(box As ExchangeSealedBox, ByRef hashBytes As Byte()) As Boolean
         hashBytes = Nothing
         If box Is Nothing OrElse box.Keys Is Nothing Then Return False
-        If box.Version < 0 OrElse box.Version > Byte.MaxValue Then Return False
+        If box.Version <> ExchangeSealedBox.CurrentVersion Then Return False
         If String.IsNullOrEmpty(box.FromDeviceId) Then Return False
 
         Dim fromKeyRaw As Byte() = Nothing
@@ -293,6 +325,94 @@ Friend NotInheritable Class ExchangeCircleCrypto
         If Not ExchangeCircleState.IsLowerHex64(aHex) Then Throw New ArgumentException("expected 64-char lower-case hex boxHash", NameOf(aHex))
         If Not ExchangeCircleState.IsLowerHex64(bHex) Then Throw New ArgumentException("expected 64-char lower-case hex boxHash", NameOf(bHex))
         Return String.CompareOrdinal(aHex, bHex)
+    End Function
+
+    ' ---------------------------------------------------------------- rotation prevProof (DEVICE-EXCHANGE 1.53 item JQ)
+
+    ''' <summary>HMAC-SHA256(prevCircleSecret, "fmsx-circle-v1 rot-prev" || u8(1) || LP(circleIdRaw) || u32be(prevEpoch) || u32be(epoch)
+    ''' || LP(UTF8(senderDeviceId)) || LP(senderKemRaw) || LP(newCircleSecret) || u16be(len(sortedRemoved)) || concat LP(UTF8(id))).</summary>
+    Public Shared Function ComputeRotationPrevProof(prevCircleSecret As Byte(), circleIdRaw As Byte(),
+                                                    prevEpoch As UInteger, epoch As UInteger,
+                                                    senderDeviceId As String, senderKemRaw As Byte(),
+                                                    newCircleSecret As Byte(),
+                                                    removedDeviceIds As IReadOnlyList(Of String)) As Byte()
+        RequireLength(prevCircleSecret, ExchangeCircleConstants.CircleSecretBytes, NameOf(prevCircleSecret))
+        RequireLength(circleIdRaw, ExchangeCircleConstants.CircleIdBytes, NameOf(circleIdRaw))
+        If prevEpoch < ExchangeCircleConstants.MinEpoch OrElse prevEpoch >= epoch Then
+            Throw New ArgumentOutOfRangeException(NameOf(prevEpoch))
+        End If
+        If String.IsNullOrEmpty(senderDeviceId) Then Throw New ArgumentException("senderDeviceId required", NameOf(senderDeviceId))
+        RequireLength(senderKemRaw, ExchangeDeviceKey.PublicKeyLength, NameOf(senderKemRaw))
+        RequireLength(newCircleSecret, ExchangeCircleConstants.CircleSecretBytes, NameOf(newCircleSecret))
+
+        Dim sortedRemoved As List(Of Byte()) = BuildSortedRemovedBytes(removedDeviceIds)
+        If sortedRemoved Is Nothing Then Throw New ArgumentException("removedDeviceIds contains invalid or duplicate entry", NameOf(removedDeviceIds))
+
+        Dim msg As Byte() = Nothing
+        Using ms As New MemoryStream()
+            ms.Write(RotPrevDomain, 0, RotPrevDomain.Length)
+            WriteU8(ms, CByte(ExchangeCircleConstants.FormatVersion))
+            WriteLP(ms, circleIdRaw)
+            WriteU32BE(ms, prevEpoch)
+            WriteU32BE(ms, epoch)
+            WriteLP(ms, Encoding.UTF8.GetBytes(senderDeviceId))
+            WriteLP(ms, senderKemRaw)
+            WriteLP(ms, newCircleSecret)
+            WriteU16BE(ms, sortedRemoved.Count)
+            For Each rb As Byte() In sortedRemoved
+                WriteLP(ms, rb)
+            Next
+            msg = ms.ToArray()
+        End Using
+        Try
+            Return ExchangeCompat.HmacSha256(prevCircleSecret, msg)
+        Finally
+            If msg IsNot Nothing Then CryptographicOperations.ZeroMemory(msg)
+        End Try
+    End Function
+
+    ''' <summary>Non-throwing constant-time verification of a rotation payload prevProof against prevCircleSecret.</summary>
+    Public Shared Function VerifyRotationPrevProof(prevCircleSecret As Byte(), circleIdRaw As Byte(),
+                                                   prevEpoch As UInteger, epoch As UInteger,
+                                                   senderDeviceId As String, senderKemRaw As Byte(),
+                                                   newCircleSecret As Byte(),
+                                                   removedDeviceIds As IReadOnlyList(Of String),
+                                                   presentedPrevProofBase64Url As String) As Boolean
+        If prevCircleSecret Is Nothing OrElse prevCircleSecret.Length <> ExchangeCircleConstants.CircleSecretBytes Then Return False
+        If circleIdRaw Is Nothing OrElse circleIdRaw.Length <> ExchangeCircleConstants.CircleIdBytes Then Return False
+        If prevEpoch < ExchangeCircleConstants.MinEpoch OrElse prevEpoch >= epoch Then Return False
+        If String.IsNullOrEmpty(senderDeviceId) Then Return False
+        If senderKemRaw Is Nothing OrElse senderKemRaw.Length <> ExchangeDeviceKey.PublicKeyLength Then Return False
+        If newCircleSecret Is Nothing OrElse newCircleSecret.Length <> ExchangeCircleConstants.CircleSecretBytes Then Return False
+        Dim presented As Byte() = Nothing
+        If Not TryDecodeBase64Url(presentedPrevProofBase64Url, ExchangeCircleConstants.HashBytes, presented) Then Return False
+        If BuildSortedRemovedBytes(removedDeviceIds) Is Nothing Then Return False
+        Dim senderBytes As Byte() = Encoding.UTF8.GetBytes(senderDeviceId)
+        If senderBytes.Length > UShort.MaxValue Then Return False
+        Dim expected As Byte() = ComputeRotationPrevProof(
+            prevCircleSecret, circleIdRaw, prevEpoch, epoch, senderDeviceId, senderKemRaw, newCircleSecret, removedDeviceIds)
+        Try
+            Return CryptographicOperations.FixedTimeEquals(expected, presented)
+        Finally
+            CryptographicOperations.ZeroMemory(expected)
+        End Try
+    End Function
+
+    Private Shared Function BuildSortedRemovedBytes(removedDeviceIds As IReadOnlyList(Of String)) As List(Of Byte())
+        Dim result As New List(Of Byte())()
+        If removedDeviceIds Is Nothing OrElse removedDeviceIds.Count = 0 Then Return result
+        If removedDeviceIds.Count > UShort.MaxValue Then Return Nothing
+        For Each rid As String In removedDeviceIds
+            If String.IsNullOrEmpty(rid) Then Return Nothing
+            Dim rb As Byte() = Encoding.UTF8.GetBytes(rid)
+            If rb.Length > UShort.MaxValue Then Return Nothing
+            result.Add(rb)
+        Next
+        result.Sort(AddressOf CompareUnsignedBytes)
+        For i As Integer = 1 To result.Count - 1
+            If CompareUnsignedBytes(result(i - 1), result(i)) = 0 Then Return Nothing
+        Next
+        Return result
     End Function
 
     ' ---------------------------------------------------------------- join & ack proofs (section 4.2)

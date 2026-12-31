@@ -93,6 +93,10 @@ Partial Public Class Main_Form
     Private Sub ShowHelpOnlyMenu(atScreen As Point)
         If help_Menu Is Nothing Then help_Menu = New ContextMenuStrip()
         ClearAndDisposeItems(help_Menu.Items)
+        If ExchangeFeatures.IsEnabled() Then
+            AddMenuItem(help_Menu.Items, ExternalControlWords.Text(ExternalControlKeys.MyDevices), Sub() OpenMyDevicesWindow())
+            help_Menu.Items.Add(New ToolStripSeparator())
+        End If
         AddHelpItem(help_Menu.Items)
         ChromeShowToolStripMenu(help_Menu.Items, atScreen, fromKeyboard:=True)
     End Sub
@@ -195,6 +199,9 @@ Partial Public Class Main_Form
 
         ' --- help, before the file block so delete stays last
         image_Menu.Items.Add(New ToolStripSeparator())
+        If ExchangeFeatures.IsEnabled() Then
+            AddMenuItem(image_Menu.Items, ExternalControlWords.Text(ExternalControlKeys.MyDevices), Sub() OpenMyDevicesWindow())
+        End If
         AddHelpItem(image_Menu.Items)
 
         ' --- the file: one block, the same in the video menu (125 UX-330)

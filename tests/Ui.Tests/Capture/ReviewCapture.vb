@@ -29,6 +29,8 @@ Friend NotInheritable Class CaptureRequest
     Public Property OutDir As String
     Public Property ResultFile As String
     Public Property TreeLabel As String
+    ''' <summary>Several requests served by one test host; when set, the outer fields are not read.</summary>
+    Public Property Batch As CaptureRequest() = Array.Empty(Of CaptureRequest)()
 
     Private Shared ReadOnly JsonOptions As New JsonSerializerOptions With {
         .PropertyNameCaseInsensitive = True,
@@ -43,6 +45,16 @@ Friend NotInheritable Class CaptureRequest
         Dim json As String = File.ReadAllText(path)
         Dim req As CaptureRequest = JsonSerializer.Deserialize(Of CaptureRequest)(json, JsonOptions)
         If req Is Nothing Then Return Nothing
+        req.Normalize()
+        If req.Batch Is Nothing Then req.Batch = Array.Empty(Of CaptureRequest)()
+        For Each part As CaptureRequest In req.Batch
+            part.Normalize()
+        Next
+        Return req
+    End Function
+
+    Private Sub Normalize()
+        Dim req As CaptureRequest = Me
         If req.Pages Is Nothing Then req.Pages = Array.Empty(Of String)()
         If req.Dialogs Is Nothing Then req.Dialogs = Array.Empty(Of String)()
         If req.Themes Is Nothing OrElse req.Themes.Length = 0 Then req.Themes = {"light"}
@@ -54,8 +66,7 @@ Friend NotInheritable Class CaptureRequest
         If String.IsNullOrWhiteSpace(req.Profile) Then req.Profile = "compact"
         If req.[Interface] <= 0 Then req.[Interface] = 100
         If req.Text <= 0 Then req.Text = 100
-        Return req
-    End Function
+    End Sub
 
     Friend Shared Sub AppendResult(resultFile As String, filePath As String, status As String, Optional detail As String = Nothing)
         If String.IsNullOrWhiteSpace(resultFile) Then Return
@@ -256,7 +267,9 @@ Public Class ReviewCapture
             End If
         Next
 
-        Return result
+        ' The file name carries no program: an entry both programs declare is captured once, the last one winning, which is
+        ' the picture that used to survive (FMSWIN-1622).
+        Return result.GroupBy(Function(e) Tuple.Create(e.Item1, e.Item2)).Select(Function(g) g.Last()).ToList()
     End Function
 
     ''' <summary>Returns requested page and dialog ids (ignoring "all") that were not resolved by any catalog of the

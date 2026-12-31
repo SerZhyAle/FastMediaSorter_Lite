@@ -204,6 +204,56 @@ Public Class ManagerSnapshotBuilderTests
         Assert.Same(SnapshotPart.Empty, snap.Part("sharing"))
     End Sub
 
+    <Theory>
+    <InlineData("clean", False, False, False, False, "", "", "Off", "выключено", False)>
+    <InlineData("linked", True, True, False, False, "", "", "Off", "не нужен", False)>
+    <InlineData("linked-local-on", True, True, True, True, "", "", "Working", "работает · папок: 1", False)>
+    <InlineData("local-stopped", True, True, True, False, "", "", "Problem", "остановлено", True)>
+    <InlineData("local-port-failed", True, True, False, False, "port busy", "", "Problem", "остановлено", True)>
+    <InlineData("local-refused", True, True, False, False, "", "incompatible worker", "Problem", "не запущено", True)>
+    Public Sub Sharing_part_state_texts_cover_clean_linked_local_on_and_failed(
+            scenario As String, featuresOn As Boolean, personalActive As Boolean, strictOn As Boolean,
+            sftpRunning As Boolean, portWarning As String, refusal As String,
+            expectedMark As String, expectedWords As String, expectedProblem As Boolean)
+        Dim inputs As New ManagerSnapshotInputs With {
+            .SftpInstalled = True,
+            .WorkerAvailable = True,
+            .ServerFeaturesOn = featuresOn,
+            .PersonalCircleActive = personalActive,
+            .StrictServerFeaturesOn = strictOn,
+            .WorkerAnswered = (refusal.Length = 0),
+            .SftpRunning = sftpRunning,
+            .Port = If(sftpRunning, 2222, 0),
+            .FolderCount = 1,
+            .PortWarning = portWarning,
+            .Refusal = refusal,
+            .PortVerdict = If(sftpRunning, PortVerdict.Open, PortVerdict.NotChecked),
+            .AccountOffered = True,
+            .AccountConfigured = personalActive,
+            .AccountState = If(personalActive, ExchangeAgentState.Online, ExchangeAgentState.NotConfigured),
+            .AutostartOn = True}
+        Dim snap As ManagerSnapshot = ManagerSnapshotBuilder.Build(inputs, FixedNow)
+        Dim sharing As SnapshotPart = snap.Part("sharing")
+        Assert.True(String.Equals(expectedMark, sharing.Mark.ToString(), StringComparison.Ordinal), $"{scenario}: mark {sharing.Mark}")
+        Assert.True(String.Equals(expectedWords, sharing.Words, StringComparison.Ordinal), $"{scenario}: words '{sharing.Words}'")
+        Assert.True(expectedProblem = snap.HasProblem, $"{scenario}: hasProblem {snap.HasProblem}")
+    End Sub
+
+    <Theory>
+    <InlineData(False)>
+    <InlineData(True)>
+    Public Sub Overview_offers_add_device_in_every_account_state(configured As Boolean)
+        Dim inputs As ManagerSnapshotInputs = AllWorkingInputs()
+        inputs.AccountOffered = True
+        inputs.AccountConfigured = configured
+        Dim ctx As New ManagerPageContext With {
+            .ReadExchangeGate = Function() True,
+            .Snapshot = ManagerSnapshotService.ForTests(ManagerSnapshotBuilder.Build(inputs, FixedNow))}
+
+        Dim myDevicesGroup = OverviewPage.Build(ctx).Groups.Single(Function(g) g.Id = ExternalControlElementIds.MyDevices)
+        Assert.Contains(myDevicesGroup.Commands, Function(c) c.Id = "my-devices-add")
+    End Sub
+
     <Fact>
     Public Async Function ForTests_service_returns_fixed_snapshot_and_never_reads_machine() As Task
         Dim snap As ManagerSnapshot = ManagerSnapshotBuilder.Build(AllWorkingInputs(), FixedNow)
@@ -217,5 +267,99 @@ Public Class ManagerSnapshotBuilderTests
         Await svc.RefreshAllAsync(CancellationToken.None)
         Assert.Same(snap, svc.Current)
     End Function
+
+    <Fact>
+    Public Sub ShouldRefreshSnapshotOnWorkerStatus_triggers_when_running_changes_even_if_already_reachable()
+        Dim inputs As ManagerSnapshotInputs = AllWorkingInputs()
+        inputs.WorkerAnswered = True
+        inputs.SftpRunning = False
+        inputs.BroadcastsOffered = False
+        inputs.Counters = New SharingCounters With {.Reachable = True, .Running = False}
+        Dim snap As ManagerSnapshot = ManagerSnapshotBuilder.Build(inputs, FixedNow)
+
+        Dim prev As New WorkerStatus With {.Running = False}
+        Dim nextRunning As New WorkerStatus With {.Running = True}
+        Dim nextSame As New WorkerStatus With {.Running = False}
+
+        Assert.True(ManagerSnapshotService.ShouldRefreshSnapshotOnWorkerStatus(snap, prev, nextRunning))
+        Assert.False(ManagerSnapshotService.ShouldRefreshSnapshotOnWorkerStatus(snap, prev, nextSame))
+    End Sub
+
+    <Fact>
+    Public Sub Explicit_firewall_block_rule_surfaces_repair_on_Overview_even_when_worker_not_running()
+        Dim inputs As New ManagerSnapshotInputs With {
+            .SftpInstalled = True,
+            .WorkerAvailable = True,
+            .ServerFeaturesOn = True,
+            .StrictServerFeaturesOn = False,
+            .PersonalCircleActive = True,
+            .WorkerAnswered = True,
+            .SftpRunning = False,
+            .FirewallBlockRuleFound = True,
+            .AccountOffered = True,
+            .AccountConfigured = True,
+            .AccountState = ExchangeAgentState.Online,
+            .AutostartOn = True}
+        Dim snap As ManagerSnapshot = ManagerSnapshotBuilder.Build(inputs, FixedNow)
+
+        Assert.True(snap.Fails("firewall"))
+        Assert.True(snap.HasProblem)
+        Assert.Equal(ShellAction.RepairPort, snap.Part("sharing").Action)
+        Dim card As OverviewCard = OverviewState.BuildSftpCard(inputs.ToOverviewInputs(FixedNow))
+        Assert.NotNull(card.Warning)
+        Assert.Equal(OverviewAction.PortRepair, card.Warning.Action)
+        Assert.Equal(OverviewMark.Problem, card.Mark)
+    End Sub
+
+    <Fact>
+    Public Sub Overview_hides_non_counting_group_row_counts_and_deduplicates_enable_server_button()
+        Dim inputs As New ManagerSnapshotInputs With {
+            .SftpInstalled = True,
+            .WorkerAvailable = True,
+            .ServerFeaturesOn = False,
+            .AutostartOn = True,
+            .FirstStepsDismissed = False}
+        Dim snap As ManagerSnapshot = ManagerSnapshotBuilder.Build(inputs, FixedNow)
+        Assert.False(snap.HasProblem)
+        Dim ctx As New ManagerPageContext With {
+            .Parts = New StaticInstalledParts("sharing"),
+            .Snapshot = ManagerSnapshotService.ForTests(snap)}
+        Dim page As Sza.UiKit.Model.SettingsPage = OverviewPage.Build(ctx)
+
+        Assert.False(page.Groups.Single(Function(g) g.Id = "state").ShowRowCount)
+        Assert.False(page.Groups.Single(Function(g) g.Id = "first-steps").ShowRowCount)
+        Assert.False(page.Groups.Single(Function(g) g.Id = "checks").ShowRowCount)
+        Assert.False(page.Groups.Single(Function(g) g.Id = "counters").ShowRowCount)
+        Assert.True(page.Groups.Single(Function(g) g.Id = "attention").ShowRowCount)
+
+        Dim stateSharing = DirectCast(page.Groups.Single(Function(g) g.Id = "state").DynamicRows.Invoke().Single(Function(r) r.Id = "state.sharing"), Sza.UiKit.Model.StateSetting)
+        Assert.Null(stateSharing.Command)
+        Assert.Empty(page.Groups.Single(Function(g) g.Id = "attention").DynamicRows.Invoke())
+
+        inputs.FirstStepsDismissed = True
+        Dim dismissedCtx As New ManagerPageContext With {
+            .Parts = New StaticInstalledParts("sharing"),
+            .Snapshot = ManagerSnapshotService.ForTests(ManagerSnapshotBuilder.Build(inputs, FixedNow))}
+        Dim dismissedPage As Sza.UiKit.Model.SettingsPage = OverviewPage.Build(dismissedCtx)
+        Dim dismissedStateSharing = DirectCast(dismissedPage.Groups.Single(Function(g) g.Id = "state").DynamicRows.Invoke().Single(Function(r) r.Id = "state.sharing"), Sza.UiKit.Model.StateSetting)
+        Assert.NotNull(dismissedStateSharing.Command)
+        Assert.Equal("state-sharing-act", dismissedStateSharing.Command.Id)
+    End Sub
+
+    Private NotInheritable Class StaticInstalledParts
+        Implements Sza.UiKit.Host.IInstalledParts
+        Private ReadOnly _ids As HashSet(Of String)
+        Friend Sub New(ParamArray ids As String())
+            _ids = New HashSet(Of String)(ids, StringComparer.Ordinal)
+        End Sub
+        Public ReadOnly Property SetId As String Implements Sza.UiKit.Host.IInstalledParts.SetId
+            Get
+                Return "test"
+            End Get
+        End Property
+        Public Function Has(partId As String) As Boolean Implements Sza.UiKit.Host.IInstalledParts.Has
+            Return _ids.Contains(partId)
+        End Function
+    End Class
 
 End Class

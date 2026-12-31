@@ -2,6 +2,7 @@ Option Strict On
 Option Explicit On
 
 Imports System.Collections.Generic
+Imports Sza.AppCommandsKit
 
 ' The Share Manager's command table (APP-COMMANDS rules 17, 18 and 20): the ONE place its verbs are
 ' declared. docs/cli-commands.share-manager.json, the Share Manager section of docs/CLI.md
@@ -54,8 +55,19 @@ Namespace AppCommands
         ''' 1.32 (FMSWIN-1321) reports <c>elevated</c> in <c>setup grant</c> and <c>setup status</c>;
         ''' 1.33 (FMSWIN-1386, DEVICE-EXCHANGE 1.44 item JA, DN-3) adds <c>product</c> to <c>setup status</c>, <c>exchange ask</c>,
         ''' and <c>exchange ask-cancel</c> device rows;
-        ''' 1.34 (FMSWIN-1438, WINDOW.md 0.29 section 4b) adds <c>offered-screen</c> to <c>show --page</c>.</summary>
-        Friend Const CliVersion As String = "1.34"
+        ''' 1.34 (FMSWIN-1438, WINDOW.md 0.29 section 4b) adds <c>offered-screen</c> to <c>show --page</c>;
+        ''' 1.35 (FMSWIN-1440, DEVICE-EXCHANGE 1.50 item JJ) adds <c>state.haltReason</c> to the remote schedule rows and
+        ''' <c>reason</c> to the remote history runs;
+        ''' 1.36 (FMSWIN-1474, APP-COMMANDS section 22) adds the local <c>antivirus status</c>, <c>antivirus add</c> and
+        ''' <c>antivirus remove</c>;
+        ''' 1.37 (FMSWIN-1514, REMOTE-CONTROL 0.38 rule 38, DEVICE-EXCHANGE 1.54 item JU, APP-COMMANDS 0.17 item AQ) adds
+        ''' remote-only <c>share peer-copy-start</c>, <c>share peer-copy-status</c> and <c>share peer-copy-cancel</c>.</summary>
+        Friend Const CliVersion As String = "1.38"
+        ' 1.38 (FMSWIN-1607): share peer-copy-status also returns currentFiles[].
+        ''' <summary>The <c>cliVersion</c> that added the three direct peer-copy verbs (FMSWIN-1514, REMOTE-CONTROL 0.38 rule 38).</summary>
+        Friend Const PeerCopySince As String = "1.37"
+        ''' <summary>The <c>cliVersion</c> that added the three <c>antivirus</c> verbs (FMSWIN-1474).</summary>
+        Friend Const AntivirusSince As String = "1.36"
         ''' <summary>The <c>cliVersion</c> that added personal-mode linking/mode verbs and APP-COMMANDS 0.15 alignment (FMSWIN-1320).</summary>
         Friend Const PersonalModeSince As String = "1.31"
         ''' <summary>The <c>cliVersion</c> that added <c>disk list</c> (FMSWIN-1158).</summary>
@@ -208,57 +220,57 @@ Namespace AppCommands
         Friend Const BroadcastSourceHttp As String = "http"
         Friend Const BroadcastSourceLive As String = "live"
 
-        Private Function Ex(code As Integer, meaning As String) As CommandExitCode
-            Return New CommandExitCode With {.Code = code, .Meaning = meaning}
+        Private Function Ex(code As Integer, meaning As String) As AppManifestExitCode
+            Return New AppManifestExitCode With {.Code = code, .Meaning = meaning}
         End Function
 
-        Private Function Sample(shell As String, line As String, expect As String) As CommandExample
-            Return New CommandExample With {.Shell = shell, .Line = line, .Expect = expect}
+        Private Function Sample(shell As String, line As String, expect As String) As AppManifestExample
+            Return New AppManifestExample With {.Shell = shell, .Line = line, .Expect = expect}
         End Function
 
-        Private Function JsonArg() As CommandArg
-            Return New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False,
+        Private Function JsonArg() As AppManifestArg
+            Return New AppManifestArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                         .Description = "print the response line instead of a sentence"}
         End Function
 
-        Private Function ResultArg(what As String) As CommandArg
-            Return New CommandArg With {.Name = "result", .Kind = "path", .Required = False,
+        Private Function ResultArg(what As String) As AppManifestArg
+            Return New AppManifestArg With {.Name = "result", .Kind = "path", .Required = False,
                                         .Description = what}
         End Function
 
-        Private Function Ret(name As String, kind As String, description As String) As CommandReturn
-            Return New CommandReturn With {.Name = name, .Kind = kind, .Description = description}
+        Private Function Ret(name As String, kind As String, description As String) As AppManifestReturn
+            Return New AppManifestReturn With {.Name = name, .Kind = kind, .Description = description}
         End Function
 
-        Private Function SetupSpec(name As String, summary As String, synopsis As String, Optional since As String = SetupSince) As CommandSpec
-            Return New CommandSpec With {.Name = name, .Summary = summary, .Synopsis = synopsis, .ColdStart = "start",
-                                         .Risk = CommandRisk.Safe, .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = since}
+        Private Function SetupSpec(name As String, summary As String, synopsis As String, Optional since As String = SetupSince) As AppManifestCommand
+            Return New AppManifestCommand With {.Name = name, .Summary = summary, .Synopsis = synopsis, .ColdStart = "start",
+                                         .Risk = AppCommandRisk.Safe, .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = since}
         End Function
 
-        Private Function StateArg() As CommandArg
-            Return New CommandArg With {.Name = "state", .Kind = "enum", .Required = True, .Positional = True, .Values = {SwitchOn, SwitchOff},
+        Private Function StateArg() As AppManifestArg
+            Return New AppManifestArg With {.Name = "state", .Kind = "enum", .Required = True, .Positional = True, .Values = New List(Of String) From {SwitchOn, SwitchOff},
                                         .Description = "the state to set"}
         End Function
 
-        Private Function DeviceIdArg() As CommandArg
-            Return New CommandArg With {.Name = "device-id", .Kind = "string", .Required = True, .Positional = True,
+        Private Function DeviceIdArg() As AppManifestArg
+            Return New AppManifestArg With {.Name = "device-id", .Kind = "string", .Required = True, .Positional = True,
                                         .Description = "the device's id in the exchange account or on Google Drive, as setup status names it"}
         End Function
 
-        Private Function TransportArg() As CommandArg
-            Return New CommandArg With {.Name = "transport", .Kind = "enum", .Required = False, .Values = {TransportServer, TransportDrive},
+        Private Function TransportArg() As AppManifestArg
+            Return New AppManifestArg With {.Name = "transport", .Kind = "enum", .Required = False, .Values = New List(Of String) From {TransportServer, TransportDrive},
                                         .Description = "which carrier to target when the same device id exists on both (" & TransportServer & " or " & TransportDrive & "); omitted applies to the matching carrier(s)"}
         End Function
 
-        Private Function ChangedReturn() As CommandReturn
+        Private Function ChangedReturn() As AppManifestReturn
             Return Ret("changed", "bool", "false when it already stood as asked")
         End Function
 
-        Private Function ElevatedReturn() As CommandReturn
+        Private Function ElevatedReturn() As AppManifestReturn
             Return Ret("elevated", "bool", "whether this program runs with administrator rights; it then refuses every command of another device except commands, version and the device verbs without a terminal, whatever is granted")
         End Function
 
-        Private Sub AddSetupExits(spec As CommandSpec, usage As String, unavailable As String)
+        Private Sub AddSetupExits(spec As AppManifestCommand, usage As String, unavailable As String)
             spec.ExitCodes.Add(Ex(0, "set, or already as asked"))
             spec.ExitCodes.Add(Ex(1, "the change could not be saved, or the program could not be started"))
             spec.ExitCodes.Add(Ex(2, "not proven: the program may still be working"))
@@ -267,11 +279,11 @@ Namespace AppCommands
         End Sub
 
         ''' <summary>The classes a device can be granted: those of the program's remote verbs, in the order of the vocabulary.</summary>
-        Private Function RemoteClasses(m As CommandManifest) As String()
+        Private Function RemoteClasses(m As AppCommandManifest) As String()
             Dim held As New List(Of String)()
-            For Each risk As String In {CommandRisk.Safe, CommandRisk.ReadsUserData, CommandRisk.WritesUserData, CommandRisk.LeavesMachine,
-                                        CommandRisk.DevicePower, CommandRisk.RunsCode}
-                For Each c As CommandSpec In m.Commands
+            For Each risk As String In {AppCommandRisk.Safe, AppCommandRisk.ReadsUserData, AppCommandRisk.WritesUserData, AppCommandRisk.LeavesMachine,
+                                        AppCommandRisk.DevicePower, AppCommandRisk.RunsCode}
+                For Each c As AppManifestCommand In m.Commands
                     If c.Remote Is Nothing OrElse Not String.Equals(c.Risk, risk, StringComparison.Ordinal) Then Continue For
                     held.Add(risk)
                     Exit For
@@ -281,24 +293,24 @@ Namespace AppCommands
         End Function
 
         ''' <summary>The remote verb names a device can be granted individually, in manifest order.</summary>
-        Private Function RemoteVerbs(m As CommandManifest) As String()
+        Private Function RemoteVerbs(m As AppCommandManifest) As String()
             Dim verbs As New List(Of String)()
-            For Each c As CommandSpec In m.Commands
+            For Each c As AppManifestCommand In m.Commands
                 If c.Remote IsNot Nothing Then verbs.Add(c.Name)
             Next
             Return verbs.ToArray()
         End Function
 
-        Friend Function Build() As CommandManifest
-            Dim m As New CommandManifest With {.Product = ProductNames.ShareManager, .Exe = ExeName, .CliVersion = CliVersion}
+        Friend Function Build() As AppCommandManifest
+            Dim m As New AppCommandManifest With {.Product = ProductNames.ShareManager, .Exe = ExeName, .CliVersion = CliVersion}
 
-            Dim commands As New CommandSpec With {
+            Dim commands As New AppManifestCommand With {
                 .Name = "commands", .Summary = "List the commands this program accepts.",
                 .Synopsis = "commands [--json] [--lang <tag>]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
-                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
-            commands.Args.Add(New CommandArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = False,
+                .Idempotent = True, .Since = "1.0", .Remote = AppManifestRemote.Grant(RemoteSince)}
+            commands.Args.Add(New AppManifestArg With {.Name = "json", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                    .Description = "print the manifest (docs/cli-commands.share-manager.json) instead of the readable list"})
-            commands.Args.Add(New CommandArg With {.Name = "lang", .Kind = "string", .Required = False,
+            commands.Args.Add(New AppManifestArg With {.Name = "lang", .Kind = "string", .Required = False,
                                                    .Description = "language tag (such as en, ru, uk) for localized remote command and argument titles; falls back to English"})
             commands.ExitCodes.Add(Ex(0, "printed"))
             commands.ExitCodes.Add(Ex(10, "unknown option"))
@@ -307,10 +319,10 @@ Namespace AppCommands
                 "exit 0 and the file equals docs/cli-commands.share-manager.json"))
             m.Commands.Add(commands)
 
-            Dim version As New CommandSpec With {
+            Dim version As New AppManifestCommand With {
                 .Name = "version", .Summary = "Print the version of this program.",
                 .Synopsis = "version [--json]", .ColdStart = "oneshot", .TimeoutMs = 5000, .Forward = "never",
-                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
+                .Idempotent = True, .Since = "1.0", .Remote = AppManifestRemote.Grant(RemoteSince)}
             version.Args.Add(JsonArg())
             version.Returns.Add(Ret("version", "string", "the program version"))
             version.Returns.Add(Ret("cliVersion", "string", "the version of the command set this manifest describes"))
@@ -319,10 +331,10 @@ Namespace AppCommands
             version.Examples.Add(Sample("cmd", "start /wait " & ExeName & " version", "exit 0 and the version on the console"))
             m.Commands.Add(version)
 
-            Dim status As New CommandSpec With {
+            Dim status As New AppManifestCommand With {
                 .Name = "status", .Summary = "Report whether the Share Manager is running and ready for commands.",
                 .Synopsis = "status [--json] [--result <path>]", .ColdStart = "refuse", .TimeoutMs = 2000,
-                .Idempotent = True, .Since = "1.0", .Remote = CommandRemote.Grant(RemoteSince)}
+                .Idempotent = True, .Since = "1.0", .Remote = AppManifestRemote.Grant(RemoteSince)}
             status.Args.Add(JsonArg())
             status.Args.Add(ResultArg("write the returned data to this file, whole"))
             status.Returns.Add(Ret("version", "string", "the running program's version"))
@@ -342,23 +354,23 @@ Namespace AppCommands
                 "0 while the manager runs and is ready, 11 otherwise"))
             m.Commands.Add(status)
 
-            Dim show As New CommandSpec With {
-                .Name = "show", .Summary = "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward.",
+            Dim show As New AppManifestCommand With {
+                .Name = "show", .Summary = "Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: it opens the window on a cold start and brings it forward when already running.",
                 .Synopsis = "show [--page <page>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
-                .Remote = CommandRemote.Grant(RemoteSince)}
-            show.Args.Add(New CommandArg With {.Name = "page", .Kind = "enum", .Required = False,
-                .Values = {"overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
+                .Remote = AppManifestRemote.Grant(RemoteSince)}
+            show.Args.Add(New AppManifestArg With {.Name = "page", .Kind = "enum", .Required = False,
+                .Values = New List(Of String) From {"overview", "folders", "phone", "internet", "disks", "exchange-account", "exchange-publishing",
                            "exchange-clipboard", "external-control", "offered-screen", "drive", "live", "broadcasts", "startup", "network",
                            "hosting", "help", "scheduled", "scheduled-history", "exchange", "exchange-network",
                            "exchange-accounts", "exchange-devices", "exchange-invitations", "exchange-remote-admin",
                            "remote-exchange", "jump-scheduled", "jump-exchange", "jump-main"},
                 .Description = "the page to open: a page of the main window, of the scheduled operations window, of the exchange server window or of a standalone window (external-control, offered-screen); a jump id opens the window it points to"})
             ' 0.4 item AA: the plain start, the one spelling that keeps what it shipped, the cold window state included.
-            show.AddAlias("", New CommandAliasInfo With {.Legacy = True, .Answers = False})
+            show.Aliases.Add(New AppManifestAlias With {.Spelling = "", .AsObject = True, .Legacy = True, .Answers = False})
             ' 0.4 item AC.1: a spelling that starts the program itself gives no exit code of the command; the verb gives one.
-            show.AddAlias("--show", New CommandAliasInfo With {.Answers = False})
-            show.AddAlias("/show", New CommandAliasInfo With {.Answers = False})
-            show.AddAlias("::fms-show-window::", New CommandAliasInfo With {.Answers = False})
+            show.Aliases.Add(New AppManifestAlias With {.Spelling = "--show", .AsObject = True, .Answers = False})
+            show.Aliases.Add(New AppManifestAlias With {.Spelling = "/show", .AsObject = True, .Answers = False})
+            show.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-show-window::", .AsObject = True, .Answers = False})
             show.ExitCodes.Add(Ex(0, "the window is forward, on the page asked for"))
             show.ExitCodes.Add(Ex(1, "the program could not be started"))
             show.ExitCodes.Add(Ex(2, "not proven: the program this command started was not ready in time and is left running, or the running copy is older and must be restarted"))
@@ -368,11 +380,11 @@ Namespace AppCommands
             show.Examples.Add(Sample("cmd", "start /wait " & ExeName & " show --page scheduled", "exit 0 and the scheduled operations window in front"))
             m.Commands.Add(show)
 
-            Dim quit As New CommandSpec With {
+            Dim quit As New AppManifestCommand With {
                 .Name = "quit", .Summary = "Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open.",
                 .Synopsis = "quit [--stop-sharing] [--json] [--result <path>]", .ColdStart = "oneshot", .TimeoutMs = 10000, .Idempotent = True, .Since = "1.0",
-                .Remote = CommandRemote.Grant(RemoteSince)}
-            quit.Args.Add(New CommandArg With {.Name = "stop-sharing", .Kind = "bool", .Required = False, .DefaultValue = False,
+                .Remote = AppManifestRemote.Grant(RemoteSince)}
+            quit.Args.Add(New AppManifestArg With {.Name = "stop-sharing", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                .Description = "stop sharing folders before exiting so both the local share and the exchange account list show them closed"})
             quit.Args.Add(JsonArg())
             quit.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -384,13 +396,13 @@ Namespace AppCommands
             quit.Examples.Add(Sample("cmd", "start /wait " & ExeName & " quit --stop-sharing", "exit 0, sharing stopped and no Share Manager process is left"))
             m.Commands.Add(quit)
 
-            Dim start As New CommandSpec With {
+            Dim start As New AppManifestCommand With {
                 .Name = "start", .Summary = "Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does.",
                 .Synopsis = "start [--silent] [--json] [--result <path>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0"}
-            start.AddAlias("--tray", New CommandAliasInfo With {.Implies = {"--silent"}, .Answers = False})
-            start.AddAlias("/tray", New CommandAliasInfo With {.Implies = {"--silent"}, .Answers = False})
-            start.AddAlias("::fms-plain-start::", New CommandAliasInfo With {.Answers = False})
-            start.Args.Add(New CommandArg With {.Name = "silent", .Kind = "bool", .Required = False, .DefaultValue = False,
+            start.Aliases.Add(New AppManifestAlias With {.Spelling = "--tray", .AsObject = True, .Implies = New List(Of String) From {"--silent"}, .Answers = False})
+            start.Aliases.Add(New AppManifestAlias With {.Spelling = "/tray", .AsObject = True, .Implies = New List(Of String) From {"--silent"}, .Answers = False})
+            start.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-plain-start::", .AsObject = True, .Answers = False})
+            start.Args.Add(New AppManifestArg With {.Name = "silent", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                 .Description = "show nothing: no window, no tray hint; the shipped --tray spelling means this"})
             start.Args.Add(JsonArg())
             start.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -401,13 +413,13 @@ Namespace AppCommands
             start.Examples.Add(Sample("cmd", "start /wait " & ExeName & " start --silent", "exit 0; the tray icon is up and no window is shown"))
             m.Commands.Add(start)
 
-            Dim shareAdd As New CommandSpec With {
+            Dim shareAdd As New AppManifestCommand With {
                 .Name = "share add", .Summary = "Propose a folder to share; the person answers the proposal in the manager before anything is shared.",
-                .Synopsis = "share add <folder> [--json] [--result <path>]", .ColdStart = "start", .Wait = "accepted", .Risk = CommandRisk.LeavesMachine,
+                .Synopsis = "share add <folder> [--json] [--result <path>]", .ColdStart = "start", .Wait = "accepted", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
-                .Remote = CommandRemote.Device(ExchangeSince)}
-            shareAdd.AddAlias("<folder>", New CommandAliasInfo With {.Answers = False})
-            shareAdd.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = True, .Positional = True,
+                .Remote = AppManifestRemote.Device(ExchangeSince)}
+            shareAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "<folder>", .AsObject = True, .Answers = False})
+            shareAdd.Args.Add(New AppManifestArg With {.Name = "folder", .Kind = "path", .Required = True, .Positional = True,
                                                    .Description = "a folder by drive letter or UNC path, no .. segment and no wildcard"})
             shareAdd.Args.Add(JsonArg())
             shareAdd.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -428,12 +440,12 @@ Namespace AppCommands
                 "exit 0 and C:\temp\p.json holds the proposal verdict"))
             m.Commands.Add(shareAdd)
 
-            Dim shareRemove As New CommandSpec With {
+            Dim shareRemove As New AppManifestCommand With {
                 .Name = "share remove", .Summary = "Stop sharing a folder and remove it from the Share Manager's list; files on disk are not touched.",
-                .Synopsis = "share remove <target> [--json] [--result <path>]", .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .Synopsis = "share remove <target> [--json] [--result <path>]", .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = ExchangeSince,
-                .Remote = CommandRemote.Device(ExchangeSince)}
-            shareRemove.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = True, .Positional = True,
+                .Remote = AppManifestRemote.Device(ExchangeSince)}
+            shareRemove.Args.Add(New AppManifestArg With {.Name = "target", .Kind = "string", .Required = True, .Positional = True,
                                                       .Description = "shared folder name or full path"})
             shareRemove.Args.Add(JsonArg())
             shareRemove.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -448,16 +460,16 @@ Namespace AppCommands
             shareRemove.Examples.Add(Sample("cmd", "start /wait " & ExeName & " share remove Photos", "exit 0 and the folder is no longer shared"))
             m.Commands.Add(shareRemove)
 
-            Dim resourceAdd As New CommandSpec With {
+            Dim resourceAdd As New AppManifestCommand With {
                 .Name = "resource add", .Summary = "Open the guided flow that adds a resource, with the camera QR scan when --camera is given.",
                 .Synopsis = "resource add [--camera]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0"}
-            resourceAdd.AddAlias("--add-resource", New CommandAliasInfo With {.Answers = False})
-            resourceAdd.AddAlias("/add-resource", New CommandAliasInfo With {.Answers = False})
-            resourceAdd.AddAlias("::fms-add-resource::", New CommandAliasInfo With {.Answers = False})
-            resourceAdd.AddAlias("--add-resource-camera", New CommandAliasInfo With {.Implies = {"--camera"}, .Answers = False})
-            resourceAdd.AddAlias("/add-resource-camera", New CommandAliasInfo With {.Implies = {"--camera"}, .Answers = False})
-            resourceAdd.AddAlias("::fms-add-resource-camera::", New CommandAliasInfo With {.Implies = {"--camera"}, .Answers = False})
-            resourceAdd.Args.Add(New CommandArg With {.Name = "camera", .Kind = "bool", .Required = False, .DefaultValue = False,
+            resourceAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "--add-resource", .AsObject = True, .Answers = False})
+            resourceAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "/add-resource", .AsObject = True, .Answers = False})
+            resourceAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-add-resource::", .AsObject = True, .Answers = False})
+            resourceAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "--add-resource-camera", .AsObject = True, .Implies = New List(Of String) From {"--camera"}, .Answers = False})
+            resourceAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "/add-resource-camera", .AsObject = True, .Implies = New List(Of String) From {"--camera"}, .Answers = False})
+            resourceAdd.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-add-resource-camera::", .AsObject = True, .Implies = New List(Of String) From {"--camera"}, .Answers = False})
+            resourceAdd.Args.Add(New AppManifestArg With {.Name = "camera", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "start with the camera QR scan; the shipped add-resource-camera spellings mean this"})
             resourceAdd.ExitCodes.Add(Ex(0, "the flow window is shown"))
             resourceAdd.ExitCodes.Add(Ex(1, "the program could not be started"))
@@ -466,13 +478,13 @@ Namespace AppCommands
             resourceAdd.Examples.Add(Sample("cmd", "start /wait " & ExeName & " resource add --camera", "exit 0 and the camera scan on screen"))
             m.Commands.Add(resourceAdd)
 
-            Dim scheduleOpen As New CommandSpec With {
+            Dim scheduleOpen As New AppManifestCommand With {
                 .Name = "schedule open", .Summary = "Open the Scheduled file operations window; a folder pre-fills the source of a new operation that the person still has to save.",
                 .Synopsis = "schedule open [--folder <path>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
-                .Remote = CommandRemote.Grant(NormalSince)}
-            scheduleOpen.AddAlias("::fms-schedule::", New CommandAliasInfo With {.Answers = False})
-            scheduleOpen.AddAlias("::fms-schedule::<folder>", New CommandAliasInfo With {.Answers = False})
-            scheduleOpen.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = False,
+                .Remote = AppManifestRemote.Grant(NormalSince)}
+            scheduleOpen.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-schedule::", .AsObject = True, .Answers = False})
+            scheduleOpen.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-schedule::<folder>", .AsObject = True, .Answers = False})
+            scheduleOpen.Args.Add(New AppManifestArg With {.Name = "folder", .Kind = "path", .Required = False,
                                                        .Description = "the pre-filled source folder"})
             scheduleOpen.ExitCodes.Add(Ex(0, "the window is shown"))
             scheduleOpen.ExitCodes.Add(Ex(1, "the program could not be started"))
@@ -482,12 +494,12 @@ Namespace AppCommands
             scheduleOpen.Examples.Add(Sample("cmd", "start /wait " & ExeName & " schedule open --folder D:\Photos", "exit 0 and the window open with D:\Photos as the source"))
             m.Commands.Add(scheduleOpen)
 
-            Dim broadcastOpen As New CommandSpec With {
+            Dim broadcastOpen As New AppManifestCommand With {
                 .Name = "broadcast open", .Summary = "Open the broadcasts page of the Share Manager; with --path the create dialog opens with the path preselected.",
                 .Synopsis = "broadcast open [--path <path>]", .ColdStart = "start", .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.0",
-                .Remote = CommandRemote.Grant(RemoteSince)}
-            broadcastOpen.AddAlias("::fms-broadcast::<path>", New CommandAliasInfo With {.Answers = False})
-            broadcastOpen.Args.Add(New CommandArg With {.Name = "path", .Kind = "path", .Required = False,
+                .Remote = AppManifestRemote.Grant(RemoteSince)}
+            broadcastOpen.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-broadcast::<path>", .AsObject = True, .Answers = False})
+            broadcastOpen.Args.Add(New AppManifestArg With {.Name = "path", .Kind = "path", .Required = False,
                                                         .Description = "a drive or UNC path the window preselects"})
             broadcastOpen.ExitCodes.Add(Ex(0, "the window is shown"))
             broadcastOpen.ExitCodes.Add(Ex(1, "the program could not be started"))
@@ -497,11 +509,11 @@ Namespace AppCommands
             broadcastOpen.Examples.Add(Sample("cmd", "start /wait " & ExeName & " broadcast open --path D:\Music", "exit 0 and the broadcast window open"))
             m.Commands.Add(broadcastOpen)
 
-            Dim broadcastList As New CommandSpec With {
+            Dim broadcastList As New AppManifestCommand With {
                 .Name = "broadcast list", .Summary = "List active HTTP broadcasts and any running live broadcast without secrets.",
                 .Synopsis = "broadcast list [--json] [--result <path>]", .ColdStart = "start",
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = ExchangeSince,
-                .Remote = CommandRemote.Grant(ExchangeSince)}
+                .Remote = AppManifestRemote.Grant(ExchangeSince)}
             broadcastList.Args.Add(JsonArg())
             broadcastList.Args.Add(ResultArg("write the returned data to this file, whole"))
             broadcastList.Returns.Add(Ret("broadcasts", "array", "one object per active broadcast: id, source (" & BroadcastSourceHttp & " or " & BroadcastSourceLive &
@@ -515,12 +527,12 @@ Namespace AppCommands
                 "the number of active broadcasts"))
             m.Commands.Add(broadcastList)
 
-            Dim broadcastStop As New CommandSpec With {
+            Dim broadcastStop As New AppManifestCommand With {
                 .Name = "broadcast stop", .Summary = "Stop an active HTTP broadcast or live broadcast by id.",
                 .Synopsis = "broadcast stop <id> [--json] [--result <path>]", .ColdStart = "start",
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = ExchangeSince,
-                .Remote = CommandRemote.Grant(ExchangeSince)}
-            broadcastStop.Args.Add(New CommandArg With {.Name = "id", .Kind = "string", .Required = True, .Positional = True,
+                .Remote = AppManifestRemote.Grant(ExchangeSince)}
+            broadcastStop.Args.Add(New AppManifestArg With {.Name = "id", .Kind = "string", .Required = True, .Positional = True,
                                                         .Description = "broadcast id as broadcast list returns it"})
             broadcastStop.Args.Add(JsonArg())
             broadcastStop.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -535,13 +547,13 @@ Namespace AppCommands
             broadcastStop.Examples.Add(Sample("cmd", "start /wait " & ExeName & " broadcast stop bc-123", "exit 0 and the broadcast is stopped"))
             m.Commands.Add(broadcastStop)
 
-            Dim clipSend As New CommandSpec With {
+            Dim clipSend As New AppManifestCommand With {
                 .Name = "clipboard send", .Summary = "Send the clipboard to the exchange server and say how it went.",
-                .Synopsis = "clipboard send [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = CommandRisk.LeavesMachine,
+                .Synopsis = "clipboard send [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 120000, .Idempotent = False, .Since = "1.0"}
-            clipSend.Aliases.Add("--clipboard-send")
-            clipSend.Aliases.Add("/clipboard-send")
-            clipSend.AddAlias("::fms-clipboard-send::", New CommandAliasInfo With {.Answers = False})
+            clipSend.Aliases.Add(New AppManifestAlias("--clipboard-send"))
+            clipSend.Aliases.Add(New AppManifestAlias("/clipboard-send"))
+            clipSend.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-clipboard-send::", .AsObject = True, .Answers = False})
             clipSend.Args.Add(JsonArg())
             clipSend.Args.Add(ResultArg("write the returned data to this file, whole"))
             clipSend.Returns.Add(Ret("outcome", "string", "a closed token for the result line: sent, empty, no-account, busy, too-large, no-room, no-answer, cancelled or failed"))
@@ -558,13 +570,13 @@ Namespace AppCommands
                 "0 when the clipboard reached the server"))
             m.Commands.Add(clipSend)
 
-            Dim clipGet As New CommandSpec With {
+            Dim clipGet As New AppManifestCommand With {
                 .Name = "clipboard get", .Summary = "Fetch the newest clipboard from the exchange server into the local clipboard and say how it went.",
-                .Synopsis = "clipboard get [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = CommandRisk.WritesUserData,
+                .Synopsis = "clipboard get [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = AppCommandRisk.WritesUserData,
                 .TimeoutMs = 120000, .Idempotent = True, .Since = "1.0"}
-            clipGet.Aliases.Add("--clipboard-get")
-            clipGet.Aliases.Add("/clipboard-get")
-            clipGet.AddAlias("::fms-clipboard-get::", New CommandAliasInfo With {.Answers = False})
+            clipGet.Aliases.Add(New AppManifestAlias("--clipboard-get"))
+            clipGet.Aliases.Add(New AppManifestAlias("/clipboard-get"))
+            clipGet.Aliases.Add(New AppManifestAlias With {.Spelling = "::fms-clipboard-get::", .AsObject = True, .Answers = False})
             clipGet.Args.Add(JsonArg())
             clipGet.Args.Add(ResultArg("write the returned data to this file, whole"))
             clipGet.Returns.Add(Ret("outcome", "string", "a closed token for the result line: received, empty, no-account, busy, no-answer, cancelled or failed"))
@@ -581,10 +593,10 @@ Namespace AppCommands
             m.Commands.Add(clipGet)
 
             ' --- the observe verbs (ticket L0319, since 1.1; remote since 1.11): read-only, never a window, never a network call ---
-            Dim shareList As New CommandSpec With {
+            Dim shareList As New AppManifestCommand With {
                 .Name = "share list", .Summary = "List the folders the Share Manager shares and the state of each.",
-                .Synopsis = "share list [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
-                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1", .Remote = CommandRemote.Grant(ExchangeSince)}
+                .Synopsis = "share list [--json] [--result <path>]", .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1", .Remote = AppManifestRemote.Grant(ExchangeSince)}
             shareList.Args.Add(JsonArg())
             shareList.Args.Add(ResultArg("write the returned data to this file, whole"))
             shareList.Returns.Add(Ret("shares", "array", "one object per shared folder: folder (the path), state (" & ShareServing & " or " &
@@ -601,9 +613,114 @@ Namespace AppCommands
                 "the number of shared folders"))
             m.Commands.Add(shareList)
 
-            Dim diskList As New CommandSpec With {
+            ' --- direct peer-to-peer SFTP copy (FMSWIN-1514, REMOTE-CONTROL 0.38 rule 38, DEVICE-EXCHANGE 1.54 item JU) ---
+            Dim peerCopyStart As New AppManifestCommand With {
+                .Name = "share peer-copy-start",
+                .Summary = "Start a direct peer-to-peer SFTP copy job between two shared resources without relaying file bytes through the controller.",
+                .Synopsis = "share peer-copy-start --job-id <id> --src-resource <id> --dst-resource <id> --items <name> [--direction pull|push] [--src-path <rel>] [--dst-path <rel>] [--collision rename] [--connect-timeout-seconds <3..30>]",
+                .ColdStart = "refuse", .Wait = "accepted", .Risk = AppCommandRisk.WritesUserData,
+                .TimeoutMs = 35000, .Idempotent = True, .Since = PeerCopySince,
+                .Remote = AppManifestRemote.Grant(PeerCopySince)}
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "job-id", .Kind = "string", .Required = True,
+                .Description = "caller-chosen job identifier (1..64 ASCII characters [A-Za-z0-9_-])"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "direction", .Kind = "enum", .Required = False, .DefaultValue = AppJsonValue.Text("pull"),
+                .Values = New List(Of String) From {"pull", "push"},
+                .Description = "transfer direction: pull (default, destination pulls from source) or push (source pushes to destination)"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "src-resource", .Kind = "string", .Required = True,
+                .Description = "source sftp-share resourceId"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "src-path", .Kind = "string", .Required = False, .DefaultValue = AppJsonValue.Text(""),
+                .Description = "relative POSIX path inside src-resource (no leading slash, no .., no control characters)"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "dst-resource", .Kind = "string", .Required = True,
+                .Description = "destination sftp-share resourceId"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "dst-path", .Kind = "string", .Required = False, .DefaultValue = AppJsonValue.Text(""),
+                .Description = "relative POSIX path inside dst-resource (no leading slash, no .., no control characters)"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "items", .Kind = "array", .ItemsKind = "string", .Required = True,
+                .Description = "Top-level file or folder names to copy."})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "collision", .Kind = "enum", .Required = False, .DefaultValue = AppJsonValue.Text("rename"),
+                .Values = New List(Of String) From {"rename"},
+                .Description = "collision policy; only non-overwriting rename (name (2).ext) is accepted"})
+            peerCopyStart.Args.Add(New AppManifestArg With {.Name = "connect-timeout-seconds", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(10),
+                .Description = "direct SFTP connect and strict host-key verification budget in seconds (3..30)"})
+            peerCopyStart.Returns.Add(Ret("jobId", "string", "accepted job identifier"))
+            peerCopyStart.Returns.Add(Ret("state", "string", "running"))
+            peerCopyStart.Returns.Add(Ret("direction", "string", "pull or push"))
+            peerCopyStart.Returns.Add(Ret("transport", "string", "direct"))
+            peerCopyStart.ExitCodes.Add(Ex(0, "admitted and started (status accepted)"))
+            peerCopyStart.ExitCodes.Add(Ex(1, "direct probe or local path lookup failed (direct-unreachable, resource-not-found, source-not-found, disk-full, copy-failed)"))
+            peerCopyStart.ExitCodes.Add(Ex(10, "invalid, duplicate, unknown or secret argument (bad-argument)"))
+            peerCopyStart.ExitCodes.Add(Ex(11, "refused (busy, pin-required, protection-unsupported, host-key-mismatch, source-denied, destination-denied)"))
+            peerCopyStart.ExitCodes.Add(Ex(12, "not permitted (listening off, missing grant, untrusted peer, or elevated host)"))
+            peerCopyStart.Examples.Add(Sample("remote",
+                "{""v"":1,""verb"":""share peer-copy-start"",""args"":{""job-id"":""pc-1"",""direction"":""pull"",""src-resource"":""res-a"",""src-path"":""Photos"",""dst-resource"":""res-b"",""dst-path"":""Inbox"",""items"":[""a.jpg""],""collision"":""rename"",""connect-timeout-seconds"":10}}",
+                "status accepted, exit 0, transport direct"))
+            m.Commands.Add(peerCopyStart)
+
+            Dim peerCopyStatus As New AppManifestCommand With {
+                .Name = "share peer-copy-status",
+                .Summary = "Report progress, paginated verified completed items, and failures for an owned peer-copy job (out-of-band, sender-owned).",
+                .Synopsis = "share peer-copy-status --job-id <id> [--item-offset <n>] [--item-limit <0..100>] [--failure-offset <n>] [--failure-limit <0..100>]",
+                .ColdStart = "refuse", .Risk = AppCommandRisk.Safe,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = PeerCopySince,
+                .Remote = AppManifestRemote.Grant(PeerCopySince)}
+            peerCopyStatus.Args.Add(New AppManifestArg With {.Name = "job-id", .Kind = "string", .Required = True,
+                .Description = "owned job identifier (1..64 ASCII characters [A-Za-z0-9_-])"})
+            peerCopyStatus.Args.Add(New AppManifestArg With {.Name = "item-offset", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(0),
+                .Description = "zero-based offset into completedItems[]"})
+            peerCopyStatus.Args.Add(New AppManifestArg With {.Name = "item-limit", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(50),
+                .Description = "maximum completedItems[] entries to return (0..100)"})
+            peerCopyStatus.Args.Add(New AppManifestArg With {.Name = "failure-offset", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(0),
+                .Description = "zero-based offset into failures[]"})
+            peerCopyStatus.Args.Add(New AppManifestArg With {.Name = "failure-limit", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(50),
+                .Description = "maximum failures[] entries to return (0..100)"})
+            peerCopyStatus.Returns.Add(Ret("jobId", "string", "job identifier"))
+            peerCopyStatus.Returns.Add(Ret("state", "string", "running, done, partial, failed or cancelled"))
+            peerCopyStatus.Returns.Add(Ret("direction", "string", "pull or push"))
+            peerCopyStatus.Returns.Add(Ret("transport", "string", "direct"))
+            peerCopyStatus.Returns.Add(Ret("filesDone", "int", "files completed and verified so far"))
+            peerCopyStatus.Returns.Add(Ret("filesTotal", "int", "total files discovered so far"))
+            peerCopyStatus.Returns.Add(Ret("bytesDone", "int", "bytes copied so far"))
+            peerCopyStatus.Returns.Add(Ret("bytesTotal", "int", "total bytes discovered so far"))
+            peerCopyStatus.Returns.Add(Ret("currentFile", "string", "file currently being transferred, or empty"))
+            peerCopyStatus.Returns.Add(Ret("currentFiles", "array", "one entry per file in transfer: {path, bytesDone, bytesTotal}"))
+            peerCopyStatus.Returns.Add(Ret("completedCount", "int", "total entries in completedItems[]"))
+            peerCopyStatus.Returns.Add(Ret("failedCount", "int", "total entries in failures[]"))
+            peerCopyStatus.Returns.Add(Ret("completedItems", "array", "paginated top-level item results: {name, targetName, files, bytes, verified}"))
+            peerCopyStatus.Returns.Add(Ret("moreCompleted", "bool", "true when additional completedItems[] entries remain"))
+            peerCopyStatus.Returns.Add(Ret("failures", "array", "paginated failure entries: {item, path, reason}"))
+            peerCopyStatus.Returns.Add(Ret("moreFailures", "bool", "true when additional failures[] entries remain"))
+            peerCopyStatus.Returns.Add(Ret("reason", "string", "terminal or top-level kebab-case reason token, or empty"))
+            peerCopyStatus.Returns.Add(Ret("updatedAt", "string", "RFC 3339 UTC timestamp of last progress update"))
+            peerCopyStatus.Returns.Add(Ret("doneAt", "string", "RFC 3339 UTC terminal timestamp, or empty while running"))
+            peerCopyStatus.ExitCodes.Add(Ex(0, "status returned"))
+            peerCopyStatus.ExitCodes.Add(Ex(10, "invalid or unknown argument (bad-argument)"))
+            peerCopyStatus.ExitCodes.Add(Ex(11, "unknown or foreign job (not-found)"))
+            peerCopyStatus.Examples.Add(Sample("remote",
+                "{""v"":1,""verb"":""share peer-copy-status"",""args"":{""job-id"":""pc-1"",""item-offset"":0,""item-limit"":50}}",
+                "status done, exit 0, paginated completedItems[] and failures[]"))
+            m.Commands.Add(peerCopyStatus)
+
+            Dim peerCopyCancel As New AppManifestCommand With {
+                .Name = "share peer-copy-cancel",
+                .Summary = "Cancel an owned active peer-copy job, remove incomplete .part files, and release all peer SFTP sessions (out-of-band, sender-owned).",
+                .Synopsis = "share peer-copy-cancel --job-id <id>",
+                .ColdStart = "refuse", .Risk = AppCommandRisk.Safe,
+                .TimeoutMs = 10000, .Idempotent = True, .Since = PeerCopySince,
+                .Remote = AppManifestRemote.Grant(PeerCopySince)}
+            peerCopyCancel.Args.Add(New AppManifestArg With {.Name = "job-id", .Kind = "string", .Required = True,
+                .Description = "owned job identifier (1..64 ASCII characters [A-Za-z0-9_-])"})
+            peerCopyCancel.Returns.Add(Ret("jobId", "string", "job identifier"))
+            peerCopyCancel.Returns.Add(Ret("cancelled", "bool", "true when an owned active job was cancelled; false for unknown, finished or foreign job"))
+            peerCopyCancel.ExitCodes.Add(Ex(0, "answered with cancelled true or false"))
+            peerCopyCancel.ExitCodes.Add(Ex(10, "invalid or unknown argument (bad-argument)"))
+            peerCopyCancel.ExitCodes.Add(Ex(11, "not running"))
+            peerCopyCancel.Examples.Add(Sample("remote",
+                "{""v"":1,""verb"":""share peer-copy-cancel"",""args"":{""job-id"":""pc-1""}}",
+                "status done, exit 0, cancelled true or false"))
+            m.Commands.Add(peerCopyCancel)
+
+            Dim diskList As New AppManifestCommand With {
                 .Name = "disk list", .Summary = "Say whether shared FileDO .fdd disks can be served on this PC, why not, and list them.",
-                .Synopsis = "disk list [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .Synopsis = "disk list [--json] [--result <path>]", .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 10000, .Idempotent = True, .Since = DiskListSince}
             diskList.Args.Add(JsonArg())
             diskList.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -619,10 +736,10 @@ Namespace AppCommands
                 "an object with available, reason and a disks array"))
             m.Commands.Add(diskList)
 
-            Dim scheduleList As New CommandSpec With {
+            Dim scheduleList As New AppManifestCommand With {
                 .Name = "schedule list", .Summary = "List the scheduled file operations with their next run and their last result; with no manager running the program reads the operations, answers and exits, starting no scheduler.",
-                .Synopsis = "schedule list [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = CommandRisk.ReadsUserData,
-                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1", .Remote = CommandRemote.Grant(ExchangeSince)}
+                .Synopsis = "schedule list [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = AppCommandRisk.ReadsUserData,
+                .TimeoutMs = 5000, .Idempotent = True, .Since = "1.1", .Remote = AppManifestRemote.Grant(ExchangeSince)}
             scheduleList.Args.Add(JsonArg())
             scheduleList.Args.Add(ResultArg("write the returned data to this file, whole"))
             scheduleList.Returns.Add(Ret("operations", "array", "one object per scheduled operation: id (a GUID), name, action (" & ActionCopy & ", " & ActionMove & ", " &
@@ -639,10 +756,10 @@ Namespace AppCommands
                 "an object with an operations array"))
             m.Commands.Add(scheduleList)
 
-            Dim exchangeStatus As New CommandSpec With {
+            Dim exchangeStatus As New AppManifestCommand With {
                 .Name = "exchange status", .Summary = "Say what the exchange client last knew about its server; no network call is made. With no manager running the program reads whether an account is set up, answers (state " & ExchangeStopped & ", no request waiting) and exits.",
                 .Synopsis = "exchange status [--json] [--result <path>]", .ColdStart = "oneshot", .TimeoutMs = 5000,
-                .Idempotent = True, .Since = "1.1", .Remote = CommandRemote.Grant(ExchangeSince)}
+                .Idempotent = True, .Since = "1.1", .Remote = AppManifestRemote.Grant(ExchangeSince)}
             exchangeStatus.Args.Add(JsonArg())
             exchangeStatus.Args.Add(ResultArg("write the returned data to this file, whole"))
             exchangeStatus.Returns.Add(Ret("accountConfigured", "bool", "whether an exchange account is set up on this PC"))
@@ -660,9 +777,9 @@ Namespace AppCommands
                 "an object with accountConfigured, state, pendingRequests, connected, server, since and functions"))
             m.Commands.Add(exchangeStatus)
 
-            Dim exchangeDevices As New CommandSpec With {
+            Dim exchangeDevices As New AppManifestCommand With {
                 .Name = "exchange devices", .Summary = "List the devices of this PC's exchange account from what the running manager already knows, with no extra network call; reports when the control stream is down.",
-                .Synopsis = "exchange devices [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .Synopsis = "exchange devices [--json] [--result <path>]", .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 5000, .Idempotent = True, .Since = AccountPageSince}
             exchangeDevices.Args.Add(JsonArg())
             exchangeDevices.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -682,32 +799,32 @@ Namespace AppCommands
             m.Commands.Add(exchangeDevices)
 
             ' --- the exchange account by command (ticket FMSWIN-0746, since 1.9): local only, never remote ---
-            Dim signIn As New CommandSpec With {
+            Dim signIn As New AppManifestCommand With {
                 .Name = "exchange sign-in", .Summary = "Sign this device in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent; the shared folders are not published.",
                 .Synopsis = "exchange sign-in (--server <host:port> | --connection-file <path>) [--login <name>] (--secret-file <path> | --secret-stdin) [--code | --invitation-word-file <path>] [--fingerprint <SHA256:..>] [--device-name <text>] [--autostart] [--replace] [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSince}
-            signIn.Args.Add(New CommandArg With {.Name = "server", .Kind = "string", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "server", .Kind = "string", .Required = False,
                                                  .Description = "address of the exchange server, host:port; needs --login"})
-            signIn.Args.Add(New CommandArg With {.Name = "connection-file", .Kind = "path", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "connection-file", .Kind = "path", .Required = False,
                                                  .Description = "a UTF-8 file with one connection string (FMSEXCH..), as the server or another device gives it; an invitation in it registers a new account"})
-            signIn.Args.Add(New CommandArg With {.Name = "login", .Kind = "string", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "login", .Kind = "string", .Required = False,
                                                  .Description = "account name; may be left out when the connection string carries it"})
-            signIn.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "secret-file", .Kind = "path", .Required = False,
                                                  .Description = "a UTF-8 file with the password (the new account's password when registering) or, with --code, the one-time code; read once, never logged and never returned"})
-            signIn.Args.Add(New CommandArg With {.Name = "secret-stdin", .Kind = "bool", .Required = False, .DefaultValue = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "secret-stdin", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                  .Description = "read the password or one-time code once from redirected standard input (UTF-8, single trailing LF/CRLF trimmed); mutually exclusive with --secret-file"})
-            signIn.Args.Add(New CommandArg With {.Name = "code", .Kind = "bool", .Required = False, .DefaultValue = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "code", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                  .Description = "the secret holds a one-time code shown on another device of the account, not the password"})
-            signIn.Args.Add(New CommandArg With {.Name = "invitation-word-file", .Kind = "path", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "invitation-word-file", .Kind = "path", .Required = False,
                                                  .Description = "a UTF-8 file with the shared invitation word to register a new account; cannot be combined with --code or a connection string that carries an invitation; read once, never logged and never returned"})
-            signIn.Args.Add(New CommandArg With {.Name = "fingerprint", .Kind = "string", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "fingerprint", .Kind = "string", .Required = False,
                                                  .Description = "the server certificate you expect, SHA256:.. as the server shows it; needed when the certificate is not one the system trusts and the connection string does not name it"})
-            signIn.Args.Add(New CommandArg With {.Name = "device-name", .Kind = "string", .Required = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "device-name", .Kind = "string", .Required = False,
                                                  .Description = "name of this device in the account; <computer> (FMS Share) when left out"})
-            signIn.Args.Add(New CommandArg With {.Name = "autostart", .Kind = "bool", .Required = False, .DefaultValue = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "autostart", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                  .Description = "start the Share Manager when the user signs in to Windows, so the device stays connected"})
-            signIn.Args.Add(New CommandArg With {.Name = "replace", .Kind = "bool", .Required = False, .DefaultValue = False,
+            signIn.Args.Add(New AppManifestArg With {.Name = "replace", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                  .Description = "leave the account this device is signed in to now; without it a different server or login is refused"})
             signIn.Args.Add(JsonArg())
             signIn.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -728,12 +845,12 @@ Namespace AppCommands
                 "0 when this device is in the account"))
             m.Commands.Add(signIn)
 
-            Dim signOut As New CommandSpec With {
+            Dim signOut As New AppManifestCommand With {
                 .Name = "exchange sign-out", .Summary = "Sign this device out of its exchange account: the server forgets the device, this PC forgets the account.",
                 .Synopsis = "exchange sign-out --yes [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = True, .Since = AccountSince}
-            signOut.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+            signOut.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = True,
                                                   .Description = "consent: signing in again needs the password"})
             signOut.Args.Add(JsonArg())
             signOut.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -751,14 +868,14 @@ Namespace AppCommands
             m.Commands.Add(signOut)
 
             ' --- the rest of the exchange account page by command (ticket FMSWIN-0753, since 1.13): local only, never remote ---
-            Dim deviceRemove As New CommandSpec With {
+            Dim deviceRemove As New AppManifestCommand With {
                 .Name = "exchange device-remove", .Summary = "Remove another device from this PC's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.",
                 .Synopsis = "exchange device-remove --device <name-or-id> --yes [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = True, .Since = AccountPageSince}
-            deviceRemove.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+            deviceRemove.Args.Add(New AppManifestArg With {.Name = "device", .Kind = "string", .Required = True,
                                                        .Description = "name or device id of another device in this account, as exchange devices lists it"})
-            deviceRemove.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+            deviceRemove.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = True,
                                                        .Description = "consent: the removed device loses access to the account until it signs in again"})
             deviceRemove.Args.Add(JsonArg())
             deviceRemove.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -779,16 +896,16 @@ Namespace AppCommands
                 "0 when Phone-1 is removed from the account"))
             m.Commands.Add(deviceRemove)
 
-            Dim passwordChange As New CommandSpec With {
+            Dim passwordChange As New AppManifestCommand With {
                 .Name = "exchange password-change", .Summary = "Change the exchange account password over this device's live control stream. Password rules are checked before anything is sent; this PC stays signed in and the account's other devices must sign in again.",
                 .Synopsis = "exchange password-change --secret-file <path> --new-secret-file <path> --yes [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = False, .Since = AccountPageSince}
-            passwordChange.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
+            passwordChange.Args.Add(New AppManifestArg With {.Name = "secret-file", .Kind = "path", .Required = True,
                                                          .Description = "a UTF-8 file with the current password; read once, never logged and never returned"})
-            passwordChange.Args.Add(New CommandArg With {.Name = "new-secret-file", .Kind = "path", .Required = True,
+            passwordChange.Args.Add(New AppManifestArg With {.Name = "new-secret-file", .Kind = "path", .Required = True,
                                                          .Description = "a UTF-8 file with the new password; read once, never logged and never returned"})
-            passwordChange.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+            passwordChange.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = True,
                                                          .Description = "consent: the account's other devices will be signed out and must sign in again"})
             passwordChange.Args.Add(JsonArg())
             passwordChange.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -806,14 +923,14 @@ Namespace AppCommands
                 "0 when the password changed"))
             m.Commands.Add(passwordChange)
 
-            Dim accountDelete As New CommandSpec With {
+            Dim accountDelete As New AppManifestCommand With {
                 .Name = "exchange account-delete", .Summary = "Permanently delete the exchange account this PC is signed in to and disconnect all its devices. Nothing is cleared locally unless the server confirmed the deletion; local files stay.",
                 .Synopsis = "exchange account-delete --secret-file <path> --yes [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = False, .Since = AccountPageSince}
-            accountDelete.Args.Add(New CommandArg With {.Name = "secret-file", .Kind = "path", .Required = True,
+            accountDelete.Args.Add(New AppManifestArg With {.Name = "secret-file", .Kind = "path", .Required = True,
                                                         .Description = "a UTF-8 file with the account password; read once, never logged and never returned"})
-            accountDelete.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+            accountDelete.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = True,
                                                         .Description = "consent: permanently delete the exchange account and disconnect all its devices"})
             accountDelete.Args.Add(JsonArg())
             accountDelete.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -831,14 +948,14 @@ Namespace AppCommands
                 "0 when the account is deleted"))
             m.Commands.Add(accountDelete)
 
-            Dim pairingCode As New CommandSpec With {
+            Dim pairingCode As New AppManifestCommand With {
                 .Name = "exchange pairing-code", .Summary = "Request a one-time pairing code for another device and write it to the file named by --out only; the code never appears in returned data, logs or screen text. Pass that file to exchange sign-in --code --secret-file on the other device.",
                 .Synopsis = "exchange pairing-code --out <path> [--overwrite] [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = False, .Since = AccountPageSince}
-            pairingCode.Args.Add(New CommandArg With {.Name = "out", .Kind = "path", .Required = True,
+            pairingCode.Args.Add(New AppManifestArg With {.Name = "out", .Kind = "path", .Required = True,
                                                       .Description = "file to write the one-time code to (UTF-8); its parent folder must already exist and an existing file is kept unless --overwrite is given"})
-            pairingCode.Args.Add(New CommandArg With {.Name = "overwrite", .Kind = "bool", .Required = False, .DefaultValue = False,
+            pairingCode.Args.Add(New AppManifestArg With {.Name = "overwrite", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "replace the file named by --out when it already exists"})
             pairingCode.Args.Add(JsonArg())
             pairingCode.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -858,18 +975,18 @@ Namespace AppCommands
             m.Commands.Add(pairingCode)
 
             ' --- personal access circle linking and local mode (FMSWIN-1320, REMOTE-CONTROL 0.29 rule 36, since 1.31): local only, never remote ---
-            Dim exchangeLink As New CommandSpec With {
+            Dim exchangeLink As New AppManifestCommand With {
                 .Name = "exchange link", .Summary = "Create a one-time 600 s personal-access link file (--out) or link this device into a circle from a link file (--from). The link secret never appears in output, data, events or logs.",
                 .Synopsis = "exchange link (--out <file> [--overwrite] | --from <file> [--device-name <text>]) [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = False, .Since = PersonalModeSince}
-            exchangeLink.Args.Add(New CommandArg With {.Name = "out", .Kind = "path", .Required = False,
+            exchangeLink.Args.Add(New AppManifestArg With {.Name = "out", .Kind = "path", .Required = False,
                                                        .Description = "file to write a one-time FMSLINK1: link to (UTF-8, current-user-only ACL); parent folder must exist and an existing file is refused without --overwrite"})
-            exchangeLink.Args.Add(New CommandArg With {.Name = "overwrite", .Kind = "bool", .Required = False, .DefaultValue = False,
+            exchangeLink.Args.Add(New AppManifestArg With {.Name = "overwrite", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                        .Description = "replace the file named by --out when it already exists"})
-            exchangeLink.Args.Add(New CommandArg With {.Name = "from", .Kind = "path", .Required = False,
+            exchangeLink.Args.Add(New AppManifestArg With {.Name = "from", .Kind = "path", .Required = False,
                                                        .Description = "UTF-8 .fmslink file (max 4096 bytes) holding one FMSLINK1: invitation to enroll and link this device in personal mode"})
-            exchangeLink.Args.Add(New CommandArg With {.Name = "device-name", .Kind = "string", .Required = False,
+            exchangeLink.Args.Add(New AppManifestArg With {.Name = "device-name", .Kind = "string", .Required = False,
                                                        .Description = "visible name of this device when linking with --from; <computer> (FMS Share) when left out"})
             exchangeLink.Args.Add(JsonArg())
             exchangeLink.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -896,15 +1013,15 @@ Namespace AppCommands
                 "0 when this device joined the circle in personal mode"))
             m.Commands.Add(exchangeLink)
 
-            Dim exchangeMode As New CommandSpec With {
+            Dim exchangeMode As New AppManifestCommand With {
                 .Name = "exchange mode", .Summary = "Switch this program's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants.",
                 .Synopsis = "exchange mode personal --yes | strict [--yes] [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "start", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 30000, .Idempotent = True, .Since = PersonalModeSince}
-            exchangeMode.Args.Add(New CommandArg With {.Name = "mode", .Kind = "enum", .Required = True, .Positional = True,
-                                                       .Values = {ModePersonal, ModeStrict},
+            exchangeMode.Args.Add(New AppManifestArg With {.Name = "mode", .Kind = "enum", .Required = True, .Positional = True,
+                                                       .Values = New List(Of String) From {ModePersonal, ModeStrict},
                                                        .Description = "target access mode: personal or strict"})
-            exchangeMode.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            exchangeMode.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                        .Description = "consent: required when widening to personal mode"})
             exchangeMode.Args.Add(JsonArg())
             exchangeMode.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -926,20 +1043,20 @@ Namespace AppCommands
 
             ' --- targeted sealed file transfer (ticket FMSWIN-0801, DEVICE-EXCHANGE 1.36 items HT-HZ, since 1.22): local only, except
             ' `file send`, which another device may ask since 1.26 (FMSWIN-0914) - `file queue` and `file cancel` stay local ---
-            Dim fileSend As New CommandSpec With {
+            Dim fileSend As New AppManifestCommand With {
                 .Name = "file send", .Summary = "Send one or more local files directly and end-to-end sealed to a named device of this exchange account, without touching any shared folder or the clipboard.",
                 .Synopsis = "file send --device <name-or-id> --file <path> [--file <path>..] [--wait] [--timeout <seconds>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = False, .Since = FileTransferSince,
-                .Remote = CommandRemote.Grant(FileSendRemoteSince)}
-            fileSend.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+                .Remote = AppManifestRemote.Grant(FileSendRemoteSince)}
+            fileSend.Args.Add(New AppManifestArg With {.Name = "device", .Kind = "string", .Required = True,
                                                    .Description = "target device ID or display name (case-insensitive exact match or unambiguous substring)"})
-            fileSend.Args.Add(New CommandArg With {.Name = "file", .Kind = "path", .Required = True,
+            fileSend.Args.Add(New AppManifestArg With {.Name = "file", .Kind = "path", .Required = True,
                                                    .Description = "file on the sending machine (repeat --file for up to 100 files in one transfer; folders are refused; a request from another device names one file by its full path)"})
-            fileSend.Args.Add(New CommandArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = False, .LocalOnly = True,
-                                                   .Description = "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled (local command line only)"})
-            fileSend.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 300, .LocalOnly = True,
-                                                   .Description = "maximum wait time in seconds when --wait is given (1..86400; default 300; local command line only)"})
+            fileSend.Args.Add(AppCommandsProtocol.MarkLocalOnly(New AppManifestArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
+                                                   .Description = "wait until the receiving device downloads and acknowledges the transfer, or it is cancelled (local command line only)"}))
+            fileSend.Args.Add(AppCommandsProtocol.MarkLocalOnly(New AppManifestArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(300),
+                                                   .Description = "maximum wait time in seconds when --wait is given (1..86400; default 300; local command line only)"}))
             fileSend.Args.Add(JsonArg())
             fileSend.Args.Add(ResultArg("write the returned data to this file, whole"))
             fileSend.Returns.Add(Ret("outcome", "string", OutcomeStored & ", " & OutcomeDelivered & ", " & OutcomeCancelled & " or " & OutcomeTimedOut))
@@ -963,12 +1080,12 @@ Namespace AppCommands
                 "seals and sends photo.jpg to Phone and waits for delivery"))
             m.Commands.Add(fileSend)
 
-            Dim fileQueue As New CommandSpec With {
+            Dim fileQueue As New AppManifestCommand With {
                 .Name = "file queue", .Summary = "List outgoing targeted file transfers sent by this device (stored by default, or all stages with --all).",
                 .Synopsis = "file queue [--all] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 15000, .Idempotent = True, .Since = FileTransferSince}
-            fileQueue.Args.Add(New CommandArg With {.Name = "all", .Kind = "bool", .Required = False, .DefaultValue = False,
+            fileQueue.Args.Add(New AppManifestArg With {.Name = "all", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                     .Description = "include delivered and cancelled transfers alongside stored ones"})
             fileQueue.Args.Add(JsonArg())
             fileQueue.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -984,12 +1101,12 @@ Namespace AppCommands
                 "lists pending outgoing transfers from this device"))
             m.Commands.Add(fileQueue)
 
-            Dim fileCancel As New CommandSpec With {
+            Dim fileCancel As New AppManifestCommand With {
                 .Name = "file cancel", .Summary = "Cancel a queued outgoing file transfer and erase its sealed payload from the exchange server.",
                 .Synopsis = "file cancel <transfer-id> [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 15000, .Idempotent = True, .Since = FileTransferSince}
-            fileCancel.Args.Add(New CommandArg With {.Name = "transfer-id", .Kind = "string", .Required = True, .Positional = True,
+            fileCancel.Args.Add(New AppManifestArg With {.Name = "transfer-id", .Kind = "string", .Required = True, .Positional = True,
                                                      .Description = "22-character transfer identifier reported by file send or file queue"})
             fileCancel.Args.Add(JsonArg())
             fileCancel.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1007,9 +1124,9 @@ Namespace AppCommands
             m.Commands.Add(fileCancel)
 
             ' The folder received files land in (ticket FMSWIN-0922, since 1.27): local only, never remote - it is a path of this PC.
-            Dim receivedFolder As New CommandSpec With {
+            Dim receivedFolder As New AppManifestCommand With {
                 .Name = "file received-folder", .Summary = "Name the folder received files land in: the one chosen on the Clipboard page, else the Downloads folder; with no manager running the program reads the setting, answers and exits.",
-                .Synopsis = "file received-folder [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = CommandRisk.ReadsUserData,
+                .Synopsis = "file received-folder [--json] [--result <path>]", .ColdStart = "oneshot", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 5000, .Idempotent = True, .Since = ReceivedFolderSince}
             receivedFolder.Args.Add(JsonArg())
             receivedFolder.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1023,24 +1140,24 @@ Namespace AppCommands
 
             ' --- a question with ready answers on another device (ticket FMSWIN-0803, REMOTE-CONTROL 0.25 rule 30, since 1.25):
             ' local only, never remote; the device's `device ask` / `device ask-cancel` verbs carry it ---
-            Dim ask As New CommandSpec With {
+            Dim ask As New AppManifestCommand With {
                 .Name = "exchange ask", .Summary = "Put a short question with two to four answers on other devices of this exchange account and return the answer pressed there. The device shows a notice with the answers as buttons; with several devices the first answer counts and the question leaves the others. The question travels end-to-end sealed. For yes, no or later only: never for what cannot be undone, a password or a permission.",
                 .Synopsis = "exchange ask --device <name-or-id> [--device <name-or-id>..] --question <text> --option <text> --option <text> [--option <text>..] [--timeout <seconds>] [--default <text>] [--question-id <id>] [--stop-file <path>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = CommandBounds.MaxCompletionMs, .Idempotent = False, .Since = AskSince}
-            ask.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+            ask.Args.Add(New AppManifestArg With {.Name = "device", .Kind = "string", .Required = True,
                                               .Description = "a device of this account that takes commands, by device id or name (case-insensitive exact match or unambiguous part of the name); repeat for several devices"})
-            ask.Args.Add(New CommandArg With {.Name = "question", .Kind = "string", .Required = True,
+            ask.Args.Add(New AppManifestArg With {.Name = "question", .Kind = "string", .Required = True,
                                               .Description = "the question, 1 to 200 characters of plain text; never a secret"})
-            ask.Args.Add(New CommandArg With {.Name = "option", .Kind = "string", .Required = True,
+            ask.Args.Add(New AppManifestArg With {.Name = "option", .Kind = "string", .Required = True,
                                               .Description = "one answer shown as a button, 1 to 40 characters; give it two to four times, each answer different"})
-            ask.Args.Add(New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = AskDefaultTimeoutSeconds,
+            ask.Args.Add(New AppManifestArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(AskDefaultTimeoutSeconds),
                                               .Description = "how long the question waits for an answer, in seconds (10..480; default 300)"})
-            ask.Args.Add(New CommandArg With {.Name = "default", .Kind = "string", .Required = False,
+            ask.Args.Add(New AppManifestArg With {.Name = "default", .Kind = "string", .Required = False,
                                               .Description = "one of the answers, returned when nobody answers in time (outcome " & AskNoReply & ", defaulted true); the device records no reply"})
-            ask.Args.Add(New CommandArg With {.Name = "question-id", .Kind = "string", .Required = False,
+            ask.Args.Add(New AppManifestArg With {.Name = "question-id", .Kind = "string", .Required = False,
                                               .Description = "1 to 64 characters of A-Z, a-z, 0-9, _ and -, to withdraw the question with exchange ask-cancel; chosen by the program when left out"})
-            ask.Args.Add(New CommandArg With {.Name = "stop-file", .Kind = "path", .Required = False,
+            ask.Args.Add(New AppManifestArg With {.Name = "stop-file", .Kind = "path", .Required = False,
                                               .Description = "withdraw the question as soon as this file exists"})
             ask.Args.Add(JsonArg())
             ask.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1067,14 +1184,14 @@ Namespace AppCommands
                 "the answer pressed on Phone, as JSON"))
             m.Commands.Add(ask)
 
-            Dim askCancel As New CommandSpec With {
+            Dim askCancel As New AppManifestCommand With {
                 .Name = "exchange ask-cancel", .Summary = "Withdraw a question that exchange ask put on other devices: the notice disappears and the waiting exchange ask ends with " & AskWithdrawn & ". With --device the withdrawal is also sent to those devices when this program no longer waits for the question.",
                 .Synopsis = "exchange ask-cancel --question-id <id> [--device <name-or-id>..] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 60000, .Idempotent = True, .Since = AskSince}
-            askCancel.Args.Add(New CommandArg With {.Name = "question-id", .Kind = "string", .Required = True,
+            askCancel.Args.Add(New AppManifestArg With {.Name = "question-id", .Kind = "string", .Required = True,
                                                     .Description = "the question id exchange ask returned or was given"})
-            askCancel.Args.Add(New CommandArg With {.Name = "device", .Kind = "string", .Required = False,
+            askCancel.Args.Add(New AppManifestArg With {.Name = "device", .Kind = "string", .Required = False,
                                                     .Description = "a device to send the withdrawal to, by device id or name; repeat for several devices"})
             askCancel.Args.Add(JsonArg())
             askCancel.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1092,11 +1209,11 @@ Namespace AppCommands
 
             ' --- the person's switches and grants by command (ticket FMSWIN-0747, canon:CANONR-0402, since 1.10): local only,
             ' never remote; every widening call needs --yes and is told on the screen ---
-            Dim setupAllow As CommandSpec = SetupSpec(
+            Dim setupAllow As AppManifestCommand = SetupSpec(
                 "setup allow-commands", "Turn the setting that admits commands of every class other than safe on or off, for both programs. The person sees on the screen that it was changed.",
                 "setup allow-commands on --yes | off [--json] [--result <path>]")
             setupAllow.Args.Add(StateArg())
-            setupAllow.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            setupAllow.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                      .Description = "consent: from now on other programs may ask this program to work with files, the clipboard and the network; needed with on"})
             setupAllow.Args.Add(JsonArg())
             setupAllow.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1108,11 +1225,11 @@ Namespace AppCommands
                 "0 and commands of every class are admitted"))
             m.Commands.Add(setupAllow)
 
-            Dim setupListen As CommandSpec = SetupSpec(
+            Dim setupListen As AppManifestCommand = SetupSpec(
                 "setup listen", "Turn on or off whether this program accepts commands from the person's other devices. The person sees on the screen that it was changed; a device still needs a grant.",
                 "setup listen on --yes | off [--json] [--result <path>]")
             setupListen.Args.Add(StateArg())
-            setupListen.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            setupListen.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "consent: devices of the exchange account that hold a grant may ask this program for commands; needed with on"})
             setupListen.Args.Add(JsonArg())
             setupListen.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1124,21 +1241,21 @@ Namespace AppCommands
                 "0 and this device accepts commands from the devices it granted"))
             m.Commands.Add(setupListen)
 
-            Dim setupGrant As CommandSpec = SetupSpec(
+            Dim setupGrant As AppManifestCommand = SetupSpec(
                 "setup grant", "Let one controller device of the exchange account or Google Drive ask this program for commands of one class or one verb. One class or one verb in one call; the person sees on the screen what was granted.",
                 "setup grant <device-id> [--transport server|drive] (--class <class> | --verb <name>) --consent ask|always --yes [--json] [--result <path>]")
             setupGrant.Args.Add(DeviceIdArg())
             setupGrant.Args.Add(TransportArg())
-            Dim classArg As New CommandArg With {.Name = "class", .Kind = "enum", .Required = False,
+            Dim classArg As New AppManifestArg With {.Name = "class", .Kind = "enum", .Required = False,
                                                  .Description = "the one class of commands to grant; mutually exclusive with --verb, there is no value for all of them"}
             setupGrant.Args.Add(classArg)
-            Dim verbArg As New CommandArg With {.Name = "verb", .Kind = "enum", .Required = False,
+            Dim verbArg As New AppManifestArg With {.Name = "verb", .Kind = "enum", .Required = False,
                                                 .Description = "the one remote verb to grant; mutually exclusive with --class"}
             setupGrant.Args.Add(verbArg)
             setupGrant.OneOf.Add({"class", "verb"})
-            setupGrant.Args.Add(New CommandArg With {.Name = "consent", .Kind = "enum", .Required = True, .Values = {ConsentAsk, ConsentAlways},
+            setupGrant.Args.Add(New AppManifestArg With {.Name = "consent", .Kind = "enum", .Required = True, .Values = New List(Of String) From {ConsentAsk, ConsentAlways},
                                                      .Description = "ask: the person at this device answers every request; always: a request runs without a question (refused for confirm: device verbs)"})
-            setupGrant.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = True,
+            setupGrant.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = True,
                                                      .Description = "consent to the grant"})
             setupGrant.Args.Add(JsonArg())
             setupGrant.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1159,7 +1276,7 @@ Namespace AppCommands
                 "0 and the device may ask for the single verb without affecting other commands"))
             m.Commands.Add(setupGrant)
 
-            Dim setupRevoke As CommandSpec = SetupSpec(
+            Dim setupRevoke As AppManifestCommand = SetupSpec(
                 "setup revoke", "Take every grant of one device back at once.",
                 "setup revoke <device-id> [--transport server|drive] [--json] [--result <path>]")
             setupRevoke.Args.Add(DeviceIdArg())
@@ -1174,13 +1291,13 @@ Namespace AppCommands
                 "0 and the device holds no grant"))
             m.Commands.Add(setupRevoke)
 
-            Dim setupTicketReceive As CommandSpec = SetupSpec(
+            Dim setupTicketReceive As AppManifestCommand = SetupSpec(
                 "setup ticket-receive", "Turn receiving sealed tickets from the person's phone on with an inbox folder, or off again. The person sees on the screen that it was changed; the device declares or withdraws the ticket-inbox role when connected.",
                 "setup ticket-receive on [--folder <path>] --yes | off [--json] [--result <path>]", TicketSetupSince)
             setupTicketReceive.Args.Add(StateArg())
-            setupTicketReceive.Args.Add(New CommandArg With {.Name = "folder", .Kind = "path", .Required = False,
+            setupTicketReceive.Args.Add(New AppManifestArg With {.Name = "folder", .Kind = "path", .Required = False,
                                                              .Description = "existing inbox folder for incoming tickets; required with on when no folder is configured yet, not allowed with off"})
-            setupTicketReceive.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            setupTicketReceive.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                              .Description = "consent: this computer will receive sealed tickets from the person's phone into the inbox folder; needed with on"})
             setupTicketReceive.Args.Add(JsonArg())
             setupTicketReceive.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1198,11 +1315,11 @@ Namespace AppCommands
                 "0 and ticket receiving is off"))
             m.Commands.Add(setupTicketReceive)
 
-            Dim setupServer As CommandSpec = SetupSpec(
+            Dim setupServer As AppManifestCommand = SetupSpec(
                 "setup server-features", "Turn the sharing server features on or off. Windows asks for administrator confirmation; turning off stops sharing. The person sees on the screen that it was changed.",
                 "setup server-features on --yes | off [--json] [--result <path>]", SwitchSetupSince)
             setupServer.Args.Add(StateArg())
-            setupServer.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            setupServer.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "consent: open the Windows Firewall for the sharing server; needed with on"})
             setupServer.Args.Add(JsonArg())
             setupServer.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1216,11 +1333,11 @@ Namespace AppCommands
                 "0 and the server features are on"))
             m.Commands.Add(setupServer)
 
-            Dim setupLanOnly As CommandSpec = SetupSpec(
+            Dim setupLanOnly As AppManifestCommand = SetupSpec(
                 "setup lan-only", "Turn 'Local network only (no internet access)' on or off. The person sees on the screen that it was changed.",
                 "setup lan-only on | off --yes [--json] [--result <path>]", SwitchSetupSince)
             setupLanOnly.Args.Add(StateArg())
-            setupLanOnly.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            setupLanOnly.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                        .Description = "consent: allow access from the internet again; needed with off"})
             setupLanOnly.Args.Add(JsonArg())
             setupLanOnly.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1232,13 +1349,13 @@ Namespace AppCommands
                 "0 and shared folders are reachable from the local network only"))
             m.Commands.Add(setupLanOnly)
 
-            Dim setupViewers As CommandSpec = SetupSpec(
+            Dim setupViewers As AppManifestCommand = SetupSpec(
                 "setup lan-viewers", "Turn 'Allow viewers on my network' of the live broadcast on or off, with the port viewers connect to. The person sees on the screen that it was changed.",
                 "setup lan-viewers on [--port <number>] --yes | off [--json] [--result <path>]", SwitchSetupSince)
             setupViewers.Args.Add(StateArg())
-            setupViewers.Args.Add(New CommandArg With {.Name = "port", .Kind = "int", .Required = False,
+            setupViewers.Args.Add(New AppManifestArg With {.Name = "port", .Kind = "int", .Required = False,
                                                        .Description = "the port viewers connect to, 1024 to 65535; only with on, and not while a broadcast is on air"})
-            setupViewers.Args.Add(New CommandArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = False,
+            setupViewers.Args.Add(New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                        .Description = "consent: let devices of the local network watch this computer's video; needed with on"})
             setupViewers.Args.Add(JsonArg())
             setupViewers.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1252,9 +1369,9 @@ Namespace AppCommands
                 "0 and viewers on the local network are allowed"))
             m.Commands.Add(setupViewers)
 
-            Dim setupStatus As New CommandSpec With {
+            Dim setupStatus As New AppManifestCommand With {
                 .Name = "setup status", .Summary = "Say how the switches, server features and ticket receiving stand and which controller devices of the exchange account or Google Drive hold which grants.",
-                .Synopsis = "setup status [--json] [--result <path>]", .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .Synopsis = "setup status [--json] [--result <path>]", .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 5000, .Idempotent = True, .Since = SetupSince}
             setupStatus.Args.Add(JsonArg())
             setupStatus.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1279,33 +1396,33 @@ Namespace AppCommands
             m.Commands.Add(setupStatus)
 
             ' --- scheduled operations management and journal (tickets L0345, L0346, since 1.2) ---
-            Dim scheduleAdd As New CommandSpec With {
+            Dim scheduleAdd As New AppManifestCommand With {
                 .Name = "schedule add", .Summary = "Create or update a scheduled backup operation without opening a window.",
                 .Synopsis = "schedule add --action backup --source <folder> --destination <folder> --daily <HH:mm> [--keep <1-999> | --keep-days <1-999> [--keep-monthly]] [--skip-links] [--exclude-dir <name>] [--exclude-file <glob>] [--name <text>] [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.WritesUserData,
+                .ColdStart = "start", .Risk = AppCommandRisk.WritesUserData,
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = True, .Since = "1.2",
-                .Remote = CommandRemote.Device(ExchangeSince)}
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "action", .Kind = "enum", .Required = True, .Values = {"backup"},
+                .Remote = AppManifestRemote.Device(ExchangeSince)}
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "action", .Kind = "enum", .Required = True, .Values = New List(Of String) From {"backup"},
                                                       .Description = "operation action (backup)"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "source", .Kind = "path", .Required = True,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "source", .Kind = "path", .Required = True,
                                                       .Description = "absolute drive or UNC source folder"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "destination", .Kind = "path", .Required = True,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "destination", .Kind = "path", .Required = True,
                                                       .Description = "absolute drive or UNC destination folder outside the source"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "daily", .Kind = "string", .Required = True,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "daily", .Kind = "string", .Required = True,
                                                       .Description = "daily run time in 24-hour HH:mm form (local wall clock)"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "keep", .Kind = "int", .Required = False, .DefaultValue = 7,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "keep", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(7),
                                                       .Description = "how many numbered generations to keep (1 to 999; cannot be combined with --keep-days)"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "keep-days", .Kind = "int", .Required = False,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "keep-days", .Kind = "int", .Required = False,
                                                       .Description = "keep dated backups for N days (1 to 999); cannot be combined with --keep"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "keep-monthly", .Kind = "bool", .Required = False, .DefaultValue = False,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "keep-monthly", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "keep the earliest backup of each calendar month indefinitely (requires --keep-days)"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "skip-links", .Kind = "bool", .Required = False, .DefaultValue = False,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "skip-links", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "skip junctions and symbolic links instead of refusing the backup"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "exclude-dir", .Kind = "string", .Required = False,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "exclude-dir", .Kind = "string", .Required = False,
                                                       .Description = "directory name or glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update)"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "exclude-file", .Kind = "string", .Required = False,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "exclude-file", .Kind = "string", .Required = False,
                                                       .Description = "file name glob to exclude from the backup (repeatable or semicolon-separated; empty clears on update)"})
-            scheduleAdd.Args.Add(New CommandArg With {.Name = "name", .Kind = "string", .Required = False,
+            scheduleAdd.Args.Add(New AppManifestArg With {.Name = "name", .Kind = "string", .Required = False,
                                                       .Description = "display name for the operation"})
             scheduleAdd.Args.Add(JsonArg())
             scheduleAdd.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1323,13 +1440,13 @@ Namespace AppCommands
                 "exit 0 and C:\temp\add.json holds the operation id"))
             m.Commands.Add(scheduleAdd)
 
-            Dim scheduleRemove As New CommandSpec With {
+            Dim scheduleRemove As New AppManifestCommand With {
                 .Name = "schedule remove", .Summary = "Delete a scheduled operation definition without touching any backup files.",
                 .Synopsis = "schedule remove <id|name> [--json] [--result <path>]",
-                .ColdStart = "start", .Risk = CommandRisk.WritesUserData,
+                .ColdStart = "start", .Risk = AppCommandRisk.WritesUserData,
                 .TimeoutMs = CommandBounds.ColdStartMs, .Idempotent = False, .Since = "1.2",
-                .Remote = CommandRemote.Device(ExchangeSince)}
-            scheduleRemove.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = True, .Positional = True,
+                .Remote = AppManifestRemote.Device(ExchangeSince)}
+            scheduleRemove.Args.Add(New AppManifestArg With {.Name = "target", .Kind = "string", .Required = True, .Positional = True,
                                                          .Description = "operation id or exact operation name"})
             scheduleRemove.Args.Add(JsonArg())
             scheduleRemove.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1346,17 +1463,17 @@ Namespace AppCommands
                 "exit 0 and the operation definition is deleted while backup files remain"))
             m.Commands.Add(scheduleRemove)
 
-            Dim scheduleRun As New CommandSpec With {
+            Dim scheduleRun As New AppManifestCommand With {
                 .Name = "schedule run", .Summary = "Queue one scheduled operation or all enabled operations for immediate execution on the single lane; with --wait, wait for completion and exit with its outcome.",
                 .Synopsis = "schedule run (<id|name> | --all) [--wait] [--json] [--result <path>]",
-                .ColdStart = "start", .Wait = "accepted", .Risk = CommandRisk.WritesUserData,
+                .ColdStart = "start", .Wait = "accepted", .Risk = AppCommandRisk.WritesUserData,
                 .TimeoutMs = 600000, .Idempotent = False, .Since = "1.2",
-                .Remote = CommandRemote.Grant(ExchangeSince)}
-            scheduleRun.Args.Add(New CommandArg With {.Name = "target", .Kind = "string", .Required = False, .Positional = True,
+                .Remote = AppManifestRemote.Grant(ExchangeSince)}
+            scheduleRun.Args.Add(New AppManifestArg With {.Name = "target", .Kind = "string", .Required = False, .Positional = True,
                                                       .Description = "operation id or exact operation name"})
-            scheduleRun.Args.Add(New CommandArg With {.Name = "all", .Kind = "bool", .Required = False, .DefaultValue = False,
+            scheduleRun.Args.Add(New AppManifestArg With {.Name = "all", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "queue every enabled operation not already in the lane"})
-            scheduleRun.Args.Add(New CommandArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = False,
+            scheduleRun.Args.Add(New AppManifestArg With {.Name = "wait", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                       .Description = "wait for the queued run(s) to finish and return the run outcome"})
             scheduleRun.Args.Add(JsonArg())
             scheduleRun.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1380,15 +1497,15 @@ Namespace AppCommands
                 "0 when every enabled operation finished without errors"))
             m.Commands.Add(scheduleRun)
 
-            Dim scheduleHistory As New CommandSpec With {
+            Dim scheduleHistory As New AppManifestCommand With {
                 .Name = "schedule history", .Summary = "Print the scheduled operations journal; with no manager running the program reads the journal, answers and exits.",
                 .Synopsis = "schedule history [--operation <id|name>] [--last <n>] [--json] [--result <path>]",
-                .ColdStart = "oneshot", .Risk = CommandRisk.ReadsUserData,
+                .ColdStart = "oneshot", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 5000, .Idempotent = True, .Since = "1.2",
-                .Remote = CommandRemote.Grant(ExchangeSince)}
-            scheduleHistory.Args.Add(New CommandArg With {.Name = "operation", .Kind = "string", .Required = False,
+                .Remote = AppManifestRemote.Grant(ExchangeSince)}
+            scheduleHistory.Args.Add(New AppManifestArg With {.Name = "operation", .Kind = "string", .Required = False,
                                                           .Description = "filter by operation id or exact name"})
-            scheduleHistory.Args.Add(New CommandArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = 50,
+            scheduleHistory.Args.Add(New AppManifestArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(50),
                                                           .Description = "maximum number of newest entries to return (1 to 500)"})
             scheduleHistory.Args.Add(JsonArg())
             scheduleHistory.Args.Add(ResultArg("write the returned data to this file, whole"))
@@ -1403,20 +1520,20 @@ Namespace AppCommands
             m.Commands.Add(scheduleHistory)
 
             ' --- remote schedule requester (ticket FMSWIN-0887, DEVICE-EXCHANGE 1.15 items FQ-FV, since 1.24): local only ---
-            Dim remoteDeviceArg As Func(Of CommandArg) =
-                Function() New CommandArg With {.Name = "device", .Kind = "string", .Required = True,
+            Dim remoteDeviceArg As Func(Of AppManifestArg) =
+                Function() New AppManifestArg With {.Name = "device", .Kind = "string", .Required = True,
                                                 .Description = "target device id or display name in this exchange account"}
-            Dim remoteReqIdArg As Func(Of CommandArg) =
-                Function() New CommandArg With {.Name = "request-id", .Kind = "string", .Required = False,
+            Dim remoteReqIdArg As Func(Of AppManifestArg) =
+                Function() New AppManifestArg With {.Name = "request-id", .Kind = "string", .Required = False,
                                                 .Description = "optional 1..64-char [A-Za-z0-9_-] request identifier for idempotency checks"}
-            Dim remoteTimeoutArg As Func(Of CommandArg) =
-                Function() New CommandArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = 90,
+            Dim remoteTimeoutArg As Func(Of AppManifestArg) =
+                Function() New AppManifestArg With {.Name = "timeout", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(90),
                                                 .Description = "wait timeout in seconds (1..90; default 90)"}
 
-            Dim remotePlaces As New CommandSpec With {
+            Dim remotePlaces As New AppManifestCommand With {
                 .Name = "schedule remote-places", .Summary = "Ask another device of the exchange account which directory places it offers for scheduled operations.",
                 .Synopsis = "schedule remote-places --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
             remotePlaces.Args.Add(remoteDeviceArg())
             remotePlaces.Args.Add(remoteReqIdArg())
@@ -1438,10 +1555,10 @@ Namespace AppCommands
                 "lists the places Phone allows for schedules"))
             m.Commands.Add(remotePlaces)
 
-            Dim remoteList As New CommandSpec With {
+            Dim remoteList As New AppManifestCommand With {
                 .Name = "schedule remote-list", .Summary = "List scheduled operations configured on another device of this exchange account.",
                 .Synopsis = "schedule remote-list --device <name-or-id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
             remoteList.Args.Add(remoteDeviceArg())
             remoteList.Args.Add(remoteReqIdArg())
@@ -1449,7 +1566,7 @@ Namespace AppCommands
             remoteList.Args.Add(JsonArg())
             remoteList.Args.Add(ResultArg("write the returned data to this file, whole"))
             remoteList.Returns.Add(Ret("outcome", "string", "ok or refused"))
-            remoteList.Returns.Add(Ret("operations", "array", "remote operations with operationId, definition and state"))
+            remoteList.Returns.Add(Ret("operations", "array", "remote operations with operationId, definition and state; state.haltReason names why a halted one stopped, when the target knows it"))
             remoteList.Returns.Add(Ret("truncated", "bool", "true when the target shortened the list"))
             remoteList.ExitCodes.Add(Ex(0, "answered ok"))
             remoteList.ExitCodes.Add(Ex(1, "the target or server refused the request"))
@@ -1463,55 +1580,55 @@ Namespace AppCommands
                 "lists scheduled operations on Phone"))
             m.Commands.Add(remoteList)
 
-            Dim remoteSave As New CommandSpec With {
+            Dim remoteSave As New AppManifestCommand With {
                 .Name = "schedule remote-save", .Summary = "Create or update a scheduled operation on another device of this exchange account.",
                 .Synopsis = "schedule remote-save --device <name-or-id> [--operation-id <id>] (--definition-file <path> | --action <copy|move|delete|archive|backup> --source-resource <id> [--source-device <id>] [--source-path <rel>] [--dest-resource <id>] [--dest-device <id>] [--dest-path <rel>] --at <HH:mm> --interval <min>) [--name <text>] [--enabled true|false] [--conflict skip|overwrite|keep-both] [--verify-before-delete] [--file-types <list>] [--time-filter all|since-last-run|last-hour|last-day] [--name-mask <mask>] [--exclude-mask <mask>] [--include-hidden] [--keep <1-999>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 100000, .Idempotent = False, .Since = RemoteScheduleSince}
             remoteSave.Args.Add(remoteDeviceArg())
-            remoteSave.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "operation-id", .Kind = "string", .Required = False,
                                                      .Description = "existing operation id to update; omit to create"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "definition-file", .Kind = "path", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "definition-file", .Kind = "path", .Required = False,
                                                      .Description = "UTF-8 JSON file holding a raw item FS definition object; cannot be combined with --action"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "action", .Kind = "enum", .Required = False,
-                                                     .Values = {"copy", "move", "delete", "archive", "backup"},
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "action", .Kind = "enum", .Required = False,
+                                                     .Values = New List(Of String) From {"copy", "move", "delete", "archive", "backup"},
                                                      .Description = "operation action (required when creating without --definition-file)"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "source-device", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "source-device", .Kind = "string", .Required = False,
                                                      .Description = "source place deviceId (defaults to target device id)"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "source-resource", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "source-resource", .Kind = "string", .Required = False,
                                                      .Description = "source place resourceId from schedule remote-places"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "source-path", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "source-path", .Kind = "string", .Required = False,
                                                      .Description = "relative folder inside the source place"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "dest-device", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "dest-device", .Kind = "string", .Required = False,
                                                      .Description = "destination place deviceId (defaults to target device id)"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "dest-resource", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "dest-resource", .Kind = "string", .Required = False,
                                                      .Description = "destination place resourceId from schedule remote-places"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "dest-path", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "dest-path", .Kind = "string", .Required = False,
                                                      .Description = "relative folder inside the destination place"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "at", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "at", .Kind = "string", .Required = False,
                                                      .Description = "daily time in 24-hour HH:mm on the target device's wall clock"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "interval", .Kind = "int", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "interval", .Kind = "int", .Required = False,
                                                      .Description = "repeat interval in minutes (15 or more)"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "name", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "name", .Kind = "string", .Required = False,
                                                      .Description = "optional operation name (at most 80 characters)"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "enabled", .Kind = "enum", .Required = False, .Values = {"true", "false"},
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "enabled", .Kind = "enum", .Required = False, .Values = New List(Of String) From {"true", "false"},
                                                      .Description = "whether the schedule is enabled (true or false)"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "conflict", .Kind = "enum", .Required = False, .Values = {"skip", "overwrite", "keep-both"},
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "conflict", .Kind = "enum", .Required = False, .Values = New List(Of String) From {"skip", "overwrite", "keep-both"},
                                                      .Description = "conflict rule: skip, overwrite or keep-both"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "verify-before-delete", .Kind = "bool", .Required = False, .DefaultValue = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "verify-before-delete", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                      .Description = "verify archive before deleting originals"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "file-types", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "file-types", .Kind = "string", .Required = False,
                                                      .Description = "all, or comma-separated subset of images,audio,video,documents"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "time-filter", .Kind = "enum", .Required = False,
-                                                     .Values = {"all", "since-last-run", "last-hour", "last-day"},
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "time-filter", .Kind = "enum", .Required = False,
+                                                     .Values = New List(Of String) From {"all", "since-last-run", "last-hour", "last-day"},
                                                      .Description = "time filter: all, since-last-run, last-hour or last-day"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "name-mask", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "name-mask", .Kind = "string", .Required = False,
                                                      .Description = "semicolon-separated file name globs"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "exclude-mask", .Kind = "string", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "exclude-mask", .Kind = "string", .Required = False,
                                                      .Description = "semicolon-separated exclude file name globs"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "include-hidden", .Kind = "bool", .Required = False, .DefaultValue = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "include-hidden", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
                                                      .Description = "include hidden files"})
-            remoteSave.Args.Add(New CommandArg With {.Name = "keep", .Kind = "int", .Required = False,
+            remoteSave.Args.Add(New AppManifestArg With {.Name = "keep", .Kind = "int", .Required = False,
                                                      .Description = "numbered backup copies to keep (1..999, for backup)"})
             remoteSave.Args.Add(remoteReqIdArg())
             remoteSave.Args.Add(remoteTimeoutArg())
@@ -1533,13 +1650,13 @@ Namespace AppCommands
                 "saves a plain daily copy on Phone after one prompt"))
             m.Commands.Add(remoteSave)
 
-            Dim remoteDelete As New CommandSpec With {
+            Dim remoteDelete As New AppManifestCommand With {
                 .Name = "schedule remote-delete", .Summary = "Delete a scheduled operation on another device of this exchange account.",
                 .Synopsis = "schedule remote-delete --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
             remoteDelete.Args.Add(remoteDeviceArg())
-            remoteDelete.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = True,
+            remoteDelete.Args.Add(New AppManifestArg With {.Name = "operation-id", .Kind = "string", .Required = True,
                                                        .Description = "remote operation id to delete"})
             remoteDelete.Args.Add(remoteReqIdArg())
             remoteDelete.Args.Add(remoteTimeoutArg())
@@ -1559,13 +1676,13 @@ Namespace AppCommands
                 "deletes operation 42 on Phone"))
             m.Commands.Add(remoteDelete)
 
-            Dim remoteRun As New CommandSpec With {
+            Dim remoteRun As New AppManifestCommand With {
                 .Name = "schedule remote-run", .Summary = "Ask another device of this exchange account to run one of its scheduled operations now.",
                 .Synopsis = "schedule remote-run --device <name-or-id> --operation-id <id> [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.LeavesMachine,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.LeavesMachine,
                 .TimeoutMs = 100000, .Idempotent = False, .Since = RemoteScheduleSince}
             remoteRun.Args.Add(remoteDeviceArg())
-            remoteRun.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = True,
+            remoteRun.Args.Add(New AppManifestArg With {.Name = "operation-id", .Kind = "string", .Required = True,
                                                     .Description = "remote operation id to start"})
             remoteRun.Args.Add(remoteReqIdArg())
             remoteRun.Args.Add(remoteTimeoutArg())
@@ -1585,22 +1702,22 @@ Namespace AppCommands
                 "starts operation 42 on Phone"))
             m.Commands.Add(remoteRun)
 
-            Dim remoteHistory As New CommandSpec With {
+            Dim remoteHistory As New AppManifestCommand With {
                 .Name = "schedule remote-history", .Summary = "Read the run history of a scheduled operation on another device of this exchange account.",
                 .Synopsis = "schedule remote-history --device <name-or-id> --operation-id <id> [--last <1-50>] [--request-id <id>] [--timeout <1-90>] [--json] [--result <path>]",
-                .ColdStart = "refuse", .Risk = CommandRisk.ReadsUserData,
+                .ColdStart = "refuse", .Risk = AppCommandRisk.ReadsUserData,
                 .TimeoutMs = 100000, .Idempotent = True, .Since = RemoteScheduleSince}
             remoteHistory.Args.Add(remoteDeviceArg())
-            remoteHistory.Args.Add(New CommandArg With {.Name = "operation-id", .Kind = "string", .Required = True,
+            remoteHistory.Args.Add(New AppManifestArg With {.Name = "operation-id", .Kind = "string", .Required = True,
                                                         .Description = "remote operation id whose history is requested"})
-            remoteHistory.Args.Add(New CommandArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = 20,
+            remoteHistory.Args.Add(New AppManifestArg With {.Name = "last", .Kind = "int", .Required = False, .DefaultValue = AppJsonValue.Number(20),
                                                         .Description = "maximum number of newest runs (1..50; default 20)"})
             remoteHistory.Args.Add(remoteReqIdArg())
             remoteHistory.Args.Add(remoteTimeoutArg())
             remoteHistory.Args.Add(JsonArg())
             remoteHistory.Args.Add(ResultArg("write the returned data to this file, whole"))
             remoteHistory.Returns.Add(Ret("outcome", "string", "ok or refused"))
-            remoteHistory.Returns.Add(Ret("runs", "array", "newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed"))
+            remoteHistory.Returns.Add(Ret("runs", "array", "newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed; reason names why a run did not end ok, when the target knows it"))
             remoteHistory.ExitCodes.Add(Ex(0, "answered ok"))
             remoteHistory.ExitCodes.Add(Ex(1, "the target or server refused the request"))
             remoteHistory.ExitCodes.Add(Ex(2, "not proven: the target did not answer in time"))
@@ -1613,11 +1730,13 @@ Namespace AppCommands
                 "lists recent runs of operation 42 on Phone"))
             m.Commands.Add(remoteHistory)
 
+            AddAntivirusCommands(m)
+
             ' FMSWIN-0625 (REMOTE-CONTROL 0.11 rule 19) and FMSWIN-0630 (0.12 rules 26 and 27): the 17 Windows `device *`
             ' verbs, the same rows in both tables.
             DeviceVerbRows.AddTo(m, ExeName, DeviceSince)
-            classArg.Values = RemoteClasses(m)
-            verbArg.Values = RemoteVerbs(m)
+            classArg.Values = New List(Of String)(RemoteClasses(m))
+            verbArg.Values = New List(Of String)(RemoteVerbs(m))
 
 #If REMOTE_CONFORMANCE_BUILD Then
             ' REMOTE-CONTROL 0.6 rule 17 / R13: the two conformance verbs exist only in the test build. The constant is defined in
@@ -1626,6 +1745,63 @@ Namespace AppCommands
 #End If
 
             Return m
+        End Function
+
+        ''' <summary>The manifest as the parser reads it: an array argument is taken as one string.</summary>
+        Friend Function BuildForParse() As AppCommandManifest
+            Dim m As AppCommandManifest = Build()
+            For Each c As AppManifestCommand In m.Commands
+                For Each a As AppManifestArg In c.Args
+                    If Not String.Equals(a.Kind, AppArgumentKind.Array, StringComparison.Ordinal) Then Continue For
+                    a.Kind = AppArgumentKind.String
+                    a.ItemsKind = Nothing
+                Next
+            Next
+            Return m
+        End Function
+
+        ''' <summary>APP-COMMANDS section 22 (FMSWIN-1474): the viewer's three rows over the same engine, for a Server
+        ''' edition that has no viewer. Oneshot and never forwarded, so the manager's receiver never sees them.</summary>
+        Private Sub AddAntivirusCommands(m As AppCommandManifest)
+            m.Commands.Add(AntivirusVerb("antivirus status",
+                "Say whether this program's own files are in the Microsoft Defender exclusions. Windows shows the list to administrators only, so any other caller gets the state unknown.",
+                "antivirus status [--json] [--result <path>]", AppCommandRisk.Safe,
+                "the state was answered", "Defender's list could not be read", Nothing,
+                "exit 0; state is excluded, partial, not-excluded or unknown"))
+            Dim add As AppManifestCommand = AntivirusVerb("antivirus add",
+                "Add this program's own files, never a path the caller names, to the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.",
+                "antivirus add --yes [--json] [--result <path>]", AppCommandRisk.WritesUserData,
+                "every target is in Defender's list", "reading the list back did not confirm the change", "--yes",
+                "exit 0 from an elevated shell; exit 12 with reason needs-person otherwise")
+            add.Args.Insert(0, New AppManifestArg With {.Name = "yes", .Kind = "bool", .Required = False, .DefaultValue = AppJsonValue.Flag(False),
+                .Description = "confirm the change; without it the command is refused with exit 10"})
+            m.Commands.Add(add)
+            m.Commands.Add(AntivirusVerb("antivirus remove",
+                "Remove this program's own files and installation folder from the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.",
+                "antivirus remove [--json] [--result <path>]", AppCommandRisk.WritesUserData,
+                "no target is in Defender's list", "reading the list back did not confirm the change", Nothing,
+                "exit 0 from an elevated shell; exit 12 with reason needs-person otherwise"))
+        End Sub
+
+        Private Function AntivirusVerb(name As String, summary As String, synopsis As String, risk As String,
+                                       done As String, failed As String, requiredOption As String, expect As String) As AppManifestCommand
+            Dim spec As New AppManifestCommand With {
+                .Name = name, .Summary = summary, .Synopsis = synopsis, .Risk = risk, .Forward = AppCommandForward.Never,
+                .ColdStart = "oneshot", .TimeoutMs = 200000, .Idempotent = True, .Since = AntivirusSince}
+            spec.Args.Add(JsonArg())
+            spec.Args.Add(ResultArg("write the returned data to this file, whole"))
+            spec.Returns.Add(Ret("state", "string", "excluded, partial, not-excluded or unknown"))
+            spec.Returns.Add(Ret("paths", "array", "the path exclusions the answer is about"))
+            spec.Returns.Add(Ret("processes", "array", "the process exclusions the answer is about"))
+            spec.ExitCodes.Add(Ex(0, done))
+            spec.ExitCodes.Add(Ex(1, failed))
+            spec.ExitCodes.Add(Ex(10, If(requiredOption Is Nothing, "usage", "usage, or " & requiredOption & " is missing")))
+            spec.ExitCodes.Add(Ex(11, "Microsoft Defender Antivirus is not the active antivirus (reason target-missing)"))
+            If risk <> AppCommandRisk.Safe Then spec.ExitCodes.Add(Ex(12, "the caller is not elevated (reason needs-person)"))
+            spec.Examples.Add(Sample("powershell",
+                "Start-Process .\" & ExeName & " -ArgumentList '" & name & If(requiredOption Is Nothing, "", " " & requiredOption) & "' -Wait -PassThru",
+                expect))
+            Return spec
         End Function
 
         ''' <summary>The Share Manager section of docs/CLI.md, rendered from the manifest and nothing else.</summary>
@@ -1642,7 +1818,7 @@ Namespace AppCommands
         ''' </summary>
         Friend Function IsCommandLine(args As IList(Of String)) As Boolean
             If args Is Nothing OrElse args.Count = 0 Then Return False
-            Return CommandLineParser.IsReservedFirstWord(args(0), Build())
+            Return Build().IsReservedFirstWord(args(0))
         End Function
 
         ''' <summary>The verbs the manager answers even while a modal window is open (rule 10): <c>status</c> reports the
@@ -1655,6 +1831,8 @@ Namespace AppCommands
             Return String.Equals(verb, "status", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "share add", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "share list", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "share peer-copy-status", StringComparison.Ordinal) OrElse
+                   String.Equals(verb, "share peer-copy-cancel", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "disk list", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "broadcast list", StringComparison.Ordinal) OrElse
                    String.Equals(verb, "schedule list", StringComparison.Ordinal) OrElse
@@ -1681,24 +1859,20 @@ Namespace AppCommands
                                             busy As Boolean, workerAvailable As Boolean, sharing As Boolean,
                                             lastStartErrorKind As String, lastStartErrorPort As Integer,
                                             acceptsRestrictedCommands As Boolean, listening As Boolean,
-                                            readyMessage As String, busyMessage As String) As CommandResponse
-            Dim data As New JsonObject()
-            data.Add("version", version)
-            data.Add("pid", pid)
-            data.Add("exe", exe)
-            data.Add("ready", Not busy)
-            data.Add("workerAvailable", workerAvailable)
-            data.Add("sharing", sharing)
-            data.Add("lastStartErrorKind", If(lastStartErrorKind, String.Empty))
-            data.Add("lastStartErrorPort", Math.Max(0, lastStartErrorPort))
-            data.Add("acceptsRestrictedCommands", acceptsRestrictedCommands)
-            data.Add("listening", listening)
-            If busy Then
-                Dim response As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.Busy, busyMessage)
-                response.Data = data
-                Return response
-            End If
-            Return CommandResponse.Done(requestId, readyMessage, data)
+                                            readyMessage As String, busyMessage As String) As AppCommandResponse
+            Dim data As AppJsonValue = AppJsonValue.NewObject()
+            data.Add("version", AppJsonValue.Text(version))
+            data.Add("pid", AppJsonValue.Number(CLng(pid)))
+            data.Add("exe", AppJsonValue.Text(exe))
+            data.Add("ready", AppJsonValue.Flag(Not busy))
+            data.Add("workerAvailable", AppJsonValue.Flag(workerAvailable))
+            data.Add("sharing", AppJsonValue.Flag(sharing))
+            data.Add("lastStartErrorKind", AppJsonValue.Text(If(lastStartErrorKind, String.Empty)))
+            data.Add("lastStartErrorPort", AppJsonValue.Number(CLng(Math.Max(0, lastStartErrorPort))))
+            data.Add("acceptsRestrictedCommands", AppJsonValue.Flag(acceptsRestrictedCommands))
+            data.Add("listening", AppJsonValue.Flag(listening))
+            If busy Then Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Busy, busyMessage, data)
+            Return AppCommandsProtocol.DoneResponse(requestId, readyMessage, data)
         End Function
 
     End Module

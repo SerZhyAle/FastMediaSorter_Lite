@@ -253,9 +253,12 @@ Friend Module FdSecKdf
     Friend Function DeriveRoot(credentialUtf8 As Byte(), salt As Byte(), profile As FdSecProfile) As Byte()
         Dim active As FdSecProfile = FdSecProfile.OrV1(profile)
         If credentialUtf8.Length < active.Threshold Then
-            Return FdSecPrimitives.Argon2id(credentialUtf8, salt,
-                                            active.Iterations, active.MemoryKib, active.Lanes,
-                                            FdSecFormat.FileKeySize)
+            ' Serialize direct DeriveRoot callers too; DeriveKeys already holds derivationGate (reentrant).
+            SyncLock derivationGate
+                Return FdSecPrimitives.Argon2id(credentialUtf8, salt,
+                                                active.Iterations, active.MemoryKib, active.Lanes,
+                                                FdSecFormat.FileKeySize)
+            End SyncLock
         End If
         Dim wide As Byte() = FdSecPrimitives.Blake2b(512, salt, credentialUtf8)
         Dim root(FdSecFormat.FileKeySize - 1) As Byte

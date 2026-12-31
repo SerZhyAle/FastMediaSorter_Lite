@@ -3,6 +3,7 @@ Option Strict On
 Option Compare Binary
 Option Infer On
 
+Imports System.Threading.Tasks
 Imports Sza.UiKit.Model
 
 ''' <summary>structure/sm-shell.md 6: the group "first-steps" of page "overview". Seven static rows (M15); each row's
@@ -22,6 +23,7 @@ Friend NotInheritable Class FirstStepsGroup
 
         Return New SettingGroup("first-steps", Localization.T("Первые шаги")) With {
             .Collapsible = True,
+            .ShowRowCount = False,
             .Description = Description(ctx),
             .Summary = Function() Summary(ctx),
             .OpenWhen = Function() OpenWhen(ctx),
@@ -63,11 +65,15 @@ Friend NotInheritable Class FirstStepsGroup
                         visible:=Function() HasPart(ctx, "scheduling"),
                         command:=StepCommand("step-first-operation-act", Localization.T("Создать операцию.."),
                                              ShellAction.AddScheduledOperation)),
-                StepRow("step.exchange-account", Localization.T("Войти в учётную запись обмена"),
-                        Localization.T("Подключает этот ПК к учётной записи обмена."),
+                StepRow("step.exchange-account", Localization.T("Связать с моими устройствами"),
+                        Localization.T("Связывает этот компьютер с вашими устройствами по QR-коду или файлу связки, без ввода пароля."),
                         done:=Function() f().AccountStored,
                         visible:=Function() HasPart(ctx, "exchange-account"),
-                        command:=StepCommand("step-exchange-account-act", Localization.T("Войти.."), ShellAction.SignIn),
+                        command:=New KitCommand("step-exchange-account-act",
+                                                ExternalControlWords.Text(ExternalControlKeys.MyDevicesAdd),
+                                                Function(c) If(ctx Is Nothing, Task.CompletedTask, ctx.OpenLinkScreenAsync(c.Session))) With {
+                            .Glyph = "action.add",
+                            .Visible = Function() ctx Is Nothing OrElse Not If(ctx.MyDevicesSnapshot(), ManagerMyDevicesSnapshot.Empty).IsFallenOut},
                         isOptional:=True),
                 StepRow("step.exchange-server", Localization.T("Настроить сервер обмена на этом ПК"),
                         Localization.T("Этот ПК станет сервером обмена: адрес, первая учётная запись и сертификат настраиваются по шагам."),

@@ -26,6 +26,7 @@ Friend NotInheritable Class ExchangePage
 
     Private Shared Function Content(s As ServerAdminContext) As PageContent
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Refresh = Function(ct) s.RefreshAsync(ct),
             .RefreshEvery = TimeSpan.FromSeconds(10),
             .Subscribe = Function(onChange) s.Subscribe(onChange),

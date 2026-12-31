@@ -100,6 +100,7 @@ Public Module SharePortCheck
     Private Const ProfilePrivate As Integer = 2
     Private Const ProfilePublic As Integer = 4
     Private Const ProtocolTcp As Integer = 6
+    Private Const ProtocolUdp As Integer = 17
     Private Const ProtocolAny As Integer = 256
     Private Const ModifyStateGroupPolicyOverride As Integer = 1
     Private Const ModifyStateInboundBlocked As Integer = 2
@@ -111,6 +112,7 @@ Public Module SharePortCheck
 
     Private ReadOnly Gate As New Object()
     Private _last As PortCheckResult
+    Private _lastBlockCheck As (Found As Boolean, ProgramPath As String, CheckedUtc As DateTime)?
 
     ' --- the pure verdict --------------------------------------------------------------------------
 
@@ -386,10 +388,70 @@ Public Module SharePortCheck
         End SyncLock
     End Function
 
+    ''' <summary>Pure: true when any active, enabled firewall profile holds an explicit inbound block
+    ''' rule naming the concrete <paramref name="programPath"/> (for TCP, UDP, or Any protocol), such
+    ''' as the blocking rules Windows writes when a user presses Cancel on the firewall prompt
+    ''' (FMSWIN-1594). App-container and wildcard rules are ignored.</summary>
+    Friend Function HasExplicitBlockRule(policy As FirewallPolicyFacts, programPath As String,
+                                          Optional serviceName As String = "") As Boolean
+        If policy Is Nothing OrElse String.IsNullOrWhiteSpace(programPath) Then Return False
+        If policy.ActiveProfiles = 0 OrElse policy.Rules Is Nothing Then Return False
+        Dim wanted As String = NormalizeProgram(programPath)
+        For Each mask As Integer In {ProfileDomain, ProfilePrivate, ProfilePublic}
+            If (policy.ActiveProfiles And mask) = 0 Then Continue For
+            Dim found As Boolean = False
+            Dim profile As FirewallProfileFacts = Nothing
+            For Each p As FirewallProfileFacts In policy.Profiles
+                If p.Mask = mask Then profile = p : found = True : Exit For
+            Next
+            If Not found OrElse Not profile.Enabled Then Continue For
+            For Each rule As FirewallRuleFacts In policy.Rules
+                If Not rule.Enabled OrElse Not rule.Inbound OrElse rule.Allow Then Continue For
+                If Not String.IsNullOrWhiteSpace(rule.PackageId) OrElse Not String.IsNullOrWhiteSpace(rule.Owner) Then Continue For
+                If (rule.Profiles And mask) = 0 Then Continue For
+                If rule.Protocol <> ProtocolTcp AndAlso rule.Protocol <> ProtocolUdp AndAlso rule.Protocol <> ProtocolAny Then Continue For
+                Dim prog As String = If(rule.Program, "").Trim()
+                If prog.Length = 0 OrElse prog = "*" OrElse String.Equals(prog, "Any", StringComparison.OrdinalIgnoreCase) Then Continue For
+                If Not String.Equals(NormalizeProgram(prog), wanted, StringComparison.OrdinalIgnoreCase) Then Continue For
+                If Not ServiceMatches(rule.ServiceName, serviceName) Then Continue For
+                Return True
+            Next
+        Next
+        Return False
+    End Function
+
+    ''' <summary>Cached non-elevated check for explicit inbound block rules targeting the worker exe
+    ''' (FMSWIN-1594). Cleared by <see cref="Invalidate"/>.</summary>
+    Public Function CheckExplicitBlockRule() As Boolean
+        Try
+            Dim service As String = ""
+            Dim program As String = ListeningProgram(service)
+            If String.IsNullOrWhiteSpace(program) Then Return False
+            Dim nowUtc As DateTime = DateTime.UtcNow
+            SyncLock Gate
+                If _lastBlockCheck.HasValue AndAlso
+                   String.Equals(_lastBlockCheck.Value.ProgramPath, program, StringComparison.OrdinalIgnoreCase) AndAlso
+                   nowUtc - _lastBlockCheck.Value.CheckedUtc <= AnswerLifetime Then
+                    Return _lastBlockCheck.Value.Found
+                End If
+            End SyncLock
+            Dim policy As FirewallPolicyFacts = ReadPolicy()
+            Dim found As Boolean = HasExplicitBlockRule(policy, program, service)
+            SyncLock Gate
+                _lastBlockCheck = (found, program, nowUtc)
+            End SyncLock
+            Return found
+        Catch ex As Exception
+            AppFileLogger.LogStamped("Port check: explicit block rule check could not be read (" & ex.GetType().Name & ")")
+            Return False
+        End Try
+    End Function
+
     ''' <summary>Forgets the last answer (after a repair, a hosting change or a stop).</summary>
     Public Sub Invalidate()
         SyncLock Gate
             _last = Nothing
+            _lastBlockCheck = Nothing
         End SyncLock
     End Sub
 

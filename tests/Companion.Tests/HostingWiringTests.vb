@@ -87,6 +87,15 @@ Public Class HostingWiringTests
     End Sub
 
     <Fact>
+    Public Sub TheSwitchToTheService_NeverAdoptsAnotherAccountsState()
+        ' The Share Manager passes its own user as -ManageSid, so its -UserDataDir is a fact. A scan of the
+        ' profiles found the forgotten state of another Windows account and the switch stopped on its foreign key.
+        Assert.Contains(" -ManageSid ", CodeOnly(ReadSource(Path.Combine("Core", "ServiceControl.vb"))))
+        Dim helper As String = File.ReadAllText(Path.Combine(FindCompanionSourceDir(), "..", "..", "publishing", "installer", "install-share-service.ps1"))
+        Assert.Contains("$sourceDir = if ($ManageSid) { $UserDataDir } else { Resolve-UserDataDir $UserDataDir }", helper)
+    End Sub
+
+    <Fact>
     Public Sub ThePolicyPush_IsBuiltFromTheServerLevelLanOnlyFlag()
         ' The controller owns the push; the export flag must not reach it in any form.
         ' Comments may explain the split by name; code may not use the export flag.

@@ -5,6 +5,7 @@ Option Infer On
 
 Imports System.Diagnostics
 Imports System.Runtime.CompilerServices
+Imports System.Runtime.InteropServices
 Imports System.Threading
 Imports System.Windows.Threading
 Imports Xunit.Sdk
@@ -29,6 +30,21 @@ Friend NotInheritable Class Sta
     Private Shared ReadOnly Abandoned As New ConditionalWeakTable(Of Dispatcher, String)()
 
     Private Sub New()
+    End Sub
+
+    <DllImport("user32.dll")>
+    Private Shared Function SetKeyboardState(state As Byte()) As Boolean
+    End Function
+
+    ''' <summary>Sets which keys the CALLING thread believes are down; without arguments, none. Keyboard.Modifiers reads that
+    ''' table, and it starts with whatever a person holds at the desk, so a Shift there made a fact fail (FMSWIN-1613).
+    ''' The desktop and other threads are not touched.</summary>
+    Friend Shared Sub SetKeysDown(ParamArray virtualKeys As Integer())
+        Dim state(255) As Byte
+        For Each key As Integer In virtualKeys
+            state(key) = &H80
+        Next
+        SetKeyboardState(state)
     End Sub
 
     Private Shared Function CreateDispatcher() As Dispatcher
@@ -87,6 +103,7 @@ Friend NotInheritable Class Sta
         disp.Invoke(
             Sub()
                 Try
+                    SetKeysDown()
                     body()
                 Catch ex As Exception
                     failure = ex
@@ -114,6 +131,7 @@ Friend NotInheritable Class Sta
         Dim operation As DispatcherOperation = disp.InvokeAsync(
             Sub()
                 Try
+                    SetKeysDown()
                     body()
                 Catch ex As Exception
                     failure = ex

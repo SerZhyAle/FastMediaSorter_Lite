@@ -203,24 +203,22 @@ Public Class DecodeCacheStoreTests
         Assert.True(DecodeCacheStore.TryStore(dir, "k1", Payload(initial, DecodedPayloadKind.Gif), 512))
         Dim entry As String = DecodeCacheStore.EntryPath(dir, "k1", DecodedPayloadKind.Gif)
 
-        Dim locked As New ManualResetEventSlim(False)
-        Dim release As New ManualResetEventSlim(False)
-        Dim holder As Task = Task.Run(
+        Dim locked As New System.Threading.ManualResetEventSlim(False)
+        Dim startedWrite As New System.Threading.ManualResetEventSlim(False)
+        Dim holder As New System.Threading.Thread(
             Sub()
                 Using fs As New FileStream(entry, FileMode.Open, FileAccess.Read, FileShare.Read)
                     locked.Set()
-                    release.Wait(2000)
+                    startedWrite.Wait(5000)
+                    System.Threading.Thread.Sleep(120)
                 End Using
-            End Sub)
-        Assert.True(locked.Wait(2000))
-        Dim releaser As Task = Task.Run(
-            Sub()
-                Thread.Sleep(120)
-                release.Set()
-            End Sub)
+            End Sub) With {.IsBackground = True}
+        holder.Start()
+        Assert.True(locked.Wait(10000))
+        startedWrite.Set()
 
         Assert.True(DecodeCacheStore.TryStore(dir, "k1", Payload(updated, DecodedPayloadKind.Gif), 512))
-        Task.WaitAll(holder, releaser)
+        Assert.True(holder.Join(5000))
 
         Assert.Equal(updated, File.ReadAllBytes(entry))
         Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
@@ -239,6 +237,56 @@ Public Class DecodeCacheStoreTests
 
         Assert.Equal(initial, File.ReadAllBytes(entry))
         Assert.Empty(Directory.GetFiles(dir, "*.tmp"))
+    End Sub
+
+    <Fact>
+    Public Sub BackgroundStillStore_WritesCompactPngAndHitReloadsSamePixels()
+        Dim image As New ImageMagick.MagickImage(ImageMagick.MagickColors.Teal, 24UI, 16UI)
+        Dim expectedColor As System.Drawing.Color
+        Using expected As System.Drawing.Bitmap = MagickReadGate.ToBitmap(image)
+            expectedColor = expected.GetPixel(12, 8)
+        End Using
+
+        DecodeCache.EnqueueStillBackgroundStore(dir, "bg-still-1", image, DecodeCachePolicy.Decode_Cache_Min_Ms, 512)
+        Assert.True(DecodeCache.WaitForBackgroundCache(5000))
+
+        Dim cached As DecodedPayload = DecodeCacheStore.TryLoad(dir, "bg-still-1")
+        Assert.NotNull(cached)
+        Assert.Equal(DecodedPayloadKind.Png, cached.Kind)
+        Assert.False(cached.IsAnimation)
+        Using ms As New MemoryStream(cached.Bytes)
+            Using decoded As System.Drawing.Image = System.Drawing.Image.FromStream(ms)
+                Using bmp As New System.Drawing.Bitmap(decoded)
+                    Assert.Equal(24, bmp.Width)
+                    Assert.Equal(16, bmp.Height)
+                    Assert.Equal(expectedColor.ToArgb(), bmp.GetPixel(12, 8).ToArgb())
+                End Using
+            End Using
+        End Using
+    End Sub
+
+    <Fact>
+    Public Sub BackgroundStillStore_FastStillDisposesImmediatelyAndWritesNothing()
+        Dim image As New ImageMagick.MagickImage(ImageMagick.MagickColors.Orange, 16UI, 12UI)
+        DecodeCache.EnqueueStillBackgroundStore(dir, "bg-fast-1", image, DecodeCachePolicy.Decode_Cache_Min_Ms - 1, 512)
+
+        Assert.Null(DecodeCacheStore.TryLoad(dir, "bg-fast-1"))
+        Assert.Empty(Directory.GetFiles(dir, DecodeCacheKey.File_Pattern))
+    End Sub
+
+    <Fact>
+    Public Sub BackgroundStillStore_RapidBurstDisplacesPendingWithoutLeaking()
+        For i As Integer = 0 To 19
+            Dim colour As New ImageMagick.MagickColor(CByte(i * 10), 100, 150)
+            Dim image As New ImageMagick.MagickImage(colour, 16UI, 12UI)
+            DecodeCache.EnqueueStillBackgroundStore(dir, "burst-" & i.ToString(), image, DecodeCachePolicy.Decode_Cache_Min_Ms, 512)
+        Next
+
+        Assert.True(DecodeCache.WaitForBackgroundCache(10000))
+        Dim storedCount As Integer = Directory.GetFiles(dir, DecodeCacheKey.File_Pattern).Length
+        Assert.InRange(storedCount, 1, 20)
+        Assert.NotNull(DecodeCacheStore.TryLoad(dir, "burst-19"))
+        Assert.True(DecodeCacheStore.BytesOnDisk(dir) <= 512L * 1024L * 1024L)
     End Sub
 
     ''' <summary>DiskCacheTrim sorts by last-write time, so the test has to make the entries

@@ -364,6 +364,11 @@ Partial Public NotInheritable Class ModernViewerPreferences
     ''' yet: nothing in this build opens a resource that materialises (ticket 007).</summary>
     Public Property RemoteCacheMaxMb As Integer = RemoteCacheStore.Default_Max_Mb
 
+    ''' <summary>Ask before downloading a large remote file into the temporary cache
+    ''' (FMSWIN-1509). On by default; unchecking via "Do not ask again" on the download
+    ''' question panel skips future prompts across files and visits.</summary>
+    Public Property ConfirmLargeRemoteDownload As Boolean = True
+
     ''' <summary>Whether .fd-sec containers are listed in the folder at all
     ''' (026_SPECIFICATION_SECURE_CONTAINER_FD_SEC_DOTNET10.md §9). On: a container is an
     ''' ordinary file of the user's, and hiding it by default would mean a folder that
@@ -592,6 +597,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         p.ArchiveMaxEntryMb = ReadInt("ArchiveMaxEntryMb", p.ArchiveMaxEntryMb, ArchiveMaxEntryMbMin, ArchiveMaxEntryMbMax)
         p.ArchiveMaxEntries = ReadInt("ArchiveMaxEntries", p.ArchiveMaxEntries, ArchiveMaxEntriesMin, ArchiveMaxEntriesMax)
         p.RemoteCacheMaxMb = ReadInt("RemoteCacheMaxMb", p.RemoteCacheMaxMb, RemoteCacheMaxMbMin, RemoteCacheMaxMbMax)
+        p.ConfirmLargeRemoteDownload = ReadBool("ConfirmLargeRemoteDownload", p.ConfirmLargeRemoteDownload)
         p.SecureIncludeInNavigation = ReadBool("SecureIncludeInNavigation", p.SecureIncludeInNavigation)
         p.SecureRememberMinutes = ReadInt("SecureRememberMinutes", p.SecureRememberMinutes, SecureRememberMinutesMin, SecureRememberMinutesMax)
         p.SecureShowTrueName = ReadBool("SecureShowTrueName", p.SecureShowTrueName)
@@ -717,6 +723,7 @@ Partial Public NotInheritable Class ModernViewerPreferences
         WriteString("ArchiveMaxEntryMb", ArchiveMaxEntryMb.ToString(CultureInfo.InvariantCulture))
         WriteString("ArchiveMaxEntries", ArchiveMaxEntries.ToString(CultureInfo.InvariantCulture))
         WriteString("RemoteCacheMaxMb", RemoteCacheMaxMb.ToString(CultureInfo.InvariantCulture))
+        WriteBool("ConfirmLargeRemoteDownload", ConfirmLargeRemoteDownload)
         ' No value here stores a credential, a derived key or a sealed true name, and none
         ' ever may (026_SPECIFICATION_SECURE_CONTAINER_FD_SEC_DOTNET10.md §9).
         WriteBool("SecureIncludeInNavigation", SecureIncludeInNavigation)

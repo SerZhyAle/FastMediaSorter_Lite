@@ -1486,3 +1486,113 @@ func TestBroadcastListenersFullLatestMessageDecides(t *testing.T) {
 		}
 	}
 }
+
+// DEVICE-EXCHANGE 1.58 item KA: `listenerCount` is held in memory with the broadcast; absent on start is false,
+// absent on update preserves the held choice, and it never enters the directory record.
+func TestBroadcastListenerCountFollowsStartAndUpdate(t *testing.T) {
+	e := newEnv(t, nil)
+	e.online(alice, devA1)
+	yes, no := true, false
+
+	if _, err := e.d.BroadcastStartAll(alice, devA1, broadcast(broB1, ""), nil, nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || tg.ListenerCount {
+		t.Fatalf("absent listenerCount on start must resolve false: ok=%v got=%v", ok, tg.ListenerCount)
+	}
+	if _, err := e.d.BroadcastStartAll(alice, devA1, broadcast(broB1, `,"title":"Counted"`), nil, nil, nil, nil, &yes); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || !tg.ListenerCount {
+		t.Fatalf("true listenerCount on start must resolve true: ok=%v got=%v", ok, tg.ListenerCount)
+	}
+	if err := e.d.BroadcastUpdateAll(alice, devA1, broadcast(broB1, `,"title":"Still counted"`), nil, nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || !tg.ListenerCount {
+		t.Fatalf("nil listenerCount on update must preserve true: ok=%v got=%v", ok, tg.ListenerCount)
+	}
+	if err := e.d.BroadcastUpdateAll(alice, devA1, broadcast(broB1, `,"title":"Uncounted"`), nil, nil, nil, nil, &no); err != nil {
+		t.Fatal(err)
+	}
+	if tg, ok := e.d.ResolveBroadcast(broB1); !ok || tg.ListenerCount {
+		t.Fatalf("false listenerCount on update must clear flag: ok=%v got=%v", ok, tg.ListenerCount)
+	}
+	for _, r := range recordsOf(mustBroadcasts(e, alice)) {
+		if r.Has("listenerCount") {
+			t.Fatal("listenerCount must never enter the broadcast record")
+		}
+	}
+}
+
+// FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: optional non-secret `drive` metadata on `sftp-share`
+// records survives online pushes, offline transitions, and disk persistence across reloads, while
+// single shared folders without `drive` stay without it.
+func TestPublishPreservesOptionalDriveMetadataOnlineOfflineAndAcrossReload(t *testing.T) {
+	e := newEnv(t, nil)
+	prod := e.online(alice, devA1)
+	sub := &fakeSink{name: "consumer"}
+	e.d.Online(alice, devA2, sub)
+	e.d.Subscribe(alice, devA2, sub)
+
+	const wantDrive = `{"letter":"D","volumeLabel":"sz840gb","driveType":"fixed","freeBytes":227633266688,"totalBytes":901943132160}`
+	e.publish(alice, devA1, resource(resR1, devA1, `,"recycleBin":true,"drive":`+wantDrive+`,"shareId":"`+shrS1+`","publicPort":0`))
+	e.publish(alice, devA1, resource(resR2, devA1, ``))
+
+	// Online changed pushes and snapshot preserve exact drive metadata only on the drive record.
+	changes := sub.changes(t)
+	if len(changes) != 2 {
+		t.Fatalf("expected 2 changed frames, got %d", len(changes))
+	}
+	pushedDrive := recordsOf(changes[0].Upserts.Resources)[0]
+	if string(pushedDrive.Raw("drive")) != wantDrive || string(pushedDrive.Raw("recycleBin")) != "true" {
+		t.Fatalf("online pushed drive record mismatch: %s", pushedDrive.Marshal())
+	}
+	pushedFolder := recordsOf(changes[1].Upserts.Resources)[0]
+	if pushedFolder.Has("drive") {
+		t.Fatalf("online pushed folder unexpectedly has drive: %s", pushedFolder.Marshal())
+	}
+
+	// Disconnect producer: live secrets are stripped, drive metadata stays intact.
+	e.d.Offline(alice, devA1, prod)
+	_, _, rsOff, _ := e.d.Snapshot(alice)
+	var offDrive, offFolder *wire.Record
+	for _, r := range recordsOf(rsOff) {
+		if id, _ := r.Str("resourceId"); id == resR1 {
+			offDrive = r
+		} else if id == resR2 {
+			offFolder = r
+		}
+	}
+	if offDrive == nil || offDrive.Has("access") || offDrive.Has("shareId") || offDrive.Has("publicPort") ||
+		string(offDrive.Raw("drive")) != wantDrive || string(offDrive.Raw("recycleBin")) != "true" {
+		t.Fatalf("offline drive record mismatch: %v", offDrive)
+	}
+	if offFolder == nil || offFolder.Has("drive") {
+		t.Fatalf("offline folder record mismatch: %v", offFolder)
+	}
+
+	// Flush and reload from directory.json: drive metadata persists across server restarts.
+	if err := e.d.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	d2 := New(Options{Dir: e.dir, Now: e.ck.Now, Ports: e.ports})
+	if err := d2.Load(devs()); err != nil {
+		t.Fatal(err)
+	}
+	_, _, rsReload, _ := d2.Snapshot(alice)
+	var relDrive, relFolder *wire.Record
+	for _, r := range recordsOf(rsReload) {
+		if id, _ := r.Str("resourceId"); id == resR1 {
+			relDrive = r
+		} else if id == resR2 {
+			relFolder = r
+		}
+	}
+	if relDrive == nil || relDrive.Has("access") || string(relDrive.Raw("drive")) != wantDrive || string(relDrive.Raw("recycleBin")) != "true" {
+		t.Fatalf("reloaded drive record mismatch: %v", relDrive)
+	}
+	if relFolder == nil || relFolder.Has("drive") {
+		t.Fatalf("reloaded folder record mismatch: %v", relFolder)
+	}
+}

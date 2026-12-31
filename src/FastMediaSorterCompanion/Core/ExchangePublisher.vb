@@ -154,6 +154,12 @@ Friend NotInheritable Class ExchangePublisherOptions
     Public Property LanFallback As Func(Of String) = Function() NetworkInfo.LocalIPv4()
     Public Property HasPin As Func(Of String, Boolean) = Function(hostPath) Not String.IsNullOrEmpty(ShareRootParamsStore.GetFor(hostPath)?.AccessPin)
     Public Property LabelFor As Func(Of String, String) = Function(hostPath) If(ShareRootParamsStore.GetFor(hostPath)?.Label, "")
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: non-blocking probe for optional drive metadata of whole drives.</summary>
+    Public Property DriveMetadataFor As Func(Of String, ExchangeResourceDrive) = AddressOf ShareDriveMetadataProbe.TryRead
+    ''' <summary>Item JV: minimum interval between OS drive-space polls during routine watch ticks (300 s).</summary>
+    Public Property DriveSpacePollInterval As TimeSpan = ExchangeResourceDrive.SpaceRepublishCooldown
+    ''' <summary>Item JV: minimum cooldown between space-only republishes for a resource (300 s).</summary>
+    Public Property DriveSpaceCooldown As TimeSpan = ExchangeResourceDrive.SpaceRepublishCooldown
     Public Property Log As Action(Of String) = Sub(line) AppFileLogger.WriteLine(line)
     Public Property NowUtc As Func(Of DateTime) = Function() DateTime.UtcNow
     Public Property Delay As Func(Of TimeSpan, CancellationToken, Task) = Function(t, ct) Task.Delay(t, ct)
@@ -196,7 +202,7 @@ Friend NotInheritable Class ExchangePublisher
     Private NotInheritable Class Published
         Public ReadOnly ResourceId As String
         Public ReadOnly ShareId As String
-        Public ReadOnly Signature As String
+        Public ReadOnly NonSpaceSignature As String
         Public ReadOnly AccessJson As String
         Public ReadOnly State As ExchangePublishState
         Public ReadOnly PinProtected As Boolean
@@ -204,12 +210,15 @@ Friend NotInheritable Class ExchangePublisher
         Public ReadOnly LinkGrantId As String
         Public ReadOnly LinkLogin As String
         Public ReadOnly ExternalRoot As Boolean
-        Public Sub New(resourceId As String, shareId As String, signature As String, accessJson As String, state As ExchangePublishState,
+        Public ReadOnly PublishedDrive As ExchangeResourceDrive
+        Public ReadOnly PublishedAtUtc As DateTime
+        Public Sub New(resourceId As String, shareId As String, nonSpaceSignature As String, accessJson As String, state As ExchangePublishState,
                        refusal As ExchangeRefusal, pinProtected As Boolean, Optional linkGrantId As String = "", Optional linkLogin As String = "",
-                       Optional externalRoot As Boolean = False)
+                       Optional externalRoot As Boolean = False, Optional publishedDrive As ExchangeResourceDrive = Nothing,
+                       Optional publishedAtUtc As DateTime = Nothing)
             Me.ResourceId = resourceId
             Me.ShareId = shareId
-            Me.Signature = signature
+            Me.NonSpaceSignature = nonSpaceSignature
             Me.AccessJson = accessJson
             Me.State = state
             Me.Refusal = refusal
@@ -217,6 +226,17 @@ Friend NotInheritable Class ExchangePublisher
             Me.LinkGrantId = If(linkGrantId, "")
             Me.LinkLogin = If(linkLogin, "")
             Me.ExternalRoot = externalRoot
+            Me.PublishedDrive = publishedDrive
+            Me.PublishedAtUtc = publishedAtUtc
+        End Sub
+    End Class
+
+    Private NotInheritable Class CachedDriveProbe
+        Public ReadOnly Drive As ExchangeResourceDrive
+        Public ReadOnly ProbedAtUtc As DateTime
+        Public Sub New(drive As ExchangeResourceDrive, probedAtUtc As DateTime)
+            Me.Drive = drive
+            Me.ProbedAtUtc = probedAtUtc
         End Sub
     End Class
 
@@ -224,6 +244,7 @@ Friend NotInheritable Class ExchangePublisher
     Private ReadOnly _gate As New Object()
     Private ReadOnly _applyGate As New SemaphoreSlim(1, 1)
     Private ReadOnly _published As New Dictionary(Of String, Published)(StringComparer.Ordinal)
+    Private ReadOnly _driveProbeCache As New Dictionary(Of String, CachedDriveProbe)(StringComparer.OrdinalIgnoreCase)
     Private ReadOnly _tunnels As New Dictionary(Of String, Integer)(StringComparer.Ordinal)
     Private _session As ExchangeControlSession
     Private _connectionToken As CancellationToken
@@ -242,6 +263,10 @@ Friend NotInheritable Class ExchangePublisher
 
     ''' <summary>The snapshot changed (any thread).</summary>
     Public Event Changed As EventHandler
+    ''' <summary>Raised immediately after a published local resource is unpublished (argument: resourceId).</summary>
+    Friend Event ResourceUnpublished As Action(Of String)
+    ''' <summary>Raised when all published local resources are withdrawn or forgotten.</summary>
+    Friend Event AllResourcesUnpublished As Action
 
     Public Sub New(options As ExchangePublisherOptions)
         If options Is Nothing Then Throw New ArgumentNullException(NameOf(options))
@@ -289,6 +314,13 @@ Friend NotInheritable Class ExchangePublisher
         End Get
     End Property
 
+    ''' <summary>The DPAPI store mapping local share names to stable resourceIds (read by peer-copy local root lookup).</summary>
+    Friend ReadOnly Property ProducerStore As ExchangeProducerStore
+        Get
+            Return _options.Store
+        End Get
+    End Property
+
     ' --- the hooks ---------------------------------------------------------------------------------------------------------
 
     Public Async Function OnWelcomeAsync(session As ExchangeControlSession, ct As CancellationToken) As Task Implements IExchangeProducerHooks.OnWelcomeAsync
@@ -296,6 +328,7 @@ Friend NotInheritable Class ExchangePublisher
             _session = session
             _connectionToken = ct
             _published.Clear()          ' the server forgot `access` and `shareId` with the old connection (14.5 items G, H, K)
+            _driveProbeCache.Clear()    ' item JV: reconnect always reads fresh freeBytes/totalBytes
             _grantedPort = 0
             ' item H of 27 DI: the recipient set moves when a device joins, gains the capability or leaves - then the boxes are made again.
             ' The same session object serves every connection of this agent, so it is hooked once.
@@ -306,7 +339,7 @@ Friend NotInheritable Class ExchangePublisher
             End If
         End SyncLock
         Try
-            Await ApplyAsync(force:=True, ct).ConfigureAwait(False)
+            Await ApplyAsync(force:=True, forceDriveProbe:=True, ct).ConfigureAwait(False)
         Catch ex As OperationCanceledException
             Return
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
@@ -346,6 +379,7 @@ Friend NotInheritable Class ExchangePublisher
             End Try
         Next
         _options.Log.Invoke("Exchange producer: unpublished " & all.Count.ToString(Globalization.CultureInfo.InvariantCulture) & " resources before leaving")
+        RaiseEvent AllResourcesUnpublished()
     End Function
 
     Public Sub OnAccountForgotten() Implements IExchangeProducerHooks.OnAccountForgotten
@@ -355,6 +389,7 @@ Friend NotInheritable Class ExchangePublisher
                 If p.LinkLogin.Length > 0 Then logins.Add(p.LinkLogin)
             Next
             _published.Clear()
+            _driveProbeCache.Clear()
             _session = Nothing
             _grantedPort = 0
             _workerGrantLoginsSupported = False
@@ -373,6 +408,7 @@ Friend NotInheritable Class ExchangePublisher
         End If
         _options.Store.Delete()
         _options.Settings.Reset()
+        RaiseEvent AllResourcesUnpublished()
         RaiseEvent Changed(Me, EventArgs.Empty)
     End Sub
 
@@ -410,7 +446,7 @@ Friend NotInheritable Class ExchangePublisher
                 If Not needed Then Continue While
                 ' what a descriptor is built from moved: wait until it has been quiet for the debounce, then publish
                 Await _options.Delay.Invoke(TimeSpan.FromMilliseconds(_options.DebounceMs), ct).ConfigureAwait(False)
-                Await ApplyAsync(force:=False, ct).ConfigureAwait(False)
+                Await ApplyAsync(force:=False, forceDriveProbe:=False, ct).ConfigureAwait(False)
             End While
         Catch ex As OperationCanceledException
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
@@ -419,14 +455,14 @@ Friend NotInheritable Class ExchangePublisher
     End Function
 
     Private Async Function ChangeNeededAsync(ct As CancellationToken) As Task(Of Boolean)
-        Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct).ConfigureAwait(False)
+        Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct, forceDriveProbe:=False).ConfigureAwait(False)
         If plan Is Nothing Then Return False
-        Return Differs(plan)
+        Return Differs(plan, _options.NowUtc.Invoke())
     End Function
 
-    ''' <summary>True when the server's copy is not what the plan wants: a share to add, a share to drop, a changed record, or one that
-    ''' never made it.</summary>
-    Private Function Differs(plan As ExchangePublishPlan) As Boolean
+    ''' <summary>True when the server's copy is not what the plan wants: a share to add, a share to drop, a non-space change,
+    ''' a space-only drift past item JV's hysteresis, or one that never made it.</summary>
+    Private Function Differs(plan As ExchangePublishPlan, nowUtc As DateTime) As Boolean
         SyncLock _gate
             If _session Is Nothing Then Return False
             ' The reason a plan publishes nothing can move without a share moving (the directory settles after the welcome, so the first
@@ -438,22 +474,53 @@ Friend NotInheritable Class ExchangePublisher
             Dim recipients As Long = _session.Sealed.Revision
             For Each s As ExchangePlannedShare In plan.Shares
                 Dim p As Published = Nothing
-                If Not _published.TryGetValue(s.Name, p) Then Return True
-                If p.State <> ExchangePublishState.Published AndAlso p.State <> ExchangePublishState.Refused Then Return True
-                If Not String.Equals(p.Signature, SignatureOf(s, recipients), StringComparison.Ordinal) Then Return True
+                _published.TryGetValue(s.Name, p)
+                If NeedsRepublish(s, recipients, p, nowUtc, force:=False) Then Return True
             Next
             Return False
         End SyncLock
     End Function
 
-    ''' <summary>What a published record was made from. The recipient set rides in it (spec 234 item H): a sealed box is addressed to the
+    Private Function NeedsRepublish(share As ExchangePlannedShare, recipientRevision As Long, current As Published,
+                                    nowUtc As DateTime, force As Boolean) As Boolean
+        If force OrElse current Is Nothing Then Return True
+        If current.State <> ExchangePublishState.Published AndAlso current.State <> ExchangePublishState.Refused Then Return True
+        If Not String.Equals(current.NonSpaceSignature, NonSpaceSignatureOf(share, share.Drive, recipientRevision), StringComparison.Ordinal) Then Return True
+        If current.State = ExchangePublishState.Refused Then Return False
+        Return ExchangeResourceDrive.ShouldRepublishSpaceOnly(current.PublishedDrive, share.Drive, nowUtc - current.PublishedAtUtc, _options.DriveSpaceCooldown)
+    End Function
+
+    ''' <summary>What a published record was made from, excluding `drive.freeBytes` (item JV space-only republishes are gated
+    ''' separately by cooldown + threshold). The recipient set rides in it (spec 234 item H): a sealed box is addressed to the
     ''' devices of that moment, so when one joins, gains the capability, changes its key or leaves, the record is made again.</summary>
-    Private Shared Function SignatureOf(s As ExchangePlannedShare, recipientRevision As Long) As String
+    Private Shared Function NonSpaceSignatureOf(s As ExchangePlannedShare, drive As ExchangeResourceDrive, recipientRevision As Long) As String
+        Dim driveKey As String = If(drive Is Nothing,
+                                    "-",
+                                    "1|" & drive.Letter & "|" & drive.VolumeLabel & "|" & drive.DriveType & "|" &
+                                    If(drive.TotalBytes.HasValue, drive.TotalBytes.Value.ToString(Globalization.CultureInfo.InvariantCulture), "-"))
         Dim text As String = s.ResourceId & vbLf & s.DisplayName & vbLf & s.ShareId & vbLf & s.LinkGrantId & vbLf & s.LinkLogin & vbLf & s.AccessJson & vbLf &
                              If(s.PublicPortRequest.HasValue, s.PublicPortRequest.Value.ToString(Globalization.CultureInfo.InvariantCulture), "-") & vbLf &
                              s.PinProtected.ToString() & vbLf & s.ExternalRoot.ToString() & vbLf & s.IncludeRetainedPeers.ToString() & vbLf &
+                             driveKey & vbLf &
                              recipientRevision.ToString(Globalization.CultureInfo.InvariantCulture)
         Return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))
+    End Function
+
+    Private Function ProbeDrive(normHostPath As String, forceFresh As Boolean, nowUtc As DateTime) As ExchangeResourceDrive
+        If Not PersonalOfferedPathGuard.IsDriveRoot(normHostPath) Then Return Nothing
+        SyncLock _gate
+            Dim cached As CachedDriveProbe = Nothing
+            If Not forceFresh AndAlso _driveProbeCache.TryGetValue(normHostPath, cached) AndAlso
+               (nowUtc - cached.ProbedAtUtc) < _options.DriveSpacePollInterval Then
+                Return cached.Drive
+            End If
+        End SyncLock
+        Dim probe As Func(Of String, ExchangeResourceDrive) = _options.DriveMetadataFor
+        Dim result As ExchangeResourceDrive = If(probe Is Nothing, Nothing, probe.Invoke(normHostPath))
+        SyncLock _gate
+            _driveProbeCache(normHostPath) = New CachedDriveProbe(result, nowUtc)
+        End SyncLock
+        Return result
     End Function
 
     ''' <summary>Item DI: the folder's `access` as a box for the recipients of this entry, with the identity pair that stays in clear
@@ -484,7 +551,7 @@ Friend NotInheritable Class ExchangePublisher
 
     ' --- planning and applying ---------------------------------------------------------------------------------------------
 
-    Private Async Function ComputePlanAsync(ct As CancellationToken) As Task(Of ExchangePublishPlan)
+    Private Async Function ComputePlanAsync(ct As CancellationToken, Optional forceDriveProbe As Boolean = True) As Task(Of ExchangePublishPlan)
         Dim session As ExchangeControlSession
         SyncLock _gate
             session = _session
@@ -517,6 +584,7 @@ Friend NotInheritable Class ExchangePublisher
         End If
         ct.ThrowIfCancellationRequested()
         Dim state As ExchangeProducerState = If(wantsAny, _options.Store.Load(deviceId), ExchangeProducerState.Empty)
+        Dim nowUtc As DateTime = _options.NowUtc.Invoke()
         ' spec 234 items DP, DF, DG: a folder is published sealed or not at all. The server must list `sealed`; this device must hold a key
         ' and be a ready recipient of its own entry (the directory lists it with the capability and the key it holds).
         Dim sealedView As ExchangeSealedRecipients = session.Sealed
@@ -525,6 +593,7 @@ Friend NotInheritable Class ExchangePublisher
             .ManualSharedFolders = manualFolders, .ThirdPartyPort = _options.Settings.ThirdPartyPort(), .Status = status, .DeviceId = deviceId,
             .PublicEndpoint = session.PublicEndpoint, .IncludeExternal = Not _options.LanOnly.Invoke(),
             .LanFallback = _options.LanFallback.Invoke(), .HasPin = _options.HasPin, .LabelFor = _options.LabelFor, .State = state,
+            .DriveFor = Function(normHost) ProbeDrive(normHost, forceDriveProbe, nowUtc),
             .ServerSealed = Not sealedView.ServerKnown OrElse sealedView.ServerSealed,
             .OwnKeyReady = sealedView.HasOwnKey AndAlso sealedView.Recipients().Count > 0,
             .HasOtherDevices = Not sealedView.HasOwnKey OrElse sealedView.Recipients().Count > 0 OrElse ExchangeSealedRecipients.HasOtherDevice(sealedView)}
@@ -555,10 +624,10 @@ Friend NotInheritable Class ExchangePublisher
 
     ''' <summary>Reads the world, then makes the server's copy match: unpublish what is no longer wanted, publish what is new or changed
     ''' (everything when <paramref name="force"/>), save the ids that were created. Serialized: two passes never interleave.</summary>
-    Private Async Function ApplyAsync(force As Boolean, ct As CancellationToken) As Task
+    Private Async Function ApplyAsync(force As Boolean, forceDriveProbe As Boolean, ct As CancellationToken) As Task
         Await _applyGate.WaitAsync(ct).ConfigureAwait(False)
         Try
-            Await ApplyCoreAsync(force, ct).ConfigureAwait(False)
+            Await ApplyCoreAsync(force, forceDriveProbe, ct).ConfigureAwait(False)
         Finally
             _applyGate.Release()
         End Try
@@ -566,13 +635,13 @@ Friend NotInheritable Class ExchangePublisher
 
     ' Caller owns _applyGate across plan load, store mutation and publication. Link commands
     ' share that transaction boundary so a background pass cannot save their previous state.
-    Private Async Function ApplyCoreAsync(force As Boolean, ct As CancellationToken) As Task
+    Private Async Function ApplyCoreAsync(force As Boolean, forceDriveProbe As Boolean, ct As CancellationToken) As Task
         Dim session As ExchangeControlSession
         SyncLock _gate
             session = _session
         End SyncLock
         If session Is Nothing Then Return
-        Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct).ConfigureAwait(False)
+        Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct, forceDriveProbe).ConfigureAwait(False)
         If plan Is Nothing Then Return
         Dim deviceId As String = session.ConnectionOptions.Credentials.DeviceId
 
@@ -601,28 +670,34 @@ Friend NotInheritable Class ExchangePublisher
             SyncLock _gate
                 _published.Remove(pair.Key)
             End SyncLock
+            RaiseEvent ResourceUnpublished(pair.Value.ResourceId)
             _options.Log.Invoke("Exchange producer: unpublished resource " & ExchangeIds.ForLog(pair.Value.ResourceId))
         Next
 
         Dim state2 As ExchangeProducerState = plan.State
         ' read BEFORE the boxes are made: a set that moves meanwhile leaves an older number in the signature, so the next pass seals again
         Dim recipientRevision As Long = session.Sealed.Revision
+        Dim nowUtc As DateTime = _options.NowUtc.Invoke()
         For Each share As ExchangePlannedShare In plan.Shares
-            Dim signature As String = SignatureOf(share, recipientRevision)
             Dim current As Published = Nothing
             SyncLock _gate
                 _published.TryGetValue(share.Name, current)
             End SyncLock
-            If Not force AndAlso current IsNot Nothing AndAlso String.Equals(current.Signature, signature, StringComparison.Ordinal) AndAlso
-               current.State = ExchangePublishState.Published Then Continue For
-            state2 = Await PublishOneAsync(session, share, signature, state2, deviceId, ct).ConfigureAwait(False)
+            If Not NeedsRepublish(share, recipientRevision, current, nowUtc, force) Then Continue For
+            Dim nonSpaceChanged As Boolean = current Is Nothing OrElse Not String.Equals(current.NonSpaceSignature, NonSpaceSignatureOf(share, share.Drive, recipientRevision), StringComparison.Ordinal)
+            Dim effectiveDrive As ExchangeResourceDrive = share.Drive
+            If Not forceDriveProbe AndAlso nonSpaceChanged AndAlso PersonalOfferedPathGuard.IsDriveRoot(share.HostPath) Then
+                effectiveDrive = ProbeDrive(share.HostPath, forceFresh:=True, _options.NowUtc.Invoke())
+            End If
+            Dim signature As String = NonSpaceSignatureOf(share, effectiveDrive, recipientRevision)
+            state2 = Await PublishOneAsync(session, share, effectiveDrive, signature, state2, deviceId, ct).ConfigureAwait(False)
         Next
         Rebuild(plan)
     End Function
 
     ''' <summary>One `publish` and its answer; keeps the granted third-party port. Returns the state (the carrier may have moved).</summary>
-    Private Async Function PublishOneAsync(session As ExchangeControlSession, share As ExchangePlannedShare, signature As String,
-                                           state As ExchangeProducerState, deviceId As String, ct As CancellationToken) As Task(Of ExchangeProducerState)
+    Private Async Function PublishOneAsync(session As ExchangeControlSession, share As ExchangePlannedShare, effectiveDrive As ExchangeResourceDrive,
+                                           signature As String, state As ExchangeProducerState, deviceId As String, ct As CancellationToken) As Task(Of ExchangeProducerState)
         Dim request As Integer? = share.PublicPortRequest
         For attempt As Integer = 1 To 2
             Dim json As String = Nothing
@@ -631,21 +706,21 @@ Friend NotInheritable Class ExchangePublisher
             Dim fingerprint As String = ""
             Dim root As String = ""
             If Not TrySeal(session, share, deviceId, boxJson, fingerprint, root) Then
-                SetPublished(share, signature, ExchangePublishState.Refused, ExchangeRefusal.Unknown)
+                SetPublished(share, signature, effectiveDrive, ExchangePublishState.Refused, ExchangeRefusal.Unknown)
                 _options.Log.Invoke("Exchange producer: resource " & ExchangeIds.ForLog(share.ResourceId) & " cannot be sealed for this account, nothing is published (e2e-missing)")
                 Return state
             End If
             Dim recordShareId As String = If(share.LinkGrantId.Length > 0, "", share.ShareId)
             If Not ExchangeResourceRecordBuilder.TryBuild(share.ResourceId, deviceId, share.DisplayName, "", recordShareId, request, _options.NowUtc.Invoke(), json, share.PinProtected,
-                                                          boxJson, fingerprint, root) Then
-                SetPublished(share, signature, ExchangePublishState.Refused, ExchangeRefusal.Capacity)
+                                                          boxJson, fingerprint, root, drive:=effectiveDrive) Then
+                SetPublished(share, signature, effectiveDrive, ExchangePublishState.Refused, ExchangeRefusal.Capacity)
                 _options.Log.Invoke("Exchange producer: the record of resource " & ExchangeIds.ForLog(share.ResourceId) & " cannot be built")
                 Return state
             End If
             Dim reply As ExchangeEnvelope = Await session.RequestAsync(ExchangeMessages.Publish(json), {ExchangeEnvelopeTypes.Published}, _options.PublishTimeoutMs, ct).ConfigureAwait(False)
             json = Nothing
             If reply Is Nothing Then
-                SetPublished(share, signature, ExchangePublishState.Pending, ExchangeRefusal.Unknown)
+                SetPublished(share, signature, effectiveDrive, ExchangePublishState.Pending, ExchangeRefusal.Unknown)
                 _options.Log.Invoke("Exchange producer: no answer to the publish of resource " & ExchangeIds.ForLog(share.ResourceId))
                 Return state
             End If
@@ -655,12 +730,12 @@ Friend NotInheritable Class ExchangePublisher
                                                                                     {ExchangeEnvelopeTypes.Granted}, _options.PublishTimeoutMs, ct).ConfigureAwait(False)
                     If grantReply Is Nothing OrElse Not grantReply.Is(ExchangeEnvelopeTypes.Granted) Then
                         Dim grantWhy As ExchangeRefusal = If(grantReply Is Nothing, ExchangeRefusal.Unknown, grantReply.Refusal())
-                        SetPublished(share, signature, ExchangePublishState.Refused, grantWhy)
+                        SetPublished(share, signature, effectiveDrive, ExchangePublishState.Refused, grantWhy)
                         _options.Log.Invoke("Exchange producer: link grant registration failed for resource " & ExchangeIds.ForLog(share.ResourceId))
                         Return state
                     End If
                 End If
-                SetPublished(share, signature, ExchangePublishState.Published, ExchangeRefusal.Unknown)
+                SetPublished(share, signature, effectiveDrive, ExchangePublishState.Published, ExchangeRefusal.Unknown)
                 Dim granted As Long? = reply.NumberOrNothing("publicPort")
                 If request.HasValue AndAlso granted.HasValue AndAlso granted.Value >= 1 AndAlso granted.Value <= 65535 Then
                     SyncLock _gate
@@ -680,17 +755,18 @@ Friend NotInheritable Class ExchangePublisher
                 request = 0
                 Continue For
             End If
-            SetPublished(share, signature, ExchangePublishState.Refused, why)
+            SetPublished(share, signature, effectiveDrive, ExchangePublishState.Refused, why)
             _options.Log.Invoke("Exchange producer: the server refused resource " & ExchangeIds.ForLog(share.ResourceId) & " (" & ExchangeRefusals.WireName(why) & ")")
             Return state
         Next
         Return state
     End Function
 
-    Private Sub SetPublished(share As ExchangePlannedShare, signature As String, state As ExchangePublishState, refusal As ExchangeRefusal)
+    Private Sub SetPublished(share As ExchangePlannedShare, signature As String, effectiveDrive As ExchangeResourceDrive,
+                             state As ExchangePublishState, refusal As ExchangeRefusal)
         SyncLock _gate
             _published(share.Name) = New Published(share.ResourceId, share.ShareId, signature, share.AccessJson, state, refusal, share.PinProtected,
-                                                   share.LinkGrantId, share.LinkLogin, share.ExternalRoot)
+                                                   share.LinkGrantId, share.LinkLogin, share.ExternalRoot, effectiveDrive, _options.NowUtc.Invoke())
         End SyncLock
     End Sub
 
@@ -720,7 +796,7 @@ Friend NotInheritable Class ExchangePublisher
     ''' <summary>Publishes now, outside the watch's rhythm (the window just changed a choice). Never throws.</summary>
     Public Async Function ApplyNowAsync(ct As CancellationToken) As Task
         Try
-            Await ApplyAsync(force:=False, ct).ConfigureAwait(False)
+            Await ApplyAsync(force:=False, forceDriveProbe:=True, ct).ConfigureAwait(False)
         Catch ex As OperationCanceledException
         Catch ex As Exception When Not TypeOf ex Is OperationCanceledException
             _options.Log.Invoke("Exchange producer: applying failed - " & ex.GetType().Name)
@@ -767,7 +843,7 @@ Friend NotInheritable Class ExchangePublisher
                 Return New ExchangeLinkResult(ExchangeLinkOutcome.NoEndpoint, ExchangeRefusal.Unknown)
             End If
         End If
-        Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct).ConfigureAwait(False)
+        Dim plan As ExchangePublishPlan = Await ComputePlanAsync(ct, forceDriveProbe:=True).ConfigureAwait(False)
         Dim target As ExchangePlannedShare = If(plan Is Nothing, Nothing, plan.Find(name))
         If plan Is Nothing OrElse plan.Block <> ExchangePublishBlock.None OrElse target Is Nothing Then
             Return New ExchangeLinkResult(ExchangeLinkOutcome.NotPublished, ExchangeRefusal.Unknown)
@@ -807,7 +883,7 @@ Friend NotInheritable Class ExchangePublisher
             Return New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown)
         End If
         _options.Log.Invoke("Exchange producer: link " & If(remove, "removed", If(rotate, "rotated", "created")) & " for resource " & ExchangeIds.ForLog(entry.ResourceId))
-        Await ApplyCoreAsync(force:=False, ct).ConfigureAwait(False)
+        Await ApplyCoreAsync(force:=False, forceDriveProbe:=True, ct).ConfigureAwait(False)
         Dim row As ExchangePublishRow = Snapshot.RowFor(name)
         If row IsNot Nothing AndAlso row.State = ExchangePublishState.Refused Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Failed, row.Refusal)
         If row Is Nothing OrElse row.State <> ExchangePublishState.Published Then Return New ExchangeLinkResult(ExchangeLinkOutcome.Failed, ExchangeRefusal.Unknown)

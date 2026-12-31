@@ -1,0 +1,564 @@
+{
+  "contract": "DEVICE-EXCHANGE",
+  "version": "1.53",
+  "section": "76",
+  "items": [
+    "JO",
+    "JP",
+    "JQ",
+    "JR",
+    "JS",
+    "JT"
+  ],
+  "spec": "PERSONAL-ACCESS-CIRCLE-2026-12-26.md sections 6.0, 6.1, 6.3",
+  "note": "Additive Rung 1 conformance vectors for offline secret rotation, all-trusted addressing, prevProof unknown-remover introduction, and retryable SENDER_NOT_MEMBER after refresh. Reuses synthetic devices and epoch1Secret from 00-test-devices.json plus two additional synthetic devices below.",
+  "additionalDevices": [
+    {
+      "name": "dev-new-remover-n",
+      "role": "newly joined remover unknown to offline member",
+      "deviceId": "YiWKzFR9Z9vEDQykXoiyXg",
+      "privateKey": "2f1a582b6d17dd1d3cdbc26ccd8e4133ea485a8e76600253f697373ef138f4ab",
+      "e2eKey": {
+        "v": 1,
+        "kem": "BBnAJRZ8PtyH4ShlzYGIgS1XqaykRoQoMAzJitoXmxLBCdojF2x1VgEkvYaeQ6OgkP2OjWpIuyhaIyD2DWTsJIU"
+      },
+      "kemSha256": "-dq2q14y4FkNUGGu5d9LuceOnC-4rMeJrEyvHSta-wY",
+      "checkCode": "0320 4190 6554"
+    },
+    {
+      "name": "dev-removed-e",
+      "role": "second removed member",
+      "deviceId": "T3qa_xEgLy1Gy06KMmunUQ",
+      "privateKey": "515c154fe717ef5918c0e60f1921894f3a5e8f5ae4437881d69c3546a2c690f9",
+      "e2eKey": {
+        "v": 1,
+        "kem": "BOoj_dnHTBF46yi6K0AQkwQ1R5bkhn46eomm59Q241oJfGFQxbYuwnG0LVo7nc-rkgiG23b2vhDwlLsnXKsZWbk"
+      },
+      "kemSha256": "HuCmxhGRnAv1R9c3YrG6in8FDoYcB3EykcvfnrpWkuc",
+      "checkCode": "7006 9293 1280"
+    }
+  ],
+  "cases": {
+    "offlineDuringOneRemoval": {
+      "caseId": "C13",
+      "remoteControlCase": "R42",
+      "recipient": "C20Vfo8GTwPCaJScr6UgGQ",
+      "initialLocalEpoch": 1,
+      "initialPersistedTrusted": [
+        {
+          "deviceId": "cvICdUgbsDuahhItEKwSOg",
+          "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+        },
+        {
+          "deviceId": "AKk0ezqEzqIl49NMi8S2bg",
+          "kem": "BBy6lkYepXrgvojy5gcuiibfLVbnhNaphGTXRI0hhtI9xSYNraaFPrnG1U5EK38tMeVoLP0jq3JxoabJnPFndJo"
+        },
+        {
+          "deviceId": "7mcPz3ssh_n8B6a0ZGvDbA",
+          "kem": "BMszHGoa2nzUMpqlkgT2nUuKjdjNPqG0og-mQz5A3ZXUyyRb3M3I8wVEhOx4iWl_uG1Ad2TS6TlvHyrIxlOPwTQ"
+        }
+      ],
+      "directoryAtReconnect": [
+        {
+          "deviceId": "cvICdUgbsDuahhItEKwSOg",
+          "capabilities": [
+            "e2e-v1",
+            "circle-v1"
+          ],
+          "e2eKey": {
+            "v": 1,
+            "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+          },
+          "circle": {
+            "v": 1,
+            "id": "24Ns3GBEVMb94CSQCJMrog",
+            "epoch": 2,
+            "tag": "vSU8taJmRZcZ97NzwFVY4FIbL6vzcnY2_VYNhMlrwmQ"
+          }
+        },
+        {
+          "deviceId": "C20Vfo8GTwPCaJScr6UgGQ",
+          "capabilities": [
+            "e2e-v1",
+            "circle-v1"
+          ],
+          "e2eKey": {
+            "v": 1,
+            "kem": "BCDGKmv3xM75_tGAMGto-qow3O6mtinTSaWdj4nQf5ejOACT4av0jTN3gdgMcQlcPhOYy6OBwFs1LqI_1q9rHfk"
+          },
+          "circle": {
+            "v": 1,
+            "id": "24Ns3GBEVMb94CSQCJMrog",
+            "epoch": 1,
+            "tag": "bSykXU2jAZuJQnfAlsb0kfQACoGn1tiRhkCw62A2-2A"
+          }
+        }
+      ],
+      "rotationBox": {
+        "boxId": "hltiXi8vI9ObahfTJoN08A",
+        "context": "circle-secret:2",
+        "epoch": 2,
+        "boxHash": "39758303a4980931de2d4cc2e5649d600468db50b002c29e7be7253d91e114a3",
+        "box": {
+          "v": 1,
+          "from": "cvICdUgbsDuahhItEKwSOg",
+          "fromKey": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE",
+          "n": "YDbBCPaaPq6EgDza",
+          "ct": "wUSDOQ1Nw7qpSkYZKWa4QHOw7OQEpANui2t32euSJZSM-Zp0zOubtipWJvbvqsMxcLiSE_Bo3cu8cSHygH0CbdxQreZV3sp5Gvyh0d8e4_ftkkT3EXGB_kL5sNaKxfx2IztE9fkupPftS2XHLFou6n2gTfC464w7Ej9KST31CA9HZIFLVxiUXLK3gTDL7iPVDdPAI9bL3C-_MS1HsCANGV3TTxWi1tNupq7WcK_jFyuLc5PJ_BUSM095EcpDzr_GWYWxLLA0bLa_PbjA3r93hxvk4Gbkt0C6XPo1LrxyihRdKleu9v6jEv4E-9XZ4Dzdgaj_V5G49V7d9MgIzfAC_fyOn1eU72r16rSpI6OQoPUurryjL8-BZoK2",
+          "keys": [
+            {
+              "to": "AKk0ezqEzqIl49NMi8S2bg",
+              "enc": "BIl6CmaZ_AgQr8ES8l2bY-hxfy0VdCZufBd55z5LJd-P62YyemZz5_GwShSbkeH21cxzMvHb2m5y-tmS2q3U_hE",
+              "wk": "KyhycXrpC8YfZw12StoZ-LqT2mlrXNQrxS7aLUMeFR8JEuuveU1l0MAfHneQLU7Y"
+            },
+            {
+              "to": "C20Vfo8GTwPCaJScr6UgGQ",
+              "enc": "BLAb89vTSZOfQqTObQiANyGdGjTVvUNvEDHzqSmfUTMpTgfKZpsOO_Yc6UqHgs_uKvtgtY6ujCZ9lQ3nXdBXGHQ",
+              "wk": "MlctdjEv4KxflQkLRWfaUg05X9g7KeyPIY3HtCRQz76A5iP7bXJkFG9-aWPPrcf0"
+            }
+          ]
+        },
+        "expectedClearPayload": {
+          "v": 1,
+          "circleId": "24Ns3GBEVMb94CSQCJMrog",
+          "epoch": 2,
+          "prevEpoch": 1,
+          "circleSecret": "qF5atQsLGFBw6Q4ZTk0Ku53H_1Fp0IAlLh1T_0x2JqM",
+          "removedDeviceIds": [
+            "7mcPz3ssh_n8B6a0ZGvDbA"
+          ],
+          "prevProof": "dZBkJPhF9-dCr6JmYYZ0kU8AjjbDf5X4WxsE0R81oio",
+          "issuedAt": "2026-12-29T01:00:00Z"
+        }
+      },
+      "legacy143BoxWithoutPrevProof": {
+        "boxId": "0Gu0C90L_eLHczwS0jWjmg",
+        "context": "circle-secret:2",
+        "epoch": 2,
+        "boxHash": "0452fa75d31ca126d13453980fa086bb593c010b25626ffc7c11691bc892b4d3",
+        "box": {
+          "v": 1,
+          "from": "cvICdUgbsDuahhItEKwSOg",
+          "fromKey": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE",
+          "n": "OtA6pSyTm44Ur2Vs",
+          "ct": "i45pOXR2G63hLOQARdtFXqquzN2oMkCU1qrG65GIeCXiJUGL5MzA-SvnWGUnP8aFZf2xGzldSE7xQIujEU-D4GGap4WOtFNMwUt0zc7tNgCE1P1eTh5t3SAimaCWtbCMFdMn7D0OyHnDO0Do2J_mp37K0iNHXa--42rZZf0xK1Ga0jIyk59ro5PMZ4VXvOkQIIDXvOGa_JPueCuU6_Dhvc-3qHgZeEQMR4xxNhksLMBHLkcPCH4z7Wau6i9Qf55qjOmD2ThlFQbZoUuLj3tjouXe7flkfh8Ns01ovz53B3A",
+          "keys": [
+            {
+              "to": "AKk0ezqEzqIl49NMi8S2bg",
+              "enc": "BKN6hHRF6Ew1k1aV5-BM9nrlZWIi02LqUyULyap0XQq-X_M3EmsqiYHIi3z_VDpInUyA_f5KkwQ928m9yq69u3E",
+              "wk": "TyFAhpme4Rzk0hBhlrU-meD0V4qfCNUMMDFuXWfHRaOrnXri4i5vvHXJHY2igxEm"
+            },
+            {
+              "to": "C20Vfo8GTwPCaJScr6UgGQ",
+              "enc": "BO6pB90QHeoz_LVa0ABxh7_Vz0Rr4GwzEN6pALIEXsusR6Nj5uHGzC8IK0A75Eu3pmBtUbuTGFhxl49354XmhBk",
+              "wk": "0_vjNkTk0bemFCusiexNTPZzDU_kHuxloNpxDSDa1-bZt274gVSfNLSdcWhlSbdq"
+            }
+          ]
+        },
+        "expectedClearPayload": {
+          "v": 1,
+          "circleId": "24Ns3GBEVMb94CSQCJMrog",
+          "epoch": 2,
+          "prevEpoch": 1,
+          "circleSecret": "qF5atQsLGFBw6Q4ZTk0Ku53H_1Fp0IAlLh1T_0x2JqM",
+          "removedDeviceIds": [
+            "7mcPz3ssh_n8B6a0ZGvDbA"
+          ],
+          "issuedAt": "2026-12-29T01:00:05Z"
+        }
+      },
+      "expected": "ACCEPT",
+      "expectedFinalEpoch": 2,
+      "expectedRemovedDeviceIds": [
+        "7mcPz3ssh_n8B6a0ZGvDbA"
+      ],
+      "note": "Sender pc_a already carries circle.epoch=2 in the directory (unverifiable under epoch1Secret), yet tablet_c accepts both 1.53 and 1.43 boxes via its persisted pin for pc_a."
+    },
+    "offlineDuringTwoRemovals": {
+      "caseId": "C14",
+      "remoteControlCase": "R43",
+      "recipient": "C20Vfo8GTwPCaJScr6UgGQ",
+      "initialLocalEpoch": 1,
+      "initialPersistedTrusted": [
+        {
+          "deviceId": "cvICdUgbsDuahhItEKwSOg",
+          "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+        },
+        {
+          "deviceId": "AKk0ezqEzqIl49NMi8S2bg",
+          "kem": "BBy6lkYepXrgvojy5gcuiibfLVbnhNaphGTXRI0hhtI9xSYNraaFPrnG1U5EK38tMeVoLP0jq3JxoabJnPFndJo"
+        },
+        {
+          "deviceId": "7mcPz3ssh_n8B6a0ZGvDbA",
+          "kem": "BMszHGoa2nzUMpqlkgT2nUuKjdjNPqG0og-mQz5A3ZXUyyRb3M3I8wVEhOx4iWl_uG1Ad2TS6TlvHyrIxlOPwTQ"
+        },
+        {
+          "deviceId": "T3qa_xEgLy1Gy06KMmunUQ",
+          "kem": "BOoj_dnHTBF46yi6K0AQkwQ1R5bkhn46eomm59Q241oJfGFQxbYuwnG0LVo7nc-rkgiG23b2vhDwlLsnXKsZWbk"
+        }
+      ],
+      "offlineMemberDirectoryRecordDuringSecondRemoval": {
+        "deviceId": "C20Vfo8GTwPCaJScr6UgGQ",
+        "capabilities": [
+          "e2e-v1",
+          "circle-v1"
+        ],
+        "e2eKey": {
+          "v": 1,
+          "kem": "BCDGKmv3xM75_tGAMGto-qow3O6mtinTSaWdj4nQf5ejOACT4av0jTN3gdgMcQlcPhOYy6OBwFs1LqI_1q9rHfk"
+        },
+        "circle": {
+          "v": 1,
+          "id": "24Ns3GBEVMb94CSQCJMrog",
+          "epoch": 1,
+          "tag": "bSykXU2jAZuJQnfAlsb0kfQACoGn1tiRhkCw62A2-2A"
+        }
+      },
+      "rotations": [
+        {
+          "boxId": "wpZdvrKeG20taamLLknS8Q",
+          "context": "circle-secret:2",
+          "epoch": 2,
+          "boxHash": "09840b8c0ccf32ca3e42b474dfea8bad172be58072c15665f1615c9faebe726e",
+          "toDeviceIds": [
+            "AKk0ezqEzqIl49NMi8S2bg",
+            "C20Vfo8GTwPCaJScr6UgGQ",
+            "T3qa_xEgLy1Gy06KMmunUQ"
+          ],
+          "box": {
+            "v": 1,
+            "from": "cvICdUgbsDuahhItEKwSOg",
+            "fromKey": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE",
+            "n": "Hd0aVN02SOkTMQEN",
+            "ct": "bjxHnQYVvvzYNIEqrOpAHguRKMavuhTxGlURvf2TS87_ofMGogTRHo0FE-O63t06fQYRJ62Z_J_vJhpMDqjFyQzvfqI0bQESmeg_qwfQs0axI1mIWAe5Jh0TcYTnBHpaKgO3c3TuGSl8U6DH92ef5kw3mSBMx1KIyA9MWgHRR4eFwbE8dRnU1zSK6kJVWZse145A8WRf_FrsZC8QymwaGPqfqg_zUWD7Lxy9MQn29eFnQKfT8m1rRAg9PZefu7Zxjf0JLX0LtpjwArM9l7a402iT5UMnT0goauV2FNaOeNA7isgUJyBRyx9bpy4kacc_ij67v8Yxsv8GLrh76AJDZ1_9UjgLkt4WstDWES1MPA8x25zhfhBMY6xP",
+            "keys": [
+              {
+                "to": "AKk0ezqEzqIl49NMi8S2bg",
+                "enc": "BEyC6sOibwJh6oaijSayK236LHxm6h92Iy5tveO0dnrEhErB20Q1P3AAqXyoxxuP_4l-Nd5ckDsz_KS_I5bJwoE",
+                "wk": "XwaMk3cXu__DeU7QS-SqsSiNAOwdzZEIOpiIrXeImgVE4cmRcvg2z1Rhdu47d4hz"
+              },
+              {
+                "to": "C20Vfo8GTwPCaJScr6UgGQ",
+                "enc": "BBkswsdJKd4J62IychgP-sfSHu1L1YrpuBEentvGemuB1FRsU_Me4ZTbIJZszbJ401oX8xON_omImDQHlplviI0",
+                "wk": "wvk74o7ckTf2mDbV5T3BfN1YG6tkGa4o1DGQ2J0cnmA7nbDwQYtSalICDDq6jSo7"
+              },
+              {
+                "to": "T3qa_xEgLy1Gy06KMmunUQ",
+                "enc": "BMkbsi8Vm9XD4DV1viX8sIvnekKOJIf9MJ-31X6aB1Gp6-Tia3HsR1Czy9g2hmfAJi-mPQW1QplvgnEe3Q3Q_WA",
+                "wk": "aYUMN5z5ygIn1J1oFGechwA89QGeNr_Ff3gkNHiMsxB3_OelnCT-irmH50U-bL81"
+              }
+            ]
+          },
+          "expectedClearPayload": {
+            "v": 1,
+            "circleId": "24Ns3GBEVMb94CSQCJMrog",
+            "epoch": 2,
+            "prevEpoch": 1,
+            "circleSecret": "eZzKZ-otcysSIvpgUE-tEiJjuBgDIuUCe48A6PIqIhA",
+            "removedDeviceIds": [
+              "7mcPz3ssh_n8B6a0ZGvDbA"
+            ],
+            "prevProof": "EcfHc0k3ks6QvbZrWhK3OxNvxkFoYIharg-IWWiswCg",
+            "issuedAt": "2026-12-29T01:10:00Z"
+          }
+        },
+        {
+          "boxId": "t-xTdd3DiXZHDqg3kHCV0g",
+          "context": "circle-secret:3",
+          "epoch": 3,
+          "boxHash": "da2d0c6025dbff1f74e0515299b36b09bfe456d831c4f92bc61220754490f36f",
+          "toDeviceIds": [
+            "cvICdUgbsDuahhItEKwSOg",
+            "C20Vfo8GTwPCaJScr6UgGQ"
+          ],
+          "box": {
+            "v": 1,
+            "from": "AKk0ezqEzqIl49NMi8S2bg",
+            "fromKey": "BBy6lkYepXrgvojy5gcuiibfLVbnhNaphGTXRI0hhtI9xSYNraaFPrnG1U5EK38tMeVoLP0jq3JxoabJnPFndJo",
+            "n": "3FqKmIZg4nz3Gztr",
+            "ct": "1s4b3DfwQnB22N_rpJFSr54VUu3LrTClO1F4pq0Vy2-mhE1U5WY0DwmOgRLtFumY67isp-gDX2uw2cyQfpwp6CqLZ8e1kipA5oFY6qHhwdUHitRRhyVqwx7_3mO6u9KggHBf1us7MIXUNbwQAsSiQSCJIU9H38STwVGBd7RNeBHAKM_60gZEww8yFj8U_YwN9XTpwVaiR7TR7cG7_s-0Ekbi5XIiGrachXQIzZzPPSDzDRukopRPer4b8ZDS5UGFmO0_pky7YgdUOPZtpcRl3KayekeJsQWDJX_uvGFrmFkQg6hnKxqpBU-RI9cj5Les4DTHXOxX_Y6orRBkdWRdyHNGfP52Kr-5SUwz9SLFBxOWU_Lyi5G1rX5U",
+            "keys": [
+              {
+                "to": "cvICdUgbsDuahhItEKwSOg",
+                "enc": "BEgG4dJZpbiUFRUk0itaudaxafcxGyX2g-CEXo4MIuWHmgUgpRKNxqMnpCxmpb9a2SwUQWTW5kkYNhzSIVRvS7o",
+                "wk": "Xrnbtx9-6z-wHb1h_6ay756qlFDX8bLbhjPZWH4WGaqhTvozf0lEpiWr0k4zhrkT"
+              },
+              {
+                "to": "C20Vfo8GTwPCaJScr6UgGQ",
+                "enc": "BMLoVlruuJB53GniJA5JiIAes_kXmG34DBNzgLbraGWQVCx2VccbbdD5jjT5CVq5iDnXVokwHH6jIAHyU4Jp2ko",
+                "wk": "KNiOFD3Tk1GUxZIsUfVhFIgM-885j1eI5tCQscQALSNMn8vaqyr-FH4heRrtGG5t"
+              }
+            ]
+          },
+          "expectedClearPayload": {
+            "v": 1,
+            "circleId": "24Ns3GBEVMb94CSQCJMrog",
+            "epoch": 3,
+            "prevEpoch": 2,
+            "circleSecret": "yfKcSJYifCrSRFwWydKjGcMgS1mT9XmYxHM-mwAAGhM",
+            "removedDeviceIds": [
+              "T3qa_xEgLy1Gy06KMmunUQ"
+            ],
+            "prevProof": "a0i5-U60JRRTb9qul26vGulnvOGHJDx8aa0biPPsge8",
+            "issuedAt": "2026-12-29T01:15:00Z"
+          },
+          "removedDeviceOpenResult": "NO_ENTRY"
+        }
+      ],
+      "expected": "ACCEPT",
+      "expectedFinalEpoch": 3,
+      "expectedSequentialRemovedDeviceIds": [
+        "7mcPz3ssh_n8B6a0ZGvDbA",
+        "T3qa_xEgLy1Gy06KMmunUQ"
+      ],
+      "expectedJumpFromEpoch1To3IfEpoch2Expired": "ACCEPT",
+      "note": "During removal 2 (epoch 2 -> 3), phone_b includes tablet_c from its persisted trusted set despite tablet_c still showing circle.epoch=1 in the directory. On reconnect, tablet_c adopts epoch 2 then epoch 3 (or jumps directly to epoch 3 if box 2 expired)."
+    },
+    "unknownRemoverIntroProof": {
+      "caseId": "C15",
+      "remoteControlCase": "R44",
+      "recipient": "C20Vfo8GTwPCaJScr6UgGQ",
+      "initialLocalEpoch": 1,
+      "initialPersistedTrusted": [
+        {
+          "deviceId": "cvICdUgbsDuahhItEKwSOg",
+          "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+        }
+      ],
+      "unknownRemover": "YiWKzFR9Z9vEDQykXoiyXg",
+      "valid": {
+        "boxId": "tBvb-UVNu8rGCMmdhDaa1Q",
+        "context": "circle-secret:2",
+        "epoch": 2,
+        "boxHash": "2ae725ecf151e76f9eb530befb714664100aff6403e34f7713402a5042c3d81b",
+        "box": {
+          "v": 1,
+          "from": "YiWKzFR9Z9vEDQykXoiyXg",
+          "fromKey": "BBnAJRZ8PtyH4ShlzYGIgS1XqaykRoQoMAzJitoXmxLBCdojF2x1VgEkvYaeQ6OgkP2OjWpIuyhaIyD2DWTsJIU",
+          "n": "ts-Hxm8nCjfEK_Td",
+          "ct": "2gB1zpeLgK1rEOB9f_KukXPsOR1RQF83LV2YdJSVwzRVsjPA7T9EEuJTPBKTZLzdfncY3kfP5bIbCdV55g2rZ3VqnLfwNafrjhstkuz8boN_JH0UQdq5zNXOoedQOp-RpZB9aRZQVu_WYqGpgD4C3TXaSpA3gH6w5g7lpRaPzxrb-DzOza5Pu2Dl25I6KSU6KdR3UDGUjsZ4KQ6-t9o1_7jVyei-9fgS8tz-lRNyqM66lhsJ147WTQpTQb9OmrpckRzgkAlN54FbvibBxV56SwURegP5TkbSPb4Nzj2XiuniOL5U3RyNflfs4lQgDRdgOab_l8ZunT7IEg8LbMaWAOr8anSmnjLim8Fk16lbgke52i6wrmrLlrU4",
+          "keys": [
+            {
+              "to": "cvICdUgbsDuahhItEKwSOg",
+              "enc": "BOciHr-lB2eSQtTyArGS0-KcrVRpaB0MA4YI1W_hNnWnDYhIKaioU4sNh2pb7aPW_l3qNvVh44XBghUvVV8kQSU",
+              "wk": "3TJJHa_hy5Kqw9HkP2begvRiF41r7dfbJ9mb_R3NLkjQy6zqeRRQVkOQCEwpQawy"
+            },
+            {
+              "to": "C20Vfo8GTwPCaJScr6UgGQ",
+              "enc": "BJEZWDnwi_Ox0HDOTfInMynaPv4XdyGmCxBxwbtCDBYnWWJgVGGi1-omahbi5uPBcFIafXg1BiW1NmbyTHjrAxc",
+              "wk": "MwSc61uPD-uZO1-yGcIx8U11_We18Nw2xH5bwB9svVdyR7_jFAKckR9fOKp81BpW"
+            }
+          ]
+        },
+        "expectedClearPayload": {
+          "v": 1,
+          "circleId": "24Ns3GBEVMb94CSQCJMrog",
+          "epoch": 2,
+          "prevEpoch": 1,
+          "circleSecret": "dgXnuuDEwE3mBUMx0jJP2I43uWwkWZeWOBSVcPdn2Dc",
+          "removedDeviceIds": [
+            "7mcPz3ssh_n8B6a0ZGvDbA"
+          ],
+          "prevProof": "5o1gHODSY57QCtsBDJkDKSyLt2jT-kaMasfc8efo8sg",
+          "issuedAt": "2026-12-29T01:20:00Z"
+        },
+        "expected": "ACCEPT",
+        "expectedPinnedAfterAccept": "YiWKzFR9Z9vEDQykXoiyXg",
+        "expectedFinalEpoch": 2
+      },
+      "chainedSecondRemoval": {
+        "boxId": "hJnEFlllleXIE3nUCr1MYQ",
+        "context": "circle-secret:3",
+        "epoch": 3,
+        "boxHash": "68a3841235e5184f215114effe244eac86ff8906af61ee08978b39edb7b53334",
+        "box": {
+          "v": 1,
+          "from": "YiWKzFR9Z9vEDQykXoiyXg",
+          "fromKey": "BBnAJRZ8PtyH4ShlzYGIgS1XqaykRoQoMAzJitoXmxLBCdojF2x1VgEkvYaeQ6OgkP2OjWpIuyhaIyD2DWTsJIU",
+          "n": "wg6VBCgVMXKAVUf_",
+          "ct": "CJxChn5aXOC3Cl3u0OBDQL9urc-utK9UZFnvUbRipbMP7yc4qOsWfx0Aq-dv4FfmvR63ojw1I_VRknOHwf83HWwTiR8qeHkVqhenZqi0nU_qnz3bfPBnf-QhKS6dw-GQ16Z8AdCfNXaMhn4Ujy7eUNNnF_HI_nqcJi3mVlt-T2fAy1_TsbtOYPWjVnD5Y9UTt0KZRI5d0wO-4eeIGjLutU8sF3bkkjklgy7xx2397taP-8k_t81C-AdKLh2-F4yIo-WUmGZ6VQCiqsgRJWawGzycp3rl84VWCUQQLzyVnbFZEWpxIDArNB0HtkjIoof5v7sA00D3fLPUUzWWFgBRsrMeYi0R_Z1_gY-wSXQjmNTjP_P0Ucz5rg6y",
+          "keys": [
+            {
+              "to": "cvICdUgbsDuahhItEKwSOg",
+              "enc": "BFyJiEJTZ_zew8hnhz8cp_KIFlmNRpMVk4WHPxSaA11TD_sJADnv_w_C-xmTyPE4DklA8FXUlj0veW4wg0aQ8rk",
+              "wk": "ugUf1w-e08LVvG9ItpSXId0Ys6qObrmFQPWKHCFj0sZaLDDNrHzUvDZZJQM4Jdnd"
+            },
+            {
+              "to": "C20Vfo8GTwPCaJScr6UgGQ",
+              "enc": "BFirPZBomahRr7xwi27bDgi6KZzMpTmtC8xdB9HKVLGDssHblra5f29CJ0wTt3RUS5sx3XnqaFX8918nQG_1xH8",
+              "wk": "-xsnrR1FELGEZ6XJVo6bH_azKSt6sz-EdU29HlKeXebKZfGhWrmdTDjgk9f5yn1U"
+            }
+          ]
+        },
+        "expectedClearPayload": {
+          "v": 1,
+          "circleId": "24Ns3GBEVMb94CSQCJMrog",
+          "epoch": 3,
+          "prevEpoch": 2,
+          "circleSecret": "Hf2wZzTFLz73O9FNZC86ueXVpKl2TIJo_AtIcq4LWt8",
+          "removedDeviceIds": [
+            "T3qa_xEgLy1Gy06KMmunUQ"
+          ],
+          "prevProof": "sKI36_anaS_D3I6KVBqX55eRCAefDpL6O1FPXezn-EI",
+          "issuedAt": "2026-12-29T01:25:00Z"
+        },
+        "expected": "ACCEPT",
+        "expectedFinalEpoch": 3
+      },
+      "negative": [
+        {
+          "name": "forged-prev-proof",
+          "expected": "REJECT",
+          "permanentBlacklist": true,
+          "reason": "forged-prev-proof",
+          "boxId": "VF5ErBhaNbTmWqVRvPw4Cg",
+          "context": "circle-secret:2",
+          "box": {
+            "v": 1,
+            "from": "DaP7AuPtUOWsR-lfmbYisg",
+            "fromKey": "BHhH2wXzk95qCFjuLBy0n3uYA2r1g4ZMS2jL0bYOc_Cxg-v_6GFgqgGTQtbgHY5xpFaWkWXbAwd7HOHxNJBDCLI",
+            "n": "Kc1UQt22dTVBoS4Y",
+            "ct": "DkIvEs6ApdhdJif25IdAJhMpTep-185Au9QRNFPmOsuHjgv-h8T36dMJck8HD_Af8FIPHn0vwbWq8eMRo7F1Ozs4-tm9GPDIOPvdg32xpBtGkHfYF0DjR5PHVYpKfA6bzz9UCpnyNYmmdgqQqiOmSwEvZb9PdEnPXJWJy3T1Ewgt-QaYq6ZkDT5kPQtnBRT7oZXuMGyi8LGRfHT8YyJZl2teQHlRJfOZhs4Qw6ABRArJ7m-lpWULU4B1Cjd7gbDIHOndQRYwOrsU7VlapMcbCuUHSzf9oDzjTuZBcBS-4W_8TysQ6gJcnIBh6S3-adrz2Arn1PUE7d7puDB88dzU-Df7",
+            "keys": [
+              {
+                "to": "C20Vfo8GTwPCaJScr6UgGQ",
+                "enc": "BFxWZGU9Fiuu7I6KxyFgW3a-HE4_SbbxPi6X6zGluLVGExVIpp_N5iF1-2D-095qz1afkJuMdH-3F3xcMLi6HXU",
+                "wk": "mfQnyMfYTiCF8DYwkt0mF4YrXzEtEKFIEWvnlsb84-lJPI__Kl5EMI57ZgGeWeYf"
+              }
+            ]
+          },
+          "note": "Unknown sender presents a 1-bit altered prevProof; rejected permanently without pinning sender or acking."
+        },
+        {
+          "name": "removed-sender-with-valid-prev-proof",
+          "expected": "REJECT",
+          "permanentBlacklist": true,
+          "reason": "sender-removed",
+          "localRemovedDeviceIds": [
+            "7mcPz3ssh_n8B6a0ZGvDbA"
+          ],
+          "boxId": "bGcsAFn2PFJ7t1L8f7tDIw",
+          "context": "circle-secret:2",
+          "box": {
+            "v": 1,
+            "from": "7mcPz3ssh_n8B6a0ZGvDbA",
+            "fromKey": "BMszHGoa2nzUMpqlkgT2nUuKjdjNPqG0og-mQz5A3ZXUyyRb3M3I8wVEhOx4iWl_uG1Ad2TS6TlvHyrIxlOPwTQ",
+            "n": "A27BdEc0eOFWPy7X",
+            "ct": "GKSSIl3i89pIjhHmkGMCNnTqKe27ctp17IIpU759Q90ne5Mi7DLETzVlFBN7esvxxOL-_8x6mATvmV3i7hMKKBO3iPu3xvgadCn-p7LdpMvdV-za9eNsYKGAFOiSZFrnxn7w1I2gRi8uCnt5jPv3aH-q4ilFlWutqMqNb9stj5zQEy0_mW6pHCqdpIYgb7gWrV4cMlU4jHVG1EzkaWjapBXdOmHnp1sbjFxy54CYVEdwvWTP5CZib0dlePk4Wbi4nZWyOkTdYrLDfxW-winyhy-dQ3ww-_qY3q20KjYU4Hym6VDb1C4bI7uTg35Jliqd5hUbmQMPP2WR_QsLvz-etTOjixvv6s5DMDTfUKHV1RNzUAA-uZSBGl6L",
+            "keys": [
+              {
+                "to": "C20Vfo8GTwPCaJScr6UgGQ",
+                "enc": "BM39uia3hr7X7qQghi4HQgKsbcrN3y2PDdV_6hSnFrBGAEF2B8-X4B3LsH-VKMh_1AEXCAITJ5k1xuJHFSJu1kY",
+                "wk": "Noc2QxaH5zDHlkL-vgOggpYx1dSE6TT7RjNPc-eEhqhCdFvWy-khb0lrnVn6YINA"
+              }
+            ]
+          },
+          "note": "Removed device computes a valid prevProof under epoch1Secret, but removedDeviceIds check runs first and rejects permanently."
+        },
+        {
+          "name": "key-changed-sender-with-valid-prev-proof",
+          "expected": "REJECT",
+          "permanentBlacklist": true,
+          "reason": "key-changed",
+          "pinnedSender": {
+            "deviceId": "cvICdUgbsDuahhItEKwSOg",
+            "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+          },
+          "boxId": "MVTn4OhQ2bJvhIQa6KRyNQ",
+          "context": "circle-secret:2",
+          "box": {
+            "v": 1,
+            "from": "cvICdUgbsDuahhItEKwSOg",
+            "fromKey": "BHhH2wXzk95qCFjuLBy0n3uYA2r1g4ZMS2jL0bYOc_Cxg-v_6GFgqgGTQtbgHY5xpFaWkWXbAwd7HOHxNJBDCLI",
+            "n": "efRk_3GuJURfxTJ9",
+            "ct": "IezX9ceUsNdr1DTVwPHvJ4e-8GhZCnhzYhDAhhw5Y7tmgVfylwwRQKEoNFAlrwMt7iKV88jPWTJB-FPxeb-zg7Nc_PO-aA2jg5MnHz1O3-wgUtBHKqWA7XwvU-f_9InIxXm36OvH_Mgjt_EIq0LlzXgBsQB9Y92z1mAxVVf8np3UStVrcFhtq-n8huxFEnnzVBczcPEuJIF_3IuXWo0UVEQBRtwcrYIzciHxB-NAmHWnuuSR1ZoFLx-PF7AsWNNXY4qpDDTjPUdsi2IcPRsM_mKY9lSFuOlLbKJ54VFZZvjpU0gDLDT__CBsehjUJrC-YSpVRlP_smTBv0k0-Aouy9g6",
+            "keys": [
+              {
+                "to": "C20Vfo8GTwPCaJScr6UgGQ",
+                "enc": "BMgTEMT9RdUkgCQWLMryT1EtdgxvUpOUiMeZF-YXxxid9kytVa6H1ZVwYjDylZSzz-8J86QayzCatVhJlDfYnTg",
+                "wk": "mEiMR4BwThIRYeqNhotpUgLa8oyepbljqT1kySYGaj2b3-gApi96f2lvrKvz5jD-"
+              }
+            ]
+          },
+          "note": "Sender claims pinned deviceId pc_a with a substituted fromKey and valid prevProof; item DG key-changed check runs first and rejects permanently."
+        }
+      ]
+    },
+    "refusedFirstThenAcceptedAfterRefresh": {
+      "caseId": "C16",
+      "remoteControlCase": "R45",
+      "recipient": "C20Vfo8GTwPCaJScr6UgGQ",
+      "initialLocalEpoch": 1,
+      "initialPersistedTrusted": [
+        {
+          "deviceId": "cvICdUgbsDuahhItEKwSOg",
+          "kem": "BBtRMhTSFYyC-QkkcCYx2PI2QBoDtcfaCsDYvmc6bdV3gSAvtDd5_p1Z8XZvF6-pQsdAOmVpSqpICM2m0Cf-RmE"
+        }
+      ],
+      "boxId": "EuCSjQuhr13ZPMqmDhWAxw",
+      "context": "circle-secret:2",
+      "epoch": 2,
+      "boxHash": "7969a17f2e50affb14af5a74603500a327e95e21b5b259f2d4846712767d06aa",
+      "box": {
+        "v": 1,
+        "from": "AKk0ezqEzqIl49NMi8S2bg",
+        "fromKey": "BBy6lkYepXrgvojy5gcuiibfLVbnhNaphGTXRI0hhtI9xSYNraaFPrnG1U5EK38tMeVoLP0jq3JxoabJnPFndJo",
+        "n": "3nwv_ULfeQmbxt1u",
+        "ct": "4uPhjr4yvA_5QeVIwZaHLX9WwtBw7VNj7iLd61-M_TeoTw5C26rN7-FHY-xZGTilCmQXHdKMnsJJl8URQdQQTLw7Yd38vFlBAk4UYX0BK_YU2HOvfXn0R0z8DaxtlMvzB0AqWtLO7sVO5o83FDw7QP4XEjUmRRqICa-3t8ELKXiEtwF3tfpd66DSejq6wW63cFr0VMCba19_wDvpcPnRcCkNyXF2iSmyG5szIwSvq0fpochhzgQG2BEHcojx17IrpVW93ikKz6-sVAqC7csSOOJPem4Gq76pwchXp7jS09g",
+        "keys": [
+          {
+            "to": "cvICdUgbsDuahhItEKwSOg",
+            "enc": "BNkrzg-Gn0jy7OWQhQe0iBmbGt2Be9J4W_K44rmRftJrnh1-IVlVFQDJhABSK5dA319NYRQ78yRUmsp2GsiDggM",
+            "wk": "pyVV24YoVakev4hi6jXGoCgZ8ICrOOVtoV5mRlsxUrVWFBUe1hfOdxtSkVLAx6Ii"
+          },
+          {
+            "to": "C20Vfo8GTwPCaJScr6UgGQ",
+            "enc": "BFCDQHv8IiR8QsXd3t6eCnEGxs9-4GylhsACxrQJpMnO8ZrWhYA_c8Kw0x_FOqoayYMX17zkRBfQC5XwlLmhS2g",
+            "wk": "VCxUuOtEbJj3mxIAlgyuzETL32cUkE1bWZu3hXkBEtojN8E-DZAvqe9-GTbZKCtz"
+          }
+        ]
+      },
+      "expectedClearPayload": {
+        "v": 1,
+        "circleId": "24Ns3GBEVMb94CSQCJMrog",
+        "epoch": 2,
+        "prevEpoch": 1,
+        "circleSecret": "AS_2UkkQ6l1ljAEu-8-kTnE9JAUDUwgTSCrZer-FHN0",
+        "removedDeviceIds": [
+          "7mcPz3ssh_n8B6a0ZGvDbA"
+        ],
+        "issuedAt": "2026-12-29T01:30:00Z"
+      },
+      "step1BeforeRefresh": {
+        "expected": "RETRY_AFTER_REFRESH",
+        "reason": "SENDER_NOT_MEMBER",
+        "mustNotAddToRejectedBoxIds": true,
+        "mustNotAck": true
+      },
+      "directoryRefreshRecord": {
+        "deviceId": "AKk0ezqEzqIl49NMi8S2bg",
+        "capabilities": [
+          "e2e-v1",
+          "circle-v1"
+        ],
+        "e2eKey": {
+          "v": 1,
+          "kem": "BBy6lkYepXrgvojy5gcuiibfLVbnhNaphGTXRI0hhtI9xSYNraaFPrnG1U5EK38tMeVoLP0jq3JxoabJnPFndJo"
+        },
+        "circle": {
+          "v": 1,
+          "id": "24Ns3GBEVMb94CSQCJMrog",
+          "epoch": 1,
+          "tag": "buMaaMhK9KjKDmRoqsGG4XdcNVD_Y7p9HQSbU8XrDM0"
+        }
+      },
+      "step2AfterRefresh": {
+        "expected": "ACCEPT",
+        "sameBoxId": "EuCSjQuhr13ZPMqmDhWAxw",
+        "expectedFinalEpoch": 2,
+        "mustAck": true
+      },
+      "note": "Legacy 1.43 box without prevProof from unrefreshed member phone_b returns retryable SENDER_NOT_MEMBER without blacklisting boxId; after directory refresh pins phone_b, the same boxId is accepted."
+    }
+  }
+}

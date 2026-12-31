@@ -205,7 +205,10 @@ Friend Module AppFileLogger
 #If NETFRAMEWORK Then
                 acquiredListener = New TextWriterTraceListener(sinkWriter)
 #Else
-                acquiredListener = New TextWriterTraceListener(New DiagnosticTextWriter(sinkWriter, redactor, syncRoot))
+                ' Its own lock and its own redactor, never syncRoot (FMSWIN-1613): .NET calls a listener while it holds the
+                ' process-wide trace lock, and Trace.Listeners.Add/Remove below take that lock while syncRoot is held.
+                ' With syncRoot here the two orders met and froze the program at start.
+                acquiredListener = New TextWriterTraceListener(New DiagnosticTextWriter(sinkWriter, New DiagnosticRedactor(), New Object()))
 #End If
 
                 If InitializeFaultInjector IsNot Nothing Then InitializeFaultInjector(3)

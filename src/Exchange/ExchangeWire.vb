@@ -73,6 +73,8 @@ Friend NotInheritable Class ExchangeWire
     Public Const FeatureDirectory As String = "directory"
     Public Const FeatureTunnel As String = "tunnel"
     Public Const FeatureRelay As String = "relay"
+    ''' <summary>DEVICE-EXCHANGE 1.58 item KA: the server reports active relay listener counts via `broadcast-listeners`.</summary>
+    Public Const FeatureRelayListenerCount As String = "relay-listener-count"
     Public Const FeatureCast As String = "cast"
     Public Const FeaturePairing As String = "pairing"
     ''' <summary>Item BV: the server holds one clipboard value per `member` account (section 22).</summary>

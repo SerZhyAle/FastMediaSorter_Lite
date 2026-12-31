@@ -577,7 +577,7 @@ Public Class ImportedSettingsLimitsTests
         ' A Boolean can only be true or false, so there is nothing to fold - the list
         ' exists so a NEW property cannot slip past the inventory unnoticed.
         Dim listed As New HashSet(Of String) From {
-            "AdvanceAfterCopy", "AllowNewWindows", "AnimatedViaVideo", "AnimatedViaVideoFfmpegAsked", "AudioControlsAlwaysVisible", "AudioVisualiser", "AutoAcceptLiveCast",
+            "AdvanceAfterCopy", "AllowNewWindows", "AnimatedViaVideo", "AnimatedViaVideoFfmpegAsked", "AudioControlsAlwaysVisible", "AudioVisualiser", "AutoAcceptLiveCast", "ConfirmLargeRemoteDownload",
             "RevealStatusOnFileOperation",
             "FileManagerShowHiddenFiles", "FileManagerShowLocalPlaces", "FileManagerShowResourcePlaces", "FileManagerShowDevicePlaces", "FileManagerRememberSort", "FilesTwoPanes", "FilesShowTree",
             "CreateMissingDestination", "DeleteToRecycleBin", "IncludeAudioInNavigation",
@@ -632,7 +632,7 @@ Public Class ImportedSettingsLimitsTests
             .VideoFramesFolder = "C:\Frames",
             .ResumeLastPlayback = True, .BackgroundPreload = False, .BackgroundPreloadBufferSize = 10, .AllowNewWindows = True, .RecentFilesLimit = 120,
             .RecentFoldersLimit = 64, .OcrDiskCacheMaxMb = 333, .DecodeCacheMaxMb = 1000,
-            .AnimatedViaVideo = False, .AnimatedViaVideoFfmpegAsked = True,
+            .AnimatedViaVideo = False, .AnimatedViaVideoFfmpegAsked = True, .ConfirmLargeRemoteDownload = False,
             .PanelViewMode = "list", .PanelThumbnailSize = 128, .PanelThumbCacheMb = 512,
             .FileManagerViewMode = "list", .FileManagerContentMode = "all", .FileManagerNonMediaOpenAction = "openWith",
             .FileManagerShowHiddenFiles = True, .FileManagerShowLocalPlaces = False, .FileManagerShowResourcePlaces = False,

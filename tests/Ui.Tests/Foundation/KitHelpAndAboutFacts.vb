@@ -104,6 +104,7 @@ Public NotInheritable Class KitHelpAndAboutFacts
         Dim existing As PresentationSource = PresentationSource.FromVisual(target)
         Dim owned As System.Windows.Interop.HwndSource = Nothing
         Try
+            Sta.SetKeysDown()
             Dim src As PresentationSource = existing
             If src Is Nothing Then
                 owned = New System.Windows.Interop.HwndSource(New System.Windows.Interop.HwndSourceParameters("fms1367-test") With {
@@ -424,6 +425,15 @@ Public NotInheritable Class KitHelpAndAboutFacts
         Assert.True(partialMap.IsLoaded)
         Assert.NotEmpty(partialMap.Problems)
         Assert.Equal(New KitHelpTarget("ok", "ok-help", Nothing), partialMap.Resolve("ok"))
+    End Sub
+
+    <Fact>
+    Public Sub A_key_held_at_the_desk_does_not_reach_a_fact()
+        RunOnSta(Sub()
+                     Sta.SetKeysDown(&HA0) ' the left Shift: Keyboard.Modifiers asks for the two sides, not for VK_SHIFT
+                     Assert.Equal(ModifierKeys.Shift, Keyboard.Modifiers)
+                 End Sub)
+        RunOnSta(Sub() Assert.Equal(ModifierKeys.None, Keyboard.Modifiers))
     End Sub
 
     <Fact>

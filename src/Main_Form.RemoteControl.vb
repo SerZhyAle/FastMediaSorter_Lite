@@ -9,6 +9,7 @@ Imports System.Threading
 Imports System.Threading.Tasks
 Imports System.Windows.Forms
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 ' FMSWIN-0625: the `device *` verbs (REMOTE-CONTROL 0.11 rules 19 to 22) run in the viewer through the shared runner
 ' (src\AppCommands\DeviceVerbs.vb) with this file's host binding: the notice surface below and the power guard.
 
@@ -16,7 +17,7 @@ Partial Public Class Main_Form
 
     Private Sub StartRemoteCommands(sender As Object, e As EventArgs) Handles MyBase.Shown
         If Not ExchangeFeatures.IsEnabled() Then Return
-        Dim manifest As CommandManifest = ViewerCommandTable.Build()
+        Dim manifest As AppCommandManifest = ViewerCommandTable.Build()
         Dim catalogue As RemoteControlVerbCatalogue = RemoteVerbCatalogue.Build(manifest)
         _remoteVerbCatalogue = catalogue
         ExchangeViewerCommands.Start(catalogue, New ViewerRemoteCommandRunner(Me, manifest),
@@ -49,6 +50,7 @@ Partial Public Class Main_Form
     Private Sub StopViewerCircleRuntime()
         RemoveHandler ViewerCircleRuntime.Current.NoticeRaised, AddressOf OnViewerCircleNoticeRaised
         RemoveHandler ViewerCircleRuntime.Current.FoldersChanged, AddressOf OnViewerCircleFoldersChanged
+        ViewerCircleRuntime.Current.Shutdown()
         Dim cts As CancellationTokenSource = Interlocked.Exchange(_circleStartupCts, Nothing)
         If cts IsNot Nothing Then
             Try : cts.Cancel() : Catch : End Try
@@ -73,11 +75,27 @@ Partial Public Class Main_Form
                             Async Function(c)
                                 If captured.IsSamePc Then
                                     Await ViewerCircleRuntime.Current.UndoSamePcJoinAsync(captured.EntryId, CancellationToken.None)
-                                Else
-                                    Await ViewerCircleRuntime.Current.RemoveCircleMemberAsync(captured.EntryId, captured.TargetDeviceId, CancellationToken.None)
+                                ElseIf String.Equals(captured.ActionElementId, ExternalControlElementIds.NoticeDevicesAddedShow, StringComparison.Ordinal) Then
+                                    OpenMyDevicesWindow()
+                                ElseIf String.Equals(captured.ActionElementId, ExternalControlElementIds.NoticeDeviceAddedRemove, StringComparison.Ordinal) AndAlso
+                                       captured.TargetDeviceId.Length > 0 Then
+                                    Dim removeName As String = ExternalControlDialogs.DeviceNameForRemove(captured.TargetDeviceName, String.Empty)
+                                    Dim outcome As Sza.UiKit.Model.DialogOutcome = KitDialogHost.Show(
+                                        Me, ExternalControlDialogs.RemoveMyDeviceQuestion(removeName))
+                                    If outcome Is Nothing OrElse Not String.Equals(outcome.AnswerId, ExternalControlKeys.MyDevicesRemove, StringComparison.Ordinal) Then Return
+                                    Dim res As ExchangeKitCircleRotationResult = Await ViewerCircleRuntime.Current.RemoveCircleMemberAsync(captured.EntryId, captured.TargetDeviceId, CancellationToken.None)
+                                    If res IsNot Nothing AndAlso res.Succeeded Then
+                                        KitWindows.EnsureApp()
+                                        Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec(
+                                            ExternalControlElementIds.MyDevicesRemovedDone, Sza.UiKit.Model.NoticeKind.Toast,
+                                            Function() ExternalControlDialogs.RemovedMyDeviceNotice(removeName)) With {
+                                            .Tone = Sza.UiKit.Model.Tone.Ok,
+                                            .Timeout = TimeSpan.FromSeconds(10)})
+                                    End If
                                 End If
                             End Function)}
                 End If
+                KitWindows.EnsureApp()
                 Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec(
                     notice.ElementId, Sza.UiKit.Model.NoticeKind.Toast, Function() notice.Text) With {
                     .Commands = cmds,
@@ -130,6 +148,7 @@ Partial Public Class Main_Form
         PostRemoteCommand(
             Sub()
                 If IsDisposed OrElse Disposing Then Return
+                KitWindows.EnsureApp()
                 For Each grant As RemoteControlGrant In grants
                     If grant Is Nothing Then Continue For
                     Dim summary As ExternalControlDeviceSummary = ExternalControlAccessModel.SummarizeDevice(grant, verbs)
@@ -150,9 +169,10 @@ Partial Public Class Main_Form
         Implements IRemoteControlVerbRunner, IRemoteControlAfterAnswer, IRemoteControlCommandsWithAccess, IRemoteControlEntryAwareRunner
 
         Private ReadOnly _window As Main_Form
-        Private ReadOnly _manifest As CommandManifest
+        Private ReadOnly _manifest As AppCommandManifest
+        Private Shared ReadOnly RemoteParseOptions As AppCommandParseOptions = AppCommandsProtocol.CreateParseOptions(allowRemoteArrayKind:=True)
 
-        Friend Sub New(window As Main_Form, manifest As CommandManifest)
+        Friend Sub New(window As Main_Form, manifest As AppCommandManifest)
             _window = window
             _manifest = manifest
         End Sub
@@ -164,10 +184,10 @@ Partial Public Class Main_Form
             If Not RemoteCommandAnswers.TryArgWords(argsJson, _manifest.Find("commands"), words) Then
                 Return Task.FromResult(RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument))
             End If
-            Dim parsed As ParsedCommand = Nothing
-            Dim refusal As ParseRefusal = CommandLineParser.Parse(words, _manifest, parsed)
-            If refusal IsNot Nothing Then Return Task.FromResult(RemoteCommandAnswers.FromReason(refusal.Reason))
-            Return Task.FromResult(BuildCommandsAnswer(parsed.Value("lang"),
+            Dim parseResult As AppCommandParseResult = AppCommandParser.Parse(_manifest, words, RemoteParseOptions)
+            If parseResult.IsRefused Then Return Task.FromResult(RemoteCommandAnswers.FromReason(parseResult.Refusal.Reason))
+            If Not parseResult.IsParsed Then Return Task.FromResult(RemoteCommandAnswers.FromReason(AppCommandReason.UnknownVerb))
+            Return Task.FromResult(BuildCommandsAnswer(parseResult.Parsed.Value("lang"),
                                                        RemoteCommandAnswers.ApplyElevationPolicy(accessOf, SingleInstanceProtocol.IsProcessElevated())))
         End Function
 
@@ -206,35 +226,36 @@ Partial Public Class Main_Form
             End Select
             Dim words As New List(Of String)(verb.Split(New Char() {" "c}, StringSplitOptions.RemoveEmptyEntries))
             If Not RemoteCommandAnswers.TryArgWords(argsJson, _manifest.Find(verb), words) Then Return RemoteControlAnswer.FromRefusal(RemoteControlRefusal.BadArgument)
-            Dim parsed As ParsedCommand = Nothing
-            Dim refusal As ParseRefusal = CommandLineParser.Parse(words, _manifest, parsed)
-            If refusal IsNot Nothing Then Return RemoteCommandAnswers.FromReason(refusal.Reason)
+            Dim parseResult As AppCommandParseResult = AppCommandParser.Parse(_manifest, words, RemoteParseOptions)
+            If parseResult.IsRefused Then Return RemoteCommandAnswers.FromReason(parseResult.Refusal.Reason)
+            If Not parseResult.IsParsed Then Return RemoteCommandAnswers.FromReason(AppCommandReason.UnknownVerb)
+            Dim parsed As AppParsedCommand = parseResult.Parsed
 
             Select Case verb
                 Case "commands"
                     Return BuildCommandsAnswer(parsed.Value("lang"), Nothing)
                 Case "version"
-                    Dim data As New fmsl.AppCommands.JsonObject()
-                    data.Add("version", Application.ProductVersion)
-                    data.Add("cliVersion", _manifest.CliVersion)
-                    Return RemoteControlAnswer.Done(CommandJson.ToLine(data))
+                    Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    data.Add("version", AppJsonValue.Text(Application.ProductVersion))
+                    data.Add("cliVersion", AppJsonValue.Text(_manifest.CliVersion))
+                    Return RemoteControlAnswer.Done(AppCommandsProtocol.ToJsonLine(data))
                 Case Else
                     If DeviceVerbRows.IsDeviceVerb(verb) Then
-                        Dim response As CommandResponse = Await DeviceVerbs.RunAsync(parsed, "remote", controller.DeviceName, ct, stillPermitted).ConfigureAwait(False)
+                        Dim response As AppCommandResponse = Await DeviceVerbs.RunAsync(parsed, "remote", controller.DeviceName, ct, stillPermitted).ConfigureAwait(False)
                         Return RemoteCommandAnswers.FromResponse(response)
                     End If
             End Select
 
-            If SingleInstanceProtocol.IsProcessElevated() Then Return RemoteCommandAnswers.FromReason(CommandReasons.Elevation)
-            If Not _window.IsHandleCreated OrElse _window.IsDisposed Then Return RemoteCommandAnswers.FromReason(CommandReasons.NotRunning)
-            Dim answer As CommandResponse = Await _window.InvokeAsync(Of CommandResponse)(Function() RunWindowVerb(parsed, entryId), ct).ConfigureAwait(False)
+            If SingleInstanceProtocol.IsProcessElevated() Then Return RemoteCommandAnswers.FromReason(AppCommandReason.Elevation)
+            If Not _window.IsHandleCreated OrElse _window.IsDisposed Then Return RemoteCommandAnswers.FromReason(AppCommandReason.NotRunning)
+            Dim answer As AppCommandResponse = Await _window.InvokeAsync(Of AppCommandResponse)(Function() RunWindowVerb(parsed, entryId), ct).ConfigureAwait(False)
             Return RemoteCommandAnswers.FromResponse(answer)
         End Function
 
-        Private Function RunWindowVerb(parsed As ParsedCommand, entryId As String) As CommandResponse
-            Dim request As New CommandRequest With {.Command = parsed.Spec.Name, .RequestId = "remote"}
-            If _window.AppCommandBusy() Then Return CommandResponse.ForReason(request.RequestId, CommandReasons.Busy, String.Empty)
-            If String.Equals(parsed.Spec.Name, "exchange status", StringComparison.Ordinal) Then
+        Private Function RunWindowVerb(parsed As AppParsedCommand, entryId As String) As AppCommandResponse
+            Dim request As New AppCommandRequest With {.SchemaVersion = AppCommandLines.SchemaVersion, .Command = parsed.Command.Name, .RequestId = "remote"}
+            If _window.AppCommandBusy() Then Return AppCommandsProtocol.ReasonResponse(request.RequestId, AppCommandReason.Busy, String.Empty)
+            If String.Equals(parsed.Command.Name, "exchange status", StringComparison.Ordinal) Then
                 Return ViewerExchangeObserve.ExchangeStatusResponse(request.RequestId, running:=True, preferredEntryId:=entryId,
                                                                     receivingBroadcast:=_window.IsLiveBroadcastRunning())
             End If
@@ -256,6 +277,7 @@ Partial Public Class Main_Form
         Public Sub Notify(title As String, text As String, sound As Boolean) Implements IDeviceVerbSurface.Notify
             Dim joined As String = title
             If Not String.IsNullOrEmpty(text) Then joined &= Environment.NewLine & text
+            KitWindows.EnsureApp()
             Sza.UiKit.Dialogs.KitNotices.Show(New Sza.UiKit.Model.NoticeSpec("device-notify", Sza.UiKit.Model.NoticeKind.Toast,
                                                                              Function() joined) With {.Timeout = TimeSpan.FromSeconds(10)})
             If sound Then System.Media.SystemSounds.Asterisk.Play()

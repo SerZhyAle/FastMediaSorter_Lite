@@ -190,8 +190,8 @@ func TestCircleV1CatalogProvenanceAndDevices(t *testing.T) {
 		}
 		checked++
 	}
-	if checked != 6 {
-		t.Fatalf("expected 6 JSON provenance entries, checked %d", checked)
+	if checked != 7 {
+		t.Fatalf("expected 7 JSON provenance entries, checked %d", checked)
 	}
 	doc, devs := loadCircleDevices(t)
 	if !wire.ValidBase64URL16(doc.Circle.ID) || len(devs) != 5 {
@@ -278,6 +278,8 @@ func TestCircleV1Catalog01MembershipTag(t *testing.T) {
 	b.auth()
 	r.control(b, devs["dev-phone-b"].ID)
 	b.send(&wire.Subscribe{})
+	b.send(&wire.List{})
+	_ = b.expect(wire.TypeDirectory).(*wire.Directory)
 
 	a.send(&wire.CircleRecordPut{Circle: validServerCircle})
 	_ = a.expect(wire.TypeCircleOK).(*wire.CircleOK)
@@ -858,5 +860,151 @@ func TestCircleV1Catalog05PasswordChangeKeepDevices(t *testing.T) {
 			a.expectClosed()
 			_ = time.Second
 		})
+	}
+}
+
+func TestCircleV1Catalog07OlderBuildEnroll(t *testing.T) {
+	_, devs := loadCircleDevices(t)
+	var doc struct {
+		OlderBuildEnroll struct {
+			DeviceID            string `json:"deviceId"`
+			OtherMemberDeviceID string `json:"otherMemberDeviceId"`
+			StoredBefore        struct {
+				Capabilities []string        `json:"capabilities"`
+				Circle       json.RawMessage `json:"circle"`
+			} `json:"storedBefore"`
+			Steps []struct {
+				Name                   string          `json:"name"`
+				Frame                  string          `json:"frame"`
+				Capabilities           []string        `json:"capabilities"`
+				Circle                 json.RawMessage `json:"circle"`
+				ExpectedStoredCircle   json.RawMessage `json:"expectedStoredCircle"`
+				ExpectedVerifiedMember bool            `json:"expectedVerifiedMember"`
+			} `json:"steps"`
+		} `json:"olderBuildEnroll"`
+	}
+	readCircleCatalogJSON(t, "07-behind-and-handover.json", &doc)
+	obe := doc.OlderBuildEnroll
+
+	findDev := func(id string) struct {
+		ID, PrivHex, KEM, KEMHash string
+		Key                       *wire.E2EKey
+	} {
+		for _, d := range devs {
+			if d.ID == id {
+				return d
+			}
+		}
+		t.Fatalf("deviceId %q not found in 00-test-devices.json", id)
+		return struct {
+			ID, PrivHex, KEM, KEMHash string
+			Key                       *wire.E2EKey
+		}{}
+	}
+	target := findDev(obe.DeviceID)
+	other := findDev(obe.OtherMemberDeviceID)
+
+	r := newRig("catalog-circle-07-jz", rigOpts{sealed: true, circle: true, logins: []string{account}})
+	defer mustClose(r)
+	tr := r.newTranscript("catalog-07-jz", "")
+
+	// Enroll target with initial storedBefore capabilities and circle record.
+	a := r.open(tr, "a", "tls", "initial linked enroll")
+	a.send(&wire.Enroll{
+		Login: account, Password: testkit.TestPassword, DeviceID: target.ID,
+		DeviceName: "dev-phone-b", Product: "fms-windows", ProductVersion: "26.12.29.1406",
+		Capabilities: obe.StoredBefore.Capabilities, KeepaliveSeconds: 30, E2EKey: target.Key,
+		Circle: obe.StoredBefore.Circle,
+	})
+	_ = a.expect(wire.TypeEnrolled).(*wire.Enrolled)
+	a.auth()
+	r.control(a, target.ID)
+
+	b := r.open(tr, "b", "tls", "other member")
+	b.send(&wire.Enroll{
+		Login: account, Password: testkit.TestPassword, DeviceID: other.ID,
+		DeviceName: "dev-pc-a", Product: "fms-windows", ProductVersion: "26.12.29.1406",
+		Capabilities: []string{wire.E2ECapability, wire.CapabilityCircle}, KeepaliveSeconds: 30, E2EKey: other.Key,
+	})
+	_ = b.expect(wire.TypeEnrolled).(*wire.Enrolled)
+	b.auth()
+	r.control(b, other.ID)
+
+	readTargetCircle := func() (json.RawMessage, []string) {
+		b.send(&wire.List{})
+		dir := b.expect(wire.TypeDirectory).(*wire.Directory)
+		for _, raw := range dir.Devices {
+			var rec struct {
+				DeviceID     string          `json:"deviceId"`
+				Capabilities []string        `json:"capabilities"`
+				Circle       json.RawMessage `json:"circle"`
+			}
+			if err := json.Unmarshal(raw, &rec); err != nil {
+				t.Fatal(err)
+			}
+			if rec.DeviceID == target.ID {
+				return bytes.TrimSpace(rec.Circle), rec.Capabilities
+			}
+		}
+		t.Fatalf("target %s not in directory", target.ID)
+		return nil, nil
+	}
+	assertCircleEqual := func(stepName string, got, want json.RawMessage) {
+		want = bytes.TrimSpace(want)
+		if len(want) == 0 || bytes.Equal(want, []byte("null")) {
+			if len(got) != 0 && !bytes.Equal(got, []byte("null")) {
+				t.Fatalf("%s: expected cleared circle, got %s", stepName, got)
+			}
+			return
+		}
+		var gm, wm map[string]any
+		if err := json.Unmarshal(got, &gm); err != nil {
+			t.Fatalf("%s: unmarshal got circle %q: %v", stepName, got, err)
+		}
+		if err := json.Unmarshal(want, &wm); err != nil {
+			t.Fatalf("%s: unmarshal want circle %q: %v", stepName, want, err)
+		}
+		if gm["v"] != wm["v"] || gm["id"] != wm["id"] || gm["epoch"] != wm["epoch"] || gm["tag"] != wm["tag"] {
+			t.Fatalf("%s: circle mismatch got %s want %s", stepName, got, want)
+		}
+	}
+
+	lid := wire.NewID()
+	proof := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{0x42}, 32))
+	for _, st := range obe.Steps {
+		switch st.Frame {
+		case "enroll":
+			prev := a
+			a = r.open(tr, "a-"+st.Name, "tls", st.Name)
+			a.send(&wire.Enroll{
+				Login: account, Password: testkit.TestPassword, DeviceID: target.ID,
+				DeviceName: "dev-phone-b", Product: "fms-windows", ProductVersion: st.Name,
+				Capabilities: st.Capabilities, KeepaliveSeconds: 30, E2EKey: target.Key,
+			})
+			_ = a.expect(wire.TypeEnrolled).(*wire.Enrolled)
+			a.auth()
+			r.control(a, target.ID)
+			prev.expectClosed()
+		case "circle-record-put":
+			a.send(&wire.CircleRecordPut{Circle: st.Circle})
+			_ = a.expect(wire.TypeCircleOK).(*wire.CircleOK)
+		default:
+			t.Fatalf("unexpected frame %q in step %s", st.Frame, st.Name)
+		}
+		gotCircle, gotCaps := readTargetCircle()
+		assertCircleEqual(st.Name, gotCircle, st.ExpectedStoredCircle)
+		if !st.ExpectedVerifiedMember {
+			if st.Name == "older-build-enrolls" {
+				if bytes.Contains([]byte(strings.Join(gotCaps, ",")), []byte(wire.CapabilityCircle)) {
+					t.Fatalf("%s: unexpected circle-v1 in %v", st.Name, gotCaps)
+				}
+				b.send(&wire.CircleJoinRequest{ToDeviceID: target.ID, LinkID: lid, Proof: proof})
+				b.expectRefused(wire.ReasonNoReceiver)
+			}
+		} else {
+			b.send(&wire.CircleJoinRequest{ToDeviceID: target.ID, LinkID: lid, Proof: proof})
+			_ = b.expect(wire.TypeCircleOK).(*wire.CircleOK)
+			_ = a.expect(wire.TypeCircleJoinRequest).(*wire.CircleJoinRequest)
+		}
 	}
 }

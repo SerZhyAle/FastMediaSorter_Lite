@@ -14,6 +14,7 @@ Friend NotInheritable Class SmbProvider
     Implements IFileSystemProvider
     Implements ITypedStatProvider
     Implements IManagerDirectoryProvider
+    Implements ISetLastWriteTimeProvider
     Implements IDisposable
 
     Private ReadOnly descriptor_Value As ResourceDescriptor
@@ -128,6 +129,12 @@ Friend NotInheritable Class SmbProvider
         CheckNotDisposed()
         RequireCapability(Capabilities.CanWrite)
         inner_Provider.Upload(localPath, remotePath, progress, ct)
+    End Sub
+
+    Public Sub SetLastWriteTimeUtc(remotePath As String, lastWriteUtc As Date) Implements ISetLastWriteTimeProvider.SetLastWriteTimeUtc
+        CheckNotDisposed()
+        RequireCapability(Capabilities.CanWrite)
+        inner_Provider.SetLastWriteTimeUtc(remotePath, lastWriteUtc)
     End Sub
 
     Public Sub DeleteFile(remotePath As String) Implements IFileSystemProvider.DeleteFile

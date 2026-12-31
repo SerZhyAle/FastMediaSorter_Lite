@@ -41,6 +41,9 @@ const (
 
 	// DefaultKeyframeHintInterval caps `broadcast-keyframe-hint` emissions per broadcast (item HR / item AC).
 	DefaultKeyframeHintInterval = 500 * time.Millisecond
+
+	// DefaultListenerCountInterval caps `broadcast-listeners` emissions per broadcast (item KA).
+	DefaultListenerCountInterval = 500 * time.Millisecond
 )
 
 // RelayConfig is everything the relay needs; a zero number keeps its default.
@@ -77,6 +80,9 @@ type RelayConfig struct {
 
 	// KeyframeHintInterval bounds how often the relay notifies a video broadcaster after an admitted listener.
 	KeyframeHintInterval time.Duration
+
+	// ListenerCountInterval bounds how often the relay emits `broadcast-listeners` per broadcast (item KA).
+	ListenerCountInterval time.Duration
 }
 
 // Relay is the RelayHandler of ticket 165.
@@ -109,9 +115,12 @@ type bcast struct {
 	timer            *time.Timer
 	listeners        int
 	contentType      string
-	out              atomic.Int64 // bytes written to listeners, over the broadcast's life
-	lastKeyframeHint time.Time
-	ended            bool
+	out                   atomic.Int64 // bytes written to listeners, over the broadcast's life
+	lastKeyframeHint      time.Time
+	lastListenerCountSent time.Time
+	listenerCountTimer    *time.Timer
+	listenerCountPending  bool
+	ended                 bool
 }
 
 // NewRelay builds the relay. Pass it as EngineConfig.Relay: the engine binds itself to it.
@@ -154,6 +163,9 @@ func NewRelay(cfg RelayConfig) *Relay {
 	}
 	if cfg.KeyframeHintInterval <= 0 {
 		cfg.KeyframeHintInterval = DefaultKeyframeHintInterval
+	}
+	if cfg.ListenerCountInterval <= 0 {
+		cfg.ListenerCountInterval = DefaultListenerCountInterval
 	}
 	lc := limits.Config{MaxAddrs: 4096}
 	lc.Rates[limits.ListenCheck] = limits.ListenCheckRate()
@@ -332,10 +344,19 @@ func (r *Relay) graceExpired(b *bcast, gen int) {
 		return
 	}
 	b.ended = true
+	notifyZero := b.listeners > 0 || b.listenerCountPending
+	if b.listenerCountTimer != nil {
+		b.listenerCountTimer.Stop()
+		b.listenerCountTimer = nil
+	}
+	b.listenerCountPending = false
 	delete(r.bc, b.id)
 	r.mu.Unlock()
 	b.ring.End()
 	r.logEnd(b, "grace-expired")
+	if notifyZero {
+		r.emitListenerCount(b.id, 0)
+	}
 }
 
 // End ends a broadcast's relay: every listener's body ends cleanly, the ring is dropped, the upload
@@ -350,6 +371,12 @@ func (r *Relay) End(broadcastID string) {
 		return
 	}
 	b.ended = true
+	notifyZero := b.listeners > 0 || b.listenerCountPending
+	if b.listenerCountTimer != nil {
+		b.listenerCountTimer.Stop()
+		b.listenerCountTimer = nil
+	}
+	b.listenerCountPending = false
 	delete(r.bc, broadcastID)
 	up := b.upload
 	b.upload = nil
@@ -363,6 +390,9 @@ func (r *Relay) End(broadcastID string) {
 		up.Abort()
 	}
 	r.logEnd(b, "ended")
+	if notifyZero {
+		r.emitListenerCount(broadcastID, 0)
+	}
 }
 
 // rememberEndedLocked records an ended id for the 410 of item DX. At the cap it forgets what is past the memory
@@ -428,6 +458,11 @@ func (r *Relay) Close() {
 		if b.timer != nil {
 			b.timer.Stop()
 		}
+		if b.listenerCountTimer != nil {
+			b.listenerCountTimer.Stop()
+			b.listenerCountTimer = nil
+		}
+		b.listenerCountPending = false
 		delete(r.bc, id)
 		all = append(all, b)
 	}
@@ -501,6 +536,7 @@ func (r *Relay) Listen(st *Stream, id string) {
 		return
 	}
 	defer r.release(b)
+	r.notifyListenerCount(b)
 	if t.KeyframeHint {
 		r.sendKeyframeHint(b, t.Account, t.DeviceID, t.Ctrl)
 	}
@@ -670,7 +706,84 @@ func (r *Relay) release(b *bcast) {
 	r.mu.Lock()
 	b.listeners--
 	r.total--
+	ended := b.ended || r.closed
 	r.mu.Unlock()
+	if !ended {
+		r.notifyListenerCount(b)
+	}
+}
+
+// notifyListenerCount emits `broadcast-listeners` (DEVICE-EXCHANGE 1.58 item KA) at most once per
+// ListenerCountInterval per broadcast, flushing the latest count once the window expires.
+func (r *Relay) notifyListenerCount(b *bcast) {
+	if r.cfg.Dir == nil {
+		return
+	}
+	t, ok := r.cfg.Dir.ResolveBroadcast(b.id)
+	if !ok || !t.ListenerCount {
+		return
+	}
+	var emit bool
+	var count int
+	r.mu.Lock()
+	if r.closed || b.ended {
+		r.mu.Unlock()
+		return
+	}
+	now := r.cfg.Now()
+	interval := r.cfg.ListenerCountInterval
+	if !b.lastListenerCountSent.IsZero() && now.Sub(b.lastListenerCountSent) < interval {
+		if !b.listenerCountPending {
+			b.listenerCountPending = true
+			delay := interval - now.Sub(b.lastListenerCountSent)
+			if delay < time.Millisecond {
+				delay = time.Millisecond
+			}
+			b.listenerCountTimer = time.AfterFunc(delay, func() { r.flushListenerCount(b) })
+		}
+		r.mu.Unlock()
+		return
+	}
+	if b.listenerCountTimer != nil {
+		b.listenerCountTimer.Stop()
+		b.listenerCountTimer = nil
+	}
+	b.listenerCountPending = false
+	b.lastListenerCountSent = now
+	count = b.listeners
+	emit = true
+	r.mu.Unlock()
+	if emit {
+		r.emitListenerCount(b.id, count)
+	}
+}
+
+func (r *Relay) flushListenerCount(b *bcast) {
+	r.mu.Lock()
+	if r.closed || b.ended || !b.listenerCountPending {
+		r.mu.Unlock()
+		return
+	}
+	b.listenerCountPending = false
+	b.listenerCountTimer = nil
+	b.lastListenerCountSent = r.cfg.Now()
+	count := b.listeners
+	r.mu.Unlock()
+	r.emitListenerCount(b.id, count)
+}
+
+func (r *Relay) emitListenerCount(id string, count int) {
+	if r.cfg.Dir == nil {
+		return
+	}
+	t, ok := r.cfg.Dir.ResolveBroadcast(id)
+	if !ok || !t.ListenerCount || t.Ctrl == nil {
+		return
+	}
+	if count < 0 {
+		count = 0
+	}
+	_ = t.Ctrl.Send(&wire.BroadcastListeners{BroadcastID: id, RelayListeners: count})
 }
 
 // sendKeyframeHint notifies the broadcaster's control stream once per KeyframeHintInterval when a relay

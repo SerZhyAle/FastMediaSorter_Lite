@@ -125,8 +125,8 @@ Partial Public Class Main_Form
         ' Swallowed, so the repeat does not reach a focused control either - the folder box
         ' excepted, where a held key types or deletes as in any text field.
 #If Not NETFRAMEWORK Then
-        If resource_Pending IsNot Nothing AndAlso Not (folder_Box_Has_Keyboard AndAlso e.KeyCode <> Keys.Escape) Then
-            If e.KeyCode = Keys.Escape Then LeaveResource()
+        If (resource_Pending IsNot Nothing OrElse IsRemoteFolderLoading()) AndAlso Not (folder_Box_Has_Keyboard AndAlso e.KeyCode <> Keys.Escape) Then
+            If e.KeyCode = Keys.Escape Then CancelRemoteFolderLoading()
             e.Handled = True
             e.SuppressKeyPress = True
             Return
@@ -656,6 +656,7 @@ Partial Public Class Main_Form
         help_Card.SetContent(HelpCardRows.Build(custom_Hotkeys))
         help_Card.BringToFront()
         help_Card.Visible = True
+        PositionEmptyStateActions()
     End Sub
 
     ''' <summary>Hides whichever help surface is up (Esc, a click, F1 again).</summary>
@@ -663,6 +664,8 @@ Partial Public Class Main_Form
         If help_Card IsNot Nothing Then help_Card.Visible = False
         lbl_Help_Info.Visible = False
         lbl_Help_Info.Hide()
+        PositionEmptyStateActions()
+        If panel_Media IsNot Nothing Then panel_Media.Invalidate()
     End Sub
 
     ''' <summary>The language changed under an open card: redraw it in the new one.</summary>
@@ -684,7 +687,10 @@ Partial Public Class Main_Form
         state.ZoomedOrPanned = zoom_Mode_Free
         state.SlideshowRunning = Is_slide_show_mode
         state.FullScreen = is_Full_Screen_Mode
-        state.Connecting = resource_Connect_Cancel IsNot Nothing
+        state.Connecting = resource_Connect_Cancel IsNot Nothing OrElse IsRemoteFolderLoading()
+        state.Downloading = download_Question_Answer IsNot Nothing OrElse
+                            (resource_Display_Cancel IsNot Nothing AndAlso Not resource_Display_Cancel.IsCancellationRequested) OrElse
+                            (remote_Stream_Open_Cancel IsNot Nothing AndAlso Not remote_Stream_Open_Cancel.IsCancellationRequested)
         Return state
     End Function
 
@@ -697,7 +703,9 @@ Partial Public Class Main_Form
             Case EscapeLadder.Rung.ClosePopup
                 ChromeMenu.DismissPopup()
             Case EscapeLadder.Rung.CancelConnect
-                CancelResourceConnect()
+                CancelRemoteFolderLoading()
+            Case EscapeLadder.Rung.CancelDownload
+                CancelResourceDownload()
             Case EscapeLadder.Rung.CloseHelpCard
                 HideHelpCard()
             Case EscapeLadder.Rung.LeaveKeyboardMode

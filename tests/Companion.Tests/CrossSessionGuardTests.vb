@@ -131,8 +131,8 @@ Public Class CrossSessionGuardTests
     <Fact>
     Public Sub Viewer_launcher_counts_an_other_session_manager_as_running()
         Dim launcher As String = TextOf("src", "Main_Form.ShareLauncher.vb")
-        Assert.Equal(4, CountOccurrences(launcher, "CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)"))
-        Assert.Equal(4, CountOccurrences(launcher, "OrElse elsewhere"))
+        Assert.Equal(7, CountOccurrences(launcher, "CrossSessionGuard.SameUserCopyInOtherSession(CompanionProcessName)"))
+        Assert.Equal(7, CountOccurrences(launcher, "OrElse elsewhere"))
     End Sub
 
 End Class

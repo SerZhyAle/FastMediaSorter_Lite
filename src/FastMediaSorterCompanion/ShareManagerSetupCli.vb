@@ -8,6 +8,7 @@ Imports System.Globalization
 Imports System.Linq
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' The setup verbs of the Share Manager's command line (ticket FMSWIN-0747, canon:CANONR-0402, the proposal "setup by local
@@ -50,15 +51,15 @@ Friend Module ShareManagerSetupCli
 
     ''' <summary>What both sides check before anything is started or sent. <paramref name="fromRemoteShell"/>: the caller is a shell
     ''' that <c>device exec</c> opened for another device; the verb does not exist there.</summary>
-    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal, Optional fromRemoteShell As Boolean = False,
+    Friend Function ValidateArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal, Optional fromRemoteShell As Boolean = False,
                                       Optional workingDir As String = Nothing) As Boolean
         refusal = Nothing
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing OrElse Not IsSetupVerb(parsed.Spec.Name) Then Return True
+        If parsed Is Nothing OrElse parsed.Command Is Nothing OrElse Not IsSetupVerb(parsed.Command.Name) Then Return True
         If fromRemoteShell Then
-            refusal = New ParseRefusal With {.Reason = CommandReasons.UnknownVerb, .Detail = CommandLineParser.DetailUnknownVerb, .Token = parsed.Spec.Name}
+            refusal = AppCommandRefusal.ForHost(AppCommandReason.UnknownVerb, AppCommandsProtocol.DetailUnknownVerb, parsed.Command.Name, Nothing, AppExitCode.Usage)
             Return False
         End If
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case AllowVerb, ListenVerb, ShareManagerSetupSwitchesCli.ServerFeaturesVerb
                 If TurnsOn(parsed) AndAlso Not parsed.Flag("yes") Then refusal = MissingYes()
             Case ShareManagerSetupSwitchesCli.LanOnlyVerb
@@ -100,18 +101,18 @@ Friend Module ShareManagerSetupCli
         Return refusal Is Nothing
     End Function
 
-    Friend Async Function RunAsync(parsed As ParsedCommand, requestId As String, agent As ExchangeDeviceAgent,
+    Friend Async Function RunAsync(parsed As AppParsedCommand, requestId As String, agent As ExchangeDeviceAgent,
                                    commandSwitch As ExchangeRegistryCommandSwitch,
                                    Optional ticketSettings As TicketReceiveSettings = Nothing,
                                    Optional workingDir As String = Nothing,
                                    Optional switchPorts As SetupSwitchPorts = Nothing,
-                                   Optional elevated As Boolean = False) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                   Optional elevated As Boolean = False) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal, False, workingDir) Then
-            Return CommandResponse.ForReason(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
+            Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
         End If
         Dim tickets As TicketReceiveSettings = If(ticketSettings, ExchangeTicketReceive.Settings)
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case AllowVerb
                 Return AllowCommands(parsed, requestId, AddressOf AppCommandsSetting.IsAllowed, AddressOf AppCommandsSetting.SetAllowed)
             Case ListenVerb
@@ -131,7 +132,7 @@ Friend Module ShareManagerSetupCli
                 Dim wantedPort As Integer? = If(ShareManagerSetupSwitchesCli.TryReadPort(parsed.Value("port"), port), port, CType(Nothing, Integer?))
                 Return ShareManagerSetupSwitchesCli.LanViewers(TurnsOn(parsed), wantedPort, requestId, If(switchPorts, SetupSwitchPorts.Live()))
             Case Else
-                Dim answer As CommandResponse = Status(requestId, agent, AppCommandsSetting.IsAllowed(), commandSwitch.IsOn, ticketSettings:=tickets,
+                Dim answer As AppCommandResponse = Status(requestId, agent, AppCommandsSetting.IsAllowed(), commandSwitch.IsOn, ticketSettings:=tickets,
                                                        elevated:=elevated)
                 ShareManagerSetupSwitchesCli.AddState(answer.Data, If(switchPorts, SetupSwitchPorts.Live()))
                 Return answer
@@ -139,7 +140,7 @@ Friend Module ShareManagerSetupCli
     End Function
 
     ''' <summary><c>setup allow-commands</c>: the setting of APP-COMMANDS rule 13, one value for both programs.</summary>
-    Friend Function AllowCommands(parsed As ParsedCommand, requestId As String, read As Func(Of Boolean), write As Action(Of Boolean)) As CommandResponse
+    Friend Function AllowCommands(parsed As AppParsedCommand, requestId As String, read As Func(Of Boolean), write As Action(Of Boolean)) As AppCommandResponse
         Dim wanted As Boolean = TurnsOn(parsed)
         Dim changed As Boolean = read.Invoke() <> wanted
         If changed Then
@@ -154,7 +155,7 @@ Friend Module ShareManagerSetupCli
 
     ''' <summary><c>setup listen</c>: the Share Manager's switch of REMOTE-CONTROL rule 8. The agent and the External control page
     ''' follow the switch's own news.</summary>
-    Friend Function Listen(parsed As ParsedCommand, requestId As String, commandSwitch As ExchangeRegistryCommandSwitch) As CommandResponse
+    Friend Function Listen(parsed As AppParsedCommand, requestId As String, commandSwitch As ExchangeRegistryCommandSwitch) As AppCommandResponse
         Dim wanted As Boolean = TurnsOn(parsed)
         Dim changed As Boolean = commandSwitch.IsOn <> wanted
         If changed Then
@@ -167,10 +168,10 @@ Friend Module ShareManagerSetupCli
 
     ''' <summary><c>setup grant</c>: one class or one remote verb of REMOTE-CONTROL rule 8/9 with its consent of rule 10,
     ''' for a device listed on the exchange server or Google Drive with a trusted key - the devices the window offers, and no other.</summary>
-    Friend Async Function GrantAsync(parsed As ParsedCommand, requestId As String, agent As ExchangeDeviceAgent,
+    Friend Async Function GrantAsync(parsed As AppParsedCommand, requestId As String, agent As ExchangeDeviceAgent,
                                      Optional devicesNow As Func(Of IReadOnlyList(Of RemoteControlCandidate)) = Nothing,
                                      Optional hasDriveSignIn As Func(Of Boolean) = Nothing,
-                                     Optional elevated As Boolean = False) As Task(Of CommandResponse)
+                                     Optional elevated As Boolean = False) As Task(Of AppCommandResponse)
         Dim filter As RemoteControlTransportKind? = ParseTransportFilter(parsed)
         If agent Is Nothing Then
             If filter.HasValue AndAlso filter.Value = RemoteControlTransportKind.Drive Then Return NoDrive(requestId)
@@ -188,13 +189,13 @@ Friend Module ShareManagerSetupCli
             End If
             devicesNow = Function() AllCandidates(agent, filter)
         End If
-        Dim deviceId As String = parsed.Positionals(0).Trim()
+        Dim deviceId As String = parsed.Values(0).Trim()
         Dim matches As IReadOnlyList(Of RemoteControlCandidate) = Await FindMatchingDevicesAsync(deviceId, devicesNow, filter)
         If matches.Count = 0 Then
             Dim missingText As String = If(filter.HasValue AndAlso filter.Value = RemoteControlTransportKind.Server,
                 Localization.TF("Устройство «{0}» не найдено в учётной записи обмена.", Localization.LtrValue(deviceId)),
                 Localization.TF("Устройство «{0}» не найдено в списке устройств обмена или Google Drive.", Localization.LtrValue(deviceId)))
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, missingText)
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, missingText)
         End If
         Dim verbs As IReadOnlyList(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs()
         Dim verbName As String = parsed.Value("verb")
@@ -235,17 +236,17 @@ Friend Module ShareManagerSetupCli
         End If
         Dim primary As RemoteControlCandidate = matches(0)
         Dim transportValue As String = String.Join(",", matches.Select(Function(d) TransportToken(d.Transport)).Distinct(StringComparer.Ordinal))
-        Dim data As New JsonObject()
-        data.Add("deviceId", primary.DeviceId)
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add("deviceId", AppJsonValue.Text(primary.DeviceId))
         If verbMeta IsNot Nothing Then
-            data.Add("verb", verbMeta.Name)
+            data.Add("verb", AppJsonValue.Text(verbMeta.Name))
         Else
-            data.Add("class", RemoteControlRisks.Token(risk))
+            data.Add("class", AppJsonValue.Text(RemoteControlRisks.Token(risk)))
         End If
-        data.Add("consent", parsed.Value("consent"))
-        data.Add("transport", transportValue)
-        data.Add("changed", changed)
-        data.Add("elevated", elevated)
+        data.Add("consent", AppJsonValue.Text(parsed.Value("consent")))
+        data.Add("transport", AppJsonValue.Text(transportValue))
+        data.Add("changed", AppJsonValue.Flag(changed))
+        data.Add("elevated", AppJsonValue.Flag(elevated))
         Dim subjectLabel As String = If(verbMeta IsNot Nothing, Localization.LtrValue(verbMeta.Name), ExternalControlWords.ClassName(risk))
         Dim message As String = If(changed,
             Localization.TF("Командой разрешено устройству «{0}»: {1} - {2}. Изменить можно в настройках, страница «{3}».",
@@ -253,7 +254,7 @@ Friend Module ShareManagerSetupCli
                             ExternalControlWords.Text(ExternalControlKeys.Name)),
             Localization.T("Команда выполнена."))
         If elevated AndAlso RefusedWhenElevated(risk, verbMeta, verbs) Then message &= " " & ElevationWarning()
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
     ''' <summary>FMSWIN-1321: a program that runs with administrator rights saves a grant and still refuses every host verb and
@@ -312,8 +313,8 @@ Friend Module ShareManagerSetupCli
     End Function
 
     ''' <summary><c>setup revoke</c>: the device loses every class at once (rule 9) on the chosen carrier (or both when omitted). A device that held nothing is done, unchanged.</summary>
-    Friend Function Revoke(parsed As ParsedCommand, requestId As String, agent As ExchangeDeviceAgent) As CommandResponse
-        Dim deviceId As String = parsed.Positionals(0).Trim()
+    Friend Function Revoke(parsed As AppParsedCommand, requestId As String, agent As ExchangeDeviceAgent) As AppCommandResponse
+        Dim deviceId As String = parsed.Values(0).Trim()
         Dim filter As RemoteControlTransportKind? = ParseTransportFilter(parsed)
         Dim entries As String() = TargetEntryIds(filter)
         Dim heldName As String = Nothing
@@ -340,10 +341,10 @@ Friend Module ShareManagerSetupCli
                 SettingsChangedNotice.Raise()
             End If
         End If
-        Dim data As New JsonObject()
-        data.Add("deviceId", deviceId)
-        data.Add("changed", anyHeld)
-        Return CommandResponse.Done(requestId, If(anyHeld,
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add("deviceId", AppJsonValue.Text(deviceId))
+        data.Add("changed", AppJsonValue.Flag(anyHeld))
+        Return AppCommandsProtocol.DoneResponse(requestId, If(anyHeld,
             Localization.TF("Командой отозваны все разрешения устройства «{0}».", NameOf_(heldName, deviceId)),
             Localization.T("Команда выполнена.")), data)
     End Function
@@ -351,11 +352,11 @@ Friend Module ShareManagerSetupCli
     ''' <summary><c>setup ticket-receive</c> (ticket FMSWIN-0754): turns receiving sealed tickets from the person's phone on
     ''' with an existing inbox folder or off again (keeping the stored folder). The agent listens to <see cref="TicketReceiveSettings.Changed"/>
     ''' and declares or withdraws the <c>ticket-inbox</c> role on its existing refresh path.</summary>
-    Friend Function TicketReceive(parsed As ParsedCommand, requestId As String, settings As TicketReceiveSettings,
-                                  agent As ExchangeDeviceAgent, Optional workingDir As String = Nothing) As CommandResponse
-        Dim refusal As ParseRefusal = Nothing
+    Friend Function TicketReceive(parsed As AppParsedCommand, requestId As String, settings As TicketReceiveSettings,
+                                  agent As ExchangeDeviceAgent, Optional workingDir As String = Nothing) As AppCommandResponse
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal, False, workingDir) Then
-            Return CommandResponse.ForReason(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
+            Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
         End If
         Dim wanted As Boolean = TurnsOn(parsed)
         Dim resolvedFolder As String = Nothing
@@ -364,19 +365,19 @@ Friend Module ShareManagerSetupCli
             If rawFolder IsNot Nothing Then
                 resolvedFolder = LaunchArguments.ResolveFolder(rawFolder, workingDir)
                 If resolvedFolder.Length = 0 Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.ForRefusal(BadFolder()))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.ForRefusal(BadFolder()))
                 End If
                 If Not settings.FolderExists(resolvedFolder) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                                                      Localization.T("Папка не найдена или не отвечает. Выберите другую."))
                 End If
             Else
                 Dim currentFolder As String = settings.InboxFolder()
                 If currentFolder.Length = 0 Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.ForRefusal(MissingFolder()))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.ForRefusal(MissingFolder()))
                 End If
                 If Not settings.FolderExists(currentFolder) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                                                      Localization.T("Папка не найдена или не отвечает. Выберите другую."))
                 End If
             End If
@@ -387,8 +388,8 @@ Friend Module ShareManagerSetupCli
             Return NotSaved(requestId)
         End If
         If changed Then SettingsChangedNotice.Raise()
-        Dim data As JsonObject = TicketReceiveState(settings, agent)
-        data.Add("changed", changed)
+        Dim data As AppJsonValue = TicketReceiveState(settings, agent)
+        data.Add("changed", AppJsonValue.Flag(changed))
         Dim message As String = Localization.T("Команда выполнена.")
         If changed Then
             Dim label As String = Localization.T("Принимать тикеты с телефона")
@@ -396,7 +397,7 @@ Friend Module ShareManagerSetupCli
                                                  label, Localization.T("Буфер обмена")),
                                  Localization.TF("Выключено командой: «{0}».", label))
         End If
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
     ''' <summary><c>setup status</c>: both switches, ticket receiving state and the devices that may be granted, or hold a grant.
@@ -405,8 +406,8 @@ Friend Module ShareManagerSetupCli
     Friend Function Status(requestId As String, agent As ExchangeDeviceAgent, allowCommands As Boolean, listening As Boolean,
                            Optional devices As IReadOnlyList(Of RemoteControlCandidate) = Nothing,
                            Optional ticketSettings As TicketReceiveSettings = Nothing,
-                           Optional elevated As Boolean = False) As CommandResponse
-        Dim rows As New List(Of Object)()
+                           Optional elevated As Boolean = False) As AppCommandResponse
+        Dim rows As AppJsonValue = AppJsonValue.NewArray()
         If agent IsNot Nothing Then
             Dim settings As RemoteControlSettings = agent.CommandSnapshot()
             Dim listed As New HashSet(Of String)(StringComparer.Ordinal)
@@ -427,61 +428,61 @@ Friend Module ShareManagerSetupCli
                 Next
             Next
         End If
-        Dim data As New JsonObject()
-        data.Add("allowCommands", allowCommands)
-        data.Add("listening", listening)
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add("allowCommands", AppJsonValue.Flag(allowCommands))
+        data.Add("listening", AppJsonValue.Flag(listening))
         data.Add("ticketReceive", TicketReceiveState(ticketSettings, agent))
         data.Add("devices", rows)
-        data.Add("elevated", elevated)
+        data.Add("elevated", AppJsonValue.Flag(elevated))
         Dim message As String = Localization.T("Команда выполнена.")
         If elevated Then message &= " " & ElevationWarning()
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
-    Private Function TicketReceiveState(settings As TicketReceiveSettings, agent As ExchangeDeviceAgent) As JsonObject
-        Dim state As New JsonObject()
-        state.Add("enabled", If(settings IsNot Nothing, settings.IsEnabled(), False))
-        state.Add("folderExists", If(settings IsNot Nothing, settings.InboxFolderExists(), False))
-        state.Add("roleDeclared", agent IsNot Nothing AndAlso agent.IsTicketRoleDeclared())
+    Private Function TicketReceiveState(settings As TicketReceiveSettings, agent As ExchangeDeviceAgent) As AppJsonValue
+        Dim state As AppJsonValue = AppJsonValue.NewObject()
+        state.Add("enabled", AppJsonValue.Flag(If(settings IsNot Nothing, settings.IsEnabled(), False)))
+        state.Add("folderExists", AppJsonValue.Flag(If(settings IsNot Nothing, settings.InboxFolderExists(), False)))
+        state.Add("roleDeclared", AppJsonValue.Flag(agent IsNot Nothing AndAlso agent.IsTicketRoleDeclared()))
         Return state
     End Function
 
-    Private Function DeviceRow(deviceId As String, name As String, product As String, online As Boolean, transport As String, grant As RemoteControlGrant) As JsonObject
+    Private Function DeviceRow(deviceId As String, name As String, product As String, online As Boolean, transport As String, grant As RemoteControlGrant) As AppJsonValue
         Dim catVerbs As IReadOnlyList(Of RemoteControlVerbInfo) = ShareManagerRemoteTable.Catalogue.Verbs()
         Dim effective As RemoteControlGrant = If(grant IsNot Nothing, grant.Migrate(catVerbs), Nothing)
-        Dim classes As New JsonObject()
+        Dim classes As AppJsonValue = AppJsonValue.NewObject()
         If effective IsNot Nothing Then
             For Each risk As RemoteControlRisk In RemoteControlRisks.All
                 Dim summary As String = effective.ClassSummary(risk, catVerbs)
                 If String.Equals(summary, ShareManagerCommandTable.LevelNoAccess, StringComparison.Ordinal) Then Continue For
-                classes.Add(RemoteControlRisks.Token(risk), summary)
+                classes.Add(RemoteControlRisks.Token(risk), AppJsonValue.Text(summary))
             Next
         End If
-        Dim verbs As New JsonObject()
+        Dim verbs As AppJsonValue = AppJsonValue.NewObject()
         For Each info As RemoteControlVerbInfo In catVerbs
             Dim level As RemoteControlGrantLevel = If(effective IsNot Nothing, effective.LevelFor(info, catVerbs), RemoteControlGrantLevel.NoAccess)
-            verbs.Add(info.Name, RemoteControlGrantLevels.Token(level))
+            verbs.Add(info.Name, AppJsonValue.Text(RemoteControlGrantLevels.Token(level)))
         Next
-        Dim row As New JsonObject()
-        row.Add("deviceId", deviceId)
-        row.Add("name", name)
-        row.Add("product", If(product, ""))
-        row.Add("online", online)
-        row.Add("transport", transport)
+        Dim row As AppJsonValue = AppJsonValue.NewObject()
+        row.Add("deviceId", AppJsonValue.Text(deviceId))
+        row.Add("name", If(name Is Nothing, AppJsonValue.Null, AppJsonValue.Text(name)))
+        row.Add("product", AppJsonValue.Text(If(product, "")))
+        row.Add("online", AppJsonValue.Flag(online))
+        row.Add("transport", AppJsonValue.Text(transport))
         row.Add("classes", classes)
         row.Add("verbs", verbs)
         Return row
     End Function
 
     ''' <summary>True when the answer says that something was changed: the person is told and their own log gets a line.</summary>
-    Friend Function Changed(response As CommandResponse) As Boolean
-        Return response IsNot Nothing AndAlso response.ExitCode = CommandExit.Done AndAlso response.Data IsNot Nothing AndAlso
-               response.Data.GetBool("changed", False)
+    Friend Function Changed(response As AppCommandResponse) As Boolean
+        Return response IsNot Nothing AndAlso response.ExitCode = AppExitCode.Done AndAlso response.Data IsNot Nothing AndAlso
+               AppCommandsProtocol.GetBool(response.Data, "changed", False)
     End Function
 
     ''' <summary>True when a changed setup verb affects pages of an already open <c>share-main</c> window that do not
     ''' subscribe to a dedicated change event (ticket FMSWIN-1175).</summary>
-    Friend Function ShouldRefreshShell(verbName As String, response As CommandResponse) As Boolean
+    Friend Function ShouldRefreshShell(verbName As String, response As AppCommandResponse) As Boolean
         If Not Changed(response) Then Return False
         Select Case verbName
             Case ShareManagerSetupSwitchesCli.ServerFeaturesVerb,
@@ -496,11 +497,11 @@ Friend Module ShareManagerSetupCli
 
     ''' <summary>The line of the person's own log (REMOTE-CONTROL rule 11, shown in T5): this computer and the caller's process in the
     ''' place of a controller. Option names only, as in every other line.</summary>
-    Friend Function PersonLogLine(parsed As ParsedCommand, callerPid As Integer, machineName As String, at As DateTimeOffset) As String
+    Friend Function PersonLogLine(parsed As AppParsedCommand, callerPid As Integer, machineName As String, at As DateTimeOffset) As String
         Dim names As String() = parsed.Options.Keys.ToArray()
         Return RemoteControlLogWriter.Describe(New RemoteControlLogEntry(
-            at, machineName, "pid " & callerPid.ToString(CultureInfo.InvariantCulture), True, parsed.Spec.Name, parsed.Spec.Risk,
-            names, 0, names.Length + parsed.Positionals.Count, CommandStatus.Done, Nothing, CommandExit.Done))
+            at, machineName, "pid " & callerPid.ToString(CultureInfo.InvariantCulture), True, parsed.Command.Name, If(parsed.Command.Risk, AppCommandRisk.Safe),
+            names, 0, names.Length + parsed.Values.Count, AppCommandStatus.Done, Nothing, AppExitCode.Done))
     End Function
 
     Private Function EntryIdFor(transport As RemoteControlTransportKind) As String
@@ -511,7 +512,7 @@ Friend Module ShareManagerSetupCli
         Return If(transport = RemoteControlTransportKind.Drive, ShareManagerCommandTable.TransportDrive, ShareManagerCommandTable.TransportServer)
     End Function
 
-    Private Function ParseTransportFilter(parsed As ParsedCommand) As RemoteControlTransportKind?
+    Private Function ParseTransportFilter(parsed As AppParsedCommand) As RemoteControlTransportKind?
         If parsed Is Nothing Then Return Nothing
         Dim raw As String = parsed.Value("transport")
         If String.IsNullOrWhiteSpace(raw) Then Return Nothing
@@ -556,60 +557,60 @@ Friend Module ShareManagerSetupCli
         Loop
     End Function
 
-    Private Function Switched(requestId As String, member As String, wanted As Boolean, changed As Boolean, label As String, page As String) As CommandResponse
-        Dim data As New JsonObject()
-        data.Add(member, wanted)
-        data.Add("changed", changed)
+    Private Function Switched(requestId As String, member As String, wanted As Boolean, changed As Boolean, label As String, page As String) As AppCommandResponse
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add(member, AppJsonValue.Flag(wanted))
+        data.Add("changed", AppJsonValue.Flag(changed))
         Dim message As String = Localization.T("Команда выполнена.")
         If changed Then
             message = If(wanted, Localization.TF("Включено командой: «{0}». Выключить можно в настройках, страница «{1}».", label, page),
                                  Localization.TF("Выключено командой: «{0}».", label))
         End If
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
-    Private Function TurnsOn(parsed As ParsedCommand) As Boolean
-        Return String.Equals(parsed.Positionals(0), ShareManagerCommandTable.SwitchOn, StringComparison.Ordinal)
+    Private Function TurnsOn(parsed As AppParsedCommand) As Boolean
+        Return String.Equals(parsed.Values(0), ShareManagerCommandTable.SwitchOn, StringComparison.Ordinal)
     End Function
 
     Private Function NameOf_(deviceName As String, deviceId As String) As String
         Return Localization.LtrValue(If(String.IsNullOrEmpty(deviceName), deviceId, deviceName))
     End Function
 
-    Private Function MissingYes() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingArgument, .Token = "--yes"}
+    Private Function MissingYes() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingArgument, "--yes", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function MissingFolder() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingArgument, .Token = "--folder"}
+    Private Function MissingFolder() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingArgument, "--folder", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function BadFolder() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--folder"}
+    Private Function BadFolder() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--folder", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function BadPort() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--port"}
+    Private Function BadPort() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--port", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function BadConsent() As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = "--consent"}
+    Private Function BadConsent() As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, "--consent", Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function NoAccount(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не подключено к серверу обмена."))
+    Private Function NoAccount(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Не подключено к серверу обмена."))
     End Function
 
-    Private Function NoDrive(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не выполнен вход в Google Drive."))
+    Private Function NoDrive(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Не выполнен вход в Google Drive."))
     End Function
 
-    Private Function NoChannel(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не подключено к серверу обмена или Google Drive."))
+    Private Function NoChannel(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Не подключено к серверу обмена или Google Drive."))
     End Function
 
-    Friend Function NotSaved(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
+    Friend Function NotSaved(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
     End Function
 
 End Module

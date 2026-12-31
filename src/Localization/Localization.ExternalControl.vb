@@ -4,7 +4,7 @@ Option Strict On
 ' FMSWIN-0387 P1: the fixed words of the External control window, of the Settings group that enters it and of the confirmation on
 ' the target - WINDOW.md section 6 of the REMOTE-CONTROL contract. The Russian cell is the key; the English and Ukrainian cells are the
 ' catalog's exactly (a product that ships more languages translates the English and changes none of the three authored cells); the other
-' ten columns are translated from the English. A catalog value `{time}`, `{deviceName}`, `{program}`, `{class name}` and `{n}` is `{0}` or
+' ten columns are translated from the English. A catalog value `{time}`, `{deviceName}`, `{program}`, `{class name}`, `{step}` and `{n}` is `{0}` or
 ' `{1}` here (ExternalControlWords.TextF names which, in the order of the catalog's row).
 '
 ' Words that already exist in the tables with the catalog's English and Ukrainian cells are used from there, not registered twice:
@@ -424,6 +424,9 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControl", "В сети", "Online", "У мережі", "Online",
              "Online", "En línea", "En ligne", "Online",
              "متصل", "ऑनलाइन", "অনলাইন", "آن لائن", "在线")
+        AddC("ExternalControl", "Не в сети", "Offline", "Не в мережі", "Offline",
+             "Offline", "Sin conexión", "Hors ligne", "Offline",
+             "غير متصل", "ऑफ़लाइन", "অফলাইন", "آف لائن", "离线")
         AddC("ExternalControl", "Спрашивать каждый раз", "Ask each time", "Питати щоразу", "Jedes Mal fragen",
              "Chiedi ogni volta", "Preguntar siempre", "Demander à chaque fois", "Perguntar sempre",
              "السؤال في كل مرة", "हर बार पूछें", "প্রতিবার জিজ্ঞাসা করুন", "ہر بار پوچھیں", "每次询问")
@@ -514,7 +517,7 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Трансляции", "Broadcasts", "Трансляції", "Übertragungen",
              "Trasmissioni", "Transmisiones", "Diffusions", "Transmissões",
              "البث", "प्रसारण", "সম্প্রচার", "نشریات", "广播")
-        AddC("ExternalControlPanel", "Общие папки", "Shared folders", "Спільні теки", "Freigegebene Ordner",
+        AddC("ExternalControlPanel", "Общие папки", "Shared folders", "Спільні папки", "Freigegebene Ordner",
              "Cartelle condivise", "Carpetas compartidas", "Dossiers partagés", "Pastas compartilhadas",
              "المجلدات المشتركة", "साझा फ़ोल्डर", "শেয়ার করা ফোল্ডার", "شیئر کردہ فولڈرز", "共享文件夹")
         AddC("ExternalControlPanel", "Расписание", "Schedule", "Розклад", "Zeitplan",
@@ -648,7 +651,7 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Через, секунд", "In, seconds", "Через, секунд", "In, Sekunden",
              "Tra, secondi", "En, segundos", "Dans, secondes", "Em, segundos",
              "خلال، ثوانٍ", "इतने सेकंड में", "কত সেকেন্ডে", "کتنے سیکنڈ میں", "几秒后")
-        AddC("ExternalControlPanel", "Папка на том устройстве", "Folder on that device", "Тека на тому пристрої", "Ordner auf diesem Gerät",
+        AddC("ExternalControlPanel", "Папка на том устройстве", "Folder on that device", "Папка на тому пристрої", "Ordner auf diesem Gerät",
              "Cartella su quel dispositivo", "Carpeta en ese dispositivo", "Dossier sur cet appareil", "Pasta nesse dispositivo",
              "مجلد على ذلك الجهاز", "उस डिवाइस पर फ़ोल्डर", "সেই ডিভাইসে ফোল্ডার", "اُس آلے پر فولڈر", "该设备上的文件夹")
         AddC("ExternalControlPanel", "Для кого", "For whom", "Для кого", "Für wen",
@@ -676,7 +679,7 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Проверить громкость", "Check volume", "Перевірити гучність", "Lautstärke prüfen",
              "Controlla volume", "Comprobar volumen", "Vérifier le volume", "Verificar volume",
              "فحص مستوى الصوت", "आवाज़ जाँचें", "ভলিউম পরীক্ষা করুন", "آواز چیک کریں", "检查音量")
-        AddC("ExternalControlPanel", "Открыть файл или папку", "Open a file or folder", "Відкрити файл або теку", "Datei oder Ordner öffnen",
+        AddC("ExternalControlPanel", "Открыть файл или папку", "Open a file or folder", "Відкрити файл або папку", "Datei oder Ordner öffnen",
              "Apri file o cartella", "Abrir archivo o carpeta", "Ouvrir un fichier ou dossier", "Abrir arquivo ou pasta",
              "فتح ملف أو مجلد", "फ़ाइल या फ़ोल्डर खोलें", "ফাইল বা ফোল্ডার খুলুন", "فائل یا فولڈر کھولیں", "打开文件或文件夹")
         AddC("ExternalControlPanel", "Показать текущий файл", "Show current file", "Показати поточний файл", "Aktuelle Datei zeigen",
@@ -712,11 +715,60 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Отправить файл", "Send a file", "Надіслати файл", "Datei senden",
              "Invia un file", "Enviar un archivo", "Envoyer un fichier", "Enviar um arquivo",
              "إرسال ملف", "फ़ाइल भेजें", "ফাইল পাঠান", "فائل بھیجیں", "发送文件")
+        ' FMSWIN-1514: REMOTE-CONTROL 0.38 rule 38 peer-copy verb titles (<= 40 chars) and argument titles.
+        AddC("ExternalControlPanel", "Копировать между устройствами", "Copy between devices", "Копіювати між пристроями", "Zwischen Geräten kopieren",
+             "Copia tra dispositivi", "Copiar entre dispositivos", "Copier entre appareils", "Copiar entre dispositivos",
+             "النسخ بين الأجهزة", "डिवाइसों के बीच कॉपी करें", "ডিভাইসের মধ্যে কপি করুন", "آلات کے درمیان کاپی کریں", "在设备间复制")
+        AddC("ExternalControlPanel", "Проверить копирование", "Check copy status", "Перевірити копіювання", "Kopierstatus prüfen",
+             "Controlla stato copia", "Ver estado de copia", "Vérifier l'état de copie", "Verificar cópia",
+             "التحقق من حالة النسخ", "कॉपी स्थिति जाँचें", "কপির অবস্থা দেখুন", "کاپی کی حالت چیک کریں", "检查复制状态")
+        AddC("ExternalControlPanel", "Отменить копирование", "Cancel copy", "Скасувати копіювання", "Kopieren abbrechen",
+             "Annulla copia", "Cancelar copia", "Annuler la copie", "Cancelar cópia",
+             "إلغاء النسخ", "कॉपी रद्द करें", "কপি বাতিল করুন", "کاپی منسوخ کریں", "取消复制")
+        AddC("ExternalControlPanel", "Идентификатор задачи", "Job ID", "Ідентифікатор задачі", "Auftrags-ID",
+             "ID operazione", "ID de tarea", "ID de tâche", "ID da tarefa",
+             "معرّف المهمة", "कार्य आईडी", "কাজের আইডি", "کام کی شناخت", "任务 ID")
+        AddC("ExternalControlPanel", "Направление", "Direction", "Напрямок", "Richtung",
+             "Direzione", "Dirección", "Direction", "Direção",
+             "الاتجاه", "दिशा", "দিক", "سمت", "方向")
+        AddC("ExternalControlPanel", "Исходная папка", "Source share", "Вихідна папка", "Quellfreigabe",
+             "Cartella origine", "Carpeta de origen", "Dossier source", "Pasta de origem",
+             "المشاركة المصدر", "स्रोत शेयर", "উৎস শেয়ার", "ماخذ شیئر", "源共享")
+        AddC("ExternalControlPanel", "Путь в источнике", "Source path", "Шлях у джерелі", "Quellpfad",
+             "Percorso origine", "Ruta de origen", "Chemin source", "Caminho de origem",
+             "مسار المصدر", "स्रोत पथ", "উৎস পাথ", "ماخذ راستہ", "源路径")
+        AddC("ExternalControlPanel", "Целевая папка", "Destination share", "Цільова папка", "Zielfreigabe",
+             "Cartella destinazione", "Carpeta de destino", "Dossier cible", "Pasta de destino",
+             "المشاركة الوجهة", "गंतव्य शेयर", "গন্তব্য শেয়ার", "منزل شیئر", "目标共享")
+        AddC("ExternalControlPanel", "Путь в назначении", "Destination path", "Шлях у призначенні", "Zielpfad",
+             "Percorso destinazione", "Ruta de destino", "Chemin cible", "Caminho de destino",
+             "مسار الوجهة", "गंतव्य पथ", "গন্তব্য পাথ", "منزل راستہ", "目标路径")
+        AddC("ExternalControlPanel", "Файлы и папки", "Items", "Файли й папки", "Elemente",
+             "Elementi", "Elementos", "Éléments", "Itens",
+             "العناصر", "आइटम", "আইটেম", "آئٹمز", "项目")
+        AddC("ExternalControlPanel", "При совпадении", "On conflict", "У разі збігу", "Bei Konflikt",
+             "In caso di conflitto", "En conflicto", "En cas de conflit", "Em conflito",
+             "عند التعارض", "टकराव होने पर", "সংঘর্ষ হলে", "تعارض کی صورت میں", "冲突时")
+        AddC("ExternalControlPanel", "Тайм-аут подключения (с)", "Connect timeout (s)", "Тайм-аут під'єднання (с)", "Verbindungszeitlimit (s)",
+             "Timeout connessione (s)", "Tiempo de espera (s)", "Délai de connexion (s)", "Tempo de conexão (s)",
+             "مهلة الاتصال (ث)", "कनेक्ट समय-सीमा (से.)", "সংযোগ সময়সীমা (সে.)", "رابطے کی مہلت (سیکنڈ)", "连接超时（秒）")
+        AddC("ExternalControlPanel", "Смещение элементов", "Item offset", "Зміщення елементів", "Element-Versatz",
+             "Offset elementi", "Desplazamiento de elementos", "Décalage des éléments", "Deslocamento de itens",
+             "إزاحة العناصر", "आइटम ऑफ़सेट", "আইটেম অফসেট", "آئٹم آف سیٹ", "项目偏移")
+        AddC("ExternalControlPanel", "Лимит элементов", "Item limit", "Ліміт елементів", "Element-Limit",
+             "Limite elementi", "Límite de elementos", "Limite des éléments", "Limite de itens",
+             "حد العناصر", "आइटम सीमा", "আইটেম সীমা", "آئٹم حد", "项目上限")
+        AddC("ExternalControlPanel", "Смещение ошибок", "Failure offset", "Зміщення помилок", "Fehler-Versatz",
+             "Offset errori", "Desplazamiento de errores", "Décalage des erreurs", "Deslocamento de falhas",
+             "إزاحة الأخطاء", "त्रुटि ऑफ़सेट", "ত্রুটি অফসেট", "خرابی آف سیٹ", "失败偏移")
+        AddC("ExternalControlPanel", "Лимит ошибок", "Failure limit", "Ліміт помилок", "Fehler-Limit",
+             "Limite errori", "Límite de errores", "Limite des erreurs", "Limite de falhas",
+             "حد الأخطاء", "त्रुटि सीमा", "ত্রুটি সীমা", "خرابی حد", "失败上限")
         ' Non-standardized argument titles.
         AddC("ExternalControlPanel", "Файл", "File", "Файл", "Datei",
              "File", "Archivo", "Fichier", "Arquivo",
              "ملف", "फ़ाइल", "ফাইল", "فائل", "文件")
-        AddC("ExternalControlPanel", "Файл или папка", "File or folder", "Файл або тека", "Datei oder Ordner",
+        AddC("ExternalControlPanel", "Файл или папка", "File or folder", "Файл або папка", "Datei oder Ordner",
              "File o cartella", "Archivo o carpeta", "Fichier ou dossier", "Arquivo ou pasta",
              "ملف أو مجلد", "फ़ाइल या फ़ोल्डर", "ফাইল বা ফোল্ডার", "فائل یا فولڈر", "文件或文件夹")
         AddC("ExternalControlPanel", "Элемент", "Item", "Елемент", "Element",
@@ -837,7 +889,7 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPanel", "Не спит", "Awake", "Не спить", "Wach",
              "Attivo", "Activo", "Actif", "Ativo",
              "نشط", "सक्रिय", "সক্রিয়", "بیدار", "保持唤醒")
-        AddC("ExternalControlPanel", "Закрыть общие папки", "Close shared folders", "Закрити спільні теки", "Freigegebene Ordner schließen",
+        AddC("ExternalControlPanel", "Закрыть общие папки", "Close shared folders", "Закрити спільні папки", "Freigegebene Ordner schließen",
              "Chiudi cartelle condivise", "Cerrar carpetas compartidas", "Fermer les dossiers partagés", "Fechar pastas compartilhadas",
              "إغلاق المجلدات المشتركة", "साझा फ़ोल्डर बंद करें", "শেয়ার করা ফোল্ডার বন্ধ করুন", "مشترکہ فولڈرز بند کریں", "关闭共享文件夹")
         AddC("ExternalControlPanel", "подключено к {0}", "connected to {0}", "під'єднано до {0}", "verbunden mit {0}",
@@ -906,9 +958,15 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPersonal", "Обновите программу на этом устройстве, чтобы связать его", "Update the program on this device to link it", "Оновіть програму на цьому пристрої, щоб пов'язати його", "Aktualisieren Sie das Programm auf diesem Gerät, um es zu verknüpfen",
              "Aggiorna il programma su questo dispositivo per collegarlo", "Actualiza el programa en este dispositivo para vincularlo", "Mettez à jour le programme sur cet appareil pour l'associer", "Atualize o programa neste dispositivo para vinculá-lo",
              "حدّث البرنامج على هذا الجهاز لربطه", "इसे लिंक करने के लिए इस डिवाइस पर प्रोग्राम अपडेट करें", "এটি লিঙ্ক করতে এই ডিভাইসে প্রোগ্রামটি আপডেট করুন", "اسے منسلک کرنے کے لیے اس آلے پر پروگرام اپ ڈیٹ کریں", "更新此设备上的程序以关联它")
+        Add("Сервер ещё не знает, что это устройство можно связать. Подождите минуту или перезапустите программу и создайте ссылку снова.", "The server does not yet know that this device can be linked. Wait a minute or restart the program, then create the link again.", "Сервер ще не знає, що цей пристрій можна пов'язати. Зачекайте хвилину або перезапустіть програму та створіть посилання знову.", "Der Server weiß noch nicht, dass dieses Gerät verknüpft werden kann. Warten Sie eine Minute oder starten Sie das Programm neu und erstellen Sie den Link erneut.",
+             "Il server non sa ancora che questo dispositivo può essere collegato. Attendi un minuto o riavvia il programma, poi crea di nuovo il link.", "El servidor aún no sabe que este dispositivo se puede vincular. Espera un minuto o reinicia el programa y vuelve a crear el enlace.", "Le serveur ne sait pas encore que cet appareil peut être associé. Attendez une minute ou redémarrez le programme, puis recréez le lien.", "O servidor ainda não sabe que este dispositivo pode ser vinculado. Aguarde um minuto ou reinicie o programa e crie o link novamente.",
+             "لا يعرف الخادم بعد أن هذا الجهاز يمكن ربطه. انتظر دقيقة أو أعد تشغيل البرنامج، ثم أنشئ الرابط من جديد.", "सर्वर को अभी पता नहीं है कि इस डिवाइस को लिंक किया जा सकता है। एक मिनट प्रतीक्षा करें या प्रोग्राम दोबारा शुरू करें, फिर लिंक फिर से बनाएँ।", "সার্ভার এখনও জানে না যে এই ডিভাইসটি লিঙ্ক করা যায়। এক মিনিট অপেক্ষা করুন বা প্রোগ্রামটি আবার চালু করুন, তারপর আবার লিঙ্ক তৈরি করুন।", "سرور کو ابھی معلوم نہیں کہ اس آلے کو منسلک کیا جا سکتا ہے۔ ایک منٹ انتظار کریں یا پروگرام دوبارہ شروع کریں، پھر لنک دوبارہ بنائیں۔", "服务器尚不知道此设备可以关联。请稍等一分钟或重新启动程序，然后重新创建链接。")
         AddC("ExternalControlPersonal", "Серверу нужно обновление для личного режима. Программа продолжает работать как раньше.", "This server needs an update for personal mode. The program keeps working as before.", "Серверу потрібне оновлення для особистого режиму. Програма продовжує працювати як раніше.", "Dieser Server benötigt ein Update für den persönlichen Modus. Das Programm arbeitet wie bisher weiter.",
              "Questo server richiede un aggiornamento per la modalità personale. Il programma continua a funzionare come prima.", "Este servidor necesita una actualización para el modo personal. El programa sigue funcionando como antes.", "Ce serveur nécessite une mise à jour pour le mode personnel. Le programme continue de fonctionner comme avant.", "Este servidor precisa de uma atualização para o modo pessoal. O programa continua funcionando como antes.",
              "يحتاج هذا الخادم إلى تحديث للوضع الشخصي. يستمر البرنامج في العمل كما كان من قبل.", "व्यक्तिगत मोड के लिए इस सर्वर को अपडेट की आवश्यकता है। प्रोग्राम पहले की तरह काम करता रहता है।", "ব্যক্তিগত মোডের জন্য এই সার্ভারে একটি আপডেট প্রয়োজন। প্রোগ্রামটি আগের মতোই কাজ করতে থাকবে।", "ذاتی موڈ کے لیے اس سرور کو اپ ڈیٹ کی ضرورت ہے۔ پروگرام پہلے کی طرح کام کرتا رہے گا۔", "此服务器需要更新才能支持个人模式。程序仍像以前一样正常工作。")
+        AddC("ExternalControlPersonal", "Не связаны", "Not linked", "Не пов'язані", "Nicht verknüpft",
+             "Non collegati", "Sin vincular", "Non associés", "Não vinculados",
+             "غير مرتبطة", "लिंक नहीं किए गए", "লিঙ্ক করা নেই", "غیر منسلک", "未关联")
         AddC("ExternalControlPersonal", "Последние запросы", "Recent requests", "Останні запити", "Letzte Anfragen",
              "Richieste recenti", "Solicitudes recientes", "Demandes récentes", "Solicitações recentes",
              "الطلبات الأخيرة", "हाल के अनुरोध", "সাম্প্রতিক অনুরোধ", "حالیہ درخواستیں", "最近的请求")
@@ -927,9 +985,60 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPersonal", "Связать устройство", "Link a device", "Пов'язати пристрій", "Gerät verknüpfen",
              "Collega un dispositivo", "Vincular un dispositivo", "Associer un appareil", "Vincular um dispositivo",
              "ربط جهاز", "डिवाइस लिंक करें", "একটি ডিভাইস লিঙ্ক করুন", "آلہ منسلک کریں", "关联设备")
+        AddC("ExternalControlPersonal", "Это устройство уже моё: добавить другое", "This device is already mine: add another", "Цей пристрій уже мій: додати інший", "Dieses Gerät gehört schon dazu: ein weiteres hinzufügen",
+             "Questo dispositivo è già mio: aggiungine un altro", "Este dispositivo ya es mío: añadir otro", "Cet appareil est déjà à moi : en ajouter un autre", "Este dispositivo já é meu: adicionar outro",
+             "هذا الجهاز من أجهزتي بالفعل: أضف جهازًا آخر", "यह डिवाइस पहले से मेरा है: दूसरा जोड़ें", "এই ডিভাইসটি আগে থেকেই আমার: আরেকটি যোগ করুন", "یہ آلہ پہلے سے میرا ہے: ایک اور شامل کریں", "此设备已是我的：添加另一台")
+        AddC("ExternalControlPersonal", "Присоединить это устройство к моим", "Join this device to my devices", "Приєднати цей пристрій до моїх", "Dieses Gerät mit meinen Geräten verbinden",
+             "Collega questo dispositivo ai miei", "Unir este dispositivo a mis dispositivos", "Joindre cet appareil à mes appareils", "Juntar este dispositivo aos meus",
+             "ضم هذا الجهاز إلى أجهزتي", "इस डिवाइस को मेरे डिवाइसों से जोड़ें", "এই ডিভাইসটি আমার ডিভাইসগুলোতে যুক্ত করুন", "اس آلے کو میرے آلات میں شامل کریں", "将此设备加入我的设备")
+        AddC("ExternalControlPersonal", "На другом устройстве откройте «Мои устройства», нажмите «Добавить устройство» и выберите присоединение.", "On the other device, open My devices, press Add device and choose to join.", "На іншому пристрої відкрийте «Мої пристрої», натисніть «Додати пристрій» і виберіть приєднання.", "Öffnen Sie auf dem anderen Gerät «Meine Geräte», tippen Sie auf «Gerät hinzufügen» und wählen Sie das Verbinden.",
+             "Sull'altro dispositivo apri I miei dispositivi, premi Aggiungi dispositivo e scegli di collegarlo.", "En el otro dispositivo, abre Mis dispositivos, pulsa Añadir dispositivo y elige unirlo.", "Sur l'autre appareil, ouvrez Mes appareils, appuyez sur Ajouter un appareil et choisissez de le joindre.", "No outro dispositivo, abra Meus dispositivos, toque em Adicionar dispositivo e escolha juntar.",
+             "على الجهاز الآخر، افتح أجهزتي واضغط إضافة جهاز واختر الانضمام.", "दूसरे डिवाइस पर मेरे डिवाइस खोलें, डिवाइस जोड़ें दबाएँ और जुड़ना चुनें।", "অন্য ডিভাইসে আমার ডিভাইসগুলো খুলুন, ডিভাইস যোগ করুন চাপুন এবং যুক্ত হওয়া বেছে নিন।", "دوسرے آلے پر میرے آلات کھولیں، آلہ شامل کریں دبائیں اور شامل ہونا منتخب کریں۔", "在另一台设备上打开「我的设备」，点按「添加设备」并选择加入。")
+        AddC("ExternalControlPersonal", "На другом устройстве отсканируйте код, показанный здесь.", "On the other device, scan the code shown here.", "На іншому пристрої відскануйте код, показаний тут.", "Scannen Sie mit dem anderen Gerät den hier angezeigten Code.",
+             "Con l'altro dispositivo scansiona il codice mostrato qui.", "Con el otro dispositivo, escanea el código que se muestra aquí.", "Avec l'autre appareil, scannez le code affiché ici.", "No outro dispositivo, leia o código mostrado aqui.",
+             "على الجهاز الآخر، امسح الرمز المعروض هنا.", "दूसरे डिवाइस से यहाँ दिख रहा कोड स्कैन करें।", "অন্য ডিভাইস দিয়ে এখানে দেখানো কোডটি স্ক্যান করুন।", "دوسرے آلے سے یہاں دکھایا گیا کوڈ اسکین کریں۔", "用另一台设备扫描此处显示的代码。")
+        AddC("ExternalControlPersonal", "Сохраните файл связки и откройте его на другом устройстве.", "Save the link file and open it on the other device.", "Збережіть файл зв'язки та відкрийте його на іншому пристрої.", "Speichern Sie die Verknüpfungsdatei und öffnen Sie sie auf dem anderen Gerät.",
+             "Salva il file di collegamento e aprilo sull'altro dispositivo.", "Guarda el archivo de vinculación y ábrelo en el otro dispositivo.", "Enregistrez le fichier d'association et ouvrez-le sur l'autre appareil.", "Salve o arquivo de vínculo e abra-o no outro dispositivo.",
+             "احفظ ملف الربط وافتحه على الجهاز الآخر.", "लिंक फ़ाइल सहेजें और उसे दूसरे डिवाइस पर खोलें।", "লিঙ্ক ফাইলটি সংরক্ষণ করে অন্য ডিভাইসে খুলুন।", "لنک فائل محفوظ کریں اور اسے دوسرے آلے پر کھولیں۔", "保存关联文件，并在另一台设备上打开它。")
+        AddC("ExternalControlPersonal", "На уже связанном устройстве откройте «Мои устройства» и нажмите «Добавить устройство» - сразу откроется QR-код и кнопка сохранения файла связки.", "On a device that is already linked, open My devices and press Add device - it shows the QR code and the button to save a link file right away.", "На вже пов'язаному пристрої відкрийте «Мої пристрої» та натисніть «Додати пристрій» - одразу відкриється QR-код і кнопка збереження файлу зв'язки.", "Öffnen Sie auf einem bereits verknüpften Gerät «Meine Geräte» und tippen Sie auf «Gerät hinzufügen» - der QR-Code und die Schaltfläche zum Speichern einer Verknüpfungsdatei erscheinen sofort.",
+             "Su un dispositivo già collegato apri I miei dispositivi e premi Aggiungi dispositivo - vengono mostrati subito il codice QR e il pulsante per salvare il file di collegamento.", "En un dispositivo ya vinculado, abre Mis dispositivos y pulsa Añadir dispositivo - se muestran de inmediato el código QR y el botón para guardar el archivo de vinculación.", "Sur un appareil déjà associé, ouvrez Mes appareils et appuyez sur Ajouter un appareil - le code QR et le bouton permettant d'enregistrer un fichier d'association s'affichent immédiatement.", "Em um dispositivo já vinculado, abra Meus dispositivos e toque em Adicionar dispositivo - o código QR e o botão para salvar o arquivo de vínculo aparecem imediatamente.",
+             "على جهاز مرتبط بالفعل، افتح أجهزتي واضغط إضافة جهاز - يظهر رمز QR وزر حفظ ملف الربط مباشرة.", "पहले से लिंक किए गए डिवाइस पर मेरे डिवाइस खोलें और डिवाइस जोड़ें दबाएँ - QR कोड और लिंक फ़ाइल सहेजने का बटन तुरंत दिखाई देता है।", "আগে থেকে লিঙ্ক করা ডিভাইসে আমার ডিভাইসগুলো খুলুন এবং ডিভাইস যোগ করুন চাপুন - সাথে সাথে QR কোড ও লিঙ্ক ফাইল সংরক্ষণের বোতাম দেখা যাবে।", "پہلے سے منسلک آلے پر میرے آلات کھولیں اور آلہ شامل کریں دبائیں - فوراً QR کوڈ اور لنک فائل محفوظ کرنے کا بٹن دکھائی دیتا ہے۔", "在已关联的设备上打开「我的设备」并点按「添加设备」 - 会立即显示二维码和保存关联文件的按钮。")
+        AddC("ExternalControlPersonal", "Этим устройством отсканируйте код, показанный на другом.", "With this device, scan the code shown on the other one.", "Цим пристроєм відскануйте код, показаний на іншому.", "Scannen Sie mit diesem Gerät den Code, den das andere anzeigt.",
+             "Con questo dispositivo scansiona il codice mostrato sull'altro.", "Con este dispositivo, escanea el código que muestra el otro.", "Avec cet appareil, scannez le code affiché sur l'autre.", "Com este dispositivo, leia o código mostrado no outro.",
+             "بهذا الجهاز، امسح الرمز المعروض على الجهاز الآخر.", "इस डिवाइस से दूसरे डिवाइस पर दिख रहा कोड स्कैन करें।", "এই ডিভাইস দিয়ে অন্যটিতে দেখানো কোডটি স্ক্যান করুন।", "اس آلے سے دوسرے آلے پر دکھایا گیا کوڈ اسکین کریں۔", "用此设备扫描另一台设备上显示的代码。")
+        AddC("ExternalControlPersonal", "Здесь откройте файл связки, сохранённый на другом устройстве.", "Here, open the link file saved on the other device.", "Тут відкрийте файл зв'язки, збережений на іншому пристрої.", "Öffnen Sie hier die auf dem anderen Gerät gespeicherte Verknüpfungsdatei.",
+             "Qui apri il file di collegamento salvato sull'altro dispositivo.", "Aquí, abre el archivo de vinculación guardado en el otro dispositivo.", "Ici, ouvrez le fichier d'association enregistré sur l'autre appareil.", "Aqui, abra o arquivo de vínculo salvo no outro dispositivo.",
+             "هنا، افتح ملف الربط المحفوظ على الجهاز الآخر.", "यहाँ दूसरे डिवाइस पर सहेजी गई लिंक फ़ाइल खोलें।", "এখানে অন্য ডিভাইসে সংরক্ষিত লিঙ্ক ফাইলটি খুলুন।", "یہاں دوسرے آلے پر محفوظ کی گئی لنک فائل کھولیں۔", "在此打开另一台设备上保存的关联文件。")
+        AddC("ExternalControlPersonal", "Далее", "Next", "Далі", "Weiter",
+             "Avanti", "Siguiente", "Suivant", "Avançar",
+             "التالي", "आगे", "পরবর্তী", "اگلا", "下一步")
+        AddC("ExternalControlPersonal", "Назад", "Back", "Назад", "Zurück",
+             "Indietro", "Atrás", "Retour", "Voltar",
+             "رجوع", "पीछे", "পিছনে", "واپس", "上一步")
+        AddC("ExternalControlPersonal", "Показать QR-код", "Show QR code", "Показати QR-код", "QR-Code anzeigen",
+             "Mostra codice QR", "Mostrar código QR", "Afficher le code QR", "Mostrar código QR",
+             "عرض رمز QR", "QR कोड दिखाएँ", "QR কোড দেখান", "QR کوڈ دکھائیں", "显示二维码")
+        AddC("ExternalControlPersonal", "Сканировать QR-код", "Scan QR code", "Сканувати QR-код", "QR-Code scannen",
+             "Scansiona codice QR", "Escanear código QR", "Scanner le code QR", "Ler código QR",
+             "مسح رمز QR", "QR कोड स्कैन करें", "QR কোড স্ক্যান করুন", "QR کوڈ اسکین کریں", "扫描二维码")
+        AddC("ExternalControlPersonal", "Код или файл связки", "Link code or file", "Код або файл зв'язки", "Verknüpfungscode oder -datei",
+             "Codice o file di collegamento", "Código o archivo de vinculación", "Code ou fichier d'association", "Código ou arquivo de vínculo",
+             "رمز الربط أو ملفه", "लिंक कोड या फ़ाइल", "লিঙ্ক কোড বা ফাইল", "لنک کوڈ یا فائل", "关联代码或文件")
         AddC("ExternalControlPersonal", "Ваши связанные устройства смогут открывать файлы на этом устройстве и управлять им.", "Your linked devices will be able to open the files on this one and control it.", "Ваші пов'язані пристрої зможуть відкривати файли на цьому пристрої та керувати ним.", "Ihre verknüpften Geräte können die Dateien auf diesem Gerät öffnen und es steuern.",
              "I tuoi dispositivi collegati potranno aprire i file su questo dispositivo e controllarlo.", "Tus dispositivos vinculados podrán abrir los archivos de este dispositivo y controlarlo.", "Vos appareils associés pourront ouvrir les fichiers de cet appareil et le contrôler.", "Seus dispositivos vinculados poderão abrir os arquivos deste dispositivo e controlá-lo.",
              "ستتمكن أجهزتك المرتبطة من فتح الملفات على هذا الجهاز والتحكم فيه.", "आपके लिंक किए गए डिवाइस इस डिवाइस पर फ़ाइलें खोल सकेंगे और इसे नियंत्रित कर सकेंगे।", "আপনার লিঙ্ক করা ডিভাইসগুলো এই ডিভাইসের ফাইল খুলতে এবং এটি নিয়ন্ত্রণ করতে পারবে।", "آپ کے منسلک آلات اس آلے پر فائلیں کھول سکیں گے اور اسے کنٹرول کر سکیں گے۔", "你的已关联设备将能够打开此设备上的文件并控制它。")
+        AddC("ExternalControlPersonal", "Облачный диск", "Cloud drive", "Хмарний диск", "Cloud-Laufwerk",
+             "Unità cloud", "Unidad en la nube", "Lecteur cloud", "Unidade na nuvem",
+             "محرك سحابي", "क्लाउड ड्राइव", "ক্লাউড ড্রাইভ", "کلاؤڈ ڈرائیو",
+             "云端硬盘")
+        AddC("ExternalControlPersonal", "Это облачный диск. Другие ваши устройства откроют его только после вашего разрешения.", "This is a cloud drive. Your other devices can open it only after you allow it.", "Це хмарний диск. Інші ваші пристрої відкриють його лише після вашого дозволу.", "Dies ist ein Cloud-Laufwerk. Ihre anderen Geräte können es erst öffnen, wenn Sie es erlauben.",
+             "Questa è un'unità cloud. Gli altri tuoi dispositivi possono aprirla solo dopo il tuo consenso.", "Esta es una unidad en la nube. Tus otros dispositivos solo podrán abrirla si lo permites.", "Ceci est un lecteur cloud. Vos autres appareils ne peuvent l'ouvrir qu'après votre accord.", "Esta é uma unidade na nuvem. Seus outros dispositivos só poderão abri-la se você permitir.",
+             "هذا محرك سحابي. لا يمكن لأجهزتك الأخرى فتحه إلا بعد سماحك.", "यह क्लाउड ड्राइव है। आपके दूसरे डिवाइस इसे आपकी अनुमति के बाद ही खोल सकते हैं।", "এটি একটি ক্লাউড ড্রাইভ। আপনি অনুমতি দিলেই কেবল আপনার অন্য ডিভাইসগুলো এটি খুলতে পারবে।", "یہ کلاؤڈ ڈرائیو ہے۔ آپ کے دوسرے آلات اسے آپ کی اجازت کے بعد ہی کھول سکتے ہیں۔",
+             "这是云端硬盘。只有在您允许后，您的其他设备才能打开它。")
+        AddC("ExternalControlPersonal", "Открыть моим устройствам", "Open to my devices", "Відкрити моїм пристроям", "Für meine Geräte öffnen",
+             "Apri ai miei dispositivi", "Abrir a mis dispositivos", "Ouvrir à mes appareils", "Abrir aos meus dispositivos",
+             "افتح لأجهزتي", "मेरे डिवाइसों के लिए खोलें", "আমার ডিভাইসগুলোর জন্য খুলুন", "میرے آلات کے لیے کھولیں",
+             "向我的设备开放")
         AddC("ExternalControlPersonal", "Отсканируйте этот QR-код на новом устройстве.", "Scan this QR code on the new device.", "Відскануйте цей QR-код на новому пристрої.", "Scannen Sie diesen QR-Code auf dem neuen Gerät.",
              "Scansiona questo codice QR sul nuovo dispositivo.", "Escanea este código QR en el nuevo dispositivo.", "Scannez ce code QR sur le nouvel appareil.", "Escaneie este código QR no novo dispositivo.",
              "امسح رمز QR هذا على الجهاز الجديد.", "नए डिवाइस पर इस QR कोड को स्कैन करें।", "নতুন ডিভাইসে এই QR কোডটি স্ক্যান করুন।", "نئے آلے پر اس QR کوڈ کو اسکین کریں۔", "在新设备上扫描此二维码。")
@@ -954,6 +1063,9 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPersonal", "Добавлено в ваши устройства: {0}.", "Added to your devices: {0}.", "Додано до ваших пристроїв: {0}.", "Zu Ihren Geräten hinzugefügt: {0}.",
              "Aggiunti ai tuoi dispositivi: {0}.", "Añadidos a tus dispositivos: {0}.", "Ajoutés à vos appareils : {0}.", "Adicionados aos seus dispositivos: {0}.",
              "تمت إضافتهم إلى أجهزتك: {0}.", "आपके डिवाइस में जोड़े गए: {0}।", "আপনার ডিভাইসে যোগ করা হয়েছে: {0}।", "آپ کے آلات میں شامل کیے گئے: {0}۔", "已添加到你的设备：{0}。")
+        AddC("ExternalControlPersonal", "Показать", "Show", "Показати", "Anzeigen",
+             "Mostra", "Mostrar", "Afficher", "Mostrar",
+             "عرض", "दिखाएँ", "দেখান", "دکھائیں", "显示")
         AddC("ExternalControlPersonal", "Программа {0} на этом устройстве присоединилась к вашим устройствам.", "{0} on this device joined your devices.", "Програма {0} на цьому пристрої приєдналася до ваших пристроїв.", "{0} auf diesem Gerät ist Ihren Geräten beigetreten.",
              "{0} su questo dispositivo si è unito ai tuoi dispositivi.", "{0} en este dispositivo se unió a tus dispositivos.", "{0} sur cet appareil a rejoint vos appareils.", "{0} neste dispositivo entrou nos seus dispositivos.",
              "انضم {0} على هذا الجهاز إلى أجهزتك.", "इस डिवाइस पर {0} आपके डिवाइस में शामिल हो गया।", "এই ডিভাইসে {0} আপনার ডিভাইসগুলোতে যুক্ত হয়েছে।", "اس آلے پر {0} آپ کے آلات میں شامل ہو گیا۔", "此设备上的 {0} 已加入你的设备。")
@@ -963,13 +1075,13 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPersonal", "Что открыто моим устройствам", "What is open to my devices", "Що відкрито моїм пристроям", "Was für meine Geräte geöffnet ist",
              "Cosa è aperto ai miei dispositivi", "Qué está abierto a mis dispositivos", "Ce qui est ouvert à mes appareils", "O que está aberto para meus dispositivos",
              "ما هو متاح لأجهزتي", "मेरे डिवाइस के लिए क्या खुला है", "আমার ডিভাইসগুলোর জন্য কী খোলা আছে", "میرے آلات کے لیے کیا کھلا ہے", "对我的设备开放的内容")
-        AddC("ExternalControlPersonal", "Открытые диски и папки", "Offered drives and folders", "Відкриті диски й теки", "Freigegebene Laufwerke und Ordner",
+        AddC("ExternalControlPersonal", "Открытые диски и папки", "Offered drives and folders", "Відкриті диски й папки", "Freigegebene Laufwerke und Ordner",
              "Unità e cartelle condivise", "Unidades y carpetas abiertas", "Lecteurs et dossiers ouverts", "Unidades e pastas abertas",
              "الأقراص والمجلدات المفتوحة", "खुले ड्राइव और फ़ोल्डर", "খোলা ড্রাইভ ও ফোল্ডার", "کھلے ڈرائیوز اور فولڈرز", "已开放的驱动器和文件夹")
         AddC("ExternalControlPersonal", "Добавить диск", "Add drive", "Додати диск", "Laufwerk hinzufügen",
              "Aggiungi unità", "Añadir unidad", "Ajouter un lecteur", "Adicionar unidade",
              "إضافة قرص", "ड्राइव जोड़ें", "ড্রাইভ যোগ করুন", "ڈرائیو شامل کریں", "添加驱动器")
-        AddC("ExternalControlPersonal", "Добавить папку", "Add folder", "Додати теку", "Ordner hinzufügen",
+        AddC("ExternalControlPersonal", "Добавить папку", "Add folder", "Додати папку", "Ordner hinzufügen",
              "Aggiungi cartella", "Añadir carpeta", "Ajouter un dossier", "Adicionar pasta",
              "إضافة مجلد", "फ़ोल्डर जोड़ें", "ফোল্ডার যোগ করুন", "فولڈر شامل کریں", "添加文件夹")
         AddC("ExternalControlPersonal", "Переименовать", "Rename", "Перейменувати", "Umbenennen",
@@ -993,6 +1105,42 @@ Partial Public NotInheritable Class Localization
         AddC("ExternalControlPersonal", "Вашим связанным устройствам ничего не открыто.", "Nothing is open to your linked devices.", "Вашим пов'язаним пристроям нічого не відкрито.", "Für Ihre verknüpften Geräte ist nichts geöffnet.",
              "Nulla è aperto ai tuoi dispositivi collegati.", "No hay nada abierto a tus dispositivos vinculados.", "Rien n'est ouvert à vos appareils associés.", "Nada está aberto para seus dispositivos vinculados.",
              "لا يوجد شيء مفتوح لأجهزتك المرتبطة.", "आपके लिंक किए गए डिवाइस के लिए कुछ भी खुला नहीं है।", "আপনার লিঙ্ক করা ডিভাইসগুলোর জন্য কিছুই খোলা নেই।", "آپ کے منسلک آلات کے لیے کچھ بھی کھلا نہیں ہے۔", "没有对你的已关联设备开放任何内容。")
+        AddC("ExternalControlPersonal", "Это устройство выпало из списка ваших связанных устройств и больше не может их открывать. Свяжите его снова.", "This device fell out of your linked devices and can no longer open them. Link it again.", "Цей пристрій випав зі списку ваших пов'язаних пристроїв і більше не може їх відкривати. Пов'яжіть його знову.", "Dieses Gerät ist aus Ihren verknüpften Geräten herausgefallen und kann sie nicht mehr öffnen. Verknüpfen Sie es erneut.",
+             "Questo dispositivo è uscito dai tuoi dispositivi collegati e non può più aprirli. Collegalo di nuovo.", "Este dispositivo salió de tus dispositivos vinculados y ya no puede abrirlos. Vincúlalo de nuevo.", "Cet appareil a quitté vos appareils associés et ne peut plus les ouvrir. Associez-le de nouveau.", "Este dispositivo saiu dos seus dispositivos vinculados e não pode mais abri-los. Vincule-o novamente.",
+             "خرج هذا الجهاز من أجهزتك المرتبطة ولم يعد بإمكانه فتحها. اربطه مجددا.", "यह डिवाइस आपके लिंक किए गए डिवाइसों से बाहर हो गया है और अब उन्हें नहीं खोल सकता। इसे फिर से लिंक करें।", "এই ডিভাইসটি আপনার লিঙ্ক করা ডিভাইসগুলো থেকে বাদ পড়েছে এবং আর সেগুলো খুলতে পারছে না। এটি আবার লিঙ্ক করুন।", "یہ آلہ آپ کے منسلک آلات سے نکل گیا ہے اور اب انہیں نہیں کھول سکتا۔ اسے دوبارہ منسلک کریں۔", "此设备已从你的已关联设备中脱离，无法再打开它们。请重新关联。")
+        AddC("ExternalControlPersonal", "Связать снова", "Link again", "Пов'язати знову", "Erneut verknüpfen",
+             "Collega di nuovo", "Vincular de nuevo", "Associer de nouveau", "Vincular novamente",
+             "إعادة الربط", "फिर से लिंक करें", "আবার লিঙ্ক করুন", "دوبارہ منسلک کریں", "重新关联")
+        AddC("ExternalControlPersonal", "Удалить {0} из ваших устройств?", "Remove {0} from your devices?", "Вилучити {0} із ваших пристроїв?", "{0} aus Ihren Geräten entfernen?",
+             "Rimuovere {0} dai tuoi dispositivi?", "¿Quitar {0} de tus dispositivos?", "Retirer {0} de vos appareils ?", "Remover {0} dos seus dispositivos?",
+             "هل تريد إزالة {0} من أجهزتك؟", "क्या {0} को अपने डिवाइसों से हटाएं?", "আপনার ডিভাইসগুলো থেকে {0} সরাবেন?", "کیا {0} کو اپنے آلات سے ہٹائیں؟", "要从你的设备中移除 {0} 吗？")
+        AddC("ExternalControlPersonal", "Оно больше не сможет открывать ваши файлы. Чтобы вернуть его, нужно будет связать его снова.", "It will no longer open your files. To bring it back you will have to link it again.", "Він більше не зможе відкривати ваші файли. Щоб повернути його, потрібно буде пов'язати його знову.", "Es kann Ihre Dateien nicht mehr öffnen. Um es zurückzubringen, müssen Sie es erneut verknüpfen.",
+             "Non potrà più aprire i tuoi file. Per riportarlo indietro dovrai collegarlo di nuovo.", "Ya no podrá abrir tus archivos. Para volver a añadirlo tendrás que vincularlo de nuevo.", "Il ne pourra plus ouvrir vos fichiers. Pour le remettre, vous devrez l'associer de nouveau.", "Ele não poderá mais abrir seus arquivos. Para trazê-lo de volta, você terá que vinculá-lo novamente.",
+             "لن يتمكن بعد الآن من فتح ملفاتك. لإعادته سيتعين عليك ربطه مجددا.", "यह अब आपकी फ़ाइलें नहीं खोल सकेगा। इसे वापस लाने के लिए आपको इसे फिर से लिंक करना होगा।", "এটি আর আপনার ফাইল খুলতে পারবে না। এটিকে ফিরিয়ে আনতে হলে আবার লিঙ্ক করতে হবে।", "یہ اب آپ کی فائلیں نہیں کھول سکے گا۔ اسے واپس لانے کے لیے آپ کو اسے دوبارہ منسلک کرنا ہوگا۔", "它将无法再打开你的文件。如需恢复，你必须重新关联它。")
+        AddC("ExternalControlPersonal", "Устройство {0} удалено из ваших устройств.", "{0} was removed from your devices.", "Пристрій {0} вилучено з ваших пристроїв.", "{0} wurde aus Ihren Geräten entfernt.",
+             "{0} è stato rimosso dai tuoi dispositivi.", "{0} se quitó de tus dispositivos.", "{0} a été retiré de vos appareils.", "{0} foi removido dos seus dispositivos.",
+             "تمت إزالة {0} من أجهزتك.", "{0} को आपके डिवाइसों से हटा दिया गया।", "{0} আপনার ডিভাইসগুলো থেকে সরানো হয়েছে।", "{0} کو آپ کے آلات سے ہٹا دیا گیا۔", "{0} 已从你的设备中移除。")
+        AddC("ExternalControlPersonal", "Менеджер общего доступа на этом компьютере использует другую учётную запись, поэтому ваши другие устройства не смогут открыть здесь файлы.", "Share Manager on this computer uses another account, so your other devices cannot open files here", "Менеджер спільного доступу на цьому комп'ютері використовує інший обліковий запис, тому ваші інші пристрої не зможуть відкрити тут файли.", "Der Freigabe-Manager auf diesem Computer verwendet ein anderes Konto, sodass Ihre anderen Geräte hier keine Dateien öffnen können.",
+             "Share Manager su questo computer utilizza un altro account, quindi gli altri tuoi dispositivi non possono aprire i file qui.", "Share Manager en este equipo usa otra cuenta, por lo que tus otros dispositivos no pueden abrir archivos aquí.", "Share Manager sur cet ordinateur utilise un autre compte, vos autres appareils ne peuvent donc pas ouvrir de fichiers ici.", "O Gerenciador de Compartilhamento neste computador usa outra conta, portanto seus outros dispositivos não podem abrir arquivos aqui.",
+             "يستخدم مدير المشاركة على هذا الكمبيوتر حسابًا آخر، لذلك لا يمكن لأجهزتك الأخرى فتح الملفات هنا.", "इस कंप्यूटर पर Share Manager दूसरा खाता उपयोग कर रहा है, इसलिए आपके अन्य डिवाइस यहाँ फ़ाइलें नहीं खोल सकते।", "এই কম্পিউটারে Share Manager অন্য একটি অ্যাকাউন্ট ব্যবহার করছে, তাই আপনার অন্য ডিভাইসগুলো এখানকার ফাইল খুলতে পারবে না।", "اس کمپیوٹر پر Share Manager دوسرا اکاؤنٹ استعمال کر رہا ہے، اس لیے آپ کے دوسرے آلات یہاں فائلیں نہیں کھول سکتے۔", "此电脑上的共享管理器正在使用另一个账户，因此你的其他设备无法打开这里的文件。")
+        AddC("ExternalControlPersonal", "Использовать мои устройства и здесь", "Use my devices here too", "Використовувати мої пристрої й тут", "Meine Geräte auch hier verwenden",
+             "Usa i miei dispositivi anche qui", "Usar mis dispositivos aquí también", "Utiliser mes appareils ici aussi", "Usar meus dispositivos aqui também",
+             "استخدام أجهزتي هنا أيضًا", "मेरे डिवाइस यहाँ भी उपयोग करें", "আমার ডিভাইসগুলো এখানেও ব্যবহার করুন", "میرے آلات یہاں بھی استعمال کریں", "也在这里使用我的设备")
+        AddC("ExternalControlPersonal", "Повторяющиеся старые записи", "Earlier duplicate records", "Повторювані старі записи", "Ältere doppelte Einträge",
+             "Vecchie voci duplicate", "Registros duplicados antiguos", "Anciens doublons", "Registros duplicados antigos",
+             "سجلات مكررة قديمة", "पुराने डुप्लिकेट रिकॉर्ड", "পুরনো ডুপ্লিকেট রেকর্ড", "پرانے ڈپلیکیٹ ریکارڈز", "较早的重复记录")
+        AddC("ExternalControlPersonal", "Очистить старые записи", "Clean up old records", "Очистити старі записи", "Alte Einträge bereinigen",
+             "Pulisci le vecchie voci", "Limpiar registros antiguos", "Nettoyer les anciens enregistrements", "Limpar registros antigos",
+             "تنظيف السجلات القديمة", "पुराने रिकॉर्ड साफ़ करें", "পুরনো রেকর্ড পরিষ্কার করুন", "پرانے ریکارڈز صاف کریں", "清理旧记录")
+        AddC("ExternalControlPersonal", "Удалить старые записи ({0})?", "Remove {0} old records?", "Вилучити старі записи ({0})?", "{0} alte Einträge entfernen?",
+             "Rimuovere {0} vecchie voci?", "¿Quitar {0} registros antiguos?", "Retirer {0} anciens enregistrements ?", "Remover {0} registros antigos?",
+             "هل تريد إزالة {0} من السجلات القديمة؟", "क्या {0} पुराने रिकॉर्ड हटाएँ?", "{0}টি পুরনো রেকর্ড সরাবেন?", "کیا {0} پرانے ریکارڈز ہٹائیں؟", "要移除 {0} 条旧记录吗？")
+        AddC("ExternalControlPersonal", "Эти записи давно не выходили в сеть и не связаны с вашими устройствами. Они будут удалены из учётной записи.", "These records have been offline for a long time and are not linked to your devices. They will be removed from the account.", "Ці записи давно не виходили в мережу й не пов'язані з вашими пристроями. Їх буде вилучено з облікового запису.", "Diese Einträge waren lange offline und sind nicht mit Ihren Geräten verknüpft. Sie werden aus dem Konto entfernt.",
+             "Queste voci sono offline da molto tempo e non sono collegate ai tuoi dispositivi. Verranno rimosse dall'account.", "Estos registros llevan mucho tiempo sin conexión y no están vinculados a tus dispositivos. Se quitarán de la cuenta.", "Ces enregistrements sont hors ligne depuis longtemps et ne sont pas associés à vos appareils. Ils seront retirés du compte.", "Estes registros estão offline há muito tempo e não estão vinculados aos seus dispositivos. Eles serão removidos da conta.",
+             "هذه السجلات غير متصلة منذ وقت طويل وغير مرتبطة بأجهزتك. ستتم إزالتها من الحساب.", "ये रिकॉर्ड लंबे समय से ऑफ़लाइन हैं और आपके डिवाइसों से लिंक नहीं हैं। इन्हें खाते से हटा दिया जाएगा।", "এই রেকর্ডগুলো অনেক দিন ধরে অফলাইনে আছে এবং আপনার ডিভাইসগুলোর সাথে লিঙ্ক করা নেই। এগুলো অ্যাকাউন্ট থেকে সরিয়ে দেওয়া হবে।", "یہ ریکارڈز طویل عرصے سے آف لائن ہیں اور آپ کے آلات سے منسلک نہیں ہیں۔ انہیں اکاؤنٹ سے ہٹا دیا جائے گا۔", "这些记录已离线很久，且未与你的设备关联。它们将从账户中移除。")
+        AddC("ExternalControlPersonal", "Удалено старых записей: {0}.", "Removed old records: {0}.", "Вилучено старих записів: {0}.", "Entfernte alte Einträge: {0}.",
+             "Vecchie voci rimosse: {0}.", "Registros antiguos quitados: {0}.", "Anciens enregistrements retirés : {0}.", "Registros antigos removidos: {0}.",
+             "تمت إزالة السجلات القديمة: {0}.", "हटाए गए पुराने रिकॉर्ड: {0}।", "সরানো পুরনো রেকর্ড: {0}।", "ہٹائے گئے پرانے ریکارڈز: {0}۔", "已移除旧记录：{0}。")
 
         ' FMSWIN-1321 / FMSWIN-1379: the elevation warning, said by both programs.
         Add("Программа работает с правами администратора, поэтому команды с другого устройства отклоняются (кроме списка команд, версии и управления устройством без терминала). Перезапустите её без этих прав. Если контроль учётных записей Windows (UAC) выключен, сначала включите его и перезагрузите компьютер.",
@@ -1008,6 +1156,771 @@ Partial Public NotInheritable Class Localization
             "এই প্রোগ্রামটি অ্যাডমিনিস্ট্রেটর অধিকার নিয়ে চলছে, তাই অন্য ডিভাইস থেকে আসা কমান্ড প্রত্যাখ্যান করা হয় (কমান্ডের তালিকা, সংস্করণ এবং টার্মিনাল ছাড়া ডিভাইস নিয়ন্ত্রণ বাদে)। এই অধিকার ছাড়া এটি আবার চালু করুন। Windows ব্যবহারকারী অ্যাকাউন্ট নিয়ন্ত্রণ (UAC) বন্ধ থাকলে আগে সেটি চালু করে কম্পিউটার রিস্টার্ট করুন।",
             "یہ پروگرام منتظم کے اختیارات کے ساتھ چل رہا ہے، اس لیے دوسرے آلے سے آنے والی کمانڈز مسترد کر دی جاتی ہیں (کمانڈز کی فہرست، ورژن اور ٹرمینل کے بغیر آلے کے کنٹرول کے علاوہ)۔ اسے ان اختیارات کے بغیر دوبارہ شروع کریں۔ اگر Windows کا یوزر اکاؤنٹ کنٹرول (UAC) بند ہے تو پہلے اسے آن کریں اور کمپیوٹر کو دوبارہ شروع کریں۔",
             "本程序正以管理员权限运行，因此会拒绝来自其他设备的命令（命令列表、版本和无终端的设备控制除外）。请在不带这些权限的情况下重新启动程序。如果 Windows 用户帐户控制（UAC）已关闭，请先开启它并重启计算机。")
+
+        ' FMSWIN-1446: why linking by a link failed, said by both programs (LinkJoinFailureText below).
+        Add("Ссылка уже использована или её срок истёк. Попросите новую.",
+            "This link has already been used or has expired. Ask for a new one.",
+            "Посилання вже використано або термін його дії минув. Попросіть нове.",
+            "Dieser Link wurde bereits verwendet oder ist abgelaufen. Bitten Sie um einen neuen.",
+            "Questo link è già stato usato o è scaduto. Chiedine uno nuovo.",
+            "Este enlace ya se ha usado o ha caducado. Pide uno nuevo.",
+            "Ce lien a déjà été utilisé ou a expiré. Demandez-en un nouveau.",
+            "Este link já foi usado ou expirou. Peça um novo.",
+            "استُخدم هذا الرابط من قبل أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
+            "यह लिंक पहले ही इस्तेमाल हो चुका है या इसकी समय सीमा समाप्त हो गई है। नया लिंक माँगें।",
+            "এই লিংকটি আগেই ব্যবহার করা হয়েছে অথবা এর মেয়াদ শেষ হয়ে গেছে। নতুন লিংক চান।",
+            "یہ لنک پہلے ہی استعمال ہو چکا ہے یا اس کی میعاد ختم ہو گئی ہے۔ نیا لنک مانگیں۔",
+            "此链接已被使用或已过期。请索取新链接。")
+        Add("Этот компьютер числится в другой учётной записи этого сервера. Попросите новую ссылку и повторите.",
+            "This computer is registered to another account on this server. Ask for a new link and try again.",
+            "Цей комп'ютер записано в іншому обліковому записі цього сервера. Попросіть нове посилання та повторіть.",
+            "Dieser Computer ist auf diesem Server einem anderen Konto zugeordnet. Bitten Sie um einen neuen Link und versuchen Sie es erneut.",
+            "Questo computer risulta registrato in un altro account di questo server. Chiedi un nuovo link e riprova.",
+            "Este equipo figura en otra cuenta de este servidor. Pide un enlace nuevo y vuelve a intentarlo.",
+            "Cet ordinateur est enregistré dans un autre compte de ce serveur. Demandez un nouveau lien et réessayez.",
+            "Este computador está registrado em outra conta deste servidor. Peça um novo link e tente novamente.",
+            "هذا الكمبيوتر مسجل في حساب آخر على هذا الخادم. اطلب رابطًا جديدًا وأعد المحاولة.",
+            "यह कंप्यूटर इस सर्वर के किसी दूसरे खाते में दर्ज है। नया लिंक माँगें और फिर कोशिश करें।",
+            "এই কম্পিউটারটি এই সার্ভারের অন্য একটি অ্যাকাউন্টে নথিভুক্ত। নতুন লিংক চান এবং আবার চেষ্টা করুন।",
+            "یہ کمپیوٹر اس سرور کے کسی دوسرے اکاؤنٹ میں درج ہے۔ نیا لنک مانگیں اور دوبارہ کوشش کریں۔",
+            "此计算机登记在本服务器的另一个账户下。请索取新链接后重试。")
+
+        ' FMSWIN-1489: the link window of both programs - two ways of one step, carrying the link file, the "Done" window.
+        Add("Либо так. {0}", "Either this way. {0}", "Або так. {0}", "Entweder so. {0}",
+            "O così. {0}", "O bien así. {0}", "Soit ainsi. {0}", "Ou deste jeito. {0}",
+            "إما هكذا. {0}", "या तो इस तरह। {0}", "হয় এভাবে। {0}", "یا تو اس طرح۔ {0}", "方法一：{0}")
+        Add("Или так. {0}", "Or this way. {0}", "Чи так. {0}", "Oder so. {0}",
+            "Oppure così. {0}", "O de esta otra forma. {0}", "Soit comme ceci. {0}", "Ou deste outro jeito. {0}",
+            "أو هكذا. {0}", "या फिर इस तरह। {0}", "অথবা এভাবে। {0}", "یا پھر اس طرح۔ {0}", "方法二：{0}")
+        Add("Перенесите файл на другое устройство флешкой, через мессенджер или почтой. На компьютере откройте его там двойным щелчком.",
+            "Take the file to the other device on a USB stick, through a messenger or by mail. On a computer, double-click it there.",
+            "Перенесіть файл на інший пристрій флешкою, через месенджер або поштою. На комп'ютері відкрийте його там подвійним клацанням.",
+            "Bringen Sie die Datei per USB-Stick, Messenger oder E-Mail auf das andere Gerät. Auf einem Computer öffnen Sie sie dort mit einem Doppelklick.",
+            "Porta il file sull'altro dispositivo con una chiavetta USB, un'app di messaggistica o per e-mail. Su un computer, aprilo lì con un doppio clic.",
+            "Lleva el archivo al otro dispositivo en una memoria USB, por mensajería o por correo. En un equipo, ábrelo allí con doble clic.",
+            "Transférez le fichier sur l'autre appareil avec une clé USB, une messagerie ou par e-mail. Sur un ordinateur, ouvrez-le là-bas d'un double-clic.",
+            "Leve o arquivo para o outro dispositivo em um pen drive, por mensagem ou por e-mail. Em um computador, abra-o lá com um clique duplo.",
+            "انقل الملف إلى الجهاز الآخر على ذاكرة USB أو عبر تطبيق مراسلة أو بالبريد الإلكتروني. على الكمبيوتر افتحه هناك بنقرة مزدوجة.",
+            "फ़ाइल को दूसरे डिवाइस पर USB ड्राइव, मैसेंजर या ईमेल से ले जाएँ। कंप्यूटर पर उसे वहाँ डबल-क्लिक करके खोलें।",
+            "ফাইলটি USB ড্রাইভ, মেসেঞ্জার বা ইমেলে অন্য ডিভাইসে নিয়ে যান। কম্পিউটারে সেখানে ডাবল-ক্লিক করে এটি খুলুন।",
+            "فائل کو USB ڈرائیو، میسنجر یا ای میل کے ذریعے دوسرے آلے پر لے جائیں۔ کمپیوٹر پر اسے وہاں ڈبل کلک سے کھولیں۔",
+            "用 U 盘、聊天软件或邮件把文件带到另一台设备。在电脑上，到那里双击打开它。")
+        Add("Файл сохранён: {0}. Откройте его на другом устройстве: он сработает один раз.",
+            "File saved: {0}. Open it on the other device: it works once.",
+            "Файл збережено: {0}. Відкрийте його на іншому пристрої: він спрацює один раз.",
+            "Datei gespeichert: {0}. Öffnen Sie sie auf dem anderen Gerät: Sie funktioniert nur einmal.",
+            "File salvato: {0}. Aprilo sull'altro dispositivo: funziona una sola volta.",
+            "Archivo guardado: {0}. Ábrelo en el otro dispositivo: funciona una sola vez.",
+            "Fichier enregistré : {0}. Ouvrez-le sur l'autre appareil : il ne fonctionne qu'une fois.",
+            "Arquivo salvo: {0}. Abra-o no outro dispositivo: ele funciona uma única vez.",
+            "تم حفظ الملف: {0}. افتحه على الجهاز الآخر، فهو يعمل مرة واحدة فقط.",
+            "फ़ाइल सहेजी गई: {0}। इसे दूसरे डिवाइस पर खोलें: यह केवल एक बार काम करती है।",
+            "ফাইল সংরক্ষিত হয়েছে: {0}। অন্য ডিভাইসে এটি খুলুন: এটি একবারই কাজ করে।",
+            "فائل محفوظ ہو گئی: {0}۔ اسے دوسرے آلے پر کھولیں: یہ صرف ایک بار کام کرتی ہے۔",
+            "文件已保存：{0}。请在另一台设备上打开它：它只能使用一次。")
+        Add("Файл сохранён: {0}. Откройте его на другом устройстве до {1}: он сработает один раз.",
+            "File saved: {0}. Open it on the other device before {1}: it works once.",
+            "Файл збережено: {0}. Відкрийте його на іншому пристрої до {1}: він спрацює один раз.",
+            "Datei gespeichert: {0}. Öffnen Sie sie bis {1} auf dem anderen Gerät: Sie funktioniert nur einmal.",
+            "File salvato: {0}. Aprilo sull'altro dispositivo entro le {1}: funziona una sola volta.",
+            "Archivo guardado: {0}. Ábrelo en el otro dispositivo antes de las {1}: funciona una sola vez.",
+            "Fichier enregistré : {0}. Ouvrez-le sur l'autre appareil avant {1} : il ne fonctionne qu'une fois.",
+            "Arquivo salvo: {0}. Abra-o no outro dispositivo até {1}: ele funciona uma única vez.",
+            "تم حفظ الملف: {0}. افتحه على الجهاز الآخر قبل {1}، فهو يعمل مرة واحدة فقط.",
+            "फ़ाइल सहेजी गई: {0}। इसे {1} से पहले दूसरे डिवाइस पर खोलें: यह केवल एक बार काम करती है।",
+            "ফাইল সংরক্ষিত হয়েছে: {0}। {1}-এর আগে অন্য ডিভাইসে এটি খুলুন: এটি একবারই কাজ করে।",
+            "فائل محفوظ ہو گئی: {0}۔ اسے {1} سے پہلے دوسرے آلے پر کھولیں: یہ صرف ایک بار کام کرتی ہے۔",
+            "文件已保存：{0}。请在 {1} 之前在另一台设备上打开它：它只能使用一次。")
+        Add("Готово: устройство добавлено", "Done: the device is added", "Готово: пристрій додано", "Fertig: Das Gerät ist hinzugefügt",
+            "Fatto: il dispositivo è stato aggiunto", "Listo: el dispositivo se ha añadido", "C'est fait : l'appareil est ajouté", "Pronto: o dispositivo foi adicionado",
+            "تم: أُضيف الجهاز", "हो गया: डिवाइस जोड़ दिया गया", "হয়ে গেছে: ডিভাইসটি যোগ করা হয়েছে", "ہو گیا: آلہ شامل کر دیا گیا", "完成：设备已添加")
+        Add("Этот компьютер теперь среди ваших устройств. Его имя: {0}",
+            "This computer is now one of your devices. Its name: {0}",
+            "Цей комп'ютер тепер серед ваших пристроїв. Його ім'я: {0}",
+            "Dieser Computer gehört jetzt zu Ihren Geräten. Sein Name: {0}",
+            "Questo computer è ora tra i tuoi dispositivi. Il suo nome: {0}",
+            "Este equipo ya es uno de tus dispositivos. Su nombre: {0}",
+            "Cet ordinateur fait maintenant partie de vos appareils. Son nom : {0}",
+            "Este computador agora é um dos seus dispositivos. O nome dele: {0}",
+            "أصبح هذا الكمبيوتر من أجهزتك. اسمه: {0}",
+            "यह कंप्यूटर अब आपके डिवाइस में से एक है। इसका नाम: {0}",
+            "এই কম্পিউটারটি এখন আপনার ডিভাইসগুলোর একটি। এর নাম: {0}",
+            "یہ کمپیوٹر اب آپ کے آلات میں سے ایک ہے۔ اس کا نام: {0}",
+            "此电脑现在是你的设备之一。它的名称：{0}")
+        Add("Ваши другие устройства", "Your other devices", "Ваші інші пристрої", "Ihre anderen Geräte",
+            "Gli altri tuoi dispositivi", "Tus otros dispositivos", "Vos autres appareils", "Seus outros dispositivos",
+            "أجهزتك الأخرى", "आपके अन्य डिवाइस", "আপনার অন্য ডিভাইসগুলো", "آپ کے دوسرے آلات", "你的其他设备")
+        Add("Остальные устройства появятся в разделе «{0}», как только сервер передаст их список.",
+            "The other devices will appear under «{0}» as soon as the server sends their list.",
+            "Решта пристроїв з'явиться в розділі «{0}», щойно сервер передасть їхній список.",
+            "Die anderen Geräte erscheinen unter «{0}», sobald der Server ihre Liste sendet.",
+            "Gli altri dispositivi compariranno in «{0}» non appena il server ne invierà l'elenco.",
+            "Los demás dispositivos aparecerán en «{0}» en cuanto el servidor envíe su lista.",
+            "Les autres appareils apparaîtront dans «{0}» dès que le serveur enverra leur liste.",
+            "Os outros dispositivos aparecerão em «{0}» assim que o servidor enviar a lista deles.",
+            "ستظهر الأجهزة الأخرى في قسم «{0}» حالما يرسل الخادم قائمتها.",
+            "सर्वर से सूची मिलते ही बाकी डिवाइस «{0}» में दिखने लगेंगे।",
+            "সার্ভার তালিকা পাঠালেই অন্য ডিভাইসগুলো «{0}» অংশে দেখা যাবে।",
+            "سرور سے فہرست ملتے ہی باقی آلات «{0}» میں نظر آئیں گے۔",
+            "服务器发来列表后，其他设备就会出现在「{0}」中。")
+        Add("Открывать пока нечего: ни одно из этих устройств не разрешило доступ к своим папкам. Когда разрешит, в разделе «{0}» появится кнопка «{1}».",
+            "There is nothing to open yet: none of these devices has allowed access to its folders. When one does, the button «{1}» appears under «{0}».",
+            "Відкривати поки нічого: жоден із цих пристроїв не дозволив доступ до своїх папок. Коли дозволить, у розділі «{0}» з'явиться кнопка «{1}».",
+            "Es gibt noch nichts zu öffnen: Keines dieser Geräte hat den Zugriff auf seine Ordner erlaubt. Sobald eines ihn erlaubt, erscheint unter «{0}» die Schaltfläche «{1}».",
+            "Per ora non c'è nulla da aprire: nessuno di questi dispositivi ha consentito l'accesso alle proprie cartelle. Quando uno lo farà, in «{0}» comparirà il pulsante «{1}».",
+            "Aún no hay nada que abrir: ninguno de estos dispositivos ha permitido el acceso a sus carpetas. Cuando uno lo permita, en «{0}» aparecerá el botón «{1}».",
+            "Il n'y a encore rien à ouvrir : aucun de ces appareils n'a autorisé l'accès à ses dossiers. Dès que l'un d'eux le fera, le bouton «{1}» apparaîtra dans «{0}».",
+            "Ainda não há nada para abrir: nenhum destes dispositivos permitiu o acesso às suas pastas. Quando um permitir, o botão «{1}» aparecerá em «{0}».",
+            "لا يوجد ما يمكن فتحه بعد: لم يسمح أي من هذه الأجهزة بالوصول إلى مجلداته. عندما يسمح أحدها بذلك، سيظهر الزر «{1}» في قسم «{0}».",
+            "अभी खोलने के लिए कुछ नहीं है: इनमें से किसी डिवाइस ने अपने फ़ोल्डरों तक पहुँच की अनुमति नहीं दी है। अनुमति मिलने पर «{0}» में बटन «{1}» दिखेगा।",
+            "এখনও খোলার মতো কিছু নেই: এই ডিভাইসগুলোর কোনোটিই নিজের ফোল্ডারে প্রবেশের অনুমতি দেয়নি। অনুমতি দিলে «{0}» অংশে «{1}» বোতামটি দেখা যাবে।",
+            "ابھی کھولنے کے لیے کچھ نہیں: ان میں سے کسی آلے نے اپنے فولڈرز تک رسائی کی اجازت نہیں دی۔ اجازت ملنے پر «{0}» میں بٹن «{1}» نظر آئے گا۔",
+            "目前没有可打开的内容：这些设备都还没有允许访问自己的文件夹。允许之后，「{0}」中会出现「{1}」按钮。")
+        Add("Чьи файлы открыть?", "Whose files do you want to open?", "Чиї файли відкрити?", "Wessen Dateien öffnen?",
+            "Di chi vuoi aprire i file?", "¿De qué equipo quieres abrir los archivos?", "De quel ordinateur ouvrir les fichiers ?", "De qual computador abrir os arquivos?",
+            "ملفات أي كمبيوتر تريد فتحها؟", "किस कंप्यूटर की फ़ाइलें खोलनी हैं?", "কোন কম্পিউটারের ফাইল খুলবেন?", "کس کمپیوٹر کی فائلیں کھولنی ہیں؟", "要打开哪台电脑的文件？")
+
+        ' FMSWIN-1485: expired link QR window text and refresh action, shared by viewer and Share Manager.
+        Add("Срок действия этого кода истёк. Создайте новый код, чтобы связать устройство.",
+            "This code has expired. Create a new code to link the device.",
+            "Термін дії цього коду минув. Створіть новий код, щоб пов'язати пристрій.",
+            "Dieser Code ist abgelaufen. Erstellen Sie einen neuen Code, um das Gerät zu verknüpfen.",
+            "Questo codice è scaduto. Crea un nuovo codice per collegare il dispositivo.",
+            "Este código ha caducado. Crea un nuevo código para vincular el dispositivo.",
+            "Ce code a expiré. Créez un nouveau code pour associer l'appareil.",
+            "Este código expirou. Crie um novo código para vincular o dispositivo.",
+            "انتهت صلاحية هذا الرمز. أنشئ رمزًا جديدًا لربط الجهاز.",
+            "इस कोड की समय सीमा समाप्त हो गई है। डिवाइस को लिंक करने के लिए नया कोड बनाएँ।",
+            "এই কোডের মেয়াদ শেষ হয়ে গেছে। ডিভাইসটি লিংক করতে একটি নতুন কোড তৈরি করুন।",
+            "اس کوڈ کی میعاد ختم ہو گئی ہے۔ آلہ منسلک کرنے کے لیے نیا کوڈ بنائیں۔",
+            "此代码已过期。请创建新代码以关联设备。")
+        Add("Новый код", "New code", "Новий код", "Neuer Code",
+            "Nuovo codice", "Nuevo código", "Nouveau code", "Novo código",
+            "رمز جديد", "नया कोड", "নতুন কোড", "نیا کوڈ", "新代码")
+
+        ' FMSWIN-1488: dedicated My devices page purpose and passwordless First Steps wording.
+        Add("Ваши связанные компьютеры и телефоны, добавление устройства и доступ к их файлам.",
+            "Your linked computers and phones, adding a device, and opening their files.",
+            "Ваші пов'язані комп'ютери й телефони, додавання пристрою та доступ до їхніх файлів.",
+            "Ihre verknüpften Computer und Telefone, Hinzufügen eines Geräts und Zugriff auf deren Dateien.",
+            "I tuoi computer e telefoni collegati, aggiunta di un dispositivo e accesso ai loro file.",
+            "Tus ordenadores y teléfonos vinculados, añadir un dispositivo y abrir sus archivos.",
+            "Vos ordinateurs et téléphones associés, ajout d'un appareil et accès à leurs fichiers.",
+            "Seus computadores e telefones vinculados, adicionar um dispositivo e abrir os arquivos deles.",
+            "أجهزة الكمبيوتر والهواتف المرتبطة بك وإضافة جهاز وفتح ملفاتها.",
+            "आपके लिंक किए गए कंप्यूटर और फ़ोन, नया डिवाइस जोड़ना और उनकी फ़ाइलें खोलना।",
+            "আপনার লিঙ্ক করা কম্পিউটার ও ফোন, নতুন ডিভাইস যোগ করা এবং সেগুলোর ফাইল খোলা।",
+            "آپ کے منسلک کمپیوٹر اور فون، نیا آلہ شامل کرنا اور ان کی فائلیں کھولنا۔",
+            "您已关联的电脑和手机、添加设备以及打开它们的文件。")
+        Add("Связать с моими устройствами",
+            "Link to my devices",
+            "Пов'язати з моїми пристроями",
+            "Mit meinen Geräten verknüpfen",
+            "Collega ai miei dispositivi",
+            "Vincular con mis dispositivos",
+            "Associer à mes appareils",
+            "Vincular aos meus dispositivos",
+            "الربط بأجهزتي",
+            "मेरे डिवाइसों से लिंक करें",
+            "আমার ডিভাইসগুলোর সাথে লিঙ্ক করুন",
+            "میرے آلات سے منسلک کریں",
+            "关联到我的设备")
+        Add("Связывает этот компьютер с вашими устройствами по QR-коду или файлу связки, без ввода пароля.",
+            "Links this computer to your devices with a QR code or link file, with no password to type.",
+            "Пов'язує цей комп'ютер із вашими пристроями за QR-кодом або файлом зв'язки, без введення пароля.",
+            "Verknüpft diesen Computer per QR-Code oder Verknüpfungsdatei mit Ihren Geräten, ohne ein Passwort einzugeben.",
+            "Collega questo computer ai tuoi dispositivi con un codice QR o un file di collegamento, senza digitare password.",
+            "Vincula este ordenador con tus dispositivos mediante un código QR o un archivo de vinculación, sin escribir contraseña.",
+            "Associe cet ordinateur à vos appareils par code QR ou fichier d'association, sans mot de passe à saisir.",
+            "Vincula este computador aos seus dispositivos usando um código QR ou arquivo de vínculo, sem digitar senha.",
+            "يربط هذا الكمبيوتر بأجهزتك عبر رمز QR أو ملف ربط دون كتابة كلمة مرور.",
+            "बिना पासवर्ड लिखे QR कोड या लिंक फ़ाइल से इस कंप्यूटर को आपके डिवाइसों से लिंक करता है।",
+            "পাসওয়ার্ড না লিখেই QR কোড বা লিঙ্ক ফাইল দিয়ে এই কম্পিউটারকে আপনার ডিভাইসগুলোর সাথে লিঙ্ক করে।",
+            "پاس ورڈ لکھے بغیر QR کوڈ یا لنک فائل کے ذریعے اس کمپیوٹر کو آپ کے آلات سے منسلک کرتا ہے۔",
+            "通过二维码或关联文件将此电脑关联到您的设备，无需输入密码。")
+
+        ' FMSWIN-1493: one-time pre-link drives offer and remote folders-only row hint.
+        Add("Ваши устройства видят {0} папку этого компьютера. Открыть также все диски?",
+            "Your devices see {0} folder of this computer. Open all drives too?",
+            "Ваші пристрої бачать {0} папку цього комп'ютера. Відкрити також усі диски?",
+            "Ihre Geräte sehen {0} Ordner dieses Computers. Auch alle Laufwerke öffnen?",
+            "I tuoi dispositivi vedono {0} cartella di questo computer. Aprire anche tutte le unità?",
+            "Tus dispositivos ven {0} carpeta de este equipo. ¿Abrir también todas las unidades?",
+            "Vos appareils voient {0} dossier de cet ordinateur. Ouvrir aussi tous les lecteurs ?",
+            "Seus dispositivos veem {0} pasta deste computador. Abrir também todas as unidades?",
+            "ترى أجهزتك {0} مجلد من هذا الكمبيوتر. هل تريد فتح جميع محركات الأقراص أيضًا؟",
+            "आपके डिवाइस इस कंप्यूटर का {0} फ़ोल्डर देख सकते हैं। क्या सभी ड्राइव भी खोलें?",
+            "আপনার ডিভাইসগুলো এই কম্পিউটারের {0}টি ফোল্ডার দেখতে পায়। সব ড্রাইভও কি খুলবেন?",
+            "آپ کے آلات اس کمپیوٹر کا {0} فولڈر دیکھ سکتے ہیں۔ کیا تمام ڈرائیوز بھی کھولیں؟",
+            "您的设备可以看到此电脑的 {0} 个文件夹。是否同时打开所有驱动器？")
+        Add("Ваши устройства видят {0} папки этого компьютера. Открыть также все диски?",
+            "Your devices see {0} folders of this computer. Open all drives too?",
+            "Ваші пристрої бачать {0} папки цього комп'ютера. Відкрити також усі диски?",
+            "Ihre Geräte sehen {0} Ordner dieses Computers. Auch alle Laufwerke öffnen?",
+            "I tuoi dispositivi vedono {0} cartelle di questo computer. Aprire anche tutte le unità?",
+            "Tus dispositivos ven {0} carpetas de este equipo. ¿Abrir también todas las unidades?",
+            "Vos appareils voient {0} dossiers de cet ordinateur. Ouvrir aussi tous les lecteurs ?",
+            "Seus dispositivos veem {0} pastas deste computador. Abrir também todas as unidades?",
+            "ترى أجهزتك {0} مجلدات من هذا الكمبيوتر. هل تريد فتح جميع محركات الأقراص أيضًا؟",
+            "आपके डिवाइस इस कंप्यूटर के {0} फ़ोल्डर देख सकते हैं। क्या सभी ड्राइव भी खोलें?",
+            "আপনার ডিভাইসগুলো এই কম্পিউটারের {0}টি ফোল্ডার দেখতে পায়। সব ড্রাইভও কি খুলবেন?",
+            "آپ کے آلات اس کمپیوٹر کے {0} فولڈر دیکھ سکتے ہیں۔ کیا تمام ڈرائیوز بھی کھولیں؟",
+            "您的设备可以看到此电脑的 {0} 个文件夹。是否同时打开所有驱动器？")
+        Add("Ваши устройства видят {0} папок этого компьютера. Открыть также все диски?",
+            "Your devices see {0} folders of this computer. Open all drives too?",
+            "Ваші пристрої бачать {0} папок цього комп'ютера. Відкрити також усі диски?",
+            "Ihre Geräte sehen {0} Ordner dieses Computers. Auch alle Laufwerke öffnen?",
+            "I tuoi dispositivi vedono {0} cartelle di questo computer. Aprire anche tutte le unità?",
+            "Tus dispositivos ven {0} carpetas de este equipo. ¿Abrir también todas las unidades?",
+            "Vos appareils voient {0} dossiers de cet ordinateur. Ouvrir aussi tous les lecteurs ?",
+            "Seus dispositivos veem {0} pastas deste computador. Abrir também todas as unidades?",
+            "ترى أجهزتك {0} مجلدات من هذا الكمبيوتر. هل تريد فتح جميع محركات الأقراص أيضًا؟",
+            "आपके डिवाइस इस कंप्यूटर के {0} फ़ोल्डर देख सकते हैं। क्या सभी ड्राइव भी खोलें?",
+            "আপনার ডিভাইসগুলো এই কম্পিউটারের {0}টি ফোল্ডার দেখতে পায়। সব ড্রাইভও কি খুলবেন?",
+            "آپ کے آلات اس کمپیوٹر کے {0} فولڈر دیکھ سکتے ہیں۔ کیا تمام ڈرائیوز بھی کھولیں؟",
+            "您的设备可以看到此电脑的 {0} 个文件夹。是否同时打开所有驱动器？")
+        Add("Открыть все диски",
+            "Open all drives",
+            "Відкрити всі диски",
+            "Alle Laufwerke öffnen",
+            "Apri tutte le unità",
+            "Abrir todas las unidades",
+            "Ouvrir tous les lecteurs",
+            "Abrir todas as unidades",
+            "فتح جميع محركات الأقراص",
+            "सभी ड्राइव खोलें",
+            "সব ড্রাইভ খুলুন",
+            "تمام ڈرائیوز کھولیں",
+            "打开所有驱动器")
+        Add("Оставить как есть",
+            "Keep as it is",
+            "Залишити як є",
+            "So belassen",
+            "Lascia così com'è",
+            "Dejar como está",
+            "Laisser tel quel",
+            "Manter como está",
+            "الإبقاء كما هو",
+            "जैसा है वैसा रहने दें",
+            "যেমন আছে তেমনই রাখুন",
+            "جیسا ہے ویسا رہنے دیں",
+            "保持原样")
+        Add("{0} папка, диски не открыты",
+            "{0} folder, drives not open",
+            "{0} папка, диски не відкриті",
+            "{0} Ordner, Laufwerke nicht geöffnet",
+            "{0} cartella, unità non aperte",
+            "{0} carpeta, unidades sin abrir",
+            "{0} dossier, lecteurs non ouverts",
+            "{0} pasta, unidades não abertas",
+            "{0} مجلد، محركات الأقراص غير مفتوحة",
+            "{0} फ़ोल्डर, ड्राइव खुली नहीं हैं",
+            "{0}টি ফোল্ডার, ড্রাইভ খোলা নেই",
+            "{0} فولڈر، ڈرائیوز کھلی نہیں ہیں",
+            "{0} 个文件夹，驱动器未打开")
+        Add("{0} папки, диски не открыты",
+            "{0} folders, drives not open",
+            "{0} папки, диски не відкриті",
+            "{0} Ordner, Laufwerke nicht geöffnet",
+            "{0} cartelle, unità non aperte",
+            "{0} carpetas, unidades sin abrir",
+            "{0} dossiers, lecteurs non ouverts",
+            "{0} pastas, unidades não abertas",
+            "{0} مجلدات، محركات الأقراص غير مفتوحة",
+            "{0} फ़ोल्डर, ड्राइव खुली नहीं हैं",
+            "{0}টি ফোল্ডার, ড্রাইভ খোলা নেই",
+            "{0} فولڈر، ڈرائیوز کھلی نہیں ہیں",
+            "{0} 个文件夹，驱动器未打开")
+        Add("{0} папок, диски не открыты",
+            "{0} folders, drives not open",
+            "{0} папок, диски не відкриті",
+            "{0} Ordner, Laufwerke nicht geöffnet",
+            "{0} cartelle, unità non aperte",
+            "{0} carpetas, unidades sin abrir",
+            "{0} dossiers, lecteurs non ouverts",
+            "{0} pastas, unidades não abertas",
+            "{0} مجلدات، محركات الأقراص غير مفتوحة",
+            "{0} फ़ोल्डर, ड्राइव खुली नहीं हैं",
+            "{0}টি ফোল্ডার, ড্রাইভ খোলা নেই",
+            "{0} فولڈر، ڈرائیوز کھلی نہیں ہیں",
+            "{0} 个文件夹，驱动器未打开")
+
+        ' FMSWIN-1536: offline trusted member awaiting the rotated circle secret.
+        Add("Не в сети, обновится при включении",
+            "Offline, will update when it is on",
+            "Не в мережі, оновиться після ввімкнення",
+            "Offline, wird beim Einschalten aktualisiert",
+            "Offline, si aggiornerà all'accensione",
+            "Sin conexión, se actualizará al encenderse",
+            "Hors ligne, se mettra à jour à l'allumage",
+            "Offline, será atualizado quando for ligado",
+            "غير متصل، سيتحدث عند تشغيله",
+            "ऑफ़लाइन, चालू होने पर अपडेट हो जाएगा",
+            "অফলাইন, চালু হলে আপডেট হবে",
+            "آف لائن، آن ہونے پر اپ ڈیٹ ہو جائے گا",
+            "离线，开机后将自动更新")
+
+        ' FMSWIN-1538: plain confirmation question when opening a link file and on-demand paste-code button.
+        Add("Связать это устройство с устройствами {0}?",
+            "Link this device to the devices of {0}?",
+            "Пов'язати цей пристрій із пристроями {0}?",
+            "Dieses Gerät mit den Geräten von {0} verknüpfen?",
+            "Collegare questo dispositivo ai dispositivi di {0}?",
+            "¿Vincular este dispositivo a los dispositivos de {0}?",
+            "Associer cet appareil aux appareils de {0} ?",
+            "Vincular este dispositivo aos dispositivos de {0}?",
+            "هل تريد ربط هذا الجهاز بأجهزة {0}؟",
+            "क्या इस डिवाइस को {0} के डिवाइसों से लिंक करें?",
+            "এই ডিভাইসটি {0}-এর ডিভাইসগুলোর সাথে লিঙ্ক করবেন?",
+            "کیا اس آلے کو {0} کے آلات سے منسلک کریں؟",
+            "要将此设备关联到 {0} 的设备吗？")
+        Add("Связать это устройство с вашими устройствами?",
+            "Link this device to your devices?",
+            "Пов'язати цей пристрій із вашими пристроями?",
+            "Dieses Gerät mit Ihren Geräten verknüpfen?",
+            "Collegare questo dispositivo ai tuoi dispositivi?",
+            "¿Vincular este dispositivo a tus dispositivos?",
+            "Associer cet appareil à vos appareils ?",
+            "Vincular este dispositivo aos seus dispositivos?",
+            "هل تريد ربط هذا الجهاز بأجهزتك؟",
+            "क्या इस डिवाइस को अपने डिवाइसों से लिंक करें?",
+            "এই ডিভাইসটি আপনার ডিভাইসগুলোর সাথে লিঙ্ক করবেন?",
+            "کیا اس آلے کو اپنے آلات سے منسلک کریں؟",
+            "要将此设备关联到你的设备吗？")
+        Add("Вставить код",
+            "Paste a code",
+            "Вставити код",
+            "Code einfügen",
+            "Incolla un codice",
+            "Pegar un código",
+            "Coller un code",
+            "Colar um código",
+            "لصق رمز",
+            "कोड पेस्ट करें",
+            "কোড পেস্ট করুন",
+            "کوڈ پیسٹ کریں",
+            "粘贴代码")
+
+        ' FMSWIN-1539: post-link own-drives offer on "Done: device added" (Yes/Not now reuse existing keys).
+        Add("Разрешить другим моим устройствам открывать диски этого компьютера?",
+            "Let my other devices open the drives of this computer?",
+            "Дозволити іншим моїм пристроям відкривати диски цього комп'ютера?",
+            "Dürfen meine anderen Geräte die Laufwerke dieses Computers öffnen?",
+            "Consentire agli altri miei dispositivi di aprire le unità di questo computer?",
+            "¿Permitir que mis otros dispositivos abran las unidades de este equipo?",
+            "Autoriser mes autres appareils à ouvrir les lecteurs de cet ordinateur ?",
+            "Permitir que meus outros dispositivos abram as unidades deste computador?",
+            "هل تسمح لأجهزتي الأخرى بفتح محركات الأقراص على هذا الكمبيوتر؟",
+            "क्या मेरे अन्य डिवाइस इस कंप्यूटर के ड्राइव खोल सकते हैं?",
+            "আমার অন্য ডিভাইসগুলোকে এই কম্পিউটারের ড্রাইভ খোলার অনুমতি দেবেন?",
+            "کیا میرے دوسرے آلات کو اس کمپیوٹر کی ڈرائیوز کھولنے کی اجازت دیں؟",
+            "允许我的其他设备打开此电脑的驱动器吗？")
+        Add("Открыть файлы других моих компьютеров",
+            "Open files of my other computers",
+            "Відкрити файли інших моїх комп'ютерів",
+            "Dateien meiner anderen Computer öffnen",
+            "Apri i file degli altri miei computer",
+            "Abrir archivos de mis otros equipos",
+            "Ouvrir les fichiers de mes autres ordinateurs",
+            "Abrir arquivos dos meus outros computadores",
+            "فتح ملفات أجهزة الكمبيوتر الأخرى الخاصة بي",
+            "मेरे अन्य कंप्यूटरों की फ़ाइलें खोलें",
+            "আমার অন্য কম্পিউটারগুলোর ফাইল খুলুন",
+            "میرے دوسرے کمپیوٹرز کی فائلیں کھولیں",
+            "打开我其他电脑的文件")
+        ' FMSWIN-1594: explain the Windows Firewall prompt before Windows shows it on per-user installs.
+        Add("После нажатия «Да» Windows может спросить, разрешить ли программе fms-share-worker доступ к сети - нажмите «Разрешить», чтобы другие ваши устройства могли подключаться напрямую.",
+            "After clicking «Yes», Windows may ask whether to allow fms-share-worker network access - click «Allow» so your other devices can connect directly.",
+            "Після натискання «Так» Windows може запитати, чи дозволити програмі fms-share-worker доступ до мережі - натисніть «Дозволити», щоб інші ваші пристрої могли підключатися напряму.",
+            "Nach dem Klick auf «Ja» fragt Windows möglicherweise, ob fms-share-worker auf das Netzwerk zugreifen darf - klicken Sie auf «Zulassen», damit sich Ihre anderen Geräte direkt verbinden können.",
+            "Dopo aver fatto clic su «Sì», Windows potrebbe chiedere se consentire l'accesso alla rete a fms-share-worker - fare clic su «Consenti» affinché gli altri dispositivi possano connettersi direttamente.",
+            "Después de hacer clic en «Sí», Windows puede preguntar si desea permitir el acceso de red a fms-share-worker - haga clic en «Permitir» para que sus otros dispositivos puedan conectarse directamente.",
+            "Après avoir cliqué sur « Oui », Windows peut demander s'il faut autoriser l'accès réseau à fms-share-worker - cliquez sur « Autoriser » pour que vos autres appareils puissent se connecter directement.",
+            "Após clicar em «Sim», o Windows pode perguntar se deve permitir acesso à rede para fms-share-worker - clique em «Permitir» para que seus outros dispositivos possam se conectar diretamente.",
+            "بعد النقر على «نعم»، قد يسأل Windows عما إذا كان يجب السماح لبرنامج fms-share-worker بالوصول إلى الشبكة - انقر على «سماح» حتى تتمكن أجهزتك الأخرى من الاتصال مباشرة.",
+            "«हाँ» पर क्लिक करने के बाद, Windows पूछ सकता है कि क्या fms-share-worker को नेटवर्क तक पहुँच की अनुमति दी जाए - «अनुमति दें» पर क्लिक करें ताकि आपके अन्य डिवाइस सीधे कनेक्ट हो सकें।",
+            "«হ্যাঁ» ক্লিক করার পরে, Windows জিজ্ঞাসা করতে পারে যে fms-share-worker-কে নেটওয়ার্কে অ্যাক্সেসের অনুমতি দেওয়া হবে কি না - «অনুমতি দিন» ক্লিক করুন যাতে আপনার অন্য ডিভাইসগুলি সরাসরি সংযুক্ত হতে পারে।",
+            "«ہاں» پر کلک کرنے کے بعد، Windows پوچھ سکتا ہے کہ کیا fms-share-worker کو نیٹ ورک تک رسائی کی اجازت دینی ہے - «اجازت دیں» پر کلک کریں تاکہ آپ کے دوسرے آلات براہِ راست منسلک ہو سکیں۔",
+            "点击「是」后，Windows 可能会询问是否允许 fms-share-worker 访问网络 - 请点击「允许」，以便您的其他设备可以直接连接。")
+        Add("Windows может спросить, разрешить ли программе fms-share-worker доступ к сети - нажмите «Разрешить», чтобы другие ваши устройства могли подключаться напрямую.",
+            "Windows may ask whether to allow fms-share-worker network access - click «Allow» so your other devices can connect directly.",
+            "Windows може запитати, чи дозволити програмі fms-share-worker доступ до мережі - натисніть «Дозволити», щоб інші ваші пристрої могли підключатися напряму.",
+            "Windows fragt möglicherweise, ob fms-share-worker auf das Netzwerk zugreifen darf - klicken Sie auf «Zulassen», damit sich Ihre anderen Geräte direkt verbinden können.",
+            "Windows potrebbe chiedere se consentire l'accesso alla rete a fms-share-worker - fare clic su «Consenti» affinché gli altri dispositivi possano connettersi direttamente.",
+            "Windows puede preguntar si desea permitir el acceso de red a fms-share-worker - haga clic en «Permitir» para que sus otros dispositivos puedan conectarse directamente.",
+            "Windows peut demander s'il faut autoriser l'accès réseau à fms-share-worker - cliquez sur « Autoriser » pour que vos autres appareils puissent se connecter directement.",
+            "O Windows pode perguntar se deve permitir acesso à rede para fms-share-worker - clique em «Permitir» para que seus outros dispositivos possam se conectar diretamente.",
+            "قد يسأل Windows عما إذا كان يجب السماح لبرنامج fms-share-worker بالوصول إلى الشبكة - انقر على «سماح» حتى تتمكن أجهزتك الأخرى من الاتصال مباشرة.",
+            "Windows पूछ सकता है कि क्या fms-share-worker को नेटवर्क तक पहुँच की अनुमति दी जाए - «अनुमति दें» पर क्लिक करें ताकि आपके अन्य डिवाइस सीधे कनेक्ट हो सकें।",
+            "Windows জিজ্ঞাসা করতে পারে যে fms-share-worker-কে নেটওয়ার্কে অ্যাক্সেসের অনুমতি দেওয়া হবে কি না - «অনুমতি দিন» ক্লিক করুন যাতে আপনার অন্য ডিভাইসগুলি সরাসরি সংযুক্ত হতে পারে।",
+            "Windows پوچھ سکتا ہے کہ کیا fms-share-worker کو نیٹ ورک تک رسائی کی اجازت دینی ہے - «اجازت دیں» پر کلک کریں تاکہ آپ کے دوسرے آلات براہِ راست منسلک ہو سکیں۔",
+            "Windows 可能会询问是否允许 fms-share-worker 访问网络 - 请点击「允许」，以便您的其他设备可以直接连接。")
+
+        ' FMSWIN-1540: one row per computer (drive/folder counts, no open files) and coordinated sign-out on this device.
+        AddC(ExternalControlWords.PersonalContext, "{0} диск",
+            "{0} drive",
+            "{0} диск",
+            "{0} Laufwerk",
+            "{0} unità",
+            "{0} unidad",
+            "{0} lecteur",
+            "{0} unidade",
+            "{0} محرك أقراص",
+            "{0} ड्राइव",
+            "{0} ড্রাইভ",
+            "{0} ڈرائیو",
+            "{0} 个驱动器")
+        AddC(ExternalControlWords.PersonalContext, "{0} диска",
+            "{0} drives",
+            "{0} диски",
+            "{0} Laufwerke",
+            "{0} unità",
+            "{0} unidades",
+            "{0} lecteurs",
+            "{0} unidades",
+            "{0} محركات أقراص",
+            "{0} ड्राइव",
+            "{0} ড্রাইভ",
+            "{0} ڈرائیوز",
+            "{0} 个驱动器")
+        AddC(ExternalControlWords.PersonalContext, "{0} дисков",
+            "{0} drives",
+            "{0} дисків",
+            "{0} Laufwerke",
+            "{0} unità",
+            "{0} unidades",
+            "{0} lecteurs",
+            "{0} unidades",
+            "{0} محرك أقراص",
+            "{0} ड्राइव",
+            "{0} ড্রাইভ",
+            "{0} ڈرائیوز",
+            "{0} 个驱动器")
+        AddC(ExternalControlWords.PersonalContext, "{0} папка",
+            "{0} folder",
+            "{0} папка",
+            "{0} Ordner",
+            "{0} cartella",
+            "{0} carpeta",
+            "{0} dossier",
+            "{0} pasta",
+            "{0} مجلد",
+            "{0} फ़ोल्डर",
+            "{0} ফোল্ডার",
+            "{0} فولڈر",
+            "{0} 个文件夹")
+        AddC(ExternalControlWords.PersonalContext, "{0} папки",
+            "{0} folders",
+            "{0} папки",
+            "{0} Ordner",
+            "{0} cartelle",
+            "{0} carpetas",
+            "{0} dossiers",
+            "{0} pastas",
+            "{0} مجلدات",
+            "{0} फ़ोल्डर",
+            "{0} ফোল্ডার",
+            "{0} فولڈرز",
+            "{0} 个文件夹")
+        AddC(ExternalControlWords.PersonalContext, "{0} папок",
+            "{0} folders",
+            "{0} папок",
+            "{0} Ordner",
+            "{0} cartelle",
+            "{0} carpetas",
+            "{0} dossiers",
+            "{0} pastas",
+            "{0} مجلدات",
+            "{0} फ़ोल्डर",
+            "{0} ফোল্ডার",
+            "{0} فولڈرز",
+            "{0} 个文件夹")
+        AddC(ExternalControlWords.PersonalContext, "файлы не открыты",
+            "no open files",
+            "файли не відкриті",
+            "keine freigegebenen Dateien",
+            "nessun file condiviso",
+            "sin archivos compartidos",
+            "aucun fichier partagé",
+            "sem arquivos abertos",
+            "لا توجد ملفات مفتوحة",
+            "कोई खुली फ़ाइल नहीं",
+            "কোনো খোলা ফাইল নেই",
+            "کوئی کھلی فائل نہیں",
+            "未开放文件")
+        AddC(ExternalControlWords.PersonalContext, "Выйти на этом устройстве",
+            "Sign out on this device",
+            "Вийти на цьому пристрої",
+            "Auf diesem Gerät abmelden",
+            "Esci da questo dispositivo",
+            "Salir en este dispositivo",
+            "Se déconnecter sur cet appareil",
+            "Sair deste dispositivo",
+            "تسجيل الخروج على هذا الجهاز",
+            "इस डिवाइस पर साइन आउट करें",
+            "এই ডিভাইসে সাইন আউট করুন",
+            "اس آلے پر سائن آؤٹ کریں",
+            "在此设备上退出登录")
+        AddC(ExternalControlWords.PersonalContext, "Выйти из ваших устройств на этом компьютере?",
+            "Sign out of your devices on this computer?",
+            "Вийти з ваших пристроїв на цьому комп'ютері?",
+            "Auf diesem Computer von Ihren Geräten abmelden?",
+            "Uscire dai tuoi dispositivi su questo computer?",
+            "¿Salir de tus dispositivos en este equipo?",
+            "Se déconnecter de vos appareils sur cet ordinateur ?",
+            "Sair dos seus dispositivos neste computador?",
+            "هل تريد تسجيل الخروج من أجهزتك على هذا الكمبيوتر؟",
+            "क्या इस कंप्यूटर पर अपने डिवाइसों से साइन आउट करें?",
+            "এই কম্পিউটারে আপনার ডিভাইসগুলো থেকে সাইন আউট করবেন?",
+            "کیا اس کمپیوٹر پر اپنے آلات سے سائن آؤٹ کریں؟",
+            "要在此电脑上退出你的设备吗？")
+        AddC(ExternalControlWords.PersonalContext, "Сохранённый вход на этом компьютере будет удалён. Чтобы снова открывать файлы других устройств, нужно будет связать его заново.",
+            "The saved sign-in on this computer will be removed. To open files of other devices again, you will have to link it again.",
+            "Збережений вхід на цьому комп'ютері буде видалено. Щоб знову відкривати файли інших пристроїв, потрібно буде зв'язати його заново.",
+            "Die gespeicherte Anmeldung auf diesem Computer wird entfernt. Um Dateien anderer Geräte wieder zu öffnen, muss er erneut gekoppelt werden.",
+            "L'accesso salvato su questo computer verrà rimosso. Per aprire di nuovo i file degli altri dispositivi, dovrai collegarlo di nuovo.",
+            "El acceso guardado en este equipo se eliminará. Para volver a abrir archivos de otros dispositivos, tendrás que vincularlo de nuevo.",
+            "La connexion enregistrée sur cet ordinateur sera supprimée. Pour ouvrir à nouveau les fichiers d'autres appareils, vous devrez le relier.",
+            "O acesso salvo neste computador será removido. Para abrir novamente os arquivos de outros dispositivos, será preciso vinculá-lo de novo.",
+            "ستتم إزالة تسجيل الدخول المحفوظ على هذا الكمبيوتر. لفتح ملفات الأجهزة الأخرى مجددا، سيتعين ربطه مرة أخرى.",
+            "इस कंप्यूटर पर सहेजा गया साइन-इन हटा दिया जाएगा। अन्य डिवाइसों की फ़ाइलें फिर से खोलने के लिए इसे दोबारा लिंक करना होगा।",
+            "এই কম্পিউটারে সংরক্ষিত সাইন-ইন মুছে ফেলা হবে। অন্য ডিভাইসের ফাইল আবার খুলতে এটি পুনরায় লিঙ্ক করতে হবে।",
+            "اس کمپیوٹر پر محفوظ سائن ان ہٹا دیا جائے گا۔ دوسرے آلات کی فائلیں دوبارہ کھولنے کے لیے اسے دوبارہ منسلک کرنا ہوگا۔",
+            "此电脑上保存的登录信息将被移除。如需再次打开其他设备的文件，需要重新关联。")
+        AddC(ExternalControlWords.PersonalContext, "На этом компьютере к учётной записи подключены и другие программы. Можно выйти только здесь или сразу во всех программах этого компьютера.",
+            "Other programs on this computer are also signed in to this account. You can sign out only here or in all programs on this computer.",
+            "На цьому комп'ютері до облікового запису під'єднані й інші програми. Можна вийти лише тут або одразу в усіх програмах цього комп'ютера.",
+            "Weitere Programme auf diesem Computer sind ebenfalls bei diesem Konto angemeldet. Sie können sich nur hier oder in allen Programmen dieses Computers abmelden.",
+            "Anche altri programmi su questo computer sono connessi a questo account. Puoi uscire solo qui oppure in tutti i programmi di questo computer.",
+            "Otros programas en este equipo también están conectados a esta cuenta. Puedes salir solo aquí o en todos los programas de este equipo.",
+            "D'autres programmes sur cet ordinateur sont aussi connectés à ce compte. Vous pouvez vous déconnecter uniquement ici ou dans tous les programmes de cet ordinateur.",
+            "Outros programas neste computador também estão conectados a esta conta. Você pode sair apenas aqui ou em todos os programas deste computador.",
+            "توجد برامج أخرى على هذا الكمبيوتر مسجلة الدخول إلى هذا الحساب أيضا. يمكنك تسجيل الخروج هنا فقط أو في جميع برامج هذا الكمبيوتر.",
+            "इस कंप्यूटर के अन्य प्रोग्राम भी इस खाते में साइन इन हैं। आप केवल यहीं से या इस कंप्यूटर के सभी प्रोग्रामों से साइन आउट कर सकते हैं।",
+            "এই কম্পিউটারের অন্য প্রোগ্রামগুলোও এই অ্যাকাউন্টে সাইন ইন আছে। আপনি কেবল এখান থেকে অথবা এই কম্পিউটারের সব প্রোগ্রাম থেকে সাইন আউট করতে পারেন।",
+            "اس کمپیوٹر کے دوسرے پروگرام بھی اس اکاؤنٹ میں سائن ان ہیں۔ آپ صرف یہاں سے یا اس کمپیوٹر کے تمام پروگراموں سے سائن آؤٹ کر سکتے ہیں۔",
+            "此电脑上的其他程序也已登录此账户。你可以仅在此处退出，或同时退出此电脑上的所有程序。")
+        AddC(ExternalControlWords.PersonalContext, "Только в этой программе",
+            "Only in this program",
+            "Лише в цій програмі",
+            "Nur in diesem Programm",
+            "Solo in questo programma",
+            "Solo en este programa",
+            "Uniquement dans ce programme",
+            "Apenas neste programa",
+            "في هذا البرنامج فقط",
+            "केवल इस प्रोग्राम में",
+            "কেবল এই প্রোগ্রামে",
+            "صرف اس پروگرام میں",
+            "仅在此程序中")
+        AddC(ExternalControlWords.PersonalContext, "Во всех программах этого ПК",
+            "In all programs on this PC",
+            "В усіх програмах цього ПК",
+            "In allen Programmen dieses PCs",
+            "In tutti i programmi di questo PC",
+            "En todos los programas de este PC",
+            "Dans tous les programmes de ce PC",
+            "Em todos os programas deste PC",
+            "في جميع برامج هذا الكمبيوتر",
+            "इस पीसी के सभी प्रोग्रामों में",
+            "এই পিসির সব প্রোগ্রামে",
+            "اس پی سی کے تمام پروگراموں میں",
+            "在此电脑的所有程序中")
+        AddC(ExternalControlWords.PersonalContext, "Вы вышли из ваших устройств на этом компьютере.",
+            "Signed out of your devices on this computer.",
+            "Ви вийшли з ваших пристроїв на цьому комп'ютері.",
+            "Von Ihren Geräten auf diesem Computer abgemeldet.",
+            "Disconnesso dai tuoi dispositivi su questo computer.",
+            "Saliste de tus dispositivos en este equipo.",
+            "Déconnecté de vos appareils sur cet ordinateur.",
+            "Você saiu dos seus dispositivos neste computador.",
+            "تم تسجيل الخروج من أجهزتك على هذا الكمبيوتر.",
+            "इस कंप्यूटर पर अपने डिवाइसों से साइन आउट हो गए।",
+            "এই কম্পিউটারে আপনার ডিভাইসগুলো থেকে সাইন আউট হয়েছে।",
+            "اس کمپیوٹر پر اپنے آلات سے سائن آؤٹ کر دیا گیا۔",
+            "已在此电脑上退出你的设备。")
+        AddC(ExternalControlWords.PersonalContext, "Вы вышли из ваших устройств во всех программах этого компьютера.",
+            "Signed out of your devices in all programs on this computer.",
+            "Ви вийшли з ваших пристроїв в усіх програмах цього комп'ютера.",
+            "In allen Programmen dieses Computers von Ihren Geräten abgemeldet.",
+            "Disconnesso dai tuoi dispositivi in tutti i programmi di questo computer.",
+            "Saliste de tus dispositivos en todos los programas de este equipo.",
+            "Déconnecté de vos appareils dans tous les programmes de cet ordinateur.",
+            "Você saiu dos seus dispositivos em todos os programas deste computador.",
+            "تم تسجيل الخروج من أجهزتك في جميع برامج هذا الكمبيوتر.",
+            "इस कंप्यूटर के सभी प्रोग्रामों में अपने डिवाइसों से साइन आउट हो गए।",
+            "এই কম্পিউটারের সব প্রোগ্রামে আপনার ডিভাইসগুলো থেকে সাইন আউট হয়েছে।",
+            "اس کمپیوٹر کے تمام پروگراموں میں اپنے آلات سے سائن آؤٹ کر دیا گیا۔",
+            "已在此电脑的所有程序中退出你的设备。")
+        AddC(ExternalControlWords.PersonalContext, "Менеджер общего доступа на этом компьютере вышел из учётной записи, а просмотрщик всё ещё связан.",
+            "Share Manager on this computer has signed out, while the viewer is still linked.",
+            "Менеджер спільного доступу на цьому комп'ютері вийшов з облікового запису, а переглядач усе ще зв'язаний.",
+            "Share Manager auf diesem Computer hat sich abgemeldet, während der Betrachter noch gekoppelt ist.",
+            "Share Manager su questo computer ha effettuato l'uscita, mentre il visualizzatore è ancora collegato.",
+            "Share Manager en este equipo cerró sesión, mientras el visor sigue vinculado.",
+            "Share Manager sur cet ordinateur s'est déconnecté, alors que la visionneuse est toujours liée.",
+            "O Share Manager neste computador saiu da conta, enquanto o visualizador ainda está vinculado.",
+            "تم تسجيل خروج مدير المشاركة على هذا الكمبيوتر، بينما لا يزال العارض مرتبطا.",
+            "इस कंप्यूटर पर Share Manager साइन आउट हो चुका है, जबकि व्यूअर अभी भी लिंक है।",
+            "এই কম্পিউটারে Share Manager সাইন আউট করেছে, কিন্তু ভিউয়ারটি এখনও লিঙ্ক করা আছে।",
+            "اس کمپیوٹر پر Share Manager سائن آؤٹ ہو چکا ہے، جبکہ ویور ابھی بھی منسلک ہے۔",
+            "此电脑上的 Share Manager 已退出登录，而查看器仍处于关联状态。")
+
+        ' FMSWIN-1560: one-click QR instruction matching Android, link-usage result wording, and translated .fmslink file filters.
+        Add("На другом устройстве откройте «Мои устройства» и выберите «Сканировать QR-код» или «Открыть файл связки».",
+            "On the other device, open My devices and choose Scan QR code or Open link file.",
+            "На іншому пристрої відкрийте «Мої пристрої» та виберіть «Сканувати QR-код» або «Відкрити файл зв'язки».",
+            "Öffnen Sie auf dem anderen Gerät «Meine Geräte» und wählen Sie «QR-Code scannen» oder «Verknüpfungsdatei öffnen».",
+            "Sull'altro dispositivo apri I miei dispositivi e scegli Scansiona codice QR o Apri file di collegamento.",
+            "En el otro dispositivo, abre Mis dispositivos y elige Escanear código QR o Abrir archivo de vinculación.",
+            "Sur l'autre appareil, ouvrez Mes appareils et choisissez Scanner le code QR ou Ouvrir le fichier d'association.",
+            "No outro dispositivo, abra Meus dispositivos e escolha Ler código QR ou Abrir arquivo de vínculo.",
+            "على الجهاز الآخر، افتح أجهزتي واختر مسح رمز QR أو فتح ملف الربط.",
+            "दूसरे डिवाइस पर मेरे डिवाइस खोलें और QR कोड स्कैन करें या लिंक फ़ाइल खोलें चुनें।",
+            "অন্য ডিভাইসে আমার ডিভাইসগুলো খুলুন এবং QR কোড স্ক্যান করুন বা লিঙ্ক ফাইল খুলুন বেছে নিন।",
+            "دوسرے آلے پر میرے آلات کھولیں اور QR کوڈ اسکین کریں یا لنک فائل کھولیں منتخب کریں۔",
+            "在另一台设备上打开「我的设备」，然后选择「扫描二维码」或「打开关联文件」。")
+        Add("Устройство {0} добавлено.",
+            "{0} is added.",
+            "Пристрій {0} додано.",
+            "{0} wurde hinzugefügt.",
+            "{0} è stato aggiunto.",
+            "{0} se ha añadido.",
+            "{0} a été ajouté.",
+            "{0} foi adicionado.",
+            "تمت إضافة {0}.",
+            "{0} जोड़ दिया गया।",
+            "{0} যোগ করা হয়েছে।",
+            "{0} شامل کر دیا گیا۔",
+            "已添加 {0}。")
+        Add("Устройство добавлено.",
+            "The device is added.",
+            "Пристрій додано.",
+            "Das Gerät wurde hinzugefügt.",
+            "Il dispositivo è stato aggiunto.",
+            "El dispositivo se ha añadido.",
+            "L'appareil a été ajouté.",
+            "O dispositivo foi adicionado.",
+            "تمت إضافة الجهاز.",
+            "डिवाइस जोड़ दिया गया।",
+            "ডিভাইসটি যোগ করা হয়েছে।",
+            "آلہ شامل کر دیا گیا۔",
+            "设备已添加。")
+        Add("Устройство попыталось использовать эту связку, но не было добавлено - создайте новую.",
+            "A device tried this link but was not added, make a new one.",
+            "Пристрій спробував використати цю зв'язку, але не був доданий - створіть нову.",
+            "Ein Gerät hat diesen Link ausprobiert, wurde aber nicht hinzugefügt - erstellen Sie einen neuen.",
+            "Un dispositivo ha provato questo collegamento ma non è stato aggiunto: creane uno nuovo.",
+            "Un dispositivo probó este enlace pero no se añadió; crea uno nuevo.",
+            "Un appareil a essayé ce lien mais n'a pas été ajouté - créez-en un nouveau.",
+            "Um dispositivo tentou usar este vínculo, mas não foi adicionado - crie um novo.",
+            "حاول جهاز استخدام هذا الربط لكنه لم يُضف، أنشئ ربطًا جديدًا.",
+            "एक डिवाइस ने इस लिंक को आज़माया लेकिन जुड़ नहीं सका, नया लिंक बनाएँ।",
+            "একটি ডিভাইস এই লিঙ্কটি চেষ্টা করেছিল কিন্তু যোগ হয়নি, নতুন একটি তৈরি করুন।",
+            "ایک آلے نے یہ لنک آزمایا لیکن شامل نہیں ہوا، نیا بنائیں۔",
+            "有设备尝试了此关联但未能添加，请新建一个。")
+        Add("Файл связки (*.fmslink)|*.fmslink|Все файлы (*.*)|*.*",
+            "Link file (*.fmslink)|*.fmslink|All files (*.*)|*.*",
+            "Файл зв'язки (*.fmslink)|*.fmslink|Усі файли (*.*)|*.*",
+            "Verknüpfungsdatei (*.fmslink)|*.fmslink|Alle Dateien (*.*)|*.*",
+            "File di collegamento (*.fmslink)|*.fmslink|Tutti i file (*.*)|*.*",
+            "Archivo de vinculación (*.fmslink)|*.fmslink|Todos los archivos (*.*)|*.*",
+            "Fichier d'association (*.fmslink)|*.fmslink|Tous les fichiers (*.*)|*.*",
+            "Arquivo de vínculo (*.fmslink)|*.fmslink|Todos os arquivos (*.*)|*.*",
+            "ملف الربط (*.fmslink)|*.fmslink|كل الملفات (*.*)|*.*",
+            "लिंक फ़ाइल (*.fmslink)|*.fmslink|सभी फ़ाइलें (*.*)|*.*",
+            "লিঙ্ক ফাইল (*.fmslink)|*.fmslink|সব ফাইল (*.*)|*.*",
+            "لنک فائل (*.fmslink)|*.fmslink|تمام فائلیں (*.*)|*.*",
+            "关联文件 (*.fmslink)|*.fmslink|所有文件 (*.*)|*.*")
+        Add("Файл связки (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Все файлы (*.*)|*.*",
+            "Link file (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|All files (*.*)|*.*",
+            "Файл зв'язки (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Усі файли (*.*)|*.*",
+            "Verknüpfungsdatei (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Alle Dateien (*.*)|*.*",
+            "File di collegamento (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Tutti i file (*.*)|*.*",
+            "Archivo de vinculación (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Todos los archivos (*.*)|*.*",
+            "Fichier d'association (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Tous les fichiers (*.*)|*.*",
+            "Arquivo de vínculo (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|Todos os arquivos (*.*)|*.*",
+            "ملف الربط (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|كل الملفات (*.*)|*.*",
+            "लिंक फ़ाइल (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|सभी फ़ाइलें (*.*)|*.*",
+            "লিঙ্ক ফাইল (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|সব ফাইল (*.*)|*.*",
+            "لنک فائل (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|تمام فائلیں (*.*)|*.*",
+            "关联文件 (*.fmslink;*.png;*.jpg)|*.fmslink;*.png;*.jpg|所有文件 (*.*)|*.*")
+        ' FMSWIN-1595: new computer first steps and whole-computer removal
+        Add("Будут удалены все программы на этом компьютере ({0}). Они больше не смогут открывать ваши файлы. Чтобы вернуть их, нужно будет связать их снова.",
+            "All programs on this computer ({0}) will be removed. They will no longer open your files. To bring them back you will have to link them again.",
+            "Буде вилучено всі програми на цьому комп'ютері ({0}). Вони більше не зможуть відкривати ваші файли. Щоб повернути їх, потрібно буде пов'язати їх знову.",
+            "Alle Programme auf diesem Computer ({0}) werden entfernt. Sie können Ihre Dateien nicht mehr öffnen. Um sie zurückzubringen, müssen Sie sie erneut verknüpfen.",
+            "Verranno rimossi tutti i programmi su questo computer ({0}). Non potranno più aprire i tuoi file. Per riaverli dovrai collegarli di nuovo.",
+            "Se quitarán todos los programas de este equipo ({0}). Ya no podrán abrir sus archivos. Para recuperarlos tendrá que vincularlos de nuevo.",
+            "Tous les programmes de cet ordinateur ({0}) seront supprimés. Ils ne pourront plus ouvrir vos fichiers. Pour les rétablir, vous devrez les associer à nouveau.",
+            "Todos os programas neste computador ({0}) serão removidos. Eles não poderão mais abrir seus arquivos. Para trazê-los de volta, você precisará vinculá-los novamente.",
+            "ستتم إزالة جميع البرامج على هذا الكمبيوتر ({0}). لن تتمكن بعد الآن من فتح ملفاتك. لإعادتها سيتعين عليك ربطها مجددا.",
+            "इस कंप्यूटर के सभी प्रोग्राम ({0}) हटा दिए जाएँगे। वे अब आपकी फ़ाइलें नहीं खोल सकेंगे। उन्हें वापस लाने के लिए आपको उन्हें फिर से लिंक करना होगा।",
+            "এই কম্পিউটারের সব প্রোগ্রাম ({0}) সরিয়ে ফেলা হবে। সেগুলো আর আপনার ফাইল খুলতে পারবে না। সেগুলো ফিরিয়ে আনতে আবার লিঙ্ক করতে হবে।",
+            "اس کمپیوٹر کے تمام پروگرام ({0}) ہٹا دیے جائیں گے۔ وہ اب آپ کی فائلیں نہیں کھول سکیں گے۔ انہیں واپس لانے کے لیے آپ کو دوبارہ منسلک کرنا ہوگا۔",
+            "将移除此电脑上的所有程序（{0}）。它们将无法再打开你的文件。如需恢复，必须重新关联。")
+        Add("Удалить одну программу",
+            "Remove one program",
+            "Вилучити одну програму",
+            "Ein Programm entfernen",
+            "Rimuovi un programma",
+            "Quitar un programa",
+            "Supprimer un programme",
+            "Remover um programa",
+            "إزالة برنامج واحد",
+            "एक प्रोग्राम हटाएँ",
+            "একটি প্রোগ্রাম সরান",
+            "ایک پروگرام ہٹائیں",
+            "移除单个程序")
     End Sub
+End Class
+
+''' <summary>FMSWIN-1446: why a device link failed, in words the person can act on, for both programs. "The string is damaged" stays with a
+''' link text that cannot be parsed, which the link dialog refuses before anything is sent. "" when there is no sentence of its own here:
+''' the caller keeps its generic one.</summary>
+Friend NotInheritable Class LinkJoinFailureText
+    Private Sub New()
+    End Sub
+
+    Friend Shared Function Text(result As ExchangeKitCircleJoinResult) As String
+        If result Is Nothing Then Return ""
+        Select Case result.Outcome
+            Case ExchangeKitCircleOutcome.Expired
+                Return UsedOrExpired()
+            Case ExchangeKitCircleOutcome.Offline
+                Return Row(ConnectionDiagnosisMessages.UnreachableServer)
+            Case ExchangeKitCircleOutcome.TimedOut
+                Return Row(ConnectionDiagnosisMessages.UnreachableDevice)
+            Case ExchangeKitCircleOutcome.EnrollmentFailed, ExchangeKitCircleOutcome.Refused, ExchangeKitCircleOutcome.PublishFailed
+                Return OfReason(result.RefusalReason)
+            Case Else
+                Return ""
+        End Select
+    End Function
+
+    ''' <summary><paramref name="reason"/> is a wire refusal name (lower case) or the name of an enrollment outcome.</summary>
+    Friend Shared Function OfReason(reason As String) As String
+        Select Case If(reason, "")
+            Case "" : Return ""
+            Case "bad-credentials" : Return UsedOrExpired()   ' the one-time code of the link is spent or out of time
+            Case "id-collision"
+                Return Localization.T("Этот компьютер числится в другой учётной записи этого сервера. Попросите новую ссылку и повторите.")
+            Case "Network" : Return Row(ConnectionDiagnosisMessages.UnreachableServer)
+            Case "TimedOut", "Unanswered" : Return Row(ConnectionDiagnosisMessages.Unanswered)
+            Case "PinMismatch" : Return Row(ConnectionDiagnosisMessages.CertificateChanged)
+            Case "TlsFailed" : Return Row(ConnectionDiagnosisMessages.TlsFailed)
+            Case Else
+                If Not Char.IsLower(reason(0)) Then Return ""
+                Return Row(ConnectionDiagnosisMessages.OfWire(reason, oneTimeCode:=True))
+        End Select
+    End Function
+
+    Private Shared Function UsedOrExpired() As String
+        Return Localization.T("Ссылка уже использована или её срок истёк. Попросите новую.")
+    End Function
+
+    Private Shared Function Row(message As ConnectionDiagnosisMessage) As String
+        Return ConnectionDiagnosisLocalization.GetMessageText(message.Code, Localization.CurrentCode)
+    End Function
 End Class
 #End If

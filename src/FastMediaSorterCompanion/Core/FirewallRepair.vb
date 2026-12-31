@@ -36,6 +36,7 @@ Friend NotInheritable Class FirewallRepair
     Private ReadOnly _serviceHost As Func(Of Boolean)
     Private ReadOnly _repairService As Func(Of ServiceControl.ManageResult)
     Private ReadOnly _enableForUser As Func(Of ServerFeatures.EnableResult)
+    Private ReadOnly _hasCustomEnableForUser As Boolean
     Private ReadOnly _hostModeChanged As Action
 
     Friend Sub New()
@@ -53,6 +54,7 @@ Friend NotInheritable Class FirewallRepair
         _repairService = repairService
         If _repairService Is Nothing Then _repairService = Function() ServiceControl.Manage(ServiceControl.ManageAction.Repair)
         _enableForUser = enableForUser
+        _hasCustomEnableForUser = (enableForUser IsNot Nothing)
         If _enableForUser Is Nothing Then _enableForUser = Function() ServerFeatures.EnableViaElevation()
         _hostModeChanged = hostModeChanged
         If _hostModeChanged Is Nothing Then _hostModeChanged = Sub() ServerFeatures.RefreshHostMode()
@@ -74,13 +76,15 @@ Friend NotInheritable Class FirewallRepair
     ''' of the same one.</summary>
     Friend Shared Function QuestionFor(serviceHost As Boolean, port As Integer) As (Title As String, Prompt As String, Affirmative As String)
         If serviceHost Then
-            Return (Localization.T("Восстановить службу раздачи?"),
-                    Localization.TF("Восстановить регистрацию службы раздачи и правило брандмауэра для порта {0}? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора.", port),
-                    Localization.T("Восстановить"))
+            Dim svcPrompt As String = If(port > 0,
+                Localization.TF("Восстановить регистрацию службы раздачи и правило брандмауэра для порта {0}? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора.", port),
+                Localization.T("Восстановить регистрацию службы раздачи и правила брандмауэра? Служба перезапустится, раздача прервётся на несколько секунд. Windows попросит подтверждения администратора."))
+            Return (Localization.T("Восстановить службу раздачи?"), svcPrompt, Localization.T("Восстановить"))
         End If
-        Return (Localization.T("Открыть порт в брандмауэре?"),
-                Localization.TF("Открыть порт {0} в брандмауэре Windows для программы раздачи? Windows попросит подтверждения администратора.", port),
-                Localization.T("Открыть порт"))
+        Dim userPrompt As String = If(port > 0,
+            Localization.TF("Открыть порт {0} в брандмауэре Windows для программы раздачи? Windows попросит подтверждения администратора.", port),
+            Localization.T("Убрать запрещающие правила и разрешить программе раздачи доступ в брандмауэре Windows? Windows попросит подтверждения администратора."))
+        Return (Localization.T("Открыть порт в брандмауэре?"), userPrompt, Localization.T("Открыть порт"))
     End Function
 
     ''' <summary>The elevated step for the host mode of the moment (one UAC prompt).</summary>
@@ -104,7 +108,13 @@ Friend NotInheritable Class FirewallRepair
                         Return New FirewallRepairOutcome(FirewallRepairKind.Failed, HostingText.ManageResultLine(res))
                 End Select
             End If
-            Select Case _enableForUser()
+            Dim resUser As ServerFeatures.EnableResult
+            If Not _hasCustomEnableForUser AndAlso Not ServerFeatures.IsStrictEnabled() AndAlso ServerFeatures.IsPersonalCircleActive() Then
+                resUser = ServerFeatures.PrepareFirewallViaElevation()
+            Else
+                resUser = _enableForUser()
+            End If
+            Select Case resUser
                 Case ServerFeatures.EnableResult.Enabled
                     Return New FirewallRepairOutcome(FirewallRepairKind.Done,
                                                      HostingText.ManageResultLine(ServiceControl.ManageResult.Succeeded))

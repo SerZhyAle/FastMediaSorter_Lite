@@ -893,6 +893,7 @@ Friend Module FileEngineBridge
         Dim opts As New FileEngineRunOptions With {
             .OperationName = "copy",
             .Arguments = BuildCopyArguments(sourcePath, destPath, overwrite, permanentReplace),
+            .SourceSeen = File.Exists(sourcePath),
             .Isolation = ActiveIsolation,
             .EnsureJsonFlag = True
         }
@@ -920,6 +921,7 @@ Friend Module FileEngineBridge
         Dim opts As New FileEngineRunOptions With {
             .OperationName = "move",
             .Arguments = BuildMoveArguments(sourcePath, destPath, overwrite, permanentReplace),
+            .SourceSeen = File.Exists(sourcePath),
             .Isolation = ActiveIsolation,
             .EnsureJsonFlag = True
         }
@@ -945,6 +947,7 @@ Friend Module FileEngineBridge
         Dim opts As New FileEngineRunOptions With {
             .OperationName = "delete",
             .Arguments = BuildDeleteArguments(targetPath, permanent),
+            .SourceSeen = File.Exists(targetPath),
             .Isolation = ActiveIsolation,
             .EnsureJsonFlag = True
         }

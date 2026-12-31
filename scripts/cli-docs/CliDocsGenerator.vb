@@ -14,8 +14,8 @@ Module CliDocsGenerator
         Dim docs As String = args(0)
         Dim check As Boolean = String.Equals(args(1), "check", StringComparison.OrdinalIgnoreCase)
         Dim wanted As New Dictionary(Of String, String) From {
-            {"cli-commands.json", fmsl.AppCommands.ViewerCommandTable.Build().ToJsonText()},
-            {"cli-commands.share-manager.json", fmsl.AppCommands.ShareManagerCommandTable.Build().ToJsonText()},
+            {"cli-commands.json", fmsl.AppCommands.ViewerCommandTable.Build().ToJson(Sza.AppCommandsKit.AppManifestWriteOptions.Default)},
+            {"cli-commands.share-manager.json", fmsl.AppCommands.ShareManagerCommandTable.Build().ToJson(Sza.AppCommandsKit.AppManifestWriteOptions.Default)},
             {"CLI.md", fmsl.AppCommands.CliDocument.Markdown()},
             {Path.Combine("guides", "COMMAND_LINE_RECIPES.md"), fmsl.AppCommands.CliRecipes.Markdown()}}
         Dim stale As Integer = 0

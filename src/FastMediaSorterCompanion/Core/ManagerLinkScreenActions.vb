@@ -24,8 +24,17 @@ Friend NotInheritable Class ManagerLinkScreenActions
         If agent Is Nothing Then
             Return New ManagerLinkInviteResult(String.Empty, Nothing, Nothing, ExchangeDeviceText.NoConnectionForAction())
         End If
+        If agent.IsBehindNow() Then
+            Return New ManagerLinkInviteResult(String.Empty, Nothing, Nothing, ExternalControlWords.Text(ExternalControlKeys.MyDevicesRelinkNote))
+        End If
+        If Not Await agent.EnsureOwnCircleDeclaredAsync(ct) Then
+            Return New ManagerLinkInviteResult(String.Empty, Nothing, Nothing, ExchangeDeviceText.NotYetLinkable())
+        End If
         Dim invite As ManagerCircleLinkInvite = Await agent.CreateCircleLinkInviteAsync(ct)
         If invite Is Nothing Then
+            If agent.IsBehindNow() Then
+                Return New ManagerLinkInviteResult(String.Empty, Nothing, Nothing, ExternalControlWords.Text(ExternalControlKeys.MyDevicesRelinkNote))
+            End If
             Return New ManagerLinkInviteResult(String.Empty, Nothing, Nothing, ExchangeDeviceText.NoConnectionForAction())
         End If
         Return New ManagerLinkInviteResult(
@@ -33,12 +42,13 @@ Friend NotInheritable Class ManagerLinkScreenActions
             invite.ExpiresUtc,
             Function(path As String) As HandOffReport
                 If invite.WriteToFile(path) Then
-                    Return New HandOffReport(Localization.TF("Файл сохранён: {0}", path), Tone.Ok)
+                    Return LinkScreenDialogs.SavedReport(path, invite.ExpiresUtc)
                 End If
                 Return New HandOffReport(Localization.T("Не удалось сохранить файл."), Tone.Danger)
             End Function,
             String.Empty,
-            Sub() invite.Dispose())
+            Sub() invite.Dispose(),
+            AddressOf invite.WaitForUsageAsync)
     End Function
 
     Public Async Function JoinFromInputAsync(input As ExchangeKitCircleLinkInput, ownerHandle As IntPtr, ct As CancellationToken) As Task(Of String) Implements IManagerLinkScreenActions.JoinFromInputAsync
@@ -63,13 +73,16 @@ Friend NotInheritable Class ManagerLinkScreenActions
             End Function,
             ct)
         If res.Succeeded Then Return String.Empty
-        If res.RefusalReason.Length > 0 Then Return ExchangeJoinText.InputRefusal(res.RefusalReason, String.Empty)
+        Dim why As String = LinkJoinFailureText.Text(res)
+        If why.Length > 0 Then Return why
+        ' a link that could not be read keeps the parser's own sentence; anything else without one is the plain "no connection"
+        If res.Outcome = ExchangeKitCircleOutcome.BadInput AndAlso res.RefusalReason.Length > 0 Then Return ExchangeJoinText.InputRefusal(res.RefusalReason, String.Empty)
         Return ExchangeDeviceText.NoConnectionForAction()
     End Function
 
     Public Function PickLinkFile(ownerHandle As IntPtr) As String Implements IManagerLinkScreenActions.PickLinkFile
         Using dlg As New OpenFileDialog() With {
-            .Filter = "Link file (*.fmslink)|*.fmslink|*.*|*.*",
+            .Filter = LinkScreenDialogs.OpenLinkFileFilter(),
             .Title = ExternalControlWords.Text(ExternalControlKeys.LinkFileOpen),
             .CheckFileExists = True}
             Dim owner As IWin32Window = If(ownerHandle = IntPtr.Zero, Nothing, Control.FromHandle(ownerHandle))
@@ -79,7 +92,7 @@ Friend NotInheritable Class ManagerLinkScreenActions
 
     Public Function PickSaveLinkFile(ownerHandle As IntPtr, defaultFileName As String) As String Implements IManagerLinkScreenActions.PickSaveLinkFile
         Using dlg As New SaveFileDialog() With {
-            .Filter = "Link file (*.fmslink)|*.fmslink|*.*|*.*",
+            .Filter = LinkScreenDialogs.SaveLinkFileFilter(),
             .FileName = If(String.IsNullOrEmpty(defaultFileName), ManagerLinkDeviceDialog.DefaultLinkFileName, defaultFileName),
             .Title = ExternalControlWords.Text(ExternalControlKeys.LinkFileSave),
             .OverwritePrompt = True}
@@ -92,15 +105,8 @@ Friend NotInheritable Class ManagerLinkScreenActions
         Return Task.FromResult(String.Empty)
     End Function
 
-    Public Sub ShowQrHandOver(ownerHandle As IntPtr, invite As ManagerLinkInviteResult) Implements IManagerLinkScreenActions.ShowQrHandOver
-        If invite Is Nothing OrElse Not invite.Succeeded Then Return
-        Try
-            Dim unused As DialogOutcome = Sza.UiKit.Dialogs.KitDialogs.Show(
-                ownerHandle,
-                ManagerLinkDeviceDialog.CreateQrHandOverDialog(invite.LinkText, invite.ExpiresUtc, invite.SaveFile, ownerHandle, Me))
-        Finally
-            invite.DisposeInvite?.Invoke()
-        End Try
-    End Sub
+    Public Function ScanQrCode(ownerHandle As IntPtr) As String Implements IManagerLinkScreenActions.ScanQrCode
+        Return If(CameraScan.Show(ownerHandle), String.Empty)
+    End Function
 
 End Class

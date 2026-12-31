@@ -370,6 +370,50 @@ Partial Public Class Main_Form
         loading_Badge_Cached_Remaining_Sec = -1
     End Sub
 
+#If Not NETFRAMEWORK Then
+    ''' <summary>Shows centered remote-folder loading text on <c>panel_Media</c> over an active media child
+    ''' and returns the badge bounds so the Cancel button can sit directly beneath it (FMSWIN-1537).</summary>
+    Private Function ShowRemoteFolderLoadingBadge(text As String) As Rectangle
+        If Not CanShowLoadingBadge() Then Return Rectangle.Empty
+        If panel_Media Is Nothing OrElse panel_Media.IsDisposed Then Return Rectangle.Empty
+        Try
+            Dim badgePoints As Single = 11.0F * TextPointScale(TextSystemDpi())
+            Dim badgePadX As Integer = UiScale.Px(16, GetCurrentDpiScale())
+            Dim badgePadY As Integer = UiScale.Px(12, GetCurrentDpiScale())
+            If loading_Badge Is Nothing Then
+                loading_Badge = New Label With {
+                    .Name = "loading_Badge",
+                    .AutoSize = True,
+                    .TextAlign = ContentAlignment.MiddleCenter,
+                    .BackColor = Color.FromArgb(24, 24, 24),
+                    .ForeColor = Color.White,
+                    .BorderStyle = BorderStyle.FixedSingle,
+                    .Font = New Font("Segoe UI", badgePoints, FontStyle.Regular),
+                    .Padding = New Padding(badgePadX, badgePadY, badgePadX, badgePadY),
+                    .Visible = False
+                }
+                panel_Media.Controls.Add(loading_Badge)
+            End If
+            If loading_Badge.Padding.Left <> badgePadX OrElse loading_Badge.Padding.Top <> badgePadY Then
+                loading_Badge.Padding = New Padding(badgePadX, badgePadY, badgePadX, badgePadY)
+            End If
+            loading_Badge.Text = If(text, String.Empty)
+            loading_Badge.Location = New Point(
+                Math.Max(0, (panel_Media.ClientSize.Width - loading_Badge.Width) \ 2),
+                Math.Max(0, (panel_Media.ClientSize.Height - loading_Badge.Height) \ 2))
+            If Not loading_Badge.Visible Then
+                loading_Badge.Visible = True
+                loading_Badge.BringToFront()
+            End If
+            loading_Badge.Update()
+            Return loading_Badge.Bounds
+        Catch ex As Exception
+            Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0915: remote folder loading badge skipped: " & ex.Message)
+            Return Rectangle.Empty
+        End Try
+    End Function
+#End If
+
     Private Sub HideLoadingBadge()
         ResetLoadingBadgeState()
         If loading_Badge Is Nothing Then Return
@@ -430,6 +474,11 @@ Partial Public Class Main_Form
                 line3 = seconds
             End If
         End If
+
+#If Not NETFRAMEWORK Then
+        ' Only a download of another computer's file can be stopped (FMSWIN-1454).
+        If resource_Display_Cancel IsNot Nothing OrElse remote_Stream_Open_Cancel IsNot Nothing Then line3 &= Environment.NewLine & Localization.T("Esc - отмена")
+#End If
 
         Return head & Environment.NewLine &
                fileName & Environment.NewLine &

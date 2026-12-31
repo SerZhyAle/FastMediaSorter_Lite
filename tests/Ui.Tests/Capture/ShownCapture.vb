@@ -36,6 +36,22 @@ Public Class ShownCapture
 
         Sta.Run(
             Sub()
+                If req.Batch.Length = 0 Then
+                    RenderRequest(req)
+                    Return
+                End If
+                For Each part As CaptureRequest In req.Batch
+                    Try
+                        RenderRequest(part)
+                    Catch ex As Exception
+                        ' One group's failure is its own verdict; the other groups still run.
+                        CaptureRequest.AppendResult(part.ResultFile, "", "error", ex.Message)
+                    End Try
+                Next
+            End Sub)
+    End Sub
+
+    Private Shared Sub RenderRequest(req As CaptureRequest)
                 Dim sets = req.Sets
 
                 Dim surfaceRoutes As IReadOnlyList(Of ProductRoute) = ProductRoute.SurfaceEntries(req.Window)
@@ -170,7 +186,6 @@ Public Class ShownCapture
                         Next
                     Next
                 Next
-            End Sub)
     End Sub
 
     Private Shared Sub CaptureTestHost(req As CaptureRequest, program As String, baseHost As IKitHost,

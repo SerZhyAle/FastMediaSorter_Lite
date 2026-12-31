@@ -187,6 +187,7 @@ Friend NotInheritable Class NetworkPage
             .Rows = Array.Empty(Of SettingBase)()}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .DraftSets = New DraftSet() {draftSet},
             .Groups = New SettingGroup() {
                 portWarning,

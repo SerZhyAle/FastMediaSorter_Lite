@@ -45,6 +45,10 @@ Friend NotInheritable Class DriveChannelPublisherOptions
     Public Property HasServerAccount As Func(Of Boolean) = Function() ExchangeAccountStore.CreateDefault().Load() IsNot Nothing
     Public Property HasPin As Func(Of String, Boolean) = Function(hostPath) Not String.IsNullOrEmpty(ShareRootParamsStore.GetFor(hostPath)?.AccessPin)
     Public Property LabelFor As Func(Of String, String) = Function(hostPath) If(ShareRootParamsStore.GetFor(hostPath)?.Label, "")
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: non-blocking probe for optional drive metadata of whole drives.</summary>
+    Public Property DriveMetadataFor As Func(Of String, ExchangeResourceDrive) = AddressOf ShareDriveMetadataProbe.TryRead
+    ''' <summary>Item JV: minimum interval between OS drive-space polls for Drive listings (300 s).</summary>
+    Public Property DriveSpacePollInterval As TimeSpan = ExchangeResourceDrive.SpaceRepublishCooldown
     Public Property NewId As Func(Of String) = AddressOf ExchangeIds.NewId
     ''' <summary>FMSWIN-0625 (DEVICE-EXCHANGE 1.30 item HI): the `kem` of this device's e2e key. The default only READS it (a pure read;
     ''' a record without an `e2eKey` is never a recipient of a command packet and nothing is created by a listing); the production wiring
@@ -84,9 +88,19 @@ Friend NotInheritable Class DriveChannelPublisher
     Private ReadOnly _options As DriveChannelPublisherOptions
     Private ReadOnly _gate As New Object()
     ' resource id -> signature of the record standing on Drive; touched by the loop only
+    Private NotInheritable Class CachedDriveProbe
+        Public ReadOnly Drive As ExchangeResourceDrive
+        Public ReadOnly ProbedAtUtc As DateTime
+        Public Sub New(drive As ExchangeResourceDrive, probedAtUtc As DateTime)
+            Me.Drive = drive
+            Me.ProbedAtUtc = probedAtUtc
+        End Sub
+    End Class
+
     Private ReadOnly _standing As New Dictionary(Of String, String)(StringComparer.Ordinal)
     ' resource id -> the folder behind a standing record, for the answers to REQUEST packets; written by the loop, read under _gate
     Private ReadOnly _served As New Dictionary(Of String, DriveServedRoot)(StringComparer.Ordinal)
+    Private ReadOnly _driveProbeCache As New Dictionary(Of String, CachedDriveProbe)(StringComparer.OrdinalIgnoreCase)
     Private _deviceJson As String = ""
     Private _cts As CancellationTokenSource
     Private _loop As Task
@@ -170,6 +184,7 @@ Friend NotInheritable Class DriveChannelPublisher
         SyncLock _gate
             _standing.Clear()
             _served.Clear()
+            _driveProbeCache.Clear()
         End SyncLock
     End Function
 
@@ -264,7 +279,9 @@ Friend NotInheritable Class DriveChannelPublisher
         ct.ThrowIfCancellationRequested()
         Dim mayCreate As Boolean = Not _options.HasServerAccount.Invoke()
         Dim state As ExchangeProducerState = _options.Store.Load(_deviceId)
-        Dim plan As DriveSharePlan = DriveShareRecords.Plan(status, state, _deviceId, mayCreate, _options.NewId, _options.HasPin, _options.NowUtc.Invoke(), _options.LabelFor)
+        Dim nowUtc As DateTime = _options.NowUtc.Invoke()
+        Dim plan As DriveSharePlan = DriveShareRecords.Plan(status, state, _deviceId, mayCreate, _options.NewId, _options.HasPin, nowUtc, _options.LabelFor,
+                                                            Function(normHost) ProbeDriveCached(normHost, nowUtc))
         If plan.StateChanged AndAlso Not _options.Store.Save(_deviceId, plan.State) Then
             ' an id that cannot be kept would be a different resource after the next start: nothing new is listed this pass
             Note("Drive channel: the folder ids could not be stored under DPAPI, no new folder is listed")
@@ -306,6 +323,22 @@ Friend NotInheritable Class DriveChannelPublisher
                 _served(item.ResourceId) = New DriveServedRoot(item.ResourceId, item.HostPath, item.Locked)
             End SyncLock
         Next
+    End Function
+
+    Private Function ProbeDriveCached(normHostPath As String, nowUtc As DateTime) As ExchangeResourceDrive
+        If Not PersonalOfferedPathGuard.IsDriveRoot(normHostPath) Then Return Nothing
+        SyncLock _gate
+            Dim cached As CachedDriveProbe = Nothing
+            If _driveProbeCache.TryGetValue(normHostPath, cached) AndAlso (nowUtc - cached.ProbedAtUtc) < _options.DriveSpacePollInterval Then
+                Return cached.Drive
+            End If
+        End SyncLock
+        Dim probe As Func(Of String, ExchangeResourceDrive) = _options.DriveMetadataFor
+        Dim result As ExchangeResourceDrive = If(probe Is Nothing, Nothing, probe.Invoke(normHostPath))
+        SyncLock _gate
+            _driveProbeCache(normHostPath) = New CachedDriveProbe(result, nowUtc)
+        End SyncLock
+        Return result
     End Function
 
     Private Async Function ReadStatusAsync(ct As CancellationToken) As Task(Of WorkerStatus)

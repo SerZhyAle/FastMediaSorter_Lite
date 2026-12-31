@@ -181,7 +181,7 @@ Partial Public NotInheritable Class Localization
             "该服务随 Windows 启动，无需任何人登录即可运行。您可以在这里启动和停止它，无需管理员提示。")
         Add("Служба запускается вместе с Windows и работает без входа в систему от имени LocalService. Регистрация добавляет правило брандмауэра для службы и переносит сертификат и настройки из вашей папки, если они там есть. Нужно одно подтверждение администратора.",
             "The service starts with Windows and runs as LocalService with nobody signed in. Registering adds a firewall rule for the service and carries the certificate and settings over from your folder, if they are there. One administrator confirmation is needed.",
-            "Служба запускається разом із Windows і працює без входу в систему від імені LocalService. Реєстрація додає правило брандмауера для служби та переносить сертифікат і налаштування з вашої теки, якщо вони там є. Потрібне одне підтвердження адміністратора.",
+            "Служба запускається разом із Windows і працює без входу в систему від імені LocalService. Реєстрація додає правило брандмауера для служби та переносить сертифікат і налаштування з вашої папки, якщо вони там є. Потрібне одне підтвердження адміністратора.",
             "Der Dienst startet mit Windows und läuft als LocalService, ohne dass jemand angemeldet ist. Die Registrierung fügt eine Firewall-Regel für den Dienst hinzu und übernimmt Zertifikat und Einstellungen aus Ihrem Ordner, falls vorhanden. Eine Bestätigung als Administrator ist nötig.",
             "Il servizio si avvia con Windows e funziona come LocalService senza che nessuno sia connesso. La registrazione aggiunge una regola del firewall per il servizio e porta con sé certificato e impostazioni dalla tua cartella, se ci sono. Serve una conferma da amministratore.",
             "El servicio se inicia con Windows y funciona como LocalService sin que nadie haya iniciado sesión. El registro añade una regla de cortafuegos para el servicio y traslada el certificado y la configuración de tu carpeta, si existen. Hace falta una confirmación de administrador.",
@@ -209,7 +209,7 @@ Partial Public NotInheritable Class Localization
             "将交换服务器注册为 Windows 服务？" & vbCrLf & vbCrLf & "该服务将随 Windows 启动，无需任何人登录即可运行。只要它存在，就无法从管理器启动。")
         Add("Удалить службу сервера обмена?" & vbCrLf & vbCrLf & "Служба и её правило брандмауэра будут удалены. Папка с настройками и сертификатом останется.",
             "Remove the exchange server service?" & vbCrLf & vbCrLf & "The service and its firewall rule will be removed. The folder with the settings and the certificate stays.",
-            "Видалити службу сервера обміну?" & vbCrLf & vbCrLf & "Службу та її правило брандмауера буде видалено. Тека з налаштуваннями та сертифікатом залишиться.",
+            "Видалити службу сервера обміну?" & vbCrLf & vbCrLf & "Службу та її правило брандмауера буде видалено. Папка з налаштуваннями та сертифікатом залишиться.",
             "Den Dienst des Austauschservers entfernen?" & vbCrLf & vbCrLf & "Der Dienst und seine Firewall-Regel werden entfernt. Der Ordner mit Einstellungen und Zertifikat bleibt erhalten.",
             "Rimuovere il servizio del server di scambio?" & vbCrLf & vbCrLf & "Il servizio e la sua regola del firewall verranno rimossi. La cartella con impostazioni e certificato resta.",
             "¿Quitar el servicio del servidor de intercambio?" & vbCrLf & vbCrLf & "Se quitarán el servicio y su regla de cortafuegos. La carpeta con la configuración y el certificado se conserva.",

@@ -29,6 +29,17 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 - **`share add` accepts `--json` and `--result` (FMSWIN-1251).** Like the other share verbs; the folder is still only proposed and you answer in the Share Manager.
 - **Share Manager command-line switches for server features, local-network-only mode and LAN broadcast viewers (FMSWIN-1102).** `FastMediaSorterCompanion.exe` adds local-only `setup server-features on --yes | off`, `setup lan-only on | off --yes` and `setup lan-viewers on [--port <number>] --yes | off`, and `setup status --json` now reports `serverFeatures`, `lanOnly` and `lanViewers` (enabled, port, onAir). Widening changes require `--yes`, narrowing changes do not, and each change notifies the tray and writes to the log.
 - **Share Manager CLI reports why sharing is stopped and lists FileDO disk availability (FMSWIN-1158).** `FastMediaSorterCompanion.exe status --json` now includes `lastStartErrorKind` (`in-use`, `excluded-range` or `other`) and `lastStartErrorPort`, `share list --json` adds `lastStartError`, and the new local-only `disk list --json` command reports whether `.fdd` disk sharing is `available`, the `reason` when it is not, and the list of `disks`.
+- **"My devices": all your linked devices in one place, grouped by computer (FMSWIN-1449, FMSWIN-1456, FMSWIN-1457, FMSWIN-1488, FMSWIN-1540).** Share Manager has the page directly under Overview, the 64-bit viewer has its own window. Each other computer is one row with its drive count; Manage and Remove are in the row menu.
+- **Guided linking with a QR code or a link file (FMSWIN-1459, FMSWIN-1489, FMSWIN-1538, FMSWIN-1539, FMSWIN-1560).** "Add device" opens the QR code and "Save link file" in one click, shows one numbered step at a time and ends with your devices and "Open files". A `.fmslink` file opens with a double-click and asks one plain question that names the account and server.
+- **Open files of your other computer (FMSWIN-1447, FMSWIN-1451, FMSWIN-1452, FMSWIN-1460, FMSWIN-1502, FMSWIN-1505).** "Open files" lets you pick a drive or browse into a shared folder before you open it. Shared drives show their letter, label, type and free space. Nothing plays or downloads by itself.
+- **Drives open to your own devices right after linking (FMSWIN-1444, FMSWIN-1461, FMSWIN-1493).** Folders you shared before keep their names, a computer with old shared folders offers to open all ready drives in one click, and a cloud drive stays closed until you allow it.
+- **A device that fell out of your linked devices repairs itself or says so (FMSWIN-1482, FMSWIN-1500, FMSWIN-1532, FMSWIN-1546).** A linked program on the same computer repairs it silently; otherwise "My devices" offers one "Link again" button.
+- **A warning when the viewer and Share Manager use different exchange accounts (FMSWIN-1491, FMSWIN-1508).** Both programs offer a one-click switch of Share Manager to the viewer's devices; the old account is not deleted.
+- **Direct copies between two of your computers (FMSWIN-1504, FMSWIN-1514, FMSWIN-1591, FMSWIN-1607).** A third trusted device can start, inspect and cancel the copy; the bytes do not pass through it. The copy reports its true totals from the start.
+- **Remote video and audio start without a full download (FMSWIN-1487, FMSWIN-1511).** This works with stream-capable servers. When a download is needed, the prompt names the computer, shows the free disk space and can be skipped in future.
+- **Add or remove the Windows Defender exclusion from both programs and the command line (FMSWIN-1469, FMSWIN-1474, FMSWIN-1475, FMSWIN-1476, FMSWIN-1477).** Use Settings -> About -> Support in the viewer or the help page of Share Manager. On the Server edition the exclusion also covers the service's copy of the share worker.
+- **While on air, see whether the exchange server has your broadcast (FMSWIN-1606).**
+- **Other programs can open "What is open to my devices" and read the sharing counts (FMSWIN-1438, FMSWIN-1629).** For example, FileDO Commander can show how many folders this PC shares and how many devices are connected.
 
 ### Changed
 
@@ -59,9 +70,22 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 - **Updated built-in help and file manager guide (FMSWIN-1050, FMSWIN-1076, FMSWIN-1333).** Help in all 13 interface languages describes the current sharing, backup, history and pinned-panel behaviour, how to open Scheduled operations, review run history and use the optional service, and how the Files window switches between the Viewing list and the Places tree and finds content filters and hidden files.
 - **Documentation and site pages link to FileDO Commander for exchange-server and Google Drive devices (FMSWIN-1230).** The file manager guide, all three READMEs, all 13 landing-page locales, the Server edition pages and the FileDO virtual disks guides now point to FileDO Commander (from the separate FileDO installer) as the Windows two-panel file manager for devices connected through the exchange server and the Google Drive channel.
 - **Android app links point to fastmediasorter.sza.od.ua (FMSWIN-1292).** The product site links the companion app at its new address.
+- **Smaller download and installation (FMSWIN-1526, FMSWIN-1570, FMSWIN-1266).** The 64-bit viewer and Share Manager share one bundled .NET 10 runtime, about 177 MiB less on disk, and unused playback plugins are no longer shipped.
+- **Large WEBP, HEIC, AVIF and JXL pictures open several times faster in the 64-bit viewer and image editor (FMSWIN-1525).**
+- **Long animated WEBP files play smoothly in full colour without FFmpeg (FMSWIN-1528, FMSWIN-1576).** Very long animations no longer stop on the first frame.
+- **Device lists show which program each device runs (FMSWIN-1297, FMSWIN-1381, FMSWIN-1382, FMSWIN-1383, FMSWIN-1384, FMSWIN-1385, FMSWIN-1386).** New enrollments are named `<computer> (FMS Viewer)` or `<computer> (FMS Share)`; existing and custom names stay.
+- **The first start of the viewer shows the action buttons right away (FMSWIN-1495).** A "Keyboard shortcuts, F1" link replaces the full-screen list of shortcuts.
+- **Setup finishes an update by itself (FMSWIN-1535, FMSWIN-1594).** It closes idle viewer windows or completes at the next restart, starts again what it stopped, and Share Manager returns online after a silent or remote update. Overview offers to repair leftover blocking firewall rules.
+- **Live broadcast needs an explicit source, shown next to Start (FMSWIN-1541, FMSWIN-1595).** The page says that your own devices see the broadcast automatically and keeps the link and password under "Give it to other people".
+- **Interrupted transfers continue instead of starting again (FMSWIN-1372, FMSWIN-1624).** An incoming file resumes from the last complete segment, and a copy from another device continues the current file after one lost connection.
+- **Before downloading 500 MB or more from another computer, the viewer asks (FMSWIN-1454, FMSWIN-1509).** Esc stops a running download.
+- **Buttons that open a menu show a small arrow (FMSWIN-1431, FMSWIN-1432).**
+- **Cleaner Overview, Live and settings pages (FMSWIN-1345, FMSWIN-1579, FMSWIN-1596, FMSWIN-1613).** Spacing, button alignment and status wording are consistent, also at 150% display scale, and "Add" is the one highlighted button on the Disks page.
+- **Choose a different connection number when another program already uses yours (FMSWIN-1403).**
 
 ### Fixed
 
+- **Share Manager no longer jumps back to the Folders page (FMSWIN-1518).** After you agree to share a folder another program proposed, adding it takes a few seconds; if you open another page meanwhile, the window now stays on it.
 - **Windows and dialogs stay inside the screen at large display or text scales (FMSWIN-1123, FMSWIN-1129, FMSWIN-1246, FMSWIN-1257).** A remembered or oversized viewer or Share Manager window is fitted into the monitor's work area, the Settings window no longer reopens undersized after the scale grows, and the image editor's bottom bar is no longer cut off.
 - **Pinned toolbars and status bar no longer cover a fitted picture (FMSWIN-1130).** In the 64-bit viewer, Fit mode scales and centres the picture in the vertical space left free between anchored pinned top panels and the pinned bottom status bar. Unpinning or moving a panel restores the full area at once, while free zoom still pans across the whole window.
 - **No program title strip under the floating panels in full screen (FMSWIN-1128).** In the 64-bit viewer, full-screen mode no longer shows a half-hidden native caption.
@@ -145,6 +169,26 @@ Categories: `Added`, `Changed`, `Fixed`, `Removed`.
 - **`status` tells the truth while a window blocks commands (FMSWIN-1243, FMSWIN-1256).** The viewer and Share Manager return exit code `11` and `ready: false` behind a modal window or during shutdown. A file opened while the automatic welcome wizard is on screen now closes the wizard instead of leaving it over the viewer.
 - **`picture` commands explain a permission refusal (FMSWIN-1245).** A protected output folder or unreadable input now says that access was denied and what to check.
 - **Commands work when the calling program uses its own temporary folder (FMSWIN-1124).** A viewer or Share Manager command started from a shell, job or agent with a redirected `TEMP` is no longer refused with exit code `2` (`schema`) and a wrong message about an older or 32-bit copy.
+- **The viewer no longer freezes now and then at start (FMSWIN-1613).** Two threads that wrote to the diagnostic log at the same moment could wait for each other forever.
+- **The viewer is far less likely to close by itself while the first Windows thumbnails load (FMSWIN-1613).** Several thumbnails requested at once could crash the process inside Windows; the first request now runs alone.
+- **Starting Share Manager by hand always opens its window (FMSWIN-1490).** This includes the first start after an update.
+- **Remote folders that hold only subfolders no longer look empty (FMSWIN-1486, FMSWIN-1503).** They show the path and buttons for the subfolders.
+- **A slow remote folder says that it is being read and can be cancelled (FMSWIN-1537).**
+- **Copied files and folders keep their modified dates (FMSWIN-1562, FMSWIN-1600).** This applies to remote folders and direct copies when the destination supports it.
+- **Screen broadcasts show the complete desktop from the first frame (FMSWIN-1534).**
+- **Choosing Screen after the selected window was closed captures the whole screen (FMSWIN-1402).**
+- **No false sharing alarms in personal mode (FMSWIN-1492).** Publishing and Overview stay quiet when sharing works through the exchange server.
+- **Connection diagnosis is more accurate (FMSWIN-1481, FMSWIN-1567).** It recognises ended broadcasts and local addresses, avoids false findings and suggests mobile data when the current network cannot reach the server.
+- **An administrator-run viewer or Share Manager says that commands from other devices are refused (FMSWIN-1321, FMSWIN-1379).**
+- **Scheduled operations on another device say why they stopped (FMSWIN-1440).** The history also gives the reason of an unsuccessful run.
+- **File operations work with Windows Controlled Folder Access in block mode (FMSWIN-1462).** The program does the copy, move or delete itself when the file engine is refused.
+- **Copying text no longer freezes the window for about 5 seconds (FMSWIN-1439).** This happened when another program held the clipboard and stopped answering.
+- **Returning from Windows service mode to ordinary mode no longer blocks disk access (FMSWIN-1593).** An affected PC gets a one-button "Fix access.." repair.
+- **ZIP archives with symbolic links, encrypted entries or split volumes are refused before extraction starts (FMSWIN-1344).**
+- **Screen readers toggle list-row and group check boxes reliably and follow the corrected order (FMSWIN-1443, FMSWIN-1615).**
+- **A viewer you unlinked or signed out does not link itself again after a restart (FMSWIN-1613).** The same holds after its removal from another device and after you choose the strict mode; link it by hand to undo this.
+- **The Windows Defender exclusion covers the program libraries of a per-user installation (FMSWIN-1613).**
+- **Spelling corrected in the Ukrainian and Bengali interface (FMSWIN-1398, FMSWIN-1564, FMSWIN-1613).**
 
 ## [26.12.20.1850] - 2026-12-20
 

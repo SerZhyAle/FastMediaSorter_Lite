@@ -7,6 +7,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.IO.Compression
 Imports System.Linq
+Imports Sza.StreamsKit
 
 Namespace Streams
 
@@ -183,14 +184,9 @@ Namespace Streams
             ' 4. Assemble to temporary file atomically (§6.4)
             Dim tempZipPath = Path.Combine(Path.GetTempPath(), "fms_stream_cat_" & Guid.NewGuid().ToString("N") & ".zip")
             Try
-                ' Create temp zip with streams.csv as entry zero
+                ' Create temp zip with streams.csv as entry zero via Sza.StreamsKit
                 Using fs As New FileStream(tempZipPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None)
-                    Using zip As New ZipArchive(fs, ZipArchiveMode.Create)
-                        Dim csvEntry = zip.CreateEntry(StreamCatalogSchema.CatalogCsvEntryName, CompressionLevel.Optimal)
-                        Using entryStream = csvEntry.Open()
-                            StreamCsvWriter.WriteCsv(canonicalRows, entryStream)
-                        End Using
-                    End Using
+                    StreamBankWriter.Write(fs, StreamCsvWriter.ToTable(canonicalRows))
                 End Using
 
                 ' 5. Validate written bytes against V1..V12

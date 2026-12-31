@@ -121,8 +121,10 @@ Public Class PdfReaderSourceTests
                 Dim snapshot = CStr(GetType(PdfDocumentSource).GetField("_snapshot", BindingFlags.NonPublic Or BindingFlags.Instance).GetValue(source))
                 gate.Wait()
                 held = True
-                Dim render = Task.Run(Function() source.RenderPage(1, 600, 600))
-                Assert.True(SpinWait.SpinUntil(Function() CInt(GetType(PdfDocumentSource).GetField("activeReads", BindingFlags.NonPublic Or BindingFlags.Instance).GetValue(source)) > 0, 3000))
+                ' A thread of its own: in a full parallel run the pool may not start a queued task for seconds (FMSWIN-1613).
+                Dim render = Task.Factory.StartNew(Function() source.RenderPage(1, 600, 600), CancellationToken.None,
+                                                   TaskCreationOptions.LongRunning, TaskScheduler.Default)
+                Assert.True(SpinWait.SpinUntil(Function() CInt(GetType(PdfDocumentSource).GetField("activeReads", BindingFlags.NonPublic Or BindingFlags.Instance).GetValue(source)) > 0, 15000))
                 source.Dispose()
                 Assert.True(File.Exists(snapshot))
                 File.Delete(original)

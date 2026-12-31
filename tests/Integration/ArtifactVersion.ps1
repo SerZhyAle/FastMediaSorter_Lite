@@ -42,6 +42,18 @@ function New-Exe([string]$name, [string]$version) {
     $exe
 }
 
+function New-Dll([string]$dir, [string]$fileName, [string]$version) {
+    [void](New-FileDoDirectory -Path $dir)
+    $src = Join-Path $dir "$fileName.cs"
+    $attr = if ($version) { "[assembly: System.Reflection.AssemblyFileVersion(`"$version`")]`n[assembly: System.Reflection.AssemblyVersion(`"$version`")]`n" } else { '' }
+    [void](Write-FileDoText -Path $src -Text "${attr}public class P { }`n" -Replace)
+    $dll = Join-Path $dir $fileName
+    $out = & $csc /nologo /target:library "/out:$dll" $src 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "csc failed for ${fileName}: $out" }
+    Remove-FileDoItem -Path $src -Permanent
+    $dll
+}
+
 # An MSIX-shaped archive: AppxManifest.xml with this Identity Version (or none), nothing else.
 function New-Msix([string]$name, [string]$identityVersion, [bool]$withManifest = $true) {
     $path = Join-Path $work "$name.msix"
@@ -122,6 +134,21 @@ try {
     Expect '-Run fails a program that prints no JSON' 1 'printed no JSON answer' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersText)
     Expect '-Run fails an answer without a version' 1 'without status done and a four-part data.version' @('-Expect', '26.7.30.0108', '-Run', '-Path', $answersEmpty)
     Expect '-Run with -Msix is could-not-verify' 2 'cannot judge an MSIX package' @('-Expect', '26.7.30.0108', '-Run', '-Msix', '-Path', $msixOk)
+
+    # Shared-runtime paired DLL version cross-check
+    $pairOkDir = Join-Path $work 'pair-ok'
+    [void](New-FileDoDirectory -Path $pairOkDir)
+    $pairOkExe = Join-Path $pairOkDir 'FastMediaSorter_LITE.exe'
+    Copy-FileDoItem -Source $early -Destination $pairOkExe -Replace -Permanent
+    [void](New-Dll (Join-Path $pairOkDir 'app') 'FastMediaSorter_LITE.dll' '26.7.30.108')
+    Expect 'shared launcher with matching app DLL passes' 0 'Test-ArtifactVersion: PASS' @('-Expect', '26.7.30.0108', '-Path', $pairOkExe)
+
+    $pairBadDir = Join-Path $work 'pair-bad'
+    [void](New-FileDoDirectory -Path $pairBadDir)
+    $pairBadExe = Join-Path $pairBadDir 'FastMediaSorter_LITE.exe'
+    Copy-FileDoItem -Source $late -Destination $pairBadExe -Replace -Permanent
+    [void](New-Dll (Join-Path $pairBadDir 'app') 'FastMediaSorter_LITE.dll' '26.7.29.2359')
+    Expect 'shared launcher with stale app DLL fails' 1 'paired app\FastMediaSorter_LITE.dll carries 26.7.29.2359, not 26.7.30.1080' @('-Expect', '26.7.30.1080', '-Path', $pairBadExe)
 } finally {
     Remove-FileDoItem -Path $work -Permanent -IgnoreErrors
 }

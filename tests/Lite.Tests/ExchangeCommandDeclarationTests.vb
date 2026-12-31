@@ -396,5 +396,42 @@ Public Class ExchangeCommandDeclarationTests
         Assert.False(ExchangeCommandDeclaration.Wanted(offSwitch, hasKey:=False, personalActive:=True))
     End Sub
 
+    <Fact>
+    Public Sub CapabilityDeclaration_bypasses_stale_persisted_accepted_set_when_circle_record_kept_without_capability()
+        Dim port As New CountingSettings()
+        Dim store As New ExchangeCommandDeclaredStore(ExchangeCommandProgram.Viewer, port)
+        Dim wanted As List(Of String) = ExchangeCapabilityDeclaration.Declarable(isResourceConsumer:=True, hasKey:=True)
+        Dim kem As String = KemOfAKey()
+        Dim circleRec As New ExchangeCircleRecord(1, "24Ns3GBEVMb94CSQCJMrog", 1UI, "buMaaMhK9KjKDmRoqsGG4XdcNVD_Y7p9HQSbU8XrDM0")
+
+        ' Pre-downgrade run accepted the full capability set.
+        Dim beforeDowngrade As New ExchangeCapabilityDeclaration(store)
+        beforeDowngrade.RecordAccepted(DeviceId, wanted)
+
+        ' Build returns after an older version ran: server kept circle record without circle-v1.
+        Dim afterReturn As New ExchangeCapabilityDeclaration(store)
+        Dim ownWithCircle As New ExchangeDeviceRecord("{}", DeviceId, "STAGING", ExchangeWire.ProductWindows, "26.12.20.1850", "windows",
+                                                      {ExchangeWire.RoleResourceConsumer}, ExchangeWire.PresenceOnline, String.Empty,
+                                                      capabilities:={ExchangeSealedNames.CapabilityE2e}, e2eKem:=kem, circle:=circleRec)
+        Assert.True(afterReturn.IsDue(ownWithCircle, isResourceConsumer:=True))
+
+        ' Older server without circle record still respects persisted AcceptedSet to prevent loops.
+        Dim ownNoCircle As New ExchangeDeviceRecord("{}", DeviceId, "STAGING", ExchangeWire.ProductWindows, "26.12.20.1850", "windows",
+                                                    {ExchangeWire.RoleResourceConsumer}, ExchangeWire.PresenceOnline, String.Empty,
+                                                    capabilities:={ExchangeSealedNames.CapabilityE2e}, e2eKem:=kem)
+        Assert.False(afterReturn.IsDue(ownNoCircle, isResourceConsumer:=True))
+
+        ' After attempting once in this process run, in-memory suppression avoids repeat loops.
+        afterReturn.RecordAccepted(DeviceId, wanted)
+        Assert.False(afterReturn.IsDue(ownWithCircle, isResourceConsumer:=True))
+
+        ' Once circle-v1 is listed on the server again, nothing is due.
+        Dim nextStart As New ExchangeCapabilityDeclaration(store)
+        Dim ownRestored As New ExchangeDeviceRecord("{}", DeviceId, "STAGING", ExchangeWire.ProductWindows, "26.12.29.1406", "windows",
+                                                    {ExchangeWire.RoleResourceConsumer}, ExchangeWire.PresenceOnline, String.Empty,
+                                                    capabilities:=wanted.ToArray(), e2eKem:=kem, circle:=circleRec)
+        Assert.False(nextStart.IsDue(ownRestored, isResourceConsumer:=True))
+    End Sub
+
 End Class
 #End If

@@ -170,7 +170,13 @@ Friend NotInheritable Class ExchangeLinkString
     Public Shared Function Parse(text As String) As ExchangeLinkStringResult
         Dim s As String = If(text, "")
         If s.Length > 0 AndAlso s(0) = ChrW(&HFEFF) Then s = s.Substring(1)
-        s = s.Trim()
+        Return ParseText(s)
+    End Function
+
+    ' The reading after the one leading byte-order mark is gone: Parse and ParseFile each drop it once, and a second one
+    ' is not a prefix (PERSONAL-ACCESS-CIRCLE 4.1).
+    Private Shared Function ParseText(text As String) As ExchangeLinkStringResult
+        Dim s As String = text.Trim()
 
         If IsNewerMajorPrefix(s) Then
             Return ExchangeLinkStringResult.Refused(ExchangeLinkStringReason.FormatUnsupported, "unsupported FMSLINK version")
@@ -344,7 +350,7 @@ Friend NotInheritable Class ExchangeLinkString
             End If
             content = line
         Next
-        Return Parse(content)
+        Return ParseText(content)
     End Function
 
     Public Shared Function TryReadFile(path As String) As ExchangeLinkStringResult

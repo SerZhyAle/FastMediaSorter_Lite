@@ -29,6 +29,35 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Private _hookedSwitch As IExchangeCommandSwitch
     ''' <summary>The local access mode store this agent listens to, so the handler is taken off again. Guarded by <c>_gate</c>.</summary>
     Private _hookedAccessMode As IExchangeAccessModeStore
+    ''' <summary>Keeps what the server lists for this device equal to what this build can declare (DEVICE-EXCHANGE item JM).</summary>
+    Private _capabilityDeclaration As ExchangeCapabilityDeclaration
+
+    Private ReadOnly Property CapabilityDeclaration As ExchangeCapabilityDeclaration
+        Get
+            If _capabilityDeclaration Is Nothing Then _capabilityDeclaration = New ExchangeCapabilityDeclaration(_ports.CommandDeclared)
+            Return _capabilityDeclaration
+        End Get
+    End Property
+
+    ''' <summary>True when the server's record of this device differs from what this build can declare - the ordinary state after an update
+    ''' in place (item JM). Reads the directory of the given connection; no frame.</summary>
+    Private Function IsCapabilityDeclarationDue(deviceId As String, session As ExchangeControlSession) As Boolean
+        Dim own As ExchangeDeviceRecord = ExchangeKeyUpgrade.OwnRecordOf(session)
+        If own Is Nothing OrElse Not String.Equals(own.DeviceId, deviceId, StringComparison.Ordinal) Then Return False
+        Dim consumer As Boolean = ExchangeRoles.Compute(_ports.RoleFacts).Contains(ExchangeWire.RoleResourceConsumer)
+        Return CapabilityDeclaration.IsDue(own, consumer) AndAlso KeyStore().Exists(deviceId)
+    End Function
+
+    ''' <summary>Before this device hands out a circle link: a server that does not yet list it with `circle-v1` would refuse every device
+    ''' using the link, so the declaration is refreshed and waited for first. False when the server still does not list it.</summary>
+    Friend Function EnsureOwnCircleDeclaredAsync(ct As CancellationToken) As Task(Of Boolean)
+        Return ExchangeCapabilityDeclaration.EnsureLinkableAsync(Function()
+                                                                     SyncLock _gate
+                                                                         Return _session
+                                                                     End SyncLock
+                                                                 End Function,
+                                                                 Function() RefreshDeclarationAsync(), ct)
+    End Function
 
     ''' <summary>What a description built now should ask for: True while the switch is on or personal circle mode is active. The frame itself carries `command-v1` only beside a key
     ''' (<see cref="ExchangeDeviceDescription.CarriesCommandCapability"/>), so a fresh enrollment with the switch off omits it (case R1a).</summary>
@@ -55,6 +84,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     Friend Function IsCommandDeclarationDue(Optional session As ExchangeControlSession = Nothing) As Boolean
         Dim account As ExchangeAccount = _ports.Accounts.Load()
         If account Is Nothing Then Return False
+        If IsCapabilityDeclarationDue(account.DeviceId, session) Then Return True   ' FMSWIN-1445: an update in place is declared
         If IsTicketRoleDue(account.DeviceId, session) Then Return True     ' FMSWIN-0389 R2a: the receiver's role is declared or withdrawn by the same refresh
         If IsFileInboxRoleDue(account.DeviceId, session) Then Return True   ' FMSWIN-0801: ensure enrolled devices declare `file-inbox` when server offers `files`
         Dim commandSwitch As IExchangeCommandSwitch = _ports.CommandSwitch

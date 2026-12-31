@@ -214,8 +214,13 @@ func (c Conn) compose(name string) string {
 // Parse reads the text of a connection string as it arrives from a clipboard, a chat or a QR: one
 // leading byte-order mark and the white space around are dropped first.
 func Parse(text string) (Conn, error) {
-	s := strings.TrimPrefix(text, bom)
-	s = strings.TrimFunc(s, unicode.IsSpace)
+	return parseText(strings.TrimPrefix(text, bom))
+}
+
+// parseText is the reading after the one leading byte-order mark is gone: Parse and ParseFile each
+// drop it once, and a second one is not a prefix (DEVICE-EXCHANGE 5.5).
+func parseText(text string) (Conn, error) {
+	s := strings.TrimFunc(text, unicode.IsSpace)
 	if !strings.HasPrefix(s, Prefix) {
 		return Conn{}, notAString(s)
 	}
@@ -305,7 +310,7 @@ func ParseFile(b []byte) (Conn, error) {
 		}
 		content = line
 	}
-	return Parse(content)
+	return parseText(content)
 }
 
 func notAString(s string) *Error {

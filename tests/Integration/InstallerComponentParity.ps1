@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Fixture proof of L0307: the User (viewer-first) and the Server (server-first) installers make the same
     eligible set of capabilities and matching offline payloads available, and neither is ever packaged
@@ -121,6 +121,33 @@ foreach ($item in @('codecs', 'pdf', 'ocr')) {
 }
 $filedoDeclared = [regex]::Match($userText, '(?m)^Name: "' + [regex]::Escape('share\filedo') + '";[^\r\n]*$').Value
 Expect-True "User item 'share\filedo' is fixed in every type (always installed)" ($filedoDeclared -match 'Types: full compact custom' -and $filedoDeclared -match 'Flags: fixed') 'it is not fixed in all types'
+foreach ($dir in @('dotnet', 'app')) {
+    $lines = @(Get-SourceLines $serverText $dir '')
+    $unconditional = @($lines | Where-Object { $_ -notmatch 'Components:' -and $_ -notmatch 'skipifsourcedoesntexist' })
+    Expect-True "Server setup installs $dir\* unconditionally (no Components, no skipifsourcedoesntexist)" ($unconditional.Count -ge 1) "no unconditional Source line for $dir\*"
+}
+Expect-True 'Server setup rejects a duplicate viewer\dotnet\ folder' ($serverText -match 'DirExists\(AddBackslash\(SourceDir\) \+ "viewer\\dotnet"\)') 'missing duplicate viewer\dotnet guard'
+foreach ($stale in @('bundles its own .NET runtime', 'включает свой рантайм .NET', 'містить власний рантайм .NET')) {
+    Expect-True "User setup CompShare no longer claims '$stale'" ($userText -notmatch [regex]::Escape($stale)) "stale text '$stale' still present"
+}
+$obsoleteRootDlls = @('D3DCompiler_47_cor3.dll', 'PenImc_cor3.dll', 'PresentationNative_cor3.dll', 'vcruntime140_cor3.dll', 'wpfgfx_cor3.dll')
+function Get-IssSectionText([string]$text, [string]$section) {
+    $m = [regex]::Match($text, '(?ms)^\[(?:' + [regex]::Escape($section) + ')\]\s*\n(?<body>.*?)(?=^\[|\z)')
+    if ($m.Success) { $m.Groups['body'].Value } else { '' }
+}
+foreach ($pair in @(@{ Label = 'User'; Text = $userText }, @{ Label = 'Server'; Text = $serverText })) {
+    $installDelete = Get-IssSectionText $pair.Text 'InstallDelete'
+    $uninstallDelete = Get-IssSectionText $pair.Text 'UninstallDelete'
+    foreach ($dll in $obsoleteRootDlls) {
+        Expect-True "$($pair.Label) [InstallDelete] removes obsolete root $dll" ([regex]::IsMatch($installDelete, '(?m)^Type:\s*files;\s*Name:\s*"\{app\}\\' + [regex]::Escape($dll) + '"')) "missing [InstallDelete] for {app}\$dll"
+    }
+    foreach ($dir in @('dotnet', 'app')) {
+        Expect-True "$($pair.Label) [InstallDelete] removes {app}\$dir" ([regex]::IsMatch($installDelete, '(?m)^Type:\s*filesandordirs;\s*Name:\s*"\{app\}\\' + $dir + '"')) "missing [InstallDelete] for {app}\$dir"
+        Expect-True "$($pair.Label) [UninstallDelete] removes {app}\$dir" ([regex]::IsMatch($uninstallDelete, '(?m)^Type:\s*filesandordirs;\s*Name:\s*"\{app\}\\' + $dir + '"')) "missing [UninstallDelete] for {app}\$dir"
+    }
+}
+Expect-True 'User setup preserves frozen anchors' (($userText -match 'AppId=\{\{7371E7F1-B8A8-4786-8173-5F5B2B6E6AC9\}') -and ($userText -match '#define AppNameArp\s+"FastMediaSorter LITE"') -and ($userText -match 'DefaultDirName=\{autopf\}\\FastMediaSorter_LITE') -and ($userText -match 'OutputBaseFilename=FastMediaSorter-\{#Version\}-windows-x64-setup') -and ($userText -match '#define AppName\s+"Fast Media Sorter & Sharing for Windows"')) 'a frozen anchor changed in FastMediaSorter.iss'
+Expect-True 'Server setup preserves frozen anchors' (($serverText -match 'AppId=\{\{A9F3C61B-4D2E-4F58-9C7A-1E6B0D3F82A4\}') -and ($serverText -match '#define AppNameArp\s+"Fast Media Sorter Folder Share Server"') -and ($serverText -match 'DefaultDirName=\{autopf\}\\FastMediaSorter_Server') -and ($serverText -match 'OutputBaseFilename=FastMediaSorter-\{#Version\}-windows-x64-server-setup') -and ($serverText -match '#define AppGroupName\s+"Fast Media Sorter & Sharing for Windows"')) 'a frozen anchor changed in FastMediaSorterServer.iss'
 
 # --- tier 2: staging -------------------------------------------------------------------------
 Write-Host 'Tier 2 - staging'
@@ -156,9 +183,46 @@ function New-FixtureStage {
     [void](New-FileDoDirectory -Path $stage)
     foreach ($n in 'FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'FastMediaSorterCompanion.exe') { Copy-FileDoItem -Source $Exe -Destination (Join-Path $stage $n) -Replace -Permanent }
     foreach ($rel in 'Magick.Native-Q8-x64.dll', 'x86\libwebpdecoder.dll', 'webview2\win-x64\WebView2Loader.dll', 'companion\fms-share-worker.exe',
-                     'libvlc\win-x64\libvlc.dll', 'libvlc\win-x64\libvlccore.dll', 'libvlc\win-x64\plugins\plugin.dll', 'pdfium.dll') {
+                     'libvlc\win-x64\libvlc.dll', 'libvlc\win-x64\libvlccore.dll', 'libvlc\win-x64\plugins\plugin.dll', 'pdfium.dll',
+                     'dotnet\host\fxr\10.0.16\hostfxr.dll',
+                     'dotnet\shared\Microsoft.NETCore.App\10.0.16\coreclr.dll',
+                     'dotnet\shared\Microsoft.WindowsDesktop.App\10.0.16\System.Windows.Forms.dll',
+                     'app\FastMediaSorter_LITE.dll', 'app\FastMediaSorterCompanion.dll',
+                     'app\SharedLib.dll', 'app\ViewerOnly.dll', 'app\CompanionOnly.dll') {
         Write-Blob (Join-Path $stage $rel)
     }
+    $viewerDeps = @{
+        runtimeTarget = @{ name = '.NETCoreApp,Version=v10.0/win-x64' }
+        targets = @{
+            '.NETCoreApp,Version=v10.0/win-x64' = @{
+                'FastMediaSorter_LITE/1.0.0' = @{
+                    runtime = @{
+                        'FastMediaSorter_LITE.dll' = @{}
+                        'SharedLib.dll' = @{}
+                        'ViewerOnly.dll' = @{}
+                    }
+                }
+            }
+        }
+    } | ConvertTo-Json -Depth 6
+    $companionDeps = @{
+        runtimeTarget = @{ name = '.NETCoreApp,Version=v10.0/win-x64' }
+        targets = @{
+            '.NETCoreApp,Version=v10.0/win-x64' = @{
+                'FastMediaSorterCompanion/1.0.0' = @{
+                    runtime = @{
+                        'FastMediaSorterCompanion.dll' = @{}
+                        'SharedLib.dll' = @{}
+                        'CompanionOnly.dll' = @{}
+                    }
+                }
+            }
+        }
+    } | ConvertTo-Json -Depth 6
+    [void](Write-FileDoText -Path (Join-Path $stage 'app\FastMediaSorter_LITE.deps.json') -Text $viewerDeps -Replace)
+    [void](Write-FileDoText -Path (Join-Path $stage 'app\FastMediaSorter_LITE.runtimeconfig.json') -Text '{"runtimeOptions":{}}' -Replace)
+    [void](Write-FileDoText -Path (Join-Path $stage 'app\FastMediaSorterCompanion.deps.json') -Text $companionDeps -Replace)
+    [void](Write-FileDoText -Path (Join-Path $stage 'app\FastMediaSorterCompanion.runtimeconfig.json') -Text '{"runtimeOptions":{}}' -Replace)
     [void](Write-FileDoText -Path (Join-Path $stage 'LICENSE') -Text "fixture licence`n" -Replace)
     Write-Blob (Join-Path $stage 'filedo\filedo.exe') 4096
     $hash = Get-FileDoSha256 -Path (Join-Path $stage 'filedo\filedo.exe') -Upper
@@ -212,8 +276,8 @@ try {
         $staged[$mode.Name] = @{ Stage = $stage; Manifest = $manifest; Dest = $dest; Mode = $mode }
         $n = "[$($mode.Name): OCR '$($mode.Ocr)', exchange gate $(if ($mode.Exchange) { 'open' } else { 'shut' })]"
 
-        Expect-True "$n viewer tree holds both executables and the libraries they load" ((@('FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'Magick.Native-Q8-x64.dll', 'x86\libwebpdecoder.dll', 'LICENSE') | Where-Object { $_ -notin $viewer }).Count -eq 0) 'a viewer file did not arrive under viewer\'
-        Expect-True "$n viewer tree carries no support payload and nothing of the share side" (-not ((Test-Under $viewer 'libvlc') -or (Test-Under $viewer 'tessdata') -or (Test-Under $viewer 'tessdata-best') -or ('pdfium.dll' -in $viewer) -or (Test-Under $viewer 'companion') -or (Test-Under $viewer 'filedo') -or (Test-Under $viewer 'exchange') -or ('FastMediaSorterCompanion.exe' -in $viewer))) 'viewer\ holds a file that belongs elsewhere'
+        Expect-True "$n viewer tree holds both executables and the libraries they load" ((@('FastMediaSorter_LITE.exe', 'FastMediaSorter_x86.exe', 'Magick.Native-Q8-x64.dll', 'x86\libwebpdecoder.dll', 'LICENSE', 'app\FastMediaSorter_LITE.dll', 'app\FastMediaSorter_LITE.deps.json', 'app\FastMediaSorter_LITE.runtimeconfig.json', 'app\ViewerOnly.dll') | Where-Object { $_ -notin $viewer }).Count -eq 0) 'a viewer file did not arrive under viewer\'
+        Expect-True "$n viewer tree carries no shared runtime, no Companion-owned app files, no support payload and nothing of the share side" (-not ((Test-Under $viewer 'dotnet') -or ('app\FastMediaSorterCompanion.dll' -in $viewer) -or ('app\FastMediaSorterCompanion.deps.json' -in $viewer) -or ('app\FastMediaSorterCompanion.runtimeconfig.json' -in $viewer) -or ('app\CompanionOnly.dll' -in $viewer) -or ('app\SharedLib.dll' -in $viewer) -or (Test-Under $viewer 'libvlc') -or (Test-Under $viewer 'tessdata') -or (Test-Under $viewer 'tessdata-best') -or ('pdfium.dll' -in $viewer) -or (Test-Under $viewer 'companion') -or (Test-Under $viewer 'filedo') -or (Test-Under $viewer 'exchange') -or ('FastMediaSorterCompanion.exe' -in $viewer))) 'viewer\ holds a file that belongs elsewhere'
         Expect-True "$n codecs and PDFium are offered" (('libvlc\win-x64\libvlc.dll' -in $support) -and ('libvlc\win-x64\libvlccore.dll' -in $support) -and ('libvlc\win-x64\plugins\plugin.dll' -in $support) -and ('pdfium.dll' -in $support)) 'viewer-support\ lacks libvlc or pdfium.dll'
         Expect-True "$n the fast OCR models are offered exactly when the options carry them" ((Test-Under $support 'tessdata') -eq ($mode.Ocr -ne 'none')) 'viewer-support\tessdata does not follow the OCR option'
         Expect-True "$n the best OCR models are offered exactly in the best mode" ((Test-Under $support 'tessdata-best') -eq ($mode.Ocr -eq 'best')) 'viewer-support\tessdata-best does not follow the OCR option'
@@ -240,11 +304,17 @@ try {
         @{ Name = 'tessdata-best'; Omit = 'tessdata-best'; Ocr = 'best'; Text = 'no tessdata-best' },
         @{ Name = 'magick';        Omit = 'Magick.Native-Q8-x64.dll'; Ocr = 'fast'; Text = 'Magick.Native-Q8-x64.dll' },
         @{ Name = 'worker';        Omit = 'companion\fms-share-worker.exe'; Ocr = 'fast'; Text = 'companion\fms-share-worker.exe' },
-        @{ Name = 'filedo';        Omit = 'filedo\release.json'; Ocr = 'fast'; Text = 'filedo\release.json' }
+        @{ Name = 'filedo';        Omit = 'filedo\release.json'; Ocr = 'fast'; Text = 'filedo\release.json' },
+        @{ Name = 'dotnet';        Omit = 'dotnet'; Ocr = 'fast'; Text = 'dotnet\host\fxr\<ver>\hostfxr.dll' },
+        @{ Name = 'hostfxr';       Omit = 'dotnet\host\fxr\10.0.16\hostfxr.dll'; Ocr = 'fast'; Text = 'dotnet\host\fxr\<ver>\hostfxr.dll' },
+        @{ Name = 'viewer-app';    Omit = 'app\FastMediaSorter_LITE.dll'; Ocr = 'fast'; Text = 'app\FastMediaSorter_LITE.dll' },
+        @{ Name = 'companion-app'; Omit = 'app\FastMediaSorterCompanion.dll'; Ocr = 'fast'; Text = 'app\FastMediaSorterCompanion.dll' }
     )) {
         $s = New-FixtureStage -Name "missing-$($case.Name)" -OcrModels $case.Ocr -Omit @($case.Omit)
         Expect-Throw "a stage without $($case.Omit) cannot be recorded (the setups are never packaged without it)" $case.Text { Record-Stage $s $case.Ocr }
     }
+    $s = New-FixtureStage -Name 'obsolete-root-dll' -Extra @('D3DCompiler_47_cor3.dll')
+    Expect-Throw 'a stage carrying an obsolete single-file root DLL cannot be recorded' 'obsolete single-file root library' { Record-Stage $s }
 
     $s = New-FixtureStage -Name 'badfiledo'
     # Binary fixture blob tamper; filedo write-text is text-only.
@@ -354,6 +424,9 @@ try {
                 }
                 Expect-True "$n the Server setup embeds the viewer" (Test-Embedded $server $serverStage 'viewer\FastMediaSorter_LITE.exe') 'viewer\FastMediaSorter_LITE.exe was not embedded'
                 Expect-True "$n the User setup embeds the viewer" (Test-Embedded $user $info.Stage 'FastMediaSorter_LITE.exe') 'FastMediaSorter_LITE.exe was not embedded'
+                Expect-True "$n the User setup embeds the shared .NET 10 runtime and both app\ payloads" ((Test-Embedded $user $info.Stage 'dotnet\host\fxr\10.0.16\hostfxr.dll') -and (Test-Embedded $user $info.Stage 'app\FastMediaSorter_LITE.dll') -and (Test-Embedded $user $info.Stage 'app\FastMediaSorterCompanion.dll')) 'User setup is missing dotnet\ or app\ payload'
+                Expect-True "$n the Server setup embeds the shared .NET 10 runtime and Companion app\ files at root" ((Test-Embedded $server $serverStage 'dotnet\host\fxr\10.0.16\hostfxr.dll') -and (Test-Embedded $server $serverStage 'app\FastMediaSorterCompanion.dll') -and (Test-Embedded $server $serverStage 'app\SharedLib.dll') -and (Test-Embedded $server $serverStage 'app\CompanionOnly.dll')) 'Server setup is missing root dotnet\ or Companion app\ payload'
+                Expect-True "$n the Server setup embeds viewer-only app\ files without duplicating dotnet\ or Companion" ((Test-Embedded $server $serverStage 'viewer\app\FastMediaSorter_LITE.dll') -and (Test-Embedded $server $serverStage 'viewer\app\ViewerOnly.dll') -and -not (Test-Embedded $server $serverStage 'viewer\dotnet') -and -not (Test-Embedded $server $serverStage 'viewer\app\FastMediaSorterCompanion.dll')) 'Server setup duplicated dotnet\ or Companion or missed viewer app\ payload'
             }
 
             # A setup whose payload is missing must not compile (never a smaller, apparently complete installer).
@@ -369,10 +442,24 @@ try {
             Remove-FileDoItem -Path (Join-Path $serverBroken2 'viewer-support\tessdata') -Permanent
             $r = Invoke-Iscc $serverIss $serverBroken2 $defines
             Expect-True 'the Server setup does not compile without the OCR models its options carry' ($r.Code -ne 0) "ISCC exit $($r.Code)"
+            $serverBrokenDotnet = Join-Path $work 'server\broken-dotnet'
+            Copy-FileDoItem -Source $fast.Dest -Destination $serverBrokenDotnet -Replace -Permanent
+            Remove-FileDoItem -Path (Join-Path $serverBrokenDotnet 'dotnet') -Permanent
+            $r = Invoke-Iscc $serverIss $serverBrokenDotnet $defines
+            Expect-True 'the Server setup does not compile without the shared .NET 10 runtime' ($r.Code -ne 0) "ISCC exit $($r.Code)"
+            $serverDupDotnet = Join-Path $work 'server\dup-dotnet'
+            Copy-FileDoItem -Source $fast.Dest -Destination $serverDupDotnet -Replace -Permanent
+            [void](New-FileDoDirectory -Path (Join-Path $serverDupDotnet 'viewer\dotnet'))
+            $r = Invoke-Iscc $serverIss $serverDupDotnet $defines
+            Expect-True 'the Server setup does not compile with a duplicate viewer\dotnet\ folder' ($r.Code -ne 0) "ISCC exit $($r.Code)"
             $userBroken = New-FixtureStage -Name 'user-broken'
             Remove-FileDoItem -Path (Join-Path $userBroken 'libvlc') -Permanent
             $r = Invoke-Iscc $userIss $userBroken $defines
             Expect-True 'the User setup does not compile without the codecs' ($r.Code -ne 0) "ISCC exit $($r.Code)"
+            $userBrokenDotnet = New-FixtureStage -Name 'user-broken-dotnet'
+            Remove-FileDoItem -Path (Join-Path $userBrokenDotnet 'dotnet') -Permanent
+            $r = Invoke-Iscc $userIss $userBrokenDotnet $defines
+            Expect-True 'the User setup does not compile without the shared .NET 10 runtime' ($r.Code -ne 0) "ISCC exit $($r.Code)"
         }
     }
 } finally {

@@ -41,7 +41,7 @@ Public Class ProfileResetWiringTests
         Assert.True(allowWindowsIdx > applyPendingIdx,
                     "ApplyPending must be before first AllowNewWindows call")
 
-        Dim themeInitIdx As Integer = content.IndexOf("ThemeService.Initialize()", StringComparison.Ordinal)
+        Dim themeInitIdx As Integer = content.IndexOf("ThemeService.Initialize()", createdNewIdx, StringComparison.Ordinal)
         Assert.True(themeInitIdx > applyPendingIdx,
                     "ApplyPending must be before ThemeService.Initialize call")
     End Sub

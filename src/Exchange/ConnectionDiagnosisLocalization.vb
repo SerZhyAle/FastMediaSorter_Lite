@@ -114,7 +114,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Join the main Wi-Fi network, not the router's guest network: in a guest network devices often cannot see each other."},
             {ConnectionDiagnosisStep.Vpn, "Turn the VPN off on this device for a moment and try again."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "On the Windows computer, set this network to private: Windows keeps other devices out of a public network."},
-            {ConnectionDiagnosisStep.IpFamily, "Try another network, for example mobile data: the server may be reachable only by a kind of address (IPv4 or IPv6) that this network does not give you."},
+            {ConnectionDiagnosisStep.IpFamily, "Try another network, for example mobile data: this network may not support the kind of network address the server uses."},
             {ConnectionDiagnosisStep.ServerInternet, "From another network, for example mobile data, check that the server answers from the internet."},
             {ConnectionDiagnosisStep.PortForward, "In the router's settings, forward the server's port to the computer that runs it."},
             {ConnectionDiagnosisStep.DeviceClock, "Set the right date and time on this device, or turn on automatic time, and try again."},
@@ -177,6 +177,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "This server does not keep settings of this program for this account."},
             {"version-incompatible", "The server does not support this version of the settings format."},
             {"settings-not-addressed", "This device was added after the settings standard was saved, so it cannot open it. Save the settings standard again from a device that already has those settings."},
+            {"ended", "The broadcast has ended."},
             {"refused", "The server refused this."}
         }
         MessageTexts("en") = msgs
@@ -213,7 +214,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Подключитесь к основной сети Wi-Fi, а не к гостевой сети роутера: в гостевой сети устройства часто не видят друг друга."},
             {ConnectionDiagnosisStep.Vpn, "Ненадолго выключите VPN на этом устройстве и попробуйте ещё раз."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "На компьютере с Windows переключите эту сеть на «Частная»: из общедоступной сети Windows не пускает другие устройства."},
-            {ConnectionDiagnosisStep.IpFamily, "Попробуйте другую сеть, например мобильный интернет: возможно, сервер доступен только по такому виду адреса (IPv4 или IPv6), которого эта сеть вам не даёт."},
+            {ConnectionDiagnosisStep.IpFamily, "Попробуйте другую сеть, например мобильный интернет: возможно, эта сеть не поддерживает тот вид сетевого адреса, который использует сервер."},
             {ConnectionDiagnosisStep.ServerInternet, "Из другой сети, например через мобильный интернет, проверьте, отвечает ли сервер из интернета."},
             {ConnectionDiagnosisStep.PortForward, "В настройках роутера пробросьте порт сервера на компьютер, на котором он работает."},
             {ConnectionDiagnosisStep.DeviceClock, "Установите на этом устройстве правильные дату и время или включите автоматическую настройку времени и попробуйте ещё раз."},
@@ -276,6 +277,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Этот сервер не хранит настройки этой программы для этого аккаунта."},
             {"version-incompatible", "Сервер не поддерживает эту версию формата настроек."},
             {"settings-not-addressed", "Это устройство добавили после сохранения стандартных настроек, поэтому оно не может их открыть. Сохраните стандартные настройки заново с устройства, на котором они уже есть."},
+            {"ended", "Трансляция закончилась."},
             {"refused", "Сервер отказал в этом."}
         }
         MessageTexts("ru") = msgs
@@ -312,7 +314,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Підключіться до основної мережі Wi-Fi, а не до гостьової мережі роутера: у гостьовій мережі пристрої часто не бачать одне одного."},
             {ConnectionDiagnosisStep.Vpn, "На хвилину вимкніть VPN на цьому пристрої й спробуйте ще раз."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "На комп'ютері з Windows перемкніть цю мережу на «Приватна»: до загальнодоступної мережі Windows не пускає інші пристрої."},
-            {ConnectionDiagnosisStep.IpFamily, "Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, сервер доступний лише за таким видом адреси (IPv4 або IPv6), якого ця мережа вам не дає."},
+            {ConnectionDiagnosisStep.IpFamily, "Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, ця мережа не підтримує той вид мережевої адреси, який використовує сервер."},
             {ConnectionDiagnosisStep.ServerInternet, "З іншої мережі, наприклад через мобільний інтернет, перевірте, чи відповідає сервер з інтернету."},
             {ConnectionDiagnosisStep.PortForward, "У налаштуваннях роутера пробросіть порт сервера на комп'ютер, на якому він працює."},
             {ConnectionDiagnosisStep.DeviceClock, "Встановіть на цьому пристрої правильні дату й час або ввімкніть автоматичне налаштування часу й спробуйте ще раз."},
@@ -344,7 +346,7 @@ Public Module ConnectionDiagnosisLocalization
             {"limit-reached", "На сервері досягнуто встановленого ліміту."},
             {"limit-reached-clipboard", "Цей сервер не приймає буфер такого розміру або вимкнув буфер. Надішліть щось менше або зверніться до того, хто керує сервером."},
             {"no-receiver-file", "Цільовий пристрій не приймає вхідні файли. Увімкніть приймання файлів на цьому пристрої."},
-            {"limit-reached-file", "Сервер не може прийняти ці файли: перевищено ліміт розміру або черга передавання заполнена."},
+            {"limit-reached-file", "Сервер не може прийняти ці файли: перевищено ліміт розміру або черга передавання заповнена."},
             {"capacity-file", "Сервер зараз зайнятий. Спробуйте надіслати файли пізніше."},
             {"not-permitted", "Гостьовий акаунт не може цього робити. Якщо це потрібно, попросіть запрошення «свій пристрій або сім'я»."},
             {"declined", "Інший пристрій не прийняв cast."},
@@ -375,6 +377,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Цей сервер не зберігає налаштування цієї програми для цього акаунта."},
             {"version-incompatible", "Сервер не підтримує цю версію формату налаштувань."},
             {"settings-not-addressed", "Цей пристрій додали після збереження стандартних налаштувань, тому він не може їх відкрити. Збережіть стандартні налаштування знову з пристрою, на якому вони вже є."},
+            {"ended", "Трансляція закінчилася."},
             {"refused", "Сервер відмовив у цьому."}
         }
         MessageTexts("uk") = msgs
@@ -418,7 +421,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Verbinden Sie sich mit dem Haupt-WLAN, nicht mit dem Gastnetzwerk des Routers."},
             {ConnectionDiagnosisStep.Vpn, "Deaktivieren Sie das VPN auf diesem Gerät kurz und versuchen Sie es erneut."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Stellen Sie dieses Netzwerk auf dem Windows-Computer auf privat um."},
-            {ConnectionDiagnosisStep.IpFamily, "Versuchen Sie ein anderes Netzwerk (IPv4- oder IPv6-Unterstützung)."},
+            {ConnectionDiagnosisStep.IpFamily, "Versuchen Sie es mit einem anderen Netz, zum Beispiel über mobile Daten. Dieses Netz unterstützt möglicherweise die Art der Netzwerkadresse des Servers nicht."},
             {ConnectionDiagnosisStep.ServerInternet, "Prüfen Sie aus einem anderen Netzwerk, ob der Server aus dem Internet erreichbar ist."},
             {ConnectionDiagnosisStep.PortForward, "Leiten Sie im Router den Port des Servers an diesen Computer weiter."},
             {ConnectionDiagnosisStep.DeviceClock, "Stellen Sie Datum und Uhrzeit auf diesem Gerät richtig ein."},
@@ -479,6 +482,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Dieser Server speichert keine Einstellungen dieses Programms für dieses Konto."},
             {"version-incompatible", "Der Server unterstützt diese Version des Einstellungsformats nicht."},
             {"settings-not-addressed", "Dieses Gerät wurde nach dem Speichern der Standardeinstellungen hinzugefügt und kann sie nicht öffnen. Speichern Sie die Standardeinstellungen erneut von einem Gerät, auf dem sie bereits vorhanden sind."},
+            {"ended", "Die Übertragung wurde beendet."},
             {"refused", "Der Server hat dies abgelehnt."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -513,7 +517,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Conéctese a la red Wi-Fi principal, no a la red de invitados del router."},
             {ConnectionDiagnosisStep.Vpn, "Desactive la VPN en este dispositivo momentáneamente y vuelva a intentarlo."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "En la computadora con Windows, configure esta red como privada."},
-            {ConnectionDiagnosisStep.IpFamily, "Pruebe con otra red (soporte para IPv4 o IPv6)."},
+            {ConnectionDiagnosisStep.IpFamily, "Pruebe otra red, por ejemplo, los datos móviles. Es posible que esta red no admita el tipo de dirección de red que usa el servidor."},
             {ConnectionDiagnosisStep.ServerInternet, "Desde otra red, compruebe si el servidor responde desde Internet."},
             {ConnectionDiagnosisStep.PortForward, "En la configuración del router, redirija el puerto del servidor a esta computadora."},
             {ConnectionDiagnosisStep.DeviceClock, "Configure la fecha y hora correctas en este dispositivo."},
@@ -574,6 +578,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Este servidor no guarda ajustes de este programa para esta cuenta."},
             {"version-incompatible", "El servidor no admite esta versión del formato de ajustes."},
             {"settings-not-addressed", "Este dispositivo se añadió después de guardar los ajustes estándar, por lo que no puede abrirlos. Vuelve a guardar los ajustes estándar desde un dispositivo que ya los tenga."},
+            {"ended", "La emisión ha terminado."},
             {"refused", "El servidor rechazó esta solicitud."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -608,7 +613,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Rejoignez le réseau Wi-Fi principal, pas le réseau invité du routeur."},
             {ConnectionDiagnosisStep.Vpn, "Désactivez temporairement le VPN sur cet appareil et réessayez."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Sur l'ordinateur Windows, configurez ce réseau comme privé."},
-            {ConnectionDiagnosisStep.IpFamily, "Essayez un autre réseau (disponibilité IPv4 ou IPv6)."},
+            {ConnectionDiagnosisStep.IpFamily, "Essayez un autre réseau, par exemple les données mobiles. Ce réseau ne prend peut-être pas en charge le type d’adresse réseau utilisé par le serveur."},
             {ConnectionDiagnosisStep.ServerInternet, "Depuis un autre réseau, vérifiez si le serveur répond depuis Internet."},
             {ConnectionDiagnosisStep.PortForward, "Dans les réglages du routeur, redirigez le port du serveur vers cet ordinateur."},
             {ConnectionDiagnosisStep.DeviceClock, "Réglez la date et l'heure correctes sur cet appareil."},
@@ -669,6 +674,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Ce serveur ne conserve pas les paramètres de ce programme pour ce compte."},
             {"version-incompatible", "Le serveur ne prend pas en charge cette version du format des paramètres."},
             {"settings-not-addressed", "Cet appareil a été ajouté après l'enregistrement des paramètres standard, il ne peut donc pas les ouvrir. Enregistrez de nouveau les paramètres standard depuis un appareil qui les possède déjà."},
+            {"ended", "La diffusion est terminée."},
             {"refused", "Le serveur a refusé cette requête."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -703,7 +709,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Collegati alla rete Wi-Fi principale, non alla rete ospiti del router."},
             {ConnectionDiagnosisStep.Vpn, "Disattiva temporaneamente la VPN su questo dispositivo e riprova."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Sul computer Windows imposta questa rete come privata."},
-            {ConnectionDiagnosisStep.IpFamily, "Prova un'altra rete (disponibilità IPv4 o IPv6)."},
+            {ConnectionDiagnosisStep.IpFamily, "Prova un’altra rete, ad esempio la rete dati mobile. Questa rete potrebbe non supportare il tipo di indirizzo di rete usato dal server."},
             {ConnectionDiagnosisStep.ServerInternet, "Da un'altra rete verifica se il server risponde da Internet."},
             {ConnectionDiagnosisStep.PortForward, "Nelle impostazioni del router inoltra la porta del server a questo computer."},
             {ConnectionDiagnosisStep.DeviceClock, "Imposta data e ora corrette su questo dispositivo."},
@@ -764,6 +770,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Questo server non conserva le impostazioni di questo programma per questo account."},
             {"version-incompatible", "Il server non supporta questa versione del formato delle impostazioni."},
             {"settings-not-addressed", "Questo dispositivo è stato aggiunto dopo il salvataggio delle impostazioni standard, quindi non può aprirle. Salva di nuovo le impostazioni standard da un dispositivo che le ha già."},
+            {"ended", "La trasmissione è terminata."},
             {"refused", "Il server ha rifiutato la richiesta."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -798,7 +805,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "ルーターのゲストネットワークではなく、メインのWi-Fiネットワークに接続してください。"},
             {ConnectionDiagnosisStep.Vpn, "この機器のVPNを一時的にオフにして再試行してください。"},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Windows PCでこのネットワークをプライベートネットワークに設定してください。"},
-            {ConnectionDiagnosisStep.IpFamily, "別のネットワーク（IPv4またはIPv6の利用可否）をお試しください。"},
+            {ConnectionDiagnosisStep.IpFamily, "モバイルデータ通信など、別のネットワークをお試しください。このネットワークは、サーバーが使うネットワークアドレスの種類に対応していない可能性があります。"},
             {ConnectionDiagnosisStep.ServerInternet, "モバイルデータなどの別ネットワークから、サーバーが応答するか確認してください。"},
             {ConnectionDiagnosisStep.PortForward, "ルーターの設定でサーバーのポートをこのPCに転送してください。"},
             {ConnectionDiagnosisStep.DeviceClock, "この機器の日時を正しく設定するか、自動設定を有効にしてください。"},
@@ -859,6 +866,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "このサーバーは、このアカウントのこのプログラムの設定を保存しません。"},
             {"version-incompatible", "サーバーはこのバージョンの設定形式に対応していません。"},
             {"settings-not-addressed", "このデバイスは標準設定の保存後に追加されたため、開くことができません。その設定をすでに持つデバイスから標準設定をもう一度保存してください。"},
+            {"ended", "配信は終了しました。"},
             {"refused", "サーバーが接続を拒否しました。"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -893,7 +901,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "공유기의 게스트 네트워크 대신 기본 Wi-Fi 네트워크에 연결하세요."},
             {ConnectionDiagnosisStep.Vpn, "이 기기의 VPN을 잠시 끄고 다시 시도하세요."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Windows 컴퓨터에서 이 네트워크를 개인 네트워크로 설정하세요."},
-            {ConnectionDiagnosisStep.IpFamily, "다른 네트워크(IPv4 또는 IPv6 지원 여부)를 이용해 보세요."},
+            {ConnectionDiagnosisStep.IpFamily, "모바일 데이터 등 다른 네트워크를 사용해 보세요. 현재 네트워크에서 서버가 사용하는 네트워크 주소 유형을 지원하지 않을 수 있습니다."},
             {ConnectionDiagnosisStep.ServerInternet, "모바일 데이터 등 다른 네트워크에서 서버가 인터넷으로 응답하는지 확인하세요."},
             {ConnectionDiagnosisStep.PortForward, "공유기 설정에서 서버 포트를 이 컴퓨터로 포트포워딩하세요."},
             {ConnectionDiagnosisStep.DeviceClock, "이 기기의 날짜와 시간을 올바르게 설정하거나 자동 시간 설정을 켜세요."},
@@ -954,6 +962,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "이 서버는 이 계정의 이 프로그램 설정을 보관하지 않습니다."},
             {"version-incompatible", "서버가 이 버전의 설정 형식을 지원하지 않습니다."},
             {"settings-not-addressed", "이 기기는 표준 설정이 저장된 후에 추가되어 열 수 없습니다. 해당 설정이 이미 있는 기기에서 표준 설정을 다시 저장하세요."},
+            {"ended", "방송이 종료되었습니다."},
             {"refused", "서버가 요청을 거부했습니다."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -988,7 +997,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Połącz się z główną siecią Wi-Fi, a nie z siecią gościnną routera."},
             {ConnectionDiagnosisStep.Vpn, "Wyłącz na chwilę VPN na tym urządzeniu i spróbuj ponownie."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Na komputerze z systemem Windows zmień typ sieci na prywatną."},
-            {ConnectionDiagnosisStep.IpFamily, "Wypróbuj inną sieć (obsługa adresów IPv4 lub IPv6)."},
+            {ConnectionDiagnosisStep.IpFamily, "Wypróbuj inną sieć, na przykład internet mobilny. Ta sieć może nie obsługiwać rodzaju adresu sieciowego używanego przez serwer."},
             {ConnectionDiagnosisStep.ServerInternet, "Z innej sieci sprawdź, czy serwer odpowiada z Internetu."},
             {ConnectionDiagnosisStep.PortForward, "W ustawieniach routera przekieruj port serwera na ten komputer."},
             {ConnectionDiagnosisStep.DeviceClock, "Ustaw prawidłową datę i godzinę na tym urządzeniu."},
@@ -1049,6 +1058,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Ten serwer nie przechowuje ustawień tego programu dla tego konta."},
             {"version-incompatible", "Serwer nie obsługuje tej wersji formatu ustawień."},
             {"settings-not-addressed", "To urządzenie zostało dodane po zapisaniu ustawień standardowych, więc nie może ich otworzyć. Zapisz ustawienia standardowe ponownie z urządzenia, które już je ma."},
+            {"ended", "Transmisja zakończyła się."},
             {"refused", "Serwer odrzucił żądanie."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1083,7 +1093,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Conecte-se à rede Wi-Fi principal, não à rede de convidados do roteador."},
             {ConnectionDiagnosisStep.Vpn, "Desative a VPN neste dispositivo por um momento e tente novamente."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "No computador Windows, altere esta rede para privada."},
-            {ConnectionDiagnosisStep.IpFamily, "Tente outra rede (suporte a endereços IPv4 ou IPv6)."},
+            {ConnectionDiagnosisStep.IpFamily, "Tente outra rede, por exemplo, os dados móveis. Esta rede talvez não aceite o tipo de endereço de rede que o servidor usa."},
             {ConnectionDiagnosisStep.ServerInternet, "A partir de outra rede, verifique se o servidor responde pela Internet."},
             {ConnectionDiagnosisStep.PortForward, "Nas configurações do roteador, encaminhe a porta do servidor para este computador."},
             {ConnectionDiagnosisStep.DeviceClock, "Defina a data e a hora corretas neste dispositivo."},
@@ -1144,6 +1154,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Este servidor não guarda configurações deste programa para esta conta."},
             {"version-incompatible", "O servidor não oferece suporte a esta versão do formato de configurações."},
             {"settings-not-addressed", "Este dispositivo foi adicionado depois que as configurações padrão foram salvas, por isso não pode abri-las. Salve as configurações padrão novamente a partir de um dispositivo que já tenha essas configurações."},
+            {"ended", "A transmissão terminou."},
             {"refused", "O servidor recusou a solicitação."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1178,7 +1189,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "Yönlendiricinin misafir ağı yerine ana Wi-Fi ağına bağlanın."},
             {ConnectionDiagnosisStep.Vpn, "Bu cihazdaki VPN'i geçici olarak kapatıp tekrar deneyin."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Windows bilgisayarda bu ağı özel ağ olarak ayarlayın."},
-            {ConnectionDiagnosisStep.IpFamily, "Farklı bir ağ deneyin (IPv4 veya IPv6 kullanılabilirliği)."},
+            {ConnectionDiagnosisStep.IpFamily, "Mobil veri gibi başka bir ağ deneyin. Bu ağ, sunucunun kullandığı ağ adresi türünü desteklemiyor olabilir."},
             {ConnectionDiagnosisStep.ServerInternet, "Farklı bir ağdan sunucunun İnternet üzerinden yanıt verip vermediğini kontrol edin."},
             {ConnectionDiagnosisStep.PortForward, "Yönlendirici ayarlarında sunucu bağlantı noktasını bu bilgisayara yönlendirin."},
             {ConnectionDiagnosisStep.DeviceClock, "Bu cihazda tarih ve saati doğru ayarlayın."},
@@ -1239,6 +1250,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "Bu sunucu, bu hesap için bu programın ayarlarını tutmuyor."},
             {"version-incompatible", "Sunucu, ayar biçiminin bu sürümünü desteklemiyor."},
             {"settings-not-addressed", "Bu cihaz, standart ayarlar kaydedildikten sonra eklendiği için bunları açamıyor. Standart ayarları bu ayarlara zaten sahip olan bir cihazdan yeniden kaydedin."},
+            {"ended", "Yayın sona erdi."},
             {"refused", "Sunucu isteği reddetti."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1273,7 +1285,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "连接到主 Wi-Fi 网络，而非路由器的访客网络。"},
             {ConnectionDiagnosisStep.Vpn, "在此设备上暂时关闭 VPN，然后重试。"},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "在 Windows 电脑上将此网络设置为专用网络。"},
-            {ConnectionDiagnosisStep.IpFamily, "尝试其他网络（IPv4 或 IPv6 可用性）。"},
+            {ConnectionDiagnosisStep.IpFamily, "请尝试其他网络，例如移动数据网络。当前网络可能不支持服务器使用的网络地址类型。"},
             {ConnectionDiagnosisStep.ServerInternet, "从其他网络（如移动数据）检查服务器是否能从互联网响应。"},
             {ConnectionDiagnosisStep.PortForward, "在路由器设置中将服务器端口转发到此电脑。"},
             {ConnectionDiagnosisStep.DeviceClock, "在此设备上设置正确的日期和时间。"},
@@ -1334,6 +1346,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "此服务器不为此账户保存此程序的设置。"},
             {"version-incompatible", "服务器不支持此版本的设置格式。"},
             {"settings-not-addressed", "此设备是在保存标准设置之后添加的，因此无法打开它。请从已有这些设置的设备重新保存标准设置。"},
+            {"ended", "广播已结束。"},
             {"refused", "服务器拒绝了此请求。"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1371,7 +1384,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "اتصل بشبكة Wi-Fi الرئيسية، لا بشبكة الضيوف في الموجّه: فغالبًا لا ترى الأجهزة بعضها في شبكة الضيوف."},
             {ConnectionDiagnosisStep.Vpn, "أوقف تشغيل VPN على هذا الجهاز لحظة، ثم حاول مرة أخرى."},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "على جهاز Windows، اجعل هذه الشبكة خاصة: فـ Windows يمنع الأجهزة الأخرى من الوصول في الشبكات العامة."},
-            {ConnectionDiagnosisStep.IpFamily, "جرّب شبكة أخرى، مثل بيانات الهاتف المحمول: قد لا يكون الخادم متاحًا إلا عبر نوع من العناوين (IPv4 أو IPv6) لا تمنحه هذه الشبكة."},
+            {ConnectionDiagnosisStep.IpFamily, "جرّب شبكة أخرى، مثل بيانات الهاتف المحمول. قد لا تدعم هذه الشبكة نوع عنوان الشبكة الذي يستخدمه الخادم."},
             {ConnectionDiagnosisStep.ServerInternet, "من شبكة أخرى، مثل بيانات الهاتف المحمول، تحقّق من أن الخادم يستجيب عبر الإنترنت."},
             {ConnectionDiagnosisStep.PortForward, "في إعدادات الموجّه، وجّه منفذ الخادم إلى الكمبيوتر الذي يشغّله."},
             {ConnectionDiagnosisStep.DeviceClock, "اضبط التاريخ والوقت الصحيحين على هذا الجهاز، أو فعّل التوقيت التلقائي، ثم حاول مرة أخرى."},
@@ -1432,6 +1445,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "لا يحتفظ هذا الخادم بإعدادات هذا البرنامج لهذا الحساب."},
             {"version-incompatible", "لا يدعم الخادم هذا الإصدار من تنسيق الإعدادات."},
             {"settings-not-addressed", "أُضيف هذا الجهاز بعد حفظ الإعدادات القياسية، لذلك لا يمكنه فتحها. احفظ الإعدادات القياسية مرة أخرى من جهاز يمتلك تلك الإعدادات بالفعل."},
+            {"ended", "انتهى البث."},
             {"refused", "رفض الخادم هذا."}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1466,7 +1480,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "राउटर के गेस्ट नेटवर्क की बजाय मुख्य Wi-Fi नेटवर्क से जुड़ें: गेस्ट नेटवर्क में डिवाइस अक्सर एक-दूसरे को नहीं देख पाते।"},
             {ConnectionDiagnosisStep.Vpn, "इस डिवाइस पर VPN को कुछ देर के लिए बंद करें और फिर से कोशिश करें।"},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Windows कंप्यूटर पर इस नेटवर्क को निजी (private) सेट करें: सार्वजनिक नेटवर्क पर Windows दूसरे डिवाइसों को दूर रखता है।"},
-            {ConnectionDiagnosisStep.IpFamily, "कोई दूसरा नेटवर्क आज़माएँ, जैसे मोबाइल डेटा: हो सकता है सर्वर केवल किसी ख़ास प्रकार के पते (IPv4 या IPv6) से पहुँच योग्य हो, जो यह नेटवर्क आपको नहीं देता।"},
+            {ConnectionDiagnosisStep.IpFamily, "कोई दूसरा नेटवर्क आज़माएँ, जैसे मोबाइल डेटा। हो सकता है कि यह नेटवर्क उस तरह के नेटवर्क पते का समर्थन न करता हो जिसका इस्तेमाल सर्वर करता है।"},
             {ConnectionDiagnosisStep.ServerInternet, "किसी दूसरे नेटवर्क, जैसे मोबाइल डेटा, से जाँचें कि सर्वर इंटरनेट पर जवाब दे रहा है या नहीं।"},
             {ConnectionDiagnosisStep.PortForward, "राउटर की सेटिंग्स में सर्वर का पोर्ट उस कंप्यूटर पर फ़ॉरवर्ड करें जिस पर वह चलता है।"},
             {ConnectionDiagnosisStep.DeviceClock, "इस डिवाइस पर सही तारीख और समय सेट करें, या स्वचालित समय चालू करें, और फिर से कोशिश करें।"},
@@ -1527,6 +1541,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "यह सर्वर इस खाते के लिए इस प्रोग्राम की सेटिंग्स नहीं रखता।"},
             {"version-incompatible", "सर्वर सेटिंग्स फ़ॉर्मैट के इस संस्करण का समर्थन नहीं करता।"},
             {"settings-not-addressed", "यह डिवाइस मानक सेटिंग्स सहेजे जाने के बाद जोड़ा गया था, इसलिए वह उन्हें खोल नहीं सकता। जिस डिवाइस में वे सेटिंग्स पहले से हैं, वहाँ से मानक सेटिंग्स फिर से सहेजें।"},
+            {"ended", "प्रसारण समाप्त हो गया है।"},
             {"refused", "सर्वर ने इसे अस्वीकार किया।"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1561,7 +1576,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "রাউটারের গেস্ট নেটওয়ার্কের বদলে মূল Wi-Fi নেটওয়ার্কে যুক্ত হন: গেস্ট নেটওয়ার্কে ডিভাইসগুলো প্রায়ই একে অপরকে দেখতে পায় না।"},
             {ConnectionDiagnosisStep.Vpn, "এই ডিভাইসে কিছুক্ষণের জন্য VPN বন্ধ করে আবার চেষ্টা করুন।"},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "Windows কম্পিউটারে এই নেটওয়ার্ক ব্যক্তিগত (private) সেট করুন: পাবলিক নেটওয়ার্কে Windows অন্য ডিভাইসগুলোকে দূরে রাখে।"},
-            {ConnectionDiagnosisStep.IpFamily, "অন্য একটি নেটওয়ার্ক চেষ্টা করুন, যেমন মোবাইল ডেটা: সার্ভার হয়তো শুধু এক ধরনের ঠিকানা (IPv4 বা IPv6) দিয়ে পৌঁছানো যায়, যা এই নেটওয়ার্ক আপনাকে দেয় না।"},
+            {ConnectionDiagnosisStep.IpFamily, "অন্য কোনো নেটওয়ার্ক ব্যবহার করে দেখুন, যেমন মোবাইল ডেটা। সার্ভার যে ধরনের নেটওয়ার্ক ঠিকানা ব্যবহার করে, এই নেটওয়ার্ক হয়তো তা সমর্থন করে না।"},
             {ConnectionDiagnosisStep.ServerInternet, "অন্য নেটওয়ার্ক থেকে, যেমন মোবাইল ডেটায়, পরীক্ষা করুন সার্ভার ইন্টারনেট থেকে সাড়া দিচ্ছে কি না।"},
             {ConnectionDiagnosisStep.PortForward, "রাউটারের সেটিংসে সার্ভারের পোর্ট যে কম্পিউটারে সার্ভার চলছে সেখানে ফরওয়ার্ড করুন।"},
             {ConnectionDiagnosisStep.DeviceClock, "এই ডিভাইসে সঠিক তারিখ ও সময় সেট করুন, বা স্বয়ংক্রিয় সময় চালু করুন, তারপর আবার চেষ্টা করুন।"},
@@ -1622,6 +1637,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "এই সার্ভার এই অ্যাকাউন্টের জন্য এই প্রোগ্রামের সেটিংস রাখে না।"},
             {"version-incompatible", "সার্ভার সেটিংস ফরম্যাটের এই সংস্করণ সমর্থন করে না।"},
             {"settings-not-addressed", "স্ট্যান্ডার্ড সেটিংস সংরক্ষণ করার পরে এই ডিভাইসটি যোগ করা হয়েছে, তাই এটি তা খুলতে পারবে না। যে ডিভাইসে সেই সেটিংস আগে থেকেই আছে, সেখান থেকে স্ট্যান্ডার্ড সেটিংস আবার সংরক্ষণ করুন।"},
+            {"ended", "সম্প্রচার শেষ হয়েছে।"},
             {"refused", "সার্ভার এটি প্রত্যাখ্যান করেছে।"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {
@@ -1656,7 +1672,7 @@ Public Module ConnectionDiagnosisLocalization
             {ConnectionDiagnosisStep.GuestNetwork, "راؤٹر کے گیسٹ نیٹ ورک کی بجائے مرکزی Wi-Fi نیٹ ورک سے جڑیں: گیسٹ نیٹ ورک میں ڈیوائسز اکثر ایک دوسرے کو نہیں دیکھ پاتیں۔"},
             {ConnectionDiagnosisStep.Vpn, "اس ڈیوائس پر VPN کچھ دیر کے لیے بند کریں اور دوبارہ کوشش کریں۔"},
             {ConnectionDiagnosisStep.WindowsPublicNetwork, "ونڈوز کمپیوٹر پر اس نیٹ ورک کو نجی (private) سیٹ کریں: عوامی نیٹ ورک پر ونڈوز دوسری ڈیوائسز کو دور رکھتا ہے۔"},
-            {ConnectionDiagnosisStep.IpFamily, "کوئی اور نیٹ ورک آزمائیں، جیسے موبائل ڈیٹا: ہو سکتا ہے سرور صرف ایک خاص قسم کے پتے (IPv4 یا IPv6) سے قابلِ رسائی ہو جو یہ نیٹ ورک آپ کو نہیں دیتا۔"},
+            {ConnectionDiagnosisStep.IpFamily, "کوئی اور نیٹ ورک آزمائیں، جیسے موبائل ڈیٹا۔ ممکن ہے یہ نیٹ ورک اس قسم کے نیٹ ورک پتے کو قبول نہ کرتا ہو جو سرور استعمال کرتا ہے۔"},
             {ConnectionDiagnosisStep.ServerInternet, "کسی دوسرے نیٹ ورک، جیسے موبائل ڈیٹا، سے چیک کریں کہ سرور انٹرنیٹ پر جواب دے رہا ہے یا نہیں۔"},
             {ConnectionDiagnosisStep.PortForward, "راؤٹر کی ترتیبات میں سرور کا پورٹ اس کمپیوٹر کی طرف فارورڈ کریں جس پر وہ چل رہا ہے۔"},
             {ConnectionDiagnosisStep.DeviceClock, "اس ڈیوائس پر درست تاریخ اور وقت سیٹ کریں، یا خودکار وقت آن کریں، اور پھر دوبارہ کوشش کریں۔"},
@@ -1717,6 +1733,7 @@ Public Module ConnectionDiagnosisLocalization
             {"app-id-mismatch", "یہ سرور اس اکاؤنٹ کے لیے اس پروگرام کی سیٹنگز نہیں رکھتا۔"},
             {"version-incompatible", "سرور سیٹنگز فارمیٹ کے اس ورژن کو سپورٹ نہیں کرتا۔"},
             {"settings-not-addressed", "یہ ڈیوائس معیاری سیٹنگز محفوظ ہونے کے بعد شامل کی گئی تھی، اس لیے یہ انہیں کھول نہیں سکتی۔ کسی ایسے ڈیوائس سے معیاری سیٹنگز دوبارہ محفوظ کریں جس پر وہ سیٹنگز پہلے سے موجود ہیں۔"},
+            {"ended", "نشریات ختم ہو گئی ہیں۔"},
             {"refused", "سرور نے اسے مسترد کر دیا۔"}
         }
         Dim ui As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From {

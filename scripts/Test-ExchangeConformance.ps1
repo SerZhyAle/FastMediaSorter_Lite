@@ -67,7 +67,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ('fms-exchange-conformance-' + [gui
 [void](New-FileDoDirectory -Path $work)
 $saved = @{}
 foreach ($k in 'GOARCH', 'CGO_ENABLED', 'GOFLAGS', 'FMS_EXCHANGE_DATA_DIR') { $saved[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
-$serverPid = 0
+$serverRun = $null
 $script:code = 0
 $script:detail = ''
 # the steps run in a script block so that a failed step can `return` out of them and still reach the cleanup below
@@ -117,16 +117,17 @@ try {
     $outFile = Join-Path $work 'server.out'
     $errFile = Join-Path $work 'server.err'
     $serverRun = Invoke-FileDoCommand -Program $serverExe -ArgumentList @('serve') -LogPath $outFile -ErrLogPath $errFile -Detach
-    $serverPid = [int]$serverRun.id
     $fingerprint = $null
     $deadline = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline -and -not $fingerprint) {
         [void](Wait-FileDoDuration -Duration '200ms')
-        if ($serverPid -le 0 -or @(Get-FileDoProcessDetails -ProcessId $serverPid).Count -eq 0) { break }
         if (Test-FileDoPath -Path $outFile -PathType Leaf) {
             $m = Select-String -LiteralPath $outFile -Pattern '^tls fingerprint (SHA256:\S+)' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($m) { $fingerprint = $m.Matches[0].Groups[1].Value }
+            if ($m) { $fingerprint = $m.Matches[0].Groups[1].Value; break }
         }
+        if (-not $serverRun -or -not $serverRun.ok -or [int]$serverRun.id -le 0) { break }
+        $runStatus = Get-FileDoRunStatus -Run $serverRun
+        if (-not $runStatus.running) { break }
     }
     if (-not $fingerprint) {
         $script:code = 2; $script:detail = 'the server did not start on loopback (no fingerprint line)'
@@ -149,7 +150,7 @@ try {
 }
 finally {
     Pop-Location
-    if ($serverPid -gt 0) { try { [void](Stop-FileDoProcess -ProcessId $serverPid -Name 'fms-exchange-server.exe' -Force -Wait '5s') } catch { } }
+    if ($null -ne $serverRun -and [int]$serverRun.id -gt 0) { try { [void](Stop-FileDoRun -Run $serverRun -Name 'fms-exchange-server.exe' -Wait '5s') } catch { } }
     foreach ($k in $saved.Keys) { [Environment]::SetEnvironmentVariable($k, $saved[$k], 'Process') }
     try { Remove-FileDoItem -Path $work -Permanent -IgnoreErrors } catch { }
 }

@@ -26,6 +26,8 @@ Public Enum ExchangeKitMyDeviceStatus
     UpdateNeeded = 3
     ''' <summary>Pinned TOFU key changed (item DG).</summary>
     KeyChanged = 4
+    ''' <summary>Previously trusted circle member on an earlier epoch awaiting the rotated secret (FMSWIN-1536).</summary>
+    PendingSecretUpdate = 5
 End Enum
 
 ''' <summary>One device in the unified "My devices" list.</summary>
@@ -40,10 +42,13 @@ Public NotInheritable Class ExchangeKitMyDevice
     Public ReadOnly Property RequiresUpdate As Boolean
     Public ReadOnly Property CanReceiveFiles As Boolean
     Public ReadOnly Property CircleEpoch As UInteger
+    ''' <summary>True when a peer holds this circle's record without declaring circle-v1 (DEVICE-EXCHANGE 1.57 item JZ: older build).</summary>
+    Public ReadOnly Property InOwnCircleWithoutCapability As Boolean
 
     Friend Sub New(deviceId As String, name As String, product As String, presence As String,
                    isThisDevice As Boolean, status As ExchangeKitMyDeviceStatus,
-                   canReceiveFiles As Boolean, circleEpoch As UInteger)
+                   canReceiveFiles As Boolean, circleEpoch As UInteger,
+                   Optional inOwnCircleWithoutCapability As Boolean = False)
         Me.DeviceId = If(deviceId, "")
         Me.Name = If(name, "")
         Me.Product = If(product, "")
@@ -51,10 +56,12 @@ Public NotInheritable Class ExchangeKitMyDevice
         Me.IsThisDevice = isThisDevice
         Me.Status = status
         Me.IsLinked = (status = ExchangeKitMyDeviceStatus.ThisDevice AndAlso circleEpoch > 0UI) OrElse
-                      (status = ExchangeKitMyDeviceStatus.LinkedMember)
+                      (status = ExchangeKitMyDeviceStatus.LinkedMember) OrElse
+                      (status = ExchangeKitMyDeviceStatus.PendingSecretUpdate)
         Me.RequiresUpdate = (status = ExchangeKitMyDeviceStatus.UpdateNeeded)
         Me.CanReceiveFiles = canReceiveFiles
         Me.CircleEpoch = circleEpoch
+        Me.InOwnCircleWithoutCapability = inOwnCircleWithoutCapability
     End Sub
 
     Public Overrides Function ToString() As String
@@ -80,6 +87,36 @@ Public NotInheritable Class ExchangeKitCircleStatus
 
     Public Overrides Function ToString() As String
         Return "ExchangeKitCircleStatus " & If(IsActive, "Active", "Strict")
+    End Function
+End Class
+
+''' <summary>Point-in-time personal access circle health verdict (DEVICE-EXCHANGE 1.57 items JW and JX).</summary>
+Public NotInheritable Class ExchangeKitCircleHealth
+    Public ReadOnly Property EntryId As String
+    Public ReadOnly Property IsCircleActive As Boolean
+    Public ReadOnly Property IsBehind As Boolean
+    Public ReadOnly Property ShowRelinkNote As Boolean
+    Public ReadOnly Property MayGiveSecret As Boolean
+    Public ReadOnly Property LocalEpoch As UInteger
+    Public ReadOnly Property HighestPeerEpoch As UInteger
+    Public ReadOnly Property VerifiedPeersAtLocalEpoch As Integer
+
+    Friend Sub New(entryId As String, isCircleActive As Boolean, isBehind As Boolean,
+                   showRelinkNote As Boolean, mayGiveSecret As Boolean,
+                   localEpoch As UInteger, highestPeerEpoch As UInteger,
+                   verifiedPeersAtLocalEpoch As Integer)
+        Me.EntryId = If(entryId, "")
+        Me.IsCircleActive = isCircleActive
+        Me.IsBehind = isBehind
+        Me.ShowRelinkNote = showRelinkNote
+        Me.MayGiveSecret = mayGiveSecret
+        Me.LocalEpoch = localEpoch
+        Me.HighestPeerEpoch = highestPeerEpoch
+        Me.VerifiedPeersAtLocalEpoch = Math.Max(0, verifiedPeersAtLocalEpoch)
+    End Sub
+
+    Public Overrides Function ToString() As String
+        Return "ExchangeKitCircleHealth " & If(IsBehind, "Behind", If(ShowRelinkNote, "RelinkNote", "Healthy"))
     End Function
 End Class
 
@@ -150,13 +187,16 @@ Public NotInheritable Class ExchangeKitCircleRotationResult
     Public ReadOnly Property NewEpoch As UInteger
     Public ReadOnly Property RecipientCount As Integer
     Public ReadOnly Property RefusalReason As String
+    Public ReadOnly Property Rotated As Boolean
 
     Friend Sub New(outcome As ExchangeKitCircleOutcome, Optional newEpoch As UInteger = 0UI,
-                   Optional recipientCount As Integer = 0, Optional refusalReason As String = "")
+                   Optional recipientCount As Integer = 0, Optional refusalReason As String = "",
+                   Optional rotated As Boolean? = Nothing)
         Me.Outcome = outcome
         Me.NewEpoch = newEpoch
         Me.RecipientCount = recipientCount
         Me.RefusalReason = If(refusalReason, "")
+        Me.Rotated = If(rotated.HasValue, rotated.Value, outcome = ExchangeKitCircleOutcome.Ok)
     End Sub
 
     Public ReadOnly Property Succeeded As Boolean
@@ -253,6 +293,12 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
     Private _closeTask As Task
     Private _released As Integer
 
+    Friend ReadOnly Property EntryId As String
+        Get
+            Return _entryId
+        End Get
+    End Property
+
     Public ReadOnly Property LinkId As String
     Public ReadOnly Property LinkText As String
     Public ReadOnly Property ExpiresAtUnix As Long
@@ -290,6 +336,11 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
                                                  circleStore As IExchangeCircleStore, trustStore As IExchangeSealedTrustStore,
                                                  ownDeviceId As String, loadOwnKey As Func(Of ExchangeDeviceKey)) As Task
         If Volatile.Read(_released) <> 0 Then Return
+        Dim entrySession As ExchangeControlSession = If(_held.Session.LiveControlSession(), session)
+        If _client.IsEntryBehind(_entryId, entrySession) Then
+            Dim unused As Task = CloseAsync(ExchangeKitCircleOutcome.Refused, "behind")
+            Return
+        End If
         Dim joinerId As String = message.Text("fromDeviceId")
         Dim linkId As String = message.Text("linkId")
         Dim proof As String = message.Text("proof")
@@ -297,9 +348,14 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
 
         ' Wait briefly for the directory snapshot to carry the newly enrolled joiner record.
         Dim joinerRec As ExchangeDeviceRecord = Nothing
-        Dim waitUntil As Long = Environment.TickCount64 + 5000L
+        Dim waitUntil As Long = Environment.TickCount64 + 15000L
         While Environment.TickCount64 < waitUntil AndAlso Volatile.Read(_released) = 0
-            Dim snap As ExchangeDirectorySnapshot = session.Model.Snapshot()
+            Dim activePollSession As ExchangeControlSession = If(_held.Session.LiveControlSession(), session)
+            If _client.IsEntryBehind(_entryId, activePollSession) Then
+                Dim unused As Task = CloseAsync(ExchangeKitCircleOutcome.Refused, "behind")
+                Return
+            End If
+            Dim snap As ExchangeDirectorySnapshot = If(activePollSession Is Nothing, Nothing, activePollSession.Model.Snapshot())
             If snap IsNot Nothing Then
                 joinerRec = snap.Devices.FirstOrDefault(Function(d) d IsNot Nothing AndAlso String.Equals(d.DeviceId, joinerId, StringComparison.Ordinal))
                 If joinerRec IsNot Nothing Then Exit While
@@ -308,6 +364,12 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
         End While
         If joinerRec Is Nothing Then
             _completion.TrySetResult(New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.Offline, _entryId, joinerId))
+            Return
+        End If
+
+        Dim preSealSession As ExchangeControlSession = If(_held.Session.LiveControlSession(), session)
+        If Volatile.Read(_released) <> 0 OrElse _client.IsEntryBehind(_entryId, preSealSession) Then
+            Dim unused As Task = CloseAsync(ExchangeKitCircleOutcome.Refused, "behind")
             Return
         End If
 
@@ -330,10 +392,24 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
                     End If
                     Return
                 End If
-                Dim putReply As ExchangeEnvelope = Await session.RequestAsync(
-                    res.BoxPutEnvelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                Dim activeSession As ExchangeControlSession = _held.Session.LiveControlSession()
+                If activeSession Is Nothing Then
+                    Dim swapDeadline As Long = Environment.TickCount64 + 3000L
+                    While activeSession Is Nothing AndAlso Environment.TickCount64 < swapDeadline AndAlso Volatile.Read(_released) = 0
+                        Await Task.Delay(50, CancellationToken.None).ConfigureAwait(False)
+                        activeSession = _held.Session.LiveControlSession()
+                    End While
+                End If
+                If activeSession Is Nothing Then activeSession = session
+                If Volatile.Read(_released) <> 0 OrElse _client.IsEntryBehind(_entryId, activeSession) Then
+                    Dim unused As Task = CloseAsync(ExchangeKitCircleOutcome.Refused, "behind")
+                    Return
+                End If
+                Dim putReply As ExchangeEnvelope = Await activeSession.RequestAsync(
+                    res.BoxPutEnvelope, {ExchangeEnvelopeTypes.CircleOk}, 15000, CancellationToken.None).ConfigureAwait(False)
                 If putReply IsNot Nothing AndAlso putReply.Is(ExchangeEnvelopeTypes.CircleOk) Then
-                    _client.RotationProcessorFor(_entryId).TrustMember(joinerId)
+                    _client.RotationProcessorFor(_entryId).LiftRemovedAndTrustMember(joinerId, circleStore)
+                    activeSession.NotifyCircleMemberHealed(joinerId)
                     _completion.TrySetResult(New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.Ok, _entryId, joinerId, state.CircleId, state.Epoch))
                 Else
                     Dim reason As String = If(putReply IsNot Nothing AndAlso putReply.Is(ExchangeEnvelopeTypes.Refused), ExchangeRefusals.WireName(putReply.Refusal()), "")
@@ -351,7 +427,8 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
         CloseAsync().GetAwaiter().GetResult()
     End Sub
 
-    Friend Function CloseAsync() As Task
+    Friend Function CloseAsync(Optional outcome As ExchangeKitCircleOutcome = ExchangeKitCircleOutcome.Aborted,
+                               Optional refusalReason As String = "") As Task
         Dim tcs As TaskCompletionSource
         SyncLock _closeGate
             If _closeTask IsNot Nothing Then Return _closeTask
@@ -359,12 +436,12 @@ Public NotInheritable Class ExchangeKitCircleLinkInvite
             tcs = New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
             _closeTask = tcs.Task
         End SyncLock
+        _completion.TrySetResult(New ExchangeKitCircleJoinResult(outcome, _entryId, refusalReason:=refusalReason))
         Dim unused As Task = Task.Run(Async Function()
                                           Try
-                                              _client.UntrackLinkInvite(Me.LinkId)
+                                              _client.UntrackLinkInvite(Me.LinkId, Me)
                                               _linkValue.Dispose()
                                               _inviter.Dispose()
-                                              _completion.TrySetResult(New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.Aborted, _entryId))
                                               Await _held.CloseAsync().ConfigureAwait(False)
                                               tcs.TrySetResult()
                                           Catch ex As Exception
@@ -405,8 +482,23 @@ Public NotInheritable Class ExchangeKitCircleSasApproverHandle
     Private ReadOnly _approver As ExchangeCircleSasApprover
     Private ReadOnly _onPrompt As Func(Of ExchangeKitCircleSasPrompt, CancellationToken, Task(Of Boolean))
     Private ReadOnly _closeGate As New Object()
+    Private ReadOnly _promptGate As New Object()
+    Private _activePromptCts As CancellationTokenSource
     Private _closeTask As Task
     Private _released As Integer
+
+    Friend Sub CancelActivePromptForBehind()
+        Dim cts As CancellationTokenSource = Nothing
+        SyncLock _promptGate
+            cts = _activePromptCts
+        End SyncLock
+        If cts IsNot Nothing Then
+            Try
+                cts.Cancel()
+            Catch ex As ObjectDisposedException
+            End Try
+        End If
+    End Sub
 
     Friend Sub New(client As ExchangeKitClient, entryId As String, held As ExchangeKitClient.SessionUse,
                    onPrompt As Func(Of ExchangeKitCircleSasPrompt, CancellationToken, Task(Of Boolean)))
@@ -427,60 +519,89 @@ Public NotInheritable Class ExchangeKitCircleSasApproverHandle
                                              circleStore As IExchangeCircleStore, trustStore As IExchangeSealedTrustStore,
                                              ownDeviceId As String, loadOwnKey As Func(Of ExchangeDeviceKey)) As Task
         If Volatile.Read(_released) <> 0 Then Return
+        Dim activeSession As ExchangeControlSession = If(_held.Session.LiveControlSession(), session)
         Dim scopeBytes As Byte() = Nothing
-        If Not session.TryBuildCurrentCircleScope(scopeBytes) Then Return
+        If Not activeSession.TryBuildCurrentCircleScope(scopeBytes) Then Return
         Dim nowMono As Long = Environment.TickCount64
 
         If message.Is(ExchangeEnvelopeTypes.CircleSasStart) Then
             Dim joinerId As String = message.Text("fromDeviceId")
-            Dim snap As ExchangeDirectorySnapshot = session.Model.Snapshot()
+            Dim sessionId As String = message.Text("sessionId")
+            If _client.IsEntryBehind(_entryId, activeSession) Then
+                If Not String.IsNullOrEmpty(joinerId) AndAlso Not String.IsNullOrEmpty(sessionId) Then
+                    Dim abortEnv As ExchangeEnvelope = ExchangeMessages.CircleSasAbort(joinerId, sessionId, ExchangeWire.CircleSasAbortDeclined)
+                    Await activeSession.RequestAsync(abortEnv, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                End If
+                Return
+            End If
+            Dim snap As ExchangeDirectorySnapshot = activeSession.Model.Snapshot()
             Dim joinerRec As ExchangeDeviceRecord = If(snap Is Nothing, Nothing,
                 snap.Devices.FirstOrDefault(Function(d) d IsNot Nothing AndAlso String.Equals(d.DeviceId, joinerId, StringComparison.Ordinal)))
             If joinerRec Is Nothing Then Return
             Dim stepRes As ExchangeCircleSasStepResult = _approver.HandleStart(message, joinerRec, scopeBytes, nowMono)
             If stepRes.Succeeded AndAlso stepRes.Envelope IsNot Nothing Then
-                Await session.RequestAsync(stepRes.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                Await activeSession.RequestAsync(stepRes.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
             End If
         ElseIf message.Is(ExchangeEnvelopeTypes.CircleSasReveal) Then
+            If _client.IsEntryBehind(_entryId, activeSession) Then
+                Dim decBehind As ExchangeCircleSasStepResult = _approver.Decline(Environment.TickCount64)
+                If decBehind.Envelope IsNot Nothing Then
+                    Await activeSession.RequestAsync(decBehind.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                End If
+                Return
+            End If
             Using ownKey As ExchangeDeviceKey = loadOwnKey.Invoke()
                 If ownKey Is Nothing Then Return
                 Dim joinerId As String = message.Text("fromDeviceId")
                 Dim stepRes As ExchangeCircleSasStepResult = _approver.HandleReveal(message, ownDeviceId, ownKey.PublicKey, nowMono)
                 If Not stepRes.Succeeded Then
                     If stepRes.Envelope IsNot Nothing Then
-                        Await session.RequestAsync(stepRes.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                        Await activeSession.RequestAsync(stepRes.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
                     End If
                     Return
                 End If
-                Dim snap As ExchangeDirectorySnapshot = session.Model.Snapshot()
+                Dim snap As ExchangeDirectorySnapshot = activeSession.Model.Snapshot()
                 Dim joinerRec As ExchangeDeviceRecord = If(snap Is Nothing, Nothing,
                     snap.Devices.FirstOrDefault(Function(d) d IsNot Nothing AndAlso String.Equals(d.DeviceId, joinerId, StringComparison.Ordinal)))
                 Dim joinerName As String = If(joinerRec Is Nothing, "", joinerRec.DeviceName)
                 Dim approved As Boolean = False
                 If _onPrompt IsNot Nothing Then
                     Using promptCts As New CancellationTokenSource(TimeSpan.FromSeconds(ExchangeCircleConstants.SasTtlSeconds))
+                        SyncLock _promptGate
+                            _activePromptCts = promptCts
+                        End SyncLock
                         Try
-                            approved = Await _onPrompt.Invoke(New ExchangeKitCircleSasPrompt(stepRes.SessionId, joinerId, joinerName, stepRes.SasCode), promptCts.Token).ConfigureAwait(False)
+                            If Volatile.Read(_released) <> 0 OrElse _client.IsEntryBehind(_entryId, If(_held.Session.LiveControlSession(), activeSession)) Then
+                                promptCts.Cancel()
+                            Else
+                                approved = Await _onPrompt.Invoke(New ExchangeKitCircleSasPrompt(stepRes.SessionId, joinerId, joinerName, stepRes.SasCode), promptCts.Token).ConfigureAwait(False)
+                            End If
                         Catch
                             approved = False
+                        Finally
+                            SyncLock _promptGate
+                                If Object.ReferenceEquals(_activePromptCts, promptCts) Then _activePromptCts = Nothing
+                            End SyncLock
                         End Try
                     End Using
                 End If
-                If approved Then
+                Dim postPromptSession As ExchangeControlSession = If(_held.Session.LiveControlSession(), session)
+                If approved AndAlso Volatile.Read(_released) = 0 AndAlso Not _client.IsEntryBehind(_entryId, postPromptSession) Then
                     Dim state As ExchangeCircleState = Nothing
                     If circleStore.TryLoad(state) AndAlso state IsNot Nothing Then
                         Using state
                             Dim conf As ExchangeCircleSasStepResult = _approver.Confirm(state, ownDeviceId, ownKey, trustStore, Environment.TickCount64, DateTimeOffset.UtcNow)
                             If conf.Envelope IsNot Nothing Then
-                                Await session.RequestAsync(conf.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
-                                _client.RotationProcessorFor(_entryId).TrustMember(joinerId)
+                                Await postPromptSession.RequestAsync(conf.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                                _client.RotationProcessorFor(_entryId).LiftRemovedAndTrustMember(joinerId, circleStore)
+                                postPromptSession.NotifyCircleMemberHealed(joinerId)
                             End If
                         End Using
                     End If
                 Else
                     Dim dec As ExchangeCircleSasStepResult = _approver.Decline(Environment.TickCount64)
                     If dec.Envelope IsNot Nothing Then
-                        Await session.RequestAsync(dec.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
+                        Await postPromptSession.RequestAsync(dec.Envelope, {ExchangeEnvelopeTypes.CircleOk}, 10000, CancellationToken.None).ConfigureAwait(False)
                     End If
                 End If
             End Using
@@ -503,9 +624,10 @@ Public NotInheritable Class ExchangeKitCircleSasApproverHandle
             tcs = New TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
             _closeTask = tcs.Task
         End SyncLock
+        CancelActivePromptForBehind()
         Dim unused As Task = Task.Run(Async Function()
                                           Try
-                                              _client.UntrackSasApprover(_entryId)
+                                              _client.UntrackSasApprover(_entryId, Me)
                                               _approver.Dispose()
                                               Await _held.CloseAsync().ConfigureAwait(False)
                                               tcs.TrySetResult()
@@ -611,7 +733,8 @@ Public NotInheritable Class ExchangeKitCircleSasJoinHandle
                 Return False
             End If
             Using committed
-                _client.RotationProcessorFor(_entryId).TrustMember(_approverDeviceId)
+                _client.RotationProcessorFor(_entryId).TrustMember(_approverDeviceId, circleStore)
+                _client.RefreshCircleTrustFromSession(_entryId, session)
                 Await session.AckCircleBoxAsync(queued.BoxId, CancellationToken.None).ConfigureAwait(False)
                 Dim scopeText As String = ""
                 Dim scopeBytes As Byte() = Nothing
@@ -637,6 +760,7 @@ Public NotInheritable Class ExchangeKitCircleSasJoinHandle
             Case ExchangeCircleJoinCompleteOutcome.StoreFailed : Return ExchangeKitCircleOutcome.StoreFailed
             Case ExchangeCircleJoinCompleteOutcome.PublishFailed : Return ExchangeKitCircleOutcome.PublishFailed
             Case ExchangeCircleJoinCompleteOutcome.Aborted : Return ExchangeKitCircleOutcome.Aborted
+            Case ExchangeCircleJoinCompleteOutcome.BehindDirectory : Return ExchangeKitCircleOutcome.Refused
             Case Else : Return ExchangeKitCircleOutcome.BadBox
         End Select
     End Function
@@ -714,7 +838,7 @@ Public NotInheritable Class ExchangeKitLocalHandoverServer
         End SyncLock
         Dim unused As Task = Task.Run(Async Function()
                                           Try
-                                              _client.UntrackLocalServer(_entryId)
+                                              _client.UntrackLocalServer(_entryId, Me)
                                               _server.Dispose()
                                               Await _held.CloseAsync().ConfigureAwait(False)
                                               tcs.TrySetResult()
@@ -739,6 +863,10 @@ Partial Public NotInheritable Class ExchangeKitClient
     Private ReadOnly _sasJoiners As New Dictionary(Of String, ExchangeKitCircleSasJoinHandle)(StringComparer.Ordinal)
     Private ReadOnly _localServers As New Dictionary(Of String, ExchangeKitLocalHandoverServer)(StringComparer.Ordinal)
     Private ReadOnly _rotationProcessors As New Dictionary(Of String, ExchangeCircleRotationProcessor)(StringComparer.Ordinal)
+    Private ReadOnly _repairPacers As New Dictionary(Of String, ExchangeCircleLocalRepairPacer)(StringComparer.Ordinal)
+
+    Friend Property LocalHandoverPipeName As String = Nothing
+    Friend Property LocalHandoverPipeNames As IReadOnlyList(Of String) = Nothing
 
     Public Event CircleStateChanged As EventHandler(Of ExchangeKitCircleStateChangedEventArgs)
 
@@ -757,15 +885,94 @@ Partial Public NotInheritable Class ExchangeKitClient
         End SyncLock
     End Function
 
-    Friend Sub UntrackLinkInvite(linkId As String)
+    Private Function ResetRotationProcessorFor(entryId As String) As ExchangeCircleRotationProcessor
         SyncLock _circleGate
-            _linkInvites.Remove(linkId)
+            Dim proc As New ExchangeCircleRotationProcessor()
+            _rotationProcessors(entryId) = proc
+            Return proc
+        End SyncLock
+    End Function
+
+    Private Function RepairPacerFor(entryId As String) As ExchangeCircleLocalRepairPacer
+        SyncLock _circleGate
+            Dim pacer As ExchangeCircleLocalRepairPacer = Nothing
+            If Not _repairPacers.TryGetValue(entryId, pacer) Then
+                pacer = New ExchangeCircleLocalRepairPacer()
+                _repairPacers(entryId) = pacer
+            End If
+            Return pacer
+        End SyncLock
+    End Function
+
+    Private Function IsHostingLocalHandoverPipe(entryId As String, targetPipeName As String) As Boolean
+        Dim srv As ExchangeKitLocalHandoverServer = Nothing
+        SyncLock _circleGate
+            _localServers.TryGetValue(entryId, srv)
+        End SyncLock
+        If srv Is Nothing Then Return False
+        Dim resolved As String = If(String.IsNullOrEmpty(targetPipeName), ExchangeCircleLocalPipe.PipeName(), targetPipeName)
+        Return String.Equals(srv.PipeName, resolved, StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Function ResolveHandoverCandidatePipes(explicitPipeName As String,
+                                                   Optional excludeEntryId As String = "") As String()
+        Dim configured As IEnumerable(Of String)
+        If Not String.IsNullOrWhiteSpace(explicitPipeName) Then
+            configured = New String() {explicitPipeName}
+        ElseIf LocalHandoverPipeNames IsNot Nothing AndAlso LocalHandoverPipeNames.Count > 0 Then
+            configured = LocalHandoverPipeNames
+        ElseIf Not String.IsNullOrWhiteSpace(LocalHandoverPipeName) Then
+            configured = New String() {LocalHandoverPipeName}
+        Else
+            configured = ExchangeCircleLocalPipe.DefaultHandoverPipeNames()
+        End If
+        Dim normalized As String() = ExchangeCircleLocalPipe.NormalizePipeNames(configured, fallbackToDefaults:=False)
+        Dim hosted As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        SyncLock _circleGate
+            If Not String.IsNullOrEmpty(excludeEntryId) Then
+                Dim srv As ExchangeKitLocalHandoverServer = Nothing
+                If _localServers.TryGetValue(excludeEntryId, srv) AndAlso srv IsNot Nothing Then
+                    hosted.Add(srv.PipeName)
+                End If
+            Else
+                For Each kv As KeyValuePair(Of String, ExchangeKitLocalHandoverServer) In _localServers
+                    If kv.Value IsNot Nothing AndAlso Not String.IsNullOrEmpty(kv.Value.PipeName) Then
+                        hosted.Add(kv.Value.PipeName)
+                    End If
+                Next
+            End If
+        End SyncLock
+        If hosted.Count = 0 Then Return normalized
+        Dim filtered As New List(Of String)(normalized.Length)
+        For Each p As String In normalized
+            If Not hosted.Contains(p) Then filtered.Add(p)
+        Next
+        Return filtered.ToArray()
+    End Function
+
+    Friend Sub UntrackLinkInvite(linkId As String, Optional invite As ExchangeKitCircleLinkInvite = Nothing)
+        SyncLock _circleGate
+            If invite Is Nothing Then
+                _linkInvites.Remove(linkId)
+            Else
+                Dim existing As ExchangeKitCircleLinkInvite = Nothing
+                If _linkInvites.TryGetValue(linkId, existing) AndAlso Object.ReferenceEquals(existing, invite) Then
+                    _linkInvites.Remove(linkId)
+                End If
+            End If
         End SyncLock
     End Sub
 
-    Friend Sub UntrackSasApprover(entryId As String)
+    Friend Sub UntrackSasApprover(entryId As String, Optional approver As ExchangeKitCircleSasApproverHandle = Nothing)
         SyncLock _circleGate
-            _sasApprovers.Remove(entryId)
+            If approver Is Nothing Then
+                _sasApprovers.Remove(entryId)
+            Else
+                Dim existing As ExchangeKitCircleSasApproverHandle = Nothing
+                If _sasApprovers.TryGetValue(entryId, existing) AndAlso Object.ReferenceEquals(existing, approver) Then
+                    _sasApprovers.Remove(entryId)
+                End If
+            End If
         End SyncLock
     End Sub
 
@@ -775,11 +982,74 @@ Partial Public NotInheritable Class ExchangeKitClient
         End SyncLock
     End Sub
 
-    Friend Sub UntrackLocalServer(entryId As String)
+    Friend Sub UntrackLocalServer(entryId As String, Optional server As ExchangeKitLocalHandoverServer = Nothing)
         SyncLock _circleGate
-            _localServers.Remove(entryId)
+            If server Is Nothing Then
+                _localServers.Remove(entryId)
+            Else
+                Dim existing As ExchangeKitLocalHandoverServer = Nothing
+                If _localServers.TryGetValue(entryId, existing) AndAlso Object.ReferenceEquals(existing, server) Then
+                    _localServers.Remove(entryId)
+                End If
+            End If
         End SyncLock
     End Sub
+
+    Friend Function EvaluateCircleBehind(entryId As String, session As ExchangeControlSession) As ExchangeCircleFallenOutCheck
+        If String.IsNullOrEmpty(entryId) OrElse session Is Nothing OrElse Not session.Model.HasSnapshot Then
+            Return New ExchangeCircleFallenOutCheck(False, 0UI, 0UI, 0, False, True)
+        End If
+        Dim entry As ExchangeEntry = _ports.Entries.Find(entryId)
+        If entry Is Nothing OrElse entry.IsGuest Then
+            Return New ExchangeCircleFallenOutCheck(False, 0UI, 0UI, 0, False, True)
+        End If
+        Dim store As IExchangeCircleStore = _ports.Entries.CircleStoreFor(entry.Id)
+        If store Is Nothing OrElse Not store.Exists() Then
+            Return New ExchangeCircleFallenOutCheck(False, 0UI, 0UI, 0, False, True)
+        End If
+        Dim scopeBytes As Byte() = Nothing
+        If Not session.TryBuildCurrentCircleScope(scopeBytes) OrElse scopeBytes Is Nothing OrElse scopeBytes.Length = 0 Then
+            Return New ExchangeCircleFallenOutCheck(False, 0UI, 0UI, 0, False, True)
+        End If
+        Dim state As ExchangeCircleState = Nothing
+        If Not store.TryLoad(state) OrElse state Is Nothing Then
+            Return New ExchangeCircleFallenOutCheck(False, 0UI, 0UI, 0, False, True)
+        End If
+        Using state
+            Return ExchangeCircleLocalRepair.CheckFallenOut(
+                state, scopeBytes, session.Model.Snapshot(), entry.DeviceId, _ports.Entries.TrustStoreFor(entry.Id))
+        End Using
+    End Function
+
+    Friend Function IsEntryBehind(entryId As String, session As ExchangeControlSession) As Boolean
+        Return EvaluateCircleBehind(entryId, session).IsFallenOut
+    End Function
+
+    Private Function EnforceBehindGuardsForEntry(entryId As String) As Task
+        Dim localSrv As ExchangeKitLocalHandoverServer = Nothing
+        Dim approver As ExchangeKitCircleSasApproverHandle = Nothing
+        Dim invitesToDrop As New List(Of ExchangeKitCircleLinkInvite)()
+        SyncLock _circleGate
+            If _localServers.TryGetValue(entryId, localSrv) Then
+                _localServers.Remove(entryId)
+            End If
+            _sasApprovers.TryGetValue(entryId, approver)
+            For Each kv As KeyValuePair(Of String, ExchangeKitCircleLinkInvite) In _linkInvites.ToList()
+                If String.Equals(kv.Value.EntryId, entryId, StringComparison.Ordinal) Then
+                    _linkInvites.Remove(kv.Key)
+                    invitesToDrop.Add(kv.Value)
+                End If
+            Next
+        End SyncLock
+        approver?.CancelActivePromptForBehind()
+        For Each inv As ExchangeKitCircleLinkInvite In invitesToDrop
+            Dim unused As Task = inv.CloseAsync(ExchangeKitCircleOutcome.Refused, "behind")
+        Next
+        If localSrv IsNot Nothing Then
+            Return localSrv.CloseAsync()
+        End If
+        Return Task.CompletedTask
+    End Function
 
     Private Sub RaiseCircleStateChanged(entryId As String)
         Dim status As ExchangeKitCircleStatus = ReadCircleStatusInternal(entryId)
@@ -807,6 +1077,37 @@ Partial Public NotInheritable Class ExchangeKitClient
         Return ReadCircleStatusInternal(entry.Id)
     End Function
 
+    ''' <summary>Refreshes the directory and returns behind / relink-note / may-give-secret health for this entry
+    ''' (DEVICE-EXCHANGE 1.57 items JW and JX).</summary>
+    Public Async Function GetCircleHealthAsync(entryId As String, timeoutMs As Integer,
+                                               Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitCircleHealth)
+        Dim entry As ExchangeEntry = EntryOf(entryId)
+        Return Await WithSessionAsync(Of ExchangeKitCircleHealth)(entry, ct, Async Function(session)
+            Await DirectoryOfAsync(session, timeoutMs, ct).ConfigureAwait(False)
+            Dim live As ExchangeControlSession = session.LiveControlSession()
+            Dim store As IExchangeCircleStore = _ports.Entries.CircleStoreFor(entry.Id)
+            If store Is Nothing OrElse Not store.Exists() Then
+                Return New ExchangeKitCircleHealth(entry.Id, False, False, False, True, 0UI, 0UI, 0)
+            End If
+            Dim state As ExchangeCircleState = Nothing
+            If Not store.TryLoad(state) OrElse state Is Nothing Then
+                Return New ExchangeKitCircleHealth(entry.Id, False, False, False, True, 0UI, 0UI, 0)
+            End If
+            Using state
+                Dim scopeBytes As Byte() = Nothing
+                If live Is Nothing OrElse Not live.Model.HasSnapshot OrElse Not live.TryBuildCurrentCircleScope(scopeBytes) Then
+                    Return New ExchangeKitCircleHealth(entry.Id, True, False, False, True, state.Epoch, 0UI, 0)
+                End If
+                Dim check As ExchangeCircleFallenOutCheck = ExchangeCircleLocalRepair.CheckFallenOut(
+                    state, scopeBytes, live.Model.Snapshot(), entry.DeviceId, _ports.Entries.TrustStoreFor(entry.Id))
+                Dim relinkNote As Boolean = check.ShowRelinkNote OrElse RepairPacerFor(entry.Id).IsStoppedForRemoved(state.CircleId)
+                Return New ExchangeKitCircleHealth(entry.Id, True, check.IsFallenOut, relinkNote,
+                                                   check.MayGiveSecret, check.LocalEpoch, check.HighestPeerEpoch,
+                                                   check.VerifiedPeersAtLocalEpoch)
+            End Using
+        End Function).ConfigureAwait(False)
+    End Function
+
     ''' <summary>Pure classifier for the unified "My devices" read model. Server-added unlinked devices are never marked linked.</summary>
     Friend Shared Function ClassifyMyDevices(snapshot As ExchangeDirectorySnapshot,
                                              ownDeviceId As String,
@@ -817,6 +1118,7 @@ Partial Public NotInheritable Class ExchangeKitClient
         Dim result As New List(Of ExchangeKitMyDevice)()
         If snapshot Is Nothing Then Return result.AsReadOnly()
         Dim removedSet As HashSet(Of String) = If(localState Is Nothing, Nothing, New HashSet(Of String)(localState.RemovedDeviceIds, StringComparer.Ordinal))
+        Dim trustedSet As HashSet(Of String) = If(localState Is Nothing OrElse localState.TrustedMemberIds Is Nothing, Nothing, New HashSet(Of String)(localState.TrustedMemberIds, StringComparer.Ordinal))
 
         For Each rec As ExchangeDeviceRecord In snapshot.Devices
             If rec Is Nothing Then Continue For
@@ -831,17 +1133,23 @@ Partial Public NotInheritable Class ExchangeKitClient
                 Continue For
             End If
 
-            If Not rec.HasCapability(ExchangeCircleConstants.CapabilityCircle) Then
-                result.Add(New ExchangeKitMyDevice(rec.DeviceId, rec.DeviceName, rec.Product, rec.Presence, False, ExchangeKitMyDeviceStatus.UpdateNeeded, canFiles AndAlso localState Is Nothing, recEpoch))
-                Continue For
-            End If
-
             Dim isKeyChanged As Boolean = False
             If trustStore IsNot Nothing Then
                 Dim kept As String = trustStore.TryGet(ownDeviceId, rec.DeviceId)
                 If kept.Length > 0 AndAlso rec.E2eKem.Length > 0 AndAlso Not String.Equals(kept, rec.E2eKem, StringComparison.Ordinal) Then
                     isKeyChanged = True
                 End If
+            End If
+
+            If Not rec.HasCapability(ExchangeCircleConstants.CapabilityCircle) Then
+                Dim inOwnCircle As Boolean = (Not isKeyChanged) AndAlso
+                                             localState IsNot Nothing AndAlso
+                                             (removedSet Is Nothing OrElse Not removedSet.Contains(rec.DeviceId)) AndAlso
+                                             rec.Circle IsNot Nothing AndAlso
+                                             rec.Circle.Version = ExchangeCircleConstants.FormatVersion AndAlso
+                                             String.Equals(rec.Circle.Id, localState.CircleId, StringComparison.Ordinal)
+                result.Add(New ExchangeKitMyDevice(rec.DeviceId, rec.DeviceName, rec.Product, rec.Presence, False, ExchangeKitMyDeviceStatus.UpdateNeeded, canFiles AndAlso localState Is Nothing, recEpoch, inOwnCircle))
+                Continue For
             End If
 
             If isKeyChanged Then
@@ -863,6 +1171,12 @@ Partial Public NotInheritable Class ExchangeKitClient
                 localState, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, False, rec.Circle)
             If verifyStatus = ExchangeCircleMemberStatus.Verified Then
                 result.Add(New ExchangeKitMyDevice(rec.DeviceId, rec.DeviceName, rec.Product, rec.Presence, False, ExchangeKitMyDeviceStatus.LinkedMember, canFiles, recEpoch))
+            ElseIf verifyStatus = ExchangeCircleMemberStatus.EpochMismatch AndAlso
+                   rec.Circle IsNot Nothing AndAlso
+                   rec.Circle.Epoch < localState.Epoch AndAlso
+                   ((trustedSet IsNot Nothing AndAlso trustedSet.Contains(rec.DeviceId)) OrElse
+                    ExchangeCircleCrypto.VerifyPrevEpochMember(localState, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, False, rec.Circle)) Then
+                result.Add(New ExchangeKitMyDevice(rec.DeviceId, rec.DeviceName, rec.Product, rec.Presence, False, ExchangeKitMyDeviceStatus.PendingSecretUpdate, False, recEpoch))
             Else
                 result.Add(New ExchangeKitMyDevice(rec.DeviceId, rec.DeviceName, rec.Product, rec.Presence, False, ExchangeKitMyDeviceStatus.UnlinkedAccountDevice, False, recEpoch))
             End If
@@ -880,12 +1194,24 @@ Partial Public NotInheritable Class ExchangeKitClient
             If live Is Nothing Then Throw New InvalidOperationException("no device list: offline")
             Dim snap As ExchangeDirectorySnapshot = live.Model.Snapshot()
             Dim state As ExchangeCircleState = Nothing
-            _ports.Entries.CircleStoreFor(entry.Id).TryLoad(state)
+            Dim circleStore As IExchangeCircleStore = _ports.Entries.CircleStoreFor(entry.Id)
+            circleStore.TryLoad(state)
             Try
                 Dim scopeBytes As Byte() = Nothing
                 live.TryBuildCurrentCircleScope(scopeBytes)
                 If state IsNot Nothing AndAlso scopeBytes IsNot Nothing AndAlso scopeBytes.Length > 0 Then
-                    RotationProcessorFor(entry.Id).RefreshTrustedMembers(state, scopeBytes, snap, entry.DeviceId, _ports.Entries.TrustStoreFor(entry.Id))
+                    Dim healed As IReadOnlyList(Of String) = RotationProcessorFor(entry.Id).RefreshTrustedMembersAndHeal(
+                        state, scopeBytes, snap, entry.DeviceId, _ports.Entries.TrustStoreFor(entry.Id), circleStore)
+                    If healed.Count > 0 Then
+                        For Each hId As String In healed
+                            live.NotifyCircleMemberHealed(hId)
+                        Next
+                        Dim reloaded As ExchangeCircleState = Nothing
+                        If circleStore.TryLoad(reloaded) AndAlso reloaded IsNot Nothing Then
+                            state.Dispose()
+                            state = reloaded
+                        End If
+                    End If
                 End If
                 Return ClassifyMyDevices(snap, entry.DeviceId, state, scopeBytes, _ports.Entries.TrustStoreFor(entry.Id), True)
             Finally
@@ -931,6 +1257,9 @@ Partial Public NotInheritable Class ExchangeKitClient
                     If boot.Succeeded Then
                         live.RefreshCircleRecipients()
                         RaiseCircleStateChanged(entry.Id)
+                        If session.IsCommandDeclarationDue() Then
+                            Await session.RefreshDeclarationAsync(ct).ConfigureAwait(False)
+                        End If
                     End If
                 End Using
             End Using
@@ -950,11 +1279,24 @@ Partial Public NotInheritable Class ExchangeKitClient
             If live Is Nothing OrElse Not live.OffersCircle() Then
                 Throw New InvalidOperationException("circle feature is not offered by server")
             End If
+            ' a record left from before an update would make the server refuse every device that uses the link
+            If Not Await held.Session.EnsureCircleDeclaredAsync(ct).ConfigureAwait(False) Then
+                Throw New InvalidOperationException("the server does not list this device as linkable yet")
+            End If
+            If held.Session.IsCommandDeclarationDue() Then
+                Await held.Session.RefreshDeclarationAsync(ct).ConfigureAwait(False)
+            End If
+            Await DirectoryOfAsync(held.Session, timeoutMs, ct).ConfigureAwait(False)   ' the refresh swaps the stream
+            live = held.Session.LiveControlSession()
+            If live Is Nothing Then Throw New InvalidOperationException("no session after the declaration")
             Dim scopeBytes As Byte() = Nothing
             If Not live.TryBuildCurrentCircleScope(scopeBytes) Then
                 Throw New InvalidOperationException("circle scope cannot be determined")
             End If
             Dim store As IExchangeCircleStore = _ports.Entries.CircleStoreFor(entry.Id)
+            If store.Exists() AndAlso IsEntryBehind(entry.Id, live) Then
+                Throw New InvalidOperationException("circle is behind; cannot create link invitation")
+            End If
             Using ownKey As ExchangeDeviceKey = _ports.Entries.DeviceKeysFor(entry.Id).TryLoad(entry.DeviceId)
                 If ownKey Is Nothing Then Throw New InvalidOperationException("own device key missing")
                 If Not store.Exists() Then
@@ -963,9 +1305,19 @@ Partial Public NotInheritable Class ExchangeKitClient
                         live.RefreshCircleRecipients()
                         RaiseCircleStateChanged(entry.Id)
                     End Using
+                    If held.Session.IsCommandDeclarationDue() Then
+                        Await held.Session.RefreshDeclarationAsync(ct).ConfigureAwait(False)
+                        Await DirectoryOfAsync(held.Session, timeoutMs, ct).ConfigureAwait(False)
+                        live = held.Session.LiveControlSession()
+                        If live Is Nothing Then Throw New InvalidOperationException("no session after the declaration")
+                    End If
                 End If
                 Dim pairing As ExchangePairingResult = Await live.RequestPairingCodeAsync(ct).ConfigureAwait(False)
                 If Not pairing.Succeeded Then Throw New InvalidOperationException("pairing code request failed")
+                Dim liveAfterPairing As ExchangeControlSession = If(held.Session.LiveControlSession(), live)
+                If store.Exists() AndAlso IsEntryBehind(entry.Id, liveAfterPairing) Then
+                    Throw New InvalidOperationException("circle is behind; cannot create link invitation")
+                End If
                 Dim expUnix As Long = 0L
                 Dim parsedExp As DateTimeOffset
                 If DateTimeOffset.TryParse(pairing.ExpiresAt, Globalization.CultureInfo.InvariantCulture, Globalization.DateTimeStyles.AssumeUniversal Or Globalization.DateTimeStyles.AdjustToUniversal, parsedExp) Then
@@ -984,6 +1336,11 @@ Partial Public NotInheritable Class ExchangeKitClient
                     linkVal.Dispose()
                     inviter.Dispose()
                     Throw New InvalidOperationException("could not format link invitation: " & If(refusal Is Nothing, "", refusal.Reason))
+                End If
+                If store.Exists() AndAlso IsEntryBehind(entry.Id, If(held.Session.LiveControlSession(), liveAfterPairing)) Then
+                    linkVal.Dispose()
+                    inviter.Dispose()
+                    Throw New InvalidOperationException("circle is behind; cannot create link invitation")
                 End If
                 Dim invite As New ExchangeKitCircleLinkInvite(Me, entry.Id, held, inviter, linkVal, linkText)
                 SyncLock _circleGate
@@ -1024,8 +1381,12 @@ Partial Public NotInheritable Class ExchangeKitClient
             Return New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.BadInput)
         End If
         Dim classified As ExchangeConnectInput = ExchangeConnectInput.Classify(connText)
+        Dim existingByAccount As ExchangeEntry = _ports.Entries.FindByAccount(link.Endpoint, link.Login, link.Fingerprint)
+        Dim forceFresh As Boolean = (existingByAccount IsNot Nothing AndAlso
+                                     (_ports.Entries.CircleStoreFor(existingByAccount.Id).Exists() OrElse
+                                      _ports.Entries.RetiredDeviceIdsFor(link.Endpoint, link.Login, link.Fingerprint).Count > 0))
         Dim enrollRes As ExchangeConnectResult = Await ExchangeConnectFlow.RunClassifiedAsync(
-            classified, link.Login, link.PairingCode, "", deviceName, _ports, confirmTrust, ct, usePairingCode:=True).ConfigureAwait(False)
+            classified, link.Login, link.PairingCode, "", deviceName, _ports, confirmTrust, ct, True, forceFresh).ConfigureAwait(False)
         If enrollRes.Kind <> ExchangeConnectResultKind.Added OrElse enrollRes.Entry Is Nothing Then
             Return New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.EnrollmentFailed,
                                                    refusalReason:=If(enrollRes.Refusal = ExchangeRefusal.Unknown, enrollRes.Kind.ToString(), ExchangeRefusals.WireName(enrollRes.Refusal)))
@@ -1083,7 +1444,8 @@ Partial Public NotInheritable Class ExchangeKitClient
                         _ports.Entries.TrustStoreFor(entry.Id), _ports.Entries.CircleStoreFor(entry.Id),
                         ct, input.SourceFilePath).ConfigureAwait(False)
                         If done.Succeeded Then
-                            RotationProcessorFor(entry.Id).TrustMember(link.InviterDeviceId)
+                            RotationProcessorFor(entry.Id).TrustMember(link.InviterDeviceId, _ports.Entries.CircleStoreFor(entry.Id))
+                            RefreshCircleTrustFromSession(entry.Id, live)
                             live.RefreshCircleRecipients()
                             RaiseCircleStateChanged(entry.Id)
                             Return New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.Ok, entry.Id, entry.DeviceId, done.State.CircleId, done.State.Epoch)
@@ -1111,6 +1473,7 @@ Partial Public NotInheritable Class ExchangeKitClient
             Await DirectoryOfAsync(held.Session, timeoutMs, ct).ConfigureAwait(False)
             Dim live As ExchangeControlSession = held.Session.LiveControlSession()
             If live Is Nothing OrElse Not live.OffersCircle() Then Throw New InvalidOperationException("circle feature is not offered by server")
+            If IsEntryBehind(entry.Id, live) Then Throw New InvalidOperationException("circle is behind; cannot approve SAS join")
             Dim handle As New ExchangeKitCircleSasApproverHandle(Me, entry.Id, held, onPrompt)
             SyncLock _circleGate
                 _sasApprovers(entry.Id) = handle
@@ -1201,6 +1564,9 @@ Partial Public NotInheritable Class ExchangeKitClient
                     End Using
                 End Using
             End If
+            If store.Exists() AndAlso IsEntryBehind(entry.Id, live) Then
+                Throw New InvalidOperationException("circle is behind; cannot serve local handover")
+            End If
             Dim server As New ExchangeCircleLocalHandoverServer(
                 entry.DeviceId,
                 Function() _ports.Entries.DeviceKeysFor(entry.Id).TryLoad(entry.DeviceId),
@@ -1219,7 +1585,9 @@ Partial Public NotInheritable Class ExchangeKitClient
                     Return New ExchangeCircleLocalEnrollInfo(ep, entry.Pin, entry.Login, pairing.Code)
                 End Function,
                 log:=Sub(line) _adapter.Log(line),
-                onSiblingJoined:=Sub(sibId) RotationProcessorFor(entry.Id).TrustMember(sibId))
+                onSiblingJoined:=Sub(sibId) RotationProcessorFor(entry.Id).TrustMember(sibId, store),
+                onSiblingRepaired:=Sub(sibId) RotationProcessorFor(entry.Id).TrustMember(sibId, store),
+                isBehind:=Function() IsEntryBehind(entry.Id, If(held.Session.LiveControlSession(), live)))
             server.Start()
             Dim handle As New ExchangeKitLocalHandoverServer(Me, entry.Id, held, server)
             SyncLock _circleGate
@@ -1243,12 +1611,12 @@ Partial Public NotInheritable Class ExchangeKitClient
                                                Optional pipeName As String = Nothing,
                                                Optional existingEntryId As String = "",
                                                Optional ct As CancellationToken = Nothing) As Task(Of ExchangeKitCircleJoinResult)
-        Dim ipc As New ExchangeCircleLocalHandoverClient(pipeName)
+        Dim candidatePipes As String() = ResolveHandoverCandidatePipes(pipeName)
         Dim entry As ExchangeEntry = Nothing
         If Not String.IsNullOrEmpty(existingEntryId) Then
             entry = EntryOf(existingEntryId)
         Else
-            Using infoRes As ExchangeCircleLocalEnrollResult = Await ipc.RequestEnrollInfoAsync(ct).ConfigureAwait(False)
+            Using infoRes As ExchangeCircleLocalEnrollResult = Await ExchangeCircleLocalHandoverClient.RequestEnrollInfoFromPipesAsync(candidatePipes, ct).ConfigureAwait(False)
                 If Not infoRes.Succeeded Then
                     Return New ExchangeKitCircleJoinResult(MapLocalOutcome(infoRes.Outcome), refusalReason:=infoRes.ErrorToken)
                 End If
@@ -1260,10 +1628,14 @@ Partial Public NotInheritable Class ExchangeKitClient
                 Dim fmtRefusal As ExchangeConnectionStringResult = Nothing
                 Dim connText As String = ExchangeConnectionString.Format(connRes.Value, fmtRefusal)
                 Dim classified As ExchangeConnectInput = ExchangeConnectInput.Classify(connText)
+                Dim existingByAccount As ExchangeEntry = _ports.Entries.FindByAccount(info.Endpoint, info.Login, info.Fingerprint)
+                Dim forceFresh As Boolean = (existingByAccount IsNot Nothing AndAlso
+                                             (_ports.Entries.CircleStoreFor(existingByAccount.Id).Exists() OrElse
+                                              _ports.Entries.RetiredDeviceIdsFor(info.Endpoint, info.Login, info.Fingerprint).Count > 0))
                 Dim enrollRes As ExchangeConnectResult = Await ExchangeConnectFlow.RunClassifiedAsync(
                     classified, info.Login, info.PairingCode, "", deviceName, _ports,
                     confirmTrust:=Function(s, fp) String.IsNullOrEmpty(info.Fingerprint) OrElse String.Equals(fp, info.Fingerprint, StringComparison.Ordinal),
-                    ct:=ct, usePairingCode:=True).ConfigureAwait(False)
+                    ct:=ct, usePairingCode:=True, forceFreshDeviceId:=forceFresh).ConfigureAwait(False)
                 If enrollRes.Kind <> ExchangeConnectResultKind.Added OrElse enrollRes.Entry Is Nothing Then
                     Return New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.EnrollmentFailed,
                                                            refusalReason:=If(enrollRes.Refusal = ExchangeRefusal.Unknown, enrollRes.Kind.ToString(), ExchangeRefusals.WireName(enrollRes.Refusal)))
@@ -1286,10 +1658,10 @@ Partial Public NotInheritable Class ExchangeKitClient
             End If
             Using ownKey As ExchangeDeviceKey = _ports.Entries.DeviceKeysFor(entry.Id).TryLoad(entry.DeviceId)
                 If ownKey Is Nothing Then Return New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.BadInput, entry.Id, entry.DeviceId)
-                Dim joinRes As ExchangeCircleLocalJoinResult = Await ipc.RequestLocalJoinAsync(
-                    entry.DeviceId, ownKey.Kem,
+                Dim joinRes As ExchangeCircleLocalJoinResult = Await ExchangeCircleLocalHandoverClient.RequestBestLocalJoinFromPipesAsync(
+                    candidatePipes, entry.DeviceId, ownKey.Kem,
                     {ExchangeCircleConstants.CapabilityE2e, ExchangeCircleConstants.CapabilityCircle},
-                    Encoding.UTF8.GetString(scopeBytes), ct).ConfigureAwait(False)
+                    scopeBytes, ownKey, _ports.Entries.TrustStoreFor(entry.Id), live.Model.Snapshot(), ct).ConfigureAwait(False)
                 If Not joinRes.Succeeded Then
                     Return New ExchangeKitCircleJoinResult(MapLocalOutcome(joinRes.Outcome), entry.Id, entry.DeviceId, refusalReason:=joinRes.ErrorToken)
                 End If
@@ -1297,7 +1669,8 @@ Partial Public NotInheritable Class ExchangeKitClient
                     live, joinRes.Reply, scopeBytes, entry.DeviceId, ownKey,
                     _ports.Entries.TrustStoreFor(entry.Id), _ports.Entries.CircleStoreFor(entry.Id), ct).ConfigureAwait(False)
                     If done.Succeeded Then
-                        RotationProcessorFor(entry.Id).TrustMember(joinRes.Reply.InviterDeviceId)
+                        RotationProcessorFor(entry.Id).TrustMember(joinRes.Reply.InviterDeviceId, _ports.Entries.CircleStoreFor(entry.Id))
+                        RefreshCircleTrustFromSession(entry.Id, live)
                         RaiseCircleStateChanged(entry.Id)
                         Return New ExchangeKitCircleJoinResult(ExchangeKitCircleOutcome.Ok, entry.Id, entry.DeviceId, done.State.CircleId, done.State.Epoch)
                     End If
@@ -1313,6 +1686,10 @@ Partial Public NotInheritable Class ExchangeKitClient
         Dim entry As ExchangeEntry = EntryOf(entryId)
         Return Await WithSessionAsync(Of ExchangeKitCircleRotationResult)(entry, ct, Async Function(session)
             Await DirectoryOfAsync(session, timeoutMs, ct).ConfigureAwait(False)
+            If session.IsCommandDeclarationDue() Then
+                Await session.RefreshDeclarationAsync(ct).ConfigureAwait(False)
+                Await DirectoryOfAsync(session, timeoutMs, ct).ConfigureAwait(False)
+            End If
             Dim live As ExchangeControlSession = session.LiveControlSession()
             If live Is Nothing OrElse Not live.OffersCircle() Then
                 Return New ExchangeKitCircleRotationResult(ExchangeKitCircleOutcome.NotOffered)
@@ -1327,8 +1704,17 @@ Partial Public NotInheritable Class ExchangeKitClient
                     live, _ports.Entries.CircleStoreFor(entry.Id), _ports.Entries.TrustStoreFor(entry.Id),
                     entry.DeviceId, ownKey, scopeBytes, DateTimeOffset.UtcNow, ct).ConfigureAwait(False)
                 If res.Succeeded Then
+                    ' Keep the entry so callers (e.g. GetCircleStatus) can still inspect IsActive = False,
+                    ' while retiring (deviceId, e2eKey, deviceToken) per DEVICE-EXCHANGE 1.63 item KC.
+                    Try : _ports.Entries.TokenStoreFor(entry.Id).Delete() : Catch : End Try
+                    Try : _ports.Entries.DeviceKeysFor(entry.Id).Delete(entry.DeviceId) : Catch : End Try
+                    Try : _ports.Entries.KnownMembersFor(entry.Id)?.Clear() : Catch : End Try
+                    Try : _ports.Entries.RememberRetiredDeviceId(entry) : Catch : End Try
+                    Try : _ports.CommandDeclared?.Forget(entry.DeviceId) : Catch : End Try
+                    ResetRotationProcessorFor(entry.Id)
+                    RepairPacerFor(entry.Id).Reset()
                     RaiseCircleStateChanged(entry.Id)
-                    Return New ExchangeKitCircleRotationResult(ExchangeKitCircleOutcome.Ok, res.NewEpoch)
+                    Return New ExchangeKitCircleRotationResult(ExchangeKitCircleOutcome.Ok, res.NewEpoch, rotated:=res.Rotated)
                 End If
                 Dim out As ExchangeKitCircleOutcome
                 Select Case res.Outcome
@@ -1349,6 +1735,10 @@ Partial Public NotInheritable Class ExchangeKitClient
         Dim entry As ExchangeEntry = EntryOf(entryId)
         Return Await WithSessionAsync(Of ExchangeKitCircleRotationResult)(entry, ct, Async Function(session)
             Await DirectoryOfAsync(session, timeoutMs, ct).ConfigureAwait(False)
+            If session.IsCommandDeclarationDue() Then
+                Await session.RefreshDeclarationAsync(ct).ConfigureAwait(False)
+                Await DirectoryOfAsync(session, timeoutMs, ct).ConfigureAwait(False)
+            End If
             Dim live As ExchangeControlSession = session.LiveControlSession()
             If live Is Nothing OrElse Not live.OffersCircle() Then
                 Return New ExchangeKitCircleRotationResult(ExchangeKitCircleOutcome.NotOffered)
@@ -1369,7 +1759,12 @@ Partial Public NotInheritable Class ExchangeKitClient
                     End Function,
                     ct).ConfigureAwait(False)
                 If res.Succeeded Then
-                    RotationProcessorFor(entry.Id).UntrustMember(targetDeviceId)
+                    If res.Outcome = ExchangeCircleRotationOutcome.RevokedWithoutRotation Then
+                        RotationProcessorFor(entry.Id).UntrustMember(targetDeviceId)
+                        live.RefreshCircleRecipients()
+                        Return New ExchangeKitCircleRotationResult(ExchangeKitCircleOutcome.Ok, res.NewEpoch, 0, rotated:=False)
+                    End If
+                    RotationProcessorFor(entry.Id).UntrustMember(targetDeviceId, _ports.Entries.CircleStoreFor(entry.Id))
                     Return New ExchangeKitCircleRotationResult(ExchangeKitCircleOutcome.Ok, res.NewEpoch, res.RecipientCount)
                 End If
                 Dim out As ExchangeKitCircleOutcome
@@ -1388,6 +1783,108 @@ Partial Public NotInheritable Class ExchangeKitClient
         End Function).ConfigureAwait(False)
     End Function
 
+    ''' <summary>Silently repairs a fallen-out entry from a running linked same-PC sibling over the v1 local handover pipe.</summary>
+    Friend Async Function TryAutoRepairCircleFromLocalSiblingAsync(entryId As String,
+                                                                   session As ExchangeControlSession,
+                                                                   ct As CancellationToken,
+                                                                   Optional pipeName As String = Nothing) As Task(Of ExchangeCircleLocalRepairResult)
+        Dim entry As ExchangeEntry = _ports.Entries.Find(entryId)
+        If entry Is Nothing OrElse entry.IsGuest OrElse session Is Nothing OrElse
+           Not session.OffersCircle() OrElse Not session.Model.HasSnapshot Then
+            Return New ExchangeCircleLocalRepairResult(ExchangeCircleLocalRepairOutcome.NotFallenOut)
+        End If
+        Dim candidatePipes As String() = ResolveHandoverCandidatePipes(pipeName, entry.Id)
+        If candidatePipes.Length = 0 Then
+            Return New ExchangeCircleLocalRepairResult(ExchangeCircleLocalRepairOutcome.NotFallenOut)
+        End If
+        Dim scopeBytes As Byte() = Nothing
+        If Not session.TryBuildCurrentCircleScope(scopeBytes) Then
+            Return New ExchangeCircleLocalRepairResult(ExchangeCircleLocalRepairOutcome.NotFallenOut)
+        End If
+        Dim store As IExchangeCircleStore = _ports.Entries.CircleStoreFor(entry.Id)
+        Dim trust As IExchangeSealedTrustStore = _ports.Entries.TrustStoreFor(entry.Id)
+        Using ownKey As ExchangeDeviceKey = _ports.Entries.DeviceKeysFor(entry.Id).TryLoad(entry.DeviceId)
+            If ownKey Is Nothing Then
+                Return New ExchangeCircleLocalRepairResult(ExchangeCircleLocalRepairOutcome.NotFallenOut)
+            End If
+            Dim res As ExchangeCircleLocalRepairResult = Await ExchangeCircleLocalRepair.TryAutoRepairFromPipesAsync(
+                session, store, trust, RotationProcessorFor(entry.Id), RepairPacerFor(entry.Id),
+                entry.DeviceId, ownKey, scopeBytes, DateTimeOffset.UtcNow,
+                Async Function(newState, tok)
+                    session.RefreshCircleRecipients()
+                    Await RepublishForCircleAsync(entry.Id, session, tok).ConfigureAwait(False)
+                    RaiseCircleStateChanged(entry.Id)
+                End Function,
+                ct,
+                pipeNames:=candidatePipes,
+                onRepairedResetProcessor:=Function() ResetRotationProcessorFor(entry.Id)).ConfigureAwait(False)
+            If res.Outcome = ExchangeCircleLocalRepairOutcome.Repaired Then
+                _adapter.Log("ExchangeKit: circle repaired via same-PC sibling")
+            ElseIf res.Outcome = ExchangeCircleLocalRepairOutcome.Refused AndAlso
+                   String.Equals(res.ErrorToken, ExchangeCircleLocalPipe.ErrorRemoved, StringComparison.OrdinalIgnoreCase) Then
+                Try : _ports.Entries.RememberRetiredDeviceId(entry) : Catch : End Try
+                RaiseCircleStateChanged(entry.Id)
+                _adapter.Log("ExchangeKit: local circle repair stopped because this device was removed")
+            End If
+            Return res
+        End Using
+    End Function
+
+    Private Sub TriggerAutoRepairIfFallenOut(entryId As String, session As ExchangeControlSession,
+                                             state As ExchangeCircleState, scopeBytes As Byte())
+        If String.IsNullOrEmpty(entryId) OrElse session Is Nothing OrElse state Is Nothing OrElse
+           scopeBytes Is Nothing OrElse scopeBytes.Length = 0 Then Return
+        If Not session.OffersCircle() OrElse Not session.Model.HasSnapshot Then Return
+        Dim entry As ExchangeEntry = _ports.Entries.Find(entryId)
+        If entry Is Nothing OrElse entry.IsGuest Then Return
+        Dim check As ExchangeCircleFallenOutCheck = ExchangeCircleLocalRepair.CheckFallenOut(
+            state, scopeBytes, session.Model.Snapshot(), entry.DeviceId, _ports.Entries.TrustStoreFor(entry.Id))
+        If Not check.IsFallenOut Then Return
+        Dim stopServerTask As Task = EnforceBehindGuardsForEntry(entry.Id)
+        If Not RepairPacerFor(entry.Id).CanAttemptNow(state.CircleId, state.Epoch) Then Return
+        Dim unused As Task = Task.Run(Async Function()
+                                          Try
+                                              Await stopServerTask.ConfigureAwait(False)
+                                          Catch
+                                          End Try
+                                          Await TryAutoRepairCircleFromLocalSiblingAsync(entry.Id, session, CancellationToken.None).ConfigureAwait(False)
+                                      End Function)
+    End Sub
+
+    ''' <summary>Refreshes and persists trusted circle members from the session's current directory snapshot.</summary>
+    Friend Sub RefreshCircleTrustFromSession(entryId As String, session As ExchangeControlSession)
+        If String.IsNullOrEmpty(entryId) OrElse session Is Nothing OrElse Not session.Model.HasSnapshot Then Return
+        Dim entry As ExchangeEntry = _ports.Entries.Find(entryId)
+        If entry Is Nothing OrElse entry.IsGuest Then Return
+        Dim store As IExchangeCircleStore = _ports.Entries.CircleStoreFor(entry.Id)
+        If store Is Nothing OrElse Not store.Exists() Then Return
+        Dim state As ExchangeCircleState = Nothing
+        If Not store.TryLoad(state) OrElse state Is Nothing Then Return
+        Using state
+            Dim scopeBytes As Byte() = Nothing
+            If session.TryBuildCurrentCircleScope(scopeBytes) Then
+                Dim healed As IReadOnlyList(Of String) = RotationProcessorFor(entry.Id).RefreshTrustedMembersAndHeal(
+                    state, scopeBytes, session.Model.Snapshot(), entry.DeviceId, _ports.Entries.TrustStoreFor(entry.Id), store)
+                Dim activeState As ExchangeCircleState = state
+                Dim reloadedState As ExchangeCircleState = Nothing
+                If healed.Count > 0 Then
+                    For Each hId As String In healed
+                        session.NotifyCircleMemberHealed(hId)
+                    Next
+                    If store.TryLoad(reloadedState) AndAlso reloadedState IsNot Nothing Then
+                        activeState = reloadedState
+                    End If
+                    RaiseCircleStateChanged(entry.Id)
+                End If
+                Try
+                    TriggerAutoRepairIfFallenOut(entry.Id, session, activeState, scopeBytes)
+                Finally
+                    reloadedState?.Dispose()
+                End Try
+            End If
+        End Using
+    End Sub
+
     Friend Sub HandleCircleMessage(entryId As String, session As ExchangeControlSession, message As ExchangeEnvelope)
         If session Is Nothing OrElse message Is Nothing Then Return
         Dim entry As ExchangeEntry = _ports.Entries.Find(entryId)
@@ -1399,9 +1896,13 @@ Partial Public NotInheritable Class ExchangeKitClient
                 _linkInvites.TryGetValue(linkId, invite)
             End SyncLock
             If invite IsNot Nothing Then
-                Dim unused As Task = Task.Run(Function() invite.HandleJoinRequestAsync(
-                    session, message, _ports.Entries.CircleStoreFor(entry.Id), _ports.Entries.TrustStoreFor(entry.Id),
-                    entry.DeviceId, Function() _ports.Entries.DeviceKeysFor(entry.Id).TryLoad(entry.DeviceId)))
+                If IsEntryBehind(entry.Id, session) Then
+                    Dim unused As Task = invite.CloseAsync(ExchangeKitCircleOutcome.Refused, "behind")
+                Else
+                    Dim unused As Task = Task.Run(Function() invite.HandleJoinRequestAsync(
+                        session, message, _ports.Entries.CircleStoreFor(entry.Id), _ports.Entries.TrustStoreFor(entry.Id),
+                        entry.DeviceId, Function() _ports.Entries.DeviceKeysFor(entry.Id).TryLoad(entry.DeviceId)))
+                End If
             End If
         ElseIf message.Is(ExchangeEnvelopeTypes.CircleSasStart) OrElse message.Is(ExchangeEnvelopeTypes.CircleSasReveal) Then
             Dim approver As ExchangeKitCircleSasApproverHandle = Nothing
@@ -1473,9 +1974,18 @@ Partial Public NotInheritable Class ExchangeKitClient
                                     RaiseCircleStateChanged(entry.Id)
                                 End Function,
                                 ct).ConfigureAwait(False)
+                            If pickup.HasRetryableUntrustedSender Then
+                                session.MarkCircleBoxRetryPending()
+                            End If
                             If pickup.StateChanged Then
                                 session.RefreshCircleRecipients()
                                 RaiseCircleStateChanged(entry.Id)
+                            End If
+                            Dim afterState As ExchangeCircleState = Nothing
+                            If store.TryLoad(afterState) AndAlso afterState IsNot Nothing Then
+                                Using afterState
+                                    TriggerAutoRepairIfFallenOut(entry.Id, session, afterState, scopeBytes)
+                                End Using
                             End If
                         End If
                     End Using
@@ -1485,6 +1995,7 @@ Partial Public NotInheritable Class ExchangeKitClient
     End Function
 
     Friend Async Function ReleaseCircleHandlesAsync(entryId As String) As Task
+        RepairPacerFor(entryId).Reset()
         Dim invites As New List(Of ExchangeKitCircleLinkInvite)()
         Dim approver As ExchangeKitCircleSasApproverHandle = Nothing
         Dim localSrv As ExchangeKitLocalHandoverServer = Nothing
@@ -1518,6 +2029,7 @@ Partial Public NotInheritable Class ExchangeKitClient
             Case ExchangeCircleJoinCompleteOutcome.StoreFailed : Return ExchangeKitCircleOutcome.StoreFailed
             Case ExchangeCircleJoinCompleteOutcome.PublishFailed : Return ExchangeKitCircleOutcome.PublishFailed
             Case ExchangeCircleJoinCompleteOutcome.Aborted : Return ExchangeKitCircleOutcome.Aborted
+            Case ExchangeCircleJoinCompleteOutcome.BehindDirectory : Return ExchangeKitCircleOutcome.Refused
             Case Else : Return ExchangeKitCircleOutcome.BadBox
         End Select
     End Function

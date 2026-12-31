@@ -201,6 +201,64 @@ Friend Module ScheduledRemoteText
         End Select
     End Function
 
+    ''' <summary>The sentence for a cause token of DEVICE-EXCHANGE 1.50 item JJ. Empty for no token and for one this
+    ''' build does not know: the caller then keeps its halt or outcome words and never shows the token.</summary>
+    Friend Function DescribeReason(token As String) As String
+        Select Case RemoteScheduleReasons.Known(token)
+            Case RemoteScheduleReasons.SourceMissing
+                Return Localization.T("исходной папки нет на другом устройстве")
+            Case RemoteScheduleReasons.SourceUnreachable
+                Return Localization.T("другое устройство не может открыть исходную папку")
+            Case RemoteScheduleReasons.SourceDenied
+                Return Localization.T("у другого устройства нет нужного доступа к исходной папке")
+            Case RemoteScheduleReasons.DestinationMissing
+                Return Localization.T("папки назначения нет на другом устройстве")
+            Case RemoteScheduleReasons.DestinationUnreachable
+                Return Localization.T("другое устройство не может открыть папку назначения")
+            Case RemoteScheduleReasons.DestinationDenied
+                Return Localization.T("у другого устройства нет нужного доступа к папке назначения")
+            Case RemoteScheduleReasons.ResourceRemoved
+                Return Localization.T("папка этого расписания удалена из списка ресурсов на другом устройстве")
+            Case RemoteScheduleReasons.PinRequired
+                Return Localization.T("на другом устройстве нужно заново ввести PIN-код папки")
+            Case RemoteScheduleReasons.PermissionRequired
+                Return Localization.T("на другом устройстве нужно дать разрешение, сохранить пароль или войти в учётную запись")
+            Case RemoteScheduleReasons.DiskFull
+                Return Localization.T("не хватает свободного места")
+            Case RemoteScheduleReasons.InvalidDefinition
+                Return Localization.T("операция на другом устройстве не прошла проверку: откройте и исправьте её там")
+            Case Else
+                Return String.Empty
+        End Select
+    End Function
+
+    ''' <summary>The cause of a halted operation, empty when it is not halted or the cause is unknown. The halt value
+    ''' "resource-removed" is its own cause when the answer carries no token.</summary>
+    Friend Function DescribeHaltReason(state As RemoteScheduleState) As String
+        If Not IsHalted(state) Then Return String.Empty
+        Dim reason As String = DescribeReason(state.HaltReason)
+        If reason.Length = 0 AndAlso
+           String.Equals(state.Halt, RemoteScheduleReasons.ResourceRemoved, StringComparison.OrdinalIgnoreCase) Then
+            reason = DescribeReason(RemoteScheduleReasons.ResourceRemoved)
+        End If
+        Return reason
+    End Function
+
+    ''' <summary>The "last run" cell of a remote operation: a halted one says it is stopped and why.</summary>
+    Friend Function DescribeLastRun(state As RemoteScheduleState) As String
+        If state Is Nothing Then Return "-"
+        If Not IsHalted(state) Then Return DescribeOutcome(state.LastOutcome)
+        Dim reason As String = DescribeHaltReason(state)
+        If reason.Length = 0 Then Return Localization.T("Остановлена")
+        Return Localization.TF("Остановлена: {0}", reason)
+    End Function
+
+    Private Function IsHalted(state As RemoteScheduleState) As Boolean
+        If state Is Nothing Then Return False
+        Return String.Equals(state.Halt, "stopped", StringComparison.OrdinalIgnoreCase) OrElse
+               String.Equals(state.Halt, RemoteScheduleReasons.ResourceRemoved, StringComparison.OrdinalIgnoreCase)
+    End Function
+
     Friend Function DescribeTrigger(trigger As String) As String
         Select Case If(trigger, String.Empty).Trim().ToLowerInvariant()
             Case "run-now" : Return Localization.T("по запросу «Запустить сейчас»")
@@ -224,12 +282,15 @@ Friend Module ScheduledRemoteText
 
     Friend Function DescribeHistoryRun(run As RemoteScheduleHistoryRun) As String
         If run Is Nothing Then Return "-"
-        Return Localization.TF("{0} - {1} ({2}, файлов: {3}, ошибок: {4})",
-                               Localization.LtrValue(run.StartedAt),
-                               DescribeOutcome(run.Outcome),
-                               DescribeTrigger(run.Trigger),
-                               run.Files,
-                               run.Failed)
+        Dim line As String = Localization.TF("{0} - {1} ({2}, файлов: {3}, ошибок: {4})",
+                                             Localization.LtrValue(run.StartedAt),
+                                             DescribeOutcome(run.Outcome),
+                                             DescribeTrigger(run.Trigger),
+                                             run.Files,
+                                             run.Failed)
+        Dim reason As String = DescribeReason(run.Reason)
+        If reason.Length = 0 Then Return line
+        Return Localization.TF("{0} {1}", line, Localization.TF("Причина: {0}.", reason))
     End Function
 
     ''' <summary>A daily time typed as HH:mm or H:mm, in minutes after midnight (FMSWIN-0943: moved here from the Share

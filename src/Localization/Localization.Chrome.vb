@@ -13,7 +13,7 @@ Partial Public NotInheritable Class Localization
         Add("Во весь экран", "Full screen", "На весь екран", "Vollbild", "Schermo intero", "Pantalla completa", "Plein écran", "Tela cheia", "ملء الشاشة", "पूर्ण स्क्रीन", "পূর্ণ পর্দা", "مکمل اسکرین", "全屏")
 
         ' --- toolbar --------------------------------------------------------------
-        Add("Каталог:", "Folder:", "Тека:", "Ordner:", "Cartella:", "Carpeta:", "Dossier :", "Pasta:", "المجلد:", "फ़ोल्डर:", "ফোল্ডার:", "فولڈر:", "文件夹：")
+        Add("Каталог:", "Folder:", "Папка:", "Ordner:", "Cartella:", "Carpeta:", "Dossier :", "Pasta:", "المجلد:", "फ़ोल्डर:", "ফোল্ডার:", "فولڈر:", "文件夹：")
         Add("предыдущий (PgUp)", "(P)revious", "попередній (PgUp)", "Vorherige (Bild↑)", "Precedente (PgSu)", "Anterior (RePág)", "Précédent (PgPr)", "Anterior (PgUp)", "السابق (PgUp)", "पिछला (PgUp)", "আগের (PgUp)", "پچھلا (PgUp)", "上一个 (PgUp)")
         Add("следующий (PgDn)", "(N)ext", "наступний (PgDn)", "Nächste (Bild↓)", "Successivo (PgGiù)", "Siguiente (AvPág)", "Suivant (PgSu)", "Próximo (PgDn)", "التالي (PgDn)", "अगला (PgDn)", "পরের (PgDn)", "اگلا (PgDn)", "下一个 (PgDn)")
         ' Suffix on the Translate button while auto-OCR is on (spec 027: a word, not the
@@ -26,7 +26,7 @@ Partial Public NotInheritable Class Localization
         ' --- first-run help, before the zoom block --------------------------------
         Add(" Медиа- и файловый менеджер: быстро раскладывает фото и видео по папкам одной клавишей. Да, тот самый, которого вам не хватало.",
             " Media and file manager: it sorts photos and videos into folders with one key, fast. Yes, the one you've been missing.",
-            " Медіа- та файловий менеджер: швидко розкладає фото та відео по теках однією клавішею. Так, той самий, якого вам бракувало.",
+            " Медіа- та файловий менеджер: швидко розкладає фото та відео по папках однією клавішею. Так, той самий, якого вам бракувало.",
             " Medien- und Dateimanager: sortiert Fotos und Videos mit einer Taste schnell in Ordner. Ja, genau der, der Ihnen gefehlt hat.",
             " Gestore di media e file: sposta foto e video nelle cartelle con un solo tasto, in un attimo. Sì, proprio quello che ti mancava.",
             " Gestor de medios y archivos: coloca fotos y vídeos en carpetas con una sola tecla, a toda velocidad. Sí, ese que le faltaba.",
@@ -40,7 +40,7 @@ Partial Public NotInheritable Class Localization
         ' (the blank separator line needs no entry - T("") returns "" without a lookup)
         Add("Сначала заполните таблицу каталогов-получателей по клавишам 1,2,3.. - 0. ",
             "First fill the destination-folders table for keys: 1,2.. - 0. ",
-            "Спочатку заповніть таблицю тек-отримувачів за клавішами 1,2,3.. - 0. ",
+            "Спочатку заповніть таблицю папок-отримувачів за клавішами 1,2,3.. - 0. ",
             "Füllen Sie zuerst die Zielordner-Tabelle für die Tasten 1,2,3.. - 0. ",
             "Prima compila la tabella delle cartelle di destinazione per i tasti 1,2,3.. - 0. ",
             "Primero rellene la tabla de carpetas de destino para las teclas 1,2,3.. - 0. ",
@@ -53,7 +53,7 @@ Partial Public NotInheritable Class Localization
             "先为按键 1,2,3.. - 0 填好目标文件夹表格。 ")
         Add("Затем укажите каталог-источник для сортировки (тот самый, где творится беспорядок). ",
             "Then point it at the folder with your unsorted files (you know the one). ",
-            "Потім укажіть теку-джерело для сортування (ту саму, де панує безлад). ",
+            "Потім укажіть папку-джерело для сортування (ту саму, де панує безлад). ",
             "Zeigen Sie dann auf den Ordner mit den unsortierten Dateien (Sie wissen schon, welchen). ",
             "Poi indica la cartella con i file da ordinare (quella che sai tu). ",
             "Después indique la carpeta con los archivos sin ordenar (ya sabe cuál). ",
@@ -121,7 +121,7 @@ Partial Public NotInheritable Class Localization
 
         ' --- first-run help, after the zoom block ---------------------------------
         Add("F3 для просмотра панели изображений папки. ",
-            "F3 to see the panel of folder's images. ", "F3 для перегляду панелі зображень теки. ",
+            "F3 to see the panel of folder's images. ", "F3 для перегляду панелі зображень папки. ",
             "F3 zeigt die Bildleiste des Ordners. ", "F3 mostra il pannello delle immagini della cartella. ",
             "F3 muestra el panel de imágenes de la carpeta. ", "F3 affiche le panneau d'images du dossier. ",
             "F3 mostra o painel de imagens da pasta. ", "‏F3 لعرض لوحة صور المجلد. ",
@@ -134,7 +134,7 @@ Partial Public NotInheritable Class Localization
             "F6 ফাইলের নাম বদলাতে। ", "‏F6 فائل کا نام بدلنے کے لیے۔ ", "F6 重命名文件。 ")
         Add("Или раскидайте файлы по папкам клавишами (1,2,3.. - 0) - по одному нажатию на файл. ",
             "Or move/copy files into dest folders by keys (1,2.. - 0) - one keypress per file. ",
-            "Або розкидайте файли по теках клавішами (1,2,3.. - 0) - по одному натисканню на файл. ",
+            "Або розкидайте файли по папках клавішами (1,2,3.. - 0) - по одному натисканню на файл. ",
             "Oder verteilen Sie Dateien mit den Tasten (1,2,3.. - 0) auf Ordner - ein Tastendruck pro Datei. ",
             "Oppure smista i file nelle cartelle con i tasti (1,2,3.. - 0) - una pressione per file. ",
             "O reparta los archivos por carpetas con las teclas (1,2,3.. - 0): una pulsación por archivo. ",
@@ -201,7 +201,7 @@ Partial Public NotInheritable Class Localization
         ' --- mainline-only help block (registered in both builds) -----------------
         Add("Shift + цифра верхнего ряда - скопировать файл в ту же папку, куда цифра его переносит. ",
             "Shift + a top-row digit copies the file into the same folder the digit moves it to. ",
-            "Shift + цифра верхнього ряду - скопіювати файл до тієї ж теки, куди цифра його переносить. ",
+            "Shift + цифра верхнього ряду - скопіювати файл до тієї ж папки, куди цифра його переносить. ",
             "Shift + Zifferntaste der oberen Reihe kopiert die Datei in denselben Ordner, in den die Ziffer sie verschiebt. ",
             "Shift + una cifra della fila superiore copia il file nella stessa cartella in cui la cifra lo sposta. ",
             "Shift + un dígito de la fila superior copia el archivo a la misma carpeta a la que el dígito lo mueve. ",

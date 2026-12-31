@@ -372,6 +372,8 @@ Friend NotInheritable Class ExchangeControlSession
     Private _lastPublishedCircleTag As String = ""
     Private _circlePickupRunning As Integer
     Private _circlePickupPending As Integer
+    Private _directoryVersion As Long
+    Private _circleRetryArmed As Integer
     Private ReadOnly _sealed As ExchangeSealedRecipients
 
     ''' <summary>The state or its reason changed (raised on the session's own thread).</summary>
@@ -701,6 +703,7 @@ Friend NotInheritable Class ExchangeControlSession
         End SyncLock
         Dim p As TaskCompletionSource(Of ExchangeEnvelope) = Interlocked.Exchange(_pending, Nothing)
         If p IsNot Nothing Then p.TrySetCanceled()
+        Volatile.Write(_circleRetryArmed, 0)
         _model.Clear()
         _sealed.Refresh()
     End Sub
@@ -796,6 +799,7 @@ Friend NotInheritable Class ExchangeControlSession
                 Return
             Case ExchangeEnvelopeTypes.Directory
                 _model.ApplyDirectory(env)
+                Interlocked.Increment(_directoryVersion)
                 _sealed.Refresh()
                 RaiseEvent DirectoryChanged(Me, EventArgs.Empty)
                 If OffersCircle() Then TriggerCircleBoxPickup()
@@ -803,8 +807,11 @@ Friend NotInheritable Class ExchangeControlSession
             Case ExchangeEnvelopeTypes.Changed
                 Select Case _model.ApplyChanged(env)
                     Case ExchangeDirectoryApply.Applied
+                        Interlocked.Increment(_directoryVersion)
                         _sealed.Refresh()
                         RaiseEvent DirectoryChanged(Me, EventArgs.Empty)
+                        Interlocked.MemoryBarrier()
+                        If OffersCircle() AndAlso Interlocked.CompareExchange(_circleRetryArmed, 0, 1) = 1 Then TriggerCircleBoxPickup()
                     Case ExchangeDirectoryApply.Gap
                         ' a gap in the revisions: take the whole directory again
                         Dim w As ExchangeFrameWriter = CurrentWriter()
@@ -1095,8 +1102,102 @@ Friend NotInheritable Class ExchangeControlSession
                     isKeyChanged = True
                 End If
             End If
-            Return ExchangeCircleCrypto.VerifyMember(state, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, isKeyChanged, rec.Circle) = ExchangeCircleMemberStatus.Verified
+            Dim verifyStatus As ExchangeCircleMemberStatus = ExchangeCircleCrypto.VerifyMember(
+                state, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, isKeyChanged, rec.Circle)
+            If verifyStatus = ExchangeCircleMemberStatus.Verified Then Return True
+            If verifyStatus = ExchangeCircleMemberStatus.EpochMismatch AndAlso
+               ExchangeCircleCrypto.VerifyPrevEpochMember(state, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, isKeyChanged, rec.Circle) Then
+                Return True
+            End If
+            Return False
         End Using
+    End Function
+
+    ''' <summary>Classifies whether an active controller remains permitted for a live permission watch, distinguishing
+    ''' transient contention/reconnect/epoch skew from genuine hard revocation (FMSWIN-1597).</summary>
+    Friend Function EvaluateControllerPermission(deviceId As String, expectedKeyId As String,
+                                                 personalMode As Boolean) As ExchangeCommandPermissionCheckOutcome
+        If String.IsNullOrEmpty(deviceId) OrElse String.IsNullOrEmpty(expectedKeyId) Then
+            Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+        End If
+        If _sealed.IsLocallyRevoked(deviceId) Then
+            Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+        End If
+        If _options.SealedTrust IsNot Nothing AndAlso _options.Credentials IsNot Nothing Then
+            Dim kept As String = _options.SealedTrust.TryGet(_options.Credentials.DeviceId, deviceId)
+            If kept.Length > 0 AndAlso Not String.Equals(kept, expectedKeyId, StringComparison.Ordinal) Then
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+        End If
+
+        Dim circleState As ExchangeCircleState = Nothing
+        Dim circleTransient As Boolean = False
+        If personalMode Then
+            If _options.AccessMode IsNot Nothing AndAlso _options.AccessMode.Mode <> RemoteControlAccessMode.Personal Then
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+            Dim accountKind As String = Nothing
+            If TryGetAccountKind(accountKind) AndAlso String.Equals(accountKind, "guest", StringComparison.Ordinal) Then
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+            If _options.CircleStore Is Nothing OrElse Not _options.CircleStore.Exists() Then
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+            If Not _options.CircleStore.TryLoad(circleState) OrElse circleState Is Nothing Then
+                circleTransient = True
+            ElseIf circleState.RemovedDeviceIds.Contains(deviceId) Then
+                circleState.Dispose()
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+        End If
+
+        Try
+            If Not _model.HasSnapshot Then Return ExchangeCommandPermissionCheckOutcome.Transient
+            Dim snap As ExchangeDirectorySnapshot = _model.Snapshot()
+            If snap Is Nothing OrElse snap.Devices.Count = 0 Then Return ExchangeCommandPermissionCheckOutcome.Transient
+
+            Dim rec As ExchangeDeviceRecord = Nothing
+            For Each candidate As ExchangeDeviceRecord In snap.Devices
+                If candidate IsNot Nothing AndAlso String.Equals(candidate.DeviceId, deviceId, StringComparison.Ordinal) Then
+                    rec = candidate
+                    Exit For
+                End If
+            Next
+            If rec Is Nothing Then Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            If Not rec.HasCapability(ExchangeSealedNames.CapabilityE2e) OrElse
+               Not String.Equals(rec.E2eKem, expectedKeyId, StringComparison.Ordinal) Then
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+            Dim sealState As Nullable(Of ExchangeSealState) = _sealed.StateOf(deviceId)
+            If sealState.HasValue AndAlso sealState.Value = ExchangeSealState.KeyChanged Then
+                Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+            End If
+
+            If Not personalMode Then Return ExchangeCommandPermissionCheckOutcome.Permitted
+            If circleTransient OrElse circleState Is Nothing Then Return ExchangeCommandPermissionCheckOutcome.Transient
+
+            Dim scopeBytes As Byte() = Nothing
+            If Not TryBuildCurrentCircleScope(scopeBytes) Then Return ExchangeCommandPermissionCheckOutcome.Transient
+
+            Dim verifyStatus As ExchangeCircleMemberStatus = ExchangeCircleCrypto.VerifyMember(
+                circleState, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, False, rec.Circle)
+            If verifyStatus = ExchangeCircleMemberStatus.Verified Then
+                Return ExchangeCommandPermissionCheckOutcome.Permitted
+            End If
+            If verifyStatus = ExchangeCircleMemberStatus.EpochMismatch Then
+                If ExchangeCircleCrypto.VerifyPrevEpochMember(circleState, scopeBytes, rec.DeviceId, rec.E2eKem, rec.Capabilities, False, rec.Circle) Then
+                    Return ExchangeCommandPermissionCheckOutcome.Permitted
+                End If
+                If rec.Circle IsNot Nothing AndAlso
+                   String.Equals(rec.Circle.Id, circleState.CircleId, StringComparison.Ordinal) AndAlso
+                   (rec.Circle.Epoch > circleState.Epoch OrElse circleState.TrustedMemberIds.Contains(rec.DeviceId)) Then
+                    Return ExchangeCommandPermissionCheckOutcome.Transient
+                End If
+            End If
+            Return ExchangeCommandPermissionCheckOutcome.HardRevoked
+        Finally
+            circleState?.Dispose()
+        End Try
     End Function
 
     ''' <summary>True when <paramref name="deviceId"/> is a verified non-removed member of this session's active circle.</summary>
@@ -1114,6 +1215,14 @@ Friend NotInheritable Class ExchangeControlSession
 
     ''' <summary>Re-evaluates sealed recipients after circle state changes (join, rotation, undo).</summary>
     Public Sub RefreshCircleRecipients()
+        _sealed.Refresh()
+    End Sub
+
+    ''' <summary>Clears any local revoke suppression for <paramref name="deviceId"/> and refreshes sealed recipients (DEVICE-EXCHANGE 1.63 item KD).</summary>
+    Public Sub NotifyCircleMemberHealed(deviceId As String)
+        If Not String.IsNullOrEmpty(deviceId) Then
+            _sealed.AllowRejoined(deviceId)
+        End If
         _sealed.Refresh()
     End Sub
 
@@ -1218,6 +1327,17 @@ Friend NotInheritable Class ExchangeControlSession
         Return New ExchangeCircleBoxListResult(ExchangeCircleControlOutcome.Ok, ExchangeRefusal.Unknown, all, True)
     End Function
 
+    ''' <summary>Marks that a pending circle box hit a retryable UntrustedSender refusal so the next directory delta triggers one coalesced retry.</summary>
+    Public Sub MarkCircleBoxRetryPending()
+        Volatile.Write(_circleRetryArmed, 1)
+        Interlocked.MemoryBarrier()
+    End Sub
+
+    ''' <summary>Schedules a serialized circle box list and pickup pass if circle is offered and a directory snapshot exists.</summary>
+    Public Sub RequestCircleBoxPickup()
+        If OffersCircle() AndAlso _model.HasSnapshot Then TriggerCircleBoxPickup()
+    End Sub
+
     Private Async Function SyncCircleOnWelcomeAsync(ct As CancellationToken) As Task
         Try
             If _options.CircleStore IsNot Nothing AndAlso _options.OwnKem.Length > 0 AndAlso _options.Credentials IsNot Nothing Then
@@ -1236,9 +1356,6 @@ Friend NotInheritable Class ExchangeControlSession
             End If
         Catch ex As Exception When TypeOf ex Is OperationCanceledException OrElse TypeOf ex Is IOException OrElse TypeOf ex Is ExchangeWireException OrElse TypeOf ex Is ObjectDisposedException
         End Try
-        If _options.OnCircleBoxesPickedUpAsync IsNot Nothing AndAlso _model.HasSnapshot Then
-            Await PickUpCircleBoxesAsync(ct).ConfigureAwait(False)
-        End If
     End Function
 
     Private Sub TriggerCircleBoxPickup()
@@ -1264,9 +1381,17 @@ Friend NotInheritable Class ExchangeControlSession
         Dim handler As Func(Of ExchangeControlSession, IReadOnlyList(Of ExchangeCircleQueuedBox), CancellationToken, Task) = _options.OnCircleBoxesPickedUpAsync
         If handler Is Nothing OrElse Not OffersCircle() Then Return
         Try
+            Dim startDirVersion As Long = Volatile.Read(_directoryVersion)
             Dim listed As ExchangeCircleBoxListResult = Await ListAllCircleBoxesAsync(ct).ConfigureAwait(False)
-            If listed.Succeeded AndAlso listed.Records.Count > 0 Then
-                Await handler.Invoke(Me, listed.Records, ct).ConfigureAwait(False)
+            If listed.Succeeded Then
+                Volatile.Write(_circleRetryArmed, 0)
+                If listed.Records.Count > 0 Then
+                    Await handler.Invoke(Me, listed.Records, ct).ConfigureAwait(False)
+                End If
+                Interlocked.MemoryBarrier()
+                If Volatile.Read(_directoryVersion) > startDirVersion AndAlso Interlocked.CompareExchange(_circleRetryArmed, 0, 1) = 1 Then
+                    Interlocked.Exchange(_circlePickupPending, 1)
+                End If
             End If
         Catch ex As Exception When Not TypeOf ex Is OutOfMemoryException
             _options.Log.Invoke("control session: circle box pickup failed - " & ex.GetType().Name)

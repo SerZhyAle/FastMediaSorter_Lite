@@ -52,8 +52,18 @@ Friend NotInheritable Class SettingsDialogScenes
             New DialogScene("send-logs-notice", "share-main",
                             Function(state) HelpPage.SendLogsNotice(NoticeVariant(state),
                                                                     "C:\Users\Public\AppData\Local\Temp\fms-server-logs-20261125.zip")) With {
-                .States = New String() {"build-failed", "reveal-failed", "no-mail-handler", "mailto-failed"}}
+                .States = New String() {"build-failed", "reveal-failed", "no-mail-handler", "mailto-failed"}},
+            New DialogScene("q.defender-exclusion", "share-main",
+                            Function(state) DefenderExclusionRow.Question(DefenderSceneTargets(), remove:=False)),
+            New DialogScene("q.defender-exclusion-remove", "share-main",
+                            Function(state) DefenderExclusionRow.Question(DefenderSceneTargets(), remove:=True))
         }
+    End Function
+
+    ''' <summary>Fixed targets, so the scene reads no folder of this computer.</summary>
+    Private Shared Function DefenderSceneTargets() As AntivirusExclusionTargets
+        Dim files As String() = {"C:\Program Files\FastMediaSorter\FastMediaSorterCompanion.exe"}
+        Return New AntivirusExclusionTargets(files, files)
     End Function
 
     Private Shared Function WithdrawState(state As String) As ServerFeatures.WithdrawResult

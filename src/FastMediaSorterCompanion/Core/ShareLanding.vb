@@ -498,6 +498,9 @@ Friend Module ShareLanding
         If plan.ClipboardRequested Then
             Return New LandingRequest(LandingIntent.NoWindow, LandingSource.ColdStart)
         End If
+        If (plan.CircleSwitchRequested OrElse plan.CircleNotifyRequested OrElse plan.CircleOpenDrivesRequested OrElse plan.CircleDeclineDrivesRequested OrElse plan.CircleSignOutRequested) AndAlso Not plan.WindowRequested Then
+            Return New LandingRequest(LandingIntent.NoWindow, LandingSource.ColdStart)
+        End If
         If Not String.IsNullOrEmpty(plan.Folder) Then
             Dim folderCmd As CompanionCommand = CompanionCommand.Parse(plan.Folder)
             If folderCmd.Kind = CompanionCommandKind.ShareFolder Then
@@ -538,7 +541,7 @@ Friend Module ShareLanding
         If Not String.IsNullOrEmpty(plan.PageId) Then
             Return New LandingRequest(LandingIntent.Page, LandingSource.ColdStart) With {.PageId = plan.PageId}
         End If
-        If plan.WindowRequested Then
+        If plan.WindowRequested OrElse (plan.NoArguments AndAlso Not plan.SilentTray) Then
             Return New LandingRequest(LandingIntent.Overview, LandingSource.ColdStart)
         End If
         Return New LandingRequest(LandingIntent.PlainStart, LandingSource.ColdStart) With {.Silent = plan.SilentTray}

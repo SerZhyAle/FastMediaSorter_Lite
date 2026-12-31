@@ -5,7 +5,6 @@ Imports System.Text
 Imports Org.BouncyCastle.Crypto
 Imports Org.BouncyCastle.Crypto.Digests
 Imports Org.BouncyCastle.Crypto.Engines
-Imports Org.BouncyCastle.Crypto.Generators
 Imports Org.BouncyCastle.Crypto.Modes
 Imports Org.BouncyCastle.Crypto.Parameters
 
@@ -39,24 +38,13 @@ Friend Module FdSecPrimitives
     ''' format's P = 4 at all, so a libsodium binding is not an answer here.
     ''' <paramref name="memoryKib"/> is in KiB, which is what the contract states and
     ''' what several other APIs take in bytes.
+    ''' Delegated to <see cref="FdSecArgon2id.Derive"/> for parallel AVX2/SSE2 execution
+    ''' with the same 64 MiB working set and no extra dependency.
     ''' </summary>
     Friend Function Argon2id(password As Byte(), salt As Byte(),
                              iterations As Integer, memoryKib As Integer, lanes As Integer,
                              outputLength As Integer) As Byte()
-        Dim builder As New Argon2Parameters.Builder(Argon2Parameters.Argon2id)
-        builder.WithVersion(Argon2Parameters.Version13)
-        builder.WithIterations(iterations)
-        builder.WithMemoryAsKB(memoryKib)
-        builder.WithParallelism(lanes)
-        builder.WithSalt(salt)
-
-        Dim generator As New Argon2BytesGenerator()
-        generator.Init(builder.Build())
-        Dim output(outputLength - 1) As Byte
-        ' The byte-array overload on purpose: the string overload would apply an
-        ' encoding of the library's choosing, and the contract fixes UTF-8 after NFC.
-        generator.GenerateBytes(password, output)
-        Return output
+        Return FdSecArgon2id.Derive(password, salt, iterations, memoryKib, lanes, outputLength)
     End Function
 
     ''' <summary>

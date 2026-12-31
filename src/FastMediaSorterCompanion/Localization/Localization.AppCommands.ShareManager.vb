@@ -333,7 +333,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Общий доступ к папке «{0}» отключён.",
             "Sharing for folder «{0}» has been stopped.",
-            "Спільний доступ до теки «{0}» вимкнено.",
+            "Спільний доступ до папки «{0}» вимкнено.",
             "Die Freigabe für den Ordner «{0}» wurde beendet.",
             "La condivisione della cartella «{0}» è stata interrotta.",
             "Se dejó de compartir la carpeta «{0}».",
@@ -347,7 +347,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Общая папка «{0}» не найдена.",
             "Shared folder «{0}» was not found.",
-            "Спільну теку «{0}» не знайдено.",
+            "Спільну папку «{0}» не знайдено.",
             "Der freigegebene Ordner «{0}» wurde nicht gefunden.",
             "La cartella condivisa «{0}» non è stata trovata.",
             "No se encontró la carpeta compartida «{0}».",
@@ -361,7 +361,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Найдено несколько общих папок с именем «{0}». Укажите полный путь.",
             "More than one shared folder is named «{0}». Give the full path.",
-            "Знайдено кілька спільних тек з назвою «{0}». Вкажіть повний шлях.",
+            "Знайдено кілька спільних папок з назвою «{0}». Вкажіть повний шлях.",
             "Mehrere freigegebene Ordner heißen «{0}». Geben Sie den vollständigen Pfad an.",
             "Esistono più cartelle condivise chiamate «{0}». Specifica il percorso completo.",
             "Hay más de una carpeta compartida llamada «{0}». Indique la ruta completa.",
@@ -434,7 +434,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Приложение закрыто. Общие папки остались открыты в этой сети.",
             "The app is closed. Shared folders stayed open on this network.",
-            "Програму закрито. Спільні теки залишилися відкритими в цій мережі.",
+            "Програму закрито. Спільні папки залишилися відкритими в цій мережі.",
             "Die App ist geschlossen. Freigegebene Ordner blieben in diesem Netzwerk offen.",
             "L'app è chiusa. Le cartelle condivise sono rimaste aperte in questa rete.",
             "La aplicación se cerró. Las carpetas compartidas siguieron abiertas en esta red.",
@@ -448,7 +448,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Приложение закрыто. Общие папки закрыты.",
             "The app is closed. Shared folders are closed.",
-            "Програму закрито. Спільні теки закрито.",
+            "Програму закрито. Спільні папки закрито.",
             "Die App ist geschlossen. Freigegebene Ordner sind geschlossen.",
             "L'app è chiusa. Le cartelle condivise sono chiuse.",
             "La aplicación se cerró. Las carpetas compartidas están cerradas.",
@@ -462,7 +462,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Системные папки и корень профиля нельзя открывать для общего доступа.",
             "System folders and the profile root cannot be shared.",
-            "Системні теки та корінь профілю не можна відкривати для спільного доступу.",
+            "Системні папки та корінь профілю не можна відкривати для спільного доступу.",
             "Systemordner und das Profilstammverzeichnis können nicht freigegeben werden.",
             "Le cartelle di sistema e la radice del profilo non possono essere condivise.",
             "Las carpetas del sistema y la raíz del perfil no se pueden compartir.",
@@ -476,7 +476,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Папка «{0}» не найдена.",
             "Folder «{0}» was not found.",
-            "Теку «{0}» не знайдено.",
+            "Папку «{0}» не знайдено.",
             "Der Ordner «{0}» wurde nicht gefunden.",
             "La cartella «{0}» non è stata trovata.",
             "No se encontró la carpeta «{0}».",
@@ -490,7 +490,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Общий доступ к папкам на этом компьютере не включён.",
             "Folder sharing is not enabled on this PC.",
-            "Спільний доступ до тек на цьому комп’ютері не ввімкнено.",
+            "Спільний доступ до папок на цьому комп’ютері не ввімкнено.",
             "Die Ordnerfreigabe ist auf diesem PC nicht aktiviert.",
             "La condivisione delle cartelle non è attiva su questo PC.",
             "El uso compartido de carpetas no está activado en este equipo.",
@@ -504,7 +504,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Общая папка «{0}» открыта и опубликована в учётной записи обмена.",
             "Shared folder «{0}» is open and published to the exchange account.",
-            "Спільну теку «{0}» відкрито та опубліковано в обліковому записі обміну.",
+            "Спільну папку «{0}» відкрито та опубліковано в обліковому записі обміну.",
             "Der freigegebene Ordner «{0}» ist offen und im Austauschkonto veröffentlicht.",
             "La cartella condivisa «{0}» è aperta e pubblicata nell'account di scambio.",
             "La carpeta compartida «{0}» está abierta y publicada en la cuenta de intercambio.",
@@ -518,7 +518,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Общая папка «{0}» открыта только в локальной сети.",
             "Shared folder «{0}» is open on the local network only.",
-            "Спільну теку «{0}» відкрито лише в локальній мережі.",
+            "Спільну папку «{0}» відкрито лише в локальній мережі.",
             "Der freigegebene Ordner «{0}» ist nur im lokalen Netzwerk offen.",
             "La cartella condivisa «{0}» è aperta solo nella rete locale.",
             "La carpeta compartida «{0}» está abierta solo en la red local.",
@@ -532,7 +532,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Общая папка «{0}» открыта; публикация в учётной записи обмена ожидает выполнения.",
             "Shared folder «{0}» is open; exchange account publication is pending.",
-            "Спільну теку «{0}» відкрито; публікація в обліковому записі обміну очікує виконання.",
+            "Спільну папку «{0}» відкрито; публікація в обліковому записі обміну очікує виконання.",
             "Der freigegebene Ordner «{0}» ist offen; die Veröffentlichung im Austauschkonto steht aus.",
             "La cartella condivisa «{0}» è aperta; la pubblicazione nell'account di scambio è in sospeso.",
             "La carpeta compartida «{0}» está abierta; la publicación en la cuenta de intercambio está pendiente.",

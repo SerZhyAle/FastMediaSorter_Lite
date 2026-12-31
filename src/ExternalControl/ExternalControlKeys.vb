@@ -156,6 +156,7 @@ Public NotInheritable Class ExternalControlKeys
     Public Const ConnectedTo As String = "connected-to"
 
     ' WINDOW.md 0.29 / PERSONAL-ACCESS-WORDS.md (39 keys, 37 distinct Russian rows; "Удалить" shared by 3 remove keys).
+    ' WINDOW.md 0.35 adds my-devices-unlinked; WINDOW.md 0.36 adds the 13 guided link-screen keys.
     Public Const MyDevices As String = "my-devices"
     Public Const MyDevicesAdd As String = "my-devices-add"
     Public Const MyDevicesOpenFiles As String = "my-devices-open-files"
@@ -166,11 +167,43 @@ Public NotInheritable Class ExternalControlKeys
     Public Const MyDevicesUpdateDevice As String = "my-devices-update-device"
     Public Const MyDevicesServerUpdate As String = "my-devices-server-update"
     Public Const MyDevicesLog As String = "my-devices-log"
+    Public Const MyDevicesUnlinked As String = "my-devices-unlinked"
+    Public Const MyDevicesRelinkNote As String = "my-devices-relink-note"
+    Public Const MyDevicesRelink As String = "my-devices-relink"
+    Public Const MyDevicesAccountMismatchNote As String = "my-devices-account-mismatch-note"
+    Public Const MyDevicesUseHereToo As String = "my-devices-use-here-too"
+    Public Const MyDevicesRemoveTitle As String = "my-devices-remove-title"
+    Public Const MyDevicesRemoveBody As String = "my-devices-remove-body"
+    Public Const MyDevicesRemovedDone As String = "my-devices-removed-done"
+    Public Const MyDevicesDuplicates As String = "my-devices-duplicates"
+    Public Const MyDevicesCleanOld As String = "my-devices-clean-old"
+    Public Const MyDevicesCleanOldTitle As String = "my-devices-clean-old-title"
+    Public Const MyDevicesCleanOldBody As String = "my-devices-clean-old-body"
+    Public Const MyDevicesCleanOldDone As String = "my-devices-clean-old-done"
     Public Const AccessMode As String = "access-mode"
     Public Const AccessModePersonal As String = "access-mode.personal"
     Public Const AccessModeStrict As String = "access-mode.strict"
     Public Const AccessModeNote As String = "access-mode-note"
     Public Const LinkScreen As String = "link-screen"
+    Public Const LinkAddMine As String = "link-add-mine"
+    Public Const LinkJoinMine As String = "link-join-mine"
+    Public Const LinkStepAddOpen As String = "link-step-add-open"
+    Public Const LinkStepAddQr As String = "link-step-add-qr"
+    Public Const LinkStepAddFile As String = "link-step-add-file"
+    Public Const LinkStepJoinOpen As String = "link-step-join-open"
+    Public Const LinkStepJoinQr As String = "link-step-join-qr"
+    Public Const LinkStepJoinFile As String = "link-step-join-file"
+    Public Const LinkStepNext As String = "link-step-next"
+    Public Const LinkStepBack As String = "link-step-back"
+    Public Const LinkQrShow As String = "link-qr-show"
+    Public Const LinkQrScan As String = "link-qr-scan"
+    Public Const LinkCodeField As String = "link-code-field"
+    Public Const LinkWayFirst As String = "link-way-first"
+    Public Const LinkWaySecond As String = "link-way-second"
+    Public Const LinkFileCarry As String = "link-file-carry"
+    Public Const LinkDone As String = "link-done"
+    Public Const LinkDoneName As String = "link-done-name"
+    Public Const LinkDoneOthers As String = "link-done-others"
     Public Const LinkOptInNote As String = "link-opt-in-note"
     Public Const LinkQr As String = "link-qr"
     Public Const LinkFileSave As String = "link-file-save"
@@ -181,6 +214,7 @@ Public NotInheritable Class ExternalControlKeys
     Public Const NoticeDeviceAdded As String = "notice-device-added"
     Public Const NoticeDevicesAdded As String = "notice-devices-added"
     Public Const NoticeDeviceAddedRemove As String = "notice-device-added-remove"
+    Public Const NoticeDevicesAddedShow As String = "notice-devices-added-show"
     Public Const NoticeSamePcJoined As String = "notice-same-pc-joined"
     Public Const NoticeSamePcUndo As String = "notice-same-pc-undo"
     Public Const OfferedScreen As String = "offered-screen"
@@ -190,6 +224,9 @@ Public NotInheritable Class ExternalControlKeys
     Public Const OfferedRename As String = "offered-rename"
     Public Const OfferedReadOnly As String = "offered-read-only"
     Public Const OfferedRemove As String = "offered-remove"
+    Public Const OfferedCloudMark As String = "offered-cloud-mark"
+    Public Const OfferedCloudNote As String = "offered-cloud-note"
+    Public Const OfferedCloudAllow As String = "offered-cloud-allow"
     Public Const OfferedAddAllDrives As String = "offered-add-all-drives"
     Public Const OfferedShowAllDrives As String = "offered-show-all-drives"
     Public Const OfferedShowAllStorages As String = "offered-show-all-storages"
@@ -238,24 +275,40 @@ Public NotInheritable Class ExternalControlKeys
         GSound, GScreen, GPower, GFind, GBroadcasts, GShares, GSchedule, GTerminal,
         More, NotAllowedThere, ConnectedTo,
         MyDevices, MyDevicesAdd, MyDevicesOpenFiles, MyDevicesControl, MyDevicesRemove,
-        MyDevicesEmpty, MyDevicesUpgradeOffer, MyDevicesUpdateDevice, MyDevicesServerUpdate, MyDevicesLog,
+        MyDevicesEmpty, MyDevicesUpgradeOffer, MyDevicesUpdateDevice, MyDevicesServerUpdate, MyDevicesLog, MyDevicesUnlinked,
         AccessMode, AccessModePersonal, AccessModeStrict, AccessModeNote,
         LinkScreen, LinkOptInNote, LinkQr, LinkFileSave, LinkFileOpen, LinkSasPrompt, LinkSasCode, LinkConfirm,
-        NoticeDeviceAdded, NoticeDevicesAdded, NoticeDeviceAddedRemove, NoticeSamePcJoined, NoticeSamePcUndo,
+        LinkAddMine, LinkJoinMine, LinkStepAddOpen, LinkStepAddQr, LinkStepAddFile,
+        LinkStepJoinOpen, LinkStepJoinQr, LinkStepJoinFile, LinkStepNext, LinkStepBack,
+        LinkQrShow, LinkQrScan, LinkCodeField,
+        LinkWayFirst, LinkWaySecond, LinkFileCarry, LinkDone, LinkDoneName, LinkDoneOthers,
+        NoticeDeviceAdded, NoticeDevicesAdded, NoticeDeviceAddedRemove, NoticeDevicesAddedShow, NoticeSamePcJoined, NoticeSamePcUndo,
         OfferedScreen, OfferedList, OfferedAddDrive, OfferedAddFolder, OfferedRename, OfferedReadOnly,
         OfferedRemove, OfferedAddAllDrives, OfferedShowAllDrives, OfferedShowAllStorages, OfferedNewDriveOffer,
-        OfferedEmpty}).AsReadOnly()
+        OfferedEmpty, OfferedCloudMark, OfferedCloudNote, OfferedCloudAllow,
+        MyDevicesRelinkNote, MyDevicesRelink,
+        MyDevicesRemoveTitle, MyDevicesRemoveBody, MyDevicesRemovedDone,
+        MyDevicesAccountMismatchNote, MyDevicesUseHereToo,
+        MyDevicesDuplicates, MyDevicesCleanOld, MyDevicesCleanOldTitle, MyDevicesCleanOldBody, MyDevicesCleanOldDone}).AsReadOnly()
 
-    ''' <summary>All 39 personal access mode keys in the order of PERSONAL-ACCESS-WORDS.md (WINDOW.md 0.29 section 6).</summary>
+    ''' <summary>All 75 personal access mode keys in the order of PERSONAL-ACCESS-WORDS.md (WINDOW.md 0.29, 0.35, 0.36, 0.37, 0.40, 0.42) plus product-local keys.</summary>
     Public Shared ReadOnly PersonalAccessKeys As IReadOnlyList(Of String) = New List(Of String)({
         MyDevices, MyDevicesAdd, MyDevicesOpenFiles, MyDevicesControl, MyDevicesRemove,
-        MyDevicesEmpty, MyDevicesUpgradeOffer, MyDevicesUpdateDevice, MyDevicesServerUpdate, MyDevicesLog,
+        MyDevicesEmpty, MyDevicesUpgradeOffer, MyDevicesUpdateDevice, MyDevicesServerUpdate, MyDevicesLog, MyDevicesUnlinked,
         AccessMode, AccessModePersonal, AccessModeStrict, AccessModeNote,
         LinkScreen, LinkOptInNote, LinkQr, LinkFileSave, LinkFileOpen, LinkSasPrompt, LinkSasCode, LinkConfirm,
-        NoticeDeviceAdded, NoticeDevicesAdded, NoticeDeviceAddedRemove, NoticeSamePcJoined, NoticeSamePcUndo,
+        LinkAddMine, LinkJoinMine, LinkStepAddOpen, LinkStepAddQr, LinkStepAddFile,
+        LinkStepJoinOpen, LinkStepJoinQr, LinkStepJoinFile, LinkStepNext, LinkStepBack,
+        LinkQrShow, LinkQrScan, LinkCodeField,
+        LinkWayFirst, LinkWaySecond, LinkFileCarry, LinkDone, LinkDoneName, LinkDoneOthers,
+        NoticeDeviceAdded, NoticeDevicesAdded, NoticeDeviceAddedRemove, NoticeDevicesAddedShow, NoticeSamePcJoined, NoticeSamePcUndo,
         OfferedScreen, OfferedList, OfferedAddDrive, OfferedAddFolder, OfferedRename, OfferedReadOnly,
         OfferedRemove, OfferedAddAllDrives, OfferedShowAllDrives, OfferedShowAllStorages, OfferedNewDriveOffer,
-        OfferedEmpty}).AsReadOnly()
+        OfferedEmpty, OfferedCloudMark, OfferedCloudNote, OfferedCloudAllow,
+        MyDevicesRelinkNote, MyDevicesRelink,
+        MyDevicesRemoveTitle, MyDevicesRemoveBody, MyDevicesRemovedDone,
+        MyDevicesAccountMismatchNote, MyDevicesUseHereToo,
+        MyDevicesDuplicates, MyDevicesCleanOld, MyDevicesCleanOldTitle, MyDevicesCleanOldBody, MyDevicesCleanOldDone}).AsReadOnly()
 
     ''' <summary>The word key for a target access mode (REMOTE-CONTROL 0.29 rule 32 P4).</summary>
     Public Shared Function AccessModeKey(mode As RemoteControlAccessMode) As String
@@ -376,6 +429,25 @@ Public NotInheritable Class ExternalControlElementIds
     Public Const MyDevicesUpdateDevice As String = "my-devices-update-device"
     Public Const MyDevicesServerUpdate As String = "my-devices-server-update"
     Public Const MyDevicesLog As String = "my-devices-log"
+    Public Const MyDevicesRemove As String = "my-devices-remove"
+    Public Const MyDevicesUnlinked As String = "my-devices-unlinked"
+    Public Const MyDevicesRelinkNote As String = "my-devices-relink-note"
+    Public Const MyDevicesRelink As String = "my-devices-relink"
+    Public Const MyDevicesAccountMismatchNote As String = "my-devices-account-mismatch-note"
+    Public Const MyDevicesUseHereToo As String = "my-devices-use-here-too"
+    Public Const MyDevicesRemoveTitle As String = "my-devices-remove-title"
+    Public Const MyDevicesRemoveBody As String = "my-devices-remove-body"
+    Public Const MyDevicesRemovedDone As String = "my-devices-removed-done"
+    Public Const MyDevicesDuplicates As String = "my-devices-duplicates"
+    Public Const MyDevicesCleanOld As String = "my-devices-clean-old"
+    Public Const MyDevicesCleanOldTitle As String = "my-devices-clean-old-title"
+    Public Const MyDevicesCleanOldBody As String = "my-devices-clean-old-body"
+    Public Const MyDevicesCleanOldDone As String = "my-devices-clean-old-done"
+
+    ''' <summary>A computer group of "My devices", counted from 1 (WINDOW.md 0.35).</summary>
+    Public Shared Function MyDevicesComputer(n As Integer) As String
+        Return "my-devices-group." & n.ToString(Globalization.CultureInfo.InvariantCulture)
+    End Function
 
     Public Const AccessMode As String = "access-mode"
     Public Const AccessModePersonal As String = "access-mode.personal"
@@ -383,6 +455,19 @@ Public NotInheritable Class ExternalControlElementIds
     Public Const AccessModeNote As String = "access-mode-note"
 
     Public Const LinkScreen As String = "link-screen"
+    Public Const LinkAddMine As String = "link-add-mine"
+    Public Const LinkJoinMine As String = "link-join-mine"
+    Public Const LinkStepAddOpen As String = "link-step-add-open"
+    Public Const LinkStepAddQr As String = "link-step-add-qr"
+    Public Const LinkStepAddFile As String = "link-step-add-file"
+    Public Const LinkStepJoinOpen As String = "link-step-join-open"
+    Public Const LinkStepJoinQr As String = "link-step-join-qr"
+    Public Const LinkStepJoinFile As String = "link-step-join-file"
+    Public Const LinkStepNext As String = "link-step-next"
+    Public Const LinkStepBack As String = "link-step-back"
+    Public Const LinkQrShow As String = "link-qr-show"
+    Public Const LinkQrScan As String = "link-qr-scan"
+    Public Const LinkCodeField As String = "link-code-field"
     Public Const LinkOptInNote As String = "link-opt-in-note"
     Public Const LinkQr As String = "link-qr"
     Public Const LinkFileSave As String = "link-file-save"
@@ -394,6 +479,7 @@ Public NotInheritable Class ExternalControlElementIds
     Public Const NoticeDeviceAdded As String = "notice-device-added"
     Public Const NoticeDevicesAdded As String = "notice-devices-added"
     Public Const NoticeDeviceAddedRemove As String = "notice-device-added-remove"
+    Public Const NoticeDevicesAddedShow As String = "notice-devices-added-show"
     Public Const NoticeSamePcJoined As String = "notice-same-pc-joined"
     Public Const NoticeSamePcUndo As String = "notice-same-pc-undo"
 
@@ -406,6 +492,18 @@ Public NotInheritable Class ExternalControlElementIds
     Public Const OfferedShowAllStorages As String = "offered-show-all-storages"
     Public Const OfferedNewDriveOffer As String = "offered-new-drive-offer"
     Public Const OfferedEmpty As String = "offered-empty"
+
+    Public Shared Function OfferedEntryCloud(oneBasedIndex As Integer) As String
+        Return OfferedEntry(oneBasedIndex) & ".cloud"
+    End Function
+
+    Public Shared Function OfferedEntryCloudNote(oneBasedIndex As Integer) As String
+        Return OfferedEntry(oneBasedIndex) & ".cloud-note"
+    End Function
+
+    Public Shared Function OfferedEntryCloudAllow(oneBasedIndex As Integer) As String
+        Return OfferedEntry(oneBasedIndex) & ".cloud-allow"
+    End Function
 
     Public Shared Function MyDevice(oneBasedIndex As Integer) As String
         Return "my-device." & oneBasedIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)

@@ -98,6 +98,7 @@ Friend NotInheritable Class OfferedFoldersPage
                     .Visible = Function() model.EffectiveStateKind() = PersonalOfferedStateKind.Edited}}}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .RefreshEvery = TimeSpan.FromSeconds(5),
             .Subscribe = Function(changed) Subscribe(model, changed),
             .Commands = New KitCommand() {
@@ -119,6 +120,7 @@ Friend NotInheritable Class OfferedFoldersPage
             Dim drive As PersonalOfferedDrive = pending(i)
             Dim driveRoot As String = drive.RootPath
             Dim prompt As String = ExternalControlWords.TextF(ExternalControlKeys.OfferedNewDriveOffer, Localization.LtrValue(driveRoot))
+            If drive.IsCloud Then prompt &= " - " & W(ExternalControlKeys.OfferedCloudMark)
             Dim suffix As String = (i + 1).ToString(Globalization.CultureInfo.InvariantCulture)
             rows.Add(New ActionSetting(ExternalControlElementIds.OfferedNewDriveOffer & "." & suffix, prompt) With {
                 .Commands = New KitCommand() {
@@ -149,23 +151,27 @@ Friend NotInheritable Class OfferedFoldersPage
             Dim entry As PersonalOfferedEntry = entries(i)
             Dim oneBased As Integer = i + 1
             Dim hostPath As String = entry.HostPath
-            Dim isReadOnly As Boolean = entry.IsReadOnly
             Dim caption As String = entry.DisplayCaption()
             Dim description As String = If(String.Equals(caption, hostPath, StringComparison.OrdinalIgnoreCase),
                                            Nothing,
                                            Localization.LtrValue(hostPath))
+            ' The state is said in words too: a tinted button alone does not tell which drive is read-only.
+            If entry.IsReadOnly Then
+                Dim state As String = W(ExternalControlKeys.OfferedReadOnly)
+                description = If(description Is Nothing, state, description & " - " & state)
+            End If
             Dim rowEntry As PersonalOfferedEntry = entry.Clone()
             rows.Add(New ActionSetting(ExternalControlElementIds.OfferedEntry(oneBased), caption) With {
                 .Description = description,
                 .Commands = New KitCommand() {
                     New KitCommand(ExternalControlElementIds.OfferedEntryReadOnly(oneBased), W(ExternalControlKeys.OfferedReadOnly),
                                    Async Function(c)
-                                       Dim res As PersonalOfferedEditResult = Await model.SetReadOnlyAsync(hostPath, Not isReadOnly)
+                                       Dim res As PersonalOfferedEditResult = Await model.SetReadOnlyAsync(hostPath, Not IsEntryReadOnly(model, hostPath))
                                        If Not res.Ok AndAlso res.ErrorText.Length > 0 Then c.Session?.Notify(res.ErrorText, Tone.Warning)
                                        If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
                                    End Function) With {
                         .Glyph = "status.locked",
-                        .Checked = Function() isReadOnly},
+                        .Checked = Function() IsEntryReadOnly(model, hostPath)},
                     New KitCommand(ExternalControlElementIds.OfferedEntryRename(oneBased), W(ExternalControlKeys.OfferedRename),
                                    Function(c) OpenRenameAsync(c.Session, model, rowEntry)) With {
                         .Glyph = "action.edit"},
@@ -177,8 +183,29 @@ Friend NotInheritable Class OfferedFoldersPage
                                    End Function) With {
                         .Glyph = "action.delete",
                         .Rank = CommandRank.Destructive}}})
+            If model.CloudDriveAt(hostPath) IsNot Nothing Then AddCloudRows(rows, model, hostPath, oneBased)
         Next
         Return rows.ToArray()
+    End Function
+
+    ''' <summary>Its cloud mark stays; the note and the allow button go after the agreement.</summary>
+    Private Shared Sub AddCloudRows(rows As List(Of SettingBase), model As PersonalOfferedManager, hostPath As String, oneBased As Integer)
+        rows.Add(New InfoSetting(ExternalControlElementIds.OfferedEntryCloud(oneBased), String.Empty) With {
+            .Value = Function() W(ExternalControlKeys.OfferedCloudMark)})
+        If Not model.IsCloudClosed(hostPath) Then Return
+        rows.Add(New ActionSetting(ExternalControlElementIds.OfferedEntryCloudNote(oneBased), W(ExternalControlKeys.OfferedCloudNote)) With {
+            .Commands = New KitCommand() {
+                New KitCommand(ExternalControlElementIds.OfferedEntryCloudAllow(oneBased), W(ExternalControlKeys.OfferedCloudAllow),
+                               Async Function(c)
+                                   Dim res As PersonalOfferedEditResult = Await model.AllowCloudAsync(hostPath)
+                                   If Not res.Ok AndAlso res.ErrorText.Length > 0 Then c.Session?.Notify(res.ErrorText, Tone.Warning)
+                                   If c.Session IsNot Nothing Then Await c.Session.RefreshAsync()
+                               End Function) With {.Glyph = "action.add"}}})
+    End Sub
+
+    ''' <summary>Read at each use: a drawn row outlives the click that changed its entry.</summary>
+    Private Shared Function IsEntryReadOnly(model As PersonalOfferedManager, hostPath As String) As Boolean
+        Return model.ResolveEntries().Any(Function(e) e.IsReadOnly AndAlso String.Equals(e.HostPath, hostPath, StringComparison.OrdinalIgnoreCase))
     End Function
 
     ' --- dialogs (Friend factories registered in FolderDialogScenes for M23) --------------------------------
@@ -188,7 +215,8 @@ Friend NotInheritable Class OfferedFoldersPage
         Dim selectedRoot As String = If(available.Count > 0, available(0).RootPath, "")
         Dim draft As New DraftValues()
         Dim driveChoices As Func(Of ChoiceItem()) =
-            Function() available.Select(Function(d) New ChoiceItem(d.RootPath, d.DisplayLabel())).ToArray()
+            Function() available.Select(Function(d) New ChoiceItem(d.RootPath,
+                If(d.IsCloud, d.DisplayLabel() & " - " & W(ExternalControlKeys.OfferedCloudMark), d.DisplayLabel()))).ToArray()
 
         Dim grp As New SettingGroup("options", String.Empty) With {
             .Collapsible = False,

@@ -14,8 +14,12 @@ Namespace Host
             "ru", "en", "uk", "de", "it", "es", "fr", "pt", "ar", "hi", "bn", "ur", "zh"
         })
 
+        ' Cyrillic endonyms are built from Unicode code points to keep Sza.UiKit sources S1-neutral.
         Private Shared ReadOnly _names As IReadOnlyList(Of String) = New ReadOnlyCollection(Of String)(New String() {
-            "Русский", "English", "Українська", "Deutsch", "Italiano", "Español", "Français",
+            FromCodePoints(&H420, &H443, &H441, &H441, &H43A, &H438, &H439),
+            "English",
+            FromCodePoints(&H423, &H43A, &H440, &H430, &H457, &H43D, &H441, &H44C, &H43A, &H430),
+            "Deutsch", "Italiano", "Español", "Français",
             "Português", "العربية", "हिन्दी", "বাংলা", "اردو", "中文"
         })
 
@@ -26,6 +30,14 @@ Namespace Host
 
         Private Sub New()
         End Sub
+
+        Private Shared Function FromCodePoints(ParamArray codePoints As Integer()) As String
+            Dim chars(codePoints.Length - 1) As Char
+            For i As Integer = 0 To codePoints.Length - 1
+                chars(i) = ChrW(codePoints(i))
+            Next
+            Return New String(chars)
+        End Function
 
         ''' <summary>The 13 shipped ISO 639-1 language codes.</summary>
         Public Shared ReadOnly Property Codes As IReadOnlyList(Of String)

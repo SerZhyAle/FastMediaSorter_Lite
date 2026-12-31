@@ -421,6 +421,7 @@ Namespace Rows
             _groupsPanel = New StackPanel With {
                 .Orientation = Orientation.Vertical
             }
+            _groupsPanel.SetResourceReference(FrameworkElement.MarginProperty, "Metric.PageBottomPadding")
             Grid.SetIsSharedSizeScope(_groupsPanel, True)
             If _content.CaptionMinWidth > 0.0 Then
                 SettingRow.SetCaptionMinWidth(_groupsPanel, _content.CaptionMinWidth)
@@ -435,6 +436,7 @@ Namespace Rows
                 .Focusable = False,
                 .Content = _groupsPanel
             }
+            _scroll.SetResourceReference(Control.PaddingProperty, "Metric.ScrollBodyPadding")
             AddHandler _scroll.SizeChanged, AddressOf OnScrollSizeChanged
             AddHandler _scroll.ScrollChanged, AddressOf OnScrollLayoutChanged
             _root.Children.Add(_scroll)

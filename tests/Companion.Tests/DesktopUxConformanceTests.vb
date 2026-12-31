@@ -3,6 +3,7 @@ Option Strict On
 Imports System.Collections.Generic
 Imports System.IO
 Imports System.Linq
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -16,17 +17,23 @@ Public Class DesktopUxConformanceTests
         ("ShareController.vb", "refusal.Message",
          "not an exception's text: WorkerVersionRefusedException is built from a localized sentence (WorkerIpc.vb)"),
         ("ShareManagerCommandClient.vb", "response.Message",
-         "not an exception's text: CommandResponse.Message is a localized sentence of ShareManagerCommandText (APP-COMMANDS rule 9)"),
+         "not an exception's text: AppCommandResponse.Message is a localized sentence of ShareManagerCommandText (APP-COMMANDS rule 9)"),
         ("ShareManagerAccountCli.vb", "response.Message",
-         "not an exception's text: CommandResponse.Message is a localized sentence from account command handlers (APP-COMMANDS rule 9)"),
+         "not an exception's text: AppCommandResponse.Message is a localized sentence from account command handlers (APP-COMMANDS rule 9)"),
         ("ShareManagerScheduleCli.vb", "answer.Message",
          "not an exception's text: ScheduledCommandAnswer.Message is a localized sentence from ScheduledCommandLogic"),
         ("TrayContext.AppCommands.vb", "setupAnswer.Message",
-         "not an exception's text: CommandResponse.Message is a localized sentence from ShareManagerSetupCli"),
+         "not an exception's text: AppCommandResponse.Message is a localized sentence from ShareManagerSetupCli"),
         ("TrayContext.AppCommands.vb", "modeAnswer.Message",
-         "not an exception's text: CommandResponse.Message is a localized sentence from ShareManagerAccountCli.Mode"),
+         "not an exception's text: AppCommandResponse.Message is a localized sentence from ShareManagerAccountCli.Mode"),
+        ("ShareManagerCommandClient.vb", ".Message = reply.Message",
+         "not an exception's text: AppCommandResponse.Message of the manager's reply, copied into the published members"),
         ("ScheduledKitProductHost.vb", "result.Message",
-         "not an exception's text: ScheduledServiceResult.Message written only to AppFileLogger.WriteLine")
+         "not an exception's text: ScheduledServiceResult.Message written only to AppFileLogger.WriteLine"),
+        ("SharePeerCopyDirectSftp.vb", "Dim msg As String = If(ex.Message, String.Empty)",
+         "internal SSH/socket disconnect classifier in LooksLikeConnectionLimit returning Boolean; never shown to the user"),
+        ("SharePeerCopyDirectSftp.vb", "LooksLikeDiskFullMessage(ex.Message)",
+         "internal SFTP disk-full classifier in MapTransferException mapping to RemoteControlPeerCopyReasons.DiskFull; never shown to the user")
     }
 
     ''' <summary>

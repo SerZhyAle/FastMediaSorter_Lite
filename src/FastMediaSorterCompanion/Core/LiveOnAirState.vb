@@ -36,6 +36,7 @@ Friend NotInheritable Class LiveOnAirState
     Private _sourceName As String = ""
     Private _startedAtUtc As Date = Date.MinValue
     Private _listeners As Integer
+    Private _relayListeners As Integer?
     Private _attached As Boolean
     Private _controller As LiveBroadcastController
 
@@ -74,6 +75,35 @@ Friend NotInheritable Class LiveOnAirState
         End Get
     End Property
 
+    ''' <summary>Active relay listener count reported by `broadcast-listeners` (DEVICE-EXCHANGE 1.58 item KA), or Nothing when none is held.</summary>
+    Friend ReadOnly Property RelayListeners As Integer?
+        Get
+            SyncLock _gate
+                Return _relayListeners
+            End SyncLock
+        End Get
+    End Property
+
+    ''' <summary>Combined direct/tunnel listeners and, when known, relay listeners.</summary>
+    Friend ReadOnly Property TotalListeners As Integer
+        Get
+            SyncLock _gate
+                Return _listeners + If(_relayListeners.HasValue, _relayListeners.Value, 0)
+            End SyncLock
+        End Get
+    End Property
+
+    Friend Sub SetRelayListeners(count As Integer?)
+        Dim normalized As Integer? = If(count.HasValue AndAlso count.Value >= 0, count, CType(Nothing, Integer?))
+        SyncLock _gate
+            If Not _isOnAir Then Return
+            If _relayListeners.HasValue = normalized.HasValue AndAlso
+               (Not _relayListeners.HasValue OrElse _relayListeners.Value = normalized.Value) Then Return
+            _relayListeners = normalized
+        End SyncLock
+        RaiseEvent Changed(LiveOnAirChange.ListenersChanged)
+    End Sub
+
     ''' <summary>The floating chip handle lives here so page close and re-open never duplicate it (structure 5.3).</summary>
     Friend Property ChipHandle As IDisposable
 
@@ -98,9 +128,11 @@ Friend NotInheritable Class LiveOnAirState
 
     ''' <summary>Test and fixture seam: sets the four values and raises <see cref="Changed"/> without touching any
     ''' controller. Never called from shipped production paths.</summary>
-    Friend Sub SetForTest(isOnAir As Boolean, sourceName As String, startedAtUtc As Date, listeners As Integer)
+    Friend Sub SetForTest(isOnAir As Boolean, sourceName As String, startedAtUtc As Date, listeners As Integer,
+                          Optional relayListeners As Integer? = Nothing)
         Dim nextName As String = If(sourceName, "")
         Dim nextListeners As Integer = Math.Max(0, listeners)
+        Dim nextRelay As Integer? = If(relayListeners.HasValue AndAlso relayListeners.Value >= 0, relayListeners, CType(Nothing, Integer?))
         Dim change As LiveOnAirChange
         SyncLock _gate
             Dim sameLive As Boolean = _isOnAir AndAlso isOnAir AndAlso
@@ -110,6 +142,7 @@ Friend NotInheritable Class LiveOnAirState
             _sourceName = nextName
             _startedAtUtc = startedAtUtc
             _listeners = nextListeners
+            _relayListeners = If(isOnAir, nextRelay, CType(Nothing, Integer?))
             If sameLive Then
                 change = LiveOnAirChange.ListenersChanged
             Else
@@ -167,6 +200,7 @@ Friend NotInheritable Class LiveOnAirState
                     _sourceName = ""
                     _startedAtUtc = Date.MinValue
                     _listeners = 0
+                    _relayListeners = Nothing
                 End SyncLock
                 RaiseEvent Changed(LiveOnAirChange.Stopped)
             Case LiveSessionChange.SourceEnded
@@ -175,6 +209,7 @@ Friend NotInheritable Class LiveOnAirState
                     _sourceName = ""
                     _startedAtUtc = Date.MinValue
                     _listeners = 0
+                    _relayListeners = Nothing
                 End SyncLock
                 RaiseEvent Changed(LiveOnAirChange.SourceEnded)
         End Select
@@ -202,6 +237,7 @@ Friend NotInheritable Class LiveOnAirState
             _sourceName = ""
             _startedAtUtc = Date.MinValue
             _listeners = 0
+            _relayListeners = Nothing
         End SyncLock
         If wasOnAir Then RaiseEvent Changed(LiveOnAirChange.SourceEnded)
     End Sub
@@ -212,11 +248,14 @@ Friend NotInheritable Class LiveOnAirState
             _sourceName = state.DisplayTitle()
             _startedAtUtc = state.StartedAtUtc
             _listeners = Math.Max(0, state.Listeners)
+            Dim agent As ExchangeDeviceAgent = ExchangeDeviceHost.Current
+            _relayListeners = If(agent Is Nothing, CType(Nothing, Integer?), agent.RelayListenersFor(state.BroadcastId))
         Else
             _isOnAir = False
             _sourceName = ""
             _startedAtUtc = Date.MinValue
             _listeners = 0
+            _relayListeners = Nothing
         End If
     End Sub
 

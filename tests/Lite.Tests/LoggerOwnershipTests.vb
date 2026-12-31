@@ -183,20 +183,37 @@ Public Class LoggerOwnershipTests
         Implements IDisposable
 
         Friend ReadOnly Directory As String = Path.Combine(Path.GetTempPath(), "fms-logger-" & Guid.NewGuid().ToString("N"))
-        Private ReadOnly listenersBefore As Integer
+        Private ReadOnly listenersBefore As List(Of TraceListener)
 
         Friend Sub New()
             System.IO.Directory.CreateDirectory(Directory)
             AppFileLogger.ResetForTesting()
             AppFileLogger.LogDirectoryOverride = Directory
-            listenersBefore = Trace.Listeners.Count
+            listenersBefore = ListenersNow()
         End Sub
 
-        Friend ReadOnly Property ListenerDelta As Integer
-            Get
-                Return Trace.Listeners.Count - listenersBefore
-            End Get
-        End Property
+        ''' <summary>The listener list belongs to the whole process, and code of a parallel test may add or remove one of its own.
+        ''' So this counts what the logger put there - new plain text-writer listeners - and not the length of the list.</summary>
+        Friend Sub AssertOwnListeners(expected As Integer)
+            Dim now As List(Of TraceListener) = ListenersNow()
+            Dim own As Integer = now.Where(Function(l) l.GetType() Is GetType(TextWriterTraceListener) AndAlso Not listenersBefore.Contains(l)).Count()
+            Assert.True(own = expected, "expected " & expected.ToString() & " listener(s) of the logger, found " & own.ToString() &
+                        "; before: " & Names(listenersBefore) & "; now: " & Names(now))
+        End Sub
+
+        Private Shared Function ListenersNow() As List(Of TraceListener)
+            Do
+                Try
+                    Return Trace.Listeners.Cast(Of TraceListener)().ToList()
+                Catch ex As InvalidOperationException
+                    ' Changed by another thread while it was read: read it again.
+                End Try
+            Loop
+        End Function
+
+        Private Shared Function Names(listeners As List(Of TraceListener)) As String
+            Return String.Join(", ", listeners.Select(Function(l) l.GetType().Name & "/" & l.Name))
+        End Function
 
         Public Sub Dispose() Implements IDisposable.Dispose
             AppFileLogger.InitializeFaultInjector = Nothing
@@ -229,13 +246,36 @@ Public Class LoggerOwnershipTests
             Assert.Equal("", AppFileLogger.LogFilePath)
             Assert.False(AppFileLogger.HandlersAttached)
             Assert.False(AppFileLogger.CrashCaptureInstalled)
-            Assert.Equal(0, box.ListenerDelta)
+            box.AssertOwnListeners(0)
             ' No handle is left open on any session log: each can be opened exclusively and deleted.
             For Each logFile As String In Directory.GetFiles(box.Directory, AppFileLogger.Session_Log_Prefix & "-*.log")
                 Using exclusive As New FileStream(logFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
                 End Using
                 File.Delete(logFile)
             Next
+        End Using
+    End Sub
+
+    ''' <summary>FMSWIN-1613: .NET calls the trace listener under the process-wide trace lock, so the listener must not wait
+    ''' for the logger's own lock - Initialize holds that one while it asks for the trace lock, and the two froze the start.</summary>
+    <Fact>
+    Public Sub A_trace_line_never_waits_for_the_lock_of_the_logger()
+        Using box As New Sandbox()
+            AppFileLogger.Initialize()
+            Assert.True(AppFileLogger.IsReady)
+            Dim gate As Object = GetType(AppFileLogger).GetField("syncRoot", Reflection.BindingFlags.NonPublic Or Reflection.BindingFlags.Static).GetValue(Nothing)
+            Dim written As New Threading.ManualResetEventSlim(False)
+            Dim writer As New Threading.Thread(Sub()
+                                                   Trace.WriteLine("written while the logger is locked")
+                                                   written.Set()
+                                               End Sub) With {.IsBackground = True}
+            Dim inTime As Boolean
+            SyncLock gate
+                writer.Start()
+                inTime = written.Wait(10000)
+            End SyncLock
+            Assert.True(writer.Join(10000))
+            Assert.True(inTime, "the trace listener waited for the logger's lock")
         End Using
     End Sub
 
@@ -267,11 +307,19 @@ Public Class LoggerOwnershipTests
             Assert.True(AppFileLogger.HandlersAttached)
             Assert.True(AppFileLogger.CrashCaptureInstalled)
             Assert.Equal(Path.Combine(box.Directory, "crash.log"), AppFileLogger.CrashLogFilePath)
-            Assert.False(File.Exists(AppFileLogger.CrashLogFilePath))
-            Assert.Equal(1, box.ListenerDelta)
+            ' CrashCapture is process-wide: an unobserved task exception of another test may land in this file. What must
+            ' not be there is this test's own failed attempt.
+            If File.Exists(AppFileLogger.CrashLogFilePath) Then
+                Using crash As New FileStream(AppFileLogger.CrashLogFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
+                    Using sr As New StreamReader(crash)
+                        Assert.DoesNotContain("injected once", sr.ReadToEnd())
+                    End Using
+                End Using
+            End If
+            box.AssertOwnListeners(1)
 
             AppFileLogger.Initialize() ' a third call is a no-op, not a second subscription
-            Assert.Equal(1, box.ListenerDelta)
+            box.AssertOwnListeners(1)
 
             AppFileLogger.WriteLine("written after the retry token=retry-secret-123")
             Dim logFile As String = AppFileLogger.LogFilePath

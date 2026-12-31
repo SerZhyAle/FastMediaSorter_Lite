@@ -251,6 +251,7 @@ Public Class LocalizationParityTests
             ' A whole-file modern-only source (the exchange client, ticket 171) is not part of this leg's program: its strings are
             ' registered by a table only the modern build compiles (the net48 project lists no exchange file).
             If text.TrimStart(ChrW(&HFEFF), " "c, ChrW(13), ChrW(10)).StartsWith("#If Not NETFRAMEWORK Then", StringComparison.Ordinal) Then Continue For
+            text = StripModernOnlyBlocks(text)
 #End If
             For Each m As Match In callSite.Matches(text)
                 Dim key = RebuildKey(m.Groups("key").Value, token)
@@ -265,6 +266,59 @@ Public Class LocalizationParityTests
                     "Call sites with no entry in the table (they would show Russian to every language):" &
                     vbLf & String.Join(vbLf, unregistered.Distinct().Take(40)))
     End Sub
+
+#If NETFRAMEWORK Then
+    ''' <summary>Removes preprocessor blocks excluded from the net48 build while keeping #Else branches active.</summary>
+    Private Shared Function StripModernOnlyBlocks(text As String) As String
+        Dim lines As String() = text.Replace(vbCrLf, vbLf).Split({vbLf}, StringSplitOptions.None)
+        Dim kept As New List(Of String)(lines.Length)
+        ' Frame values: 0 = unrelated, 1 = active branch that flips to skipped on #Else, 2 = skipped branch that flips to active on #Else.
+        Dim frames As New Stack(Of Integer)()
+        Dim skipCount As Integer = 0
+        Dim ifModernOnly As New Regex("^#If\s+Not\s+NETFRAMEWORK(?:\s+Or\s+EXCHANGEKIT_CORE)?\s+Then\b", RegexOptions.IgnoreCase)
+        Dim ifNetFx As New Regex("^#If\s+NETFRAMEWORK\s+Then\b", RegexOptions.IgnoreCase)
+        Dim ifAny As New Regex("^#If\b", RegexOptions.IgnoreCase)
+        Dim elseIfDir As New Regex("^#ElseIf\b", RegexOptions.IgnoreCase)
+        Dim elseDir As New Regex("^#Else\b", RegexOptions.IgnoreCase)
+        Dim endIfDir As New Regex("^#End\s+If\b", RegexOptions.IgnoreCase)
+
+        For Each line As String In lines
+            Dim trimmed As String = line.TrimStart()
+            If ifModernOnly.IsMatch(trimmed) Then
+                frames.Push(2)
+                skipCount += 1
+            ElseIf ifNetFx.IsMatch(trimmed) Then
+                frames.Push(1)
+            ElseIf ifAny.IsMatch(trimmed) Then
+                frames.Push(0)
+            ElseIf elseIfDir.IsMatch(trimmed) AndAlso frames.Count > 0 Then
+                Dim top As Integer = frames.Pop()
+                If top = 2 Then
+                    skipCount -= 1
+                    frames.Push(1)
+                Else
+                    frames.Push(top)
+                End If
+            ElseIf elseDir.IsMatch(trimmed) AndAlso frames.Count > 0 Then
+                Dim top As Integer = frames.Pop()
+                If top = 1 Then
+                    skipCount += 1
+                    frames.Push(2)
+                ElseIf top = 2 Then
+                    skipCount -= 1
+                    frames.Push(1)
+                Else
+                    frames.Push(0)
+                End If
+            ElseIf endIfDir.IsMatch(trimmed) AndAlso frames.Count > 0 Then
+                If frames.Pop() = 2 Then skipCount -= 1
+            ElseIf skipCount = 0 Then
+                kept.Add(line)
+            End If
+        Next
+        Return String.Join(vbLf, kept)
+    End Function
+#End If
 
     ''' <summary>
     ''' The guard above can only fail if it actually inspects something; prove the

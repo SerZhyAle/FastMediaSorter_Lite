@@ -43,6 +43,8 @@ Friend NotInheritable Class EscapeLadder
         ''' <summary>Text is selected in a text document (124 UX-216): Esc lets go of the selection and leaves
         ''' the file. Numbered after the older values like <see cref="CancelConnect"/>.</summary>
         ClearTextSelection = 9
+        ''' <summary>A file of another computer is being downloaded, or the viewer is asking whether to (FMSWIN-1454).</summary>
+        CancelDownload = 10
     End Enum
 
     ''' <summary>A snapshot of the layers that can be on top, read by the caller at the moment of the press.</summary>
@@ -58,6 +60,8 @@ Friend NotInheritable Class EscapeLadder
         Public Connecting As Boolean
         ''' <summary>Text is selected in the text document on screen.</summary>
         Public TextSelectionShown As Boolean
+        ''' <summary>A download for the screen is running or is being asked about.</summary>
+        Public Downloading As Boolean
     End Structure
 
     ''' <summary>The single layer this Esc undoes: popup, F1 card, F10 mode, OCR overlay, zoom, slideshow,
@@ -66,6 +70,7 @@ Friend NotInheritable Class EscapeLadder
         If current.PopupOpen Then Return Rung.ClosePopup
         ' An attempt in flight is what Esc means while it runs: nothing else under it matters until it ends (124 UX-211).
         If current.Connecting Then Return Rung.CancelConnect
+        If current.Downloading Then Return Rung.CancelDownload
         If current.HelpCardShown Then Return Rung.CloseHelpCard
         If current.KeyboardModeOn Then Return Rung.LeaveKeyboardMode
         ' A selection is the lightest layer there is - one press and it is gone, before anything is undone that

@@ -41,6 +41,8 @@ type Features struct {
 	// StreamMarks lists `stream-marks` (STREAM-MARKS-SYNC rule 30, ticket FMSWIN-1218), only with Sealed.
 	// A server switches it on only after DEVICE-EXCHANGE accepts the carrier proposal of 2026-12-24.
 	StreamMarks bool
+	// RelayListenerCount lists `relay-listener-count` (DEVICE-EXCHANGE 1.58 item KA, FMSWIN-1541) when a relay is active.
+	RelayListenerCount bool
 }
 
 // EngineConfig is everything the real Backend needs.
@@ -293,7 +295,14 @@ func (e *Engine) features() []string {
 	if e.circleListed() {
 		out = append(out, wire.FeatureCircle)
 	}
+	if e.relayListenerCountListed() {
+		out = append(out, wire.FeatureRelayListenerCount)
+	}
 	return out
+}
+
+func (e *Engine) relayListenerCountListed() bool {
+	return e.cfg.PublicEndpoint != "" && e.cfg.Relay != nil && e.cfg.Features.RelayListenerCount
 }
 
 func (e *Engine) circleListed() bool {

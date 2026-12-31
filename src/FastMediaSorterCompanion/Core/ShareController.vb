@@ -128,7 +128,7 @@ Public Module ShareController
         If filtered.Count = 0 Then Return activation
 
         Dim res As ShareResult = Await ShareFoldersAsync(filtered, pollSeconds:=pollSeconds, startServing:=True,
-                                                         blockedPaths:=PersonalOfferedPathGuard.ProtectedSecretStoreRoots())
+                                                         blockedPaths:=PersonalOfferedManager.Current.BlockedPaths())
         activation.Status = res.Status
         activation.ErrorText = res.ErrorText
         If activation.Path = ServerFeatures.PersonalListeningPath.DirectLan AndAlso
@@ -148,7 +148,7 @@ Public Module ShareController
                                                     Optional pollSeconds As Integer = 15,
                                                     Optional startServing As Boolean = True,
                                                     Optional blockedPaths As IEnumerable(Of String) = Nothing) As Task(Of ShareResult)
-        Dim effectiveBlocked As IEnumerable(Of String) = If(blockedPaths, PersonalOfferedPathGuard.ProtectedSecretStoreRoots())
+        Dim effectiveBlocked As IEnumerable(Of String) = If(blockedPaths, PersonalOfferedManager.Current.BlockedPaths())
         Dim filtered As List(Of ShareFolder) = FilterPersonalOfferedFolders(folders, effectiveBlocked)
         If filtered.Count = 0 Then Return Await UnshareAllAsync()
         Return Await ShareFoldersAsync(filtered, pollSeconds:=pollSeconds, startServing:=startServing, blockedPaths:=effectiveBlocked)
@@ -175,15 +175,23 @@ Public Module ShareController
     End Function
 
     ''' <summary>
-    ''' Ensures an already-running worker is stopped when neither strict-mode server features nor
+    ''' Takes this program's folders out of an already-running worker when neither strict-mode server features nor
     ''' a linked personal circle are active (canon invariant 11). Never spawns a worker and never
     ''' stops an already-enabled strict-mode or linked personal-mode install.
     ''' </summary>
-    Public Async Function EnsureDormantIfUnlinkedAsync() As Task(Of Boolean)
-        If ServerFeatures.IsEnabled() Then Return False
-        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(500))
-        If resp IsNot Nothing AndAlso resp.Ok AndAlso resp.Status IsNot Nothing AndAlso resp.Status.Running Then
-            Await SendAsync(New WorkerRequest With {.type = "StopServer"}, 4000)
+    Public Function EnsureDormantIfUnlinkedAsync() As Task(Of Boolean)
+        Return EnsureDormantIfUnlinkedAsync(ServerFeatures.IsEnabled(), WorkerIpc.PipeName)
+    End Function
+
+    ''' <summary>The same against an explicit gate and pipe (tests drive a private one). The empty list, not a bare
+    ''' StopServer: the worker keeps its list and would serve it again at its next start, and FileDO's own folders in the
+    ''' same worker stay served. The person's choice of folders is kept by the manager and comes back with the next link.</summary>
+    Friend Async Function EnsureDormantIfUnlinkedAsync(gateOpen As Boolean, pipeName As String) As Task(Of Boolean)
+        If gateOpen Then Return False
+        Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(500, pipeName))
+        If resp IsNot Nothing AndAlso resp.Ok AndAlso resp.Status IsNot Nothing Then
+            WorkerProcess.NoteServerChange("stop", "unlinked")
+            Await UnshareAsync(New ShareResult With {.Available = True, .Reachable = True, .Status = resp.Status}, pipeName)
         End If
         Return True
     End Function
@@ -215,8 +223,14 @@ Public Module ShareController
         r.Status = ensured.Status
         If startServing Then MarkShareEverStarted()
 
-        Await ServeAsync(r, folders, pollSeconds, WorkerIpc.PipeName, startServing, blockedPaths)
+        Await ServeAsync(r, folders, pollSeconds, WorkerIpc.PipeName, startServing, If(blockedPaths, PersonalBlockedPaths()))
         Return r
+    End Function
+
+    ''' <summary>The secret stores and closed cloud drives no push may open while whole drives can be offered. A list sent without them clears the
+    ''' worker's exclusion, so a plain Stop and Start of personal-mode sharing must carry them too. Nothing in strict mode.</summary>
+    Private Function PersonalBlockedPaths() As IEnumerable(Of String)
+        Return If(ServerFeatures.IsPersonalCircleActive(), PersonalOfferedManager.Current.BlockedPaths(), Nothing)
     End Function
 
     ''' <summary>
@@ -396,6 +410,7 @@ Public Module ShareController
         ' brought it up - and only when the list was actually taken, since starting on
         ' a refused list would serve the old one.
         Dim setResp As WorkerResponse = Await SendAsync(New WorkerRequest With {.type = "SetSharedFolders", .folders = corrected,
+            .blockedPaths = PersonalBlockedPaths()?.ToList(),
             .PinConfiguration = status.ResourcePinSupported}, 5000)
         If setResp IsNot Nothing AndAlso setResp.Ok Then
             Await SendAsync(New WorkerRequest With {.type = "StartServer"}, 6000)

@@ -8,6 +8,7 @@ Imports System.Text
 Imports System.Text.Json
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' The observe verbs of the Share Manager (ticket L0319, APP-COMMANDS 0.1 rules 1, 9, 12, 13): <c>share list</c>,
@@ -55,9 +56,9 @@ Friend Module ShareManagerObserve
     End Function
 
     ''' <summary>The two members <c>status</c> and <c>share list</c> share; the text is added by <c>share list</c> alone.</summary>
-    Friend Sub AddStartFailure(data As JsonObject, failure As StartFailure)
-        data.Add("lastStartErrorKind", If(failure.Kind, ""))
-        data.Add("lastStartErrorPort", failure.Port)
+    Friend Sub AddStartFailure(data As AppJsonValue, failure As StartFailure)
+        data.Add("lastStartErrorKind", AppJsonValue.Text(If(failure.Kind, "")))
+        data.Add("lastStartErrorPort", AppJsonValue.Number(failure.Port))
     End Sub
 
     ''' <summary>The worker's status for <c>status</c>: read without ever starting a worker, Nothing when none answers in time.
@@ -74,24 +75,24 @@ Friend Module ShareManagerObserve
     ''' serves it now and whether it accepts uploads; beside them why the server did not start. Nothing else of the worker's
     ''' record is read.</summary>
     Friend Function ShareListData(roots As IEnumerable(Of ShareFolder), serving As Boolean,
-                                  Optional failure As StartFailure = Nothing) As JsonObject
-        Dim shares As New List(Of Object)()
+                                  Optional failure As StartFailure = Nothing) As AppJsonValue
+        Dim shares As AppJsonValue = AppCommandsProtocol.JsonArr()
         If roots IsNot Nothing Then
             For Each root As ShareFolder In roots
                 If root Is Nothing OrElse Not root.IsFmsOwned Then Continue For
                 Dim host As String = If(root.hostPath, "")
                 If host.Length = 0 Then Continue For
-                Dim row As New JsonObject()
-                row.Add("folder", host)
-                row.Add("state", If(serving, ShareManagerCommandTable.ShareServing, ShareManagerCommandTable.ShareStopped))
-                row.Add("writable", Not root.[readOnly])
+                Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                row.Add("folder", AppJsonValue.Text(host))
+                row.Add("state", AppJsonValue.Text(If(serving, ShareManagerCommandTable.ShareServing, ShareManagerCommandTable.ShareStopped)))
+                row.Add("writable", AppJsonValue.Flag(Not root.[readOnly]))
                 shares.Add(row)
             Next
         End If
-        Dim data As New JsonObject()
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
         data.Add("shares", shares)
         AddStartFailure(data, failure)
-        data.Add("lastStartError", If(failure.Text, ""))
+        data.Add("lastStartError", AppJsonValue.Text(If(failure.Text, "")))
         Return data
     End Function
 
@@ -100,21 +101,21 @@ Friend Module ShareManagerObserve
     ''' by design (no service host, never started, never answered in this session, no persisted shares, disks or broadcast policy),
     ''' nothing is shared (an empty list, the truth); a worker that should answer and does not, or refuses/fails, stays a failure
     ''' (<c>exitCode</c> 1), never an empty list that would read as "nothing shared".</summary>
-    Friend Async Function ShareListResponseAsync(requestId As String) As Task(Of CommandResponse)
+    Friend Async Function ShareListResponseAsync(requestId As String) As Task(Of AppCommandResponse)
         If Not WorkerProcess.IsAvailable() Then
-            Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
+            Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
         End If
         Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
         If resp Is Nothing Then
             If IsWorkerAsleepByDesign() Then
-                Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
+                Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.SharedFolders(0), ShareListData(Nothing, False))
             End If
             Return WorkerSilentResponse(requestId)
         End If
         If Not resp.Ok OrElse resp.Status Is Nothing Then Return WorkerSilentResponse(requestId)
-        Dim data As JsonObject = ShareListData(resp.Status.Roots, resp.Status.Running, StartFailureOf(resp.Status))
+        Dim data As AppJsonValue = ShareListData(resp.Status.Roots, resp.Status.Running, StartFailureOf(resp.Status))
         Dim count As Integer = CountOf(data, "shares")
-        Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedFolders(count), data)
+        Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.SharedFolders(count), data)
     End Function
 
     ' --- disk list (FMSWIN-1158) ------------------------------------------------------------------------
@@ -125,25 +126,25 @@ Friend Module ShareManagerObserve
 
     ''' <summary>Whether shared <c>.fdd</c> disks can be served here, why not, and the disks. No container id, no stored-key
     ''' flag and no password reaches the answer.</summary>
-    Friend Function DiskListData(available As Boolean, reason As String, disks As IEnumerable(Of SharedDisk)) As JsonObject
-        Dim rows As New List(Of Object)()
+    Friend Function DiskListData(available As Boolean, reason As String, disks As IEnumerable(Of SharedDisk)) As AppJsonValue
+        Dim rows As AppJsonValue = AppCommandsProtocol.JsonArr()
         If disks IsNot Nothing Then
             For Each disk As SharedDisk In disks
                 If disk Is Nothing Then Continue For
-                Dim row As New JsonObject()
-                row.Add("path", If(disk.ContainerPath, ""))
-                row.Add("name", If(disk.RootName, ""))
-                row.Add("state", If(disk.State, ""))
-                row.Add("holder", If(disk.Holder, ""))
-                row.Add("readOnly", disk.[ReadOnly])
-                row.Add("autostart", disk.Autostart)
-                row.Add("error", DiskSharing.SafeError(disk.ErrorMessage))
+                Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                row.Add("path", AppJsonValue.Text(If(disk.ContainerPath, "")))
+                row.Add("name", AppJsonValue.Text(If(disk.RootName, "")))
+                row.Add("state", AppJsonValue.Text(If(disk.State, "")))
+                row.Add("holder", AppJsonValue.Text(If(disk.Holder, "")))
+                row.Add("readOnly", AppJsonValue.Flag(disk.[ReadOnly]))
+                row.Add("autostart", AppJsonValue.Flag(disk.Autostart))
+                row.Add("error", AppJsonValue.Text(DiskSharing.SafeError(disk.ErrorMessage)))
                 rows.Add(row)
             Next
         End If
-        Dim data As New JsonObject()
-        data.Add("available", available)
-        data.Add("reason", If(reason, ""))
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("available", AppJsonValue.Flag(available))
+        data.Add("reason", AppJsonValue.Text(If(reason, "")))
         data.Add("disks", rows)
         Return data
     End Function
@@ -156,7 +157,7 @@ Friend Module ShareManagerObserve
 
     ''' <summary>The answer of <c>disk list</c> in the running manager: reads the worker without ever starting one. "Not
     ''' available" is an answer (exit 0); a worker that should answer and does not stays a failure.</summary>
-    Friend Async Function DiskListResponseAsync(requestId As String) As Task(Of CommandResponse)
+    Friend Async Function DiskListResponseAsync(requestId As String) As Task(Of AppCommandResponse)
         If Not WorkerProcess.IsAvailable() Then Return DisksUnavailable(requestId, DiskReasonNotInstalled)
         Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
         If resp Is Nothing Then
@@ -168,11 +169,11 @@ Friend Module ShareManagerObserve
         Dim listed As List(Of SharedDisk) = DiskSharing.DisksOf(
             Await DiskSharing.SendAsync(New WorkerRequest With {.type = "disk-list"}))
         If listed Is Nothing Then Return WorkerSilentResponse(requestId)
-        Return CommandResponse.Done(requestId, ShareManagerCommandText.SharedDisks(listed.Count), DiskListData(True, "", listed))
+        Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.SharedDisks(listed.Count), DiskListData(True, "", listed))
     End Function
 
-    Private Function DisksUnavailable(requestId As String, reason As String) As CommandResponse
-        Return CommandResponse.Done(requestId, ShareManagerCommandText.DisksUnavailable(reason), DiskListData(False, reason, Nothing))
+    Private Function DisksUnavailable(requestId As String, reason As String) As AppCommandResponse
+        Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.DisksUnavailable(reason), DiskListData(False, reason, Nothing))
     End Function
 
     ' --- file received-folder ---------------------------------------------------------------------------
@@ -180,11 +181,11 @@ Friend Module ShareManagerObserve
     ''' <summary>The answer of <c>file received-folder</c>, the same in a running manager and in the one-shot process: the folder
     ''' the received files land in (<see cref="ClipboardSettings.ReceivedFolder"/>). The message is the path itself, so the plain
     ''' output is usable as it is. It reads the setting and nothing else.</summary>
-    Friend Function ReceivedFolderResponse(requestId As String) As CommandResponse
+    Friend Function ReceivedFolderResponse(requestId As String) As AppCommandResponse
         Dim folder As String = ClipboardSettings.ReceivedFolder()
-        Dim data As New JsonObject()
-        data.Add("folder", folder)
-        Return CommandResponse.Done(requestId, folder, data)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("folder", AppJsonValue.Text(folder))
+        Return AppCommandsProtocol.DoneResponse(requestId, folder, data)
     End Function
 
     ' --- schedule list ----------------------------------------------------------------------------------
@@ -202,30 +203,30 @@ Friend Module ShareManagerObserve
     End Function
 
     ''' <summary>The data of <c>schedule list</c>; the rows and their member names are the library's (FMSWIN-0964).</summary>
-    Friend Function ScheduleListData(operations As IEnumerable(Of ScheduledOperation), now As DateTime, zone As TimeZoneInfo) As JsonObject
-        Dim list As New List(Of Object)()
+    Friend Function ScheduleListData(operations As IEnumerable(Of ScheduledOperation), now As DateTime, zone As TimeZoneInfo) As AppJsonValue
+        Dim list As AppJsonValue = AppCommandsProtocol.JsonArr()
         For Each row As ScheduledOperationRow In ScheduledCommandLogic.ListRows(operations, now, zone)
             list.Add(ShareManagerScheduleCli.ToJson(row.Members()))
         Next
-        Dim data As New JsonObject()
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
         data.Add("operations", list)
         Return data
     End Function
 
     ''' <summary>The answer of <c>schedule list</c>, the same in a running manager and in the one-shot process that has no manager:
     ''' read the operation files and answer. It constructs no engine, arms no timer and runs nothing.</summary>
-    Friend Function ScheduleListResponse(requestId As String) As CommandResponse
+    Friend Function ScheduleListResponse(requestId As String) As AppCommandResponse
         ' Rule 12: with scheduling off the store folder is never read or created.
-        Dim off As CommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, "schedule list")
+        Dim off As AppCommandResponse = ShareManagerScheduleCli.CheckInstalled(requestId, "schedule list")
         If off IsNot Nothing OrElse Not ScheduledHost.IsOffered() Then Return off
         Try
             Dim operations As List(Of ScheduledOperation) = New ScheduledStore(ScheduledStore.DefaultFolder()).LoadAll()
-            Dim data As JsonObject = ScheduleListData(operations, DateTime.Now, TimeZoneInfo.Local)
-            Return CommandResponse.Done(requestId, ShareManagerCommandText.ScheduledOperations(operations.Count), data)
+            Dim data As AppJsonValue = ScheduleListData(operations, DateTime.Now, TimeZoneInfo.Local)
+            Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.ScheduledOperations(operations.Count), data)
         Catch ex As Exception When TypeOf ex Is System.IO.IOException OrElse TypeOf ex Is UnauthorizedAccessException
             AppFileLogger.LogException("App command: reading the scheduled operations", ex)
-            Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                             .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.Failed()}
+            Return New AppCommandResponse With {.SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = requestId, .Status = AppCommandStatus.Failed,
+                                             .ExitCode = AppExitCode.Failed, .Message = ShareManagerCommandText.Failed()}
         End Try
     End Function
 
@@ -263,6 +264,11 @@ Friend Module ShareManagerObserve
     ''' <summary>True when remote commands are effectively listening (strict switch on OR personal mode with a valid non-guest circle). Pure dormant read.</summary>
     Friend Function IsRemoteListeningEffective() As Boolean
         If ExchangeCommandSwitches.ShareManager.IsOn Then Return True
+        Return IsPersonalLinked()
+    End Function
+
+    ''' <summary>True in personal mode with a valid non-guest circle, whatever the strict switch says. Pure dormant read.</summary>
+    Friend Function IsPersonalLinked() As Boolean
         If ExchangeAccessModes.ShareManager.Mode <> RemoteControlAccessMode.Personal Then Return False
         Dim account As ExchangeAccount = ExchangeAccountStore.CreateDefault().Load()
         If account IsNot Nothing AndAlso String.Equals(account.AccountKind, "guest", StringComparison.Ordinal) Then Return False
@@ -299,19 +305,19 @@ Friend Module ShareManagerObserve
     Friend Function ExchangeStatusData(configured As Boolean, state As ExchangeAgentState, pendingRequests As Integer,
                                        Optional server As String = "",
                                        Optional connectedSinceUtc As DateTimeOffset? = Nothing,
-                                       Optional activeFunctions As IEnumerable(Of String) = Nothing) As JsonObject
+                                       Optional activeFunctions As IEnumerable(Of String) = Nothing) As AppJsonValue
         Dim connected As Boolean = configured AndAlso state = ExchangeAgentState.Online
         Dim normalizedServer As String = If(configured, ExchangeStatusFields.NormalizeServer(server), String.Empty)
         Dim sinceText As String = ExchangeStatusFields.FormatSinceUtc(connected, connectedSinceUtc)
         Dim functionsText As String = ExchangeStatusFields.FormatFunctions(activeFunctions)
-        Dim data As New JsonObject()
-        data.Add("accountConfigured", configured)
-        data.Add("state", ExchangeStateToken(configured, state))
-        data.Add("pendingRequests", Math.Max(0, pendingRequests))
-        data.Add("connected", connected)
-        data.Add("server", normalizedServer)
-        data.Add("since", sinceText)
-        data.Add("functions", functionsText)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("accountConfigured", AppJsonValue.Flag(configured))
+        data.Add("state", AppJsonValue.Text(ExchangeStateToken(configured, state)))
+        data.Add("pendingRequests", AppJsonValue.Number(Math.Max(0, pendingRequests)))
+        data.Add("connected", AppJsonValue.Flag(connected))
+        data.Add("server", AppJsonValue.Text(normalizedServer))
+        data.Add("since", AppJsonValue.Text(sinceText))
+        data.Add("functions", AppJsonValue.Text(functionsText))
         Return data
     End Function
 
@@ -319,7 +325,7 @@ Friend Module ShareManagerObserve
     ''' fingerprint and error reason; only <c>Configured</c>, <c>State</c>, <c>Server</c> (<c>&lt;host&gt;:&lt;port&gt;</c>)
     ''' and <c>ConnectedSinceUtc</c> are read here, so nothing secret can reach the data.</summary>
     Friend Function ExchangeStatusData(status As ExchangeDeviceStatus, pendingRequests As Integer,
-                                       Optional activeFunctions As IEnumerable(Of String) = Nothing) As JsonObject
+                                       Optional activeFunctions As IEnumerable(Of String) = Nothing) As AppJsonValue
         If status Is Nothing Then
             Return ExchangeStatusData(False, ExchangeAgentState.NotConfigured, pendingRequests, String.Empty, Nothing, activeFunctions)
         End If
@@ -350,15 +356,15 @@ Friend Module ShareManagerObserve
         Return publisher IsNot Nothing AndAlso publisher.Settings.PublishShares()
     End Function
 
-    Friend Function ExchangeStatusResponse(requestId As String, pendingRequests As Integer) As CommandResponse
+    Friend Function ExchangeStatusResponse(requestId As String, pendingRequests As Integer) As AppCommandResponse
         Dim status As ExchangeDeviceStatus = CurrentExchangeStatus()
         Dim configured As Boolean = status IsNot Nothing AndAlso status.Configured
         Dim activeFunctions As IReadOnlyList(Of String) = CurrentExchangeFunctions(configured)
-        Dim data As JsonObject = ExchangeStatusData(status, pendingRequests, activeFunctions)
+        Dim data As AppJsonValue = ExchangeStatusData(status, pendingRequests, activeFunctions)
         Dim message As String = If(configured,
-            ShareManagerCommandText.ExchangeState(data.GetString("state"), Math.Max(0, pendingRequests)),
+            ShareManagerCommandText.ExchangeState(data.TextOf("state"), Math.Max(0, pendingRequests)),
             ShareManagerCommandText.ExchangeNotSetUp())
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
     ' --- share remove, broadcast list, broadcast stop (FMSWIN-0726) -------------------------------------
@@ -407,18 +413,18 @@ Friend Module ShareManagerObserve
         Return If(trimmed.Length > 0, trimmed, value)
     End Function
 
-    Friend Async Function ShareRemoveResponseAsync(requestId As String, target As String) As Task(Of CommandResponse)
+    Friend Async Function ShareRemoveResponseAsync(requestId As String, target As String) As Task(Of AppCommandResponse)
         Dim cleaned As String = If(target, String.Empty).Trim()
         If cleaned.Length = 0 Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("target"))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("target"))
         End If
         If Not WorkerProcess.IsAvailable() Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
         End If
         Dim resp As WorkerResponse = Await Task.Run(Function() WorkerProcess.TryGetStatus(2000))
         If resp Is Nothing Then
             If IsWorkerAsleepByDesign() Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
             End If
             Return WorkerSilentResponse(requestId)
         End If
@@ -429,9 +435,9 @@ Friend Module ShareManagerObserve
         Dim ambiguous As Boolean = False
         If Not ResolveSharedFolder(status.Roots, cleaned, matchedPath, ambiguous) Then
             If ambiguous Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.ShareAmbiguous(cleaned))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.ShareAmbiguous(cleaned))
             End If
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ShareNotFound(cleaned))
         End If
 
         ' The serve step sends the WHOLE new folder list, taken from the last status. With no window opened yet that status is empty,
@@ -442,52 +448,52 @@ Friend Module ShareManagerObserve
         If removed Is Nothing OrElse Not removed.Done OrElse
            (removed.Outcome IsNot Nothing AndAlso
             (removed.Outcome.Kind <> ServeOutcomeKind.Applied OrElse Not String.IsNullOrEmpty(removed.Outcome.Refused))) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed())
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ShareManagerCommandText.Failed())
         End If
         Dim pubSettings As ExchangePublishSettings = If(ExchangeDeviceHost.Current?.Publisher?.Settings, ExchangePublishSettings.CreateDefault())
         pubSettings.RemovePublishedFolder(matchedPath)
-        Dim data As New JsonObject()
-        data.Add("folder", matchedPath)
-        data.Add("removed", True)
-        Return CommandResponse.Done(requestId, ShareManagerCommandText.ShareRemoved(matchedPath), data)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("folder", AppJsonValue.Text(matchedPath))
+        data.Add("removed", AppJsonValue.Flag(True))
+        Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.ShareRemoved(matchedPath), data)
     End Function
 
     ''' <summary>One safe object per active broadcast (HTTP worker broadcasts and any active live broadcast). Never includes
     ''' <c>Token</c>, <c>Password</c> or <c>HostPath</c>.</summary>
-    Friend Function BroadcastListData(httpBroadcasts As IEnumerable(Of WorkerBroadcast), liveState As LiveProducerState) As JsonObject
-        Dim items As New List(Of Object)()
+    Friend Function BroadcastListData(httpBroadcasts As IEnumerable(Of WorkerBroadcast), liveState As LiveProducerState) As AppJsonValue
+        Dim items As AppJsonValue = AppCommandsProtocol.JsonArr()
         If httpBroadcasts IsNot Nothing Then
             For Each b As WorkerBroadcast In httpBroadcasts
                 If b Is Nothing OrElse String.IsNullOrEmpty(b.Id) Then Continue For
-                Dim row As New JsonObject()
-                row.Add("id", b.Id)
-                row.Add("source", ShareManagerCommandTable.BroadcastSourceHttp)
-                row.Add("kind", If(b.Kind, String.Empty))
-                row.Add("mediaKind", If(b.MediaKind, String.Empty))
-                row.Add("title", If(b.Title, String.Empty))
-                row.Add("itemCount", b.ItemCount)
-                row.Add("expiresAt", If(b.ExpiresAt, String.Empty))
-                row.Add("expired", b.Expired)
+                Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                row.Add("id", AppJsonValue.Text(b.Id))
+                row.Add("source", AppJsonValue.Text(ShareManagerCommandTable.BroadcastSourceHttp))
+                row.Add("kind", AppJsonValue.Text(If(b.Kind, String.Empty)))
+                row.Add("mediaKind", AppJsonValue.Text(If(b.MediaKind, String.Empty)))
+                row.Add("title", AppJsonValue.Text(If(b.Title, String.Empty)))
+                row.Add("itemCount", AppJsonValue.Number(b.ItemCount))
+                row.Add("expiresAt", AppJsonValue.Text(If(b.ExpiresAt, String.Empty)))
+                row.Add("expired", AppJsonValue.Flag(b.Expired))
                 items.Add(row)
             Next
         End If
         If liveState IsNot Nothing AndAlso liveState.Running AndAlso Not String.IsNullOrEmpty(liveState.BroadcastId) Then
-            Dim liveRow As New JsonObject()
-            liveRow.Add("id", liveState.BroadcastId)
-            liveRow.Add("source", ShareManagerCommandTable.BroadcastSourceLive)
-            liveRow.Add("kind", ShareManagerCommandTable.BroadcastSourceLive)
-            liveRow.Add("title", liveState.DisplayTitle())
-            liveRow.Add("running", True)
-            liveRow.Add("listeners", CLng(Math.Max(0, liveState.Listeners)))
-            liveRow.Add("uploadBytesPerSecond", Math.Max(0L, liveState.UploadBytesPerSecond))
+            Dim liveRow As AppJsonValue = AppCommandsProtocol.JsonObj()
+            liveRow.Add("id", AppJsonValue.Text(liveState.BroadcastId))
+            liveRow.Add("source", AppJsonValue.Text(ShareManagerCommandTable.BroadcastSourceLive))
+            liveRow.Add("kind", AppJsonValue.Text(ShareManagerCommandTable.BroadcastSourceLive))
+            liveRow.Add("title", AppJsonValue.Text(liveState.DisplayTitle()))
+            liveRow.Add("running", AppJsonValue.Flag(True))
+            liveRow.Add("listeners", AppJsonValue.Number(CLng(Math.Max(0, liveState.Listeners))))
+            liveRow.Add("uploadBytesPerSecond", AppJsonValue.Number(Math.Max(0L, liveState.UploadBytesPerSecond)))
             items.Add(liveRow)
         End If
-        Dim data As New JsonObject()
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
         data.Add("broadcasts", items)
         Return data
     End Function
 
-    Friend Async Function BroadcastListResponseAsync(requestId As String) As Task(Of CommandResponse)
+    Friend Async Function BroadcastListResponseAsync(requestId As String) As Task(Of AppCommandResponse)
         Dim liveState As LiveProducerState = If(LiveBroadcastHost.Offered(), LiveBroadcastHost.CurrentState(), Nothing)
         Dim httpList As IEnumerable(Of WorkerBroadcast) = Nothing
         If WorkerProcess.IsAvailable() Then
@@ -506,15 +512,15 @@ Friend Module ShareManagerObserve
                 httpList = listResp.Broadcasts
             End If
         End If
-        Dim data As JsonObject = BroadcastListData(httpList, liveState)
+        Dim data As AppJsonValue = BroadcastListData(httpList, liveState)
         Dim count As Integer = CountOf(data, "broadcasts")
-        Return CommandResponse.Done(requestId, ShareManagerCommandText.BroadcastCount(count), data)
+        Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.BroadcastCount(count), data)
     End Function
 
-    Friend Async Function BroadcastStopResponseAsync(requestId As String, id As String) As Task(Of CommandResponse)
+    Friend Async Function BroadcastStopResponseAsync(requestId As String, id As String) As Task(Of AppCommandResponse)
         Dim cleaned As String = If(id, String.Empty).Trim()
         If cleaned.Length = 0 Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("id"))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("id"))
         End If
         If LiveBroadcastHost.Offered() Then
             Dim liveState As LiveProducerState = LiveBroadcastHost.CurrentState()
@@ -522,11 +528,11 @@ Friend Module ShareManagerObserve
                String.Equals(liveState.BroadcastId, cleaned, StringComparison.OrdinalIgnoreCase) Then
                 Dim stoppedId As String = liveState.BroadcastId
                 LiveBroadcastHost.StopOnAir()
-                Dim liveData As New JsonObject()
-                liveData.Add("id", stoppedId)
-                liveData.Add("source", ShareManagerCommandTable.BroadcastSourceLive)
-                liveData.Add("stopped", True)
-                Return CommandResponse.Done(requestId, ShareManagerCommandText.BroadcastStopped(stoppedId), liveData)
+                Dim liveData As AppJsonValue = AppCommandsProtocol.JsonObj()
+                liveData.Add("id", AppJsonValue.Text(stoppedId))
+                liveData.Add("source", AppJsonValue.Text(ShareManagerCommandTable.BroadcastSourceLive))
+                liveData.Add("stopped", AppJsonValue.Flag(True))
+                Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.BroadcastStopped(stoppedId), liveData)
             End If
         End If
         If WorkerProcess.IsAvailable() Then
@@ -534,22 +540,22 @@ Friend Module ShareManagerObserve
             If status IsNot Nothing AndAlso BroadcastController.IsSupported(status) Then
                 Dim resp As WorkerResponse = Await BroadcastController.RevokeBroadcastAsync(cleaned)
                 If resp IsNot Nothing AndAlso resp.Ok Then
-                    Dim httpData As New JsonObject()
-                    httpData.Add("id", cleaned)
-                    httpData.Add("source", ShareManagerCommandTable.BroadcastSourceHttp)
-                    httpData.Add("stopped", True)
-                    Return CommandResponse.Done(requestId, ShareManagerCommandText.BroadcastStopped(cleaned), httpData)
+                    Dim httpData As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    httpData.Add("id", AppJsonValue.Text(cleaned))
+                    httpData.Add("source", AppJsonValue.Text(ShareManagerCommandTable.BroadcastSourceHttp))
+                    httpData.Add("stopped", AppJsonValue.Flag(True))
+                    Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.BroadcastStopped(cleaned), httpData)
                 End If
             End If
         End If
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BroadcastNotFound(cleaned))
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BroadcastNotFound(cleaned))
     End Function
 
     ' --- shared -----------------------------------------------------------------------------------------
 
-    Private Function WorkerSilentResponse(requestId As String) As CommandResponse
-        Return New CommandResponse With {.RequestId = requestId, .Status = CommandStatus.Failed,
-                                         .ExitCode = CommandExit.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
+    Private Function WorkerSilentResponse(requestId As String) As AppCommandResponse
+        Return New AppCommandResponse With {.SchemaVersion = AppCommandLines.SchemaVersion, .RequestId = requestId, .Status = AppCommandStatus.Failed,
+                                         .ExitCode = AppExitCode.Failed, .Message = ShareManagerCommandText.WorkerSilent()}
     End Function
 
     ''' <summary>Pure decision for a silent worker (no answer on the control pipe): True only when nothing expects the worker to be
@@ -689,11 +695,9 @@ Friend Module ShareManagerObserve
         Return False
     End Function
 
-    Private Function CountOf(data As JsonObject, member As String) As Integer
-        Dim value As Object = Nothing
-        Dim items As List(Of Object) = Nothing
-        If data.TryGet(member, value) Then items = TryCast(value, List(Of Object))
-        Return If(items Is Nothing, 0, items.Count)
+    Private Function CountOf(data As AppJsonValue, member As String) As Integer
+        Dim items As AppJsonValue = AppCommandsProtocol.GetArray(data, member)
+        Return If(items Is Nothing, 0, items.Items.Count)
     End Function
 
 End Module

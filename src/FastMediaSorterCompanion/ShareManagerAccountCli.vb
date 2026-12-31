@@ -12,6 +12,7 @@ Imports System.Text
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports FastMediaSorterCompanion.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' The exchange account verbs of the Share Manager's command line (tickets FMSWIN-0746, FMSWIN-0753, APP-COMMANDS rules 1, 5, 13, 14):
@@ -59,15 +60,15 @@ Friend Module ShareManagerAccountCli
 
     ''' <summary>What both sides check before anything is started or sent. <paramref name="refusal"/> names the option.
     ''' <paramref name="fromRemoteShell"/> refuses P11 verbs inside a shell opened by <c>device exec</c>.</summary>
-    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal,
+    Friend Function ValidateArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal,
                                       Optional fromRemoteShell As Boolean = False) As Boolean
         refusal = Nothing
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return True
-        If fromRemoteShell AndAlso IsBlockedInRemoteShell(parsed.Spec.Name) Then
-            refusal = New ParseRefusal With {.Reason = CommandReasons.UnknownVerb, .Detail = CommandLineParser.DetailUnknownVerb, .Token = parsed.Spec.Name}
+        If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return True
+        If fromRemoteShell AndAlso IsBlockedInRemoteShell(parsed.Command.Name) Then
+            refusal = AppCommandRefusal.ForHost(AppCommandReason.UnknownVerb, AppCommandsProtocol.DetailUnknownVerb, parsed.Command.Name, Nothing, AppExitCode.Usage)
             Return False
         End If
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case SignInVerb
                 If parsed.Has("server") Then
                     Dim address As ExchangeServerAddress = Nothing
@@ -118,7 +119,7 @@ Friend Module ShareManagerAccountCli
                     refusal = Missing("--out")
                 End If
             Case ModeVerb
-                Dim modeText As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty)
+                Dim modeText As String = If(parsed.Values.Count > 0, parsed.Values(0), String.Empty)
                 If String.Equals(modeText, ShareManagerCommandTable.ModePersonal, StringComparison.Ordinal) Then
                     If Not parsed.Flag("yes") Then refusal = Missing("--yes")
                 ElseIf Not String.Equals(modeText, ShareManagerCommandTable.ModeStrict, StringComparison.Ordinal) Then
@@ -130,11 +131,11 @@ Friend Module ShareManagerAccountCli
 
     ''' <summary>Runs <c>exchange sign-in</c> on the manager's agent. Never throws for a refusal of the server or the network.
     ''' <paramref name="probe"/> replaces the first contact (tests only); <paramref name="readStdin"/> supplies stdin for tests.</summary>
-    Friend Async Function SignInAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, workingDir As String,
+    Friend Async Function SignInAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, workingDir As String,
                                       requestId As String,
                                       Optional probe As Func(Of String, CancellationToken, Task(Of ExchangeCertificateInfo)) = Nothing,
-                                      Optional readStdin As Func(Of String) = Nothing) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                      Optional readStdin As Func(Of String) = Nothing) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If agent Is Nothing Then Return NotOffered(requestId)
 
@@ -150,14 +151,14 @@ Friend Module ShareManagerAccountCli
             End If
             secretText = rawStdin
         ElseIf Not CommandFiles.TryReadSecret(FullPath(parsed.Value("secret-file"), workingDir), secretText) OrElse secretText.Length = 0 Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--secret-file"))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--secret-file"))
         End If
         Dim useSharedWord As Boolean = parsed.Has("invitation-word-file")
         Dim wordText As String = Nothing
         If useSharedWord Then
             If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("invitation-word-file"), workingDir), wordText) OrElse wordText.Length = 0 Then
                 secretText = Nothing
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--invitation-word-file"))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--invitation-word-file"))
             End If
         End If
 
@@ -167,15 +168,15 @@ Friend Module ShareManagerAccountCli
             If parsed.Has("connection-file") Then
                 Dim line As String = Nothing
                 If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("connection-file"), workingDir), line) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--connection-file"))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--connection-file"))
                 End If
                 input = flow.ReadString(line.Trim())
                 If input Is Nothing Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
                                                      ExchangeJoinText.InputRefusal(ExchangeConnectionStringReason.NotAString, ""))
                 End If
                 If Not input.IsUsable Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
                                                      ExchangeJoinText.InputRefusal(input.Reason, input.Looks))
                 End If
             End If
@@ -193,18 +194,18 @@ Friend Module ShareManagerAccountCli
             Dim registers As Boolean = flow.Register OrElse useSharedWord
             If registers Then
                 Dim weak As String = PolicyRefusal(secretText)
-                If weak IsNot Nothing Then Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, weak)
+                If weak IsNot Nothing Then Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, weak)
             End If
 
             Using bound As New CancellationTokenSource(NetworkBoundMs)
                 Try
                     ' First contact: the certificate, and nothing of the account. The caller vouches for it by naming it.
                     Dim failed As String = Await flow.ProbeAsync(server, bound.Token)
-                    If failed IsNot Nothing Then Return CommandResponse.ForReason(requestId, CommandReasons.Network, failed)
-                    Dim untrusted As ParseRefusal = TrustRefusal(flow, parsed.Value("fingerprint"))
+                    If failed IsNot Nothing Then Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, failed)
+                    Dim untrusted As AppCommandRefusal = TrustRefusal(flow, parsed.Value("fingerprint"))
                     If untrusted IsNot Nothing Then
-                        Dim answerUntrusted As CommandResponse = CommandResponse.ForReason(
-                            requestId, CommandReasons.UntrustedCert, ShareManagerCommandText.ForRefusal(untrusted))
+                        Dim answerUntrusted As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                            requestId, AppCommandReason.UntrustedCert, ShareManagerCommandText.ForRefusal(untrusted))
                         answerUntrusted.Data = AccountData(ShareManagerCommandTable.AccountUntrusted, flow.Probe.Fingerprint)
                         Return answerUntrusted
                     End If
@@ -220,7 +221,7 @@ Friend Module ShareManagerAccountCli
                         Return Answer(requestId, If(registers, ShareManagerCommandTable.AccountRegistered, ShareManagerCommandTable.AccountSignedIn))
                     End If
                     If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                    Return CommandResponse.ForReason(requestId, ReasonOf(flow.LastDiagnosisMessage),
+                    Return AppCommandsProtocol.ReasonResponse(requestId, ReasonOf(flow.LastDiagnosisMessage),
                         If(String.IsNullOrEmpty(outcome.Refusal), ShareManagerCommandText.Failed(), outcome.Refusal))
                 Catch ex As OperationCanceledException
                     Return TimedOut(requestId)
@@ -234,8 +235,8 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange sign-out</c>: the device is revoked on the server and forgets the account. Done at once when none is set up.</summary>
-    Friend Async Function SignOutAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, requestId As String) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+    Friend Async Function SignOutAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, requestId As String) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If agent Is Nothing Then Return NotOffered(requestId)
         Dim held As ExchangeDeviceStatus = agent.GetStatus()
@@ -252,9 +253,9 @@ Friend Module ShareManagerAccountCli
     Friend Function DevicesData(status As ExchangeDeviceStatus, devices As IEnumerable(Of ExchangeDeviceRecord),
                                 Optional circleState As ExchangeCircleState = Nothing,
                                 Optional scopeBytes As Byte() = Nothing,
-                                Optional trustStore As IExchangeSealedTrustStore = Nothing) As JsonObject
+                                Optional trustStore As IExchangeSealedTrustStore = Nothing) As AppJsonValue
         Dim streamOnline As Boolean = status IsNot Nothing AndAlso status.Configured AndAlso status.State = ExchangeAgentState.Online
-        Dim items As New List(Of Object)()
+        Dim items As AppJsonValue = AppJsonValue.NewArray()
         If streamOnline Then
             For Each r As ExchangeDeviceRecord In ExchangeDeviceListModel.Order(status, If(devices, Array.Empty(Of ExchangeDeviceRecord)()))
                 If r Is Nothing Then Continue For
@@ -274,37 +275,37 @@ Friend Module ShareManagerAccountCli
                         linked = ExchangeCircleCrypto.VerifyMember(circleState, scopeBytes, r.DeviceId, r.E2eKem, r.Capabilities, keyChanged, r.Circle) = ExchangeCircleMemberStatus.Verified
                     End If
                 End If
-                Dim row As New JsonObject()
-                row.Add("deviceId", If(r.DeviceId, ""))
-                row.Add("name", DeviceDisplayName(r))
-                row.Add("product", If(r.Product, ""))
-                row.Add("online", r.IsOnline)
-                row.Add("lastSeen", If(String.IsNullOrEmpty(r.LastSeen), Nothing, r.LastSeen))
-                row.Add("thisDevice", isSelf)
-                row.Add("linked", linked)
+                Dim row As AppJsonValue = AppJsonValue.NewObject()
+                row.Add("deviceId", AppJsonValue.Text(If(r.DeviceId, "")))
+                row.Add("name", AppJsonValue.Text(DeviceDisplayName(r)))
+                row.Add("product", AppJsonValue.Text(If(r.Product, "")))
+                row.Add("online", AppJsonValue.Flag(r.IsOnline))
+                row.Add("lastSeen", If(String.IsNullOrEmpty(r.LastSeen), AppJsonValue.Null, AppJsonValue.Text(r.LastSeen)))
+                row.Add("thisDevice", AppJsonValue.Flag(isSelf))
+                row.Add("linked", AppJsonValue.Flag(linked))
                 If linked AndAlso circleState IsNot Nothing Then
-                    row.Add("circleEpoch", CInt(Math.Min(CLng(Integer.MaxValue), CLng(circleState.Epoch))))
+                    row.Add("circleEpoch", AppJsonValue.Number(CInt(Math.Min(CLng(Integer.MaxValue), CLng(circleState.Epoch)))))
                 End If
                 items.Add(row)
             Next
         End If
-        Dim data As New JsonObject()
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
         Dim configured As Boolean = status IsNot Nothing AndAlso status.Configured
-        data.Add("state", ShareManagerObserve.ExchangeStateToken(configured, If(status Is Nothing, ExchangeAgentState.NotConfigured, status.State)))
-        data.Add("streamOnline", streamOnline)
+        data.Add("state", AppJsonValue.Text(ShareManagerObserve.ExchangeStateToken(configured, If(status Is Nothing, ExchangeAgentState.NotConfigured, status.State))))
+        data.Add("streamOnline", AppJsonValue.Flag(streamOnline))
         data.Add("devices", items)
         Return data
     End Function
 
     ''' <summary>Runs <c>exchange devices</c>: pure read of what the running manager already knows, with no extra network call.</summary>
     Friend Function Devices(agent As ExchangeDeviceAgent, requestId As String,
-                            Optional offered As Boolean = True, Optional configuredOnDisk As Boolean = False) As CommandResponse
+                            Optional offered As Boolean = True, Optional configuredOnDisk As Boolean = False) As AppCommandResponse
         If Not offered Then Return NotOffered(requestId)
         If agent Is Nothing Then
             If Not configuredOnDisk Then Return NotSetUp(requestId)
             Dim offlineStatus As New ExchangeDeviceStatus(True, ExchangeAgentState.Stopped, "", Array.Empty(Of String)(), "", "", "", "", ExchangeCertificateKind.None, "")
-            Dim offlineResp As CommandResponse = CommandResponse.ForReason(
-                requestId, CommandReasons.Network,
+            Dim offlineResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                requestId, AppCommandReason.Network,
                 Localization.T("Нет связи с сервером. Список устройств появится, когда связь восстановится."))
             offlineResp.Data = DevicesData(offlineStatus, Nothing)
             Return offlineResp
@@ -312,8 +313,8 @@ Friend Module ShareManagerAccountCli
         Dim status As ExchangeDeviceStatus = agent.GetStatus()
         If status Is Nothing OrElse Not status.Configured Then Return NotSetUp(requestId)
         If status.State <> ExchangeAgentState.Online Then
-            Dim downResp As CommandResponse = CommandResponse.ForReason(
-                requestId, CommandReasons.Network,
+            Dim downResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                requestId, AppCommandReason.Network,
                 Localization.T("Нет связи с сервером. Список устройств появится, когда связь восстановится."))
             downResp.Data = DevicesData(status, Nothing)
             Return downResp
@@ -326,17 +327,13 @@ Friend Module ShareManagerAccountCli
                 agent.TryGetCurrentCircleScope(scopeBytes)
             End If
         End If
-        Dim data As JsonObject
+        Dim data As AppJsonValue
         Using circleState
             data = DevicesData(status, agent.GetFullDirectory().Devices, circleState, scopeBytes, agent.CommandSealedTrust())
         End Using
-        Dim listValue As Object = Nothing
-        Dim count As Integer = 0
-        If data.TryGet("devices", listValue) Then
-            Dim rows As List(Of Object) = TryCast(listValue, List(Of Object))
-            If rows IsNot Nothing Then count = rows.Count
-        End If
-        Return CommandResponse.Done(requestId, FormatDevicesMessage(count, data), data)
+        Dim rows As AppJsonValue = data.Find("devices")
+        Dim count As Integer = If(rows Is Nothing, 0, rows.Items.Count)
+        Return AppCommandsProtocol.DoneResponse(requestId, FormatDevicesMessage(count, data), data)
     End Function
 
     ''' <summary>Finds another device of the account by exact <c>DeviceId</c> (case-sensitive) or unique display name (case-insensitive).
@@ -389,15 +386,15 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange device-remove</c>: revokes another device of the account.</summary>
-    Friend Async Function DeviceRemoveAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, requestId As String,
+    Friend Async Function DeviceRemoveAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, requestId As String,
                                               Optional offered As Boolean = True, Optional configuredOnDisk As Boolean = False,
-                                              Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                              Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If Not offered Then Return NotOffered(requestId)
         If agent Is Nothing Then
             Return If(configuredOnDisk,
-                      CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction()),
+                      AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction()),
                       NotSetUp(requestId))
         End If
 
@@ -407,38 +404,38 @@ Friend Module ShareManagerAccountCli
                 Dim status As ExchangeDeviceStatus = Await WaitWhileConnectingAsync(agent, bound.Token, connectingWaitMs)
                 If status Is Nothing OrElse Not status.Configured Then Return NotSetUp(requestId)
                 If status.State <> ExchangeAgentState.Online Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction())
                 End If
                 Dim snapshot As ExchangeDirectorySnapshot = Await WaitForDirectoryAsync(agent, bound.Token, Math.Min(connectingWaitMs, 3000))
                 Dim matched As ExchangeDeviceRecord = Nothing
                 Dim ambiguousCandidates As List(Of ExchangeDeviceRecord) = Nothing
                 Select Case ResolveOtherDevice(snapshot.Devices, status.DeviceId, query, matched, ambiguousCandidates)
                     Case DeviceLookupResult.ThisDevice
-                        Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.ExchangeDeviceIsThisDevice())
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.ExchangeDeviceIsThisDevice())
                     Case DeviceLookupResult.Ambiguous
                         Dim ambiguousText As String = ShareManagerCommandText.ExchangeDeviceAmbiguous(Localization.LtrValue(query))
                         Dim listText As String = FormatDeviceCandidates(ambiguousCandidates)
                         If listText.Length > 0 Then ambiguousText &= " " & listText
-                        Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ambiguousText)
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ambiguousText)
                     Case DeviceLookupResult.NotFound
-                        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                                                          Localization.TF("Устройство «{0}» не найдено в учётной записи обмена.", Localization.LtrValue(query)))
                 End Select
 
                 Dim removed As ExchangeDeviceRemoveResult = Await agent.RemoveDeviceWithCircleRotationAsync(matched.DeviceId, bound.Token)
                 If removed Is Nothing OrElse Not removed.Succeeded Then
                     If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction())
                 End If
                 Dim displayName As String = DeviceDisplayName(matched)
-                Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountDeviceRemoved)
-                data.Add("deviceId", matched.DeviceId)
-                data.Add("name", displayName)
-                data.Add("circleRotated", removed.CircleRotated)
+                Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountDeviceRemoved)
+                data.Add("deviceId", AppJsonValue.Text(matched.DeviceId))
+                data.Add("name", AppJsonValue.Text(displayName))
+                data.Add("circleRotated", AppJsonValue.Flag(removed.CircleRotated))
                 If removed.CircleRotated Then
-                    data.Add("circleEpoch", CInt(Math.Min(CLng(Integer.MaxValue), CLng(removed.CircleEpoch))))
+                    data.Add("circleEpoch", AppJsonValue.Number(CInt(Math.Min(CLng(Integer.MaxValue), CLng(removed.CircleEpoch)))))
                 End If
-                Return CommandResponse.Done(requestId, ShareManagerCommandText.ExchangeDeviceRemoved(Localization.LtrValue(displayName)), data)
+                Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.ExchangeDeviceRemoved(Localization.LtrValue(displayName)), data)
             Catch ex As OperationCanceledException
                 Return TimedOut(requestId)
             End Try
@@ -446,10 +443,10 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange password-change</c>: checks the new password policy locally before anything is sent, then changes the password.</summary>
-    Friend Async Function PasswordChangeAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, workingDir As String, requestId As String,
+    Friend Async Function PasswordChangeAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, workingDir As String, requestId As String,
                                                 Optional offered As Boolean = True, Optional configuredOnDisk As Boolean = False,
-                                                Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                                Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If Not offered Then Return NotOffered(requestId)
 
@@ -457,18 +454,18 @@ Friend Module ShareManagerAccountCli
         Dim newPassword As String = Nothing
         Try
             If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("secret-file"), workingDir), oldPassword) OrElse oldPassword.Length = 0 Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--secret-file"))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--secret-file"))
             End If
             If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("new-secret-file"), workingDir), newPassword) OrElse newPassword.Length = 0 Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--new-secret-file"))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--new-secret-file"))
             End If
 
             Dim weak As String = PolicyRefusal(newPassword)
-            If weak IsNot Nothing Then Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, weak)
+            If weak IsNot Nothing Then Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, weak)
 
             If agent Is Nothing Then
                 Return If(configuredOnDisk,
-                          CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangePasswordChangeText.NoStream()),
+                          AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangePasswordChangeText.NoStream()),
                           NotSetUp(requestId))
             End If
 
@@ -477,25 +474,25 @@ Friend Module ShareManagerAccountCli
                     Dim status As ExchangeDeviceStatus = Await WaitWhileConnectingAsync(agent, bound.Token, connectingWaitMs)
                     If status Is Nothing OrElse Not status.Configured Then Return NotSetUp(requestId)
                     If status.State <> ExchangeAgentState.Online Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangePasswordChangeText.NoStream())
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangePasswordChangeText.NoStream())
                     End If
                     Dim result As ExchangePasswordChangeResult = Await agent.ChangePasswordAsync(oldPassword, newPassword, bound.Token)
                     oldPassword = Nothing
                     newPassword = Nothing
                     If result Is Nothing Then
                         If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangePasswordChangeText.NoStream())
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangePasswordChangeText.NoStream())
                     End If
                     Select Case result.Outcome
                         Case ExchangePasswordChangeOutcome.Changed
-                            Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountPasswordChanged)
-                            data.Add("otherDevicesSignInAgain", True)
-                            Return CommandResponse.Done(requestId, ExchangePasswordChangeText.Success(), data)
+                            Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountPasswordChanged)
+                            data.Add("otherDevicesSignInAgain", AppJsonValue.Flag(True))
+                            Return AppCommandsProtocol.DoneResponse(requestId, ExchangePasswordChangeText.Success(), data)
                         Case ExchangePasswordChangeOutcome.Refused
-                            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExchangePasswordChangeText.Failure(result.Refusal))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExchangePasswordChangeText.Failure(result.Refusal))
                         Case Else
                             If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                            Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangePasswordChangeText.NoStream())
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangePasswordChangeText.NoStream())
                     End Select
                 Catch ex As OperationCanceledException
                     Return TimedOut(requestId)
@@ -508,21 +505,21 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange account-delete</c>: deletes the account on the server and clears local state only after server confirmation.</summary>
-    Friend Async Function AccountDeleteAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, workingDir As String, requestId As String,
+    Friend Async Function AccountDeleteAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, workingDir As String, requestId As String,
                                                Optional offered As Boolean = True, Optional configuredOnDisk As Boolean = False,
-                                               Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                               Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If Not offered Then Return NotOffered(requestId)
 
         Dim password As String = Nothing
         Try
             If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("secret-file"), workingDir), password) OrElse password.Length = 0 Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.BadValue("--secret-file"))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.BadValue("--secret-file"))
             End If
             If agent Is Nothing Then
                 Return If(configuredOnDisk,
-                          CommandResponse.ForReason(requestId, CommandReasons.Network,
+                          AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network,
                                                     ExchangeDeviceText.AccountDeletion(New ExchangeAccountDeleteResult(ExchangeAccountDeleteOutcome.Unconfirmed))),
                           NotSetUp(requestId))
             End If
@@ -532,32 +529,32 @@ Friend Module ShareManagerAccountCli
                     Dim status As ExchangeDeviceStatus = Await WaitWhileConnectingAsync(agent, bound.Token, connectingWaitMs)
                     If status Is Nothing OrElse Not status.Configured Then Return NotSetUp(requestId)
                     If status.State <> ExchangeAgentState.Online Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network,
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network,
                                                          ExchangeDeviceText.AccountDeletion(New ExchangeAccountDeleteResult(ExchangeAccountDeleteOutcome.Unconfirmed)))
                     End If
                     Dim result As ExchangeAccountDeleteResult = Await agent.DeleteAccountAsync(status, password, bound.Token)
                     password = Nothing
                     If result Is Nothing Then
                         If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network,
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network,
                                                          ExchangeDeviceText.AccountDeletion(New ExchangeAccountDeleteResult(ExchangeAccountDeleteOutcome.Unconfirmed)))
                     End If
                     Select Case result.Outcome
                         Case ExchangeAccountDeleteOutcome.Deleted
-                            Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountDeleted)
-                            data.Add("localCleared", True)
-                            Return CommandResponse.Done(requestId, ExchangeDeviceText.AccountDeletion(result), data)
+                            Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountDeleted)
+                            data.Add("localCleared", AppJsonValue.Flag(True))
+                            Return AppCommandsProtocol.DoneResponse(requestId, ExchangeDeviceText.AccountDeletion(result), data)
                         Case ExchangeAccountDeleteOutcome.CleanupIncomplete
-                            Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountCleanupIncomplete)
-                            data.Add("localCleared", False)
-                            Dim incomplete As CommandResponse = CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExchangeDeviceText.AccountDeletion(result))
+                            Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountCleanupIncomplete)
+                            data.Add("localCleared", AppJsonValue.Flag(False))
+                            Dim incomplete As AppCommandResponse = AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExchangeDeviceText.AccountDeletion(result))
                             incomplete.Data = data
                             Return incomplete
                         Case ExchangeAccountDeleteOutcome.Refused
-                            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExchangeDeviceText.AccountDeletion(result))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExchangeDeviceText.AccountDeletion(result))
                         Case Else
                             If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                            Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.AccountDeletion(result))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.AccountDeletion(result))
                     End Select
                 Catch ex As OperationCanceledException
                     Return TimedOut(requestId)
@@ -569,10 +566,10 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange pairing-code</c>: requests a one-time code and writes it to <c>--out</c> only, never returning or logging it.</summary>
-    Friend Async Function PairingCodeAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, workingDir As String, requestId As String,
+    Friend Async Function PairingCodeAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, workingDir As String, requestId As String,
                                              Optional offered As Boolean = True, Optional configuredOnDisk As Boolean = False,
-                                             Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                             Optional connectingWaitMs As Integer = DefaultConnectingWaitMs) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If Not offered Then Return NotOffered(requestId)
 
@@ -580,17 +577,17 @@ Friend Module ShareManagerAccountCli
         If target.Length = 0 OrElse Directory.Exists(target) Then Return Refuse(requestId, Bad("--out"))
         Dim folder As String = Path.GetDirectoryName(target)
         If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ForReason(CommandReasons.TargetMissing))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ForReason(AppCommandReason.TargetMissing))
         End If
         Dim overwrite As Boolean = parsed.Flag("overwrite")
         If Not overwrite AndAlso File.Exists(target) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.Exists, ShareManagerCommandText.ForReason(CommandReasons.Exists))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, ShareManagerCommandText.ForReason(AppCommandReason.Exists))
         End If
 
         Dim offline As New ExchangePairingResult(False, "", "", ExchangeRefusal.Unknown, False)
         If agent Is Nothing Then
             Return If(configuredOnDisk,
-                      CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.PairingFailure(offline)),
+                      AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.PairingFailure(offline)),
                       NotSetUp(requestId))
         End If
 
@@ -599,40 +596,40 @@ Friend Module ShareManagerAccountCli
                 Dim status As ExchangeDeviceStatus = Await WaitWhileConnectingAsync(agent, bound.Token, connectingWaitMs)
                 If status Is Nothing OrElse Not status.Configured Then Return NotSetUp(requestId)
                 If status.State <> ExchangeAgentState.Online Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.PairingFailure(offline))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.PairingFailure(offline))
                 End If
                 Dim result As ExchangePairingResult = Await agent.RequestPairingCodeAsync(bound.Token)
                 If result Is Nothing OrElse Not result.Succeeded OrElse String.IsNullOrEmpty(result.Code) Then
                     If bound.IsCancellationRequested Then Return TimedOut(requestId)
                     If result Is Nothing OrElse Not result.Answered Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.PairingFailure(If(result, offline)))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.PairingFailure(If(result, offline)))
                     End If
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExchangeDeviceText.PairingFailure(result))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExchangeDeviceText.PairingFailure(result))
                 End If
 
                 Dim codeBytes As Byte() = New UTF8Encoding(False).GetBytes(result.Code & ControlChars.Lf)
                 Try
                     If Not CommandFiles.TryWriteOut(target, codeBytes, overwrite) Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Exists, ShareManagerCommandText.ForReason(CommandReasons.Exists))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, ShareManagerCommandText.ForReason(AppCommandReason.Exists))
                     End If
                 Catch ex As DirectoryNotFoundException
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ForReason(CommandReasons.TargetMissing))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ForReason(AppCommandReason.TargetMissing))
                 Catch ex As IOException
                     If ex.HResult = &H80070070 OrElse ex.HResult = &H80070027 Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, ShareManagerCommandText.ForReason(CommandReasons.NoSpace))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, ShareManagerCommandText.ForReason(AppCommandReason.NoSpace))
                     End If
                     AppFileLogger.LogException("App command: writing pairing code", ex)
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.WriteFailed())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ShareManagerCommandText.WriteFailed())
                 Catch ex As UnauthorizedAccessException
                     AppFileLogger.LogException("App command: writing pairing code", ex)
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.WriteFailed())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ShareManagerCommandText.WriteFailed())
                 Finally
                     Array.Clear(codeBytes, 0, codeBytes.Length)
                 End Try
 
-                Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountPairingCodeWritten)
-                data.Add("expiresAt", If(result.ExpiresAt, ""))
-                Return CommandResponse.Done(requestId, ShareManagerCommandText.ExchangePairingCodeWritten(), data)
+                Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountPairingCodeWritten)
+                data.Add("expiresAt", AppJsonValue.Text(If(result.ExpiresAt, "")))
+                Return AppCommandsProtocol.DoneResponse(requestId, ShareManagerCommandText.ExchangePairingCodeWritten(), data)
             Catch ex As OperationCanceledException
                 Return TimedOut(requestId)
             End Try
@@ -641,12 +638,12 @@ Friend Module ShareManagerAccountCli
 
     ''' <summary>Runs <c>exchange link --out</c> or <c>exchange link --from</c> (REMOTE-CONTROL 0.29 rule 36, P24).
     ''' The link secret never appears in output, data, events, or logs; only the 8-hex SHA-256 of <c>linkId</c> is logged.</summary>
-    Friend Async Function LinkAsync(agent As ExchangeDeviceAgent, parsed As ParsedCommand, workingDir As String, requestId As String,
+    Friend Async Function LinkAsync(agent As ExchangeDeviceAgent, parsed As AppParsedCommand, workingDir As String, requestId As String,
                                     Optional modeStore As ExchangeRegistryAccessModeStore = Nothing,
                                     Optional offered As Boolean = True,
                                     Optional configuredOnDisk As Boolean = False,
-                                    Optional probe As Func(Of String, CancellationToken, Task(Of ExchangeCertificateInfo)) = Nothing) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                    Optional probe As Func(Of String, CancellationToken, Task(Of ExchangeCertificateInfo)) = Nothing) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         If Not offered Then Return NotOffered(requestId)
 
@@ -655,15 +652,15 @@ Friend Module ShareManagerAccountCli
             If target.Length = 0 OrElse Directory.Exists(target) Then Return Refuse(requestId, Bad("--out"))
             Dim folder As String = Path.GetDirectoryName(target)
             If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ForReason(CommandReasons.TargetMissing))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ForReason(AppCommandReason.TargetMissing))
             End If
             Dim overwrite As Boolean = parsed.Flag("overwrite")
             If Not overwrite AndAlso File.Exists(target) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.Exists, ShareManagerCommandText.ForReason(CommandReasons.Exists))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, ShareManagerCommandText.ForReason(AppCommandReason.Exists))
             End If
             If agent Is Nothing Then
                 Return If(configuredOnDisk,
-                          CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction()),
+                          AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction()),
                           NotSetUp(requestId))
             End If
             Using bound As New CancellationTokenSource(NetworkBoundMs)
@@ -671,7 +668,7 @@ Friend Module ShareManagerAccountCli
                     Dim status As ExchangeDeviceStatus = Await WaitWhileConnectingAsync(agent, bound.Token, DefaultConnectingWaitMs)
                     If status Is Nothing OrElse Not status.Configured Then Return NotSetUp(requestId)
                     If status.State <> ExchangeAgentState.Online Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction())
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction())
                     End If
                     Using created As ExchangeCircleLinkCreateResult = Await agent.CreateCircleLinkAsync(bound.Token)
                         If Not created.Succeeded Then
@@ -680,27 +677,29 @@ Friend Module ShareManagerAccountCli
                                 Case ExchangeCircleLinkCreateOutcome.NotConfigured
                                     Return NotSetUp(requestId)
                                 Case ExchangeCircleLinkCreateOutcome.Offline, ExchangeCircleLinkCreateOutcome.NotOffered
-                                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction())
+                                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction())
+                                Case ExchangeCircleLinkCreateOutcome.NotDeclared
+                                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExchangeDeviceText.NotYetLinkable())
                                 Case Else
-                                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ShareManagerCommandText.Failed())
+                                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ShareManagerCommandText.Failed())
                             End Select
                         End If
                         Dim writeRefusal As ExchangeLinkStringResult = Nothing
                         If Not ExchangeLinkString.TryWriteFileStrict(target, created.LinkValue, overwrite, writeRefusal) Then
                             If writeRefusal IsNot Nothing AndAlso writeRefusal.Reason = ExchangeLinkStringReason.ParentMissing Then
-                                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ForReason(CommandReasons.TargetMissing))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ForReason(AppCommandReason.TargetMissing))
                             End If
                             If writeRefusal IsNot Nothing AndAlso writeRefusal.Reason = ExchangeLinkStringReason.FileExists Then
-                                Return CommandResponse.ForReason(requestId, CommandReasons.Exists, ShareManagerCommandText.ForReason(CommandReasons.Exists))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, ShareManagerCommandText.ForReason(AppCommandReason.Exists))
                             End If
-                            Return CommandResponse.ForReason(requestId, CommandReasons.IoError, ShareManagerCommandText.WriteFailed())
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.IoError, ShareManagerCommandText.WriteFailed())
                         End If
                         Dim linkHash As String = ExchangeCircleCrypto.LogTag(created.LinkValue.LinkId)
                         AppFileLogger.WriteLine("App command: exchange link created (" & linkHash & ")")
-                        Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountLinkWritten)
-                        data.Add("expiresAt", DateTimeOffset.FromUnixTimeSeconds(created.ExpiresAtUnix).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Globalization.CultureInfo.InvariantCulture))
-                        data.Add("linkIdHash", linkHash)
-                        Return CommandResponse.Done(requestId, Localization.T("Одноразовая ссылка для связывания записана в файл."), data)
+                        Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountLinkWritten)
+                        data.Add("expiresAt", AppJsonValue.Text(DateTimeOffset.FromUnixTimeSeconds(created.ExpiresAtUnix).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Globalization.CultureInfo.InvariantCulture)))
+                        data.Add("linkIdHash", AppJsonValue.Text(linkHash))
+                        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Одноразовая ссылка для связывания записана в файл."), data)
                     End Using
                 Catch ex As OperationCanceledException
                     Return TimedOut(requestId)
@@ -711,16 +710,16 @@ Friend Module ShareManagerAccountCli
         ' --from <file>
         Dim sourcePath As String = FullPath(parsed.Value("from"), workingDir)
         If sourcePath.Length = 0 OrElse Not File.Exists(sourcePath) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ForReason(CommandReasons.TargetMissing))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ForReason(AppCommandReason.TargetMissing))
         End If
         Dim readResult As ExchangeLinkStringResult = ExchangeLinkString.TryReadFile(sourcePath)
         If Not readResult.Succeeded OrElse readResult.Value Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ShareManagerCommandText.BadValue("--from"))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ShareManagerCommandText.BadValue("--from"))
         End If
         Using linkVal As ExchangeLinkStringValue = readResult.Value
             Dim linkHash As String = ExchangeCircleCrypto.LogTag(linkVal.LinkId)
             If ExchangeCircleLinkJoiner.IsLinkExpired(linkVal, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
             End If
             If agent Is Nothing Then Return NotOffered(requestId)
             Dim deviceName As String = If(parsed.Value("device-name"), String.Empty).Trim()
@@ -729,8 +728,8 @@ Friend Module ShareManagerAccountCli
                     Dim joined As ExchangeCircleJoinCliResult = Await agent.JoinCircleFromLinkAsync(linkVal, deviceName, bound.Token, probe)
                     linkVal.Wipe()
                     If joined.Outcome = ExchangeCircleJoinCliOutcome.Untrusted Then
-                        Dim untrustedResp As CommandResponse = CommandResponse.ForReason(
-                            requestId, CommandReasons.UntrustedCert, AppCommandsText.ForReason(CommandReasons.UntrustedCert))
+                        Dim untrustedResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                            requestId, AppCommandReason.UntrustedCert, AppCommandsText.ForReason(AppCommandReason.UntrustedCert))
                         untrustedResp.Data = AccountData(ShareManagerCommandTable.AccountUntrusted, joined.SeenFingerprint)
                         Return untrustedResp
                     End If
@@ -738,23 +737,23 @@ Friend Module ShareManagerAccountCli
                         If bound.IsCancellationRequested Then Return TimedOut(requestId)
                         Select Case joined.Outcome
                             Case ExchangeCircleJoinCliOutcome.Expired
-                                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
                             Case ExchangeCircleJoinCliOutcome.Network, ExchangeCircleJoinCliOutcome.NotOffered
-                                Return CommandResponse.ForReason(requestId, CommandReasons.Network, ExchangeDeviceText.NoConnectionForAction())
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, ExchangeDeviceText.NoConnectionForAction())
                             Case Else
-                                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                                    If(String.IsNullOrEmpty(joined.RefusalMessage), ShareManagerCommandText.Failed(), joined.RefusalMessage))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
+                                    LinkFailureOrRaw(joined.RefusalMessage))
                         End Select
                     End If
                     Dim store As ExchangeRegistryAccessModeStore = If(modeStore, ExchangeAccessModes.ShareManager)
                     store.SetLocally(RemoteControlAccessMode.Personal)
                     SettingsChangedNotice.Raise()
                     AppFileLogger.WriteLine("App command: exchange link joined (" & linkHash & ")")
-                    Dim data As JsonObject = AccountData(ShareManagerCommandTable.AccountLinked)
-                    data.Add("mode", ShareManagerCommandTable.ModePersonal)
-                    data.Add("circleEpoch", CInt(Math.Min(CLng(Integer.MaxValue), CLng(joined.CircleEpoch))))
-                    data.Add("linkIdHash", linkHash)
-                    Return CommandResponse.Done(requestId, Localization.T("Устройство связано и переведено в личный режим."), data)
+                    Dim data As AppJsonValue = AccountData(ShareManagerCommandTable.AccountLinked)
+                    data.Add("mode", AppJsonValue.Text(ShareManagerCommandTable.ModePersonal))
+                    data.Add("circleEpoch", AppJsonValue.Number(CInt(Math.Min(CLng(Integer.MaxValue), CLng(joined.CircleEpoch)))))
+                    data.Add("linkIdHash", AppJsonValue.Text(linkHash))
+                    Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Устройство связано и переведено в личный режим."), data)
                 Catch ex As OperationCanceledException
                     Return TimedOut(requestId)
                 Finally
@@ -765,41 +764,41 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange mode personal|strict</c> locally (REMOTE-CONTROL 0.29 rule 36, P24).</summary>
-    Friend Function Mode(parsed As ParsedCommand, requestId As String,
-                         Optional modeStore As ExchangeRegistryAccessModeStore = Nothing) As CommandResponse
-        Dim refusal As ParseRefusal = Nothing
+    Friend Function Mode(parsed As AppParsedCommand, requestId As String,
+                         Optional modeStore As ExchangeRegistryAccessModeStore = Nothing) As AppCommandResponse
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
-        Dim modeToken As String = parsed.Positionals(0)
+        Dim modeToken As String = parsed.Values(0)
         Dim wanted As RemoteControlAccessMode = If(String.Equals(modeToken, ShareManagerCommandTable.ModePersonal, StringComparison.Ordinal),
                                                    RemoteControlAccessMode.Personal, RemoteControlAccessMode.Strict)
         Dim store As ExchangeRegistryAccessModeStore = If(modeStore, ExchangeAccessModes.ShareManager)
         Dim changed As Boolean = (store.Mode <> wanted)
         If changed Then
             If Not store.SetLocally(wanted) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
             End If
             SettingsChangedNotice.Raise()
         End If
-        Dim data As New JsonObject()
-        data.Add("mode", RemoteControlAccessModes.Token(wanted))
-        data.Add("changed", changed)
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add("mode", AppJsonValue.Text(RemoteControlAccessModes.Token(wanted)))
+        data.Add("changed", AppJsonValue.Flag(changed))
         Dim modeWord As String = ExternalControlWords.Text(If(wanted = RemoteControlAccessMode.Personal, ExternalControlKeys.AccessModePersonal, ExternalControlKeys.AccessModeStrict))
         Dim message As String = If(changed,
             Localization.TF("Командой изменён режим доступа: {0}. Изменить можно в настройках, страница «{1}».",
                             modeWord, ExternalControlWords.Text(ExternalControlKeys.MyDevices)),
             Localization.T("Команда выполнена."))
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
     ''' <summary>The line the person sees after a verb changed the account or asked for a pairing code; "" when nothing changed. Another program did it, so
     ''' it is never silent.</summary>
-    Friend Function NoticeOf(response As CommandResponse, status As ExchangeDeviceStatus) As String
+    Friend Function NoticeOf(response As AppCommandResponse, status As ExchangeDeviceStatus) As String
         If response Is Nothing OrElse response.Data Is Nothing Then Return ""
-        Dim outcome As String = response.Data.GetString("outcome")
+        Dim outcome As String = AppCommandsProtocol.GetString(response.Data, "outcome")
         If String.Equals(outcome, ShareManagerCommandTable.AccountCleanupIncomplete, StringComparison.Ordinal) Then
             Return If(response.Message, "")
         End If
-        If response.ExitCode <> CommandExit.Done Then Return ""
+        If response.ExitCode <> AppExitCode.Done Then Return ""
         Select Case outcome
             Case ShareManagerCommandTable.AccountSignedIn, ShareManagerCommandTable.AccountRegistered
                 If status Is Nothing OrElse Not status.Configured Then Return response.Message
@@ -813,13 +812,13 @@ Friend Module ShareManagerAccountCli
             Case ShareManagerCommandTable.AccountLinkWritten
                 Return Localization.T("Другая программа создала одноразовую ссылку для добавления устройства.")
             Case Else
-                Return If(response.Data.GetBool("changed", False), If(response.Message, ""), "")
+                Return If(AppCommandsProtocol.GetBool(response.Data, "changed", False), If(response.Message, ""), "")
         End Select
     End Function
 
     ''' <summary>The caller's word on the certificate. A fingerprint the caller named must be the one presented, also for a
     ''' certificate the system trusts; without one, only a certificate the system trusts or the string pinned goes on.</summary>
-    Friend Function TrustRefusal(flow As AccountSignInFlow, named As String) As ParseRefusal
+    Friend Function TrustRefusal(flow As AccountSignInFlow, named As String) As AppCommandRefusal
         If Not String.IsNullOrEmpty(named) Then
             If Not String.Equals(named, flow.Probe.Fingerprint, StringComparison.Ordinal) Then Return Bad("--fingerprint")
             flow.TrustTicked(True)
@@ -836,26 +835,26 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>True when an account CLI command changed the signed-in account state so an open Share Manager navigation rail must refresh.</summary>
-    Friend Function ShouldRefreshShell(answer As CommandResponse) As Boolean
-        If answer Is Nothing OrElse answer.ExitCode <> CommandExit.Done OrElse answer.Data Is Nothing Then Return False
-        Dim outcome As String = If(answer.Data.GetString("outcome"), "")
+    Friend Function ShouldRefreshShell(answer As AppCommandResponse) As Boolean
+        If answer Is Nothing OrElse answer.ExitCode <> AppExitCode.Done OrElse answer.Data Is Nothing Then Return False
+        Dim outcome As String = If(AppCommandsProtocol.GetString(answer.Data, "outcome"), "")
         Return String.Equals(outcome, ShareManagerCommandTable.AccountSignedIn, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ShareManagerCommandTable.AccountRegistered, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ShareManagerCommandTable.AccountSignedOut, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ShareManagerCommandTable.AccountDeleted, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ShareManagerCommandTable.AccountCleanupIncomplete, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ShareManagerCommandTable.AccountLinked, StringComparison.Ordinal) OrElse
-               (Not String.IsNullOrEmpty(answer.Data.GetString("mode")) AndAlso answer.Data.GetBool("changed", False))
+               (Not String.IsNullOrEmpty(AppCommandsProtocol.GetString(answer.Data, "mode")) AndAlso AppCommandsProtocol.GetBool(answer.Data, "changed", False))
     End Function
 
     ''' <summary>The server could not be reached or did not answer: <c>network</c>; everything the server said: <c>error</c>.</summary>
     Friend Function ReasonOf(message As ConnectionDiagnosisMessage) As String
-        If message Is Nothing Then Return CommandReasons.OperationFailed
+        If message Is Nothing Then Return AppCommandReason.[Error]
         For Each network As ConnectionDiagnosisMessage In {ConnectionDiagnosisMessages.UnreachableServer, ConnectionDiagnosisMessages.Unanswered,
                                                            ConnectionDiagnosisMessages.TlsFailed}
-            If String.Equals(message.Code, network.Code, StringComparison.Ordinal) Then Return CommandReasons.Network
+            If String.Equals(message.Code, network.Code, StringComparison.Ordinal) Then Return AppCommandReason.Network
         Next
-        Return CommandReasons.OperationFailed
+        Return AppCommandReason.[Error]
     End Function
 
     Private Function PolicyRefusal(password As String) As String
@@ -863,25 +862,25 @@ Friend Module ShareManagerAccountCli
         Return If(verdict = ExchangePasswordPolicy.Verdict.Accepted, Nothing, ExchangeJoinText.PolicyFailure(verdict))
     End Function
 
-    Private Function AccountData(outcome As String, Optional fingerprint As String = Nothing) As JsonObject
-        Dim data As New JsonObject()
-        data.Add("outcome", outcome)
-        If Not String.IsNullOrEmpty(fingerprint) Then data.Add("fingerprint", fingerprint)
+    Private Function AccountData(outcome As String, Optional fingerprint As String = Nothing) As AppJsonValue
+        Dim data As AppJsonValue = AppJsonValue.NewObject()
+        data.Add("outcome", AppJsonValue.Text(outcome))
+        If Not String.IsNullOrEmpty(fingerprint) Then data.Add("fingerprint", AppJsonValue.Text(fingerprint))
         Return data
     End Function
 
-    Private Function Answer(requestId As String, outcome As String) As CommandResponse
-        Return CommandResponse.Done(requestId, Localization.T("Вход выполнен"), AccountData(outcome))
+    Private Function Answer(requestId As String, outcome As String) As AppCommandResponse
+        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Вход выполнен"), AccountData(outcome))
     End Function
 
-    Private Function SignedOut(requestId As String, outcome As String, told As Boolean) As CommandResponse
-        Dim data As JsonObject = AccountData(outcome)
-        data.Add("serverTold", told)
-        Return CommandResponse.Done(requestId, Localization.T("Не подключено к серверу обмена."), data)
+    Private Function SignedOut(requestId As String, outcome As String, told As Boolean) As AppCommandResponse
+        Dim data As AppJsonValue = AccountData(outcome)
+        data.Add("serverTold", AppJsonValue.Flag(told))
+        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Не подключено к серверу обмена."), data)
     End Function
 
-    Private Function NotSetUp(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
+    Private Function NotSetUp(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, ShareManagerCommandText.ExchangeNotSetUp())
     End Function
 
     Private Function DeviceDisplayName(r As ExchangeDeviceRecord) As String
@@ -920,19 +919,16 @@ Friend Module ShareManagerAccountCli
     End Function
 
     ''' <summary>Formats the human-readable <c>exchange devices</c> text with program identity beside each device name (DN-3).</summary>
-    Friend Function FormatDevicesMessage(count As Integer, data As JsonObject) As String
+    Friend Function FormatDevicesMessage(count As Integer, data As AppJsonValue) As String
         Dim header As String = ShareManagerCommandText.ExchangeDevicesCount(count)
         If data Is Nothing Then Return header
-        Dim listValue As Object = Nothing
-        If Not data.TryGet("devices", listValue) Then Return header
-        Dim rows As List(Of Object) = TryCast(listValue, List(Of Object))
-        If rows Is Nothing OrElse rows.Count = 0 Then Return header
-        Dim lines As New List(Of String)(rows.Count + 1) From {header}
-        For Each rowObj As Object In rows
-            Dim row As JsonObject = TryCast(rowObj, JsonObject)
+        Dim rows As AppJsonValue = data.Find("devices")
+        If rows Is Nothing OrElse rows.Items.Count = 0 Then Return header
+        Dim lines As New List(Of String)(rows.Items.Count + 1) From {header}
+        For Each row As AppJsonValue In rows.Items
             If row Is Nothing Then Continue For
-            Dim display As String = FormatDeviceWithProgram(row.GetString("name"), row.GetString("product"))
-            Dim deviceId As String = If(row.GetString("deviceId"), "")
+            Dim display As String = FormatDeviceWithProgram(AppCommandsProtocol.GetString(row, "name"), AppCommandsProtocol.GetString(row, "product"))
+            Dim deviceId As String = If(AppCommandsProtocol.GetString(row, "deviceId"), "")
             If display.Length = 0 Then
                 display = deviceId
             ElseIf deviceId.Length > 0 Then
@@ -970,25 +966,32 @@ Friend Module ShareManagerAccountCli
         Return snapshot
     End Function
 
-    Private Function NotOffered(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
+    Private Function NotOffered(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NotRunning,
                                          Localization.T("Компонент недоступен. Проверьте установку приложения."))
     End Function
 
-    Private Function TimedOut(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.Timeout, ShareManagerCommandText.ForReason(CommandReasons.Timeout))
+    ''' <summary>FMSWIN-1446: the refusal of a link join in words; a reason without a sentence stays the token it was.</summary>
+    Private Function LinkFailureOrRaw(reason As String) As String
+        Dim why As String = LinkJoinFailureText.OfReason(reason)
+        If why.Length > 0 Then Return why
+        Return If(String.IsNullOrEmpty(reason), ShareManagerCommandText.Failed(), reason)
     End Function
 
-    Private Function Refuse(requestId As String, refusal As ParseRefusal) As CommandResponse
-        Return CommandResponse.ForReason(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
+    Private Function TimedOut(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Timeout, ShareManagerCommandText.ForReason(AppCommandReason.Timeout))
     End Function
 
-    Private Function Bad(token As String) As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = token}
+    Private Function Refuse(requestId As String, refusal As AppCommandRefusal) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, ShareManagerCommandText.ForRefusal(refusal))
     End Function
 
-    Private Function Missing(token As String) As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingArgument, .Token = token}
+    Private Function Bad(token As String) As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, token, Nothing, AppExitCode.Usage)
+    End Function
+
+    Private Function Missing(token As String) As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingArgument, token, Nothing, AppExitCode.Usage)
     End Function
 
     ''' <summary>A relative path is the caller's, never this process's. "" for one that cannot be a path.</summary>

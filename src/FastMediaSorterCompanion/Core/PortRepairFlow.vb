@@ -17,8 +17,7 @@ Friend Module PortRepairFlow
     Friend Async Function RunAsync(session As IShellSession, ct As CancellationToken,
                                    Optional portOverride As Integer = 0,
                                    Optional confirm As Func(Of String, Boolean) = Nothing) As Task(Of Boolean)
-        Dim port As Integer = If(portOverride > 0, portOverride, ManagerSnapshotService.Instance.Current.Counters.Port)
-        If port <= 0 Then Return False
+        Dim port As Integer = Math.Max(0, If(portOverride > 0, portOverride, ManagerSnapshotService.Instance.Current.Counters.Port))
         If Interlocked.CompareExchange(_running, 1, 0) <> 0 Then Return False
 
         Dim ok As Boolean = False

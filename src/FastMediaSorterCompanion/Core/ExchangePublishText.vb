@@ -1,5 +1,6 @@
 ﻿Option Strict On
 
+Imports System.Collections.Generic
 Imports System.Linq
 
 ' Ticket 170 T-2/T-4/T-6: the words and the pure decision of what the producer rows show. The group is built by
@@ -202,6 +203,15 @@ Friend NotInheritable Class ExchangePublishText
         Return Localization.TF("Опубликовано папок: {0} из {1}.", published, total)
     End Function
 
+    Friend Shared Function StatePersonalOpen(names As IEnumerable(Of String)) As String
+        Dim joined As String = String.Join(", ", If(names, Array.Empty(Of String)()).Where(Function(n) Not String.IsNullOrWhiteSpace(n)))
+        Return Localization.TF("Ваши устройства могут открывать: {0}", joined)
+    End Function
+
+    Friend Shared Function StatePersonalNone() As String
+        Return Localization.T("Ваши устройства пока ничего не открывают.")
+    End Function
+
     Friend Shared Function RowState(row As ExchangePublishRow) As String
         Select Case row.State
             Case ExchangePublishState.Published
@@ -249,6 +259,10 @@ Friend NotInheritable Class ExchangePublishModel
     ''' <summary>The whole group exists only for a configured account (no account, no row - the dormant rule).</summary>
     Public ShowGroup As Boolean
     Public PublishChecked As Boolean
+    ''' <summary>False in personal mode, where linking publishes the offered list automatically without the manual toggle.</summary>
+    Public ShowPublishToggle As Boolean = True
+    Public ShowPersonalSummary As Boolean
+    Public PersonalOpenNames As IReadOnlyList(Of String) = Array.Empty(Of String)()
     Public ThirdPartyChecked As Boolean
     ''' <summary>The third-party option is offered only while publication is on (it rides on a published resource).</summary>
     Public ShowThirdParty As Boolean
@@ -260,13 +274,53 @@ Friend NotInheritable Class ExchangePublishModel
     Public ShowShares As Boolean
     Public ShowLinkBlock As Boolean
 
-    Friend Shared Function Build(configured As Boolean, online As Boolean, publish As Boolean, thirdParty As Boolean, snapshot As ExchangePublishSnapshot) As ExchangePublishModel
+    Friend Shared Function Build(configured As Boolean, online As Boolean, publish As Boolean, thirdParty As Boolean,
+                                 snapshot As ExchangePublishSnapshot,
+                                 Optional personalActive As Boolean = False,
+                                 Optional personalOpenNames As IReadOnlyList(Of String) = Nothing) As ExchangePublishModel
         Dim m As New ExchangePublishModel()
         If Not configured Then Return m
         m.ShowGroup = True
-        m.PublishChecked = publish
         m.ThirdPartyChecked = thirdParty
         m.ShowThirdParty = publish
+
+        If personalActive Then
+            m.ShowPublishToggle = False
+            m.ShowPersonalSummary = True
+            m.PublishChecked = True
+            Dim openList As IReadOnlyList(Of String) = If(personalOpenNames, Array.Empty(Of String)()).
+                Where(Function(n) Not String.IsNullOrWhiteSpace(n)).
+                ToArray()
+            If openList.Count = 0 AndAlso snapshot IsNot Nothing AndAlso snapshot.Block = ExchangePublishBlock.None AndAlso snapshot.Rows.Count > 0 Then
+                openList = snapshot.Rows.Where(Function(r) r.State = ExchangePublishState.Published).
+                    Select(Function(r) r.DisplayName).
+                    Where(Function(n) Not String.IsNullOrWhiteSpace(n)).
+                    ToArray()
+            End If
+            m.PersonalOpenNames = openList
+            If Not online Then
+                m.Phase = ExchangePublishPhase.Blocked
+                m.StateLine = ExchangePublishText.StateNotConnected()
+            ElseIf snapshot Is Nothing OrElse snapshot.Block = ExchangePublishBlock.Off Then
+                m.Phase = ExchangePublishPhase.Applying
+                m.StateLine = ExchangePublishText.StateApplying()
+            ElseIf snapshot.Block = ExchangePublishBlock.None Then
+                m.Phase = ExchangePublishPhase.Published
+                m.StateLine = If(openList.Count > 0, ExchangePublishText.StatePersonalOpen(openList), ExchangePublishText.StatePersonalNone())
+            Else
+                m.Phase = ExchangePublishPhase.Blocked
+                m.StateLine = ExchangePublishText.StateBlocked(snapshot.Block)
+            End If
+            If thirdParty AndAlso publish AndAlso online AndAlso snapshot IsNot Nothing AndAlso snapshot.Block = ExchangePublishBlock.None Then
+                m.ShowEndpoint = True
+                m.EndpointLine = If(snapshot.ThirdPartyEndpoint.Length > 0, ExchangePublishText.ThirdPartyEndpointLine(snapshot.ThirdPartyEndpoint), ExchangePublishText.ThirdPartyWaiting())
+            End If
+            m.ShowShares = online AndAlso snapshot IsNot Nothing AndAlso snapshot.Block = ExchangePublishBlock.None AndAlso snapshot.Rows.Count > 0
+            m.ShowLinkBlock = m.ShowShares
+            Return m
+        End If
+
+        m.PublishChecked = publish
         Dim hasExplicitSnapshot As Boolean = snapshot IsNot Nothing AndAlso (snapshot.Block <> ExchangePublishBlock.Off OrElse snapshot.Rows.Count > 0)
         If Not publish AndAlso Not hasExplicitSnapshot Then Return m
 

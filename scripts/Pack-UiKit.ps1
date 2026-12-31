@@ -45,6 +45,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\KitPackImmutability.ps1')
 . (Join-Path $PSScriptRoot 'lib\KitLibraryGate.ps1')
+. (Join-Path $PSScriptRoot 'lib\Freshness.ps1')
 if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 
 trap {
@@ -139,6 +140,8 @@ $baselineMsBuildArgs = @($baselineRes.MsBuildArgs)
 $stageDir = Join-Path $logDir ("pack-uikit-stage-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $inspectScratch = Join-Path $logDir ("pack-uikit-inspect-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $commit = $null
+# Taken before the build, so an edit during the pack reads as stale afterwards (FMSWIN-1617).
+$sourceStamp = ConvertTo-KitStampText (Get-KitSourceStamp $Root)
 $packageVersion = Get-NuGetVersion $expectedVersion
 $nupkgName = "Sza.UiKit.$packageVersion.nupkg"
 try {
@@ -236,6 +239,7 @@ try {
     Remove-FileDoItem -Path $stageDir -Permanent -IgnoreErrors
 }
 $hash = $commit.Sha256
+[void](Write-FileDoText -Path (Join-Path $feed "$nupkgName.sources") -Text $sourceStamp -Encoding 'utf-8' -Replace)
 
 # 5. the gallery application (FMSWIN-0576 criterion 6): one framework-dependent single-file exe,
 #    placed beside the package with the glyph set it loads through the host

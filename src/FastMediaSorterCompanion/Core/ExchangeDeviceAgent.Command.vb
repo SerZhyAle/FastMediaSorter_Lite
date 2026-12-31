@@ -43,6 +43,10 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' by requestId inside the carrier that sent). Guarded by <c>_gate</c>.</summary>
     Private _commandCarrier As ExchangeSessionCommandCarrier
     Private _commandCarrierSession As ExchangeControlSession
+    ''' <summary>FMSWIN-1514: lazy peer-copy job coordinator and publisher unshare subscription. Guarded by <c>_gate</c>.</summary>
+    Private _peerCopyJobs As SharePeerCopyJobs
+    Private _peerCopyHostAdapter As IRemotePeerCopyHost
+    Private _hookedPeerCopyPublisher As ExchangePublisher
 
     ''' <summary>True when the program wired a verb runner: only then does the agent take part in remote commands at all.</summary>
     Friend Function TakesRemoteCommands() As Boolean
@@ -73,6 +77,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             .Switch = If(_ports.CommandSwitch, ExchangeCommandSwitches.Off),
             .AccessMode = If(_ports.AccessMode, ExchangeAccessModes.StrictOnly),
             .IsPersonalCircleMember = Function(devId) IsVerifiedCircleMember(devId),
+            .EvaluatePersonalCircleMember = Function(devId, expectedKeyId) EvaluateCircleMemberPermission(devId, expectedKeyId),
             .Runner = _ports.CommandRunner,
             .Prompt = _ports.CommandPrompt,
             .Log = _ports.Log,
@@ -287,6 +292,7 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
     ''' <summary>The exchange account was left: server-carrier grants and the server ring go with it, while Drive-carrier grants
     ''' (<see cref="DriveCommandEntryId"/>) and the Drive ring stay intact. The person's own log stays.</summary>
     Private Sub ForgetCommandFiles()
+        DisposePeerCopyJobs()
         DisposeServerCommandTarget()
         RemoveGrantEntry(CommandEntryId)
         Dim folder As String = CommandFolder()
@@ -471,6 +477,180 @@ Partial Friend NotInheritable Class ExchangeDeviceAgent
             NotifyInheritedCommandDevices(inherited, markOnboarding:=False)
         End If
         Return saved
+    End Function
+
+    ' ---- direct peer-copy wiring (FMSWIN-1514, REMOTE-CONTROL 0.38 rule 38, DEVICE-EXCHANGE 1.54 item JU) ------
+
+    Private NotInheritable Class AgentPeerCopyHostAdapter
+        Implements IRemotePeerCopyHost
+
+        Private ReadOnly _agent As ExchangeDeviceAgent
+
+        Friend Sub New(agent As ExchangeDeviceAgent)
+            _agent = agent
+        End Sub
+
+        Public ReadOnly Property Jobs As SharePeerCopyJobs Implements IRemotePeerCopyHost.Jobs
+            Get
+                Return _agent.EnsurePeerCopyJobs()
+            End Get
+        End Property
+
+        Public ReadOnly Property AllowPush As Boolean Implements IRemotePeerCopyHost.AllowPush
+            Get
+                Return If(_agent._ports.PeerCopyJobsOptions Is Nothing, True, _agent._ports.PeerCopyJobsOptions.AllowPush)
+            End Get
+        End Property
+
+        Public Function CreateLocalCatalog() As ISharePeerCopyLocalRootCatalog Implements IRemotePeerCopyHost.CreateLocalCatalog
+            Return _agent.CreatePeerCopyLocalCatalog()
+        End Function
+
+        Public Function CreatePeerDirectoryContext(ByRef ownedKey As ExchangeDeviceKey) As SharePeerCopyPeerDirectoryContext Implements IRemotePeerCopyHost.CreatePeerDirectoryContext
+            Return _agent.CreatePeerCopyDirectoryContext(ownedKey)
+        End Function
+    End Class
+
+    Friend Function PeerCopyHost() As IRemotePeerCopyHost
+        SyncLock _gate
+            If _disposed Then Return Nothing
+            If _peerCopyHostAdapter Is Nothing Then _peerCopyHostAdapter = New AgentPeerCopyHostAdapter(Me)
+            Return _peerCopyHostAdapter
+        End SyncLock
+    End Function
+
+    Friend Function EnsurePeerCopyJobs() As SharePeerCopyJobs
+        HookPeerCopyPublisher()
+        SyncLock _gate
+            If _disposed Then Return Nothing
+            If _peerCopyJobs Is Nothing Then _peerCopyJobs = New SharePeerCopyJobs(_ports.PeerCopyJobsOptions)
+            Return _peerCopyJobs
+        End SyncLock
+    End Function
+
+    Private Sub HookPeerCopyPublisher()
+        Dim pub As ExchangePublisher = Publisher
+        If pub Is Nothing Then Return
+        SyncLock _gate
+            If _disposed OrElse Object.ReferenceEquals(_hookedPeerCopyPublisher, pub) Then Return
+            If _hookedPeerCopyPublisher IsNot Nothing Then
+                RemoveHandler _hookedPeerCopyPublisher.ResourceUnpublished, AddressOf OnPeerCopyResourceUnpublished
+                RemoveHandler _hookedPeerCopyPublisher.AllResourcesUnpublished, AddressOf OnPeerCopyAllResourcesUnpublished
+            End If
+            _hookedPeerCopyPublisher = pub
+            AddHandler pub.ResourceUnpublished, AddressOf OnPeerCopyResourceUnpublished
+            AddHandler pub.AllResourcesUnpublished, AddressOf OnPeerCopyAllResourcesUnpublished
+        End SyncLock
+    End Sub
+
+    Private Sub UnhookPeerCopyPublisher()
+        Dim pub As ExchangePublisher
+        SyncLock _gate
+            pub = _hookedPeerCopyPublisher
+            _hookedPeerCopyPublisher = Nothing
+        End SyncLock
+        If pub IsNot Nothing Then
+            RemoveHandler pub.ResourceUnpublished, AddressOf OnPeerCopyResourceUnpublished
+            RemoveHandler pub.AllResourcesUnpublished, AddressOf OnPeerCopyAllResourcesUnpublished
+        End If
+    End Sub
+
+    Private Sub OnPeerCopyResourceUnpublished(resourceId As String)
+        NotifyPeerCopyLocalRootUnshared(resourceId)
+    End Sub
+
+    Private Sub OnPeerCopyAllResourcesUnpublished()
+        NotifyPeerCopyLocalRootsChanged(Array.Empty(Of String)())
+    End Sub
+
+    Friend Sub NotifyPeerCopyLocalRootUnshared(resourceId As String)
+        Dim jobs As SharePeerCopyJobs
+        SyncLock _gate
+            jobs = _peerCopyJobs
+        End SyncLock
+        If jobs IsNot Nothing Then jobs.NotifyLocalRootUnshared(resourceId)
+    End Sub
+
+    Friend Sub NotifyPeerCopyLocalRootsChanged(activeResourceIds As IEnumerable(Of String))
+        Dim jobs As SharePeerCopyJobs
+        SyncLock _gate
+            jobs = _peerCopyJobs
+        End SyncLock
+        If jobs IsNot Nothing Then jobs.NotifyLocalRootsChanged(activeResourceIds)
+    End Sub
+
+    Friend Sub NotifyPeerCopyServedFoldersChanged(servedRoots As IReadOnlyList(Of ShareFolder))
+        Dim jobs As SharePeerCopyJobs
+        SyncLock _gate
+            jobs = _peerCopyJobs
+        End SyncLock
+        If jobs Is Nothing Then Return
+        Dim pub As ExchangePublisher = Publisher
+        Dim devId As String = _ports.Accounts.Load()?.DeviceId
+        If pub Is Nothing OrElse String.IsNullOrEmpty(devId) Then
+            jobs.NotifyLocalRootsChanged(Array.Empty(Of String)())
+            Return
+        End If
+        Dim state As ExchangeProducerState = pub.ProducerStore.Load(devId)
+        If state Is Nothing OrElse state.Entries Is Nothing OrElse servedRoots Is Nothing Then
+            jobs.NotifyLocalRootsChanged(Array.Empty(Of String)())
+            Return
+        End If
+        Dim servedNames As New HashSet(Of String)(StringComparer.Ordinal)
+        For Each f As ShareFolder In servedRoots
+            If f IsNot Nothing AndAlso f.IsFmsOwned AndAlso Not String.IsNullOrEmpty(f.name) Then
+                servedNames.Add(f.name)
+            End If
+        Next
+        Dim activeIds As New List(Of String)()
+        For Each pair As KeyValuePair(Of String, ExchangeProducerEntry) In state.Entries
+            If servedNames.Contains(pair.Key) AndAlso pair.Value IsNot Nothing AndAlso Not String.IsNullOrEmpty(pair.Value.ResourceId) Then
+                activeIds.Add(pair.Value.ResourceId)
+            End If
+        Next
+        jobs.NotifyLocalRootsChanged(activeIds)
+        jobs.RevalidateActiveJobs()
+    End Sub
+
+    Private Sub DisposePeerCopyJobs()
+        UnhookPeerCopyPublisher()
+        Dim jobs As SharePeerCopyJobs
+        SyncLock _gate
+            jobs = _peerCopyJobs
+            _peerCopyJobs = Nothing
+            _peerCopyHostAdapter = Nothing
+        End SyncLock
+        If jobs IsNot Nothing Then
+            Try : jobs.Dispose() : Catch : End Try
+        End If
+    End Sub
+
+    Private Function CreatePeerCopyLocalCatalog() As ISharePeerCopyLocalRootCatalog
+        Dim pub As ExchangePublisher = Publisher
+        Dim devId As String = _ports.Accounts.Load()?.DeviceId
+        Dim rootsReader As Func(Of IReadOnlyList(Of ShareFolder)) = _ports.GetLocalWorkerRoots
+        Return New SharePeerCopyLocalRootCatalog(
+            Function() If(pub Is Nothing OrElse String.IsNullOrEmpty(devId), Nothing, pub.ProducerStore.Load(devId)),
+            Function() If(rootsReader Is Nothing, Nothing, rootsReader.Invoke()))
+    End Function
+
+    Private Function CreatePeerCopyDirectoryContext(ByRef ownedKey As ExchangeDeviceKey) As SharePeerCopyPeerDirectoryContext
+        ownedKey = Nothing
+        Dim session As ExchangeControlSession
+        SyncLock _gate
+            session = _session
+        End SyncLock
+        If session Is Nothing OrElse Not session.Model.HasSnapshot Then Return Nothing
+        Dim account As ExchangeAccount = _ports.Accounts.Load()
+        If account Is Nothing OrElse String.IsNullOrEmpty(account.DeviceId) Then Return Nothing
+        Dim loadedKey As ExchangeDeviceKey = KeyStore().TryLoad(account.DeviceId)
+        If loadedKey Is Nothing Then Return Nothing
+        ownedKey = loadedKey
+        Dim snapshot As ExchangeDirectorySnapshot = session.Model.Snapshot()
+        Dim mode As RemoteControlAccessMode = If(_ports.AccessMode Is Nothing, RemoteControlAccessMode.Strict, _ports.AccessMode.Mode)
+        Dim pinStore As New SharePeerCopyPinStore(CommandFolder())
+        Return New SharePeerCopyPeerDirectoryContext(
+            CommandEntryId, snapshot, session.Sealed, TrustStore(), loadedKey, mode = RemoteControlAccessMode.Personal, pinStore)
     End Function
 
 End Class

@@ -9,12 +9,20 @@ Imports System.IO
 Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
 Imports Xunit
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Unit tests for <see cref="ShareManagerFileCli"/> (FMSWIN-0801):
 ''' unambiguous/ambiguous device matching, CLI argument validation, and wait timeout calculation.
 ''' </summary>
 Public Class ShareManagerFileCliTests
+
+    Private Shared Function ParseKit(words As String(), ByRef parsed As AppParsedCommand) As AppCommandRefusal
+        Dim result As AppCommandParseResult = AppCommandParser.Parse(
+            ShareManagerCommandTable.BuildForParse(), words, AppCommandsProtocol.FmsParseOptions)
+        parsed = result.Parsed
+        Return result.Refusal
+    End Function
 
     Private Shared Function Dev(id As String, name As String, Optional product As String = "fms-windows") As ExchangeDeviceRecord
         Return New ExchangeDeviceRecord("{}", id, name, product, "1.0", "Windows", New String() {"file-inbox"}, "online", "")
@@ -80,26 +88,25 @@ Public Class ShareManagerFileCliTests
             File.WriteAllText(f1, "1")
             File.WriteAllText(f2, "2")
 
-            Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
-            Dim parsed As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"file", "send", "--device", "Phone", "--file", "a.txt", "--file", f2, "--wait", "--timeout", "120"}, manifest, parsed))
+            Dim parsed As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"file", "send", "--device", "Phone", "--file", "a.txt", "--file", f2, "--wait", "--timeout", "120"}, parsed))
 
-            Dim refusal As ParseRefusal = Nothing
+            Dim refusal As AppCommandRefusal = Nothing
             Assert.True(ShareManagerFileCli.ValidateArguments(parsed, refusal, tmpDir))
             Assert.Null(refusal)
             Assert.Equal(150000L, ShareManagerFileCli.ClientWaitBoundMs(parsed))
 
             ' Missing file refused
-            Dim missingParsed As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"file", "send", "--device", "Phone", "--file", "missing.txt"}, manifest, missingParsed))
+            Dim missingParsed As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"file", "send", "--device", "Phone", "--file", "missing.txt"}, missingParsed))
             Assert.False(ShareManagerFileCli.ValidateArguments(missingParsed, refusal, tmpDir))
-            Assert.Equal("--file", refusal.Token)
+            Assert.Equal("--file", refusal.OffendingWord)
 
             ' Directory refused
-            Dim dirParsed As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"file", "send", "--device", "Phone", "--file", tmpDir}, manifest, dirParsed))
+            Dim dirParsed As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"file", "send", "--device", "Phone", "--file", tmpDir}, dirParsed))
             Assert.False(ShareManagerFileCli.ValidateArguments(dirParsed, refusal, tmpDir))
-            Assert.Equal("--file", refusal.Token)
+            Assert.Equal("--file", refusal.OffendingWord)
 
             ' >100 --file refused
             Dim manyArgs As New List(Of String) From {"file", "send", "--device", "Phone"}
@@ -107,27 +114,27 @@ Public Class ShareManagerFileCliTests
                 manyArgs.Add("--file")
                 manyArgs.Add("a.txt")
             Next
-            Dim manyParsed As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse(manyArgs.ToArray(), manifest, manyParsed))
+            Dim manyParsed As AppParsedCommand = Nothing
+            Assert.Null(ParseKit(manyArgs.ToArray(), manyParsed))
             Assert.False(ShareManagerFileCli.ValidateArguments(manyParsed, refusal, tmpDir))
-            Assert.Equal("--file", refusal.Token)
+            Assert.Equal("--file", refusal.OffendingWord)
 
             ' Out-of-range timeout refused
-            Dim badTimeoutParsed As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"file", "send", "--device", "Phone", "--file", "a.txt", "--timeout", "0"}, manifest, badTimeoutParsed))
+            Dim badTimeoutParsed As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"file", "send", "--device", "Phone", "--file", "a.txt", "--timeout", "0"}, badTimeoutParsed))
             Assert.False(ShareManagerFileCli.ValidateArguments(badTimeoutParsed, refusal, tmpDir))
-            Assert.Equal("--timeout", refusal.Token)
+            Assert.Equal("--timeout", refusal.OffendingWord)
 
             ' file cancel ID validation
             Dim tid As String = ExchangeIds.NewId()
-            Dim cancelOk As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"file", "cancel", tid}, manifest, cancelOk))
+            Dim cancelOk As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"file", "cancel", tid}, cancelOk))
             Assert.True(ShareManagerFileCli.ValidateArguments(cancelOk, refusal, tmpDir))
 
-            Dim cancelBad As ParsedCommand = Nothing
-            Assert.Null(CommandLineParser.Parse({"file", "cancel", "short"}, manifest, cancelBad))
+            Dim cancelBad As AppParsedCommand = Nothing
+            Assert.Null(ParseKit({"file", "cancel", "short"}, cancelBad))
             Assert.False(ShareManagerFileCli.ValidateArguments(cancelBad, refusal, tmpDir))
-            Assert.Equal("transfer-id", refusal.Token)
+            Assert.Equal("transfer-id", refusal.OffendingWord)
         Finally
             Try : Directory.Delete(tmpDir, True) : Catch : End Try
         End Try

@@ -100,10 +100,13 @@ Friend NotInheritable Class ExchangeCircleSecretPayload
     Public ReadOnly Epoch As UInteger
     Public ReadOnly PrevEpoch As UInteger
     Public ReadOnly RemovedDeviceIds As IReadOnlyList(Of String)
+    ''' <summary>Optional 43-char base64url HMAC-SHA256 proof under prevCircleSecret (DEVICE-EXCHANGE 1.53 item JQ).</summary>
+    Public ReadOnly PrevProof As String
     Public ReadOnly IssuedAt As String
 
     Public Sub New(version As Integer, circleId As String, epoch As UInteger, prevEpoch As UInteger,
-                   circleSecret As Byte(), removedDeviceIds As IReadOnlyList(Of String), issuedAt As String)
+                   circleSecret As Byte(), removedDeviceIds As IReadOnlyList(Of String), issuedAt As String,
+                   Optional prevProof As String = "")
         Me.Version = version
         Me.CircleId = If(circleId, "")
         Me.Epoch = epoch
@@ -113,6 +116,7 @@ Friend NotInheritable Class ExchangeCircleSecretPayload
             Buffer.BlockCopy(circleSecret, 0, _circleSecret, 0, circleSecret.Length)
         End If
         Me.RemovedDeviceIds = If(removedDeviceIds, Array.Empty(Of String)())
+        Me.PrevProof = If(prevProof, "")
         Me.IssuedAt = If(issuedAt, "")
     End Sub
 
@@ -421,6 +425,10 @@ Friend NotInheritable Class ExchangeCircleBoxes
                 w.Text(removedId)
             Next
             w.EndArray()
+            If payload.PrevProof.Length > 0 Then
+                w.Name("prevProof")
+                w.Text(payload.PrevProof)
+            End If
             w.Name("issuedAt")
             w.Text(payload.IssuedAt)
             w.EndObject()
@@ -541,9 +549,15 @@ Friend NotInheritable Class ExchangeCircleBoxes
         If payload.PrevEpoch >= payload.Epoch Then Return False
         If Not IsValidIssuedAt(payload.IssuedAt) Then Return False
         If payload.RemovedDeviceIds Is Nothing OrElse payload.RemovedDeviceIds.Count > ExchangeCircleConstants.MaxRemovedDeviceIds Then Return False
+        Dim seenRemoved As New HashSet(Of String)(StringComparer.Ordinal)
         For Each rId As String In payload.RemovedDeviceIds
             If String.IsNullOrWhiteSpace(rId) Then Return False
+            If Not seenRemoved.Add(rId) Then Return False
         Next
+        If payload.PrevProof.Length > 0 Then
+            Dim proofRaw As Byte() = Nothing
+            If Not ExchangeCircleCrypto.TryDecodeBase64Url(payload.PrevProof, ExchangeCircleConstants.HashBytes, proofRaw) Then Return False
+        End If
         Return True
     End Function
 
@@ -603,6 +617,8 @@ Friend NotInheritable Class ExchangeCircleBoxes
             End Using
         Catch ex As JsonException
             Return False
+        Catch ex As InvalidOperationException
+            Return False
         Finally
             If secret IsNot Nothing Then CryptographicOperations.ZeroMemory(secret)
         End Try
@@ -649,7 +665,15 @@ Friend NotInheritable Class ExchangeCircleBoxes
                     removed.Add(id)
                 Next
 
-                Dim candidate As New ExchangeCircleSecretPayload(v, circleId, epoch, prevEpoch, secret, removed.AsReadOnly(), issuedAt)
+                Dim prevProof As String = ""
+                Dim prevProofEl As JsonElement = Nothing
+                If root.TryGetProperty("prevProof", prevProofEl) Then
+                    If prevProofEl.ValueKind <> JsonValueKind.String Then Return False
+                    prevProof = If(prevProofEl.GetString(), "")
+                    If prevProof.Length = 0 Then Return False
+                End If
+
+                Dim candidate As New ExchangeCircleSecretPayload(v, circleId, epoch, prevEpoch, secret, removed.AsReadOnly(), issuedAt, prevProof)
                 If Not IsValidSecretPayload(candidate) Then
                     candidate.Dispose()
                     Return False
@@ -659,6 +683,8 @@ Friend NotInheritable Class ExchangeCircleBoxes
             End Using
         Catch ex As JsonException
             Return False
+        Catch ex As InvalidOperationException
+            Return False
         Finally
             If secret IsNot Nothing Then CryptographicOperations.ZeroMemory(secret)
         End Try
@@ -667,8 +693,12 @@ Friend NotInheritable Class ExchangeCircleBoxes
     Private Shared Function TryGetString(root As JsonElement, name As String, ByRef value As String) As Boolean
         value = ""
         Dim el As JsonElement = Nothing
-        If Not root.TryGetProperty(name, el) OrElse el.ValueKind <> JsonValueKind.String Then Return False
-        value = If(el.GetString(), "")
+        Try
+            If Not root.TryGetProperty(name, el) OrElse el.ValueKind <> JsonValueKind.String Then Return False
+            value = If(el.GetString(), "")
+        Catch ex As InvalidOperationException
+            Return False
+        End Try
         Return value.Length > 0
     End Function
 

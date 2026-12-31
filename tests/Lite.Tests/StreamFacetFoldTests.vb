@@ -16,8 +16,8 @@ Namespace Lite.Tests
 
     ''' <summary>
     ''' STREAM-BANK rule 14 (item O) and item P: the closed <c>language</c> and <c>country</c> value sets of the stream
-    ''' catalogue, the catalog's golden vectors replayed against this producer's fold, the generated table source held to
-    ''' the vendored files it came from, and the reader and producer held to both (ticket L0329).
+    ''' catalogue, the catalog's golden vectors replayed against this producer's fold (backed by <c>Sza.StreamsKit</c>),
+    ''' and the reader and producer held to both (ticket L0329; migrated in FMSWIN-1361).
     ''' The vendored files, their digests and the open question whether they are the published artifact are in
     ''' TestData\stream-facets\PROVENANCE.txt.
     ''' </summary>
@@ -64,15 +64,6 @@ Namespace Lite.Tests
                 End Using
                 Assert.True(provenance.Contains("  " & actual & "  " & fileName), fileName & " does not match the digest in PROVENANCE.txt")
             Next
-        End Sub
-
-        <Fact>
-        Public Sub The_generated_tables_equal_the_vendored_files_row_for_row()
-            Assert.Equal(SourceRows("facet-language-vocabulary.tsv", 4, "name"), StreamFacetTables.LanguageVocabulary)
-            Assert.Equal(SourceRows("facet-language-aliases.tsv", 2, "alias"), StreamFacetTables.LanguageAliases)
-            Assert.Equal(SourceRows("facet-country-assigned.tsv", 1, "code"), StreamFacetTables.CountryAssigned)
-            Assert.Equal(SourceRows("facet-country-aliases.tsv", 2, "alias"), StreamFacetTables.CountryAliases)
-            Assert.Equal(SourceRows("facet-country-names.tsv", 2, "name"), StreamFacetTables.CountryNames)
         End Sub
 
         ' ------------------------------------------------------------------------------ the vectors --
@@ -143,47 +134,10 @@ Namespace Lite.Tests
 
         ' ------------------------------------------------------------------------------ the tables --
 
-        ''' <summary>The canonical names are what the fold returns and the validator compares, so they are their own fold.</summary>
-        <Fact>
-        Public Sub Every_vocabulary_name_is_its_own_fold_and_the_fold_is_stable()
-            For Each row As String In StreamFacetTables.LanguageVocabulary
-                Dim name As String = row.Split("|"c)(0)
-                Assert.Equal(name, StreamFacetFold.FoldKey(name))
-            Next
-            For Each table As String() In New String()() {
-                StreamFacetTables.LanguageAliases, StreamFacetTables.CountryAliases, StreamFacetTables.CountryNames}
-                For Each row As String In table
-                    Dim once As String = StreamFacetFold.FoldKey(row.Split("|"c)(0))
-                    Assert.Equal(once, StreamFacetFold.FoldKey(once))
-                Next
-            Next
-        End Sub
-
-        ''' <summary>Two rows whose keys are one key after the fold must say the same thing, or "first row wins" would be a hidden choice.</summary>
-        <Fact>
-        Public Sub No_two_keys_of_one_table_fold_together_with_different_targets()
-            Dim clashes As New List(Of String)()
-            For Each table As String() In New String()() {
-                StreamFacetTables.LanguageAliases, StreamFacetTables.CountryAliases, StreamFacetTables.CountryNames}
-                Dim targetOf As New Dictionary(Of String, String)(StringComparer.Ordinal)
-                For Each row As String In table
-                    Dim f As String() = row.Split("|"c)
-                    Dim key As String = StreamFacetFold.FoldKey(f(0))
-                    Dim seen As String = Nothing
-                    If targetOf.TryGetValue(key, seen) Then
-                        If seen <> f(1) Then clashes.Add("[" & f(0) & "] -> " & f(1) & " but another spelling of it -> " & seen)
-                    Else
-                        targetOf.Add(key, f(1))
-                    End If
-                Next
-            Next
-            Assert.True(clashes.Count = 0, String.Join(Environment.NewLine, clashes))
-        End Sub
-
         <Fact>
         Public Sub Every_language_alias_resolves_to_its_target_when_it_stands_alone()
             Dim misses As New List(Of String)()
-            For Each row As String In StreamFacetTables.LanguageAliases
+            For Each row As String In SourceRows("facet-language-aliases.tsv", 2, "alias")
                 Dim f As String() = row.Split("|"c)
                 Dim actual As String = StreamFacetFold.FoldLanguage(f(0))
                 If actual <> f(1) Then misses.Add("alias [" & f(0) & "] gave [" & actual & "], not [" & f(1) & "]")
@@ -193,19 +147,19 @@ Namespace Lite.Tests
 
         <Fact>
         Public Sub Every_country_alias_and_every_unshadowed_name_resolves_to_its_code_or_to_blank()
-            Dim assigned As New HashSet(Of String)(StreamFacetTables.CountryAssigned, StringComparer.Ordinal)
+            Dim assigned As New HashSet(Of String)(SourceRows("facet-country-assigned.tsv", 1, "code"), StringComparer.Ordinal)
             Dim aliasKeys As New HashSet(Of String)(StringComparer.Ordinal)
             Dim misses As New List(Of String)()
 
-            For Each row As String In StreamFacetTables.CountryAliases
+            For Each row As String In SourceRows("facet-country-aliases.tsv", 2, "alias")
                 Dim f As String() = row.Split("|"c)
-                aliasKeys.Add(StreamFacetFold.FoldKey(f(0)))
+                aliasKeys.Add(TestFoldKey(f(0)))
                 Dim expected As String = If(assigned.Contains(f(1)), f(1), "")
                 If StreamFacetFold.FoldCountry(f(0)) <> expected Then misses.Add("alias [" & f(0) & "] gave [" & StreamFacetFold.FoldCountry(f(0)) & "], not [" & expected & "]")
             Next
-            For Each row As String In StreamFacetTables.CountryNames
+            For Each row As String In SourceRows("facet-country-names.tsv", 2, "name")
                 Dim f As String() = row.Split("|"c)
-                If aliasKeys.Contains(StreamFacetFold.FoldKey(f(0))) Then Continue For
+                If aliasKeys.Contains(TestFoldKey(f(0))) Then Continue For
                 Dim expected As String = If(assigned.Contains(f(1)), f(1), "")
                 If StreamFacetFold.FoldCountry(f(0)) <> expected Then misses.Add("name [" & f(0) & "] gave [" & StreamFacetFold.FoldCountry(f(0)) & "], not [" & expected & "]")
             Next
@@ -221,8 +175,8 @@ Namespace Lite.Tests
 
         <Fact>
         Public Sub Alias_targets_are_vocabulary_names_and_no_alias_shadows_a_name()
-            Dim names As New HashSet(Of String)(StreamFacetTables.LanguageVocabulary.Select(Function(r) r.Split("|"c)(0)), StringComparer.Ordinal)
-            For Each row As String In StreamFacetTables.LanguageAliases
+            Dim names As New HashSet(Of String)(SourceRows("facet-language-vocabulary.tsv", 4, "name").Select(Function(r) r.Split("|"c)(0)), StringComparer.Ordinal)
+            For Each row As String In SourceRows("facet-language-aliases.tsv", 2, "alias")
                 Dim f As String() = row.Split("|"c)
                 Assert.False(names.Contains(f(0)), "alias [" & f(0) & "] is itself a vocabulary name")
                 For Each target As String In f(1).Split(","c)
@@ -234,7 +188,7 @@ Namespace Lite.Tests
         <Fact>
         Public Sub No_language_code_belongs_to_two_languages()
             Dim owner As New Dictionary(Of String, String)(StringComparer.Ordinal)
-            For Each row As String In StreamFacetTables.LanguageVocabulary
+            For Each row As String In SourceRows("facet-language-vocabulary.tsv", 4, "name")
                 Dim f As String() = row.Split("|"c)
                 Dim codes As New List(Of String)()
                 codes.Add(f(1))
@@ -253,17 +207,17 @@ Namespace Lite.Tests
 
         <Fact>
         Public Sub Country_alias_targets_are_assigned_and_name_targets_are_assigned_or_not_a_country()
-            Dim assigned As New HashSet(Of String)(StreamFacetTables.CountryAssigned, StringComparer.Ordinal)
+            Dim assigned As New HashSet(Of String)(SourceRows("facet-country-assigned.tsv", 1, "code"), StringComparer.Ordinal)
             Assert.Equal(249, assigned.Count)
 
-            For Each row As String In StreamFacetTables.CountryAliases
+            For Each row As String In SourceRows("facet-country-aliases.tsv", 2, "alias")
                 Dim f As String() = row.Split("|"c)
                 Assert.True(assigned.Contains(f(1)), "alias [" & f(0) & "] points at [" & f(1) & "], which is not assigned")
             Next
 
             ' The platform's region tables also name continents and regions (029, 419, 001) and Kosovo (XK):
             ' none of them is an assigned alpha-2 code, so the fold must make them blank.
-            For Each row As String In StreamFacetTables.CountryNames
+            For Each row As String In SourceRows("facet-country-names.tsv", 2, "name")
                 Dim f As String() = row.Split("|"c)
                 If Not assigned.Contains(f(1)) Then Assert.Equal("", StreamFacetFold.FoldCountry(f(0)))
             Next
@@ -391,8 +345,40 @@ Namespace Lite.Tests
             Return Assert.Single(M3uPlaylistReader.ReadPath(path).Rows)
         End Function
 
-        ''' <summary>The rows <c>scripts/Export-StreamFacetTables.ps1</c> makes of a vendored file: no comment, no header, padded
-        ''' to the column count, fields joined by a bar.</summary>
+        ''' <summary>Test-local key fold matching the alias-shadowing comparison rule (lower case, Latin diacritics stripped, dashes folded, NFC).</summary>
+        Private Shared Function TestFoldKey(text As String) As String
+            If String.IsNullOrEmpty(text) Then Return String.Empty
+            Dim decomposed As String = text.ToLowerInvariant().Normalize(NormalizationForm.FormD)
+            Dim sb As New StringBuilder(decomposed.Length)
+            Dim baseIsLatin As Boolean = False
+            Dim pendingSpace As Boolean = False
+            For Each c As Char In decomposed
+                Dim code As Integer = AscW(c)
+                If code >= &H300 AndAlso code <= &H36F Then
+                    If Not baseIsLatin Then sb.Append(c)
+                    Continue For
+                End If
+                If Char.IsWhiteSpace(c) Then
+                    If sb.Length > 0 Then pendingSpace = True
+                    baseIsLatin = False
+                    Continue For
+                End If
+                If pendingSpace Then
+                    sb.Append(" "c)
+                    pendingSpace = False
+                End If
+                If Char.GetUnicodeCategory(c) = Globalization.UnicodeCategory.DashPunctuation Then
+                    sb.Append("-"c)
+                Else
+                    sb.Append(c)
+                End If
+                baseIsLatin = (c >= "a"c AndAlso c <= "z"c) OrElse (c >= "A"c AndAlso c <= "Z"c) OrElse
+                              (c >= ChrW(&HC0) AndAlso c <= ChrW(&H24F)) OrElse (c >= ChrW(&H1E00) AndAlso c <= ChrW(&H1EFF))
+            Next
+            Return sb.ToString().Normalize(NormalizationForm.FormC)
+        End Function
+
+        ''' <summary>The rows of a vendored facet TSV file: no comment, no header, padded to the column count, fields joined by a bar.</summary>
         Private Shared Function SourceRows(fileName As String, columns As Integer, header As String) As String()
             Dim rows As New List(Of String)()
             Dim sawHeader As Boolean = False

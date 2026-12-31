@@ -23,7 +23,7 @@ Public Enum ConnectionDiagnosisStep
     ''' <summary>5. windows-public-network (network, windowsOnly): On the Windows computer, set this network to private.</summary>
     WindowsPublicNetwork = 5
 
-    ''' <summary>6. ip-family (any): Try another network (IPv4 or IPv6 availability).</summary>
+    ''' <summary>6. ip-family (any): Try another network.</summary>
     IpFamily = 6
 
     ''' <summary>7. server-internet (internet): From another network, check that the server answers from the internet.</summary>

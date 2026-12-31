@@ -14,6 +14,7 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot 'lib\Verdict.ps1')
 . (Join-Path $PSScriptRoot 'lib\FileDoCli.ps1')
 . (Join-Path $PSScriptRoot 'lib\InstallerPayloadSelection.ps1')
+. (Join-Path $PSScriptRoot 'lib\SharedRuntimeStaging.ps1')
 
 # An unexpected terminating error must still end in a verdict line: the release preflight reads a step
 # that prints none as COULD NOT VERIFY (CHECK-VERDICT), so a build that died would never say so.
@@ -124,6 +125,12 @@ if (-not $NoClean) {
     & (Join-Path $PSScriptRoot "Clean-Build.ps1") -Stage -Dist -Temp -KeepVersion $Version
 }
 
+# The kit comes prepacked from dist\nuget; a stale one is refused before the build (FMSWIN-1617).
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Test-InputFreshness.ps1') -Root $solutionDir
+if ($LASTEXITCODE -ne 0) {
+    throw "Test-InputFreshness exited with code $LASTEXITCODE."
+}
+
 & $nuget restore $solutionFile -NonInteractive
 if ($LASTEXITCODE -ne 0) {
     throw "NuGet restore failed with exit code $LASTEXITCODE."
@@ -174,8 +181,8 @@ Get-FileDoFiles -Path $releaseDir -ExcludeHidden |
         # development copy that build.ps1 deployed into bin\Release must not ride into the ZIP or
         # a setup.exe by luck. With the gate open the tree is staged below by
         # scripts\Stage-ExchangePayload.ps1; with it shut there is no exchange\ in the stage at all.
-        if ($relative -like 'exchange\*') { return }
-        if (Test-ExcludedLibVlcStagePath -RelativePath $relative) { return }
+        if ($relative -like 'app\*' -or $relative -like 'dotnet\*') { return }
+        if (-not (Test-InstallerStageFile -RelativePath $relative)) { return }
         $destination = Join-Path $stageDir $relative
         $destParent = Split-Path $destination -Parent
         if ($stageCreatedDirs.Add($destParent)) { [void](New-FileDoDirectory -Path $destParent) }
@@ -189,59 +196,39 @@ foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
     }
 }
 
-# The .NET 10 x64 mainline viewer (mirror of release.yml). msbuild above only
-# produced the net48 x86 sibling; this is the exe that carries the frozen name and
-# replaces the installed one. Self-contained single-file, so no runtime install.
-# The support trees it needs (libvlc\win-x64, x64\ tesseract natives, flags\) are
-# already in the staged bin\Release tree - but the publish output itself is NOT just
-# the exe: IncludeNativeLibrariesForSelfExtract is false, so Magick.Native-Q8-x64.dll
-# (the AVIF/HEIC/HEIF decoder) stays loose beside it. Staging the exe by name dropped
-# it, shipping a viewer that could not open the iPhone photos it advertises.
+# The .NET 10 x64 mainline viewer (mirror of release.yml). Framework-dependent multi-file
+# into app\, native libraries in root, WebView2 loader in webview2\win-x64\, LGPL bindings
+# in lib\net10\, and the compiled Win32 hostfxr launcher exe sharing dotnet\ with Companion.
 $modernProj = Join-Path $solutionDir "src\Modern\FastMediaSorter.Modern.vbproj"
 $modernOut  = Join-Path $stageDir "modern-publish-tmp"
-Write-Host "Publishing the .NET 10 x64 viewer (self-contained single-file).."
+Write-Host "Publishing the .NET 10 x64 viewer (framework-dependent shared runtime).."
 & dotnet publish $modernProj -c Release -r win-x64 -p:ReleaseVersion=$Version -o $modernOut -v minimal --nologo
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish (modern viewer) failed with exit code $LASTEXITCODE."
 }
 $modernExe = Join-Path $modernOut "FastMediaSorter_LITE.exe"
-if (-not (Test-FileDoPath -Path $modernExe)) {
-    throw "Modern viewer exe not found at $modernExe after publish."
-}
-Get-FileDoFiles -Path $modernOut -Depth 1 -ExcludeHidden |
-    Where-Object { [IO.Path]::GetExtension($_.name) -notin ".pdb", ".xml" } |
-    ForEach-Object { Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $stageDir $_.name) -Replace -Permanent }
-# Specification 275 section 9.2: the WebView2 loader sits in its own subfolder, not beside the exe.
-$loader = Join-Path $modernOut "webview2\win-x64\WebView2Loader.dll"
-if (-not (Test-FileDoPath -Path $loader)) { throw "The modern publish output has no webview2\win-x64\WebView2Loader.dll." }
-[void](New-FileDoDirectory -Path (Join-Path $stageDir "webview2\win-x64"))
-Copy-FileDoItem -Source $loader -Destination (Join-Path $stageDir "webview2\win-x64") -Replace -Permanent
-# FMSWIN-1266: keep LGPL LibVLCSharp bindings as separate loose files under lib\net10\.
-[void](New-FileDoDirectory -Path (Join-Path $stageDir "lib\net10"))
-foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
-    $bindingSrc = Join-Path $modernOut "lib\net10\$binding"
-    if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The modern publish output has no lib\net10\$binding." }
-    Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $stageDir "lib\net10\$binding") -Replace -Permanent
-}
+Build-SharedHostLauncher -RepoRoot $solutionDir -App Viewer -Version $Version -OutputExe $modernExe
+Copy-SharedManagedPublish -PublishDir $modernOut -TargetDir $stageDir -App Viewer
+Copy-FileDoItem -Source $modernExe -Destination (Join-Path $stageDir "FastMediaSorter_LITE.exe") -Replace -Permanent
 Remove-FileDoItem -Path $modernOut -Permanent -IgnoreErrors
 
 # Android Folder Share payload (mirror of release.yml): publish the Companion app
-# (Share Manager, net10) as a self-contained single-file exe next to the viewer exe,
-# and stage the committed Go worker under companion\. Both feed the installer's
-# `share` component and the portable ZIP.
+# (Share Manager, net10) framework-dependent into app\ plus the Win32 hostfxr launcher,
+# sharing one dotnet\ runtime folder with the viewer exe.
 $companionProj = Join-Path $solutionDir "src\FastMediaSorterCompanion\FastMediaSorterCompanion.vbproj"
 $companionOut  = Join-Path $stageDir "companion-publish-tmp"
-Write-Host "Publishing Companion (Share Manager, net10 self-contained).."
+Write-Host "Publishing Companion (Share Manager, net10 shared runtime).."
 & dotnet publish $companionProj -c Release -r win-x64 -p:ReleaseVersion=$Version -o $companionOut -v minimal --nologo
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish (Companion) failed with exit code $LASTEXITCODE."
 }
 $companionExe = Join-Path $companionOut "FastMediaSorterCompanion.exe"
-if (-not (Test-FileDoPath -Path $companionExe)) {
-    throw "Companion exe not found at $companionExe after publish."
-}
-Copy-FileDoItem -Source $companionExe -Destination $stageDir -Replace -Permanent
+Build-SharedHostLauncher -RepoRoot $solutionDir -App Companion -Version $Version -OutputExe $companionExe
+Copy-SharedManagedPublish -PublishDir $companionOut -TargetDir $stageDir -App Companion
+Copy-FileDoItem -Source $companionExe -Destination (Join-Path $stageDir "FastMediaSorterCompanion.exe") -Replace -Permanent
 Remove-FileDoItem -Path $companionOut -Permanent -IgnoreErrors
+
+Stage-SharedDotNetRuntime -Destination $stageDir | Out-Null
 
 $workerSrc = Join-Path $solutionDir "payload\companion"
 $worker    = Join-Path $workerSrc "fms-share-worker.exe"
@@ -270,6 +257,12 @@ if ($IncludeExchange) {
 # defines from this one record, and the Server stage is derived from it, so the pair cannot differ.
 $payloadManifest = New-InstallerPayloadManifest -Stage $stageDir -Version $Version -OcrModels best -Exchange ([bool]$IncludeExchange)
 $isccDefines = Get-InstallerIsccDefines -Manifest $payloadManifest
+
+# A viewer that does not start stops here, before the ZIP and both setups are packed (FMSWIN-1619).
+& pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Test-ViewerStartGate.ps1') -Path $stageDir
+if ($LASTEXITCODE -ne 0) {
+    Exit-Verdict 'Build-OfflineRelease' $(if ($LASTEXITCODE -eq 2) { 2 } else { 1 }) 'the staged viewer did not pass its start gate'
+}
 
 $zipName = "FastMediaSorter-$Version-windows-x64.zip"
 $zipPath = Join-Path $distDir $zipName
@@ -324,6 +317,8 @@ foreach ($extra in @("README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt")) {
 # The optional, unticked viewer component of the Server edition (ticket 132), taken from the
 # User stage above - this script is the free mirror of the release, so it requires it.
 & (Join-Path $PSScriptRoot "Stage-ServerViewerPayload.ps1") -UserStage $stageDir -Destination $serverStage -Version $Version -Require
+# Shared .NET 10 runtime and Companion app\ files (without duplicating viewer-only assemblies).
+Stage-SharedRuntimeForServerStage -UserStage $stageDir -Destination $serverStage
 # The same exchange binary as the User stage (gate open only): the two setups of one build never
 # differ in it.
 if ($IncludeExchange) {

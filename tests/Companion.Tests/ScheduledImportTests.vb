@@ -6,8 +6,9 @@ Imports System.Security.Cryptography
 Imports System.Text.Json.Nodes
 Imports System.Text.RegularExpressions
 Imports FastMediaSorterCompanion
-Imports CommandExit = FastMediaSorterCompanion.AppCommands.CommandExit
-Imports CommandResponse = FastMediaSorterCompanion.AppCommands.CommandResponse
+Imports AppExitCode = Sza.AppCommandsKit.AppExitCode
+Imports AppCommandResponse = FastMediaSorterCompanion.AppCommands.AppCommandResponse
+Imports Sza.AppCommandsKit
 Imports Xunit
 
 ''' <summary>
@@ -175,9 +176,9 @@ Public Class ScheduledImportTests
                 ScheduledHost.Start()
                 Assert.False(ScheduledHost.HasEnabledOperations())
                 Assert.Equal(ScheduledImportOutcome.NothingToImport, ScheduledHost.ImportLegacy())
-                Dim list As CommandResponse = ShareManagerObserve.ScheduleListResponse("r1")
+                Dim list As Sza.AppCommandsKit.AppCommandResponse = ShareManagerObserve.ScheduleListResponse("r1")
                 Assert.NotNull(list)
-                Assert.NotEqual(CommandExit.Done, list.ExitCode)
+                Assert.NotEqual(AppExitCode.Done, list.ExitCode)
                 Assert.Equal("", New ScheduledServices().BackupPassword(IdA))
                 Assert.False(Directory.Exists(store))
                 SameTree(oldBefore, Hashes(old))

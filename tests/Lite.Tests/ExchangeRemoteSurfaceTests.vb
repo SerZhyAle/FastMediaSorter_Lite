@@ -9,6 +9,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports Xunit
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' FMSWIN-0726 (REMOTE-CONTROL 0.15): pure unit tests for positional remote argument resolution,
@@ -62,7 +63,7 @@ Public Class ExchangeRemoteSurfaceTests
 
     <Fact>
     Public Sub TryArgWords_maps_positional_args_after_double_dash_and_keeps_named_options()
-        Dim shareManifest As CommandManifest = ShareManagerCommandTable.Build()
+        Dim shareManifest As AppCommandManifest = ShareManagerCommandTable.Build()
         Dim shareAddWords As New List(Of String)()
         Assert.True(RemoteCommandAnswers.TryArgWords("{""folder"":""D:\\Photos""}", shareManifest.Find("share add"), shareAddWords))
         Assert.Equal({"--", "D:\Photos"}, shareAddWords.ToArray())
@@ -75,7 +76,7 @@ Public Class ExchangeRemoteSurfaceTests
         Assert.True(RemoteCommandAnswers.TryArgWords("{""wait"":true,""target"":""Nightly""}", shareManifest.Find("schedule run"), scheduleRunWords))
         Assert.Equal({"--wait=true", "--", "Nightly"}, scheduleRunWords.ToArray())
 
-        Dim viewerManifest As CommandManifest = ViewerCommandTable.Build()
+        Dim viewerManifest As AppCommandManifest = ViewerCommandTable.Build()
         Dim openWords As New List(Of String)()
         Assert.True(RemoteCommandAnswers.TryArgWords("{""no-back"":true,""target"":""C:\\Media""}", viewerManifest.Find("open"), openWords))
         Assert.Equal({"--no-back=true", "--", "C:\Media"}, openWords.ToArray())
@@ -83,7 +84,7 @@ Public Class ExchangeRemoteSurfaceTests
 
     <Fact>
     Public Sub TryArgWords_rejects_unknown_argument_names_when_spec_is_supplied()
-        Dim shareManifest As CommandManifest = ShareManagerCommandTable.Build()
+        Dim shareManifest As AppCommandManifest = ShareManagerCommandTable.Build()
         Dim words As New List(Of String)()
         Assert.False(RemoteCommandAnswers.TryArgWords("{""unknownKey"":""val""}", shareManifest.Find("broadcast stop"), words))
         Assert.False(RemoteCommandAnswers.TryArgWords("[1,2]", shareManifest.Find("broadcast stop"), words))
@@ -104,10 +105,10 @@ Public Class ExchangeRemoteSurfaceTests
         Assert.Equal("ask", nonElevatedLookup("share list"))
         Assert.Equal("no-access", nonElevatedLookup("quit"))
 
-        Dim shareElevated As CommandManifest = RemoteVerbCatalogue.RemoteManifest(
+        Dim shareElevated As AppCommandManifest = RemoteVerbCatalogue.RemoteManifest(
             ShareManagerCommandTable.Build(),
             accessOf:=RemoteCommandAnswers.ApplyElevationPolicy(Function(v) "always", isElevated:=True))
-        For Each spec As CommandSpec In shareElevated.Commands
+        For Each spec As AppManifestCommand In shareElevated.Commands
             Dim expected As String = If(RemoteCommandAnswers.IsBlockedWhenElevated(spec.Name), "no-access", "always")
             Assert.Equal(expected, spec.Remote.Access)
         Next
@@ -118,10 +119,10 @@ Public Class ExchangeRemoteSurfaceTests
         Assert.Equal("always", shareElevated.Find("version").Remote.Access)
         Assert.Equal("always", shareElevated.Find("device status").Remote.Access)
 
-        Dim viewerElevated As CommandManifest = RemoteVerbCatalogue.RemoteManifest(
+        Dim viewerElevated As AppCommandManifest = RemoteVerbCatalogue.RemoteManifest(
             ViewerCommandTable.Build(),
             accessOf:=RemoteCommandAnswers.ApplyElevationPolicy(Function(v) "always", isElevated:=True))
-        For Each spec As CommandSpec In viewerElevated.Commands
+        For Each spec As AppManifestCommand In viewerElevated.Commands
             Dim expected As String = If(RemoteCommandAnswers.IsBlockedWhenElevated(spec.Name), "no-access", "always")
             Assert.Equal(expected, spec.Remote.Access)
         Next
@@ -136,29 +137,29 @@ Public Class ExchangeRemoteSurfaceTests
     <Fact>
     Public Sub ViewerExchangeObserve_exchange_status_and_resource_list_omit_secrets_and_emit_rule_29_fields()
         Dim sinceUtc As New DateTimeOffset(2026, 12, 13, 14, 2, 11, TimeSpan.Zero)
-        Dim configured As JsonObject = ViewerExchangeObserve.ExchangeStatusData(
+        Dim configured As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(
             2, 1, listening:=True, running:=True, server:="exchange.example.net:9443", connectedSinceUtc:=sinceUtc, receivingBroadcast:=True)
-        Assert.True(configured.GetBool("accountConfigured", False))
-        Assert.Equal(2, configured.GetInt("entryCount", 0))
-        Assert.Equal(1, configured.GetInt("onlineCount", 0))
-        Assert.Equal("online", configured.GetString("state"))
-        Assert.True(configured.GetBool("listening", False))
-        Assert.True(configured.GetBool("connected", False))
-        Assert.Equal("exchange.example.net:9443", configured.GetString("server"))
-        Assert.Equal("2026-12-13T14:02:11Z", configured.GetString("since"))
-        Assert.Equal("commands,receive", configured.GetString("functions"))
+        Assert.True(AppCommandsProtocol.GetBool(configured, "accountConfigured", False))
+        Assert.Equal(2, AppCommandsProtocol.GetInt(configured, "entryCount", 0))
+        Assert.Equal(1, AppCommandsProtocol.GetInt(configured, "onlineCount", 0))
+        Assert.Equal("online", AppCommandsProtocol.GetString(configured, "state"))
+        Assert.True(AppCommandsProtocol.GetBool(configured, "listening", False))
+        Assert.True(AppCommandsProtocol.GetBool(configured, "connected", False))
+        Assert.Equal("exchange.example.net:9443", AppCommandsProtocol.GetString(configured, "server"))
+        Assert.Equal("2026-12-13T14:02:11Z", AppCommandsProtocol.GetString(configured, "since"))
+        Assert.Equal("commands,receive", AppCommandsProtocol.GetString(configured, "functions"))
 
-        Dim empty As JsonObject = ViewerExchangeObserve.ExchangeStatusData(0, 0, listening:=False, running:=True)
-        Assert.False(empty.GetBool("accountConfigured", True))
-        Assert.Equal("not-configured", empty.GetString("state"))
-        Assert.False(empty.GetBool("connected", True))
-        Assert.Equal("", empty.GetString("server"))
-        Assert.Equal("", empty.GetString("since"))
-        Assert.Equal("", empty.GetString("functions"))
+        Dim empty As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(0, 0, listening:=False, running:=True)
+        Assert.False(AppCommandsProtocol.GetBool(empty, "accountConfigured", True))
+        Assert.Equal("not-configured", AppCommandsProtocol.GetString(empty, "state"))
+        Assert.False(AppCommandsProtocol.GetBool(empty, "connected", True))
+        Assert.Equal("", AppCommandsProtocol.GetString(empty, "server"))
+        Assert.Equal("", AppCommandsProtocol.GetString(empty, "since"))
+        Assert.Equal("", AppCommandsProtocol.GetString(empty, "functions"))
 
-        Dim resData As JsonObject = ViewerExchangeObserve.ResourceListData({
+        Dim resData As AppJsonValue = ViewerExchangeObserve.ResourceListData({
             New ViewerResourceSummary With {.Id = "res-1", .Name = "NAS Photos", .Kind = "sftp", .Origin = "manual", .IsReadOnly = True}})
-        Dim json As String = CommandJson.ToLine(resData)
+        Dim json As String = AppCommandsProtocol.ToJsonLine(resData)
         Assert.Contains("""id"":""res-1""", json)
         Assert.Contains("""name"":""NAS Photos""", json)
         Assert.Contains("""kind"":""sftp""", json)
@@ -180,47 +181,47 @@ Public Class ExchangeRemoteSurfaceTests
         }
 
         ' Without preferredEntryId: first live session in account order supplies both server and since.
-        Dim firstLive As JsonObject = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=True, running:=True)
-        Assert.True(firstLive.GetBool("connected", False))
-        Assert.Equal("online", firstLive.GetString("state"))
-        Assert.Equal(3, firstLive.GetInt("entryCount", 0))
-        Assert.Equal(2, firstLive.GetInt("onlineCount", 0))
-        Assert.Equal("first.example.net:9443", firstLive.GetString("server"))
-        Assert.Equal("2026-12-13T14:00:00Z", firstLive.GetString("since"))
-        Assert.Equal("commands", firstLive.GetString("functions"))
+        Dim firstLive As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=True, running:=True)
+        Assert.True(AppCommandsProtocol.GetBool(firstLive, "connected", False))
+        Assert.Equal("online", AppCommandsProtocol.GetString(firstLive, "state"))
+        Assert.Equal(3, AppCommandsProtocol.GetInt(firstLive, "entryCount", 0))
+        Assert.Equal(2, AppCommandsProtocol.GetInt(firstLive, "onlineCount", 0))
+        Assert.Equal("first.example.net:9443", AppCommandsProtocol.GetString(firstLive, "server"))
+        Assert.Equal("2026-12-13T14:00:00Z", AppCommandsProtocol.GetString(firstLive, "since"))
+        Assert.Equal("commands", AppCommandsProtocol.GetString(firstLive, "functions"))
 
         ' With preferredEntryId pointing at a live session: both server and since come from that session.
-        Dim preferred As JsonObject = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=False, running:=True, preferredEntryId:="e-2")
-        Assert.True(preferred.GetBool("connected", False))
-        Assert.Equal("[2001:db8::2]:9443", preferred.GetString("server"))
-        Assert.Equal("2026-12-13T13:30:00Z", preferred.GetString("since"))
-        Assert.Equal("", preferred.GetString("functions"))
+        Dim preferred As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=False, running:=True, preferredEntryId:="e-2")
+        Assert.True(AppCommandsProtocol.GetBool(preferred, "connected", False))
+        Assert.Equal("[2001:db8::2]:9443", AppCommandsProtocol.GetString(preferred, "server"))
+        Assert.Equal("2026-12-13T13:30:00Z", AppCommandsProtocol.GetString(preferred, "since"))
+        Assert.Equal("", AppCommandsProtocol.GetString(preferred, "functions"))
 
         ' With preferredEntryId pointing at an offline entry while others are live: falls back to first live.
-        Dim fallbackLive As JsonObject = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=True, running:=True, preferredEntryId:="e-off")
-        Assert.True(fallbackLive.GetBool("connected", False))
-        Assert.Equal("first.example.net:9443", fallbackLive.GetString("server"))
-        Assert.Equal("2026-12-13T14:00:00Z", fallbackLive.GetString("since"))
+        Dim fallbackLive As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=True, running:=True, preferredEntryId:="e-off")
+        Assert.True(AppCommandsProtocol.GetBool(fallbackLive, "connected", False))
+        Assert.Equal("first.example.net:9443", AppCommandsProtocol.GetString(fallbackLive, "server"))
+        Assert.Equal("2026-12-13T14:00:00Z", AppCommandsProtocol.GetString(fallbackLive, "since"))
 
         ' When no session is live (running): offline, connected=false, since="", server=first configured.
         Dim offlineEntries As IReadOnlyList(Of ViewerExchangeSessionSnapshot) = {
             New ViewerExchangeSessionSnapshot("e-off", "offline.example.net:9443", isOnline:=False, connectedSinceUtc:=t1)
         }
-        Dim offline As JsonObject = ViewerExchangeObserve.ExchangeStatusData(offlineEntries, listening:=True, running:=True)
-        Assert.False(offline.GetBool("connected", True))
-        Assert.Equal("offline", offline.GetString("state"))
-        Assert.Equal("offline.example.net:9443", offline.GetString("server"))
-        Assert.Equal("", offline.GetString("since"))
-        Assert.Equal("commands", offline.GetString("functions"))
+        Dim offline As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(offlineEntries, listening:=True, running:=True)
+        Assert.False(AppCommandsProtocol.GetBool(offline, "connected", True))
+        Assert.Equal("offline", AppCommandsProtocol.GetString(offline, "state"))
+        Assert.Equal("offline.example.net:9443", AppCommandsProtocol.GetString(offline, "server"))
+        Assert.Equal("", AppCommandsProtocol.GetString(offline, "since"))
+        Assert.Equal("commands", AppCommandsProtocol.GetString(offline, "functions"))
 
         ' When viewer is not running (one-shot): stopped, connected=false, onlineCount=0, since="", receive omitted.
-        Dim stopped As JsonObject = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=True, running:=False, receivingBroadcast:=True)
-        Assert.False(stopped.GetBool("connected", True))
-        Assert.Equal("stopped", stopped.GetString("state"))
-        Assert.Equal(0, stopped.GetInt("onlineCount", -1))
-        Assert.Equal("offline.example.net:9443", stopped.GetString("server"))
-        Assert.Equal("", stopped.GetString("since"))
-        Assert.Equal("commands", stopped.GetString("functions"))
+        Dim stopped As AppJsonValue = ViewerExchangeObserve.ExchangeStatusData(entries, listening:=True, running:=False, receivingBroadcast:=True)
+        Assert.False(AppCommandsProtocol.GetBool(stopped, "connected", True))
+        Assert.Equal("stopped", AppCommandsProtocol.GetString(stopped, "state"))
+        Assert.Equal(0, AppCommandsProtocol.GetInt(stopped, "onlineCount", -1))
+        Assert.Equal("offline.example.net:9443", AppCommandsProtocol.GetString(stopped, "server"))
+        Assert.Equal("", AppCommandsProtocol.GetString(stopped, "since"))
+        Assert.Equal("commands", AppCommandsProtocol.GetString(stopped, "functions"))
     End Sub
 
     ' --- First-sign-in onboarding & one-time new-device offer ----------------------------------------

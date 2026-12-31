@@ -5,6 +5,7 @@ Option Infer On
 Option Compare Binary
 
 Imports System.Collections.Generic
+Imports Sza.AppCommandsKit
 
 Namespace AppCommands
 
@@ -59,7 +60,7 @@ Namespace AppCommands
         Friend Function ExchangeStatusData(entryCount As Integer, onlineCount As Integer, listening As Boolean, running As Boolean,
                                            Optional server As String = "",
                                            Optional connectedSinceUtc As DateTimeOffset? = Nothing,
-                                           Optional receivingBroadcast As Boolean = False) As JsonObject
+                                           Optional receivingBroadcast As Boolean = False) As AppJsonValue
             Dim count As Integer = Math.Max(0, entryCount)
             Dim online As Integer = If(running, Math.Max(0, Math.Min(count, onlineCount)), 0)
             Dim state As String = ExchangeStateToken(count, online, running)
@@ -67,16 +68,16 @@ Namespace AppCommands
             Dim normalizedServer As String = If(count > 0, ExchangeStatusFields.NormalizeServer(server), String.Empty)
             Dim sinceText As String = ExchangeStatusFields.FormatSinceUtc(connected, connectedSinceUtc)
             Dim functionsText As String = ExchangeStatusFields.FormatFunctions(ActiveExchangeFunctions(listening, running AndAlso receivingBroadcast))
-            Dim data As New JsonObject()
-            data.Add("accountConfigured", count > 0)
-            data.Add("entryCount", count)
-            data.Add("onlineCount", online)
-            data.Add("state", state)
-            data.Add("listening", listening)
-            data.Add("connected", connected)
-            data.Add("server", normalizedServer)
-            data.Add("since", sinceText)
-            data.Add("functions", functionsText)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("accountConfigured", AppJsonValue.Flag(count > 0))
+            data.Add("entryCount", AppJsonValue.Number(CLng(count)))
+            data.Add("onlineCount", AppJsonValue.Number(CLng(online)))
+            data.Add("state", AppJsonValue.Text(state))
+            data.Add("listening", AppJsonValue.Flag(listening))
+            data.Add("connected", AppJsonValue.Flag(connected))
+            data.Add("server", AppJsonValue.Text(normalizedServer))
+            data.Add("since", AppJsonValue.Text(sinceText))
+            data.Add("functions", AppJsonValue.Text(functionsText))
             Return data
         End Function
 
@@ -85,7 +86,7 @@ Namespace AppCommands
         ''' <paramref name="preferredEntryId"/> when it is live, else the first live entry in account order.</summary>
         Friend Function ExchangeStatusData(entries As IReadOnlyList(Of ViewerExchangeSessionSnapshot), listening As Boolean, running As Boolean,
                                            Optional preferredEntryId As String = Nothing,
-                                           Optional receivingBroadcast As Boolean = False) As JsonObject
+                                           Optional receivingBroadcast As Boolean = False) As AppJsonValue
             Dim count As Integer = 0
             Dim online As Integer = 0
             Dim preferredLive As ViewerExchangeSessionSnapshot = Nothing
@@ -120,28 +121,28 @@ Namespace AppCommands
             Return ExchangeStatusData(count, online, listening, running, pickedServer, pickedSince, receivingBroadcast)
         End Function
 
-        Friend Function ResourceListData(resources As IEnumerable(Of ViewerResourceSummary)) As JsonObject
-            Dim items As New List(Of Object)()
+        Friend Function ResourceListData(resources As IEnumerable(Of ViewerResourceSummary)) As AppJsonValue
+            Dim items As AppJsonValue = AppCommandsProtocol.JsonArr()
             If resources IsNot Nothing Then
                 For Each r As ViewerResourceSummary In resources
                     If r Is Nothing Then Continue For
-                    Dim row As New JsonObject()
-                    row.Add("id", If(r.Id, String.Empty))
-                    row.Add("name", If(r.Name, String.Empty))
-                    row.Add("kind", If(r.Kind, String.Empty))
-                    row.Add("origin", If(r.Origin, String.Empty))
-                    row.Add("readOnly", r.IsReadOnly)
+                    Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    row.Add("id", AppJsonValue.Text(If(r.Id, String.Empty)))
+                    row.Add("name", AppJsonValue.Text(If(r.Name, String.Empty)))
+                    row.Add("kind", AppJsonValue.Text(If(r.Kind, String.Empty)))
+                    row.Add("origin", AppJsonValue.Text(If(r.Origin, String.Empty)))
+                    row.Add("readOnly", AppJsonValue.Flag(r.IsReadOnly))
                     items.Add(row)
                 Next
             End If
-            Dim data As New JsonObject()
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
             data.Add("resources", items)
             Return data
         End Function
 
         Friend Function ExchangeStatusResponse(requestId As String, running As Boolean,
                                                Optional preferredEntryId As String = Nothing,
-                                               Optional receivingBroadcast As Boolean = False) As CommandResponse
+                                               Optional receivingBroadcast As Boolean = False) As AppCommandResponse
             Dim snapshots As New List(Of ViewerExchangeSessionSnapshot)()
             Dim listening As Boolean = False
             If ExchangeFeatures.IsEnabled() Then
@@ -183,16 +184,16 @@ Namespace AppCommands
                     snapshots.Add(New ViewerExchangeSessionSnapshot(entry.Id, serverText, isOnline, sinceUtc))
                 Next
             End If
-            Dim data As JsonObject = ExchangeStatusData(snapshots, listening, running, preferredEntryId, receivingBroadcast)
-            Dim entryCount As Integer = data.GetInt("entryCount", 0)
-            Dim onlineCount As Integer = data.GetInt("onlineCount", 0)
+            Dim data As AppJsonValue = ExchangeStatusData(snapshots, listening, running, preferredEntryId, receivingBroadcast)
+            Dim entryCount As Integer = AppCommandsProtocol.GetInt(data, "entryCount", 0)
+            Dim onlineCount As Integer = AppCommandsProtocol.GetInt(data, "onlineCount", 0)
             Dim message As String = If(entryCount > 0,
-                Localization.TF("Учётных записей обмена: {0}. В сети: {1}. Состояние: {2}.", entryCount, onlineCount, data.GetString("state")),
+                Localization.TF("Учётных записей обмена: {0}. В сети: {1}. Состояние: {2}.", entryCount, onlineCount, AppCommandsProtocol.GetString(data, "state")),
                 Localization.T("Учётных записей обмена не настроено."))
-            Return CommandResponse.Done(requestId, message, data)
+            Return AppCommandsProtocol.DoneResponse(requestId, message, data)
         End Function
 
-        Friend Function ResourceListResponse(requestId As String) As CommandResponse
+        Friend Function ResourceListResponse(requestId As String) As AppCommandResponse
             Dim loaded As IReadOnlyList(Of ResourceDescriptor) = ResourceRegistry.Load()
             Dim list As New List(Of ViewerResourceSummary)(loaded.Count)
             For Each r As ResourceDescriptor In loaded
@@ -205,8 +206,8 @@ Namespace AppCommands
                     .Origin = origin,
                     .IsReadOnly = r.ReadOnlyHint})
             Next
-            Dim data As JsonObject = ResourceListData(list)
-            Return CommandResponse.Done(requestId, Localization.TF("Настроенных ресурсов: {0}.", list.Count), data)
+            Dim data As AppJsonValue = ResourceListData(list)
+            Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Настроенных ресурсов: {0}.", list.Count), data)
         End Function
 
     End Module

@@ -186,7 +186,7 @@ Friend NotInheritable Class TransferOutcome
     Friend Sub New(plan As TransferPlan, result As TransferResult, reason As TransferReason, lastState As TransferState,
                    Optional sourceVersion As ResourceEntry = Nothing, Optional published As ResourceEntry = Nothing,
                    Optional backupPath As String = "", Optional bytesReported As Long = 0,
-                   Optional replacedExisting As Boolean = False)
+                   Optional replacedExisting As Boolean = False, Optional dateNotKept As Boolean = False)
         Me.Plan = plan
         Me.Result = result
         Me.Reason = reason
@@ -196,6 +196,7 @@ Friend NotInheritable Class TransferOutcome
         Me.BackupPath = If(backupPath, "")
         Me.BytesReported = bytesReported
         Me.ReplacedExisting = replacedExisting
+        Me.DateNotKept = dateNotKept
     End Sub
 
     Friend ReadOnly Property Plan As TransferPlan
@@ -212,6 +213,8 @@ Friend NotInheritable Class TransferOutcome
     Friend ReadOnly Property BytesReported As Long
     ''' <summary>The destination already held a file that this operation replaced.</summary>
     Friend ReadOnly Property ReplacedExisting As Boolean
+    ''' <summary>True when the destination did not confirm preserving the source's modified time.</summary>
+    Friend ReadOnly Property DateNotKept As Boolean
 
     Friend ReadOnly Property DestinationCreated As Boolean
         Get
@@ -339,12 +342,13 @@ Friend Module TransferExecutor
         Friend Backup As String = ""
         Friend StageCreated As Boolean
         Friend Replaced As Boolean
+        Friend DateNotKept As Boolean
         Friend Sub New(plan As TransferPlan, progress As IProgress(Of Long))
             Me.Plan = plan
             Me.Progress = New Cumulative(progress)
         End Sub
         Friend Function Outcome(result As TransferResult, reason As TransferReason) As TransferOutcome
-            Return New TransferOutcome(Plan, result, reason, State, Source, Published, Backup, Progress.Total, Replaced)
+            Return New TransferOutcome(Plan, result, reason, State, Source, Published, Backup, Progress.Total, Replaced, DateNotKept)
         End Function
     End Class
 
@@ -480,6 +484,13 @@ Friend Module TransferExecutor
         End If
         run.State = TransferState.ContentVerified
         ct.ThrowIfCancellationRequested()
+
+        If run.Source IsNot Nothing AndAlso
+           ResourceTransfer.IsValidTimestampForProvider(destination.Provider.Kind, run.Source.LastWriteUtc) Then
+            If Not ResourceTransfer.TryPreserveModifiedTime(destination.Provider, plan.StagePath, run.Source.LastWriteUtc) Then
+                run.DateNotKept = True
+            End If
+        End If
 
         ' 5. Publish: a rename of the stage into place, around an owned backup when replacing.
         Dim refused As TransferOutcome = ValidateMutation(run, ct)

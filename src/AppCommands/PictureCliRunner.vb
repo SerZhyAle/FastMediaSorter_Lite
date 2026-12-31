@@ -13,6 +13,7 @@ Imports System.Drawing.Text
 Imports System.Globalization
 Imports System.IO
 Imports ImageMagick
+Imports Sza.AppCommandsKit
 
 ' Headless execution of the viewer's five `picture *` commands (FMSWIN-0802):
 '   picture info    - facts & optional limit checks for a file or folder
@@ -30,29 +31,29 @@ Namespace AppCommands
 
         Private Const SavedPngExcludedChunks As String = "bKGD,cHRM,gAMA,date,tIME,oFFs,vpAg,caNv"
 
-        Friend Function Run(parsed As ParsedCommand, requestId As String, workingDir As String) As CommandResponse
-            If parsed Is Nothing OrElse parsed.Spec Is Nothing Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+        Friend Function Run(parsed As AppParsedCommand, requestId As String, workingDir As String) As AppCommandResponse
+            If parsed Is Nothing OrElse parsed.Command Is Nothing Then
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
             End If
             Try
-                Select Case parsed.Spec.Name
+                Select Case parsed.Command.Name
                     Case "picture info" : Return RunInfo(parsed, requestId, workingDir)
                     Case "picture crop" : Return RunCrop(parsed, requestId, workingDir)
                     Case "picture resize" : Return RunResize(parsed, requestId, workingDir)
                     Case "picture sheet" : Return RunSheet(parsed, requestId, workingDir)
                     Case "picture compare" : Return RunCompare(parsed, requestId, workingDir)
                     Case Else
-                        Return CommandResponse.ForReason(requestId, CommandReasons.UnknownVerb, AppCommandsText.ForReason(CommandReasons.UnknownVerb))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.UnknownVerb, AppCommandsText.ForReason(AppCommandReason.UnknownVerb))
                 End Select
             Catch ex As Exception When IsWritePermissionException(ex)
-                AppFileLogger.LogException("App command: " & parsed.Spec.Name, ex)
-                If String.Equals(parsed.Spec.Name, "picture info", StringComparison.Ordinal) Then
+                AppFileLogger.LogException("App command: " & parsed.Command.Name, ex)
+                If String.Equals(parsed.Command.Name, "picture info", StringComparison.Ordinal) Then
                     Return ReadPermissionDeniedResponse(requestId)
                 End If
                 Return WritePermissionDeniedResponse(requestId)
             Catch ex As Exception
-                AppFileLogger.LogException("App command: " & parsed.Spec.Name, ex)
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                AppFileLogger.LogException("App command: " & parsed.Command.Name, ex)
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
             End Try
         End Function
 
@@ -60,9 +61,9 @@ Namespace AppCommands
         ' picture info
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function RunInfo(parsed As ParsedCommand, requestId As String, workingDir As String) As CommandResponse
+        Friend Function RunInfo(parsed As AppParsedCommand, requestId As String, workingDir As String) As AppCommandResponse
             Dim targetPath As String = Nothing
-            If parsed.Positionals.Count < 1 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Positionals(0), targetPath) Then
+            If parsed.Values.Count < 1 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Values(0), targetPath) Then
                 Return BadArg(requestId, "target")
             End If
 
@@ -76,17 +77,17 @@ Namespace AppCommands
             If File.Exists(targetPath) Then
                 files.Add(targetPath)
             ElseIf Directory.Exists(targetPath) Then
-                Dim collectErr As CommandResponse = Nothing
+                Dim collectErr As AppCommandResponse = Nothing
                 If Not TryCollectPicturesFromFolder(targetPath, limits.Recursive, files, requestId, collectErr) Then Return collectErr
                 If files.Count = 0 Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.PictureNoneFound())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, AppCommandsText.PictureNoneFound())
                 End If
             Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             End If
 
-            Dim itemObjects As New List(Of Object)()
-            Dim failedObjects As New List(Of Object)()
+            Dim itemObjects As AppJsonValue = AppCommandsProtocol.JsonArr()
+            Dim failedObjects As AppJsonValue = AppCommandsProtocol.JsonArr()
             Dim failedNames As New List(Of String)()
             Dim includeChecks As Boolean = limits.HasAnyLimit
 
@@ -95,42 +96,42 @@ Namespace AppCommands
                 Dim violations As List(Of String) = PictureCliPlan.EvaluateLimits(facts, limits)
                 itemObjects.Add(facts.ToJson(includeChecks, violations))
                 If violations.Count > 0 Then
-                    Dim failEntry As New JsonObject()
-                    failEntry.Add("path", facts.FilePath)
-                    failEntry.Add("name", facts.Name)
-                    failEntry.Add("violations", CommandArg.ToObjects(violations))
+                    Dim failEntry As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    failEntry.Add("path", AppJsonValue.Text(facts.FilePath))
+                    failEntry.Add("name", AppJsonValue.Text(facts.Name))
+                    failEntry.Add("violations", AppCommandsProtocol.JsonStrings(violations))
                     failedObjects.Add(failEntry)
                     failedNames.Add(facts.Name & " (" & String.Join(", ", violations.ToArray()) & ")")
                 End If
             Next
 
-            Dim passed As Boolean = (failedObjects.Count = 0)
-            Dim data As New JsonObject()
-            data.Add("count", files.Count)
-            data.Add("passed", passed)
-            data.Add("failedCount", failedObjects.Count)
+            Dim passed As Boolean = (failedObjects.Items.Count = 0)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("count", AppJsonValue.Number(CLng(files.Count)))
+            data.Add("passed", AppJsonValue.Flag(passed))
+            data.Add("failedCount", AppJsonValue.Number(CLng(failedObjects.Items.Count)))
             data.Add("items", itemObjects)
             data.Add("failed", failedObjects)
 
             Dim message As String
-            If files.Count = 1 AndAlso Not includeChecks AndAlso failedObjects.Count = 0 Then
-                Dim singleFacts As JsonObject = DirectCast(itemObjects(0), JsonObject)
+            If files.Count = 1 AndAlso Not includeChecks AndAlso failedObjects.Items.Count = 0 Then
+                Dim singleFacts As AppJsonValue = itemObjects.Items(0)
                 message = AppCommandsText.PictureInfoSingle(
-                    singleFacts.GetString("name"),
-                    singleFacts.GetInt("width", 0),
-                    singleFacts.GetInt("height", 0),
-                    singleFacts.GetString("format"),
-                    singleFacts.GetBool("hasAlpha", False),
-                    singleFacts.GetString("orientation"),
-                    singleFacts.GetLong("bytes", 0L))
+                    AppCommandsProtocol.GetString(singleFacts, "name"),
+                    AppCommandsProtocol.GetInt(singleFacts, "width", 0),
+                    AppCommandsProtocol.GetInt(singleFacts, "height", 0),
+                    AppCommandsProtocol.GetString(singleFacts, "format"),
+                    AppCommandsProtocol.GetBool(singleFacts, "hasAlpha", False),
+                    AppCommandsProtocol.GetString(singleFacts, "orientation"),
+                    AppCommandsProtocol.GetLong(singleFacts, "bytes", 0L))
             ElseIf passed Then
                 message = AppCommandsText.PictureInfoAllPassed(files.Count)
             Else
                 Dim preview As String = String.Join("; ", failedNames.GetRange(0, Math.Min(5, failedNames.Count)).ToArray())
                 If failedNames.Count > 5 Then preview &= " .."
-                message = AppCommandsText.PictureInfoFailed(files.Count, failedObjects.Count, preview)
+                message = AppCommandsText.PictureInfoFailed(files.Count, failedObjects.Items.Count, preview)
             End If
-            Return CommandResponse.Done(requestId, message, data)
+            Return AppCommandsProtocol.DoneResponse(requestId, message, data)
         End Function
 
         Friend Function ReadPictureFacts(filePath As String) As PictureFacts
@@ -247,9 +248,9 @@ Namespace AppCommands
         ' picture crop
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function RunCrop(parsed As ParsedCommand, requestId As String, workingDir As String) As CommandResponse
+        Friend Function RunCrop(parsed As AppParsedCommand, requestId As String, workingDir As String) As AppCommandResponse
             Dim inputPath As String = Nothing
-            If parsed.Positionals.Count < 1 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Positionals(0), inputPath) Then
+            If parsed.Values.Count < 1 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Values(0), inputPath) Then
                 Return BadArg(requestId, "input")
             End If
             Dim outPath As String = Nothing
@@ -268,17 +269,17 @@ Namespace AppCommands
                 Return BadArg(requestId, "--out")
             End If
             If PictureCliPlan.SamePath(inputPath, outPath) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.PictureOriginalProtected())
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.PictureOriginalProtected())
             End If
             If Not File.Exists(inputPath) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             End If
 
-            Dim preflight As CommandResponse = CheckSingleOutputTarget(outPath, spec.Overwrite, requestId)
+            Dim preflight As AppCommandResponse = CheckSingleOutputTarget(outPath, spec.Overwrite, requestId)
             If preflight IsNot Nothing Then Return preflight
 
             Dim donor As ModernMagickEncoder.DonorMetadata = ReadDonorSafe(inputPath)
-            Dim loadError As CommandResponse = Nothing
+            Dim loadError As AppCommandResponse = Nothing
             Using img As MagickImage = LoadUprightImage(inputPath, requestId, loadError)
                 If img Is Nothing Then Return loadError
 
@@ -286,7 +287,7 @@ Namespace AppCommands
                 If Not PictureCliPlan.TryComputeCropWindow(CInt(img.Width), CInt(img.Height),
                                                            spec.X, spec.Y, spec.Width, spec.Height,
                                                            cropX, cropY, cropW, cropH) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.PictureCropOutOfBounds())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.PictureCropOutOfBounds())
                 End If
 
                 Dim outW As Integer, outH As Integer
@@ -294,7 +295,7 @@ Namespace AppCommands
                     Return BadArg(requestId, "--scale")
                 End If
                 If Not DecodeBudget.IsWithinBudget(outW, outH, 1) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
                 End If
 
                 img.Crop(New MagickGeometry(cropX, cropY, CUInt(cropW), CUInt(cropH)))
@@ -306,16 +307,16 @@ Namespace AppCommands
 
                 ApplyUprightDonorMetadata(img, donor, CInt(img.Width), CInt(img.Height))
                 Dim encoded As Byte() = EncodeMagickImage(img, outExt, spec.Quality, spec.HasQuality)
-                Dim writeFailure As CommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
+                Dim writeFailure As AppCommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
                 If writeFailure IsNot Nothing Then Return writeFailure
 
-                Dim data As New JsonObject()
-                data.Add("out", outPath)
-                data.Add("width", CInt(img.Width))
-                data.Add("height", CInt(img.Height))
-                data.Add("format", PictureCliPlan.FormatForExtension(outExt))
-                data.Add("bytes", CLng(encoded.Length))
-                Return CommandResponse.Done(requestId, AppCommandsText.PictureSaved(Path.GetFileName(outPath), CInt(img.Width), CInt(img.Height)), data)
+                Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+                data.Add("out", AppJsonValue.Text(outPath))
+                data.Add("width", AppJsonValue.Number(CLng(img.Width)))
+                data.Add("height", AppJsonValue.Number(CLng(img.Height)))
+                data.Add("format", AppJsonValue.Text(PictureCliPlan.FormatForExtension(outExt)))
+                data.Add("bytes", AppJsonValue.Number(CLng(encoded.Length)))
+                Return AppCommandsProtocol.DoneResponse(requestId, AppCommandsText.PictureSaved(Path.GetFileName(outPath), CInt(img.Width), CInt(img.Height)), data)
             End Using
         End Function
 
@@ -323,9 +324,9 @@ Namespace AppCommands
         ' picture resize
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function RunResize(parsed As ParsedCommand, requestId As String, workingDir As String) As CommandResponse
+        Friend Function RunResize(parsed As AppParsedCommand, requestId As String, workingDir As String) As AppCommandResponse
             Dim inputPath As String = Nothing
-            If parsed.Positionals.Count < 1 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Positionals(0), inputPath) Then
+            If parsed.Values.Count < 1 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Values(0), inputPath) Then
                 Return BadArg(requestId, "input")
             End If
             Dim outPath As String = Nothing
@@ -344,18 +345,18 @@ Namespace AppCommands
             ElseIf Directory.Exists(inputPath) Then
                 Return RunResizeFolder(inputPath, outPath, spec, requestId)
             Else
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             End If
         End Function
 
-        Private Function RunResizeSingle(inputPath As String, outPath As String, spec As PictureResizeSpec, requestId As String) As CommandResponse
+        Private Function RunResizeSingle(inputPath As String, outPath As String, spec As PictureResizeSpec, requestId As String) As AppCommandResponse
             Dim finalOut As String = outPath
             Dim outExt As String
             If Directory.Exists(outPath) OrElse outPath.EndsWith("\"c) OrElse outPath.EndsWith("/"c) Then
                 Dim folder As String = outPath.TrimEnd("\"c, "/"c)
                 If folder.Length = 2 AndAlso folder(1) = ":"c Then folder &= "\"
                 If Not Directory.Exists(folder) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
                 End If
                 outExt = ResolveSingleOutputExtension(inputPath, Nothing, spec.Format)
                 finalOut = Path.Combine(folder, Path.GetFileNameWithoutExtension(inputPath) & outExt)
@@ -371,84 +372,85 @@ Namespace AppCommands
             End If
 
             If PictureCliPlan.SamePath(inputPath, finalOut) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.PictureOriginalProtected())
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.PictureOriginalProtected())
             End If
-            Dim preflight As CommandResponse = CheckSingleOutputTarget(finalOut, spec.Overwrite, requestId)
+            Dim preflight As AppCommandResponse = CheckSingleOutputTarget(finalOut, spec.Overwrite, requestId)
             If preflight IsNot Nothing Then Return preflight
 
-            Dim writtenItem As JsonObject = Nothing
-            Dim itemError As CommandResponse = ResizeOneFile(inputPath, finalOut, outExt, spec, requestId, writtenItem)
+            Dim writtenItem As AppJsonValue = Nothing
+            Dim itemError As AppCommandResponse = ResizeOneFile(inputPath, finalOut, outExt, spec, requestId, writtenItem)
             If itemError IsNot Nothing Then Return itemError
 
-            Dim items As New List(Of Object) From {writtenItem}
-            Dim data As New JsonObject()
-            data.Add("count", 1)
-            data.Add("out", finalOut)
-            data.Add("width", writtenItem.GetInt("width", 0))
-            data.Add("height", writtenItem.GetInt("height", 0))
-            data.Add("format", writtenItem.GetString("format"))
-            data.Add("bytes", writtenItem.GetLong("bytes", 0L))
+            Dim items As AppJsonValue = AppCommandsProtocol.JsonArr()
+            items.Add(writtenItem)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("count", AppJsonValue.Number(1L))
+            data.Add("out", AppJsonValue.Text(finalOut))
+            data.Add("width", AppJsonValue.Number(CLng(AppCommandsProtocol.GetInt(writtenItem, "width", 0))))
+            data.Add("height", AppJsonValue.Number(CLng(AppCommandsProtocol.GetInt(writtenItem, "height", 0))))
+            data.Add("format", AppJsonValue.Text(AppCommandsProtocol.GetString(writtenItem, "format")))
+            data.Add("bytes", AppJsonValue.Number(AppCommandsProtocol.GetLong(writtenItem, "bytes", 0L)))
             data.Add("items", items)
-            Return CommandResponse.Done(requestId,
-                AppCommandsText.PictureSaved(Path.GetFileName(finalOut), writtenItem.GetInt("width", 0), writtenItem.GetInt("height", 0)),
+            Return AppCommandsProtocol.DoneResponse(requestId,
+                AppCommandsText.PictureSaved(Path.GetFileName(finalOut), AppCommandsProtocol.GetInt(writtenItem, "width", 0), AppCommandsProtocol.GetInt(writtenItem, "height", 0)),
                 data)
         End Function
 
-        Private Function RunResizeFolder(inputDir As String, outDir As String, spec As PictureResizeSpec, requestId As String) As CommandResponse
+        Private Function RunResizeFolder(inputDir As String, outDir As String, spec As PictureResizeSpec, requestId As String) As AppCommandResponse
             If File.Exists(outDir) Then Return BadArg(requestId, "--out")
 
             Dim sources As New List(Of String)()
-            Dim collectErr As CommandResponse = Nothing
+            Dim collectErr As AppCommandResponse = Nothing
             If Not TryCollectPicturesFromFolder(inputDir, spec.Recursive, sources, requestId, collectErr) Then Return collectErr
             If sources.Count = 0 Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.PictureNoneFound())
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, AppCommandsText.PictureNoneFound())
             End If
 
             Dim plan As List(Of BatchResizeItem) = Nothing
             Dim collision As String = Nothing
             If Not PictureCliPlan.BuildBatchResizePlan(inputDir, outDir, sources, spec.Format, plan, collision) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.PictureOriginalProtected())
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.PictureOriginalProtected())
             End If
 
             ' Pre-flight every destination before writing a single file so refused runs leave no partial output.
             Dim outParent As String = Path.GetDirectoryName(outDir.TrimEnd("\"c, "/"c))
             If Not Directory.Exists(outDir) AndAlso Not String.IsNullOrEmpty(outParent) AndAlso Not Directory.Exists(outParent) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             End If
             If Not spec.Overwrite Then
                 For Each item As BatchResizeItem In plan
                     If File.Exists(item.OutputPath) Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, AppCommandsText.ForReason(AppCommandReason.Exists))
                     End If
                 Next
             End If
 
             ' Ensure output root (and mirrored subfolders for --recursive) exist once pre-flight has passed.
-            Dim rootDirErr As CommandResponse = EnsureOutputDirectory(outDir, requestId)
+            Dim rootDirErr As AppCommandResponse = EnsureOutputDirectory(outDir, requestId)
             If rootDirErr IsNot Nothing Then Return rootDirErr
-            Dim resultItems As New List(Of Object)()
+            Dim resultItems As AppJsonValue = AppCommandsProtocol.JsonArr()
             For Each item As BatchResizeItem In plan
                 Dim dir As String = Path.GetDirectoryName(item.OutputPath)
-                Dim subDirErr As CommandResponse = EnsureOutputDirectory(dir, requestId)
+                Dim subDirErr As AppCommandResponse = EnsureOutputDirectory(dir, requestId)
                 If subDirErr IsNot Nothing Then Return subDirErr
-                Dim writtenObj As JsonObject = Nothing
-                Dim itemErr As CommandResponse = ResizeOneFile(item.SourcePath, item.OutputPath, item.OutputExtension, spec, requestId, writtenObj)
+                Dim writtenObj As AppJsonValue = Nothing
+                Dim itemErr As AppCommandResponse = ResizeOneFile(item.SourcePath, item.OutputPath, item.OutputExtension, spec, requestId, writtenObj)
                 If itemErr IsNot Nothing Then Return itemErr
                 resultItems.Add(writtenObj)
             Next
 
-            Dim data As New JsonObject()
-            data.Add("count", resultItems.Count)
-            data.Add("out", outDir)
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("count", AppJsonValue.Number(CLng(resultItems.Items.Count)))
+            data.Add("out", AppJsonValue.Text(outDir))
             data.Add("items", resultItems)
-            Return CommandResponse.Done(requestId, AppCommandsText.PictureResizedBatch(resultItems.Count), data)
+            Return AppCommandsProtocol.DoneResponse(requestId, AppCommandsText.PictureResizedBatch(resultItems.Items.Count), data)
         End Function
 
         Private Function ResizeOneFile(inputPath As String, outPath As String, outExt As String, spec As PictureResizeSpec,
-                                       requestId As String, ByRef itemJson As JsonObject) As CommandResponse
+                                       requestId As String, ByRef itemJson As AppJsonValue) As AppCommandResponse
             itemJson = Nothing
             Dim donor As ModernMagickEncoder.DonorMetadata = ReadDonorSafe(inputPath)
-            Dim loadError As CommandResponse = Nothing
+            Dim loadError As AppCommandResponse = Nothing
             Using img As MagickImage = LoadUprightImage(inputPath, requestId, loadError)
                 If img Is Nothing Then Return loadError
 
@@ -459,7 +461,7 @@ Namespace AppCommands
                     Return BadArg(requestId, "--max-side")
                 End If
                 If Not DecodeBudget.IsWithinBudget(dstW, dstH, 1) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
                 End If
                 If dstW <> srcW OrElse dstH <> srcH Then
                     Dim geo As New MagickGeometry(CUInt(dstW), CUInt(dstH)) With {.IgnoreAspectRatio = True}
@@ -468,16 +470,16 @@ Namespace AppCommands
 
                 ApplyUprightDonorMetadata(img, donor, CInt(img.Width), CInt(img.Height))
                 Dim encoded As Byte() = EncodeMagickImage(img, outExt, spec.Quality, spec.HasQuality)
-                Dim writeFailure As CommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
+                Dim writeFailure As AppCommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
                 If writeFailure IsNot Nothing Then Return writeFailure
 
-                Dim obj As New JsonObject()
-                obj.Add("input", inputPath)
-                obj.Add("out", outPath)
-                obj.Add("width", CInt(img.Width))
-                obj.Add("height", CInt(img.Height))
-                obj.Add("format", PictureCliPlan.FormatForExtension(outExt))
-                obj.Add("bytes", CLng(encoded.Length))
+                Dim obj As AppJsonValue = AppCommandsProtocol.JsonObj()
+                obj.Add("input", AppJsonValue.Text(inputPath))
+                obj.Add("out", AppJsonValue.Text(outPath))
+                obj.Add("width", AppJsonValue.Number(CLng(img.Width)))
+                obj.Add("height", AppJsonValue.Number(CLng(img.Height)))
+                obj.Add("format", AppJsonValue.Text(PictureCliPlan.FormatForExtension(outExt)))
+                obj.Add("bytes", AppJsonValue.Number(CLng(encoded.Length)))
                 itemJson = obj
                 Return Nothing
             End Using
@@ -487,8 +489,8 @@ Namespace AppCommands
         ' picture sheet
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function RunSheet(parsed As ParsedCommand, requestId As String, workingDir As String) As CommandResponse
-            Dim rawInputs As List(Of String) = Nothing
+        Friend Function RunSheet(parsed As AppParsedCommand, requestId As String, workingDir As String) As AppCommandResponse
+            Dim rawInputs As IReadOnlyList(Of String) = Nothing
             If Not parsed.Options.TryGetValue("in", rawInputs) OrElse rawInputs.Count = 0 Then
                 Return BadArg(requestId, "--in")
             End If
@@ -515,22 +517,22 @@ Namespace AppCommands
                 If File.Exists(resolved) Then
                     files.Add(resolved)
                 ElseIf Directory.Exists(resolved) Then
-                    Dim collectErr As CommandResponse = Nothing
+                    Dim collectErr As AppCommandResponse = Nothing
                     If Not TryCollectPicturesFromFolder(resolved, False, files, requestId, collectErr) Then Return collectErr
                 Else
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
                 End If
             Next
             If files.Count = 0 Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.PictureNoneFound())
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, AppCommandsText.PictureNoneFound())
             End If
             For Each src As String In files
                 If PictureCliPlan.SamePath(src, outPath) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.PictureOriginalProtected())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.PictureOriginalProtected())
                 End If
             Next
 
-            Dim preflight As CommandResponse = CheckSingleOutputTarget(outPath, spec.Overwrite, requestId)
+            Dim preflight As AppCommandResponse = CheckSingleOutputTarget(outPath, spec.Overwrite, requestId)
             If preflight IsNot Nothing Then Return preflight
 
             Dim sizes As New List(Of KeyValuePair(Of Integer, Integer))()
@@ -538,7 +540,7 @@ Namespace AppCommands
             For Each src As String In files
                 Dim facts As PictureFacts = ReadPictureFacts(src)
                 If Not String.IsNullOrEmpty(facts.UnreadableError) OrElse facts.Width <= 0 OrElse facts.Height <= 0 Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureUnreadable(facts.Name))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.PictureUnreadable(facts.Name))
                 End If
                 sizes.Add(New KeyValuePair(Of Integer, Integer)(facts.Width, facts.Height))
                 captions.Add(facts.Name)
@@ -546,7 +548,7 @@ Namespace AppCommands
 
             Dim layout As SheetLayout = PictureCliPlan.ComputeSheetLayout(sizes, captions, spec)
             If layout Is Nothing Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
             End If
 
             Dim outExt As String = Path.GetExtension(outPath).ToLowerInvariant()
@@ -573,7 +575,7 @@ Namespace AppCommands
 
                                     For Each tile As SheetTileLayout In layout.Tiles
                                         Dim srcPath As String = files(tile.Index)
-                                        Dim loadError As CommandResponse = Nothing
+                                        Dim loadError As AppCommandResponse = Nothing
                                         Using img As MagickImage = LoadUprightImage(srcPath, requestId, loadError)
                                             If img Is Nothing Then Return loadError
                                             If CInt(img.Width) <> tile.ImageWidth OrElse CInt(img.Height) <> tile.ImageHeight Then
@@ -603,23 +605,23 @@ Namespace AppCommands
                 End Using
             End Using
 
-            Dim writeFailure As CommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
+            Dim writeFailure As AppCommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
             If writeFailure IsNot Nothing Then Return writeFailure
 
             Dim drawnCaptions As New List(Of String)()
             For Each tile As SheetTileLayout In layout.Tiles
                 drawnCaptions.Add(tile.CaptionText)
             Next
-            Dim data As New JsonObject()
-            data.Add("out", outPath)
-            data.Add("width", layout.CanvasWidth)
-            data.Add("height", layout.CanvasHeight)
-            data.Add("columns", layout.Columns)
-            data.Add("rows", layout.Rows)
-            data.Add("count", layout.Tiles.Count)
-            data.Add("captions", CommandArg.ToObjects(drawnCaptions))
-            data.Add("bytes", CLng(encoded.Length))
-            Return CommandResponse.Done(requestId,
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("out", AppJsonValue.Text(outPath))
+            data.Add("width", AppJsonValue.Number(CLng(layout.CanvasWidth)))
+            data.Add("height", AppJsonValue.Number(CLng(layout.CanvasHeight)))
+            data.Add("columns", AppJsonValue.Number(CLng(layout.Columns)))
+            data.Add("rows", AppJsonValue.Number(CLng(layout.Rows)))
+            data.Add("count", AppJsonValue.Number(CLng(layout.Tiles.Count)))
+            data.Add("captions", AppCommandsProtocol.JsonStrings(drawnCaptions))
+            data.Add("bytes", AppJsonValue.Number(CLng(encoded.Length)))
+            Return AppCommandsProtocol.DoneResponse(requestId,
                 AppCommandsText.PictureSheetSaved(Path.GetFileName(outPath), layout.Tiles.Count, layout.CanvasWidth, layout.CanvasHeight),
                 data)
         End Function
@@ -628,13 +630,13 @@ Namespace AppCommands
         ' picture compare (Phase 2)
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function RunCompare(parsed As ParsedCommand, requestId As String, workingDir As String) As CommandResponse
+        Friend Function RunCompare(parsed As AppParsedCommand, requestId As String, workingDir As String) As AppCommandResponse
             Dim firstPath As String = Nothing
             Dim secondPath As String = Nothing
-            If parsed.Positionals.Count < 2 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Positionals(0), firstPath) Then
+            If parsed.Values.Count < 2 OrElse Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Values(0), firstPath) Then
                 Return BadArg(requestId, "first")
             End If
-            If Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Positionals(1), secondPath) Then
+            If Not PictureCliPlan.ResolveLocalPath(workingDir, parsed.Values(1), secondPath) Then
                 Return BadArg(requestId, "second")
             End If
 
@@ -654,20 +656,20 @@ Namespace AppCommands
                     Return BadArg(requestId, "--out")
                 End If
                 If PictureCliPlan.SamePath(firstPath, outPath) OrElse PictureCliPlan.SamePath(secondPath, outPath) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.PictureOriginalProtected())
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.PictureOriginalProtected())
                 End If
                 outExt = Path.GetExtension(outPath).ToLowerInvariant()
             End If
 
             If Not File.Exists(firstPath) OrElse Not File.Exists(secondPath) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             End If
             If outPath IsNot Nothing Then
-                Dim preflight As CommandResponse = CheckSingleOutputTarget(outPath, spec.Overwrite, requestId)
+                Dim preflight As AppCommandResponse = CheckSingleOutputTarget(outPath, spec.Overwrite, requestId)
                 If preflight IsNot Nothing Then Return preflight
             End If
 
-            Dim loadError As CommandResponse = Nothing
+            Dim loadError As AppCommandResponse = Nothing
             Dim firstBgra As Byte()
             Dim w1 As Integer, h1 As Integer
             Using img1 As MagickImage = LoadUprightImage(firstPath, requestId, loadError)
@@ -689,7 +691,7 @@ Namespace AppCommands
             Dim maxW As Integer = Math.Max(w1, w2)
             Dim maxH As Integer = Math.Max(h1, h2)
             If Not DecodeBudget.IsWithinBudget(maxW, maxH, 1) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
             End If
 
             Dim result As PictureCompareResult = PictureCliPlan.CompareBgraBuffers(
@@ -703,26 +705,26 @@ Namespace AppCommands
                     diffImg.Alpha(AlphaAction.Off)
                     encoded = EncodeMagickImage(diffImg, outExt, PictureCliPlan.DefaultJpegQuality, False)
                 End Using
-                Dim writeFailure As CommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
+                Dim writeFailure As AppCommandResponse = WriteOutputBytes(outPath, encoded, spec.Overwrite, requestId)
                 If writeFailure IsNot Nothing Then Return writeFailure
                 writtenBytes = encoded.Length
             End If
 
-            Dim data As New JsonObject()
-            data.Add("same", result.Same)
-            data.Add("verdict", result.Verdict)
-            data.Add("sameSize", result.SameSize)
-            data.Add("firstWidth", result.FirstWidth)
-            data.Add("firstHeight", result.FirstHeight)
-            data.Add("secondWidth", result.SecondWidth)
-            data.Add("secondHeight", result.SecondHeight)
-            data.Add("diffPixels", result.DiffPixels)
-            data.Add("totalPixels", result.TotalPixels)
-            data.Add("diffPercent", result.DiffPercent)
-            data.Add("bounds", If(result.Bounds IsNot Nothing, result.Bounds.ToJson(), Nothing))
+            Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+            data.Add("same", AppJsonValue.Flag(result.Same))
+            data.Add("verdict", AppJsonValue.Text(result.Verdict))
+            data.Add("sameSize", AppJsonValue.Flag(result.SameSize))
+            data.Add("firstWidth", AppJsonValue.Number(CLng(result.FirstWidth)))
+            data.Add("firstHeight", AppJsonValue.Number(CLng(result.FirstHeight)))
+            data.Add("secondWidth", AppJsonValue.Number(CLng(result.SecondWidth)))
+            data.Add("secondHeight", AppJsonValue.Number(CLng(result.SecondHeight)))
+            data.Add("diffPixels", AppJsonValue.Number(result.DiffPixels))
+            data.Add("totalPixels", AppJsonValue.Number(result.TotalPixels))
+            data.Add("diffPercent", AppJsonValue.Number(result.DiffPercent))
+            data.Add("bounds", If(result.Bounds IsNot Nothing, result.Bounds.ToJson(), AppJsonValue.Null))
             If outPath IsNot Nothing Then
-                data.Add("out", outPath)
-                data.Add("bytes", writtenBytes)
+                data.Add("out", AppJsonValue.Text(outPath))
+                data.Add("bytes", AppJsonValue.Number(writtenBytes))
             End If
 
             Dim message As String
@@ -734,25 +736,25 @@ Namespace AppCommands
                 message = AppCommandsText.PictureCompareDiffer(
                     result.DiffPercent.ToString("0.##", CultureInfo.InvariantCulture), areaText)
             End If
-            Return CommandResponse.Done(requestId, message, data)
+            Return AppCommandsProtocol.DoneResponse(requestId, message, data)
         End Function
 
         ' -----------------------------------------------------------------------------------------
         ' Shared helpers
         ' -----------------------------------------------------------------------------------------
 
-        Private Function BadArg(requestId As String, token As String) As CommandResponse
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(
-                New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = token}))
+        Private Function BadArg(requestId As String, token As String) As AppCommandResponse
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.ForRefusal(
+                AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, token, Nothing, AppExitCode.Usage)))
         End Function
 
-        Private Function CheckSingleOutputTarget(outPath As String, overwrite As Boolean, requestId As String) As CommandResponse
+        Private Function CheckSingleOutputTarget(outPath As String, overwrite As Boolean, requestId As String) As AppCommandResponse
             Dim folder As String = Path.GetDirectoryName(outPath)
             If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             End If
             If Not overwrite AndAlso File.Exists(outPath) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, AppCommandsText.ForReason(AppCommandReason.Exists))
             End If
             Return Nothing
         End Function
@@ -769,15 +771,15 @@ Namespace AppCommands
             Return False
         End Function
 
-        Friend Function WritePermissionDeniedResponse(requestId As String) As CommandResponse
-            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureWriteDenied())
+        Friend Function WritePermissionDeniedResponse(requestId As String) As AppCommandResponse
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.PictureWriteDenied())
         End Function
 
-        Friend Function ReadPermissionDeniedResponse(requestId As String) As CommandResponse
-            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureReadDenied())
+        Friend Function ReadPermissionDeniedResponse(requestId As String) As AppCommandResponse
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.PictureReadDenied())
         End Function
 
-        Friend Function EnsureOutputDirectory(dirPath As String, requestId As String) As CommandResponse
+        Friend Function EnsureOutputDirectory(dirPath As String, requestId As String) As AppCommandResponse
             If String.IsNullOrEmpty(dirPath) Then Return Nothing
             Try
                 If Not Directory.Exists(dirPath) Then Directory.CreateDirectory(dirPath)
@@ -786,17 +788,17 @@ Namespace AppCommands
                 AppFileLogger.LogException("App command picture write", ex)
                 Return WritePermissionDeniedResponse(requestId)
             Catch ex As DirectoryNotFoundException
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             Catch ex As IOException When ViewerNavigation.IsDiskFullHResult(ex.HResult)
-                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
             Catch ex As IOException
                 AppFileLogger.LogException("App command picture write", ex)
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
             End Try
         End Function
 
         Friend Function TryCollectPicturesFromFolder(folderPath As String, recursive As Boolean, target As List(Of String),
-                                                     requestId As String, ByRef errorResponse As CommandResponse) As Boolean
+                                                     requestId As String, ByRef errorResponse As AppCommandResponse) As Boolean
             errorResponse = Nothing
             Try
                 CollectPicturesFromFolder(folderPath, recursive, target)
@@ -808,22 +810,22 @@ Namespace AppCommands
             End Try
         End Function
 
-        Friend Function WriteOutputBytes(outPath As String, bytes As Byte(), overwrite As Boolean, requestId As String) As CommandResponse
+        Friend Function WriteOutputBytes(outPath As String, bytes As Byte(), overwrite As Boolean, requestId As String) As AppCommandResponse
             Try
                 If Not CommandFiles.TryWriteOut(outPath, bytes, overwrite) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, AppCommandsText.ForReason(AppCommandReason.Exists))
                 End If
                 Return Nothing
             Catch ex As DirectoryNotFoundException
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Файл или папка не найдены."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Файл или папка не найдены."))
             Catch ex As Exception When IsWritePermissionException(ex)
                 AppFileLogger.LogException("App command picture write", ex)
                 Return WritePermissionDeniedResponse(requestId)
             Catch ex As IOException When ViewerNavigation.IsDiskFullHResult(ex.HResult)
-                Return CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
             Catch ex As IOException
                 AppFileLogger.LogException("App command picture write", ex)
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
             End Try
         End Function
 
@@ -837,15 +839,15 @@ Namespace AppCommands
             target.AddRange(found)
         End Sub
 
-        Private Function LoadUprightImage(filePath As String, requestId As String, ByRef errorResponse As CommandResponse) As MagickImage
+        Private Function LoadUprightImage(filePath As String, requestId As String, ByRef errorResponse As AppCommandResponse) As MagickImage
             errorResponse = Nothing
             Dim facts As PictureFacts = ReadPictureFacts(filePath)
             If Not String.IsNullOrEmpty(facts.UnreadableError) OrElse facts.RawWidth <= 0 OrElse facts.RawHeight <= 0 Then
-                errorResponse = CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureUnreadable(Path.GetFileName(filePath)))
+                errorResponse = AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.PictureUnreadable(Path.GetFileName(filePath)))
                 Return Nothing
             End If
             If Not DecodeBudget.IsWithinBudget(facts.RawWidth, facts.RawHeight, 1) Then
-                errorResponse = CommandResponse.ForReason(requestId, CommandReasons.NoSpace, AppCommandsText.ForReason(CommandReasons.NoSpace))
+                errorResponse = AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NoSpace, AppCommandsText.ForReason(AppCommandReason.NoSpace))
                 Return Nothing
             End If
 
@@ -853,7 +855,7 @@ Namespace AppCommands
                 Using stream As New FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite Or FileShare.Delete)
                     Dim container As ImageContainer = MagickReadGate.Sniff(stream)
                     If container = ImageContainer.Unknown Then
-                        errorResponse = CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.PictureUnreadable(Path.GetFileName(filePath)))
+                        errorResponse = AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.PictureUnreadable(Path.GetFileName(filePath)))
                         Return Nothing
                     End If
                     Dim img As MagickImage = MagickReadGate.ReadFirstFrame(stream, container)

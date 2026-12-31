@@ -244,5 +244,120 @@ Public Class ExchangeResourceAccessTests
         Next
     End Sub
 
+    <Fact>
+    Public Sub Drive_metadata_round_trips_canonically_and_survives_WithoutSecrets()
+        Dim drive As New ExchangeResourceDrive("D", "sz840gb", "fixed", 227633266688L, 901943132160L)
+        Dim json As String = Nothing
+        Assert.True(ExchangeResourceRecordBuilder.TryBuild(Rid, Did, "sz840gb", "", "", Nothing,
+                                                           New DateTime(2026, 12, 29, 8, 0, 0, DateTimeKind.Utc), json,
+                                                           hostKeyFingerprint:=Fp, root:="/sz840gb", recycleBin:=True, drive:=drive))
+        Using doc As JsonDocument = JsonDocument.Parse(json)
+            Dim driveEl As JsonElement = doc.RootElement.GetProperty("drive")
+            Dim names As New List(Of String)
+            For Each p As JsonProperty In driveEl.EnumerateObject()
+                names.Add(p.Name)
+            Next
+            Assert.Equal({"letter", "volumeLabel", "driveType", "freeBytes", "totalBytes"}, names.ToArray())
+            Assert.Equal("{""letter"":""D"",""volumeLabel"":""sz840gb"",""driveType"":""fixed"",""freeBytes"":227633266688,""totalBytes"":901943132160}", driveEl.GetRawText())
+        End Using
+
+        Dim rec As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource(json, rec))
+        Assert.True(rec.IsDrive)
+        Assert.NotNull(rec.Drive)
+        Assert.Equal("D", rec.Drive.Letter)
+        Assert.Equal("sz840gb", rec.Drive.VolumeLabel)
+        Assert.Equal("fixed", rec.Drive.DriveType)
+        Assert.Equal(227633266688L, rec.Drive.FreeBytes)
+        Assert.Equal(901943132160L, rec.Drive.TotalBytes)
+
+        Dim stripped As String = ExchangeRecordReader.WithoutSecrets(json)
+        Dim recStripped As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource(stripped, recStripped))
+        Assert.True(recStripped.IsDrive)
+        Assert.Equal("D", recStripped.Drive.Letter)
+        Assert.Equal(227633266688L, recStripped.Drive.FreeBytes)
+    End Sub
+
+    <Fact>
+    Public Sub Drive_metadata_normalizes_tolerantly_clamps_bounds_and_handles_surrogates()
+        ' Item JV catalog vector drive-normalized-and-unknown-type
+        Dim vecRaw As String = "{""resourceId"":""" & Rid & """,""deviceId"":""" & Did & """,""kind"":""sftp-share"",""name"":""D"",""drive"":{""letter"":""d:\\"",""driveType"":""quantum"",""freeBytes"":-5,""totalBytes"":901943132160,""extra"":{""nested"":true}}}"
+        Dim rec As ExchangeResourceRecord = Nothing
+        Assert.True(ExchangeRecordReader.TryReadResource(vecRaw, rec))
+        Assert.True(rec.IsDrive)
+        Assert.Equal("D", rec.Drive.Letter)
+        Assert.Equal("", rec.Drive.VolumeLabel)
+        Assert.Equal("other", rec.Drive.DriveType)
+        Assert.Null(rec.Drive.FreeBytes)
+        Assert.Equal(901943132160L, rec.Drive.TotalBytes)
+        Assert.Equal("{""letter"":""D"",""driveType"":""other"",""totalBytes"":901943132160}", rec.Drive.ToJsonObject().ToJsonString())
+
+        ' Clamping freeBytes > totalBytes, dropping totalBytes <= 0, fractional numbers, control chars, >64 chars, and lone surrogates
+        Dim clamped As New ExchangeResourceDrive("e:/", "  Film" & ChrW(0) & ChrW(7) & New String("x"c, 80), "fixed", 2000L, 1000L)
+        Assert.Equal("E", clamped.Letter)
+        Assert.Equal(64, clamped.VolumeLabel.Length)
+        Assert.False(clamped.VolumeLabel.Contains(ChrW(0)))
+        Assert.Equal(1000L, clamped.FreeBytes)
+        Assert.Equal(1000L, clamped.TotalBytes)
+
+        Dim badNumsRaw As String = "{""resourceId"":""" & Rid & """,""deviceId"":""" & Did & """,""kind"":""sftp-share"",""name"":""Vol"",""drive"":{""letter"":""\ud800"",""volumeLabel"":""\ud800"",""driveType"":""fixed"",""freeBytes"":12.5,""totalBytes"":0}}"
+        Assert.True(ExchangeRecordReader.TryReadResource(badNumsRaw, rec))
+        Assert.True(rec.IsDrive)
+        Assert.Equal("", rec.Drive.Letter)
+        Assert.Equal("", rec.Drive.VolumeLabel)
+        Assert.Equal("fixed", rec.Drive.DriveType)
+        Assert.Null(rec.Drive.FreeBytes)
+        Assert.Null(rec.Drive.TotalBytes)
+
+        ' Absent, null, or non-object drive -> shared folder (IsDrive = False)
+        Dim plainJson As String = Nothing
+        Assert.True(ExchangeResourceRecordBuilder.TryBuild(Rid, Did, "Photos", "", "", Nothing, DateTime.UtcNow, plainJson))
+        Assert.DoesNotContain("""drive""", plainJson, StringComparison.Ordinal)
+        For Each nonObj As String In {"null", """D""", "[]", "42", "true"}
+            Dim raw As String = "{""resourceId"":""" & Rid & """,""deviceId"":""" & Did & """,""kind"":""sftp-share"",""name"":""Photos"",""drive"":" & nonObj & "}"
+            Assert.True(ExchangeRecordReader.TryReadResource(raw, rec))
+            Assert.False(rec.IsDrive)
+            Assert.Null(rec.Drive)
+        Next
+    End Sub
+
+    <Fact>
+    Public Sub Drive_hysteresis_enforces_cooldown_threshold_low_space_and_non_space_equality()
+        Const GiB As Long = 1073741824L
+        Const MiB As Long = 1048576L
+        Dim total840 As Long = 901943132160L
+        Dim baseDrive As New ExchangeResourceDrive("D", "sz840gb", "fixed", 200L * GiB, total840)
+        Dim smallDrift As New ExchangeResourceDrive("D", "sz840gb", "fixed", 200L * GiB - 500L * MiB, total840)
+        Dim bigDrift As New ExchangeResourceDrive("D", "sz840gb", "fixed", 199L * GiB, total840)
+
+        Assert.Equal(GiB, ExchangeResourceDrive.SpaceChangeThreshold(total840))
+        Assert.Equal(10L * 1073741824L \ 100L, ExchangeResourceDrive.SpaceChangeThreshold(10L * GiB))
+        Assert.Equal(64L * MiB, ExchangeResourceDrive.SpaceChangeThreshold(2L * GiB))
+        Assert.Equal(64L * MiB, ExchangeResourceDrive.SpaceChangeThreshold(Nothing))
+
+        ' Cooldown gate (299 s -> False, 300 s -> True)
+        Assert.False(ExchangeResourceDrive.ShouldRepublishSpaceOnly(baseDrive, bigDrift, TimeSpan.FromSeconds(299)))
+        Assert.True(ExchangeResourceDrive.ShouldRepublishSpaceOnly(baseDrive, bigDrift, TimeSpan.FromSeconds(300)))
+        Assert.False(ExchangeResourceDrive.ShouldRepublishSpaceOnly(baseDrive, smallDrift, TimeSpan.FromSeconds(600)))
+
+        ' Below 1 GiB free: >= 64 MiB triggers republish even on a large volume
+        Dim lowBase As New ExchangeResourceDrive("D", "sz840gb", "fixed", 900L * MiB, total840)
+        Dim lowDrop As New ExchangeResourceDrive("D", "sz840gb", "fixed", 836L * MiB, total840)
+        Assert.True(ExchangeResourceDrive.ShouldRepublishSpaceOnly(lowBase, lowDrop, TimeSpan.FromSeconds(300)))
+
+        ' freeBytes present <-> absent transition
+        Dim noFree As New ExchangeResourceDrive("D", "sz840gb", "fixed", Nothing, total840)
+        Assert.True(ExchangeResourceDrive.ShouldRepublishSpaceOnly(baseDrive, noFree, TimeSpan.FromSeconds(300)))
+        Assert.True(ExchangeResourceDrive.ShouldRepublishSpaceOnly(noFree, baseDrive, TimeSpan.FromSeconds(300)))
+
+        ' NonSpaceEquals ignores freeBytes and catches letter/label/type/totalBytes changes
+        Assert.True(ExchangeResourceDrive.NonSpaceEquals(baseDrive, bigDrift))
+        Assert.False(ExchangeResourceDrive.NonSpaceEquals(baseDrive, New ExchangeResourceDrive("E", "sz840gb", "fixed", 200L * GiB, total840)))
+        Assert.False(ExchangeResourceDrive.NonSpaceEquals(baseDrive, New ExchangeResourceDrive("D", "Other", "fixed", 200L * GiB, total840)))
+        Assert.False(ExchangeResourceDrive.NonSpaceEquals(baseDrive, New ExchangeResourceDrive("D", "sz840gb", "removable", 200L * GiB, total840)))
+        Assert.False(ExchangeResourceDrive.NonSpaceEquals(baseDrive, New ExchangeResourceDrive("D", "sz840gb", "fixed", 200L * GiB, total840 + 1L)))
+    End Sub
+
 End Class
 #End If

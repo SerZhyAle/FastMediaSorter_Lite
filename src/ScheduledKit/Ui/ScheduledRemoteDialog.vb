@@ -122,8 +122,8 @@ Friend NotInheritable Class ScheduledRemoteDialog
                     Function(op) ScheduledRemoteText.DescribeSchedule(op.Definition)) With {
                     .MinWidth = 150, .Weight = 1.5, .Priority = 1},
                 New ListColumn(Of RemoteScheduleOperation)("last", Localization.T("Последний запуск"),
-                    Function(op) ScheduledRemoteText.DescribeOutcome(op.State.LastOutcome)) With {
-                    .MinWidth = 100, .Weight = 1, .Priority = 2}},
+                    Function(op) ScheduledRemoteText.DescribeLastRun(op.State)) With {
+                    .MinWidth = 140, .Weight = 1.5, .Priority = 2}},
             .Commands = New KitCommand() {
                 New KitCommand("remote-sched-create", Localization.T("Создать операцию.."),
                     Async Function(c)
@@ -359,6 +359,10 @@ Friend NotInheritable Class ScheduledRemoteDialog
         Dim summary As String = If(list.Count = 0,
                                    Localization.T("Запуски отсутствуют."),
                                    Localization.TF("Записей истории на {0}: {1}", targetLabel, list.Count))
+        Dim haltReason As String = ScheduledRemoteText.DescribeHaltReason(op?.State)
+        If haltReason.Length > 0 Then
+            summary = Localization.TF("{0} {1}", Localization.TF("Причина остановки: {0}.", haltReason), summary)
+        End If
         Dim dlg As New ReportDialog("scheduled-remote-history",
                                     Localization.TF("{0}: {1}", Localization.T("История"), opTitle),
                                     summary) With {

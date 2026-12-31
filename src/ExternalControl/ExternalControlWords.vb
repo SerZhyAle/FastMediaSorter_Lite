@@ -39,6 +39,11 @@ Public NotInheritable Class ExternalControlWords
         Return Localization.T("Программа работает с правами администратора, поэтому команды с другого устройства отклоняются (кроме списка команд, версии и управления устройством без терминала). Перезапустите её без этих прав. Если контроль учётных записей Windows (UAC) выключен, сначала включите его и перезагрузите компьютер.")
     End Function
 
+    ''' <summary>FMSWIN-1596: capitalized offline label matching <see cref="ExternalControlKeys.Online"/>.</summary>
+    Public Shared Function OfflineText() As String
+        Return Localization.TC(Context, "Не в сети")
+    End Function
+
     ''' <summary>The program's text of a key of WINDOW.md section 6. A key that carries a value returns its template (<c>{0}</c> and
     ''' <c>{1}</c>); <see cref="TextF"/> fills it. A key that is no word of a target returns the key itself, visible and never a crash.</summary>
     Public Shared Function Text(key As String) As String
@@ -157,11 +162,43 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.MyDevicesUpdateDevice : Return Localization.TC(PersonalContext, "Обновите программу на этом устройстве, чтобы связать его")
             Case ExternalControlKeys.MyDevicesServerUpdate : Return Localization.TC(PersonalContext, "Серверу нужно обновление для личного режима. Программа продолжает работать как раньше.")
             Case ExternalControlKeys.MyDevicesLog : Return Localization.TC(PersonalContext, "Последние запросы")
+            Case ExternalControlKeys.MyDevicesUnlinked : Return Localization.TC(PersonalContext, "Не связаны")
+            Case ExternalControlKeys.MyDevicesRelinkNote : Return Localization.TC(PersonalContext, "Это устройство выпало из списка ваших связанных устройств и больше не может их открывать. Свяжите его снова.")
+            Case ExternalControlKeys.MyDevicesRelink : Return Localization.TC(PersonalContext, "Связать снова")
+            Case ExternalControlKeys.MyDevicesAccountMismatchNote : Return Localization.TC(PersonalContext, "Менеджер общего доступа на этом компьютере использует другую учётную запись, поэтому ваши другие устройства не смогут открыть здесь файлы.")
+            Case ExternalControlKeys.MyDevicesUseHereToo : Return Localization.TC(PersonalContext, "Использовать мои устройства и здесь")
+            Case ExternalControlKeys.MyDevicesRemoveTitle : Return Localization.TC(PersonalContext, "Удалить {0} из ваших устройств?")
+            Case ExternalControlKeys.MyDevicesRemoveBody : Return Localization.TC(PersonalContext, "Оно больше не сможет открывать ваши файлы. Чтобы вернуть его, нужно будет связать его снова.")
+            Case ExternalControlKeys.MyDevicesRemovedDone : Return Localization.TC(PersonalContext, "Устройство {0} удалено из ваших устройств.")
+            Case ExternalControlKeys.MyDevicesDuplicates : Return Localization.TC(PersonalContext, "Повторяющиеся старые записи")
+            Case ExternalControlKeys.MyDevicesCleanOld : Return Localization.TC(PersonalContext, "Очистить старые записи")
+            Case ExternalControlKeys.MyDevicesCleanOldTitle : Return Localization.TC(PersonalContext, "Удалить старые записи ({0})?")
+            Case ExternalControlKeys.MyDevicesCleanOldBody : Return Localization.TC(PersonalContext, "Эти записи давно не выходили в сеть и не связаны с вашими устройствами. Они будут удалены из учётной записи.")
+            Case ExternalControlKeys.MyDevicesCleanOldDone : Return Localization.TC(PersonalContext, "Удалено старых записей: {0}.")
             Case ExternalControlKeys.AccessMode : Return Localization.TC(PersonalContext, "Режим доступа")
             Case ExternalControlKeys.AccessModePersonal : Return Localization.TC(PersonalContext, "Личный")
             Case ExternalControlKeys.AccessModeStrict : Return Localization.TC(PersonalContext, "Строгий")
             Case ExternalControlKeys.AccessModeNote : Return Localization.TC(PersonalContext, "В личном режиме связанные устройства открывают файлы и выполняют команды без вопросов. В строгом режиме каждое разрешение проверяется и запрашивается отдельно.")
             Case ExternalControlKeys.LinkScreen : Return Localization.TC(PersonalContext, "Связать устройство")
+            Case ExternalControlKeys.LinkAddMine : Return Localization.TC(PersonalContext, "Это устройство уже моё: добавить другое")
+            Case ExternalControlKeys.LinkJoinMine : Return Localization.TC(PersonalContext, "Присоединить это устройство к моим")
+            Case ExternalControlKeys.LinkStepAddOpen : Return Localization.TC(PersonalContext, "На другом устройстве откройте «Мои устройства», нажмите «Добавить устройство» и выберите присоединение.")
+            Case ExternalControlKeys.LinkStepAddQr : Return Localization.TC(PersonalContext, "На другом устройстве отсканируйте код, показанный здесь.")
+            Case ExternalControlKeys.LinkStepAddFile : Return Localization.TC(PersonalContext, "Сохраните файл связки и откройте его на другом устройстве.")
+            Case ExternalControlKeys.LinkStepJoinOpen : Return Localization.TC(PersonalContext, "На уже связанном устройстве откройте «Мои устройства» и нажмите «Добавить устройство» - сразу откроется QR-код и кнопка сохранения файла связки.")
+            Case ExternalControlKeys.LinkStepJoinQr : Return Localization.TC(PersonalContext, "Этим устройством отсканируйте код, показанный на другом.")
+            Case ExternalControlKeys.LinkStepJoinFile : Return Localization.TC(PersonalContext, "Здесь откройте файл связки, сохранённый на другом устройстве.")
+            Case ExternalControlKeys.LinkStepNext : Return Localization.TC(PersonalContext, "Далее")
+            Case ExternalControlKeys.LinkStepBack : Return Localization.TC(PersonalContext, "Назад")
+            Case ExternalControlKeys.LinkQrShow : Return Localization.TC(PersonalContext, "Показать QR-код")
+            Case ExternalControlKeys.LinkQrScan : Return Localization.TC(PersonalContext, "Сканировать QR-код")
+            Case ExternalControlKeys.LinkCodeField : Return Localization.TC(PersonalContext, "Код или файл связки")
+            Case ExternalControlKeys.LinkWayFirst : Return Localization.T("Либо так. {0}")
+            Case ExternalControlKeys.LinkWaySecond : Return Localization.T("Или так. {0}")
+            Case ExternalControlKeys.LinkFileCarry : Return Localization.T("Перенесите файл на другое устройство флешкой, через мессенджер или почтой. На компьютере откройте его там двойным щелчком.")
+            Case ExternalControlKeys.LinkDone : Return Localization.T("Готово: устройство добавлено")
+            Case ExternalControlKeys.LinkDoneName : Return Localization.T("Этот компьютер теперь среди ваших устройств. Его имя: {0}")
+            Case ExternalControlKeys.LinkDoneOthers : Return Localization.T("Ваши другие устройства")
             Case ExternalControlKeys.LinkOptInNote : Return Localization.TC(PersonalContext, "Ваши связанные устройства смогут открывать файлы на этом устройстве и управлять им.")
             Case ExternalControlKeys.LinkQr : Return Localization.TC(PersonalContext, "Отсканируйте этот QR-код на новом устройстве.")
             Case ExternalControlKeys.LinkFileSave : Return Localization.TC(PersonalContext, "Сохранить файл связки")
@@ -172,6 +209,7 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.NoticeDeviceAdded : Return Localization.TC(PersonalContext, "Устройство {0} добавлено в ваши устройства.")
             Case ExternalControlKeys.NoticeDevicesAdded : Return Localization.TC(PersonalContext, "Добавлено в ваши устройства: {0}.")
             Case ExternalControlKeys.NoticeDeviceAddedRemove : Return Localization.TC(PersonalContext, "Удалить")
+            Case ExternalControlKeys.NoticeDevicesAddedShow : Return Localization.TC(PersonalContext, "Показать")
             Case ExternalControlKeys.NoticeSamePcJoined : Return Localization.TC(PersonalContext, "Программа {0} на этом устройстве присоединилась к вашим устройствам.")
             Case ExternalControlKeys.NoticeSamePcUndo : Return Localization.TC(PersonalContext, "Отменить")
             Case ExternalControlKeys.OfferedScreen : Return Localization.TC(PersonalContext, "Что открыто моим устройствам")
@@ -185,6 +223,9 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.OfferedShowAllDrives : Return Localization.TC(PersonalContext, "Снова показывать все диски")
             Case ExternalControlKeys.OfferedShowAllStorages : Return Localization.TC(PersonalContext, "Снова показывать все хранилища")
             Case ExternalControlKeys.OfferedNewDriveOffer : Return Localization.TC(PersonalContext, "Подключён новый диск: {0}. Добавить его?")
+            Case ExternalControlKeys.OfferedCloudMark : Return Localization.TC(PersonalContext, "Облачный диск")
+            Case ExternalControlKeys.OfferedCloudNote : Return Localization.TC(PersonalContext, "Это облачный диск. Другие ваши устройства откроют его только после вашего разрешения.")
+            Case ExternalControlKeys.OfferedCloudAllow : Return Localization.TC(PersonalContext, "Открыть моим устройствам")
             Case ExternalControlKeys.OfferedEmpty : Return Localization.TC(PersonalContext, "Вашим связанным устройствам ничего не открыто.")
             Case Else : Return If(key, String.Empty)
         End Select
@@ -193,7 +234,8 @@ Public NotInheritable Class ExternalControlWords
     ''' <summary>The keys whose text carries a value, with what each placeholder stands for in the order of the catalog's row:
     ''' <c>offline-since</c> {0} the time; <c>always-body</c> {0} the device name; <c>prompt-title</c> {0} the device name, {1} the program;
     ''' <c>prompt-kind</c> {0} the class name; <c>prompt-countdown</c> {0} the seconds; <c>power-title</c> {0} the device name, {1} the
-    ''' action; <c>power-countdown</c> {0} the seconds; <c>waiting-gd</c> {0} the minutes.</summary>
+    ''' action; <c>power-countdown</c> {0} the seconds; <c>waiting-gd</c> {0} the minutes; <c>link-way-first</c> and <c>link-way-second</c> {0}
+    ''' the sentence of the step; <c>link-done-name</c> {0} the device name.</summary>
     Public Shared Function TakesValues(key As String) As Boolean
         Select Case key
             Case ExternalControlKeys.OfflineSince, ExternalControlKeys.LastSeen, ExternalControlKeys.AllDevices, ExternalControlKeys.BulkDone,
@@ -202,8 +244,11 @@ Public NotInheritable Class ExternalControlWords
                  ExternalControlKeys.PowerTitle, ExternalControlKeys.PowerCountdown, ExternalControlKeys.WaitingGd,
                  ExternalControlKeys.SendTitleNamed, ExternalControlKeys.NotAllowedThere, ExternalControlKeys.ConnectedTo,
                  ExternalControlKeys.LinkSasPrompt, ExternalControlKeys.LinkSasCode,
+                 ExternalControlKeys.LinkWayFirst, ExternalControlKeys.LinkWaySecond, ExternalControlKeys.LinkDoneName,
                  ExternalControlKeys.NoticeDeviceAdded, ExternalControlKeys.NoticeDevicesAdded,
-                 ExternalControlKeys.NoticeSamePcJoined, ExternalControlKeys.OfferedNewDriveOffer
+                 ExternalControlKeys.NoticeSamePcJoined, ExternalControlKeys.OfferedNewDriveOffer,
+                 ExternalControlKeys.MyDevicesRemoveTitle, ExternalControlKeys.MyDevicesRemovedDone,
+                 ExternalControlKeys.MyDevicesCleanOldTitle, ExternalControlKeys.MyDevicesCleanOldDone
                 Return True
             Case Else
                 Return False
@@ -235,10 +280,17 @@ Public NotInheritable Class ExternalControlWords
             Case ExternalControlKeys.ConnectedTo : Return Localization.SafeFormat(Localization.TC(PanelContext, "подключено к {0}"), args)
             Case ExternalControlKeys.LinkSasPrompt : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Добавить {0} в ваши устройства?"), args)
             Case ExternalControlKeys.LinkSasCode : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Проверьте, что на обоих устройствах один и тот же 6-значный код: {0}"), args)
+            Case ExternalControlKeys.LinkWayFirst : Return Localization.TF("Либо так. {0}", args)
+            Case ExternalControlKeys.LinkWaySecond : Return Localization.TF("Или так. {0}", args)
+            Case ExternalControlKeys.LinkDoneName : Return Localization.TF("Этот компьютер теперь среди ваших устройств. Его имя: {0}", args)
             Case ExternalControlKeys.NoticeDeviceAdded : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Устройство {0} добавлено в ваши устройства."), args)
             Case ExternalControlKeys.NoticeDevicesAdded : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Добавлено в ваши устройства: {0}."), args)
             Case ExternalControlKeys.NoticeSamePcJoined : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Программа {0} на этом устройстве присоединилась к вашим устройствам."), args)
             Case ExternalControlKeys.OfferedNewDriveOffer : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Подключён новый диск: {0}. Добавить его?"), args)
+            Case ExternalControlKeys.MyDevicesRemoveTitle : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Удалить {0} из ваших устройств?"), args)
+            Case ExternalControlKeys.MyDevicesRemovedDone : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Устройство {0} удалено из ваших устройств."), args)
+            Case ExternalControlKeys.MyDevicesCleanOldTitle : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Удалить старые записи ({0})?"), args)
+            Case ExternalControlKeys.MyDevicesCleanOldDone : Return Localization.SafeFormat(Localization.TC(PersonalContext, "Удалено старых записей: {0}."), args)
             Case Else : Return Text(key)
         End Select
     End Function
@@ -504,6 +556,9 @@ Public NotInheritable Class ExternalControlWords
             Case "device shutdown" : ru = "Выключить"
             Case "device exec" : ru = "Выполнить команду"
             Case "file send" : ru = "Отправить файл"
+            Case "share peer-copy-start" : ru = "Копировать между устройствами"
+            Case "share peer-copy-status" : ru = "Проверить копирование"
+            Case "share peer-copy-cancel" : ru = "Отменить копирование"
             Case Else : Return Nothing
         End Select
         Return Localization.TCFor(langTag, PanelContext, ru)
@@ -556,6 +611,19 @@ Public NotInheritable Class ExternalControlWords
             Case "stream" : ru = "Поток"
             Case "lang" : ru = "Язык"
             Case "stop-sharing" : ru = "Закрыть общие папки"
+            Case "job-id" : ru = "Идентификатор задачи"
+            Case "direction" : ru = "Направление"
+            Case "src-resource" : ru = "Исходная папка"
+            Case "src-path" : ru = "Путь в источнике"
+            Case "dst-resource" : ru = "Целевая папка"
+            Case "dst-path" : ru = "Путь в назначении"
+            Case "items" : ru = "Файлы и папки"
+            Case "collision" : ru = "При совпадении"
+            Case "connect-timeout-seconds" : ru = "Тайм-аут подключения (с)"
+            Case "item-offset" : ru = "Смещение элементов"
+            Case "item-limit" : ru = "Лимит элементов"
+            Case "failure-offset" : ru = "Смещение ошибок"
+            Case "failure-limit" : ru = "Лимит ошибок"
             Case Else : Return Nothing
         End Select
         Return Localization.TCFor(langTag, PanelContext, ru)
@@ -635,6 +703,157 @@ Public NotInheritable Class ExternalControlWords
             Case "filedo-windows" : Return "FileDO Commander"
             Case Else : Return trimmed
         End Select
+    End Function
+
+    ''' <summary>FMSWIN-1493: true for Windows product slugs (<c>fms-windows</c> or <c>*-windows</c>).</summary>
+    Public Shared Function IsWindowsProduct(product As String) As Boolean
+        If String.IsNullOrWhiteSpace(product) Then Return False
+        Dim trimmed As String = product.Trim()
+        Return String.Equals(trimmed, ExchangeWire.ProductWindows, StringComparison.OrdinalIgnoreCase) OrElse
+               trimmed.EndsWith("-windows", StringComparison.OrdinalIgnoreCase)
+    End Function
+
+    Private Shared Function CountForm(count As Integer) As Integer
+        Dim absCount As Integer = Math.Abs(count)
+        Dim code As String = Localization.CurrentCode
+        If String.Equals(code, "ru", StringComparison.Ordinal) OrElse String.Equals(code, "uk", StringComparison.Ordinal) Then
+            Dim mod10 As Integer = absCount Mod 10
+            Dim mod100 As Integer = absCount Mod 100
+            If mod10 = 1 AndAlso mod100 <> 11 Then Return 1
+            If mod10 >= 2 AndAlso mod10 <= 4 AndAlso (mod100 < 12 OrElse mod100 > 14) Then Return 2
+            Return 3
+        End If
+        Return If(absCount = 1, 1, 3)
+    End Function
+
+    ''' <summary>FMSWIN-1493: one-time notice offering to open all ready drives beside pre-link folders.</summary>
+    Public Shared Function PreLinkDrivesOfferPrompt(folderCount As Integer) As String
+        Select Case CountForm(folderCount)
+            Case 1 : Return Localization.TF("Ваши устройства видят {0} папку этого компьютера. Открыть также все диски?", folderCount)
+            Case 2 : Return Localization.TF("Ваши устройства видят {0} папки этого компьютера. Открыть также все диски?", folderCount)
+            Case Else : Return Localization.TF("Ваши устройства видят {0} папок этого компьютера. Открыть также все диски?", folderCount)
+        End Select
+    End Function
+
+    ''' <summary>FMSWIN-1493: primary action caption of the one-time pre-link drives offer.</summary>
+    Public Shared Function PreLinkDrivesOfferOpenButton() As String
+        Return Localization.T("Открыть все диски")
+    End Function
+
+    ''' <summary>FMSWIN-1493: secondary action caption of the one-time pre-link drives offer.</summary>
+    Public Shared Function PreLinkDrivesOfferKeepButton() As String
+        Return Localization.T("Оставить как есть")
+    End Function
+
+    ''' <summary>FMSWIN-1493: remote row hint for a Windows computer sharing only folders with no open drives.</summary>
+    Public Shared Function FoldersDrivesNotOpenText(folderCount As Integer) As String
+        Select Case CountForm(folderCount)
+            Case 1 : Return Localization.TF("{0} папка, диски не открыты", folderCount)
+            Case 2 : Return Localization.TF("{0} папки, диски не открыты", folderCount)
+            Case Else : Return Localization.TF("{0} папок, диски не открыты", folderCount)
+        End Select
+    End Function
+
+    ''' <summary>FMSWIN-1493: joins presence text with the folders-only hint when <paramref name="foldersOnlyCount"/> is positive.</summary>
+    Public Shared Function PresenceWithFoldersHint(presenceText As String, foldersOnlyCount As Integer) As String
+        Dim baseText As String = If(presenceText, String.Empty)
+        If foldersOnlyCount <= 0 Then Return baseText
+        Dim hint As String = FoldersDrivesNotOpenText(foldersOnlyCount)
+        Return If(String.IsNullOrWhiteSpace(baseText), hint, baseText & " · " & hint)
+    End Function
+
+    ''' <summary>FMSWIN-1536: presence line for an offline trusted circle member that has not yet adopted the rotated secret.</summary>
+    Public Shared Function PendingSecretUpdateOfflineText() As String
+        Return Localization.T("Не в сети, обновится при включении")
+    End Function
+
+    ''' <summary>FMSWIN-1540: localized drive count for a computer row in "My devices" and Overview.</summary>
+    Public Shared Function DrivesCountText(driveCount As Integer) As String
+        Select Case CountForm(driveCount)
+            Case 1 : Return Localization.SafeFormat(Localization.TC(PersonalContext, "{0} диск"), New Object() {driveCount})
+            Case 2 : Return Localization.SafeFormat(Localization.TC(PersonalContext, "{0} диска"), New Object() {driveCount})
+            Case Else : Return Localization.SafeFormat(Localization.TC(PersonalContext, "{0} дисков"), New Object() {driveCount})
+        End Select
+    End Function
+
+    ''' <summary>FMSWIN-1540: localized folder count for a computer row when no whole drives are open.</summary>
+    Public Shared Function FoldersCountText(folderCount As Integer) As String
+        Select Case CountForm(folderCount)
+            Case 1 : Return Localization.SafeFormat(Localization.TC(PersonalContext, "{0} папка"), New Object() {folderCount})
+            Case 2 : Return Localization.SafeFormat(Localization.TC(PersonalContext, "{0} папки"), New Object() {folderCount})
+            Case Else : Return Localization.SafeFormat(Localization.TC(PersonalContext, "{0} папок"), New Object() {folderCount})
+        End Select
+    End Function
+
+    ''' <summary>FMSWIN-1540: short hint for a device (such as a phone) that offers no open files.</summary>
+    Public Shared Function NoOpenFilesText() As String
+        Return Localization.TC(PersonalContext, "файлы не открыты")
+    End Function
+
+    ''' <summary>FMSWIN-1540: builds one computer's presence + storage summary line for Overview, Viewer My devices, and Link Done.</summary>
+    Public Shared Function ComputerSummaryText(presenceText As String,
+                                               offersStorage As Boolean,
+                                               offeredDriveCount As Integer,
+                                               offeredFolderCount As Integer,
+                                               foldersOnlyCount As Integer,
+                                               Optional isPendingOffline As Boolean = False) As String
+        Dim baseText As String = If(presenceText, String.Empty)
+        If isPendingOffline Then Return baseText
+        Dim detail As String = String.Empty
+        If offeredDriveCount > 0 Then
+            detail = DrivesCountText(offeredDriveCount)
+        ElseIf foldersOnlyCount > 0 Then
+            detail = FoldersDrivesNotOpenText(foldersOnlyCount)
+        ElseIf offeredFolderCount > 0 Then
+            detail = FoldersCountText(offeredFolderCount)
+        ElseIf Not offersStorage Then
+            detail = NoOpenFilesText()
+        End If
+        If detail.Length = 0 Then Return baseText
+        Return If(String.IsNullOrWhiteSpace(baseText), detail, baseText & " · " & detail)
+    End Function
+
+    ''' <summary>FMSWIN-1540: "Sign out on this device" command caption shared by viewer and Share Manager.</summary>
+    Public Shared Function SignOutOnThisDeviceText() As String
+        Return Localization.TC(PersonalContext, "Выйти на этом устройстве")
+    End Function
+
+    ''' <summary>FMSWIN-1540: prompt title/question for signing out of "My devices" on this PC.</summary>
+    Public Shared Function SignOutThisDevicePrompt() As String
+        Return Localization.TC(PersonalContext, "Выйти из ваших устройств на этом компьютере?")
+    End Function
+
+    ''' <summary>FMSWIN-1540: detail text when only this program is signed in on this PC.</summary>
+    Public Shared Function SignOutThisOnlyDetail() As String
+        Return Localization.TC(PersonalContext, "Сохранённый вход на этом компьютере будет удалён. Чтобы снова открывать файлы других устройств, нужно будет связать его заново.")
+    End Function
+
+    ''' <summary>FMSWIN-1540: detail text when other programs on this PC are also signed in.</summary>
+    Public Shared Function SignOutAllProgramsDetail() As String
+        Return Localization.TC(PersonalContext, "На этом компьютере к учётной записи подключены и другие программы. Можно выйти только здесь или сразу во всех программах этого компьютера.")
+    End Function
+
+    ''' <summary>FMSWIN-1540: answer button caption for signing out only in the current program.</summary>
+    Public Shared Function SignOutThisOnlyButton() As String
+        Return Localization.TC(PersonalContext, "Только в этой программе")
+    End Function
+
+    ''' <summary>FMSWIN-1540: answer button caption for signing out in all programs of this PC.</summary>
+    Public Shared Function SignOutAllProgramsButton() As String
+        Return Localization.TC(PersonalContext, "Во всех программах этого ПК")
+    End Function
+
+    ''' <summary>FMSWIN-1540: quiet confirmation notice after signing out on this device.</summary>
+    Public Shared Function SignedOutThisDeviceNotice(allPrograms As Boolean) As String
+        If allPrograms Then
+            Return Localization.TC(PersonalContext, "Вы вышли из ваших устройств во всех программах этого компьютера.")
+        End If
+        Return Localization.TC(PersonalContext, "Вы вышли из ваших устройств на этом компьютере.")
+    End Function
+
+    ''' <summary>FMSWIN-1540: warning banner shown in the viewer when Share Manager on the same PC signed out.</summary>
+    Public Shared Function ShareManagerSignedOutBannerText() As String
+        Return Localization.TC(PersonalContext, "Менеджер общего доступа на этом компьютере вышел из учётной записи, а просмотрщик всё ещё связан.")
     End Function
 
 End Class

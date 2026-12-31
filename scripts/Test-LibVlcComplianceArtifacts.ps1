@@ -174,6 +174,7 @@ if ($CheckPolicyOnly) {
     $appConfig  = Read-FileDoText -Path (Join-Path $repo 'src\App.config') -MaxBytes '1MB'
     $bootstrap  = Read-FileDoText -Path (Join-Path $repo 'src\RuntimeBootstrap.vb') -MaxBytes '1MB'
     $planVb     = Read-FileDoText -Path (Join-Path $repo 'src\RuntimeInstallPlan.vb') -MaxBytes '1MB'
+    $stagingPs1 = Read-FileDoText -Path (Join-Path $repo 'scripts\lib\SharedRuntimeStaging.ps1') -MaxBytes '1MB'
     $notices    = Read-FileDoText -Path (Join-Path $repo 'THIRD-PARTY-NOTICES.txt') -MaxBytes '4MB'
 
     foreach ($rel in $excludedPlugins) {
@@ -219,6 +220,11 @@ if ($CheckPolicyOnly) {
     }
     if ($bootstrap -notmatch 'AssemblyLoadContext' -or $bootstrap -notmatch '"net10"' -or $bootstrap -notmatch '"net48"') {
         $findings.Add('src\RuntimeBootstrap.vb does not resolve loose LibVLCSharp assemblies from lib\net10 and lib\net48')
+    }
+    if ($stagingPs1 -notmatch 'forbiddenRootManaged' -or $stagingPs1 -notmatch 'lib\\net10' -or
+        $stagingPs1.IndexOf('LibVLCSharp.dll', [StringComparison]::OrdinalIgnoreCase) -lt 0 -or
+        $stagingPs1.IndexOf('LibVLCSharp.WinForms.dll', [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        $findings.Add('scripts\lib\SharedRuntimeStaging.ps1 does not forbid root/app LibVLCSharp bindings and stage them under lib\net10\')
     }
 
     Test-NoticesText -Text $notices -Label 'repo' -Findings $findings
@@ -275,27 +281,41 @@ foreach ($folder in $folders) {
         if (Test-FileDoPath -Path (Join-Path $root $dll) -PathType Leaf) {
             $findings.Add("${root}: stray root $dll (must live only in $net10RelDir\ or $net48RelDir\ to avoid net10/net48 collision)")
         }
+        if (Test-FileDoPath -Path (Join-Path $root "app\$dll") -PathType Leaf) {
+            $findings.Add("${root}: stray app\$dll (must live only in $net10RelDir\ to stay replaceable)")
+        }
     }
 
     # Check every libvlc\ tree present directly in this folder (never enter a nested viewer\ sibling root).
+    $libvlcDirsToCheck = [Collections.Generic.List[string]]::new()
     $libvlcRoot = Join-Path $root 'libvlc'
     if (Test-FileDoPath -Path $libvlcRoot -PathType Container) {
         if (-not $hasLite -and -not $hasX86) {
             $findings.Add("${root}: unexpected libvlc\ folder in a Manager-only stage")
         }
+        $libvlcDirsToCheck.Add($libvlcRoot)
+    }
+    if (-not $hasLite -and -not $hasX86 -and $hasManager) {
+        $serverSupportLibvlc = Join-Path $root 'viewer-support\libvlc'
+        if (Test-FileDoPath -Path $serverSupportLibvlc -PathType Container) {
+            $libvlcDirsToCheck.Add($serverSupportLibvlc)
+        }
+    }
+    foreach ($vlcTree in $libvlcDirsToCheck) {
+        $vlcLabel = $vlcTree.Substring($root.Length).TrimStart('\')
         foreach ($arch in @('win-x64', 'win-x86')) {
-            $archDir = Join-Path $libvlcRoot $arch
+            $archDir = Join-Path $vlcTree $arch
             if (-not (Test-FileDoPath -Path $archDir -PathType Container)) { continue }
             foreach ($rel in $excludedPlugins) {
                 $p = Join-Path $archDir ($rel -replace '/', '\')
                 if (Test-FileDoPath -Path $p -PathType Leaf) {
-                    $findings.Add("${root}: excluded copyleft plugin still present: libvlc\$arch\$($rel -replace '/', '\')")
+                    $findings.Add("${root}: excluded copyleft plugin still present: $vlcLabel\$arch\$($rel -replace '/', '\')")
                 }
             }
             foreach ($dir in $excludedDirs) {
                 $d = Join-Path $archDir ($dir -replace '/', '\')
                 if (Test-FileDoPath -Path $d -PathType Container) {
-                    $findings.Add("${root}: excluded copyleft folder still present: libvlc\$arch\$dir")
+                    $findings.Add("${root}: excluded copyleft folder still present: $vlcLabel\$arch\$dir")
                 }
             }
         }
@@ -303,9 +323,16 @@ foreach ($folder in $folders) {
 
     if ($hasLite) {
         $bundleEntries = @(Get-SingleFileBundleEntries -ExePath $lite)
+        $liteAppDll = Join-Path $root 'app\FastMediaSorter_LITE.dll'
+        $liteAppRes = if (Test-FileDoPath -Path $liteAppDll -PathType Leaf) { @(Get-PeManifestResourceNames -PePath $liteAppDll) } else { @() }
         foreach ($dll in $bindingFiles) {
             if ($bundleEntries -contains $dll) {
                 $findings.Add("${root}: FastMediaSorter_LITE.exe bundles $dll inside its single-file exe (must stay loose in $net10RelDir\)")
+            }
+            foreach ($res in $liteAppRes) {
+                if ($res.IndexOf($dll, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $findings.Add("${root}: app\FastMediaSorter_LITE.dll embeds '$res' (must stay loose in $net10RelDir\)")
+                }
             }
             $loose = Join-Path $root (Join-Path $net10RelDir $dll)
             if (-not (Test-FileDoPath -Path $loose -PathType Leaf)) {

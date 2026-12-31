@@ -38,6 +38,20 @@ Friend NotInheritable Class ExternalControlPanel
         ports?.SaveLastView?.Invoke(ExternalControlPanelModel.ViewToken(ExternalControlView.ThisDevice))
     End Sub
 
+    ''' <summary>True in personal mode with a linked circle: the program accepts commands with no switch and no grant table.</summary>
+    Friend Shared Function IsPersonalLinked(ports As ExternalControlPorts) As Boolean
+        Return ports IsNot Nothing AndAlso ports.PersonalLinked IsNot Nothing AndAlso ports.PersonalLinked.Invoke()
+    End Function
+
+    ''' <summary>T1 in personal mode with a linked circle, in place of the strict switch: what linked devices may do and the way to
+    ''' change it ("My devices": strict mode, remove a device).</summary>
+    Friend Shared Function PersonalModeRow(isLinked As Func(Of Boolean), openMyDevices As KitCommand) As SettingBase
+        Return New InfoSetting("ec-personal", String.Empty) With {
+            .Value = Function() W(ExternalControlKeys.AccessModeNote),
+            .VisibleWhen = isLinked,
+            .Command = openMyDevices}
+    End Function
+
     Friend Shared Function StateTone(state As ExternalControlState) As Tone
         Select Case state
             Case ExternalControlState.Ready : Return Tone.Ok
@@ -659,12 +673,15 @@ Friend NotInheritable Class ExternalControlPanel
 
     Private Shared Function WaitingText(runtime As ExternalControlControllerHost) As String
         Dim chosen As RemoteControlTargetDevice = runtime.ChosenDevice()
+        If chosen Is Nothing Then Return W(ExternalControlKeys.Waiting)
+        Dim text As String = W(ExternalControlKeys.Waiting)
         Dim readDelay As Func(Of RemoteControlTargetDevice, Integer?) = runtime.DriveDelayMinutes
-        If chosen IsNot Nothing AndAlso readDelay IsNot Nothing Then
+        If readDelay IsNot Nothing Then
             Dim minutes As Integer? = readDelay.Invoke(chosen)
-            If minutes.HasValue Then Return ExternalControlWords.TextF(ExternalControlKeys.WaitingGd, minutes.Value)
+            If minutes.HasValue Then text = ExternalControlWords.TextF(ExternalControlKeys.WaitingGd, minutes.Value)
         End If
-        Return W(ExternalControlKeys.Waiting)
+        ' a late answer says which device is waited for
+        Return Localization.TF("{0}: {1}", ExternalControlModel.TargetDeviceName(chosen), text)
     End Function
 
     Private Shared Function AnswerTone(outcome As RemoteControlSendOutcome) As Tone

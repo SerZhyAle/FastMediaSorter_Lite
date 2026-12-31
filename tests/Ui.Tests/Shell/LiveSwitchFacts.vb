@@ -74,6 +74,9 @@ Public NotInheritable Class LiveSwitchFacts
                 KitApp.EnsureForTest(host, New KitCatalog("test", New WindowSpec() {spec}, Array.Empty(Of DialogScene)()))
                 Dim w As KitWindow = KitApp.OpenWindow(spec, IntPtr.Zero, "folders")
                 w.Left = -32000
+                w.WorkAreaReader = Function(hwnd) New Int32Rect(0, 0, 1920, 1040)
+                w.DpiScaleReader = Function(hwnd) 1.0
+                w.Placer.Mover = Sub(hwnd, rect) Return
                 Try
                     Dim hwndBefore As IntPtr = New WindowInteropHelper(w).Handle
                     Assert.NotEqual(IntPtr.Zero, hwndBefore)

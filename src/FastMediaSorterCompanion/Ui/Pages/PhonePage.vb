@@ -42,6 +42,7 @@ Friend NotInheritable Class PhonePage
             .DisabledReason = Function(c) CreateCodeDisabledReason(ctx)}
 
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Refresh = Function(ct) ctx.RefreshPhoneAsync(ct),
             .Subscribe = Function(changed) ctx.OnFoldersChanged(changed),
             .Groups = New SettingGroup() {AccessGroup(ctx), CodeGroup(ctx, createCode), IntakeGroup(ctx)}}

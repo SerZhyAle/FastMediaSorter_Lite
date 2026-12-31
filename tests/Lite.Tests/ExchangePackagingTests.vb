@@ -52,7 +52,7 @@ Public Class ExchangePackagingTests
         ' The standalone installer delegates the copy filter to the shared selection function.
         Assert.Contains("Test-InstallerStageFile -RelativePath $relative", ReadText("scripts", "Build-Installer.ps1"))
         Assert.Contains("'exchange\*'", ReadText("scripts", "lib", "InstallerPayloadSelection.ps1"))
-        Assert.Contains("exchange\*", ReadText("scripts", "Build-OfflineRelease.ps1"))
+        Assert.Contains("Test-InstallerStageFile -RelativePath $relative", ReadText("scripts", "Build-OfflineRelease.ps1"))
         Assert.Contains("exchange\*", ReadText(".github", "workflows", "release.yml"))
     End Sub
 
@@ -324,6 +324,16 @@ Public Class ExchangePackagingTests
             End If
         Next
         Assert.True(ifdefDepth > 0 AndAlso ifndefDepth = 0, $"{needle} must sit inside '#ifdef NoExchange' outside '#ifndef NoExchange'")
+    End Sub
+
+    ''' <summary>FMSWIN-1489: "double-click it there" is true only when the installer and the Store package claim the link file.</summary>
+    <Fact>
+    Public Sub A_double_click_on_a_link_file_opens_the_viewer_after_an_install()
+        Dim iss As String = ReadText("publishing", "installer", "FastMediaSorter.iss")
+        Assert.Contains("    RegisterImageAssociation('.fmslink', 'FastMediaSorter.fmslink',", iss)
+        Assert.Contains("  if CurStep = ssPostInstall then" & vbLf & "    RegisterLinkFileAssociation;", iss.Replace(vbCrLf, vbLf))
+        Assert.Contains("  RemoveImageAssociation('.fmslink', 'FastMediaSorter.fmslink');", iss)
+        Assert.Contains(">.fmslink</uap:FileType>", ReadText("publishing", "msix", "AppxManifest.xml"))
     End Sub
 
     Private Shared Function ReadText(ParamArray parts As String()) As String

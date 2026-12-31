@@ -27,6 +27,7 @@ Friend NotInheritable Class ClipboardPage
     Private Shared Function Build(ctx As ManagerPageContext) As SettingsPage
         Dim m As ClipboardPageModel = ctx.Clipboard
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Subscribe = Function(changed) ctx.SubscribeClipboard(changed),
             .Groups = New SettingGroup() {ClipboardGroup(ctx, m), ReceivedGroup(ctx)}}
     End Function

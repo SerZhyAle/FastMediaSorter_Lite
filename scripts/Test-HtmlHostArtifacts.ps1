@@ -127,10 +127,45 @@ foreach ($folder in $folders) {
                 $findings.Add("${root}: $loaderRelative is not the pinned SDK's runtimes\win-x64\native\WebView2Loader.dll")
             }
         }
-        foreach ($name in 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'AngleSharp.dll') {
-            if (-not (Test-Carries $lite $name)) { $findings.Add("${root}: FastMediaSorter_LITE.exe does not bundle $name") }
+        $liteAppDll = Join-Path $root 'app\FastMediaSorter_LITE.dll'
+        $liteDeps = Join-Path $root 'app\FastMediaSorter_LITE.deps.json'
+        $reqManaged = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'AngleSharp.dll')
+        foreach ($wpfFile in @(Get-FileDoFiles -Path $root -Name 'Microsoft.Web.WebView2.Wpf.dll')) {
+            $owned = $false
+            foreach ($n in $nested) { if ($wpfFile.fullPath.StartsWith($n, [StringComparison]::OrdinalIgnoreCase)) { $owned = $true } }
+            if ($owned) { continue }
+            $wpfRel = $wpfFile.fullPath.Substring($root.Length).TrimStart('\')
+            $findings.Add("${root}: unused $wpfRel is present (RemoveUnusedWebViewWpfReference)")
         }
-        if (Test-Carries $lite 'Microsoft.Web.WebView2.Wpf.dll') { $findings.Add("${root}: FastMediaSorter_LITE.exe bundles the unused Microsoft.Web.WebView2.Wpf.dll") }
+        if (Test-FileDoPath -Path $liteAppDll -PathType Leaf) {
+            foreach ($name in $reqManaged) {
+                $appAsm = Join-Path $root "app\$name"
+                if (-not (Test-FileDoPath -Path $appAsm -PathType Leaf)) {
+                    $findings.Add("${root}: app\$name missing in shared-runtime viewer layout")
+                }
+            }
+            if (-not (Test-FileDoPath -Path $liteDeps -PathType Leaf)) {
+                $findings.Add("${root}: app\FastMediaSorter_LITE.deps.json missing in shared-runtime viewer layout")
+            } else {
+                $depsText = Read-FileDoText -Path $liteDeps -MaxBytes '16MB'
+                foreach ($name in $reqManaged) {
+                    if ($depsText.IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                        $findings.Add("${root}: app\FastMediaSorter_LITE.deps.json does not list $name")
+                    }
+                }
+                if ($depsText.IndexOf('Microsoft.Web.WebView2.Wpf.dll', [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    $findings.Add("${root}: app\FastMediaSorter_LITE.deps.json lists unused Microsoft.Web.WebView2.Wpf.dll")
+                }
+            }
+            if ((Test-Carries $lite 'Microsoft.Web.WebView2.Wpf.dll') -or (Test-Carries $liteAppDll 'Microsoft.Web.WebView2.Wpf.dll')) {
+                $findings.Add("${root}: FastMediaSorter_LITE carries the unused Microsoft.Web.WebView2.Wpf.dll")
+            }
+        } else {
+            foreach ($name in $reqManaged) {
+                if (-not (Test-Carries $lite $name)) { $findings.Add("${root}: FastMediaSorter_LITE.exe does not bundle $name") }
+            }
+            if (Test-Carries $lite 'Microsoft.Web.WebView2.Wpf.dll') { $findings.Add("${root}: FastMediaSorter_LITE.exe bundles the unused Microsoft.Web.WebView2.Wpf.dll") }
+        }
 
         $notices = Join-Path $root 'THIRD-PARTY-NOTICES.txt'
         if (Test-FileDoPath -Path $notices -PathType Leaf) {
@@ -145,8 +180,29 @@ foreach ($folder in $folders) {
     } else {
         if (Test-FileDoPath -Path (Join-Path $root 'webview2')) { $findings.Add("${root}: a webview2\ tree in a stage without the viewer") }
     }
-    if ($hasManager -and (Test-Carries $manager 'Microsoft.Web.WebView2.Core.dll')) {
-        $findings.Add("${root}: FastMediaSorterCompanion.exe carries Microsoft.Web.WebView2.Core.dll - the Share Manager has no browser component")
+    if ($hasManager) {
+        $browserDlls = @('Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'Microsoft.Web.WebView2.Wpf.dll')
+        $mgrAppDll = Join-Path $root 'app\FastMediaSorterCompanion.dll'
+        $mgrDeps = Join-Path $root 'app\FastMediaSorterCompanion.deps.json'
+        $mgrDepsText = if (Test-FileDoPath -Path $mgrDeps -PathType Leaf) { Read-FileDoText -Path $mgrDeps -MaxBytes '16MB' } else { '' }
+        foreach ($bd in $browserDlls) {
+            if (Test-Carries $manager $bd) {
+                $findings.Add("${root}: FastMediaSorterCompanion.exe carries $bd - the Share Manager has no browser component")
+            }
+            if ((Test-FileDoPath -Path $mgrAppDll -PathType Leaf) -and (Test-Carries $mgrAppDll $bd)) {
+                $findings.Add("${root}: app\FastMediaSorterCompanion.dll carries $bd - the Share Manager has no browser component")
+            }
+            if ($mgrDepsText -and $mgrDepsText.IndexOf($bd, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                $findings.Add("${root}: app\FastMediaSorterCompanion.deps.json references $bd - the Share Manager has no browser component")
+            }
+        }
+        if (-not $hasLite) {
+            foreach ($forbiddenAppDll in ($browserDlls + @('AngleSharp.dll'))) {
+                if (Test-FileDoPath -Path (Join-Path $root "app\$forbiddenAppDll") -PathType Leaf) {
+                    $findings.Add("${root}: app\$forbiddenAppDll present in a stage without the viewer")
+                }
+            }
+        }
     }
 }
 

@@ -230,34 +230,35 @@ exe не совпадают). Серверный стейдж выводится
 .\scripts\Release.ps1 -Push
 ```
 
-The preflight has eleven numbered local steps in the order implemented by `scripts/Release.ps1`; step 7, the Store
-channel, adds a verdict row only when the channel answers. Each child reports through
+The preflight has eleven numbered local steps in the order implemented by `scripts/Release.ps1`; step 5, the Store
+channel, adds a verdict row only when the channel answers. The cheap steps 1-5 run before the tests, and a defect
+they find stops the run before step 6: its fix changes the files, so the tests would run twice. Each child reports through
 `CHECK-VERDICT` (0 - прошло, 1 - дефект, 2 - не удалось проверить), а кто какую проверку запускает,
 записано в [scripts/check-placement.jsonl](../../scripts/check-placement.jsonl):
 
-1. **Тесты** ([scripts/Run-AllTests.ps1](../../scripts/Run-AllTests.ps1)): вьюер (net48 + net10),
+1. **Страницы сайта** (`scripts/Build-SitePages.ps1 -Check`): сгенерированные языковые страницы, страницы
+   доверия, `robots.txt` и `sitemap.xml` совпадают со своими источниками.
+2. **Glyphs** (`scripts/Sync-IconGlyphs.ps1 -Check`): vendored glyphs match the catalog.
+3. **Exchange mark** (`scripts/Sync-ExchangeMark.ps1 -Check`): artwork and provenance match the catalog.
+4. **Ворота обменного сервера и живой трансляции** (`scripts/Test-FeatureGates.ps1`): каждое открытое
+   `INCLUDE_EXCHANGE`, `ExchangeFeatures.Offered` и `LiveBroadcastFeatures.Offered` обязано называть
+   в зафиксированном файле доказательств (`docs/specifications/exchange-gate-evidence.md`,
+   `docs/specifications/live-broadcast-gate-evidence.md`) ранг и дату открытия (177 раздел 3 пункт 3);
+   выключатель без ворота в таблице - дефект. Релиз никогда не открывает ворота сам.
+5. **Microsoft Store channel, read-only** (`scripts/lib/StoreChannel.ps1`, the canon's shared Store preflight,
+   `WINDOWS-STORE` 0.4 section D rules 21 and 23; L0305): stops the release when a Store submission is already
+   pending, when the package version is not above the live one or when the price is not Free. With the channel
+   unconfigured, expired or refused it prints one line that the Store step is manual and adds no row to the
+   verdict, so an absent channel never fails a release. The Store upload itself stays a manual step.
+6. **Тесты** ([scripts/Run-AllTests.ps1](../../scripts/Run-AllTests.ps1)): вьюер (net48 + net10),
    Share Manager, Go-воркер в его собственном репозитории и сверка реестра размещения. Красный
    результат останавливает релиз - `release.yml` тестов **не гоняет**, так что другой возможности
    их увидеть до публикации нет. Отключается `-SkipTests`. Пересобранные там артефакты проверяются
    перед публикацией только по версии: она читается из ресурсов всех программ и обоих `setup.exe`, а
    вьюер .NET 10 и оба Share Manager запускаются и сами отвечают на `version --json`
    (`scripts/Test-ArtifactVersion.ps1 -Run`, `BUILD-EVIDENCE` rule 8).
-2. **Страницы сайта** (`scripts/Build-SitePages.ps1 -Check`): сгенерированные языковые страницы, страницы
-   доверия, `robots.txt` и `sitemap.xml` совпадают со своими источниками.
-3. **Published site quality** (`scripts/Test-SiteQuality.ps1`): generated and authored pages satisfy the
+7. **Published site quality** (`scripts/Test-SiteQuality.ps1`): generated and authored pages satisfy the
    documentation quality gates. This is a separate step from checking source/render agreement.
-4. **Glyphs** (`scripts/Sync-IconGlyphs.ps1 -Check`): vendored glyphs match the catalog.
-5. **Exchange mark** (`scripts/Sync-ExchangeMark.ps1 -Check`): artwork and provenance match the catalog.
-6. **Ворота обменного сервера и живой трансляции** (`scripts/Test-FeatureGates.ps1`): каждое открытое
-   `INCLUDE_EXCHANGE`, `ExchangeFeatures.Offered` и `LiveBroadcastFeatures.Offered` обязано называть
-   в зафиксированном файле доказательств (`docs/specifications/exchange-gate-evidence.md`,
-   `docs/specifications/live-broadcast-gate-evidence.md`) ранг и дату открытия (177 раздел 3 пункт 3);
-   выключатель без ворота в таблице - дефект. Релиз никогда не открывает ворота сам.
-7. **Microsoft Store channel, read-only** (`scripts/lib/StoreChannel.ps1`, the canon's shared Store preflight,
-   `WINDOWS-STORE` 0.4 section D rules 21 and 23; L0305): stops the release when a Store submission is already
-   pending, when the package version is not above the live one or when the price is not Free. With the channel
-   unconfigured, expired or refused it prints one line that the Store step is manual and adds no row to the
-   verdict, so an absent channel never fails a release. The Store upload itself stays a manual step.
 8. **Контрольная сборка** ([scripts/Build-OfflineRelease.ps1](../../scripts/Build-OfflineRelease.ps1)):
    собирает ровно то же, что и CI, - ZIP, обычный `setup.exe` и **серверный** `server-setup.exe`.
    Ассет, который собирает workflow, но не собирает пре-флайт, впервые проверяется уже на
@@ -283,7 +284,7 @@ channel, adds a verdict row only when the channel answers. Each child reports th
    the same three stages, as ASCII or UTF-16 (the exe, its single-file bundle and the text files alike).
    The compile constant that builds those verbs is defined in no project, script or workflow.
 
-Итог - одна строка `Release-Preflight: PASS (v26.9.25.1700; 12 of 12 steps passed)` (`11 of 11`, пока шаг 7
+Итог - одна строка `Release-Preflight: PASS (v26.9.25.1700; 12 of 12 steps passed)` (`11 of 11`, пока шаг 5
 не дал строки: канал Store не настроен). Тег создаётся
 **только при чистом PASS**. Шаг, пропущенный через `-SkipTests` или `-SkipLocalCheck`, делает вердикт
 `COULD NOT VERIFY` (пропущенный шаг никто не проверил), поэтому эти ключи годятся для быстрого сухого
@@ -294,8 +295,12 @@ disposition and real prior-install upgrade acceptance remain required under spec
 A dry run can inspect a dirty working tree with `-AllowDirty`, but `-Push` requires a clean tree and
 refuses a changed commit, branch or tree after preflight. The net48 build regenerates the tracked
 `src/My Project/VersionInfo.vb`, so commit its generated candidate-version stamp before `-Push`.
-The preflight also refuses a version whose stage or release artifact already exists; choose a fresh
-version to preserve the existing output.
+The preflight also refuses a version whose stage or release artifact exists and was not built by it; choose a fresh
+version to preserve that output.
+The preflight keeps a receipt in `dist/release-receipt.json`: each step's verdict, duration and inputs key.
+Run the same `-Version` again and a step that passed on unchanged files is not run again, so only what failed
+is repeated, and `-Push` after a passed dry run uses its candidate without building another. A changed file
+runs the steps again; `-Fresh` ignores the receipt. Only a full PASS creates the tag, as before.
 A full test PASS alone accepts neither an installer nor a device row. During readiness work without a
 GitHub operation, run the child checks directly: `Release.ps1` itself inspects Git state. Preserve the
 exchange packaging gate (`INCLUDE_EXCHANGE: 'false'`, no `-IncludeExchange`). Move `[Unreleased]` entries

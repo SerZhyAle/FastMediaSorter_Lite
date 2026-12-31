@@ -29,7 +29,10 @@ Partial Public Class Main_Form
     Private ReadOnly resource_Slot As New ResourceSessionSlot()
     Private resource_Pending As ResourceSession
     Private resource_Open_Generation As Integer
+    Private resource_Nav_Generation As Integer
     Private resource_Display_Cancel As CancellationTokenSource
+    ''' <summary>The display fetch the person stopped with Esc, told apart from one that navigation superseded.</summary>
+    Private resource_Cancelled_By_User As CancellationTokenSource
 
     ''' <summary>Plain folders. Reads the subfolder preference on every listing, as the
     ''' scan it replaces did - including from the prefetch worker's thread.</summary>
@@ -134,7 +137,7 @@ Partial Public Class Main_Form
     Friend Function ResourceAllows(verb As ResourceVerb) As Boolean
         ' An archive is view-only (010 §7): the recipients overlay draws every row muted.
         If IsArchiveMode() OrElse IsArchiveOpenPending() Then Return False
-        If resource_Pending IsNot Nothing OrElse resource_Display_Cancel IsNot Nothing Then Return False
+        If resource_Pending IsNot Nothing OrElse resource_Display_Cancel IsNot Nothing OrElse remote_Stream_Open_Cancel IsNot Nothing Then Return False
         If IsStreamOnScreen() Then Return False
         Dim session As ResourceSession = ActiveResourceSession()
         If session Is Nothing Then Return True
@@ -153,12 +156,17 @@ Partial Public Class Main_Form
     ''' </summary>
     Friend Async Sub EnterResource(resource As ResourceDescriptor, provider As IFileSystemProvider, notifyFailure As Action(Of String),
                                     Optional selectRemotePath As String = Nothing,
-                                    Optional onOpened As Action = Nothing)
+                                    Optional onOpened As Action = Nothing,
+                                    Optional holdFirstFile As Boolean = False,
+                                    Optional startPath As String = Nothing,
+                                    Optional includeSubfolders As Boolean? = Nothing)
+        Dim wasLoading As Boolean = IsRemoteFolderLoading()
         LeaveArchive()
-        LeaveResource()
+        LeaveResource(preserveRemoteLoading:=wasLoading)
         SlideShowStop()
 
         Dim generation As Integer = resource_Open_Generation
+        Dim loadingId As Integer = BeginRemoteFolderLoading(RemoteFolderLoadingRules.TargetName(resource), Sub() LeaveResource(), keepElapsed:=wasLoading)
         ' Only a plain folder can be restored: the previous resource/archive is closed.
         Dim previousFolder As String = If(ResourceLocator.IsLocator(Current_Folder_Path) OrElse
                                           RemoteCachePaths.IsSessionCopy(Current_Folder_Path), "", Current_Folder_Path)
@@ -166,6 +174,11 @@ Partial Public Class Main_Form
         Dim sessionDir As String = ""
         Dim session As ResourceSession = Nothing
         Dim openedSuccessfully As Boolean = False
+        Dim initialDir As String = If(Not String.IsNullOrEmpty(startPath) AndAlso
+                                      (provider.Kind = ResourceKind.Sftp OrElse provider.Kind = ResourceKind.Smb OrElse provider.Kind = ResourceKind.Drive),
+                                      startPath, resource.RootPath)
+        Dim useBounded As Boolean = includeSubfolders.HasValue OrElse holdFirstFile
+        Dim effectiveIncludeSubfolders As Boolean = If(includeSubfolders.HasValue, includeSubfolders.Value, False)
         Try
             ' Only now, not at startup: someone who never opens a resource should not pay
             ' for a directory walk.
@@ -174,22 +187,28 @@ Partial Public Class Main_Form
             If provider.Capabilities.NeedsMaterialisation Then sessionDir = RemoteCacheStore.CreateSession()
             session = New ResourceSession(resource, provider, sessionDir,
                                           CLng(GetModernPreferences().RemoteCacheMaxMb) * 1024L * 1024L)
+            session.ConfirmLargeDownload = GetModernPreferences().ConfirmLargeRemoteDownload
             resource_Pending = session
-            Dim listing As Task = Task.Run(Sub() session.LoadListing(resource.RootPath, session.Cancellation))
-            Dim watch As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
-            Dim frame As Integer
+            Dim listing As Task = Task.Run(
+                Sub()
+                    If useBounded Then
+                        session.LoadListing(initialDir, effectiveIncludeSubfolders, session.Cancellation)
+                    Else
+                        session.LoadListing(initialDir, session.Cancellation)
+                    End If
+                End Sub)
             While Not listing.IsCompleted
                 If generation <> resource_Open_Generation OrElse IsDisposed Then Exit While
-                ShowLoadingStatus(resource.DisplayName)
-                ShowDriveWaiting(provider)
-                ShowLoadingBadge(resource.DisplayName, 0, watch.Elapsed, frame)
-                frame += 1
+                If remote_Folder_Loading_Shown Then ShowDriveWaiting(provider)
                 Await Task.WhenAny(listing, Task.Delay(loading_Badge_Frame_Ms))
             End While
             Await listing
-            If generation <> resource_Open_Generation OrElse IsDisposed Then Return
+            If generation <> resource_Open_Generation OrElse IsDisposed Then
+                EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=False)
+                Return
+            End If
             resource_Pending = Nothing
-            HideLoadingBadge()
+            EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=False)
             resource_Slot.Enter(session, AddressOf ReleaseActiveMedia)
 
             Current_Folder_Path = session.Locator
@@ -220,6 +239,8 @@ Partial Public Class Main_Form
                     BlankActiveMediaSurface()
                     Notify(Localization.TF("Не удалось открыть файл: {0}", ManagerPathRules.LeafName(resource.Kind, selectRemotePath)), NotifyLevel.Warning)
                 End If
+            ElseIf holdFirstFile Then
+                EnterHeldFolder(resource)
             Else
                 ReadShowMediaFile(Mode_FolderAndFile)
             End If
@@ -238,8 +259,8 @@ Partial Public Class Main_Form
             End If
             If generation = resource_Open_Generation AndAlso Not IsDisposed Then
                 resource_Pending = Nothing
-                HideLoadingBadge()
                 RestoreResourceFolder(previousFolder, previousBox)
+                EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=True)
                 ' One sentence that says WHICH kind of trouble (the folder is gone, the server said no, the
                 ' link dropped), never the exception's own text.
                 Dim failure As ResourceFailure = ResourceFailure.FromException(ex)
@@ -250,21 +271,122 @@ Partial Public Class Main_Form
         End Try
         If openedSuccessfully AndAlso generation = resource_Open_Generation AndAlso Not IsDisposed Then
             RecordResourceLastUsed(If(resource?.Id, ""))
+            PersistActiveResourceLastPlace(session)
             ResourceUiRules.NotifySettingsOpened(onOpened)
         End If
     End Sub
 
+    Private Shared Sub PersistActiveResourceLastPlace(session As ResourceSession)
+        If session Is Nothing OrElse session.Resource Is Nothing Then Return
+        Dim res As ResourceDescriptor = session.Resource
+        If Not ResourceOrigin.IsExchange(res) Then Return
+        If String.IsNullOrWhiteSpace(res.ExchangeEntryId) OrElse
+           String.IsNullOrWhiteSpace(res.ExchangeDeviceId) OrElse
+           String.IsNullOrWhiteSpace(res.ExchangeResourceId) Then Return
+        Try
+            Dim targetPath As String = If(String.IsNullOrEmpty(session.CurrentDirectory), res.RootPath, session.CurrentDirectory)
+            ViewerPeerLocationStore.Save(res.ExchangeEntryId, res.ExchangeDeviceId, res.ExchangeResourceId,
+                                         targetPath, session.IncludedSubfolders)
+        Catch ex As Exception
+            AppFileLogger.WriteLine("Resource: could not record last peer location - " & ex.GetType().Name)
+        End Try
+    End Sub
+
+    ''' <summary>Navigates the active remote resource session into a clicked subfolder in-place without disconnecting (FMSWIN-1503).</summary>
+    Friend Sub NavigateActiveResourceSubfolder(targetDir As String)
+        Dim session As ResourceSession = ActiveResourceSession()
+        If session Is Nothing Then Return
+        NavigateActiveResourceAsync(targetDir, session.IncludedSubfolders)
+    End Sub
+
+    ''' <summary>Navigates the active remote resource session up one folder, stopping at the share root (FMSWIN-1503).</summary>
+    Friend Sub NavigateActiveResourceUp()
+        Dim session As ResourceSession = ActiveResourceSession()
+        If session Is Nothing OrElse session.Resource Is Nothing OrElse session.Provider Is Nothing Then Return
+        Dim currentDir As String = If(String.IsNullOrEmpty(session.CurrentDirectory), session.Resource.RootPath, session.CurrentDirectory)
+        Dim parentDir As String = RemotePeerBrowserModel.ParentPath(session.Provider.Kind, session.Resource.RootPath, currentDir)
+        If String.IsNullOrEmpty(parentDir) Then Return
+        NavigateActiveResourceAsync(parentDir, session.IncludedSubfolders)
+    End Sub
+
+    ''' <summary>Toggles bounded subfolder listing for the active remote resource folder in-place (FMSWIN-1503).</summary>
+    Friend Sub ToggleActiveResourceIncludeSubfolders()
+        Dim session As ResourceSession = ActiveResourceSession()
+        If session Is Nothing OrElse session.Resource Is Nothing Then Return
+        Dim currentDir As String = If(String.IsNullOrEmpty(session.CurrentDirectory), session.Resource.RootPath, session.CurrentDirectory)
+        NavigateActiveResourceAsync(currentDir, Not session.IncludedSubfolders)
+    End Sub
+
+    Private Async Sub NavigateActiveResourceAsync(targetDir As String, includeSubfolders As Boolean)
+        Dim session As ResourceSession = ActiveResourceSession()
+        If session Is Nothing OrElse session.Resource Is Nothing OrElse session.Provider Is Nothing Then Return
+        If String.IsNullOrWhiteSpace(targetDir) Then Return
+        If Not RemotePeerBrowserModel.Contains(session.Provider.Kind, session.Resource.RootPath, targetDir) Then Return
+
+        resource_Nav_Generation += 1
+        Dim openGen As Integer = resource_Open_Generation
+        Dim navGen As Integer = resource_Nav_Generation
+        Dim displayTarget As String = ManagerPathRules.LeafName(session.Provider.Kind, targetDir)
+        If String.IsNullOrWhiteSpace(displayTarget) Then displayTarget = session.Resource.DisplayName
+        Using navCts As CancellationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(session.Cancellation)
+            Dim loadingId As Integer = BeginRemoteFolderLoading(RemoteFolderLoadingRules.TargetName(session.Resource), Sub() navCts.Cancel())
+            Try
+                Dim listing As Task = Task.Run(Sub() session.LoadListing(targetDir, includeSubfolders, navCts.Token))
+                While Not listing.IsCompleted
+                    If openGen <> resource_Open_Generation OrElse navGen <> resource_Nav_Generation OrElse
+                       session IsNot ActiveResourceSession() OrElse IsDisposed Then Exit While
+                    If remote_Folder_Loading_Shown Then ShowDriveWaiting(session.Provider)
+                    Await Task.WhenAny(listing, Task.Delay(loading_Badge_Frame_Ms))
+                End While
+                Await listing
+                If openGen <> resource_Open_Generation OrElse navGen <> resource_Nav_Generation OrElse
+                   session IsNot ActiveResourceSession() OrElse IsDisposed Then
+                    EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=False)
+                    Return
+                End If
+
+                EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=False)
+                SlideShowStop()
+                ReleaseActiveMedia()
+                ForgetHeldFolder()
+
+                Current_Folder_Path = session.Locator
+                is_TextBox_Editing = True
+                Try
+                    cmbox_Media_Folder.Text = session.Locator
+                Finally
+                    is_TextBox_Editing = False
+                End Try
+
+                current_File_Index = 0
+                Current_File_Name = ""
+                Current_Image_Path = ""
+                is_External_Input_Received = False
+                was_External_Input_Previously = False
+                PersistActiveResourceLastPlace(session)
+                ReadShowMediaFile(Mode_FolderAndFile)
+                ShowResourceListingLimit(session)
+                ApplyRecipientsOverlayHealth()
+            Catch ex As OperationCanceledException When navCts.IsCancellationRequested AndAlso Not session.Cancellation.IsCancellationRequested
+                If openGen = resource_Open_Generation AndAlso navGen = resource_Nav_Generation AndAlso Not IsDisposed Then
+                    EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=False)
+                    Notify(Localization.T("Подключение отменено"), NotifyLevel.Info)
+                    If IsFolderHeld() OrElse total_File_Count = 0 Then ShowEmptyState()
+                End If
+            Catch ex As Exception
+                If openGen = resource_Open_Generation AndAlso navGen = resource_Nav_Generation AndAlso Not IsDisposed Then
+                    EndRemoteFolderLoading(loadingId, restoreStartIfEmpty:=False)
+                    If IsFolderHeld() OrElse total_File_Count = 0 Then ShowEmptyState()
+                    AppFileLogger.LogException("Resource: navigating to " & targetDir, ex)
+                    Notify(RemoteFolderSurfaceRules.NavigationFailureText(displayTarget, ResourceFailure.FromException(ex)), NotifyLevel.Warning)
+                End If
+            End Try
+        End Using
+    End Sub
+
     Private Sub ShowResourceListingLimit(session As ResourceSession)
-        Dim sftp As SftpProvider = TryCast(session.Provider, SftpProvider)
-        If sftp IsNot Nothing AndAlso sftp.WasTruncated Then
-            If sftp.WasTruncatedByTimeout Then
-                lbl_Status.Text = Localization.TF("Сервер перестал отвечать - показано {0} записей", session.Entries.Count)
-            Else
-                lbl_Status.Text = Localization.TF("Показаны первые {0} записей", session.Entries.Count.ToString())
-            End If
-        End If
-        ' item CO: the folder says it is opened through Drive and with what delay
-        If session.Provider.Kind = ResourceKind.Drive Then lbl_Status.Text = ExchangeResourceText.OpenedViaDrive(session.Resource.DisplayName)
+        Dim message As String = RemoteFolderSurfaceRules.TruncationStatusText(session)
+        If message.Length > 0 Then lbl_Status.Text = message
     End Sub
 
     ''' <summary>Item CQ's waiting line while a request through Google Drive is out; nothing for any other provider.</summary>
@@ -286,20 +408,37 @@ Partial Public Class Main_Form
     ''' which today is always. Playback and the picture boxes let go of the materialised
     ''' file first (ResourceSessionSlot.Leave).
     ''' </summary>
-    Friend Sub LeaveResource(Optional preserveFolderForShutdown As Boolean = False)
+    Friend Sub LeaveResource(Optional preserveFolderForShutdown As Boolean = False,
+                             Optional preserveRemoteLoading As Boolean = False)
         resource_Open_Generation += 1
+        resource_Nav_Generation += 1
         ' A connect that is still dialling belongs to the context being left (Main_Form.ResourceOpen.vb).
         resource_Connect_Cancel?.Cancel()
         resource_Display_Cancel?.Cancel()
         resource_Display_Cancel = Nothing
+        CancelRemoteStreamOpen()
+        CloseDownloadQuestion()
         If resource_Pending IsNot Nothing Then
             Dim pending As ResourceSession = resource_Pending
             resource_Pending = Nothing
             pending.Dispose()
             RemoteCacheStore.DeleteSession(pending.SessionDir)
         End If
-        HideLoadingBadge()
-        If Not resource_Slot.IsOpen Then Return
+        If Not preserveRemoteLoading Then
+            ClearRemoteFolderLoading(restoreStartIfEmpty:=False)
+        End If
+        If preserveFolderForShutdown AndAlso remote_Folder_Loading_Timer IsNot Nothing Then
+            remote_Folder_Loading_Timer.Stop()
+            remote_Folder_Loading_Timer.Dispose()
+            remote_Folder_Loading_Timer = Nothing
+        End If
+        If Not preserveRemoteLoading Then
+            HideLoadingBadge()
+        End If
+        If Not resource_Slot.IsOpen Then
+            DisposeRemoteStreamNow()
+            Return
+        End If
         resource_Slot.Leave(Sub()
                                 SlideShowStop()
                                 ReleaseActiveMedia()
@@ -311,6 +450,7 @@ Partial Public Class Main_Form
     End Sub
 
     Private Sub ClearClosedResourceState()
+        HideEmptyState()
         is_Files_Array_Active = False
         files_Array = Array.Empty(Of String)()
         files_List = New List(Of String)()
@@ -406,6 +546,30 @@ Partial Public Class Main_Form
         If session Is Nothing OrElse String.IsNullOrEmpty(filePath) Then Return True
         Dim generation As Integer = media_Generation
         resource_Display_Cancel?.Cancel()
+        CloseDownloadQuestion()
+        Dim declined As Boolean
+        session.ConfirmLargeDownload = GetModernPreferences().ConfirmLargeRemoteDownload
+        If session.DownloadNeedsConsent(filePath, declined) Then
+            ' A slide show never opens a question: the file is passed over and the next tick goes on.
+            If Is_slide_show_mode Then Return False
+            If declined Then
+                ShowDownloadCancelled(filePath)
+                Return False
+            End If
+            Dim answer As DownloadQuestionAnswer? = Await AskBeforeDownload(session, filePath, generation)
+            If Not answer.HasValue Then Return False
+            session.AnswerDownload(filePath, answer.Value.Approved)
+            If Not answer.Value.Approved Then
+                ShowDownloadCancelled(filePath)
+                Return False
+            End If
+            If answer.Value.Remember Then
+                Dim prefs As ModernViewerPreferences = GetModernPreferences()
+                prefs.ConfirmLargeRemoteDownload = False
+                session.ConfirmLargeDownload = False
+                ApplyModernPreferencesFromSettings(persistImmediately:=True)
+            End If
+        End If
         Dim cancel As New CancellationTokenSource()
         resource_Display_Cancel = cancel
         Dim watch As Diagnostics.Stopwatch = Diagnostics.Stopwatch.StartNew()
@@ -425,6 +589,7 @@ Partial Public Class Main_Form
                     cancel.Cancel()
                     Return False
                 End If
+                If resource_Cancelled_By_User Is cancel Then Exit While
                 If watch.ElapsedMilliseconds >= loading_Badge_Delay_Ms Then
                     If savedStatus Is Nothing Then savedStatus = ShowLoadingStatus(filePath)
                     ShowDriveWaiting(session.Provider)
@@ -434,6 +599,14 @@ Partial Public Class Main_Form
                 End If
                 Await Task.WhenAny(fetch, Task.Delay(loading_Badge_Frame_Ms))
             End While
+            If resource_Cancelled_By_User Is cancel AndAlso
+               (Not fetch.IsCompleted OrElse Await fetch <> EnsureLocalOutcome.Ready) Then
+                ' Stopped by the person: no error line, and the next look asks again.
+                session.AnswerDownload(filePath, Nothing)
+                ShowDownloadCancelled(filePath)
+                savedStatus = Nothing
+                Return False
+            End If
             Dim outcome As EnsureLocalOutcome = Await fetch
             If generation <> media_Generation OrElse session IsNot ActiveResourceSession() OrElse IsDisposed Then Return False
             If outcome = EnsureLocalOutcome.Ready OrElse outcome = EnsureLocalOutcome.NotOurs Then Return True

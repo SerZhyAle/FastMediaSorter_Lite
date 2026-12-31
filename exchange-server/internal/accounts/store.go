@@ -323,6 +323,14 @@ func Open(opt Options) (*Store, error) {
 	}
 	for i := range df.Devices {
 		d := df.Devices[i]
+		if trimmed := bytes.TrimSpace(d.Circle); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+			var buf bytes.Buffer
+			if err := json.Compact(&buf, trimmed); err == nil {
+				d.Circle = buf.Bytes()
+			}
+		} else {
+			d.Circle = nil
+		}
 		s.devices[d.ID] = &d
 	}
 	for i := range df.Tombstones {
@@ -667,10 +675,33 @@ func (s *Store) SetKind(login, kind string) (changed bool, err error) {
 		a.Kind = old
 		return false, err
 	}
-	if s.removeGrantsLocked(login) {
-		return true, s.saveGrantsLocked()
+	var firstErr error
+	if k == KindGuest {
+		var saved map[string]json.RawMessage
+		for id, d := range s.devices {
+			if d.Account == login && len(d.Circle) > 0 {
+				if saved == nil {
+					saved = make(map[string]json.RawMessage)
+				}
+				saved[id] = d.Circle
+				d.Circle = nil
+			}
+		}
+		if len(saved) > 0 {
+			if err := s.saveDevicesLocked(); err != nil {
+				for id, prev := range saved {
+					s.devices[id].Circle = prev
+				}
+				firstErr = err
+			}
+		}
 	}
-	return true, nil
+	if s.removeGrantsLocked(login) {
+		if err := s.saveGrantsLocked(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return true, firstErr
 }
 
 // signOutLocked marks every device of the account except one as signed out (the token dies, the record
@@ -853,13 +884,17 @@ func (s *Store) addDeviceLocked(spec EnrollSpec, token string) (d, old *Device, 
 	}
 	now := wire.FormatTime(s.now())
 	var circle json.RawMessage
-	if trimmed := bytes.TrimSpace(spec.Circle); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
+	if s.accounts[spec.Account].Kind == KindGuest {
+		circle = nil
+	} else if trimmed := bytes.TrimSpace(spec.Circle); len(trimmed) > 0 && !bytes.Equal(trimmed, []byte("null")) {
 		var buf bytes.Buffer
 		if err := json.Compact(&buf, trimmed); err != nil {
 			return nil, nil, nil, err
 		}
 		circle = buf.Bytes()
-	} else if old != nil && len(old.Circle) > 0 && wire.HasCapability(spec.Capabilities, wire.CapabilityCircle) {
+	} else if old != nil && len(old.Circle) > 0 {
+		// DEVICE-EXCHANGE 1.57 item JZ: keep the stored circle record across re-enrollment without one,
+		// regardless of capabilities or productVersion (guests never keep or store one).
 		circle = append(json.RawMessage(nil), old.Circle...)
 	}
 	d = &Device{
@@ -1034,6 +1069,27 @@ func (s *Store) SetDeviceCircle(account, deviceID string, raw json.RawMessage) e
 		return err
 	}
 	return nil
+}
+
+// SetProductVersion keeps the program version a `hello` names (DEVICE-EXCHANGE 1.51 item JM), so a program
+// updated in place is not shown as the build of its first sign-in. An empty or unchanged version writes nothing.
+func (s *Store) SetProductVersion(account, deviceID, version string) (changed bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d := s.devices[deviceID]
+	if d == nil || d.Account != account {
+		return false, ErrNoDevice
+	}
+	if version == "" || version == d.ProductVersion {
+		return false, nil
+	}
+	old := d.ProductVersion
+	d.ProductVersion = version
+	if err := s.saveDevicesLocked(); err != nil {
+		d.ProductVersion = old
+		return false, err
+	}
+	return true, nil
 }
 
 // Revoke kills a device's token: the hash moves to a tombstone, the device record goes. Only a

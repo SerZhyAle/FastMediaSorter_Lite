@@ -7,6 +7,7 @@ Imports System
 Imports System.Collections.Generic
 Imports System.Globalization
 Imports System.IO
+Imports Sza.AppCommandsKit
 
 ' Pure rules, argument validation, geometry, batch safety planning and pixel-buffer comparison
 ' for the viewer's headless `picture *` commands (FMSWIN-0802). No Magick.NET, no WinForms,
@@ -28,33 +29,33 @@ Namespace AppCommands
         Friend Property Frames As Integer = 1
         Friend Property UnreadableError As String
 
-        Friend Function ToJson(includeChecks As Boolean, violations As List(Of String)) As JsonObject
-            Dim o As New JsonObject()
-            o.Add("path", If(FilePath, String.Empty))
-            o.Add("name", If(Name, String.Empty))
+        Friend Function ToJson(includeChecks As Boolean, violations As List(Of String)) As AppJsonValue
+            Dim o As AppJsonValue = AppCommandsProtocol.JsonObj()
+            o.Add("path", AppJsonValue.Text(If(FilePath, String.Empty)))
+            o.Add("name", AppJsonValue.Text(If(Name, String.Empty)))
             If Not String.IsNullOrEmpty(UnreadableError) Then
-                o.Add("readable", False)
-                o.Add("error", UnreadableError)
-                o.Add("bytes", Bytes)
+                o.Add("readable", AppJsonValue.Flag(False))
+                o.Add("error", AppJsonValue.Text(UnreadableError))
+                o.Add("bytes", AppJsonValue.Number(Bytes))
                 If includeChecks Then
-                    o.Add("meetsLimits", False)
-                    o.Add("violations", CommandArg.ToObjects(If(violations, New List(Of String) From {UnreadableError})))
+                    o.Add("meetsLimits", AppJsonValue.Flag(False))
+                    o.Add("violations", AppCommandsProtocol.JsonStrings(If(violations, New List(Of String) From {UnreadableError})))
                 End If
                 Return o
             End If
-            o.Add("readable", True)
-            o.Add("width", Width)
-            o.Add("height", Height)
-            o.Add("format", If(Format, "unknown"))
-            o.Add("hasAlpha", HasAlpha)
-            o.Add("orientation", If(Orientation, "normal"))
-            o.Add("exifOrientation", ExifOrientation)
-            o.Add("bytes", Bytes)
-            o.Add("frames", Frames)
+            o.Add("readable", AppJsonValue.Flag(True))
+            o.Add("width", AppJsonValue.Number(CLng(Width)))
+            o.Add("height", AppJsonValue.Number(CLng(Height)))
+            o.Add("format", AppJsonValue.Text(If(Format, "unknown")))
+            o.Add("hasAlpha", AppJsonValue.Flag(HasAlpha))
+            o.Add("orientation", AppJsonValue.Text(If(Orientation, "normal")))
+            o.Add("exifOrientation", AppJsonValue.Number(CLng(ExifOrientation)))
+            o.Add("bytes", AppJsonValue.Number(Bytes))
+            o.Add("frames", AppJsonValue.Number(CLng(Frames)))
             If includeChecks Then
                 Dim list As List(Of String) = If(violations, New List(Of String)())
-                o.Add("meetsLimits", list.Count = 0)
-                o.Add("violations", CommandArg.ToObjects(list))
+                o.Add("meetsLimits", AppJsonValue.Flag(list.Count = 0))
+                o.Add("violations", AppCommandsProtocol.JsonStrings(list))
             End If
             Return o
         End Function
@@ -155,12 +156,12 @@ Namespace AppCommands
         Friend Property Width As Integer
         Friend Property Height As Integer
 
-        Friend Function ToJson() As JsonObject
-            Dim o As New JsonObject()
-            o.Add("x", X)
-            o.Add("y", Y)
-            o.Add("width", Width)
-            o.Add("height", Height)
+        Friend Function ToJson() As AppJsonValue
+            Dim o As AppJsonValue = AppCommandsProtocol.JsonObj()
+            o.Add("x", AppJsonValue.Number(CLng(X)))
+            o.Add("y", AppJsonValue.Number(CLng(Y)))
+            o.Add("width", AppJsonValue.Number(CLng(Width)))
+            o.Add("height", AppJsonValue.Number(CLng(Height)))
             Return o
         End Function
     End Class
@@ -341,7 +342,7 @@ Namespace AppCommands
         ' picture info
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function TryParseInfoLimits(parsed As ParsedCommand, ByRef limits As PictureInfoLimits, ByRef badOption As String) As Boolean
+        Friend Function TryParseInfoLimits(parsed As AppParsedCommand, ByRef limits As PictureInfoLimits, ByRef badOption As String) As Boolean
             limits = New PictureInfoLimits()
             badOption = Nothing
             If parsed Is Nothing Then Return False
@@ -428,7 +429,7 @@ Namespace AppCommands
         ' picture crop
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function TryParseCropSpec(parsed As ParsedCommand, ByRef spec As PictureCropSpec, ByRef badOption As String) As Boolean
+        Friend Function TryParseCropSpec(parsed As AppParsedCommand, ByRef spec As PictureCropSpec, ByRef badOption As String) As Boolean
             spec = New PictureCropSpec()
             badOption = Nothing
             If parsed Is Nothing Then Return False
@@ -497,7 +498,7 @@ Namespace AppCommands
         ' picture resize
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function TryParseResizeSpec(parsed As ParsedCommand, ByRef spec As PictureResizeSpec, ByRef badOption As String) As Boolean
+        Friend Function TryParseResizeSpec(parsed As AppParsedCommand, ByRef spec As PictureResizeSpec, ByRef badOption As String) As Boolean
             spec = New PictureResizeSpec()
             badOption = Nothing
             If parsed Is Nothing Then Return False
@@ -642,7 +643,7 @@ Namespace AppCommands
         ' picture sheet
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function TryParseSheetSpec(parsed As ParsedCommand, ByRef spec As PictureSheetSpec, ByRef badOption As String) As Boolean
+        Friend Function TryParseSheetSpec(parsed As AppParsedCommand, ByRef spec As PictureSheetSpec, ByRef badOption As String) As Boolean
             spec = New PictureSheetSpec()
             badOption = Nothing
             If parsed Is Nothing Then Return False
@@ -746,7 +747,7 @@ Namespace AppCommands
         ' picture compare (Phase 2)
         ' -----------------------------------------------------------------------------------------
 
-        Friend Function TryParseCompareSpec(parsed As ParsedCommand, ByRef spec As PictureCompareSpec, ByRef badOption As String) As Boolean
+        Friend Function TryParseCompareSpec(parsed As AppParsedCommand, ByRef spec As PictureCompareSpec, ByRef badOption As String) As Boolean
             spec = New PictureCompareSpec()
             badOption = Nothing
             If parsed Is Nothing Then Return False

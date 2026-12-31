@@ -62,6 +62,7 @@ Friend NotInheritable Class ExchangeInvitationsPage
     Private Shared Function RegistrationGroup(s As ServerAdminContext) As SettingGroup
         Return New SettingGroup("registration", Localization.T("Регистрация")) With {
             .InitiallyOpen = True,
+            .ShowRowCount = False,
             .Rows = New SettingBase() {
                 New StateSetting("exchange.reg.shared", Localization.T("Общий пароль приглашения")) With {
                     .HelpAnchor = "exchange-shared-invitation",
@@ -101,6 +102,7 @@ Friend NotInheritable Class ExchangeInvitationsPage
     Private Shared Function StatementGroup(s As ServerAdminContext) As SettingGroup
         Return New SettingGroup("statement", ExchangeAdminText.StatementTitle()) With {
             .InitiallyOpen = False,
+            .ShowRowCount = False,
             .Rows = New SettingBase() {
                 New InfoSetting("exchange.reg.statement", "") With {
                     .Value = Function()

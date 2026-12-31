@@ -9,6 +9,7 @@ Imports System.IO
 Imports System.Threading
 Imports System.Threading.Tasks
 Imports fmsl.AppCommands
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' Local-only exchange account verbs of the viewer's command line (tickets FMSWIN-0876, FMSWIN-1320, APP-COMMANDS rules 1, 5, 13, 14):
@@ -38,15 +39,15 @@ Friend Module ViewerExchangeAccountCli
 
     ''' <summary>Checks command-line options before anything is started or sent. <paramref name="refusal"/> names the option.
     ''' <paramref name="fromRemoteShell"/> refuses P11 verbs inside a shell opened by <c>device exec</c>.</summary>
-    Friend Function ValidateArguments(parsed As ParsedCommand, ByRef refusal As ParseRefusal,
+    Friend Function ValidateArguments(parsed As AppParsedCommand, ByRef refusal As AppCommandRefusal,
                                       Optional fromRemoteShell As Boolean = False) As Boolean
         refusal = Nothing
-        If parsed Is Nothing OrElse parsed.Spec Is Nothing Then Return True
-        If fromRemoteShell AndAlso IsBlockedInRemoteShell(parsed.Spec.Name) Then
-            refusal = New ParseRefusal With {.Reason = CommandReasons.UnknownVerb, .Detail = CommandLineParser.DetailUnknownVerb, .Token = parsed.Spec.Name}
+        If parsed Is Nothing OrElse parsed.Command Is Nothing Then Return True
+        If fromRemoteShell AndAlso IsBlockedInRemoteShell(parsed.Command.Name) Then
+            refusal = AppCommandRefusal.ForHost(AppCommandReason.UnknownVerb, AppCommandsProtocol.DetailUnknownVerb, parsed.Command.Name, parsed.Command, AppExitCode.Usage)
             Return False
         End If
-        Select Case parsed.Spec.Name
+        Select Case parsed.Command.Name
             Case SignInVerb
                 If parsed.Has("server") Then
                     Dim address As ExchangeServerAddress = Nothing
@@ -99,7 +100,7 @@ Friend Module ViewerExchangeAccountCli
                     refusal = Missing("--out")
                 End If
             Case ModeVerb
-                Dim modeText As String = If(parsed.Positionals.Count > 0, parsed.Positionals(0), String.Empty)
+                Dim modeText As String = If(parsed.Values.Count > 0, parsed.Values(0), String.Empty)
                 If String.Equals(modeText, ViewerCommandTable.ModePersonal, StringComparison.Ordinal) Then
                     If Not parsed.Flag("yes") Then refusal = Missing("--yes")
                 ElseIf Not String.Equals(modeText, ViewerCommandTable.ModeStrict, StringComparison.Ordinal) Then
@@ -110,11 +111,11 @@ Friend Module ViewerExchangeAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange sign-in</c> for the viewer using <see cref="ExchangeConnectFlow"/>.</summary>
-    Friend Async Function SignInAsync(parsed As ParsedCommand, workingDir As String, requestId As String,
+    Friend Async Function SignInAsync(parsed As AppParsedCommand, workingDir As String, requestId As String,
                                       Optional ports As ExchangeConsumerPorts = Nothing,
                                       Optional offered As Boolean? = Nothing,
-                                      Optional readStdin As Func(Of String) = Nothing) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                      Optional readStdin As Func(Of String) = Nothing) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         Dim isOffered As Boolean = If(offered.HasValue, offered.Value, ExchangeFeatures.IsEnabled())
         If Not isOffered Then Return NotOffered(requestId)
@@ -135,14 +136,14 @@ Friend Module ViewerExchangeAccountCli
                 secretText = rawStdin
             ElseIf Not CommandFiles.TryReadSecret(FullPath(parsed.Value("secret-file"), workingDir), secretText) OrElse
                secretText.Length = 0 OrElse (useCode AndAlso secretText.Trim().Length = 0) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                     AppCommandsText.ForRefusal(Bad("--secret-file")))
             End If
 
             Dim useSharedWord As Boolean = parsed.Has("invitation-word-file")
             If useSharedWord Then
                 If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("invitation-word-file"), workingDir), wordText) OrElse wordText.Length = 0 Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                         AppCommandsText.ForRefusal(Bad("--invitation-word-file")))
                 End If
             End If
@@ -151,7 +152,7 @@ Friend Module ViewerExchangeAccountCli
             If parsed.Has("connection-file") Then
                 Dim line As String = Nothing
                 If Not CommandFiles.TryReadSecret(FullPath(parsed.Value("connection-file"), workingDir), line) Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                         AppCommandsText.ForRefusal(Bad("--connection-file")))
                 End If
                 rawInput = If(line, String.Empty).Trim()
@@ -161,7 +162,7 @@ Friend Module ViewerExchangeAccountCli
 
             Dim input As ExchangeConnectInput = ExchangeConnectInput.Classify(rawInput)
             If Not input.IsUsable Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
                     ExchangeEntryText.InputRefusal(input.Reason, input.Looks))
             End If
             If useCode AndAlso input.HasInvitation Then
@@ -185,7 +186,7 @@ Friend Module ViewerExchangeAccountCli
             If registers Then
                 Dim verdict As Integer = ExchangePasswordVerdict.Of(secretText)
                 If verdict >= 0 Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ExchangeEntryText.PasswordPolicyFailure(verdict))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ExchangeEntryText.PasswordPolicyFailure(verdict))
                 End If
             End If
 
@@ -225,33 +226,33 @@ Friend Module ViewerExchangeAccountCli
                     End If
 
                     If result Is Nothing Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                            AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
+                            AppCommandsText.ForReason(AppCommandReason.[Error]))
                     End If
 
                     Select Case result.Kind
                         Case ExchangeConnectResultKind.Added
                             Return SignedInAnswer(requestId, If(registers, ViewerCommandTable.AccountRegistered, ViewerCommandTable.AccountSignedIn))
                         Case ExchangeConnectResultKind.PinMismatch
-                            Dim untrustedResp As CommandResponse = CommandResponse.ForReason(
-                                requestId, CommandReasons.UntrustedCert, AppCommandsText.ForRefusal(Bad("--fingerprint")))
+                            Dim untrustedResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                                requestId, AppCommandReason.UntrustedCert, AppCommandsText.ForRefusal(Bad("--fingerprint")))
                             untrustedResp.Data = OutcomeData(ViewerCommandTable.AccountUntrusted, result.Seen)
                             Return untrustedResp
                         Case ExchangeConnectResultKind.TrustDeclined
                             Dim fpOut As String = If(String.IsNullOrEmpty(result.Seen), seenUntrustedFp, result.Seen)
-                            Dim untrustedResp As CommandResponse = CommandResponse.ForReason(
-                                requestId, CommandReasons.UntrustedCert, AppCommandsText.ForRefusal(Missing("--fingerprint")))
+                            Dim untrustedResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                                requestId, AppCommandReason.UntrustedCert, AppCommandsText.ForRefusal(Missing("--fingerprint")))
                             untrustedResp.Data = OutcomeData(ViewerCommandTable.AccountUntrusted, fpOut)
                             Return untrustedResp
                         Case ExchangeConnectResultKind.Cancelled
                             If bound.IsCancellationRequested Then Return TimedOut(requestId)
-                            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed,
-                                AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error],
+                                AppCommandsText.ForReason(AppCommandReason.[Error]))
                         Case ExchangeConnectResultKind.InputRefused
-                            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
                                 ExchangeEntryText.InputRefusal(result.Input.Reason, result.Input.Looks))
                         Case Else
-                            Return CommandResponse.ForReason(requestId, ReasonOfEnroll(result.Enroll),
+                            Return AppCommandsProtocol.ReasonResponse(requestId, ReasonOfEnroll(result.Enroll),
                                 ExchangeEntryText.FlowFailure(result, registers, useCode))
                     End Select
                 Catch ex As OperationCanceledException
@@ -265,12 +266,12 @@ Friend Module ViewerExchangeAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange sign-out</c> for the viewer: revokes on live sessions when available and removes local entries.</summary>
-    Friend Async Function SignOutAsync(parsed As ParsedCommand, requestId As String,
+    Friend Async Function SignOutAsync(parsed As AppParsedCommand, requestId As String,
                                        Optional store As ExchangeEntryStore = Nothing,
                                        Optional revokeOnServer As Func(Of ExchangeEntry, CancellationToken, Task(Of Boolean)) = Nothing,
                                        Optional afterRemove As Action(Of ExchangeEntry) = Nothing,
-                                       Optional offered As Boolean? = Nothing) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                       Optional offered As Boolean? = Nothing) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         Dim isOffered As Boolean = If(offered.HasValue, offered.Value, ExchangeFeatures.IsEnabled())
         If Not isOffered Then Return NotOffered(requestId)
@@ -342,17 +343,17 @@ Friend Module ViewerExchangeAccountCli
 
     ''' <summary>Runs <c>exchange devices</c>: pure read of known devices across live viewer sessions, with additive
     ''' <c>linked</c> and optional <c>circleEpoch</c>. Never emits keys, tokens, secrets, server, or login.</summary>
-    Friend Function Devices(requestId As String, Optional offered As Boolean? = Nothing) As CommandResponse
+    Friend Function Devices(requestId As String, Optional offered As Boolean? = Nothing) As AppCommandResponse
         Dim isOffered As Boolean = If(offered.HasValue, offered.Value, ExchangeFeatures.IsEnabled())
         If Not isOffered Then Return NotOffered(requestId)
         Dim store As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
         Dim entries As List(Of ExchangeEntry) = store.Load()
         If entries.Count = 0 Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не подключено к серверу обмена."))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Не подключено к серверу обмена."))
         End If
         Dim hub As ExchangeEntryHub = ExchangeViewerHub.Current()
         Dim anyOnline As Boolean = False
-        Dim items As New List(Of Object)()
+        Dim items As AppJsonValue = AppCommandsProtocol.JsonArr()
         Dim seen As New HashSet(Of String)(StringComparer.Ordinal)
         For Each entry As ExchangeEntry In entries
             If entry Is Nothing Then Continue For
@@ -390,32 +391,32 @@ Friend Module ViewerExchangeAccountCli
                             linked = ExchangeCircleCrypto.VerifyMember(circleState, scopeBytes, r.DeviceId, r.E2eKem, r.Capabilities, keyChanged, r.Circle) = ExchangeCircleMemberStatus.Verified
                         End If
                     End If
-                    Dim row As New JsonObject()
-                    row.Add("deviceId", If(r.DeviceId, String.Empty))
-                    row.Add("name", If(String.IsNullOrEmpty(r.DeviceName), If(r.Product, String.Empty), r.DeviceName))
-                    row.Add("product", If(r.Product, String.Empty))
-                    row.Add("online", r.IsOnline)
-                    row.Add("lastSeen", If(String.IsNullOrEmpty(r.LastSeen), Nothing, r.LastSeen))
-                    row.Add("thisDevice", isSelf)
-                    row.Add("linked", linked)
+                    Dim row As AppJsonValue = AppCommandsProtocol.JsonObj()
+                    row.Add("deviceId", AppJsonValue.Text(If(r.DeviceId, String.Empty)))
+                    row.Add("name", AppJsonValue.Text(If(String.IsNullOrEmpty(r.DeviceName), If(r.Product, String.Empty), r.DeviceName)))
+                    row.Add("product", AppJsonValue.Text(If(r.Product, String.Empty)))
+                    row.Add("online", AppJsonValue.Flag(r.IsOnline))
+                    row.Add("lastSeen", If(String.IsNullOrEmpty(r.LastSeen), AppJsonValue.Null, AppJsonValue.Text(r.LastSeen)))
+                    row.Add("thisDevice", AppJsonValue.Flag(isSelf))
+                    row.Add("linked", AppJsonValue.Flag(linked))
                     If linked AndAlso circleState IsNot Nothing Then
-                        row.Add("circleEpoch", CInt(Math.Min(CLng(Integer.MaxValue), CLng(circleState.Epoch))))
+                        row.Add("circleEpoch", AppJsonValue.Number(Math.Min(CLng(Integer.MaxValue), CLng(circleState.Epoch))))
                     End If
                     items.Add(row)
                 Next
             End Using
         Next
-        Dim data As New JsonObject()
-        data.Add("state", If(anyOnline, "online", "stopped"))
-        data.Add("streamOnline", anyOnline)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("state", AppJsonValue.Text(If(anyOnline, "online", "stopped")))
+        data.Add("streamOnline", AppJsonValue.Flag(anyOnline))
         data.Add("devices", items)
         If Not anyOnline Then
-            Dim offlineResp As CommandResponse = CommandResponse.ForReason(
-                requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+            Dim offlineResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
             offlineResp.Data = data
             Return offlineResp
         End If
-        Return CommandResponse.Done(requestId, FormatDevicesMessage(items.Count, data), data)
+        Return AppCommandsProtocol.DoneResponse(requestId, FormatDevicesMessage(items.Items.Count, data), data)
     End Function
 
     Friend NotInheritable Class ViewerLinkInviteHandle
@@ -439,21 +440,21 @@ Friend Module ViewerExchangeAccountCli
     End Class
 
     ''' <summary>Runs <c>exchange device-remove</c> on the viewer: revokes another device and rotates the circle secret when in a circle.</summary>
-    Friend Async Function DeviceRemoveAsync(parsed As ParsedCommand, requestId As String,
+    Friend Async Function DeviceRemoveAsync(parsed As AppParsedCommand, requestId As String,
                                               Optional offered As Boolean? = Nothing,
-                                              Optional removeCircleMember As Func(Of String, String, CancellationToken, Task(Of ExchangeKitCircleRotationResult)) = Nothing) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                              Optional removeCircleMember As Func(Of String, String, CancellationToken, Task(Of ExchangeKitCircleRotationResult)) = Nothing) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         Dim isOffered As Boolean = If(offered.HasValue, offered.Value, ExchangeFeatures.IsEnabled())
         If Not isOffered Then Return NotOffered(requestId)
         Dim store As ExchangeEntryStore = ExchangeEntryStore.CreateDefault()
         Dim entries As List(Of ExchangeEntry) = store.Load()
         If entries.Count = 0 Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, Localization.T("Не подключено к серверу обмена."))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, Localization.T("Не подключено к серверу обмена."))
         End If
         Dim hub As ExchangeEntryHub = ExchangeViewerHub.Current()
         If hub Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
         End If
         Dim query As String = If(parsed.Value("device"), String.Empty).Trim()
         Dim matchedEntry As ExchangeEntry = Nothing
@@ -507,20 +508,20 @@ Friend Module ViewerExchangeAccountCli
             Next
         Next
         If Not anyOnline Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
         End If
         If sawThisDevice AndAlso matchedRecord Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument,
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument,
                 Localization.T("Это устройство нельзя удалить этой командой. Используйте exchange sign-out."))
         End If
         If nameMatchCount > 1 Then
             Dim ambiguousText As String = Localization.TF("Найдено несколько устройств с именем «{0}». Укажите идентификатор устройства.", Localization.LtrValue(query))
             Dim listText As String = FormatDeviceCandidates(ambiguousCandidates)
             If listText.Length > 0 Then ambiguousText &= " " & listText
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, ambiguousText)
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, ambiguousText)
         End If
         If matchedRecord Is Nothing OrElse matchedEntry Is Nothing OrElse matchedSession Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing,
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing,
                 Localization.TF("Устройство «{0}» не найдено в учётной записи обмена.", Localization.LtrValue(query)))
         End If
 
@@ -532,29 +533,29 @@ Friend Module ViewerExchangeAccountCli
                 Dim circleStore As IExchangeCircleStore = store.CircleStoreFor(matchedEntry.Id)
                 If circleStore IsNot Nothing AndAlso circleStore.Exists() AndAlso matchedSession.OffersCircle() Then
                     If removeCircleMember Is Nothing Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
                     End If
                     Dim res As ExchangeKitCircleRotationResult = Await removeCircleMember(
                         matchedEntry.Id, matchedRecord.DeviceId, bound.Token).ConfigureAwait(False)
                     If res.Outcome <> ExchangeKitCircleOutcome.Ok Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
                     End If
-                    circleRotated = True
+                    circleRotated = res.Rotated
                     newEpoch = res.NewEpoch
                 Else
                     Dim revoked As Boolean = Await matchedSession.RevokeAsync(matchedRecord.DeviceId, bound.Token).ConfigureAwait(False)
                     If Not revoked Then
-                        Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
                     End If
                 End If
-                Dim data As JsonObject = OutcomeData(ViewerCommandTable.AccountDeviceRemoved)
-                data.Add("deviceId", matchedRecord.DeviceId)
-                data.Add("name", displayName)
-                data.Add("circleRotated", circleRotated)
+                Dim data As AppJsonValue = OutcomeData(ViewerCommandTable.AccountDeviceRemoved)
+                data.Add("deviceId", AppJsonValue.Text(matchedRecord.DeviceId))
+                data.Add("name", AppJsonValue.Text(displayName))
+                data.Add("circleRotated", AppJsonValue.Flag(circleRotated))
                 If circleRotated Then
-                    data.Add("circleEpoch", CInt(Math.Min(CLng(Integer.MaxValue), CLng(newEpoch))))
+                    data.Add("circleEpoch", AppJsonValue.Number(Math.Min(CLng(Integer.MaxValue), CLng(newEpoch))))
                 End If
-                Return CommandResponse.Done(requestId, Localization.TF("Устройство «{0}» удалено из учётной записи обмена.", Localization.LtrValue(displayName)), data)
+                Return AppCommandsProtocol.DoneResponse(requestId, Localization.TF("Устройство «{0}» удалено из учётной записи обмена.", Localization.LtrValue(displayName)), data)
             Catch ex As OperationCanceledException
                 Return TimedOut(requestId)
             End Try
@@ -562,13 +563,13 @@ Friend Module ViewerExchangeAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange link --out</c> or <c>exchange link --from</c> on the viewer (REMOTE-CONTROL 0.29 rule 36, P24).</summary>
-    Friend Async Function LinkAsync(parsed As ParsedCommand, workingDir As String, requestId As String,
+    Friend Async Function LinkAsync(parsed As AppParsedCommand, workingDir As String, requestId As String,
                                     Optional modeStore As ExchangeRegistryAccessModeStore = Nothing,
                                     Optional offered As Boolean? = Nothing,
                                     Optional createLinkInvite As Func(Of String, CancellationToken, Task(Of ViewerLinkInviteHandle)) = Nothing,
                                     Optional joinByLinkInput As Func(Of ExchangeKitCircleLinkInput, Func(Of String, String, Boolean), CancellationToken, Task(Of ExchangeKitCircleJoinResult)) = Nothing,
-                                    Optional joinByLinkInputWithName As Func(Of ExchangeKitCircleLinkInput, String, Func(Of String, String, Boolean), CancellationToken, Task(Of ExchangeKitCircleJoinResult)) = Nothing) As Task(Of CommandResponse)
-        Dim refusal As ParseRefusal = Nothing
+                                    Optional joinByLinkInputWithName As Func(Of ExchangeKitCircleLinkInput, String, Func(Of String, String, Boolean), CancellationToken, Task(Of ExchangeKitCircleJoinResult)) = Nothing) As Task(Of AppCommandResponse)
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
         Dim isOffered As Boolean = If(offered.HasValue, offered.Value, ExchangeFeatures.IsEnabled())
         If Not isOffered Then Return NotOffered(requestId)
@@ -578,14 +579,14 @@ Friend Module ViewerExchangeAccountCli
             If target.Length = 0 OrElse Directory.Exists(target) Then Return Refuse(requestId, Bad("--out"))
             Dim folder As String = Path.GetDirectoryName(target)
             If String.IsNullOrEmpty(folder) OrElse Not Directory.Exists(folder) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.ForReason(CommandReasons.TargetMissing))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, AppCommandsText.ForReason(AppCommandReason.TargetMissing))
             End If
             Dim overwrite As Boolean = parsed.Flag("overwrite")
             If Not overwrite AndAlso File.Exists(target) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, AppCommandsText.ForReason(AppCommandReason.Exists))
             End If
             If createLinkInvite Is Nothing Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
             End If
             Using bound As New CancellationTokenSource(NetworkBoundMs)
                 Try
@@ -593,24 +594,26 @@ Friend Module ViewerExchangeAccountCli
                         Dim writeRefusal As ExchangeLinkStringResult = Nothing
                         If Not ExchangeLinkString.TryWriteFileStrict(target, invite.LinkValue, overwrite, writeRefusal) Then
                             If writeRefusal IsNot Nothing AndAlso writeRefusal.Reason = ExchangeLinkStringReason.ParentMissing Then
-                                Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.ForReason(CommandReasons.TargetMissing))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, AppCommandsText.ForReason(AppCommandReason.TargetMissing))
                             End If
                             If writeRefusal IsNot Nothing AndAlso writeRefusal.Reason = ExchangeLinkStringReason.FileExists Then
-                                Return CommandResponse.ForReason(requestId, CommandReasons.Exists, AppCommandsText.ForReason(CommandReasons.Exists))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Exists, AppCommandsText.ForReason(AppCommandReason.Exists))
                             End If
-                            Return CommandResponse.ForReason(requestId, CommandReasons.IoError, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.IoError, AppCommandsText.ForReason(AppCommandReason.[Error]))
                         End If
                         Dim linkHash As String = ExchangeCircleCrypto.LogTag(invite.LinkId)
                         AppFileLogger.WriteLine("App command: exchange link created (" & linkHash & ")")
-                        Dim data As JsonObject = OutcomeData(ViewerCommandTable.AccountLinkWritten)
-                        data.Add("expiresAt", DateTimeOffset.FromUnixTimeSeconds(invite.ExpiresAtUnix).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Globalization.CultureInfo.InvariantCulture))
-                        data.Add("linkIdHash", linkHash)
-                        Return CommandResponse.Done(requestId, Localization.T("Одноразовая ссылка для связывания записана в файл."), data)
+                        Dim data As AppJsonValue = OutcomeData(ViewerCommandTable.AccountLinkWritten)
+                        data.Add("expiresAt", AppJsonValue.Text(DateTimeOffset.FromUnixTimeSeconds(invite.ExpiresAtUnix).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", Globalization.CultureInfo.InvariantCulture)))
+                        data.Add("linkIdHash", AppJsonValue.Text(linkHash))
+                        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Одноразовая ссылка для связывания записана в файл."), data)
                     End Using
                 Catch ex As OperationCanceledException
                     Return TimedOut(requestId)
+                Catch ex As ExchangeCircleNotDeclaredException
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExchangeCircleNotDeclaredException.UserText())
                 Catch ex As InvalidOperationException
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
                 End Try
             End Using
         End If
@@ -618,27 +621,27 @@ Friend Module ViewerExchangeAccountCli
         ' --from <file>
         Dim sourcePath As String = FullPath(parsed.Value("from"), workingDir)
         If sourcePath.Length = 0 OrElse Not File.Exists(sourcePath) Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.TargetMissing, AppCommandsText.ForReason(CommandReasons.TargetMissing))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.TargetMissing, AppCommandsText.ForReason(AppCommandReason.TargetMissing))
         End If
         Dim readResult As ExchangeLinkStringResult = ExchangeLinkString.TryReadFile(sourcePath)
         If Not readResult.Succeeded OrElse readResult.Value Is Nothing Then
-            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(Bad("--from")))
+            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.ForRefusal(Bad("--from")))
         End If
         Using linkVal As ExchangeLinkStringValue = readResult.Value
             Dim linkHash As String = ExchangeCircleCrypto.LogTag(linkVal.LinkId)
             If ExchangeCircleLinkJoiner.IsLinkExpired(linkVal, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
             End If
             Dim fmtRefusal As ExchangeLinkStringResult = Nothing
             Dim formatted As String = ExchangeLinkString.Format(linkVal, fmtRefusal)
             If formatted Is Nothing Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(Bad("--from")))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.ForRefusal(Bad("--from")))
             End If
             Using kitInput As ExchangeKitCircleLinkInput = ExchangeKitCircleLinkInput.FromText(formatted)
                 formatted = Nothing
                 linkVal.Wipe()
                 If Not kitInput.IsUsable Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, AppCommandsText.ForRefusal(Bad("--from")))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, AppCommandsText.ForRefusal(Bad("--from")))
                 End If
                 Dim seenUntrustedFp As String = String.Empty
                 Dim expectedFp As String = If(kitInput.LinkValue Is Nothing, String.Empty, kitInput.LinkValue.Fingerprint)
@@ -651,7 +654,7 @@ Friend Module ViewerExchangeAccountCli
                         Return False
                     End Function
                 If joinByLinkInputWithName Is Nothing AndAlso joinByLinkInput Is Nothing Then
-                    Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                    Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
                 End If
                 Dim deviceName As String = If(parsed.Value("device-name"), String.Empty).Trim()
                 Using bound As New CancellationTokenSource(NetworkBoundMs)
@@ -660,31 +663,31 @@ Friend Module ViewerExchangeAccountCli
                             Await joinByLinkInputWithName(kitInput, deviceName, confirmTrust, bound.Token).ConfigureAwait(False),
                             Await joinByLinkInput(kitInput, confirmTrust, bound.Token).ConfigureAwait(False))
                         If joined.Outcome = ExchangeKitCircleOutcome.Expired Then
-                            Return CommandResponse.ForReason(requestId, CommandReasons.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.BadArgument, Localization.T("Срок действия ссылки для связывания истёк."))
                         End If
                         If joined.Outcome = ExchangeKitCircleOutcome.EnrollmentFailed AndAlso
                            (String.Equals(joined.RefusalReason, "TrustDeclined", StringComparison.Ordinal) OrElse
                             String.Equals(joined.RefusalReason, "PinMismatch", StringComparison.Ordinal)) Then
-                            Dim untrustedResp As CommandResponse = CommandResponse.ForReason(
-                                requestId, CommandReasons.UntrustedCert, AppCommandsText.ForReason(CommandReasons.UntrustedCert))
+                            Dim untrustedResp As AppCommandResponse = AppCommandsProtocol.ReasonResponse(
+                                requestId, AppCommandReason.UntrustedCert, AppCommandsText.ForReason(AppCommandReason.UntrustedCert))
                             untrustedResp.Data = OutcomeData(ViewerCommandTable.AccountUntrusted, seenUntrustedFp)
                             Return untrustedResp
                         End If
                         If joined.Outcome <> ExchangeKitCircleOutcome.Ok Then
                             If bound.IsCancellationRequested OrElse joined.Outcome = ExchangeKitCircleOutcome.TimedOut Then Return TimedOut(requestId)
                             If joined.Outcome = ExchangeKitCircleOutcome.Offline OrElse joined.Outcome = ExchangeKitCircleOutcome.NotOffered Then
-                                Return CommandResponse.ForReason(requestId, CommandReasons.Network, AppCommandsText.ForReason(CommandReasons.Network))
+                                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Network, AppCommandsText.ForReason(AppCommandReason.Network))
                             End If
-                            Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, AppCommandsText.ForReason(CommandReasons.OperationFailed))
+                            Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], AppCommandsText.ForReason(AppCommandReason.[Error]))
                         End If
                         Dim targetStore As ExchangeRegistryAccessModeStore = If(modeStore, ExchangeAccessModes.Viewer)
                         targetStore.SetLocally(RemoteControlAccessMode.Personal)
                         AppFileLogger.WriteLine("App command: exchange link joined (" & linkHash & ")")
-                        Dim data As JsonObject = OutcomeData(ViewerCommandTable.AccountLinked)
-                        data.Add("mode", ViewerCommandTable.ModePersonal)
-                        data.Add("circleEpoch", CInt(Math.Min(CLng(Integer.MaxValue), CLng(joined.Epoch))))
-                        data.Add("linkIdHash", linkHash)
-                        Return CommandResponse.Done(requestId, Localization.T("Устройство связано и переведено в личный режим."), data)
+                        Dim data As AppJsonValue = OutcomeData(ViewerCommandTable.AccountLinked)
+                        data.Add("mode", AppJsonValue.Text(ViewerCommandTable.ModePersonal))
+                        data.Add("circleEpoch", AppJsonValue.Number(Math.Min(CLng(Integer.MaxValue), CLng(joined.Epoch))))
+                        data.Add("linkIdHash", AppJsonValue.Text(linkHash))
+                        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Устройство связано и переведено в личный режим."), data)
                     Catch ex As OperationCanceledException
                         Return TimedOut(requestId)
                     End Try
@@ -694,41 +697,41 @@ Friend Module ViewerExchangeAccountCli
     End Function
 
     ''' <summary>Runs <c>exchange mode personal|strict</c> locally on the viewer (REMOTE-CONTROL 0.29 rule 36, P24).</summary>
-    Friend Function SetMode(parsed As ParsedCommand, requestId As String,
-                            Optional modeStore As ExchangeRegistryAccessModeStore = Nothing) As CommandResponse
-        Dim refusal As ParseRefusal = Nothing
+    Friend Function SetMode(parsed As AppParsedCommand, requestId As String,
+                            Optional modeStore As ExchangeRegistryAccessModeStore = Nothing) As AppCommandResponse
+        Dim refusal As AppCommandRefusal = Nothing
         If Not ValidateArguments(parsed, refusal) Then Return Refuse(requestId, refusal)
-        Dim modeToken As String = parsed.Positionals(0)
+        Dim modeToken As String = parsed.Values(0)
         Dim wanted As RemoteControlAccessMode = If(String.Equals(modeToken, ViewerCommandTable.ModePersonal, StringComparison.Ordinal),
                                                    RemoteControlAccessMode.Personal, RemoteControlAccessMode.Strict)
         Dim store As ExchangeRegistryAccessModeStore = If(modeStore, ExchangeAccessModes.Viewer)
         Dim changed As Boolean = (store.Mode <> wanted)
         If changed Then
             If Not store.SetLocally(wanted) Then
-                Return CommandResponse.ForReason(requestId, CommandReasons.OperationFailed, ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
+                Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.[Error], ExternalControlWords.Text(ExternalControlKeys.SaveFailed))
             End If
         End If
-        Dim data As New JsonObject()
-        data.Add("mode", RemoteControlAccessModes.Token(wanted))
-        data.Add("changed", changed)
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("mode", AppJsonValue.Text(RemoteControlAccessModes.Token(wanted)))
+        data.Add("changed", AppJsonValue.Flag(changed))
         Dim modeWord As String = ExternalControlWords.Text(If(wanted = RemoteControlAccessMode.Personal, ExternalControlKeys.AccessModePersonal, ExternalControlKeys.AccessModeStrict))
         Dim message As String = If(changed,
             Localization.TF("Командой изменён режим доступа: {0}. Изменить можно в настройках, страница «{1}».",
                             modeWord, ExternalControlWords.Text(ExternalControlKeys.MyDevices)),
             Localization.T("Команда выполнена."))
-        Return CommandResponse.Done(requestId, message, data)
+        Return AppCommandsProtocol.DoneResponse(requestId, message, data)
     End Function
 
     ''' <summary>True when a viewer exchange account/link/mode command changed stored state.</summary>
-    Friend Function Changed(response As CommandResponse) As Boolean
-        If response Is Nothing OrElse response.ExitCode <> CommandExit.Done OrElse response.Data Is Nothing Then Return False
-        Dim outcome As String = response.Data.GetString("outcome")
+    Friend Function Changed(response As AppCommandResponse) As Boolean
+        If response Is Nothing OrElse response.ExitCode <> AppExitCode.Done OrElse response.Data Is Nothing Then Return False
+        Dim outcome As String = AppCommandsProtocol.GetString(response.Data, "outcome")
         Return String.Equals(outcome, ViewerCommandTable.AccountSignedIn, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ViewerCommandTable.AccountRegistered, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ViewerCommandTable.AccountSignedOut, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ViewerCommandTable.AccountDeviceRemoved, StringComparison.Ordinal) OrElse
                String.Equals(outcome, ViewerCommandTable.AccountLinked, StringComparison.Ordinal) OrElse
-               (Not String.IsNullOrEmpty(response.Data.GetString("mode")) AndAlso response.Data.GetBool("changed", False))
+               (Not String.IsNullOrEmpty(AppCommandsProtocol.GetString(response.Data, "mode")) AndAlso AppCommandsProtocol.GetBool(response.Data, "changed", False))
     End Function
 
     Private Function BuildPinnedConnectionString(endpoint As String, fingerprint As String, name As String, invitation As String) As String
@@ -745,51 +748,51 @@ Friend Module ViewerExchangeAccountCli
         Select Case outcome
             Case ExchangeConsumerEnrollOutcome.Network, ExchangeConsumerEnrollOutcome.TimedOut,
                  ExchangeConsumerEnrollOutcome.Unanswered, ExchangeConsumerEnrollOutcome.TlsFailed
-                Return CommandReasons.Network
+                Return AppCommandReason.Network
             Case ExchangeConsumerEnrollOutcome.BadInput
-                Return CommandReasons.BadArgument
+                Return AppCommandReason.BadArgument
             Case Else
-                Return CommandReasons.OperationFailed
+                Return AppCommandReason.[Error]
         End Select
     End Function
 
-    Private Function OutcomeData(outcome As String, Optional fingerprint As String = Nothing) As JsonObject
-        Dim data As New JsonObject()
-        data.Add("outcome", outcome)
-        If Not String.IsNullOrEmpty(fingerprint) Then data.Add("fingerprint", fingerprint)
+    Private Function OutcomeData(outcome As String, Optional fingerprint As String = Nothing) As AppJsonValue
+        Dim data As AppJsonValue = AppCommandsProtocol.JsonObj()
+        data.Add("outcome", AppJsonValue.Text(outcome))
+        If Not String.IsNullOrEmpty(fingerprint) Then data.Add("fingerprint", AppJsonValue.Text(fingerprint))
         Return data
     End Function
 
-    Private Function SignedInAnswer(requestId As String, outcome As String) As CommandResponse
-        Return CommandResponse.Done(requestId, Localization.T("Вход выполнен"), OutcomeData(outcome))
+    Private Function SignedInAnswer(requestId As String, outcome As String) As AppCommandResponse
+        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Вход выполнен"), OutcomeData(outcome))
     End Function
 
-    Private Function SignedOutAnswer(requestId As String, outcome As String, removedCount As Integer, serverTold As Boolean) As CommandResponse
-        Dim data As JsonObject = OutcomeData(outcome)
-        data.Add("removedCount", removedCount)
-        data.Add("serverTold", serverTold)
-        Return CommandResponse.Done(requestId, Localization.T("Не подключено к серверу обмена."), data)
+    Private Function SignedOutAnswer(requestId As String, outcome As String, removedCount As Integer, serverTold As Boolean) As AppCommandResponse
+        Dim data As AppJsonValue = OutcomeData(outcome)
+        data.Add("removedCount", AppJsonValue.Number(CLng(removedCount)))
+        data.Add("serverTold", AppJsonValue.Flag(serverTold))
+        Return AppCommandsProtocol.DoneResponse(requestId, Localization.T("Не подключено к серверу обмена."), data)
     End Function
 
-    Private Function NotOffered(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.NotRunning,
+    Private Function NotOffered(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.NotRunning,
             Localization.T("Компонент недоступен. Проверьте установку приложения."))
     End Function
 
-    Private Function TimedOut(requestId As String) As CommandResponse
-        Return CommandResponse.ForReason(requestId, CommandReasons.Timeout, AppCommandsText.ForReason(CommandReasons.Timeout))
+    Private Function TimedOut(requestId As String) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, AppCommandReason.Timeout, AppCommandsText.ForReason(AppCommandReason.Timeout))
     End Function
 
-    Private Function Refuse(requestId As String, refusal As ParseRefusal) As CommandResponse
-        Return CommandResponse.ForReason(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
+    Private Function Refuse(requestId As String, refusal As AppCommandRefusal) As AppCommandResponse
+        Return AppCommandsProtocol.ReasonResponse(requestId, refusal.Reason, AppCommandsText.ForRefusal(refusal))
     End Function
 
-    Private Function Bad(token As String) As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailBadValue, .Token = token}
+    Private Function Bad(token As String) As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailBadValue, token, Nothing, AppExitCode.Usage)
     End Function
 
-    Private Function Missing(token As String) As ParseRefusal
-        Return New ParseRefusal With {.Reason = CommandReasons.BadArgument, .Detail = CommandLineParser.DetailMissingArgument, .Token = token}
+    Private Function Missing(token As String) As AppCommandRefusal
+        Return AppCommandRefusal.ForHost(AppCommandReason.BadArgument, AppCommandsProtocol.DetailMissingArgument, token, Nothing, AppExitCode.Usage)
     End Function
 
     ''' <summary>Combines a device name with its item CX program display name without hiding the program when the name contains parentheses (DEVICE-EXCHANGE item JA, DN-3).</summary>
@@ -823,19 +826,16 @@ Friend Module ViewerExchangeAccountCli
     End Function
 
     ''' <summary>Formats the human-readable <c>exchange devices</c> text with program identity beside each device name (DN-3).</summary>
-    Friend Function FormatDevicesMessage(count As Integer, data As JsonObject) As String
+    Friend Function FormatDevicesMessage(count As Integer, data As AppJsonValue) As String
         Dim header As String = Localization.TF("Устройств в учётной записи: {0}.", count)
         If data Is Nothing Then Return header
-        Dim listValue As Object = Nothing
-        If Not data.TryGet("devices", listValue) Then Return header
-        Dim rows As List(Of Object) = TryCast(listValue, List(Of Object))
-        If rows Is Nothing OrElse rows.Count = 0 Then Return header
-        Dim lines As New List(Of String)(rows.Count + 1) From {header}
-        For Each rowObj As Object In rows
-            Dim row As JsonObject = TryCast(rowObj, JsonObject)
-            If row Is Nothing Then Continue For
-            Dim display As String = FormatDeviceWithProgram(row.GetString("name"), row.GetString("product"))
-            Dim deviceId As String = If(row.GetString("deviceId"), String.Empty)
+        Dim rows As AppJsonValue = AppCommandsProtocol.GetArray(data, "devices")
+        If rows Is Nothing OrElse rows.Items.Count = 0 Then Return header
+        Dim lines As New List(Of String)(rows.Items.Count + 1) From {header}
+        For Each row As AppJsonValue In rows.Items
+            If row Is Nothing OrElse row.Kind <> AppJsonKind.Object Then Continue For
+            Dim display As String = FormatDeviceWithProgram(AppCommandsProtocol.GetString(row, "name"), AppCommandsProtocol.GetString(row, "product"))
+            Dim deviceId As String = If(AppCommandsProtocol.GetString(row, "deviceId"), String.Empty)
             If display.Length = 0 Then
                 display = deviceId
             ElseIf deviceId.Length > 0 Then
@@ -857,4 +857,18 @@ Friend Module ViewerExchangeAccountCli
     End Function
 
 End Module
+
+''' <summary>No link was made: the server does not yet list this device as one that can be linked, so every device using the link would be
+''' refused. The message is the sentence a person reads.</summary>
+Friend NotInheritable Class ExchangeCircleNotDeclaredException
+    Inherits InvalidOperationException
+
+    Friend Sub New()
+        MyBase.New(UserText())
+    End Sub
+
+    Friend Shared Function UserText() As String
+        Return Localization.T("Сервер ещё не знает, что это устройство можно связать. Подождите минуту или перезапустите программу и создайте ссылку снова.")
+    End Function
+End Class
 #End If

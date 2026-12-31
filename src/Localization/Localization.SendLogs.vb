@@ -67,7 +67,7 @@ Partial Public NotInheritable Class Localization
             "O arquivo excede {0} MiB. A entrega ao correio está indisponível; copie o ZIP pelo Explorador.", "يتجاوز الأرشيف {0} ميبيبايت. تسليمه للبريد غير متاح؛ انسخ ZIP عبر مستكشف الملفات.",
             "संग्रह {0} MiB से अधिक है। मेल को सौंपना उपलब्ध नहीं है; फ़ाइल एक्सप्लोरर से ZIP कॉपी करें।", "আর্কাইভ {0} MiB-এর বেশি। মেইলে হস্তান্তর উপলব্ধ নয়; ফাইল এক্সপ্লোরার দিয়ে ZIP কপি করুন।", "آرکائیو {0} MiB سے زیادہ ہے۔ میل کے حوالے کرنا دستیاب نہیں؛ فائل ایکسپلورر سے ZIP کاپی کریں۔", "压缩包超过 {0} MiB。无法交给邮件程序；请通过文件资源管理器复制 ZIP。")
         Add("Не удалось открыть Проводник. Скопируйте путь к архиву из окна проверки и откройте папку вручную.",
-            "File Explorer could not be opened. Copy the archive path from the review window and open the folder manually.", "Не вдалося відкрити Провідник. Скопіюйте шлях до архіву з вікна перевірки й відкрийте теку вручну.",
+            "File Explorer could not be opened. Copy the archive path from the review window and open the folder manually.", "Не вдалося відкрити Провідник. Скопіюйте шлях до архіву з вікна перевірки й відкрийте папку вручну.",
             "Der Datei-Explorer konnte nicht geöffnet werden. Kopieren Sie den Archivpfad aus dem Prüffenster und öffnen Sie den Ordner manuell.", "Impossibile aprire Esplora file. Copia il percorso dalla finestra di verifica e apri la cartella manualmente.",
             "No se pudo abrir el Explorador. Copie la ruta desde la ventana de revisión y abra la carpeta manualmente.", "Impossible d'ouvrir l'Explorateur. Copiez le chemin depuis la fenêtre de vérification et ouvrez le dossier manuellement.",
             "Não foi possível abrir o Explorador. Copie o caminho da janela de revisão e abra a pasta manualmente.", "تعذّر فتح مستكشف الملفات. انسخ مسار الأرشيف من نافذة المراجعة وافتح المجلد يدويًا.",
@@ -128,7 +128,7 @@ Partial Public NotInheritable Class Localization
         ' out over a phone or typed on another machine.
         Add("Почтовая программа не найдена. Архив скопирован в буфер обмена и показан в папке. Полный путь к архиву: {0}",
             "No mail program was found. The archive is on the clipboard and shown in its folder. Full path of the archive: {0}",
-            "Поштову програму не знайдено. Архів скопійовано в буфер обміну та показано в теці. Повний шлях до архіву: {0}",
+            "Поштову програму не знайдено. Архів скопійовано в буфер обміну та показано в папці. Повний шлях до архіву: {0}",
             "Es wurde kein Mailprogramm gefunden. Das Archiv liegt in der Zwischenablage und wird im Ordner angezeigt. Vollständiger Pfad des Archivs: {0}",
             "Nessun programma di posta trovato. L'archivio è negli appunti ed è mostrato nella sua cartella. Percorso completo dell'archivio: {0}",
             "No se encontró ningún programa de correo. El archivo está en el portapapeles y se muestra en su carpeta. Ruta completa del archivo: {0}",

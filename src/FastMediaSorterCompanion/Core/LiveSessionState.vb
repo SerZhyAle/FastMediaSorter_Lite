@@ -46,7 +46,27 @@ Friend NotInheritable Class LiveSessionState
     End Sub
 
     ' --- session members ---
-    Friend Property Kind As LiveSessionKind = LiveSessionKind.Microphone
+    Private _kind As LiveSessionKind = LiveSessionKind.Screen
+    Private _sourceChosen As Boolean
+
+    Friend Property Kind As LiveSessionKind
+        Get
+            Return _kind
+        End Get
+        Set(value As LiveSessionKind)
+            _kind = value
+            _sourceChosen = True
+        End Set
+    End Property
+
+    Friend Property SourceChosen As Boolean
+        Get
+            Return _sourceChosen
+        End Get
+        Set(value As Boolean)
+            _sourceChosen = value
+        End Set
+    End Property
     Friend Property SourceTitle As String = ""
     Friend Property ScreenAudio As LiveVideoAudioSource = LiveVideoAudioSource.SystemAudio
     Friend Property CameraAudio As LiveVideoAudioSource = LiveVideoAudioSource.Microphone

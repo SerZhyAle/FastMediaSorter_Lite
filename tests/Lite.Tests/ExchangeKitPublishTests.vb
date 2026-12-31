@@ -347,5 +347,51 @@ Public Class ExchangeKitPublishTests
         End Using
     End Sub
 
+    <Fact>
+    Public Sub PublishRequestAndExchangeKitResourceExposeDriveMetadataAndOmitForFolders()
+        Dim accessJson As String = ""
+        Dim root As ExchangeKitServedRoot = Nothing
+        Assert.True(ExchangeKitPublisher.BuildAccess(ReadyStatus("10.0.0.5"), "Photos", accessJson, root))
+        Dim req As New ExchangeKitPublishRequest With {
+            .FolderName = "D",
+            .DisplayName = "Films",
+            .Drive = New ExchangeKitResourceDrive("d:\", "sz840gb", "fixed", 227633266688L, 901943132160L)
+        }
+        Assert.Equal("D", req.Drive.Letter)
+        Using producerKey As ExchangeDeviceKey = ExchangeDeviceKey.Generate()
+            Dim driveJson As String = ""
+            Assert.True(ExchangeKitPublisher.TryBuildRecord(ResourceId, ProducerId, "D", req.DisplayName,
+                                                            accessJson, False, producerKey,
+                                                            New List(Of ExchangeSealedRecipient) From {New ExchangeSealedRecipient(ProducerId, producerKey.Kem)},
+                                                            New DateTime(2026, 12, 29, 8, 0, 0, DateTimeKind.Utc), driveJson,
+                                                            recycleBin:=False, drive:=req.Drive.ToCore()))
+            Assert.Contains("""drive"":{""letter"":""D"",""volumeLabel"":""sz840gb"",""driveType"":""fixed"",""freeBytes"":227633266688,""totalBytes"":901943132160}", driveJson, StringComparison.Ordinal)
+            Assert.DoesNotContain("""access"":", driveJson, StringComparison.Ordinal)
+
+            Dim rec As ExchangeResourceRecord = Nothing
+            Assert.True(ExchangeRecordReader.TryReadResource(driveJson, rec))
+            Dim listed As New ExchangeKitResource(rec, "PC", True)
+            Assert.True(listed.IsDrive)
+            Assert.NotNull(listed.Drive)
+            Assert.Equal("D", listed.Drive.Letter)
+            Assert.Equal("sz840gb", listed.Drive.VolumeLabel)
+            Assert.Equal("fixed", listed.Drive.DriveType)
+            Assert.Equal(227633266688L, listed.Drive.FreeBytes)
+            Assert.Equal(901943132160L, listed.Drive.TotalBytes)
+
+            Dim folderJson As String = ""
+            Assert.True(ExchangeKitPublisher.TryBuildRecord(ResourceId, ProducerId, "Photos", "Photos",
+                                                            accessJson, False, producerKey,
+                                                            New List(Of ExchangeSealedRecipient) From {New ExchangeSealedRecipient(ProducerId, producerKey.Kem)},
+                                                            New DateTime(2026, 12, 29, 8, 0, 0, DateTimeKind.Utc), folderJson))
+            Assert.DoesNotContain("""drive"":", folderJson, StringComparison.Ordinal)
+            Dim folderRec As ExchangeResourceRecord = Nothing
+            Assert.True(ExchangeRecordReader.TryReadResource(folderJson, folderRec))
+            Dim listedFolder As New ExchangeKitResource(folderRec, "PC", True)
+            Assert.False(listedFolder.IsDrive)
+            Assert.Null(listedFolder.Drive)
+        End Using
+    End Sub
+
 End Class
 #End If

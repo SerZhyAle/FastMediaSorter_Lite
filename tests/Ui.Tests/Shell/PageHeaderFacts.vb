@@ -411,6 +411,41 @@ Public NotInheritable Class PageHeaderFacts
     End Sub
 
     <Fact>
+    Public Sub Wrapped_purpose_keeps_vertical_padding_and_command_gap()
+        Sta.Run(
+            Sub()
+                Dim host As New ShellFixtureHost() With {.HelpExistsAnswer = True}
+                Dim body As New StubPageBody With {.HasCollapsibleGroups = True, .AllExpanded = False, .AllCollapsed = False}
+                Dim longPurpose As String = "Your devices send commands to this program; only what you have allowed is carried out."
+                Dim page As New PageNode("ec", "External control", "app.info") With {.Purpose = longPurpose}
+                Dim content As New SettingsPage With {
+                    .Commands = New KitCommand() {New KitCommand("close", "Close", Function(c) Task.CompletedTask)}
+                }
+
+                Dim header = CreateHeader(host, page, content, body, width:=720.0)
+                Assert.False(header.PurposeBelow)
+                Dim inlineTb = DirectCast(header.Template.FindName("PART_PurposeInline", header), TextBlock)
+                Assert.Equal(New Thickness(0.0, 4.0, 8.0, 4.0), inlineTb.Margin)
+                Dim bounds = inlineTb.TransformToAncestor(header).TransformBounds(New Rect(0.0, 0.0, inlineTb.ActualWidth, inlineTb.ActualHeight))
+                Assert.True(bounds.Top >= 6.0, $"Expected top clearance >= 6.0, got {bounds.Top}")
+                Assert.True(header.ActualHeight - bounds.Bottom >= 6.0, $"Expected bottom clearance >= 6.0, got {header.ActualHeight - bounds.Bottom}")
+                Dim cmdPres = DirectCast(header.Template.FindName("PART_CommandBar", header), UIElement)
+                Dim cmdX As Double = cmdPres.TransformToAncestor(header).Transform(New Point(0.0, 0.0)).X
+                Assert.True(cmdX - bounds.Right >= 8.0, $"Expected gap >= 8.0 before command bar, got {cmdX - bounds.Right}")
+
+                Dim shortPage As New PageNode("short", "Overview", "app.info") With {.Purpose = "Status summary."}
+                Dim shortHeader = CreateHeader(host, shortPage, New SettingsPage(), New StubPageBody(), width:=900.0)
+                Assert.False(shortHeader.PurposeBelow)
+                Assert.True(shortHeader.DesiredSize.Height <= 32.0, $"Expected 1-line header <= 32.0, got {shortHeader.DesiredSize.Height}")
+
+                Dim narrowHeader = CreateHeader(host, page, content, body, width:=360.0)
+                Assert.True(narrowHeader.PurposeBelow)
+                Dim belowTb = DirectCast(narrowHeader.Template.FindName("PART_PurposeBelow", narrowHeader), TextBlock)
+                Assert.Equal(New Thickness(0.0, 2.0, 0.0, 4.0), belowTb.Margin)
+            End Sub)
+    End Sub
+
+    <Fact>
     Public Sub Canvas_HasNoHeader()
         Sta.Run(
             Sub()

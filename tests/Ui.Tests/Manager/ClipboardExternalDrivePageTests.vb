@@ -336,11 +336,11 @@ Public Class ClipboardExternalDrivePageTests
             ctx.ReadExternalControlPorts = Function() basePorts
 
             Dim page = DirectCast(ExternalControlPage.Node(ctx).Content.Invoke(), SettingsPage)
-            Assert.Equal({"ec-view", "t2", "c1", "c2", "not-allowed-there", "c3", "t1", "t3", "t4", "t5"},
+            Assert.Equal({"my-devices-link", "ec-view", "t2", "c1", "c2", "not-allowed-there", "c3", "t1", "t3", "t4", "t5"},
                          page.Groups.Select(Function(g) g.Id).ToArray())
 
             Dim waitingGroup = page.Groups.Single(Function(g) g.Id = "t2")
-            Assert.Null(waitingGroup.VisibleWhen)
+            Assert.True(waitingGroup.VisibleWhen Is Nothing OrElse waitingGroup.VisibleWhen.Invoke())
             Dim c1Group = page.Groups.Single(Function(g) g.Id = "c1")
             Dim c2Group = page.Groups.Single(Function(g) g.Id = "c2")
             Dim c3Group = page.Groups.Single(Function(g) g.Id = "c3")
@@ -364,6 +364,7 @@ Public Class ClipboardExternalDrivePageTests
             Dim swRow = DirectCast(deviceGroup.Rows.Single(Function(r) r.Id = "switch"), BoolSetting)
             swRow.Write.Invoke(True)
             Assert.True(deviceGroup.VisibleWhen.Invoke())
+            Assert.True(waitingGroup.VisibleWhen Is Nothing OrElse waitingGroup.VisibleWhen.Invoke())
             Assert.Equal(CType(True, Boolean?), controllersGroup.OpenWhen.Invoke())
         End Using
     End Function

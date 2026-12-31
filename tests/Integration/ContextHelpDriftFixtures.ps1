@@ -13,12 +13,16 @@
       3. one page deleted                                  -> exit 1, the page named as "missing";
       4. a page the generator does not write added         -> exit 1, the page named as "stale".
 
+    The cases judge the gate itself, so they run only when the help builder or the gate changed since their last pass
+    (FMSWIN-1621): the pass is recorded in temp/receipts/ with a hash of those scripts. The committed corpus is judged
+    by `-Check` on every run, not by this file. -Force runs the cases anyway.
+
 .NOTES
     Exit codes (CHECK-VERDICT): 0 PASS, 1 FAIL (a fixture disagreed), 2 COULD NOT VERIFY (an input is missing, or
     the check itself threw). The last line is `ContextHelpDriftFixtures: <WORD> (..)`.
 #>
 [CmdletBinding()]
-param()
+param([switch]$Force)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -44,6 +48,14 @@ for ($ri = 0; $ri -lt $requiredPaths.Count; $ri++) {
     if (-not $reqCheck.paths[$ri].exists) { Exit-Verdict $check 2 "input not found: $($requiredPaths[$ri])" }
 }
 Write-Subject $check 'scripts/Build-ContextHelp.ps1 -Check against a scratch tree holding a freshly generated help corpus'
+
+$gateFiles = @($generator, $PSCommandPath) + @('FileDoCli.ps1', 'HelpElementGlyphs.ps1', 'ExchangeMark.ps1', 'Verdict.ps1' | ForEach-Object { Join-Path $repo "scripts\lib\$_" })
+$gateText = ($gateFiles | ForEach-Object { [IO.File]::ReadAllText($_) }) -join "`0"
+$gateHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($gateText)))
+$receipt = Join-Path $repo 'temp\receipts\context-help-drift-fixtures.sha256'
+if (-not $Force -and [IO.File]::Exists($receipt) -and [IO.File]::ReadAllText($receipt).Trim() -ceq $gateHash) {
+    Exit-Verdict $check 0 'the help builder and the drift gate are unchanged since the cases last passed; not run again (-Force runs them)'
+}
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ('fms-help-fixtures-' + [Guid]::NewGuid().ToString('N'))
 $findings = [Collections.Generic.List[string]]::new()
@@ -118,4 +130,6 @@ if ($findings.Count -gt 0) {
     foreach ($f in $findings) { Write-Host "  $f" -ForegroundColor Red }
     Exit-Verdict $check 1 "$($findings.Count) fixture(s) disagreed"
 }
+[void][IO.Directory]::CreateDirectory((Split-Path $receipt -Parent))
+[IO.File]::WriteAllText($receipt, $gateHash)
 Exit-Verdict $check 0 '4 cases: a generated corpus passes; a hand edit, a missing page and a stale page are each named'

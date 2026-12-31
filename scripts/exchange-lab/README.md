@@ -132,7 +132,7 @@ happens, so a stopped run leaves its evidence.
 | Command | Time | Verdict |
 | --- | --- | --- |
 | `Test-ExchangeLab.ps1` | about 1 s | catalog consistency and coverage |
-| `Sync-ExchangeLabCatalog.ps1` | under 1 s | syncs the 18 canonical files and `PROVENANCE.txt` to the contracts catalog (`-Check` verifies 18/18 byte and SHA-256 parity) |
+| `Sync-ExchangeLabCatalog.ps1` | under 1 s (`-Check`) / ~2 s (`-SelfTest`) | syncs the 18 canonical files and `PROVENANCE.txt` to the contracts catalog using the version resolved from `test-lab/EXCHANGE-SCENARIOS.md` (`-Check` verifies 18/18 byte, provenance version heading, and SHA-256 parity; `-SelfTest` exercises mismatch and refresh on a scratch catalog) |
 | `Test-NoviceWords.ps1 -SelfTest` | under 1 s | the lexicon against built-in samples |
 | `Test-NoviceWords.ps1 -Static -Out <dir>` | about 45 s (every repository's string tables) | census; the baseline lives with the umbrella ticket's evidence |
 | `Test-ControlWindowWords.ps1` | about 8 s (every repository's string tables) | which fixed words of the External control window are missing or differ, per program; `-Program <id,..>` for some, `-Out <file>` for JSON |

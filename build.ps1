@@ -54,6 +54,7 @@
 
 $SolutionDir = $PSScriptRoot
 . (Join-Path $SolutionDir "scripts\lib\FileDoCli.ps1")
+. (Join-Path $SolutionDir "scripts\lib\SharedRuntimeStaging.ps1")
 # Derived, not a switch: every local build carries the exchange server unless -SkipExchange leaves it out.
 $IncludeExchange = -not $SkipExchange
 $SolutionFile = Join-Path $SolutionDir "FastMediaSorter.sln"
@@ -107,30 +108,13 @@ $Destinations = @(
 # what decodes AVIF/HEIC/HEIF). Every packager used to copy the exe BY NAME and drop
 # it, so the shipped viewer could not open an iPhone photo it advertised support for.
 function Copy-PublishOutput([string]$PublishDir, [string]$TargetDir) {
-    [void](New-FileDoDirectory -Path $TargetDir)
-    Get-FileDoFiles -Path $PublishDir -Depth 1 -ExcludeHidden |
-        Where-Object { [IO.Path]::GetExtension($_.name) -notin ".pdb", ".xml" } |
-        ForEach-Object {
-            Copy-FileDoItem -Source $_.fullPath -Destination (Join-Path $TargetDir $_.name) -Replace -Permanent
-            if ([IO.Path]::GetExtension($_.name) -ne ".exe") { Write-Host "  loose publish asset -> $($_.name)" }
-        }
-    # Specification 275 section 9.2: the WebView2 loader lives in its own subfolder, never in the
-    # root beside the exe, so the wildcard above does not carry it.
-    $loader = Join-Path $PublishDir "webview2\win-x64\WebView2Loader.dll"
-    if (-not (Test-FileDoPath -Path $loader)) { throw "The publish output has no webview2\win-x64\WebView2Loader.dll ($PublishDir)." }
-    $loaderDir = Join-Path $TargetDir "webview2\win-x64"
-    [void](New-FileDoDirectory -Path $loaderDir)
-    Copy-FileDoItem -Source $loader -Destination $loaderDir -Replace -Permanent
-    Write-Host "  loose publish asset -> webview2\win-x64\WebView2Loader.dll"
-    # FMSWIN-1266: LGPL LibVLCSharp binding assemblies stay loose under lib\net10\.
-    $vlcBindDir = Join-Path $TargetDir "lib\net10"
-    [void](New-FileDoDirectory -Path $vlcBindDir)
-    foreach ($binding in @("LibVLCSharp.dll", "LibVLCSharp.WinForms.dll")) {
-        $bindingSrc = Join-Path $PublishDir "lib\net10\$binding"
-        if (-not (Test-FileDoPath -Path $bindingSrc)) { throw "The publish output has no lib\net10\$binding ($PublishDir)." }
-        Copy-FileDoItem -Source $bindingSrc -Destination (Join-Path $vlcBindDir $binding) -Replace -Permanent
-        Write-Host "  loose publish asset -> lib\net10\$binding"
+    Copy-SharedManagedPublish -PublishDir $PublishDir -TargetDir $TargetDir -App Viewer
+    $launcher = Join-Path $PublishDir $ExeName
+    if (-not (Test-FileDoPath -Path $launcher -PathType Leaf)) {
+        throw "The publish output has no compiled launcher $ExeName ($PublishDir)."
     }
+    Copy-FileDoItem -Source $launcher -Destination (Join-Path $TargetDir $ExeName) -Replace -Permanent
+    Write-Host "  shared publish asset -> app\ + $ExeName + webview2\win-x64\WebView2Loader.dll + lib\net10\"
 }
 
 # Mirror payload\companion\ into <targetDir>\companion\. No-op (with a warning)
@@ -239,20 +223,14 @@ function Stop-Companion {
 # Copy the published Companion exe next to FastMediaSorter_LITE.exe. No-op (with a
 # warning) when it wasn't built (e.g. -SkipCompanion), so the viewer still deploys.
 function Deploy-CompanionExe([string]$TargetDir) {
-    if (-not (Test-FileDoPath -Path $CompanionExe)) {
+    if (-not (Test-FileDoPath -Path $CompanionExe -PathType Leaf)) {
         Write-Warning "Companion exe not built ($CompanionExe) - skipping for: $TargetDir"
         return
     }
+    Copy-SharedManagedPublish -PublishDir $CompanionPublishDir -TargetDir $TargetDir -App Companion
     $dest = Join-Path $TargetDir $CompanionExeName
     Copy-FileDoItem -Source $CompanionExe -Destination $dest -Replace -Permanent
-    # FMSWIN-1268: Magick.Native has LGPL parts and stays a replaceable file beside the exe, not inside it.
-    $native = Join-Path $CompanionPublishDir "Magick.Native-Q8-x64.dll"
-    if (Test-FileDoPath -Path $native) {
-        Copy-FileDoItem -Source $native -Destination (Join-Path $TargetDir "Magick.Native-Q8-x64.dll") -Replace -Permanent
-    } else {
-        Write-Warning "No Magick.Native-Q8-x64.dll beside $CompanionExe (a publish older than FMSWIN-1268) - not copied to: $TargetDir"
-    }
-    Write-Host "Deployed Companion exe -> $dest"
+    Write-Host "Deployed Companion launcher + app\ -> $dest"
 }
 
 # A running exchange server locks its own exe, so Copy-Item over it fails. Same scope as the
@@ -395,7 +373,7 @@ Write-Host "Single-file x86 viewer staged at: $SingleFileExe"
 if (-not $SkipCompanion) {
     $dotnet = (Get-Command dotnet.exe -ErrorAction SilentlyContinue).Source
     if (-not $dotnet) { $dotnet = "dotnet" }
-    Write-Host "Publishing Companion (net10, self-contained single-file).."
+    Write-Host "Publishing Companion (net10 x64, framework-dependent shared runtime).."
     Stop-Companion   # release a lock on the previous exe under bin\CompanionPublish
     Remove-FileDoItem -Path $CompanionPublishDir -Permanent -IgnoreErrors
     & $dotnet publish $CompanionProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion @FlavourArgs -o $CompanionPublishDir -v minimal --nologo
@@ -403,15 +381,16 @@ if (-not $SkipCompanion) {
         Write-Error "Companion publish failed (exit code $LASTEXITCODE)."
         exit $LASTEXITCODE
     }
-    if (-not (Test-FileDoPath -Path $CompanionExe)) {
-        Write-Error "Companion exe not found after publish: $CompanionExe"
+    if (-not (Test-FileDoPath -Path (Join-Path $CompanionPublishDir "FastMediaSorterCompanion.dll"))) {
+        Write-Error "Companion managed assembly not found after publish: $(Join-Path $CompanionPublishDir 'FastMediaSorterCompanion.dll')"
         exit 1
     }
     if (-not (Test-FileDoPath -Path (Join-Path $CompanionPublishDir "Magick.Native-Q8-x64.dll"))) {
-        Write-Error "The Companion publish has no loose Magick.Native-Q8-x64.dll beside its exe ($CompanionPublishDir)."
+        Write-Error "The Companion publish has no loose Magick.Native-Q8-x64.dll ($CompanionPublishDir)."
         exit 1
     }
-    Write-Host "Companion published at: $CompanionExe"
+    Build-SharedHostLauncher -RepoRoot $SolutionDir -App Companion -Version $BuildVersion -OutputExe $CompanionExe
+    Write-Host "Companion launcher published at: $CompanionExe"
 } else {
     Write-Host "Skipping Companion build (-SkipCompanion)."
 }
@@ -447,30 +426,22 @@ if (-not $SkipExchange) {
 if (-not $SkipModern) {
     $dotnet = (Get-Command dotnet.exe -ErrorAction SilentlyContinue).Source
     if (-not $dotnet) { $dotnet = "dotnet" }
-    Write-Host "Publishing modern viewer (net10 x64, self-contained single-file).."
+    Write-Host "Publishing modern viewer (net10 x64, framework-dependent shared runtime).."
     Remove-FileDoItem -Path $ModernPublishDir -Permanent -IgnoreErrors
     & $dotnet publish $ModernProj -c Release -r win-x64 -p:ReleaseVersion=$BuildVersion @FlavourArgs -o $ModernPublishDir -v minimal --nologo
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Modern publish failed (exit code $LASTEXITCODE)."
         exit $LASTEXITCODE
     }
-    if (-not (Test-FileDoPath -Path $ModernExe)) {
-        Write-Error "Modern exe not found after publish: $ModernExe"
+    if (-not (Test-FileDoPath -Path (Join-Path $ModernPublishDir "FastMediaSorter_LITE.dll"))) {
+        Write-Error "Modern viewer managed assembly not found after publish: $(Join-Path $ModernPublishDir 'FastMediaSorter_LITE.dll')"
         exit 1
     }
-    Write-Host "Modern viewer published at: $ModernExe"
+    Build-SharedHostLauncher -RepoRoot $SolutionDir -App Viewer -Version $BuildVersion -OutputExe $ModernExe
+    Write-Host "Modern viewer launcher published at: $ModernExe"
 
-    # Put the x64 mainline exe next to its x86 sibling in bin\Release: that folder
-    # already holds the shared support trees (libvlc win-x64 + win-x86, x64\ + x86\
-    # tesseract, flags), so this makes bin\Release the real distribution shape -
-    # two exes, one set of adjacent libraries.
-    #
-    # The publish output is NOT just the exe. IncludeNativeLibrariesForSelfExtract is
-    # false, so a native library stays LOOSE beside it - today Magick.Native-Q8-x64.dll,
-    # the thing that actually decodes AVIF/HEIC/HEIF. Cherry-picking the exe by name
-    # silently shipped a viewer whose iPhone-photo support could not load. Copy the
-    # whole publish output (minus debug/doc artefacts) so any loose native rides along.
     Copy-PublishOutput -PublishDir $ModernPublishDir -TargetDir $OutputDir
+    Stage-SharedDotNetRuntime -Destination $OutputDir
     Write-Host "Modern viewer staged next to the x86 sibling -> $(Join-Path $OutputDir $ExeName)"
 } else {
     Write-Host "Skipping modern viewer publish (-SkipModern)."
@@ -535,6 +506,8 @@ Deploy-Companion $OutputDir
 Deploy-Companion $SingleFileDir
 Deploy-CompanionExe $OutputDir
 Deploy-CompanionExe $SingleFileDir
+if ($SkipModern -and -not $SkipCompanion) { Stage-SharedDotNetRuntime -Destination $OutputDir -SkipIfUpToDate }
+if (-not $SkipCompanion) { Stage-SharedDotNetRuntime -Destination $SingleFileDir -SkipIfUpToDate }
 Deploy-Exchange $OutputDir
 Deploy-Exchange $SingleFileDir
 
@@ -570,6 +543,11 @@ if (-not $SkipModern) {
         Write-Host "bin\Release does not hold the LibVLC compliance rules of FMSWIN-1266 - nothing was deployed." -ForegroundColor Red
         exit $LASTEXITCODE
     }
+    & (Join-Path $SolutionDir "scripts\Test-ViewerStartGate.ps1") -Path $OutputDir
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "bin\Release viewer failed the startup gate (FMSWIN-1484) - nothing was deployed." -ForegroundColor Red
+        exit $LASTEXITCODE
+    }
 } else {
     Write-Host "WebView2/LibVLC artifact checks not run: -SkipModern leaves an earlier exe in bin\Release." -ForegroundColor Yellow
 }
@@ -595,6 +573,7 @@ foreach ($Destination in $Destinations) {
     Deploy-ModernExe $Destination      # FastMediaSorter_LITE.exe (x64) -> <dest>\
     Deploy-Companion $Destination      # worker payload -> <dest>\companion\
     Deploy-CompanionExe $Destination   # FastMediaSorterCompanion.exe -> <dest>\
+    if (-not $SkipModern -or -not $SkipCompanion) { Stage-SharedDotNetRuntime -Destination $Destination -SkipIfUpToDate }
     Deploy-Exchange $Destination       # fms-exchange-server.exe -> <dest>\exchange\
 }
 

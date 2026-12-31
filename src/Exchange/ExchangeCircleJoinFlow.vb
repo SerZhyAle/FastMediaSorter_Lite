@@ -468,6 +468,7 @@ Friend Enum ExchangeCircleJoinCompleteOutcome
     PublishFailed = 7
     Aborted = 8
     NotAccepted = 9
+    BehindDirectory = 10
 End Enum
 
 Friend NotInheritable Class ExchangeCircleJoinCompleteResult

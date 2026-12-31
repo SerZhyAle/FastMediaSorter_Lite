@@ -145,7 +145,8 @@ Friend NotInheritable Class ResourceRootPolicy
                                             costHint:=baseCaps.CostHint,
                                             supportsAtomicOverwriteRename:=False,
                                             supportsStableSourceDelete:=False,
-                                            fetchOnDemandOnly:=baseCaps.FetchOnDemandOnly)
+                                            fetchOnDemandOnly:=baseCaps.FetchOnDemandOnly,
+                                            supportsStreamingRead:=baseCaps.SupportsStreamingRead)
         End If
 
         Dim writable As Boolean = EffectiveWritable AndAlso baseCaps.CanWrite
@@ -165,7 +166,8 @@ Friend NotInheritable Class ResourceRootPolicy
                                         supportsAtomicOverwriteRename:=writable AndAlso baseCaps.SupportsAtomicOverwriteRename,
                                         supportsStableSourceDelete:=deletable AndAlso baseCaps.SupportsStableSourceDelete,
                                         supportsCheckedSourceDelete:=deletable AndAlso baseCaps.SupportsCheckedSourceDelete,
-                                        fetchOnDemandOnly:=baseCaps.FetchOnDemandOnly)
+                                        fetchOnDemandOnly:=baseCaps.FetchOnDemandOnly,
+                                        supportsStreamingRead:=baseCaps.SupportsStreamingRead)
     End Function
 
 End Class

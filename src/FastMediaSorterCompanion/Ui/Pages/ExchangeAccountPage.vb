@@ -41,8 +41,10 @@ Friend NotInheritable Class ExchangeAccountPage
         ecRows.Add(NoGrantsNote(ctx))
         ecGroup.Rows = ecRows.ToArray()
         Return New SettingsPage With {
+            .ShowRowCounts = False,
             .Subscribe = Function(changed) SubscribeWithSwitch(ctx, changed),
-            .Groups = New SettingGroup() {AccountGroup(ctx), DevicesGroup(ctx), ecGroup}}
+            .Groups = New SettingGroup() {MyDevicesSection.OpenGroup(ctx), AccountGroup(ctx), DevicesGroup(ctx), ecGroup,
+                                          MyDevicesSection.AccessModeGroup(ctx)}}
     End Function
 
     ''' <summary>FMSWIN-0982: the nobody-allowed note beside the receive-commands switch: shown while the switch is on
@@ -59,6 +61,7 @@ Friend NotInheritable Class ExchangeAccountPage
     Private Shared Function SwitchOnAndNobodyAllowed(ctx As ManagerPageContext) As Boolean
         Dim ports As ExternalControlPorts = ctx.ExternalControlPorts()
         If ports Is Nothing OrElse ports.Switch Is Nothing OrElse Not ports.Switch.IsOn Then Return False
+        If ExternalControlPanel.IsPersonalLinked(ports) Then Return False   ' personal mode uses no grant table
         Dim snap As ExternalControlAccessSnapshot
         Try
             snap = ExternalControlAccessTable.Capture(ports)
@@ -246,8 +249,7 @@ Friend NotInheritable Class ExchangeAccountPage
                 New KitCommand("acc-disconnect", Localization.T("Выйти на этом устройстве"),
                     Guarded(ctx, Function(c) DisconnectAsync(c, ctx))) With {
                     .Glyph = "system.network-off", .DisabledReason = Busy(ctx),
-                    .Availability = Shown(Function() m().ShowDisconnect),
-                    .Confirm = Function(c) DisconnectQuestion()},
+                    .Availability = Shown(Function() m().ShowDisconnect)},
                 New KitCommand("acc-delete", Localization.T("Удалить учётную запись") & "..",
                     Async Function(c)
                         Dim holder As New StrongBox(Of ExchangeAccountDeleteResult)()
@@ -445,13 +447,33 @@ Friend NotInheritable Class ExchangeAccountPage
     End Function
 
     Private Shared Async Function DisconnectAsync(c As CommandContext, ctx As ManagerPageContext) As Task
-        Dim agent As ExchangeDeviceAgent = ctx.Agent()
-        If agent Is Nothing Then
-            c.Session.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
-            Return
+        Dim disconnectAction As Func(Of Task) = ctx.DisconnectAccountAction
+        Dim agent As ExchangeDeviceAgent = Nothing
+        If disconnectAction Is Nothing Then
+            agent = ctx.Agent()
+            If agent Is Nothing Then
+                c.Session.Notify(ExchangeDeviceText.NoConnectionForAction(), Tone.Warning)
+                Return
+            End If
         End If
-        Await agent.DisconnectAsync()
-        c.Session.Notify(ExchangeJoinText.LeftLocally(), Tone.Ok)
+        Dim hasViewer As Boolean = ctx.HasSamePcViewerEntries()
+        Dim answer As DialogOutcome = Await c.Session.ShowAsync(DisconnectQuestion(hasViewer))
+        If answer Is Nothing Then Return
+        Dim allPrograms As Boolean = String.Equals(answer.AnswerId, ExternalControlDialogs.SignOutAllProgramsAnswer, StringComparison.Ordinal)
+        Dim thisOnly As Boolean = String.Equals(answer.AnswerId, ExternalControlDialogs.SignOutThisOnlyAnswer, StringComparison.Ordinal) OrElse
+                                  String.Equals(answer.AnswerId, "act", StringComparison.Ordinal)
+        If Not allPrograms AndAlso Not thisOnly Then Return
+        If disconnectAction IsNot Nothing Then
+            Await disconnectAction.Invoke()
+        Else
+            Await agent.DisconnectAsync()
+        End If
+        If allPrograms Then
+            Await ctx.SignOutSamePcViewerAsync(c.Session.Cancel)
+            c.Session.Notify(ExternalControlWords.SignedOutThisDeviceNotice(allPrograms:=True), Tone.Ok)
+        Else
+            c.Session.Notify(ExchangeJoinText.LeftLocally(), Tone.Ok)
+        End If
     End Function
 
     ' ---- group «Мои устройства» ---------------------------------------------------------------------------
@@ -490,7 +512,7 @@ Friend NotInheritable Class ExchangeAccountPage
                                    Return If(d.DeviceId = myId(), RevokeThisDeviceQuestion(), RevokeDeviceQuestion(NameOfDevice(d)))
                                End Function}}}
 
-        Return New SettingGroup("devices", Localization.T("Мои устройства")) With {
+        Return New SettingGroup("devices", Localization.T("Устройства")) With {
             .InitiallyOpen = True,
             .ShowRowCount = False,
             .VisibleWhen = Function() Configured(ctx),
@@ -575,6 +597,7 @@ Friend NotInheritable Class ExchangeAccountPage
             .Width = DialogWidth.Narrow, .IsSecret = True, .ShowQr = False,
             .Warning = Localization.T("Код одноразовый и действует недолго."),
             .ExpiresAt = Function() expiresLocal,
+            .ExpiredText = Localization.T("Код истёк."),
             .CopiedLine = Localization.T("Код скопирован."),
             .CopyFailedLine = Localization.T("Не удалось скопировать код.")}
     End Function
@@ -607,7 +630,10 @@ Friend NotInheritable Class ExchangeAccountPage
             .SaveCaption = Localization.T("Подтвердить сервер")}
     End Function
 
-    Friend Shared Function DisconnectQuestion() As QuestionDialog
+    Friend Shared Function DisconnectQuestion(Optional includeAllPrograms As Boolean = False) As QuestionDialog
+        If includeAllPrograms Then
+            Return ExternalControlDialogs.SignOutThisDeviceQuestion(hasOtherPrograms:=True, dialogId:="dlg-disconnect")
+        End If
         Dim question = Destructive("dlg-disconnect", Localization.T("Выйти на этом устройстве"),
                                    Localization.T("Покинуть сервер обмена на этом ПК?"),
                                    Localization.T("Выйти на этом устройстве"))

@@ -88,6 +88,10 @@ Partial Public NotInheritable Class Localization
             "stopped", "зупинено", "angehalten", "fermato",
             "detenido", "arrêté", "parado", "متوقف",
             "रुका हुआ", "থামানো", "رکا ہوا", "已停止")
+        Add("не нужен",
+            "not needed", "не потрібен", "nicht erforderlich", "non necessario",
+            "no necesario", "inutile", "não necessário", "غير مطلوب",
+            "आवश्यक नहीं", "প্রয়োজন নেই", "ضروری نہیں", "不需要")
         Add("Настройки сети..",
             "Network settings..", "Налаштування мережі..", "Netzwerkeinstellungen..", "Impostazioni di rete..",
             "Configuración de red..", "Paramètres réseau..", "Configurações de rede..", "إعدادات الشبكة..",

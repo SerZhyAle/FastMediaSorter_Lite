@@ -84,6 +84,23 @@ Partial Public Class Main_Form
             If current_File_Name_in_worker = "" OrElse
                 Not My.Computer.FileSystem.FileExists(current_File_Name_in_worker) Then
 
+#If Not NETFRAMEWORK Then
+                Dim remote_Entry As ResourceEntry = If(request.Resource IsNot Nothing AndAlso request.Resource.NeedsMaterialisation,
+                                                       request.Resource.EntryAt(current_File_Name_in_worker), Nothing)
+                If remote_Entry IsNot Nothing Then
+                    Dim remote_Meta_State As New Dictionary(Of String, String)
+                    remote_Meta_State("fileName") = current_File_Name_in_worker
+                    remote_Meta_State(Progress_Generation_Key) = request.Generation.ToString()
+                    If Is_to_show_file_sizes AndAlso remote_Entry.Length >= 0 Then
+                        remote_Meta_State("fileSizeText") = PanelText.FormatSize(remote_Entry.Length)
+                    End If
+                    If Is_to_show_file_datetime AndAlso remote_Entry.LastWriteUtc <> Date.MinValue Then
+                        remote_Meta_State("fileTimeText") = remote_Entry.LastWriteUtc.ToLocalTime().ToString("yyMMdd HH:mm")
+                    End If
+                    DirectCast(sender, BackgroundWorker).ReportProgress(0, remote_Meta_State)
+                    Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0061: BgWorker used remote listing metadata")
+                Else
+#End If
                 ' Through ReportProgress: touching the label straight from the pool
                 ' thread threw InvalidOperationException, the catch-all below swallowed
                 ' it, and the whole prefetch went down with it - on exactly the path
@@ -91,6 +108,9 @@ Partial Public Class Main_Form
                 worker.ReportProgress(0, New Dictionary(Of String, String) From {
                     {"clearCurrentFile", "1"}, {Progress_Generation_Key, request.Generation.ToString()}})
                 Debug.WriteLine(Now().ToString("HH:mm:ss.ffff") & " w0060: File is lost for BgWorker size calculation")
+#If Not NETFRAMEWORK Then
+                End If
+#End If
             Else
                 Dim file_Meta_State As New Dictionary(Of String, String)
 

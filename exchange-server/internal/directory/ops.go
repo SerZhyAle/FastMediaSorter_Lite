@@ -564,6 +564,11 @@ func (d *Dir) BroadcastStartWithHint(account, deviceID string, raw json.RawMessa
 // BroadcastStartFull is BroadcastStartWithHint plus the producer's `listenersFull` (item IF): absent (nil) is false.
 // The pair with maxListeners is never judged: true is held as it came.
 func (d *Dir) BroadcastStartFull(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint, listenersFull *bool) (string, error) {
+	return d.BroadcastStartAll(account, deviceID, raw, maxListeners, verifiers, keyframeHint, listenersFull, nil)
+}
+
+// BroadcastStartAll is BroadcastStartFull plus the producer's `listenerCount` opt-in (item KA): absent (nil) is false.
+func (d *Dir) BroadcastStartAll(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint, listenersFull, listenerCount *bool) (string, error) {
 	rec, id, err := parseBroadcast(raw)
 	if err != nil {
 		return "", err
@@ -609,7 +614,7 @@ func (d *Dir) BroadcastStartFull(account, deviceID string, raw json.RawMessage, 
 	if !rec.Has("startedAt") {
 		rec.SetTime("startedAt", now)
 	}
-	cand := &broState{id: id, device: deviceID, rec: rec, keyframeHint: keyframeHint != nil && *keyframeHint, listenersFull: listenersFull != nil && *listenersFull, updated: now, verifiers: held}
+	cand := &broState{id: id, device: deviceID, rec: rec, keyframeHint: keyframeHint != nil && *keyframeHint, listenersFull: listenersFull != nil && *listenersFull, listenerCount: listenerCount != nil && *listenerCount, updated: now, verifiers: held}
 	if maxListeners != nil {
 		cand.maxListeners = *maxListeners
 	}
@@ -652,6 +657,11 @@ func (d *Dir) BroadcastUpdateWithHint(account, deviceID string, raw json.RawMess
 // BroadcastUpdateFull is BroadcastUpdateWithHint plus the producer's `listenersFull` (item IF). Unlike keyframeHint,
 // the latest message decides: nil (the member omitted) sets false, so a stale true never shuts the broadcast.
 func (d *Dir) BroadcastUpdateFull(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint, listenersFull *bool) error {
+	return d.BroadcastUpdateAll(account, deviceID, raw, maxListeners, verifiers, keyframeHint, listenersFull, nil)
+}
+
+// BroadcastUpdateAll is BroadcastUpdateFull plus optional `listenerCount` override (item KA): nil keeps the held value.
+func (d *Dir) BroadcastUpdateAll(account, deviceID string, raw json.RawMessage, maxListeners *int, verifiers *[]wire.ListenerVerifier, keyframeHint, listenersFull, listenerCount *bool) error {
 	rec, id, err := parseBroadcast(raw)
 	if err != nil {
 		return err
@@ -679,9 +689,12 @@ func (d *Dir) BroadcastUpdateFull(account, deviceID string, raw json.RawMessage,
 			rec.SetStr("startedAt", s)
 		}
 	}
-	cand := &broState{id: id, device: deviceID, rec: rec, maxListeners: b.maxListeners, keyframeHint: b.keyframeHint, updated: d.now(), verifiers: b.verifiers}
+	cand := &broState{id: id, device: deviceID, rec: rec, maxListeners: b.maxListeners, keyframeHint: b.keyframeHint, listenerCount: b.listenerCount, updated: d.now(), verifiers: b.verifiers}
 	if keyframeHint != nil {
 		cand.keyframeHint = *keyframeHint
+	}
+	if listenerCount != nil {
+		cand.listenerCount = *listenerCount
 	}
 	cand.listenersFull = listenersFull != nil && *listenersFull
 	if !keep {
@@ -837,6 +850,8 @@ type Target struct {
 	// ListenersFull is a broadcast's "no room" (item IF), set by ResolveBroadcast only: true admits no new relay
 	// listener and brokers no new tunnel, whatever MaxListeners says.
 	ListenersFull bool
+	// ListenerCount is a broadcast's relay listener count opt-in (item KA), set by ResolveBroadcast only.
+	ListenerCount bool
 	// Verifiers is a broadcast's listener verifiers (item BF), set by ResolveBroadcast only: empty means the
 	// relay checks nobody. The slice is never edited, only replaced, so a reader may keep it.
 	Verifiers []wire.Verifier
@@ -914,7 +929,7 @@ func (d *Dir) ResolveBroadcast(broadcastID string) (Target, bool) {
 	if dev == nil || dev.sink == nil {
 		return Target{}, false
 	}
-	return Target{Account: r.account, DeviceID: b.device, BroadcastID: b.id, Ctrl: dev.sink, MaxListeners: b.maxListeners, KeyframeHint: b.keyframeHint, ListenersFull: b.listenersFull, Verifiers: b.verifiers}, true
+	return Target{Account: r.account, DeviceID: b.device, BroadcastID: b.id, Ctrl: dev.sink, MaxListeners: b.maxListeners, KeyframeHint: b.keyframeHint, ListenersFull: b.listenersFull, ListenerCount: b.listenerCount, Verifiers: b.verifiers}, true
 }
 
 // --- lookups for cast (7.8, ticket 166) ---
@@ -1074,12 +1089,44 @@ func (d *Dir) SetDeviceCircle(account, deviceID string, raw json.RawMessage) err
 	return nil
 }
 
+// SetProductVersion replaces a device record's `productVersion` with the one its `hello` carried
+// (DEVICE-EXCHANGE 1.51 item JM), bumps the directory revision, and pushes `changed` to subscribers.
+func (d *Dir) SetProductVersion(account, deviceID, version string) error {
+	d.mu.Lock()
+	h := d.hubs[account]
+	var s *devState
+	if h != nil {
+		s = h.devices[deviceID]
+	}
+	if s == nil {
+		d.mu.Unlock()
+		return ErrNoDevice
+	}
+	if s.info.ProductVersion == version {
+		d.mu.Unlock()
+		return nil
+	}
+	oldVersion, oldUpdated, oldRaw := s.info.ProductVersion, s.updated, s.raw
+	s.info.ProductVersion = version
+	s.updated = d.now()
+	d.renderDevice(h, s)
+	if len(s.raw) > wire.MaxRecord || !wire.DirectoryFits(d.rawDevices(h), d.rawResources(h, "", nil), d.rawBroadcasts(h, "", nil)) {
+		s.info.ProductVersion, s.updated, s.raw = oldVersion, oldUpdated, oldRaw
+		d.mu.Unlock()
+		return ErrCapacity
+	}
+	t := d.begin(h)
+	t.upsertDevice(s)
+	t.finish()
+	return nil
+}
+
 // CircleTarget resolves the destination device of a circle relay frame (DEVICE-EXCHANGE 1.43 item IV).
 func (d *Dir) CircleTarget(account, deviceID string) (Sink, string) {
 	return d.capabilityTarget(account, deviceID, wire.CapabilityCircle)
 }
 
-// DeviceHasCapability reports whether deviceID exists in account and declared capability at enroll.
+// DeviceHasCapability reports whether deviceID exists in account and declared capability at its last enroll.
 func (d *Dir) DeviceHasCapability(account, deviceID, capability string) (exists, hasCap bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

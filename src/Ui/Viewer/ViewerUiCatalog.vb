@@ -7,11 +7,19 @@ Imports Sza.UiKit.Model
 
 Friend NotInheritable Class ViewerUiCatalog
 
+    ''' <summary>Sample targets of the two Defender questions; the scene reads no disk.</summary>
+    Private Shared Function DefenderSceneTargets() As AntivirusExclusionTargets
+        Const Folder As String = "C:\Program Files\FastMediaSorter"
+        Return New AntivirusExclusionTargets(
+            New String() {Folder},
+            New String() {Folder & "\FastMediaSorter_LITE.exe", Folder & "\FastMediaSorterCompanion.exe"})
+    End Function
+
     Private Sub New()
     End Sub
 
     Friend Shared Function Catalog(ctx As ViewerPageContext) As KitCatalog
-        Return New KitCatalog("viewer", New WindowSpec() {Settings(ctx), ExternalControl(ctx), EditorWindow.Window(ctx, EditorDocument.Probe()), FilePanelWindow.Window(ctx), PhotoCompareWindow.Window(ctx, PhotoCompareDocument.Probe())}, Scenes())
+        Return New KitCatalog("viewer", New WindowSpec() {Settings(ctx), MyDevices(ctx), ExternalControl(ctx), EditorWindow.Window(ctx, EditorDocument.Probe()), FilePanelWindow.Window(ctx), PhotoCompareWindow.Window(ctx, PhotoCompareDocument.Probe())}, Scenes())
     End Function
 
     ''' <summary>The D1 frames the pages name (probe scenes, KIT 8.2). Each page slice adds its rows here.</summary>
@@ -37,7 +45,9 @@ Friend NotInheritable Class ViewerUiCatalog
                                     Sub() Return)
                             End Function) With {.States = {"default", "oversize"}},
             New DialogScene("q.defender-exclusion", SettingsWindow.Id,
-                            Function(state) AboutPage.DefenderExclusionQuestion("C:\Program Files\FastMediaSorter")),
+                            Function(state) AboutPage.DefenderExclusionQuestion(DefenderSceneTargets(), remove:=False)),
+            New DialogScene("q.defender-exclusion-remove", SettingsWindow.Id,
+                            Function(state) AboutPage.DefenderExclusionQuestion(DefenderSceneTargets(), remove:=True)),
             New DialogScene("q.video-replace", "ask",
                             Function(state) VideoConvertDialogs.ReplaceQuestion("sample.webp", "sample.mp4",
                                                                                 String.Equals(state, "alpha", StringComparison.Ordinal))) With {
@@ -103,6 +113,8 @@ Friend NotInheritable Class ViewerUiCatalog
                             Function(state) DevicesPage.SampleAttachAllReport()),
             New DialogScene("dlg-ec-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlPage.AlwaysQuestion("Phone")),
+            New DialogScene(ExternalControlDialogs.RemoveMyDeviceDialogId, ExternalControlPage.WindowId,
+                            Function(state) ExternalControlDialogs.RemoveMyDeviceQuestion("STAGING (FMS Viewer)")),
             New DialogScene("dlg-ec-bulk-always", ExternalControlPage.WindowId,
                             Function(state) ExternalControlDialogs.BulkAlwaysQuestion("Phone", New String() {Localization.T("Безопасные команды")})),
             New DialogScene("dlg-ec-bulk-all-to-all", ExternalControlPage.WindowId,
@@ -238,13 +250,20 @@ Friend NotInheritable Class ViewerUiCatalog
             New DialogScene(FilePanelWindow.ExchangeAttachDialogId, FilePanelWindow.WindowId,
                             Function(state) FilePanelWindow.ExchangeAttachQuestion("Camera")) With {.States = {"default"}},
             New DialogScene(FilePanelCommands.PropertiesDialogId, FilePanelWindow.WindowId,
-                            Function(state) FilePanelCommands.PropertiesDialog("photo-2026.jpg", "/srv/photo/photo-2026.jpg", 1536000, #2026-11-25 10:11:12#)) With {.States = {"default"}}}
+                            Function(state) FilePanelCommands.PropertiesDialog("photo-2026.jpg", "/srv/photo/photo-2026.jpg", 1536000, #2026-11-25 10:11:12#)) With {.States = {"default"}},
+            New DialogScene(LinkScreenDialogs.ChooseComputerId, "ask",
+                            Function(state) LinkScreenDialogs.SampleChooseComputerDialog()) With {.States = {"default"}}}
         Return pageScenes.Concat(FilePanelDialogs.Scenes()).Concat(AskScenes.All()).ToArray()
     End Function
 
     ''' <summary>FMSWIN-0393 20-B1: the Settings window of the mainline viewer (the tree grows page by page).</summary>
     Friend Shared Function Settings(ctx As ViewerPageContext) As WindowSpec
         Return SettingsWindow.Spec(ctx)
+    End Function
+
+    ''' <summary>FMSWIN-1488: the standalone My devices window of the mainline viewer.</summary>
+    Friend Shared Function MyDevices(ctx As ViewerPageContext) As WindowSpec
+        Return MyDevicesPage.Window(ctx)
     End Function
 
     ''' <summary>FMSWIN-0778: the standalone External control window of the mainline viewer (REMOTE-CONTROL 0.21, WINDOW.md section 3).</summary>

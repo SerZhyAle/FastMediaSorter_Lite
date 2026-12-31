@@ -2,7 +2,7 @@
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Fast Media Sorter & Sharing, command set 1.19, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
+Fast Media Sorter & Sharing, command set 1.21, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorter_LITE.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.
 
@@ -34,6 +34,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`exchange sign-in`](#exchange-sign-in) | Sign this viewer in to an exchange account, or register a new account when the connection string carries an invitation or --invitation-word-file is given. The server's certificate is checked before anything of the account is sent. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange sign-out`](#exchange-sign-out) | Sign this viewer out of its exchange account entry (or all entries when no filter is given): forgets the local token, entry and keys, and revokes the device on the server when connected. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange devices`](#exchange-devices) | List the devices of this viewer's exchange account from what the running viewer already knows, with no extra network call; reports when the control stream is down. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`exchange open-files`](#exchange-open-files) | Show the folders and drives another device of this exchange account offers; nothing is opened until the person chooses, unless there is only one folder without a PIN. | `safe` | starts the program | 30000 ms |
 | [`exchange device-remove`](#exchange-device-remove) | Remove another device from this viewer's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange link`](#exchange-link) | Create a one-time 600 s personal-access link file (--out) or link this viewer into a circle from a link file (--from). The link secret never appears in output, data, events or logs. | `leaves-machine` | starts the program | 60000 ms |
 | [`exchange mode`](#exchange-mode) | Switch this viewer's local target access mode between personal and strict. Widening to personal requires --yes; switching to strict restores preserved per-command grants. | `leaves-machine` | starts the program | 30000 ms |
@@ -52,6 +53,9 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`picture resize`](#picture-resize) | Resize or convert one picture or a folder of pictures into a new file or folder without changing the originals. | `writes-user-data` | answers by itself, starts no window | 300000 ms |
 | [`picture sheet`](#picture-sheet) | Place several pictures side by side on one sheet with each picture's file name captioned below it. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
 | [`picture compare`](#picture-compare) | Compare two pictures, report whether they are the same or differ, how much area differs and where, and optionally save a marked diff image. | `writes-user-data` | answers by itself, starts no window | 60000 ms |
+| [`antivirus status`](#antivirus-status) | Say whether this program's own files are in the Microsoft Defender exclusions. Windows shows the list to administrators only, so any other caller gets the state unknown. | `safe` | answers by itself, starts no window | 200000 ms |
+| [`antivirus add`](#antivirus-add) | Add this program's own files, never a path the caller names, to the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt. | `writes-user-data` | answers by itself, starts no window | 200000 ms |
+| [`antivirus remove`](#antivirus-remove) | Remove this program's own files and installation folder from the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt. | `writes-user-data` | answers by itself, starts no window | 200000 ms |
 | [`device status`](#device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-get`](#device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-set`](#device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
@@ -857,6 +861,36 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange devices --json'
 
 Expect: the device list of this account as JSON.
 
+## exchange open-files
+
+Show the folders and drives another device of this exchange account offers; nothing is opened until the person chooses, unless there is only one folder without a PIN.
+
+```
+exchange open-files --device <name-or-id> [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: starts the program; answer: `done` within 30000 ms; idempotent: yes; since 1.20.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--device` | string | yes | name or device id of another device in this account, as exchange devices lists it |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the device is known; its folder list, its folder or the reason nothing can be opened is on screen |
+| 1 | the program could not be started |
+| 2 | not proven: the program may still be working |
+| 10 | no --device given or an unknown option |
+| 11 | no exchange account or the device was not found (a message is on screen), or the viewer is busy |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'exchange open-files --device PC-2' -Wait -PassThru
+```
+
+Expect: exit 0; the folders of PC-2 are on screen.
+
 ## exchange device-remove
 
 Remove another device from this viewer's exchange account and, when inside a personal access circle, rotate the circle secret to epoch + 1. Naming this device is refused (use exchange sign-out); an ambiguous device name is refused without guessing.
@@ -1601,6 +1635,111 @@ Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'picture compare D:\befor
 
 Expect: exit 0; diff.json reports same/differ, diffPercent and bounds, and diff.png highlights the change.
 
+## antivirus status
+
+Say whether this program's own files are in the Microsoft Defender exclusions. Windows shows the list to administrators only, so any other caller gets the state unknown.
+
+```
+antivirus status [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 200000 ms; idempotent: yes; since 1.21.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | excluded, partial, not-excluded or unknown |
+| `paths` | array | the path exclusions the answer is about |
+| `processes` | array | the process exclusions the answer is about |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the state was answered |
+| 1 | Defender's list could not be read |
+| 10 | usage |
+| 11 | Microsoft Defender Antivirus is not the active antivirus (reason target-missing) |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'antivirus status' -Wait -PassThru
+```
+
+Expect: exit 0; state is excluded, partial, not-excluded or unknown.
+
+## antivirus add
+
+Add this program's own files, never a path the caller names, to the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.
+
+```
+antivirus add --yes [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 200000 ms; idempotent: yes; since 1.21.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--yes` | bool | no | Confirm the change; without it the command is refused with exit 10. |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | excluded, partial, not-excluded or unknown |
+| `paths` | array | the path exclusions the answer is about |
+| `processes` | array | the process exclusions the answer is about |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | every target is in Defender's list |
+| 1 | reading the list back did not confirm the change |
+| 10 | usage, or --yes is missing |
+| 11 | Microsoft Defender Antivirus is not the active antivirus (reason target-missing) |
+| 12 | the caller is not elevated (reason needs-person) |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'antivirus add --yes' -Wait -PassThru
+```
+
+Expect: exit 0 from an elevated shell; exit 12 with reason needs-person otherwise.
+
+## antivirus remove
+
+Remove this program's own files and installation folder from the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.
+
+```
+antivirus remove [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 200000 ms; idempotent: yes; since 1.21.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | excluded, partial, not-excluded or unknown |
+| `paths` | array | the path exclusions the answer is about |
+| `processes` | array | the process exclusions the answer is about |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | no target is in Defender's list |
+| 1 | reading the list back did not confirm the change |
+| 10 | usage |
+| 11 | Microsoft Defender Antivirus is not the active antivirus (reason target-missing) |
+| 12 | the caller is not elevated (reason needs-person) |
+
+```powershell
+Start-Process .\FastMediaSorter_LITE.exe -ArgumentList 'antivirus remove' -Wait -PassThru
+```
+
+Expect: exit 0 from an elevated shell; exit 12 with reason needs-person otherwise.
+
 ## device status
 
 Report the state of this device: power, screen, volume and lock.
@@ -2236,7 +2375,7 @@ Expect: exit 0 when the archive passes; <stem>-report.txt is beside it.
 
 <!-- Generated from the command table in code (scripts/Build-CliDocs.ps1); never edit by hand. -->
 
-Share Manager - Fast Media Sorter & Sharing, command set 1.34, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
+Share Manager - Fast Media Sorter & Sharing, command set 1.38, contract `APP-COMMANDS` 0.1. The same list in machine form is `docs/cli-commands.json` and the output of `FastMediaSorterCompanion.exe commands --json`.
 
 A command is handed to the copy that is already running; that copy does the work and answers, and the program you started exits with the answer's code. The program is a window program: from `cmd` use `start /wait`, from PowerShell `Start-Process -Wait -PassThru`, and read the exit code. Text is printed to the console the program was started from; `--json` prints the response line itself, and `--result <path>` writes the returned data to a file. When standard output is redirected to a pipe or file, the program writes UTF-8 (no BOM); in PowerShell on a Windows OEM console (such as cp866), set `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8` before piping.
 
@@ -2249,7 +2388,7 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`commands`](#share-manager-commands) | List the commands this program accepts. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`version`](#share-manager-version) | Print the version of this program. | `safe` | answers by itself, starts no window | 5000 ms |
 | [`status`](#share-manager-status) | Report whether the Share Manager is running and ready for commands. | `safe` | exit 11, not running | 2000 ms |
-| [`show`](#share-manager-show) | Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward. | `safe` | starts the program | 30000 ms |
+| [`show`](#share-manager-show) | Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: it opens the window on a cold start and brings it forward when already running. | `safe` | starts the program | 30000 ms |
 | [`quit`](#share-manager-quit) | Close the running Share Manager at once, without the question the tray menu Exit asks while a broadcast, a scheduled operation or a clipboard operation runs. Shared folders stay open unless --stop-sharing is given; the answer states whether folders stayed open. | `safe` | answers by itself, starts no window | 10000 ms |
 | [`start`](#share-manager-start) | Make sure the Share Manager is running and apply its startup option as a plain launch does; with --silent it shows no window and no hint, as the logon autostart does. | `safe` | starts the program | 30000 ms |
 | [`share add`](#share-manager-share-add) | Propose a folder to share; the person answers the proposal in the manager before anything is shared. | `leaves-machine` | starts the program | 30000 ms |
@@ -2262,6 +2401,9 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`clipboard send`](#share-manager-clipboard-send) | Send the clipboard to the exchange server and say how it went. | `leaves-machine` | answers by itself, starts no window | 120000 ms |
 | [`clipboard get`](#share-manager-clipboard-get) | Fetch the newest clipboard from the exchange server into the local clipboard and say how it went. | `writes-user-data` | answers by itself, starts no window | 120000 ms |
 | [`share list`](#share-manager-share-list) | List the folders the Share Manager shares and the state of each. | `reads-user-data` | exit 11, not running | 5000 ms |
+| [`share peer-copy-start`](#share-manager-share-peer-copy-start) | Start a direct peer-to-peer SFTP copy job between two shared resources without relaying file bytes through the controller. | `writes-user-data` | exit 11, not running | 35000 ms |
+| [`share peer-copy-status`](#share-manager-share-peer-copy-status) | Report progress, paginated verified completed items, and failures for an owned peer-copy job (out-of-band, sender-owned). | `safe` | exit 11, not running | 5000 ms |
+| [`share peer-copy-cancel`](#share-manager-share-peer-copy-cancel) | Cancel an owned active peer-copy job, remove incomplete .part files, and release all peer SFTP sessions (out-of-band, sender-owned). | `safe` | exit 11, not running | 10000 ms |
 | [`disk list`](#share-manager-disk-list) | Say whether shared FileDO .fdd disks can be served on this PC, why not, and list them. | `reads-user-data` | exit 11, not running | 10000 ms |
 | [`schedule list`](#share-manager-schedule-list) | List the scheduled file operations with their next run and their last result; with no manager running the program reads the operations, answers and exits, starting no scheduler. | `reads-user-data` | answers by itself, starts no window | 5000 ms |
 | [`exchange status`](#share-manager-exchange-status) | Say what the exchange client last knew about its server; no network call is made. With no manager running the program reads whether an account is set up, answers (state stopped, no request waiting) and exits. | `safe` | answers by itself, starts no window | 5000 ms |
@@ -2299,6 +2441,9 @@ The running copy writes its answer file into one folder only, `%TEMP%\FastMediaS
 | [`schedule remote-delete`](#share-manager-schedule-remote-delete) | Delete a scheduled operation on another device of this exchange account. | `leaves-machine` | exit 11, not running | 100000 ms |
 | [`schedule remote-run`](#share-manager-schedule-remote-run) | Ask another device of this exchange account to run one of its scheduled operations now. | `leaves-machine` | exit 11, not running | 100000 ms |
 | [`schedule remote-history`](#share-manager-schedule-remote-history) | Read the run history of a scheduled operation on another device of this exchange account. | `reads-user-data` | exit 11, not running | 100000 ms |
+| [`antivirus status`](#share-manager-antivirus-status) | Say whether this program's own files are in the Microsoft Defender exclusions. Windows shows the list to administrators only, so any other caller gets the state unknown. | `safe` | answers by itself, starts no window | 200000 ms |
+| [`antivirus add`](#share-manager-antivirus-add) | Add this program's own files, never a path the caller names, to the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt. | `writes-user-data` | answers by itself, starts no window | 200000 ms |
+| [`antivirus remove`](#share-manager-antivirus-remove) | Remove this program's own files and installation folder from the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt. | `writes-user-data` | answers by itself, starts no window | 200000 ms |
 | [`device status`](#share-manager-device-status) | Report the state of this device: power, screen, volume and lock. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-get`](#share-manager-device-volume-get) | Say the device's master volume. | `safe` | exit 11, not running | 5000 ms |
 | [`device volume-set`](#share-manager-device-volume-set) | Set the device's master volume, change it by a delta, or mute it. | `safe` | exit 11, not running | 5000 ms |
@@ -2447,7 +2592,7 @@ Expect: 0 while the manager runs and is ready, 11 otherwise.
 
 ### show
 
-Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: with the program not running it goes to the tray and opens the window only on the first start or when it is set to open it at startup; with it running, the window comes forward.
+Bring the Share Manager window forward, on the page named by --page when one is given, starting the program when it is not running. A start with no arguments is this verb: it opens the window on a cold start and brings it forward when already running.
 
 ```
 show [--page <page>]
@@ -2919,6 +3064,141 @@ Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'share list --result 
 ```
 
 Expect: the number of shared folders.
+
+<a id="share-manager-share-peer-copy-start"></a>
+
+### share peer-copy-start
+
+Start a direct peer-to-peer SFTP copy job between two shared resources without relaying file bytes through the controller.
+
+```
+share peer-copy-start --job-id <id> --src-resource <id> --dst-resource <id> --items <name> [--direction pull|push] [--src-path <rel>] [--dst-path <rel>] [--collision rename] [--connect-timeout-seconds <3..30>]
+```
+
+- Risk: `writes-user-data`; with nothing running: exit 11, not running; answer: `accepted` within 35000 ms; idempotent: yes; since 1.37.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.37.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--job-id` | string | yes | caller-chosen job identifier (1..64 ASCII characters [A-Za-z0-9_-]) |
+| `--direction` | enum | no | transfer direction: pull (default, destination pulls from source) or push (source pushes to destination) |
+| `--src-resource` | string | yes | source sftp-share resourceId |
+| `--src-path` | string | no | relative POSIX path inside src-resource (no leading slash, no .., no control characters) |
+| `--dst-resource` | string | yes | destination sftp-share resourceId |
+| `--dst-path` | string | no | relative POSIX path inside dst-resource (no leading slash, no .., no control characters) |
+| `--items` | array | yes | Top-level file or folder names to copy. |
+| `--collision` | enum | no | collision policy; only non-overwriting rename (name (2).ext) is accepted |
+| `--connect-timeout-seconds` | int | no | direct SFTP connect and strict host-key verification budget in seconds (3..30) |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `jobId` | string | accepted job identifier |
+| `state` | string | running |
+| `direction` | string | pull or push |
+| `transport` | string | direct |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | admitted and started (status accepted) |
+| 1 | direct probe or local path lookup failed (direct-unreachable, resource-not-found, source-not-found, disk-full, copy-failed) |
+| 10 | invalid, duplicate, unknown or secret argument (bad-argument) |
+| 11 | refused (busy, pin-required, protection-unsupported, host-key-mismatch, source-denied, destination-denied) |
+| 12 | not permitted (listening off, missing grant, untrusted peer, or elevated host) |
+
+```bat
+{"v":1,"verb":"share peer-copy-start","args":{"job-id":"pc-1","direction":"pull","src-resource":"res-a","src-path":"Photos","dst-resource":"res-b","dst-path":"Inbox","items":["a.jpg"],"collision":"rename","connect-timeout-seconds":10}}
+```
+
+Expect: status accepted, exit 0, transport direct.
+
+<a id="share-manager-share-peer-copy-status"></a>
+
+### share peer-copy-status
+
+Report progress, paginated verified completed items, and failures for an owned peer-copy job (out-of-band, sender-owned).
+
+```
+share peer-copy-status --job-id <id> [--item-offset <n>] [--item-limit <0..100>] [--failure-offset <n>] [--failure-limit <0..100>]
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 5000 ms; idempotent: yes; since 1.37.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.37.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--job-id` | string | yes | owned job identifier (1..64 ASCII characters [A-Za-z0-9_-]) |
+| `--item-offset` | int | no | zero-based offset into completedItems[] |
+| `--item-limit` | int | no | maximum completedItems[] entries to return (0..100) |
+| `--failure-offset` | int | no | zero-based offset into failures[] |
+| `--failure-limit` | int | no | maximum failures[] entries to return (0..100) |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `jobId` | string | job identifier |
+| `state` | string | running, done, partial, failed or cancelled |
+| `direction` | string | pull or push |
+| `transport` | string | direct |
+| `filesDone` | int | files completed and verified so far |
+| `filesTotal` | int | total files discovered so far |
+| `bytesDone` | int | bytes copied so far |
+| `bytesTotal` | int | total bytes discovered so far |
+| `currentFile` | string | file currently being transferred, or empty |
+| `currentFiles` | array | one entry per file in transfer: {path, bytesDone, bytesTotal} |
+| `completedCount` | int | total entries in completedItems[] |
+| `failedCount` | int | total entries in failures[] |
+| `completedItems` | array | paginated top-level item results: {name, targetName, files, bytes, verified} |
+| `moreCompleted` | bool | true when additional completedItems[] entries remain |
+| `failures` | array | paginated failure entries: {item, path, reason} |
+| `moreFailures` | bool | true when additional failures[] entries remain |
+| `reason` | string | terminal or top-level kebab-case reason token, or empty |
+| `updatedAt` | string | RFC 3339 UTC timestamp of last progress update |
+| `doneAt` | string | RFC 3339 UTC terminal timestamp, or empty while running |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | status returned |
+| 10 | invalid or unknown argument (bad-argument) |
+| 11 | unknown or foreign job (not-found) |
+
+```bat
+{"v":1,"verb":"share peer-copy-status","args":{"job-id":"pc-1","item-offset":0,"item-limit":50}}
+```
+
+Expect: status done, exit 0, paginated completedItems[] and failures[].
+
+<a id="share-manager-share-peer-copy-cancel"></a>
+
+### share peer-copy-cancel
+
+Cancel an owned active peer-copy job, remove incomplete .part files, and release all peer SFTP sessions (out-of-band, sender-owned).
+
+```
+share peer-copy-cancel --job-id <id>
+```
+
+- Risk: `safe`; with nothing running: exit 11, not running; answer: `done` within 10000 ms; idempotent: yes; since 1.37.
+- Remote: may be asked from another device of the same account (contract `REMOTE-CONTROL`); confirm: `grant`; since 1.37.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--job-id` | string | yes | owned job identifier (1..64 ASCII characters [A-Za-z0-9_-]) |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `jobId` | string | job identifier |
+| `cancelled` | bool | true when an owned active job was cancelled; false for unknown, finished or foreign job |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | answered with cancelled true or false |
+| 10 | invalid or unknown argument (bad-argument) |
+| 11 | not running |
+
+```bat
+{"v":1,"verb":"share peer-copy-cancel","args":{"job-id":"pc-1"}}
+```
+
+Expect: status done, exit 0, cancelled true or false.
 
 <a id="share-manager-disk-list"></a>
 
@@ -4282,7 +4562,7 @@ schedule remote-list --device <name-or-id> [--request-id <id>] [--timeout <1-90>
 | Returned | Kind | Meaning |
 | --- | --- | --- |
 | `outcome` | string | ok or refused |
-| `operations` | array | remote operations with operationId, definition and state |
+| `operations` | array | remote operations with operationId, definition and state; state.haltReason names why a halted one stopped, when the target knows it |
 | `truncated` | bool | true when the target shortened the list |
 
 | Exit | Meaning |
@@ -4474,7 +4754,7 @@ schedule remote-history --device <name-or-id> --operation-id <id> [--last <1-50>
 | Returned | Kind | Meaning |
 | --- | --- | --- |
 | `outcome` | string | ok or refused |
-| `runs` | array | newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed |
+| `runs` | array | newest-first run entries: startedAt, finishedAt, trigger, outcome, files, failed; reason names why a run did not end ok, when the target knows it |
 
 | Exit | Meaning |
 | --- | --- |
@@ -4491,6 +4771,117 @@ Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'schedule remote-hist
 ```
 
 Expect: lists recent runs of operation 42 on Phone.
+
+<a id="share-manager-antivirus-status"></a>
+
+### antivirus status
+
+Say whether this program's own files are in the Microsoft Defender exclusions. Windows shows the list to administrators only, so any other caller gets the state unknown.
+
+```
+antivirus status [--json] [--result <path>]
+```
+
+- Risk: `safe`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process); answer: `done` within 200000 ms; idempotent: yes; since 1.36.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | excluded, partial, not-excluded or unknown |
+| `paths` | array | the path exclusions the answer is about |
+| `processes` | array | the process exclusions the answer is about |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | the state was answered |
+| 1 | Defender's list could not be read |
+| 10 | usage |
+| 11 | Microsoft Defender Antivirus is not the active antivirus (reason target-missing) |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'antivirus status' -Wait -PassThru
+```
+
+Expect: exit 0; state is excluded, partial, not-excluded or unknown.
+
+<a id="share-manager-antivirus-add"></a>
+
+### antivirus add
+
+Add this program's own files, never a path the caller names, to the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.
+
+```
+antivirus add --yes [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 200000 ms; idempotent: yes; since 1.36.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--yes` | bool | no | confirm the change; without it the command is refused with exit 10 |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | excluded, partial, not-excluded or unknown |
+| `paths` | array | the path exclusions the answer is about |
+| `processes` | array | the process exclusions the answer is about |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | every target is in Defender's list |
+| 1 | reading the list back did not confirm the change |
+| 10 | usage, or --yes is missing |
+| 11 | Microsoft Defender Antivirus is not the active antivirus (reason target-missing) |
+| 12 | the caller is not elevated (reason needs-person) |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'antivirus add --yes' -Wait -PassThru
+```
+
+Expect: exit 0 from an elevated shell; exit 12 with reason needs-person otherwise.
+
+<a id="share-manager-antivirus-remove"></a>
+
+### antivirus remove
+
+Remove this program's own files and installation folder from the Microsoft Defender exclusions. Needs an elevated caller; never raises an elevation prompt.
+
+```
+antivirus remove [--json] [--result <path>]
+```
+
+- Risk: `writes-user-data`; with nothing running: answers by itself, starts no window; forward: `never` (runs in the started process; not held by the setting above); answer: `done` within 200000 ms; idempotent: yes; since 1.36.
+
+| Option | Kind | Required | Meaning |
+| --- | --- | --- | --- |
+| `--json` | bool | no | print the response line instead of a sentence |
+| `--result` | path | no | write the returned data to this file, whole |
+
+| Returned | Kind | Meaning |
+| --- | --- | --- |
+| `state` | string | excluded, partial, not-excluded or unknown |
+| `paths` | array | the path exclusions the answer is about |
+| `processes` | array | the process exclusions the answer is about |
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | no target is in Defender's list |
+| 1 | reading the list back did not confirm the change |
+| 10 | usage |
+| 11 | Microsoft Defender Antivirus is not the active antivirus (reason target-missing) |
+| 12 | the caller is not elevated (reason needs-person) |
+
+```powershell
+Start-Process .\FastMediaSorterCompanion.exe -ArgumentList 'antivirus remove' -Wait -PassThru
+```
+
+Expect: exit 0 from an elevated shell; exit 12 with reason needs-person otherwise.
 
 <a id="share-manager-device-status"></a>
 

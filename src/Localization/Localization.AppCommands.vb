@@ -692,7 +692,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Файл или папка не найдены.",
             "The file or folder was not found.",
-            "Файл або теку не знайдено.",
+            "Файл або папку не знайдено.",
             "Die Datei oder der Ordner wurde nicht gefunden.",
             "File o cartella non trovati.",
             "No se encontró el archivo o la carpeta.",
@@ -1015,7 +1015,7 @@ Partial Public NotInheritable Class Localization
 
         Add("В указанной папке нет готового результата doc-html-translate.",
             "The specified folder does not hold a finished doc-html-translate result.",
-            "У вказаній теці немає готового результату doc-html-translate.",
+            "У вказаній папці немає готового результату doc-html-translate.",
             "Der angegebene Ordner enthält kein fertiges Ergebnis von doc-html-translate.",
             "La cartella specificata non contiene un risultato completato di doc-html-translate.",
             "La carpeta especificada no contiene un resultado terminado de doc-html-translate.",
@@ -1029,7 +1029,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Результат doc-html-translate в этой папке не завершён.",
             "The doc-html-translate result in this folder is not finished.",
-            "Результат doc-html-translate у цій теці не завершено.",
+            "Результат doc-html-translate у цій папці не завершено.",
             "Das Ergebnis von doc-html-translate in diesem Ordner ist nicht abgeschlossen.",
             "Il risultato di doc-html-translate in questa cartella non è completato.",
             "El resultado de doc-html-translate en esta carpeta no está terminado.",
@@ -1057,7 +1057,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Результат в этой папке не прошёл проверку и не открыт.",
             "The result in this folder did not pass verification and was not opened.",
-            "Результат у цій теці не пройшов перевірку й не відкритий.",
+            "Результат у цій папці не пройшов перевірку й не відкритий.",
             "Das Ergebnis in diesem Ordner hat die Prüfung nicht bestanden und wurde nicht geöffnet.",
             "Il risultato in questa cartella non ha superato la verifica e non è stato aperto.",
             "El resultado en esta carpeta no superó la verificación y no se abrió.",
@@ -1072,7 +1072,7 @@ Partial Public NotInheritable Class Localization
         ' FMSWIN-0802: headless picture commands (`picture info`, `crop`, `resize`, `sheet`, `compare`).
         Add("В указанной папке не найдено изображений.",
             "No pictures were found in the specified folder.",
-            "У вказаній теці не знайдено зображень.",
+            "У вказаній папці не знайдено зображень.",
             "Im angegebenen Ordner wurden keine Bilder gefunden.",
             "Nessuna immagine trovata nella cartella specificata.",
             "No se encontraron imágenes en la carpeta especificada.",
@@ -1128,7 +1128,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Нет прав на запись по указанному пути. Выберите папку, доступную для записи.",
             "No permission to write to the specified path. Choose a writable folder.",
-            "Немає прав на запис за вказаним шляхом. Виберіть теку, доступну для запису.",
+            "Немає прав на запис за вказаним шляхом. Виберіть папку, доступну для запису.",
             "Keine Schreibberechtigung für den angegebenen Pfad. Wählen Sie einen beschreibbaren Ordner.",
             "Nessuna autorizzazione di scrittura per il percorso specificato. Scegli una cartella scrivibile.",
             "No hay permisos de escritura en la ruta especificada. Elige una carpeta con permisos de escritura.",
@@ -1142,7 +1142,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Нет прав на чтение указанного файла или папки. Проверьте доступ и повторите.",
             "No permission to read the specified file or folder. Check access permissions and try again.",
-            "Немає прав на читання вказаного файлу або теки. Перевірте доступ і повторіть.",
+            "Немає прав на читання вказаного файлу або папки. Перевірте доступ і повторіть.",
             "Keine Leseberechtigung für die angegebene Datei oder den Ordner. Prüfen Sie die Zugriffsrechte und versuchen Sie es erneut.",
             "Nessuna autorizzazione di lettura per il file o la cartella specificata. Controlla i permessi di accesso e riprova.",
             "No hay permisos de lectura para el archivo o la carpeta especificada. Comprueba los permisos de acceso e inténtalo de nuevo.",
@@ -1397,7 +1397,7 @@ Partial Public NotInheritable Class Localization
         ' FMSWIN-1233: sort destinations / sort set / sort history responses.
         Add("Настроено папок сортировки: {0} из 10.",
             "Sort destination folders configured: {0} of 10.",
-            "Налаштовано тек сортування: {0} із 10.",
+            "Налаштовано папок сортування: {0} із 10.",
             "Eingerichtete Sortierordner: {0} von 10.",
             "Cartelle di destinazione configurate: {0} su 10.",
             "Carpetas de destino configuradas: {0} de 10.",
@@ -1411,7 +1411,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Папка сортировки для клавиши {0} обновлена.",
             "Sort destination for key {0} updated.",
-            "Теку сортування для клавіші {0} оновлено.",
+            "Папку сортування для клавіші {0} оновлено.",
             "Sortierordner für Taste {0} aktualisiert.",
             "Cartella di destinazione per il tasto {0} aggiornata.",
             "Carpeta de destino para la tecla {0} actualizada.",
@@ -1425,7 +1425,7 @@ Partial Public NotInheritable Class Localization
 
         Add("Папка сортировки для клавиши {0} очищена.",
             "Sort destination for key {0} cleared.",
-            "Теку сортування для клавіші {0} очищено.",
+            "Папку сортування для клавіші {0} очищено.",
             "Sortierordner für Taste {0} geleert.",
             "Cartella di destinazione per il tasto {0} svuotata.",
             "Carpeta de destino para la tecla {0} vaciada.",
@@ -1592,6 +1592,120 @@ Partial Public NotInheritable Class Localization
             "কমান্ডের মাধ্যমে অ্যাক্সেস মোড পরিবর্তিত হয়েছে: {0}। সেটিংসের «{1}» পৃষ্ঠায় এটি পরিবর্তন করতে পারেন।",
             "کمانڈ سے رسائی کا موڈ تبدیل ہوا: {0}۔ آپ اسے ترتیبات کے صفحہ «{1}» میں بدل سکتے ہیں۔",
             "已通过命令更改访问模式：{0}。可在设置中的「{1}」页面更改。")
+
+
+        ' FMSWIN-1469: the antivirus verbs.
+        Add("Нужны права администратора. Запустите команду от имени администратора.",
+            "Administrator rights are needed. Run the command as administrator.",
+            "Потрібні права адміністратора. Запустіть команду від імені адміністратора.",
+            "Administratorrechte sind erforderlich. Führen Sie den Befehl als Administrator aus.",
+            "Servono i diritti di amministratore. Eseguire il comando come amministratore.",
+            "Se necesitan derechos de administrador. Ejecute el comando como administrador.",
+            "Des droits d'administrateur sont nécessaires. Exécutez la commande en tant qu'administrateur.",
+            "São necessários direitos de administrador. Execute o comando como administrador.",
+            "يلزم امتلاك صلاحيات المسؤول. شغّل الأمر كمسؤول.",
+            "व्यवस्थापक अधिकार चाहिए। कमांड को व्यवस्थापक के रूप में चलाएँ।",
+            "অ্যাডমিনিস্ট্রেটর অধিকার প্রয়োজন। কমান্ডটি অ্যাডমিনিস্ট্রেটর হিসেবে চালান।",
+            "منتظم کے اختیارات درکار ہیں۔ کمانڈ کو بطور منتظم چلائیں۔",
+            "需要管理员权限。请以管理员身份运行该命令。")
+
+        Add("Защитник Windows сейчас не является действующим антивирусом.",
+            "Microsoft Defender is not the active antivirus.",
+            "Захисник Windows зараз не є чинним антивірусом.",
+            "Microsoft Defender ist nicht das aktive Antivirenprogramm.",
+            "Microsoft Defender non è l'antivirus attivo.",
+            "Microsoft Defender no es el antivirus activo.",
+            "Microsoft Defender n'est pas l'antivirus actif.",
+            "O Microsoft Defender não é o antivírus ativo.",
+            "برنامج Microsoft Defender ليس مضاد الفيروسات النشط.",
+            "Microsoft Defender सक्रिय एंटीवायरस नहीं है।",
+            "Microsoft Defender সক্রিয় অ্যান্টিভাইরাস নয়।",
+            "Microsoft Defender فعال اینٹی وائرس نہیں ہے۔",
+            "Microsoft Defender 当前不是活动的防病毒软件。")
+
+        Add("Защитник Windows не подтвердил изменение. Проверьте защиту от подделки и политику компьютера.",
+            "Microsoft Defender did not confirm the change. Check tamper protection and the computer's policy.",
+            "Захисник Windows не підтвердив зміну. Перевірте захист від підробки та політику комп'ютера.",
+            "Microsoft Defender hat die Änderung nicht bestätigt. Prüfen Sie den Manipulationsschutz und die Richtlinien des Computers.",
+            "Microsoft Defender non ha confermato la modifica. Controllare la protezione antimanomissione e i criteri del computer.",
+            "Microsoft Defender no confirmó el cambio. Compruebe la protección contra alteraciones y la directiva del equipo.",
+            "Microsoft Defender n'a pas confirmé la modification. Vérifiez la protection contre les falsifications et la stratégie de l'ordinateur.",
+            "O Microsoft Defender não confirmou a alteração. Verifique a proteção contra adulteração e a política do computador.",
+            "لم يؤكد Microsoft Defender التغيير. تحقق من الحماية من العبث ومن سياسة الكمبيوتر.",
+            "Microsoft Defender ने बदलाव की पुष्टि नहीं की। छेड़छाड़ सुरक्षा और कंप्यूटर की नीति जाँचें।",
+            "Microsoft Defender পরিবর্তনটি নিশ্চিত করেনি। ট্যাম্পার সুরক্ষা ও কম্পিউটারের নীতি পরীক্ষা করুন।",
+            "Microsoft Defender نے تبدیلی کی تصدیق نہیں کی۔ چھیڑ چھاڑ سے تحفظ اور کمپیوٹر کی پالیسی دیکھیں۔",
+            "Microsoft Defender 未确认此更改。请检查篡改防护和计算机策略。")
+
+        Add("Программа убрана из исключений антивируса.",
+            "The program is no longer in the antivirus exclusions.",
+            "Програму прибрано з винятків антивіруса.",
+            "Das Programm wurde aus den Antivirus-Ausnahmen entfernt.",
+            "Il programma è stato rimosso dalle esclusioni dell'antivirus.",
+            "El programa se ha quitado de las exclusiones del antivirus.",
+            "Le programme a été retiré des exclusions de l'antivirus.",
+            "O programa foi removido das exclusões do antivírus.",
+            "أزيل البرنامج من استثناءات مكافح الفيروسات.",
+            "प्रोग्राम को एंटीवायरस अपवादों से हटा दिया गया है।",
+            "প্রোগ্রামটি অ্যান্টিভাইরাসের ব্যতিক্রম তালিকা থেকে সরানো হয়েছে।",
+            "پروگرام کو اینٹی وائرس کی استثنا سے ہٹا دیا گیا۔",
+            "已从防病毒排除项中移除该程序。")
+
+        Add("Программа добавлена в исключения антивируса.",
+            "The program is in the antivirus exclusions.",
+            "Програму додано до винятків антивіруса.",
+            "Das Programm steht in den Antivirus-Ausnahmen.",
+            "Il programma è nelle esclusioni dell'antivirus.",
+            "El programa está en las exclusiones del antivirus.",
+            "Le programme figure dans les exclusions de l'antivirus.",
+            "O programa está nas exclusões do antivírus.",
+            "البرنامج مضاف إلى استثناءات مكافح الفيروسات.",
+            "प्रोग्राम एंटीवायरस अपवादों में है।",
+            "প্রোগ্রামটি অ্যান্টিভাইরাসের ব্যতিক্রম তালিকায় আছে।",
+            "پروگرام اینٹی وائرس کی استثنا میں شامل ہے۔",
+            "该程序已在防病毒排除项中。")
+
+        Add("В исключениях антивируса есть только часть файлов программы.",
+            "Only some of the program's files are in the antivirus exclusions.",
+            "У винятках антивіруса є лише частина файлів програми.",
+            "Nur ein Teil der Programmdateien steht in den Antivirus-Ausnahmen.",
+            "Solo alcuni file del programma sono nelle esclusioni dell'antivirus.",
+            "Solo algunos archivos del programa están en las exclusiones del antivirus.",
+            "Seuls certains fichiers du programme figurent dans les exclusions de l'antivirus.",
+            "Apenas alguns arquivos do programa estão nas exclusões do antivírus.",
+            "بعض ملفات البرنامج فقط مضافة إلى استثناءات مكافح الفيروسات.",
+            "प्रोग्राम की केवल कुछ फ़ाइलें एंटीवायरस अपवादों में हैं।",
+            "প্রোগ্রামের কেবল কিছু ফাইল অ্যান্টিভাইরাসের ব্যতিক্রম তালিকায় আছে।",
+            "پروگرام کی صرف کچھ فائلیں اینٹی وائرس کی استثنا میں ہیں۔",
+            "只有部分程序文件在防病毒排除项中。")
+
+        Add("Программы нет в исключениях антивируса.",
+            "The program is not in the antivirus exclusions.",
+            "Програми немає у винятках антивіруса.",
+            "Das Programm steht nicht in den Antivirus-Ausnahmen.",
+            "Il programma non è nelle esclusioni dell'antivirus.",
+            "El programa no está en las exclusiones del antivirus.",
+            "Le programme ne figure pas dans les exclusions de l'antivirus.",
+            "O programa não está nas exclusões do antivírus.",
+            "البرنامج غير مضاف إلى استثناءات مكافح الفيروسات.",
+            "प्रोग्राम एंटीवायरस अपवादों में नहीं है।",
+            "প্রোগ্রামটি অ্যান্টিভাইরাসের ব্যতিক্রম তালিকায় নেই।",
+            "پروگرام اینٹی وائرس کی استثنا میں نہیں ہے۔",
+            "该程序不在防病毒排除项中。")
+
+        Add("Список исключений антивируса виден только администратору.",
+            "Only an administrator can see the antivirus exclusion list.",
+            "Список винятків антивіруса бачить лише адміністратор.",
+            "Die Liste der Antivirus-Ausnahmen sieht nur ein Administrator.",
+            "Solo un amministratore può vedere l'elenco delle esclusioni dell'antivirus.",
+            "Solo un administrador puede ver la lista de exclusiones del antivirus.",
+            "Seul un administrateur peut voir la liste des exclusions de l'antivirus.",
+            "Só um administrador pode ver a lista de exclusões do antivírus.",
+            "لا يمكن رؤية قائمة استثناءات مكافح الفيروسات إلا للمسؤول.",
+            "एंटीवायरस अपवादों की सूची केवल व्यवस्थापक देख सकता है।",
+            "অ্যান্টিভাইরাসের ব্যতিক্রম তালিকা কেবল অ্যাডমিনিস্ট্রেটর দেখতে পারেন।",
+            "اینٹی وائرس کی استثنا کی فہرست صرف منتظم دیکھ سکتا ہے۔",
+            "只有管理员可以查看防病毒排除项列表。")
 
     End Sub
 

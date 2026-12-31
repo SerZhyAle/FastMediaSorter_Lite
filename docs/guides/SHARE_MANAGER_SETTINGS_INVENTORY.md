@@ -18,7 +18,7 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | overview | first-steps | step.connect-phone | Step | Connect a phone | - | AtOnce | - | not stated |
 | overview | first-steps | step.autostart | Step | Start at Windows logon | - | AtOnce | - | not stated |
 | overview | first-steps | step.first-operation | Step | Create the first scheduled operation | - | AtOnce | - | not stated |
-| overview | first-steps | step.exchange-account | Step | Sign in to the exchange account | - | AtOnce | - | not stated |
+| overview | first-steps | step.exchange-account | Step | Link to my devices | - | AtOnce | - | not stated |
 | overview | first-steps | step.exchange-server | Step | Set up the exchange server on this PC | - | AtOnce | - | not stated |
 | folders | head | folders.head.state | State | Sharing | - | AtOnce | sharing | not stated |
 | folders | head | folders.head.serve | Bool | Sharing on | - | AtOnce | sharing | not stated |
@@ -73,7 +73,6 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | hosting | service | repairService | Action | Repair service registration | - | AtOnce | sharing | not stated |
 | hosting | service | grantRoots | Action | Service access to folders | - | AtOnce | sharing | not stated |
 | hosting | service | removeRole | Action | Remove server role | - | AtOnce | sharing | not stated |
-| my-devices | access-mode-advanced | access-mode | Choice | Access mode | Exchange_AccessModeShareManager | AtOnce | exchange-account | strict |
 | exchange-account | account | acc-state | State | Link to the server | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-state-reason | Info | Reason | - | AtOnce | exchange-account | not stated |
 | exchange-account | account | acc-moved | Info | The server reported a new address | - | AtOnce | exchange-account | not stated |
@@ -90,8 +89,10 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | exchange-account | devices | acc-devices-offline | Info |  | - | AtOnce | exchange-account | not stated |
 | exchange-account | devices | acc-add-device-note | Info |  | - | AtOnce | exchange-account | not stated |
 | exchange-account | name | switch | Bool | Listen to commands from my other devices | Exchange_CommandSwitchShareManager | AtOnce | exchange-account | False |
+| exchange-account | name | ec-personal | Info |  | - | AtOnce | exchange-account | not stated |
 | exchange-account | name | ec-open-row | Action | Open External control | - | AtOnce | exchange-account | not stated |
 | exchange-account | name | acc-no-grants-note | Info |  | - | AtOnce | exchange-account | not stated |
+| exchange-account | access-mode-advanced | access-mode | Choice | Access mode | Exchange_AccessModeShareManager | AtOnce | exchange-account | strict |
 | exchange-publishing | publishing | px-publish | Bool | Publish my shared folders to my exchange account | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-state | State | Publishing status | - | AtOnce | exchange-account | not stated |
 | exchange-publishing | publishing | px-third | Bool | Let other SFTP programs (WinSCP, FileZilla) reach my shares through the server | - | AtOnce | exchange-account | not stated |
@@ -127,7 +128,10 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | drive | device | drv-device-id | Info | Identifier | - | AtOnce | exchange-account | not stated |
 | drive | device | drv-queue | List | Queue on Google Drive | - | AtOnce | exchange-account | not stated |
 | drive | device | drv-queue-extra | Info | Not shown in the list | - | AtOnce | exchange-account | not stated |
+| live | air | air_own_devices | Info |  | - | AtOnce | sharing | not stated |
 | live | air | air_state | State | State | - | AtOnce | sharing | not stated |
+| live | air | air_server | Info | Exchange server | - | AtOnce | sharing | not stated |
+| live | air | air_source | Info | What to broadcast | - | AtOnce | sharing | not stated |
 | live | air | air_time | Info | Time on air | - | AtOnce | sharing | not stated |
 | live | air | air_listeners | Info | Listeners | - | AtOnce | sharing | not stated |
 | live | air | air_upload_rate | Info | Upload rate | - | AtOnce | sharing | not stated |
@@ -173,6 +177,7 @@ Every line is a row the two searchable windows of the Share Manager declare: its
 | help | about | managerAuthor | Action | Author | - | AtOnce | - | not stated |
 | help | about | managerUpdates | Action | Releases | - | AtOnce | - | not stated |
 | help | about | managerSupportBundle | Action | Export logs for analysis | - | AtOnce | - | not stated |
+| help | about | managerDefenderExclusion | Action | Windows Defender exclusions | - | AtOnce | - | not stated |
 | help | about | managerSite | Action | Project website | - | AtOnce | - | not stated |
 | help | about | managerRepository | Action | GitHub | - | AtOnce | - | not stated |
 | help | about | managerLicenseText | Info | License | - | AtOnce | - | not stated |

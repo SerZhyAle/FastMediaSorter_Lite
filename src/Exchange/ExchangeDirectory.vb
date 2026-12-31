@@ -116,6 +116,16 @@ Friend NotInheritable Class ExchangeResourceRecord
     ''' <summary>FMSWIN-1338 / DEVICE-EXCHANGE 1.49 item JI: True when deleting a file under this root moves it to the
     ''' producing device's Recycle Bin / trash (and refuses what the bin cannot take); False when absent or permanent.</summary>
     Public ReadOnly RecycleBin As Boolean
+    ''' <summary>FMSWIN-1505 / DEVICE-EXCHANGE 1.55 item JV: optional non-secret drive metadata for whole drives;
+    ''' Nothing for single shared folders and older producers.</summary>
+    Public ReadOnly Drive As ExchangeResourceDrive
+
+    ''' <summary>True when this record carries optional `drive` metadata (item JV whole drive).</summary>
+    Public ReadOnly Property IsDrive As Boolean
+        Get
+            Return Drive IsNot Nothing
+        End Get
+    End Property
 
     ''' <summary>Any protection declaration is locked until this client implements DEVICE-EXCHANGE 17 AH.</summary>
     Public ReadOnly IsProtected As Boolean
@@ -130,7 +140,8 @@ Friend NotInheritable Class ExchangeResourceRecord
                    Optional isProtected As Boolean = False, Optional protectionScheme As String = "",
                    Optional sealedAccessJson As String = "", Optional hostKeyFingerprint As String = "",
                    Optional grantId As String = "", Optional sealedGrantJson As String = "",
-                   Optional root As String = "", Optional recycleBin As Boolean = False)
+                   Optional root As String = "", Optional recycleBin As Boolean = False,
+                   Optional drive As ExchangeResourceDrive = Nothing)
         Me.Raw = raw
         Me.SealedAccessJson = If(sealedAccessJson, "")
         Me.HostKeyFingerprint = If(hostKeyFingerprint, "")
@@ -138,6 +149,7 @@ Friend NotInheritable Class ExchangeResourceRecord
         Me.GrantId = If(grantId, "")
         Me.SealedGrantJson = If(sealedGrantJson, "")
         Me.RecycleBin = recycleBin
+        Me.Drive = drive
         Me.ResourceId = resourceId
         Me.DeviceId = deviceId
         Me.Kind = kind
@@ -194,7 +206,7 @@ Friend NotInheritable Class ExchangeBroadcastRecord
     End Function
 End Class
 
-''' <summary>Reads one record of section 6. Returns False for a record that is not an object, is above 16 KiB, or lacks its id.</summary>
+''' <summary>Reads one record of section 6. Returns False for a record that is not an object, is above 16 KiB, lacks its id, or holds an invalid UTF-16 escape.</summary>
 Friend NotInheritable Class ExchangeRecordReader
 
     Private Sub New()
@@ -248,27 +260,32 @@ Friend NotInheritable Class ExchangeRecordReader
         Dim doc As JsonDocument = Nothing
         If Not Open(raw, doc) Then Return False
         Using doc
-            Dim root As JsonElement = doc.RootElement
-            Dim id As String = Str(root, "deviceId")
-            If id.Length = 0 Then Return False
-            Dim roles As New List(Of String)
-            Dim rolesEl As JsonElement = Nothing
-            If root.TryGetProperty("roles", rolesEl) AndAlso rolesEl.ValueKind = JsonValueKind.Array Then
-                For Each r As JsonElement In rolesEl.EnumerateArray()
-                    If r.ValueKind = JsonValueKind.String Then roles.Add(r.GetString())
-                Next
-            End If
-            Dim capabilities As New List(Of String)
-            Dim capsEl As JsonElement = Nothing
-            If root.TryGetProperty("capabilities", capsEl) AndAlso capsEl.ValueKind = JsonValueKind.Array Then
-                For Each c As JsonElement In capsEl.EnumerateArray()
-                    If c.ValueKind = JsonValueKind.String Then capabilities.Add(c.GetString())
-                Next
-            End If
-            record = New ExchangeDeviceRecord(raw, id, Str(root, "deviceName"), Str(root, "product"), Str(root, "productVersion"),
-                                              Str(root, "platform"), roles, Str(root, "presence"), Str(root, "lastSeen"),
-                                              capabilities, ReadE2eKem(root), Str(root, "offlineReason"), ReadCircle(root))
-            Return True
+            Try
+                Dim root As JsonElement = doc.RootElement
+                Dim id As String = Str(root, "deviceId")
+                If id.Length = 0 Then Return False
+                Dim roles As New List(Of String)
+                Dim rolesEl As JsonElement = Nothing
+                If root.TryGetProperty("roles", rolesEl) AndAlso rolesEl.ValueKind = JsonValueKind.Array Then
+                    For Each r As JsonElement In rolesEl.EnumerateArray()
+                        If r.ValueKind = JsonValueKind.String Then roles.Add(r.GetString())
+                    Next
+                End If
+                Dim capabilities As New List(Of String)
+                Dim capsEl As JsonElement = Nothing
+                If root.TryGetProperty("capabilities", capsEl) AndAlso capsEl.ValueKind = JsonValueKind.Array Then
+                    For Each c As JsonElement In capsEl.EnumerateArray()
+                        If c.ValueKind = JsonValueKind.String Then capabilities.Add(c.GetString())
+                    Next
+                End If
+                record = New ExchangeDeviceRecord(raw, id, Str(root, "deviceName"), Str(root, "product"), Str(root, "productVersion"),
+                                                  Str(root, "platform"), roles, Str(root, "presence"), Str(root, "lastSeen"),
+                                                  capabilities, ReadE2eKem(root), Str(root, "offlineReason"), ReadCircle(root))
+                Return True
+            Catch ex As InvalidOperationException
+                record = Nothing
+                Return False
+            End Try
         End Using
     End Function
 
@@ -277,25 +294,35 @@ Friend NotInheritable Class ExchangeRecordReader
         Dim doc As JsonDocument = Nothing
         If Not Open(raw, doc) Then Return False
         Using doc
-            Dim root As JsonElement = doc.RootElement
-            Dim id As String = Str(root, "resourceId")
-            If id.Length = 0 Then Return False
-            Dim access As String = ""
-            Dim protection As JsonElement = Nothing
-            Dim isProtected As Boolean = root.TryGetProperty("protection", protection)
-            Dim accessEl As JsonElement = Nothing
-            If root.TryGetProperty("access", accessEl) AndAlso accessEl.ValueKind = JsonValueKind.Object Then access = ExchangeJson.Compact(accessEl.GetRawText())
-            Dim scheme As String = If(isProtected AndAlso protection.ValueKind = JsonValueKind.Object, Str(protection, "scheme"), "")
-            Dim sealedAccess As String = ""
-            Dim sealedGrant As String = ""
-            Dim boxEl As JsonElement = Nothing
-            If root.TryGetProperty("sealedAccess", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedAccess = ExchangeJson.Compact(boxEl.GetRawText())
-            If root.TryGetProperty("sealed", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedGrant = ExchangeJson.Compact(boxEl.GetRawText())
-            Dim recycleEl As JsonElement = Nothing
-            Dim recycleBin As Boolean = root.TryGetProperty("recycleBin", recycleEl) AndAlso recycleEl.ValueKind = JsonValueKind.True
-            record = New ExchangeResourceRecord(raw, id, Str(root, "deviceId"), Str(root, "kind"), Str(root, "name"), Str(root, "presence"), access, isProtected, scheme,
-                                                sealedAccess, Str(root, "hostKeyFingerprint"), Str(root, "grantId"), sealedGrant, Str(root, "root"), recycleBin)
-            Return True
+            Try
+                Dim root As JsonElement = doc.RootElement
+                Dim id As String = Str(root, "resourceId")
+                If id.Length = 0 Then Return False
+                Dim access As String = ""
+                Dim protection As JsonElement = Nothing
+                Dim isProtected As Boolean = root.TryGetProperty("protection", protection)
+                Dim accessEl As JsonElement = Nothing
+                If root.TryGetProperty("access", accessEl) AndAlso accessEl.ValueKind = JsonValueKind.Object Then access = ExchangeJson.Compact(accessEl.GetRawText())
+                Dim scheme As String = If(isProtected AndAlso protection.ValueKind = JsonValueKind.Object, Str(protection, "scheme"), "")
+                Dim sealedAccess As String = ""
+                Dim sealedGrant As String = ""
+                Dim boxEl As JsonElement = Nothing
+                If root.TryGetProperty("sealedAccess", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedAccess = ExchangeJson.Compact(boxEl.GetRawText())
+                If root.TryGetProperty("sealed", boxEl) AndAlso boxEl.ValueKind = JsonValueKind.Object Then sealedGrant = ExchangeJson.Compact(boxEl.GetRawText())
+                Dim recycleEl As JsonElement = Nothing
+                Dim recycleBin As Boolean = root.TryGetProperty("recycleBin", recycleEl) AndAlso recycleEl.ValueKind = JsonValueKind.True
+                Dim driveEl As JsonElement = Nothing
+                Dim drive As ExchangeResourceDrive = Nothing
+                If root.TryGetProperty("drive", driveEl) Then
+                    ExchangeResourceDrive.TryRead(driveEl, drive)
+                End If
+                record = New ExchangeResourceRecord(raw, id, Str(root, "deviceId"), Str(root, "kind"), Str(root, "name"), Str(root, "presence"), access, isProtected, scheme,
+                                                    sealedAccess, Str(root, "hostKeyFingerprint"), Str(root, "grantId"), sealedGrant, Str(root, "root"), recycleBin, drive)
+                Return True
+            Catch ex As InvalidOperationException
+                record = Nothing
+                Return False
+            End Try
         End Using
     End Function
 
@@ -304,11 +331,16 @@ Friend NotInheritable Class ExchangeRecordReader
         Dim doc As JsonDocument = Nothing
         If Not Open(raw, doc) Then Return False
         Using doc
-            Dim root As JsonElement = doc.RootElement
-            Dim id As String = Str(root, "broadcastId")
-            If id.Length = 0 Then Return False
-            record = New ExchangeBroadcastRecord(raw, id, Str(root, "deviceId"), Str(root, "mode"), Str(root, "title"))
-            Return True
+            Try
+                Dim root As JsonElement = doc.RootElement
+                Dim id As String = Str(root, "broadcastId")
+                If id.Length = 0 Then Return False
+                record = New ExchangeBroadcastRecord(raw, id, Str(root, "deviceId"), Str(root, "mode"), Str(root, "title"))
+                Return True
+            Catch ex As InvalidOperationException
+                record = Nothing
+                Return False
+            End Try
         End Using
     End Function
 
@@ -317,7 +349,11 @@ Friend NotInheritable Class ExchangeRecordReader
         Dim doc As JsonDocument = Nothing
         If Not Open(raw, doc) Then Return ""
         Using doc
-            Return Str(doc.RootElement, "grantId")
+            Try
+                Return Str(doc.RootElement, "grantId")
+            Catch ex As InvalidOperationException
+                Return ""
+            End Try
         End Using
     End Function
 

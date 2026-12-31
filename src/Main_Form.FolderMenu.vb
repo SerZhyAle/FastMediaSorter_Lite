@@ -32,6 +32,7 @@ Partial Public Class Main_Form
     ''' visible route). Always in the menu, whatever is on screen.</summary>
     Private folder_Menu_Schedule_Window_Item As ToolStripMenuItem
     Private folder_Menu_Resources_Item As ToolStripMenuItem
+    Private folder_Menu_MyDevices_Item As ToolStripMenuItem
     Private folder_Menu_StreamCatalog_Item As ToolStripMenuItem
     Private folder_Menu_Save_Checkpoint As ToolStripMenuItem
     Private folder_Menu_Checkpoints As ToolStripMenuItem
@@ -74,6 +75,10 @@ Partial Public Class Main_Form
             folder_Menu_Resources_Item = New ToolStripMenuItem() With {.Name = "folder_resources"}
             folder_Context_Menu.Items.Add(folder_Menu_Resources_Item)
 
+            folder_Menu_MyDevices_Item = New ToolStripMenuItem() With {.Name = "folder_my_devices"}
+            AddHandler folder_Menu_MyDevices_Item.Click, Sub() OpenMyDevicesWindow()
+            folder_Context_Menu.Items.Add(folder_Menu_MyDevices_Item)
+
             folder_Context_Menu.Items.Add(New ToolStripSeparator())
 
             folder_Menu_Share_Item = New ToolStripMenuItem()
@@ -114,6 +119,7 @@ Partial Public Class Main_Form
         Dim scheduling As Boolean = companion IsNot Nothing AndAlso companion.Scheduling
         folder_Menu_Close_Archive_Item.Visible = IsArchiveMode()
         folder_Menu_Resources_Item.Visible = plainFolder
+        folder_Menu_MyDevices_Item.Visible = ExchangeFeatures.IsEnabled()
         folder_Menu_Share_Item.Visible = plainFolder AndAlso sharing
         folder_Menu_Schedule_Item.Visible = plainFolder AndAlso scheduling
         folder_Menu_Schedule_Window_Item.Visible = scheduling
@@ -177,6 +183,10 @@ Partial Public Class Main_Form
         If folder_Menu_Resources_Item IsNot Nothing Then
             folder_Menu_Resources_Item.Text = Localization.T("Ресурсы")
             folder_Menu_Resources_Item.ToolTipText = Localization.T("Папка на SFTP-сервере или сетевая папка с паролем")
+        End If
+
+        If folder_Menu_MyDevices_Item IsNot Nothing Then
+            folder_Menu_MyDevices_Item.Text = ExternalControlWords.Text(ExternalControlKeys.MyDevices)
         End If
 
         If folder_Menu_StreamCatalog_Item IsNot Nothing Then

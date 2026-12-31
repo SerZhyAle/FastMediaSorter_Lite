@@ -9,6 +9,7 @@ Imports FastMediaSorterCompanion
 Imports FastMediaSorterCompanion.AppCommands
 Imports Sza.UiKit.Model
 Imports Xunit
+Imports Sza.AppCommandsKit
 
 ''' <summary>
 ''' FMSWIN-0726 (REMOTE-CONTROL 0.15): unit tests for Share Manager remote observation/management helpers,
@@ -65,8 +66,8 @@ Public Class ShareManagerExchangeRemoteTests
             .UploadBytesPerSecond = 131072L
         }
 
-        Dim data As JsonObject = ShareManagerObserve.BroadcastListData({http}, live)
-        Dim json As String = CommandJson.ToLine(data)
+        Dim data As AppJsonValue = ShareManagerObserve.BroadcastListData({http}, live)
+        Dim json As String = AppCommandsProtocol.ToJsonLine(data)
         Assert.Contains("bc-http-1", json)
         Assert.Contains("bc-live-1", json)
         Assert.Contains("Studio Mic", json)
@@ -104,8 +105,8 @@ Public Class ShareManagerExchangeRemoteTests
         Dim prevLang As String = Localization.CurrentCode
         Try
             Localization.CurrentCode = "en"
-            Dim manifest As CommandManifest = ShareManagerCommandTable.Build()
-            For Each spec As CommandSpec In manifest.Commands
+            Dim manifest As AppCommandManifest = ShareManagerCommandTable.Build()
+            For Each spec As AppManifestCommand In manifest.Commands
                 If spec.Remote Is Nothing Then Continue For
                 Dim label As String = RemoteConsentPrompt.VerbWords(spec.Name)
                 Assert.False(String.IsNullOrWhiteSpace(label), spec.Name)

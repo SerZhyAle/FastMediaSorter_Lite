@@ -64,11 +64,11 @@
     },
     {
       "id": "cy-ip-family", "items": ["CY"],
-      "plain": "verbatim failure diagnosis (step 6) for an IPv4/IPv6 network mismatch",
+      "plain": "DEVICE-EXCHANGE 1.62 step 6 wording for trying another network",
       "texts": {
-        "en": ["Try another network, for example mobile data: the server may be reachable only by a kind of address (IPv4 or IPv6) that this network does not give you."],
-        "ru": ["Попробуйте другую сеть, например мобильный интернет: возможно, сервер доступен только по такому виду адреса (IPv4 или IPv6), которого эта сеть вам не даёт."],
-        "uk": ["Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, сервер доступний лише за таким видом адреси (IPv4 або IPv6), якого ця мережа вам не дає."]
+        "en": ["Try another network, for example mobile data: this network may not support the kind of network address the server uses."],
+        "ru": ["Попробуйте другую сеть, например мобильный интернет: возможно, эта сеть не поддерживает тот вид сетевого адреса, который использует сервер."],
+        "uk": ["Спробуйте іншу мережу, наприклад мобільний інтернет: можливо, ця мережа не підтримує той вид мережевої адреси, який використовує сервер."]
       }
     },
     {

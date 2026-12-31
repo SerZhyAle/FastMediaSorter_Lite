@@ -46,6 +46,9 @@ Namespace Dialogs
         ''' fixed placeholder. Set by specification 05's runner.</summary>
         Friend Shared Property MaskSecrets As Boolean
 
+        ''' <summary>Optional UTC/local clock override for tests; Nothing uses DateTime.UtcNow / DateTime.Now.</summary>
+        Friend Shared Property ClockProvider As Func(Of (Utc As DateTime, Local As DateTime))
+
         Private ReadOnly _spec As HandOverDialog
         Private ReadOnly _host As IKitHost
         Private ReadOnly _root As Panel
@@ -53,13 +56,15 @@ Namespace Dialogs
         Private ReadOnly _qrHost As Border                  ' the code encoded from the value
         Private ReadOnly _picture As QrPicture              ' the product's own picture
         Private ReadOnly _square As QrSquare
+        Private ReadOnly _expiredNote As NoteLine
         Private ReadOnly _expiryText As TextBlock
         Private ReadOnly _waitingText As TextBlock
         Private ReadOnly _modeDraft As DraftValues
-        Private ReadOnly _answers As DialogAnswer()
+        Private _answers As DialogAnswer()
         Private _dialog As KitDialog
         Private _expiryTimer As DispatcherTimer
         Private _receiveCts As CancellationTokenSource
+        Private _refreshCts As CancellationTokenSource
         Private _expired As Boolean
         Private _pictureFailed As Boolean
         Private _hasValue As Boolean = True
@@ -72,7 +77,6 @@ Namespace Dialogs
             If spec Is Nothing Then Throw New ArgumentNullException(NameOf(spec))
             _spec = spec
             _host = host
-            _answers = BuildAnswers()
 
             Dim m = CurrentMetrics()
             ' A supplied picture takes the height that is left, so its frame is a grid with one star row.
@@ -169,6 +173,11 @@ Namespace Dialogs
             End If
 
             If spec.ExpiresAt IsNot Nothing Then
+                _expiredNote = New NoteLine(If(host, Shell.KitApp.Host)) With {
+                    .Tone = Tone.Warning,
+                    .Margin = New Thickness(0, 0, 0, m.GroupGap)
+                }
+                AddRow(_expiredNote)
                 _expiryText = New TextBlock With {
                     .TextWrapping = TextWrapping.Wrap
                 }
@@ -188,6 +197,7 @@ Namespace Dialogs
 
             PopulateValueAndQr()
             UpdateExpiry()
+            _answers = BuildAnswers()
         End Sub
 
         Private ReadOnly Property IsPictureFrame As Boolean
@@ -230,6 +240,33 @@ Namespace Dialogs
                 Return _expired
             End Get
         End Property
+
+        Friend ReadOnly Property ExpiryText As String
+            Get
+                Return If(_expiryText Is Nothing, String.Empty, _expiryText.Text)
+            End Get
+        End Property
+
+        Friend ReadOnly Property ExpiredNoteText As String
+            Get
+                Return If(_expiredNote Is Nothing, String.Empty, _expiredNote.Text)
+            End Get
+        End Property
+
+        Friend ReadOnly Property QrHostVisible As Boolean
+            Get
+                Return _qrHost IsNot Nothing AndAlso _qrHost.Visibility = Visibility.Visible
+            End Get
+        End Property
+
+        ''' <summary>Remaining time until <paramref name="target"/>. UTC targets compare against <paramref name="nowUtc"/>;
+        ''' local or unspecified targets compare against <paramref name="nowLocal"/> so a UTC expiry never mixes clocks.</summary>
+        Friend Shared Function RemainingUntil(target As DateTime, nowUtc As DateTime, nowLocal As DateTime) As TimeSpan
+            If target.Kind = DateTimeKind.Utc Then
+                Return target - nowUtc
+            End If
+            Return target - nowLocal
+        End Function
 
         Public ReadOnly Property Content As FrameworkElement Implements IDialogView.Content
             Get
@@ -278,6 +315,11 @@ Namespace Dialogs
                 Return Nothing
             End If
 
+            If String.Equals(answer.Id, "refresh", StringComparison.Ordinal) AndAlso _spec.RefreshOnExpired IsNot Nothing Then
+                Await RunRefreshAsync()
+                Return Nothing
+            End If
+
             If _spec.HandOff IsNot Nothing Then
                 If String.Equals(answer.Id, "copy", StringComparison.Ordinal) Then
                     RunHandOff(HandOffParts.Copy)
@@ -310,6 +352,7 @@ Namespace Dialogs
 
             If answer.Role = AnswerRole.Cancel Then
                 CancelReceive()
+                CancelRefresh()
             End If
             Return New DialogOutcome(answer.Id, answer.Role, False, Nothing, Nothing)
         End Function
@@ -504,9 +547,7 @@ Namespace Dialogs
             If IsPictureFrame Then OpenPictureFrame()
             If _pictureFailed Then ShowFailure()
             If _spec.ExpiresAt IsNot Nothing AndAlso Not _expired Then
-                _expiryTimer = New DispatcherTimer With {.Interval = TimeSpan.FromSeconds(1)}
-                AddHandler _expiryTimer.Tick, Sub(s, e) UpdateExpiry()
-                _expiryTimer.Start()
+                StartExpiryTimer()
             End If
             If _spec.Receive IsNot Nothing Then
                 Dim unused = RunReceiveAsync()
@@ -516,19 +557,83 @@ Namespace Dialogs
         Public Sub Closed() Implements IDialogView.Closed
             _closed = True
             CancelReceive()
+            CancelRefresh()
             If _modeDraft IsNot Nothing Then
                 RemoveHandler _modeDraft.Changed, AddressOf OnModeDraftChanged
             End If
-            If _expiryTimer IsNot Nothing Then
-                _expiryTimer.Stop()
-                _expiryTimer = Nothing
-            End If
+            StopExpiryTimer()
             If _dialog IsNot Nothing AndAlso IsPictureFrame Then
                 RemoveHandler _dialog.PreviewKeyDown, AddressOf OnPictureKeyDown
                 RemoveHandler _dialog.SizeChanged, AddressOf OnPictureDialogSizeChanged
             End If
             ClearSecrets()
         End Sub
+
+        Private Sub StartExpiryTimer()
+            If _expiryTimer IsNot Nothing OrElse _closed OrElse _spec.ExpiresAt Is Nothing Then Return
+            _expiryTimer = New DispatcherTimer With {.Interval = TimeSpan.FromSeconds(1)}
+            AddHandler _expiryTimer.Tick, Sub(s, e) UpdateExpiry()
+            _expiryTimer.Start()
+        End Sub
+
+        Private Sub StopExpiryTimer()
+            If _expiryTimer IsNot Nothing Then
+                _expiryTimer.Stop()
+                _expiryTimer = Nothing
+            End If
+        End Sub
+
+        Private Sub CancelRefresh()
+            If _refreshCts IsNot Nothing Then
+                Try
+                    _refreshCts.Cancel()
+                    _refreshCts.Dispose()
+                Catch
+                End Try
+                _refreshCts = Nothing
+            End If
+        End Sub
+
+        Private Sub RebuildAnswers()
+            _answers = BuildAnswers()
+            RaiseEvent AnswersChanged(Me, EventArgs.Empty)
+        End Sub
+
+        Private Function ExpiredDisplayText() As String
+            If Not String.IsNullOrEmpty(_spec.ExpiredText) Then Return _spec.ExpiredText
+            Return "The code has expired."
+        End Function
+
+        Private Async Function RunRefreshAsync() As Task
+            If _spec.RefreshOnExpired Is Nothing Then Return
+            CancelRefresh()
+            _refreshCts = New CancellationTokenSource()
+            Dim token = _refreshCts.Token
+            Dim err As String
+            Try
+                err = Await _spec.RefreshOnExpired.Invoke(token)
+            Catch ex As OperationCanceledException
+                Return
+            Catch ex As Exception
+                System.Diagnostics.Trace.TraceError("Dialog {0}: refresh: {1}: {2}", _spec.Id, ex.GetType().Name, ex.Message)
+                If Not _closed Then ShowFailure()
+                Return
+            End Try
+            If _closed OrElse token.IsCancellationRequested Then Return
+            If Not String.IsNullOrEmpty(err) Then
+                _dialog?.ShowLine(err, Tone.Danger)
+                Return
+            End If
+            _dialog?.ShowLine("", Tone.Neutral)
+            _expired = False
+            PopulateValueAndQr()
+            UpdateExpiry()
+            If Not _expired AndAlso _dialog IsNot Nothing Then
+                StartExpiryTimer()
+            End If
+            RebuildAnswers()
+            SyncActionButtons()
+        End Function
 
         Private Sub OnModeDraftChanged(sender As Object, e As EventArgs)
             If _spec.Mode Is Nothing OrElse _modeDraft Is Nothing Then Return
@@ -630,24 +735,32 @@ Namespace Dialogs
             Dim target = _spec.ExpiresAt.Invoke()
             If Not target.HasValue Then Return
 
-            Dim remaining As TimeSpan = target.Value - DateTime.Now
+            Dim clock = If(ClockProvider IsNot Nothing, ClockProvider.Invoke(), (Utc:=DateTime.UtcNow, Local:=DateTime.Now))
+            Dim remaining As TimeSpan = RemainingUntil(target.Value, clock.Utc, clock.Local)
             If remaining <= TimeSpan.Zero Then
+                Dim wasExpired As Boolean = _expired
                 _expired = True
-                If _expiryTimer IsNot Nothing Then
-                    _expiryTimer.Stop()
-                    _expiryTimer = Nothing
-                End If
+                StopExpiryTimer()
                 ClearSecrets()
                 If _qrHost IsNot Nothing Then _qrHost.Visibility = Visibility.Collapsed
                 If _square IsNot Nothing Then _square.Visibility = Visibility.Collapsed
                 If _expiryText IsNot Nothing Then
-                    _expiryText.Text = FormatExpiresText(TimeSpan.Zero)
+                    _expiryText.Text = ""
+                    _expiryText.Visibility = Visibility.Collapsed
+                End If
+                If _expiredNote IsNot Nothing Then
+                    _expiredNote.Text = ExpiredDisplayText()
+                End If
+                If Not wasExpired AndAlso _answers IsNot Nothing Then
+                    RebuildAnswers()
                 End If
                 SyncActionButtons()
                 Return
             End If
 
+            If _expiredNote IsNot Nothing Then _expiredNote.Text = ""
             If _expiryText IsNot Nothing Then
+                _expiryText.Visibility = Visibility.Visible
                 _expiryText.Text = FormatExpiresText(remaining)
             End If
         End Sub
@@ -669,8 +782,10 @@ Namespace Dialogs
 
         Private Function BuildAnswers() As DialogAnswer()
             Dim strings = _host?.Strings
+            Dim canAct As Boolean = (Not _expired) AndAlso (IsPictureFrame OrElse _hasValue OrElse _spec.HandOff IsNot Nothing)
+            Dim canRefresh As Boolean = _expired AndAlso _spec.RefreshOnExpired IsNot Nothing
             Dim list As New List(Of DialogAnswer) From {
-                New DialogAnswer("copy", If(strings?.Copy, "Copy"), AnswerRole.Other) With {.Glyph = "action.copy"}
+                New DialogAnswer("copy", If(strings?.Copy, "Copy"), AnswerRole.Other) With {.Glyph = "action.copy", .Enabled = canAct}
             }
             If _spec.Receive IsNot Nothing AndAlso _spec.ReceiveFromClipboard IsNot Nothing AndAlso
                Not String.IsNullOrEmpty(_spec.ReceiveCommandCaption) Then
@@ -679,9 +794,14 @@ Namespace Dialogs
             If Not String.IsNullOrEmpty(_spec.SaveFileName) OrElse _spec.HandOff IsNot Nothing Then
                 Dim saveCaption As String = If(String.IsNullOrEmpty(_spec.SaveCaption),
                                                If(strings?.SaveToFile, "Save to file.."), _spec.SaveCaption)
-                list.Add(New DialogAnswer("save", saveCaption, AnswerRole.Other))
+                list.Add(New DialogAnswer("save", saveCaption, AnswerRole.Other) With {.Enabled = canAct})
             End If
-            list.Add(New DialogAnswer("close", If(strings?.Close, "Close"), AnswerRole.Cancel) With {.IsDefault = True})
+            If canRefresh Then
+                Dim refreshCaption As String = If(String.IsNullOrEmpty(_spec.RefreshCaption),
+                                                  If(strings?.Refresh, "Refresh"), _spec.RefreshCaption)
+                list.Add(New DialogAnswer("refresh", refreshCaption, AnswerRole.Affirmative) With {.Glyph = "action.refresh", .IsDefault = True})
+            End If
+            list.Add(New DialogAnswer("close", If(strings?.Close, "Close"), AnswerRole.Cancel) With {.IsDefault = Not canRefresh})
             Return list.ToArray()
         End Function
 

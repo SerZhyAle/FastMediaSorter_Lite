@@ -127,14 +127,14 @@ Namespace AppCommands
             If look() = InstanceState.Listening Then Return HandOffResult.Listening
             Dim startLock As Sza.ActivationKit.SingleInstanceLock = Nothing
             Try
-                Dim waitMs As Long = Math.Max(0L, deadlineMs - CommandRequest.MonotonicMs())
+                Dim waitMs As Long = Math.Max(0L, deadlineMs - AppCommandsProtocol.MonotonicMs())
                 Dim lockResult As Sza.ActivationKit.SingleInstanceLockResult =
                     Sza.ActivationKit.SingleInstanceLock.TryAcquire(mutexName & StartLockSuffix, TimeSpan.FromMilliseconds(waitMs), startLock)
                 If lockResult = Sza.ActivationKit.SingleInstanceLockResult.HeldByAnotherCopy Then
                     Return HandOffResult.TimedOut
                 End If
                 ' AccessDenied means an elevated caller holds the start lock: the claim still lets only one instance stay.
-                Return AwaitListening(look, start, AddressOf CommandRequest.MonotonicMs, deadlineMs, Sub(ms) Thread.Sleep(ms))
+                Return AwaitListening(look, start, AddressOf AppCommandsProtocol.MonotonicMs, deadlineMs, Sub(ms) Thread.Sleep(ms))
             Finally
                 If startLock IsNot Nothing Then startLock.Dispose()
             End Try

@@ -165,7 +165,7 @@
       <HintPath>..\packages\Sza.DiagnosticsKit.26.1227.1529\lib\net48\Sza.DiagnosticsKit.dll</HintPath>
     </Reference>
     <Reference Include="Sza.ClipboardGuard">
-      <HintPath>..\packages\Sza.ClipboardGuard.26.1228.1512\lib\net48\Sza.ClipboardGuard.dll</HintPath>
+      <HintPath>..\packages\Sza.ClipboardGuard.26.1228.2339\lib\net48\Sza.ClipboardGuard.dll</HintPath>
     </Reference>
     <Reference Include="BouncyCastle.Cryptography">
       <HintPath>..\packages\BouncyCastle.Cryptography.2.7.0\lib\net461\BouncyCastle.Cryptography.dll</HintPath>
@@ -244,6 +244,16 @@
     <Compile Include="Resources\LocalProvider.vb" />
     <Compile Include="Resources\RemoteCachePaths.vb" />
     <Compile Include="Resources\RemoteCacheStore.vb" />
+    <Compile Include="Resources\RemoteDownloadRules.vb" />
+    <Compile Include="Resources\RemoteStreamRules.vb" />
+    <Compile Include="Main_Form.DownloadQuestion.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Main_Form.RemoteStream.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Resources\ResourceRegistry.vb" />
     <!-- The F3 panel's file manager mode (257). Whole-file "#If Not NETFRAMEWORK", like the provider layer. -->
     <Compile Include="FileManager\ManagerLocation.vb" />
@@ -288,12 +298,17 @@
     <Compile Include="Resources\SmbConnectionLease.vb" />
     <Compile Include="Resources\SmbProvider.vb" />
     <Compile Include="Resources\SftpProvider.vb" />
+    <Compile Include="Resources\RemoteBufferedReadStream.vb" />
     <Compile Include="Resources\DriveProvider.vb" />
     <Compile Include="Resources\ClipboardPaste.vb" />
     <Compile Include="Resources\QrCodeDecoder.vb" />
     <Compile Include="Resources\QrCodeGenerator.vb" />
     <Compile Include="Resources\CameraPresence.vb" />
     <Compile Include="Resources\PhoneConnectionIntake.vb" />
+    <Compile Include="Main_Form.HeldFolder.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Main_Form.Resource.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
@@ -304,6 +319,7 @@
          so the two file sets stay identical, which is the house rule. -->
     <Compile Include="Secure\FdSecOutcome.vb" />
     <Compile Include="Secure\FdSecPrimitives.vb" />
+    <Compile Include="Secure\FdSecArgon2id.vb" />
     <Compile Include="Secure\FdSecKdf.vb" />
     <Compile Include="Secure\FdSecHead.vb" />
     <Compile Include="Secure\FdSecMetadata.vb" />
@@ -716,6 +732,9 @@
     <Compile Include="Imaging\ModernMagickDecoder.vb" />
     <Compile Include="Imaging\ImageSignature.vb" />
     <Compile Include="Imaging\AnimationHeader.vb" />
+    <Compile Include="Imaging\WebpAnimationIndex.vb" />
+    <Compile Include="Imaging\WebpAnimationCompositor.vb" />
+    <Compile Include="Imaging\WebpAnimationSession.vb" />
     <Compile Include="Imaging\MagickReadGate.vb" />
     <!-- The writing half of the seam (SPECIFICATION_IMAGE_EDITOR_DOTNET10.md §9.1).
          All three are whole-file "#If Not NETFRAMEWORK" and so compile to nothing here,
@@ -788,6 +807,10 @@
       <DependentUpon>Main_Form.vb</DependentUpon>
     </Compile>
     <Compile Include="Main_Form.AnimationVideo.vb">
+      <DependentUpon>Main_Form.vb</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Main_Form.WebpStreaming.vb">
       <DependentUpon>Main_Form.vb</DependentUpon>
       <SubType>Form</SubType>
     </Compile>
@@ -952,7 +975,7 @@
          window never links them, and a constant it does not read costs nothing. -->
     <Compile Include="Support\SitePages.vb" />
     <Compile Include="Support\AboutResources.vb" />
-    <Compile Include="Support\DefenderExclusion.vb" />
+    <Compile Include="Support\AntivirusExclusion.vb" />
     <Compile Include="Common_Module.vb" />
     <!-- The 13-language localization layer (013_SPECIFICATION_THIRTEEN_UI_LANGUAGES.md).
          The modern project picks these up through its ..\**\*.vb glob; this old-style
@@ -1018,6 +1041,11 @@
     <Compile Include="SettingsSearchRules.vb" />
     <Compile Include="SettingsImport.vb" />
     <Compile Include="SettingsBackupEnvelope.vb" />
+    <!-- FMSWIN-1451: whole-file "#If Not NETFRAMEWORK", compiles to nothing here. -->
+    <Compile Include="Resources\ViewerPeerFolders.vb" />
+    <Compile Include="Resources\RemotePeerBrowserModel.vb" />
+    <Compile Include="Resources\RemotePeerBrowserSession.vb" />
+    <Compile Include="ViewerMainWindowDoor.vb" />
     <Compile Include="Resources\SshFingerprint.vb" />
     <Compile Include="Resources\FmsConfigReader.vb" />
     <Compile Include="Resources\FmsImportRules.vb" />
@@ -1043,7 +1071,6 @@
     <Compile Include="Streams\StreamCatalogRow.vb" />
     <Compile Include="Streams\StreamRefusal.vb" />
     <Compile Include="Streams\StreamIdentity.vb" />
-    <Compile Include="Streams\StreamFacetTables.vb" />
     <Compile Include="Streams\StreamFacetFold.vb" />
     <Compile Include="Streams\M3uPlaylistReader.vb" />
     <Compile Include="Streams\StreamCsvWriter.vb" />
@@ -1267,7 +1294,7 @@
     <EmbeddedResource Include="..\packages\Sza.DiagnosticsKit.26.1227.1529\lib\net48\Sza.DiagnosticsKit.dll">
       <LogicalName>FmsPayloadmanaged/Sza.DiagnosticsKit.dll</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\packages\Sza.ClipboardGuard.26.1228.1512\lib\net48\Sza.ClipboardGuard.dll">
+    <EmbeddedResource Include="..\packages\Sza.ClipboardGuard.26.1228.2339\lib\net48\Sza.ClipboardGuard.dll">
       <LogicalName>FmsPayloadmanaged/Sza.ClipboardGuard.dll</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="..\packages\BouncyCastle.Cryptography.2.7.0\lib\net461\BouncyCastle.Cryptography.dll">

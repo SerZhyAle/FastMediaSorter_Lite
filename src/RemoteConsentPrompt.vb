@@ -97,6 +97,7 @@ Friend NotInheritable Class RemoteConsentPrompt
                     Sub()
                         If answer.Task.IsCompleted Then Return
                         Try
+                            KitWindows.EnsureApp()
                             notice = Sza.UiKit.Dialogs.KitNotices.Show(
                                 RemoteConsentNotice.Notice(words, askedAt, RemoteControlLimits.ConsentWindowSeconds,
                                                            Sub(allowed) _pending.Answer(openId, allowed)))
@@ -191,6 +192,9 @@ Friend NotInheritable Class RemoteConsentPrompt
             Case "share list" : Return Localization.T("список общих папок")
             Case "share add" : Return Localization.T("открыть общую папку")
             Case "share remove" : Return Localization.T("убрать общую папку")
+            Case "share peer-copy-start" : Return Localization.T("копировать файлы между устройствами")
+            Case "share peer-copy-status" : Return Localization.T("состояние копирования между устройствами")
+            Case "share peer-copy-cancel" : Return Localization.T("отменить копирование между устройствами")
             Case "broadcast open" : Return Localization.T("открыть окно трансляций")
             Case "broadcast list" : Return Localization.T("список трансляций")
             Case "broadcast stop" : Return Localization.T("остановить активную трансляцию")

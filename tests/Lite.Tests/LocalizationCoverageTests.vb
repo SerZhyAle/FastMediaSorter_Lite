@@ -83,13 +83,16 @@ Public Class LocalizationCoverageTests
     '''     a meaningful operation.
     '''   * TextEncodingDetector - the Cyrillic letter frequencies: decoded bytes are scored
     '''     against them to tell one encoding from another, and they are never displayed.
-    '''   * StreamFacetTables - generated from the STREAM-BANK facet tables: native spellings of
-    '''     languages and countries that stream metadata is folded against. Matched, never shown.
+    '''   * KitLanguages - the kit's language picker names: each its own endonym
+    '''     (APP-SETTINGS rule 5), shown as written in every UI language.
+    '''   * MyDevicesListModel - window-free grouping model holding known localized program
+    '''     suffixes across all 13 languages to strip from incoming device names. Matched, never shown.
     ''' The Share Manager has its own tables and its own copy of this test.
     ''' </summary>
     Private Shared ReadOnly Exempt As String() = {
         "OcrLanguageCatalog.vb", "TranslationQuality.vb", "OcrTextFilter.vb", "OcrOverlayFit.vb", "TextEncodingDetector.vb",
-        "IconMap.vb", "ConnectionDiagnosisLocalization.vb", "StreamFacetTables.vb"}
+        "IconMap.vb", "ConnectionDiagnosisLocalization.vb", "KitLanguages.vb",
+        "MyDevicesListModel.vb"}
 
     Private Shared Function Skip(srcPath As String) As Boolean
         If srcPath.IndexOf("\obj\", StringComparison.OrdinalIgnoreCase) >= 0 Then Return True

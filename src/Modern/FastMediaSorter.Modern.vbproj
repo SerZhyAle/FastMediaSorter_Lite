@@ -81,13 +81,13 @@
     <DefineConstants Condition="'$(DefineConstants)' == ''">FMS_DEBUG_LOGGING=True</DefineConstants>
   </PropertyGroup>
 
-  <!-- Publish model: self-contained single-file x64 (epic §8.1). Native payload
-       (libvlc plugin tree, tesseract) must stay as loose files next to the exe -
-       LibVLC discovers plugins on disk - hence no self-extract bundling. -->
+  <!-- Publish model: framework-dependent multi-file x64 (cand-b2+host, FMSWIN-1568/1569).
+       The shared private .NET 10 runtime lives once in dotnet\, managed assemblies live in
+       app\, and the frozen exe name is the native Win32 hostfxr launcher (UseAppHost=false). -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
-    <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <SelfContained>false</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <UseAppHost>false</UseAppHost>
     <!-- The viewer's own assembly is published with ready machine code, so a start does not translate the methods of
          the window first (FMSWIN-0782: a tenth of a second or more sooner to the first picture, about 10 MB more). Not
          composite: the SDK's default for a single file takes the whole framework in (FMSWIN-0393 measured 52 MB for
@@ -250,7 +250,7 @@
          nuget.config; dist\nuget is packed by scripts/Pack-UiKit.ps1). No project reference to
          the kit's source folder, and the compile glob above keeps excluding ..\UiKit\** so
          no kit source compiles into the program (scripts/Test-UiKitConsumption.ps1). -->
-    <PackageReference Include="Sza.UiKit" Version="26.1228.1630" />
+    <PackageReference Include="Sza.UiKit" Version="26.1231.0925" />
     <!-- FMSWIN-1404: committed local feed packages\atomicfile (SHARED_LIBRARIES.md section 9). -->
     <PackageReference Include="Sza.AtomicFile" Version="26.1227.1405" />
     <!-- FMSWIN-1353: committed local feed packages\activationkit (SHARED_LIBRARIES.md section 9). -->
@@ -258,7 +258,11 @@
     <!-- FMSWIN-1419: committed local feed packages\diagnosticskit (SHARED_LIBRARIES.md section 9). -->
     <PackageReference Include="Sza.DiagnosticsKit" Version="26.1227.1529" />
     <!-- FMSWIN-1425: committed local feed packages\clipboardguard (SHARED_LIBRARIES.md section 9). -->
-    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.1512" />
+    <PackageReference Include="Sza.ClipboardGuard" Version="26.1228.2339" />
+    <!-- FMSWIN-1361: committed local feed packages\Sza.StreamsKit (SHARED_LIBRARIES.md section 9; SHA-256 dcd35ade040b3c5fa6416225164b178e2af916bf83e525eb0af71f9dea586ddd). -->
+    <PackageReference Include="Sza.StreamsKit" Version="26.1229.2355" />
+    <!-- FMSWIN-1583: committed local feed packages\appcommandskit (SHARED_LIBRARIES.md section 9; SHA-256 e73d67f20746d12cefaef87621cf137d83679ea852d2f67922e883b436543a61). -->
+    <PackageReference Include="Sza.AppCommandsKit" Version="26.1230.1056" />
     <InternalsVisibleTo Include="Ui.Tests" />
   </ItemGroup>
 
@@ -292,7 +296,7 @@
   <!-- FMSWIN-1266: keep LGPL-2.1-or-later LibVLCSharp binding assemblies as separate, unmodified,
        user-replaceable DLLs outside the single-file bundle under lib\net10\ (per-runtime subfolder
        so they never collide with the net48 x86 sibling's lib\net48\ pair in the shared install folder). -->
-  <Target Name="KeepLibVlcBindingsLooseInSingleFile" BeforeTargets="_ComputeFilesToBundle" Condition="'$(PublishSingleFile)' == 'true'">
+  <Target Name="KeepLibVlcBindingsLooseInSingleFile" AfterTargets="ComputeFilesToPublish" BeforeTargets="CopyFilesToPublishDirectory;_ComputeFilesToBundle" Condition="'$(RuntimeIdentifier)' == 'win-x64' or '$(PublishSingleFile)' == 'true'">
     <ItemGroup>
       <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'LibVLCSharp.dll' or '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'LibVLCSharp.WinForms.dll'">
         <ExcludeFromSingleFile>true</ExcludeFromSingleFile>

@@ -45,19 +45,65 @@ Public Module DiskSharing
     End Function
 
     ''' <summary>The note shown when disk sharing is off: the worker's own
-    ''' <c>diskSharingError</c> as the reason, verbatim (control characters stripped), and no
-    ''' generic remedy in front of it - "update the app and FileDO" was printed under a
-    ''' placement or a missing-bundle reason it had nothing to do with. The administrator /
-    ''' LocalService hint is kept for the one cause it describes, the account refusal, which
-    ''' the worker words with "LocalSystem".</summary>
+    ''' <c>diskSharingError</c> turned into plain localized text via <see cref="PlainReason"/>,
+    ''' and no generic remedy in front of it. The administrator / LocalService hint is kept for
+    ''' the one cause it describes, the account refusal, which the worker words with
+    ''' "LocalSystem".</summary>
     Public Function UnavailableText(status As WorkerStatus) As String
-        Dim reason As String = PlainReason(SafeError(If(status?.DiskSharingError, "")))
+        Dim rawError As String = SafeError(If(status?.DiskSharingError, ""))
+        Dim reason As String = PlainReason(rawError)
         If reason.Length = 0 Then reason = Localization.T("Не удалось связаться с компаньоном.")
         Dim text As String = Localization.TF("Подключение .fdd недоступно. Причина: {0}", reason)
-        If status?.Mode = "service" AndAlso reason.IndexOf("LocalSystem", StringComparison.OrdinalIgnoreCase) >= 0 Then
+        If status?.Mode = "service" AndAlso rawError.IndexOf("LocalSystem", StringComparison.OrdinalIgnoreCase) >= 0 Then
             text &= vbCrLf & Localization.T("Для монтирования .fdd нужны права администратора. Служба LocalService подключение дисков не поддерживает. Уже смонтированный диск можно добавить отдельно.")
         End If
         Return text
+    End Function
+
+    ''' <summary>True when the worker failed to use its FileDO disk-state or credential folders
+    ''' because of permissions or ownership left over from another host mode.</summary>
+    Public Function IsStateAccessFailure(status As WorkerStatus) As Boolean
+        If status Is Nothing OrElse Supported(status) Then Return False
+        Return IsStateAccessErrorText(If(status.DiskSharingError, ""))
+    End Function
+
+    Private Function IsStateAccessErrorText(reason As String) As Boolean
+        If String.IsNullOrEmpty(reason) Then Return False
+        Return ContainsAny(reason,
+            "access is denied",
+            "access denied",
+            "credential store is owned by another account",
+            "unsafe credential store",
+            "filedo-state",
+            "disk-credentials",
+            "disk sharing state")
+    End Function
+
+    ''' <summary>Read-only check for whether <c>filedo-state</c> or <c>disk-credentials</c>
+    ''' under <paramref name="dataDir"/> exists and denies listing to this user.</summary>
+    Public Function HasBlockedDiskState(dataDir As String) As Boolean
+        If String.IsNullOrWhiteSpace(dataDir) Then Return False
+        For Each child As String In {"filedo-state", "disk-credentials"}
+            Try
+                Dim candidate As String = Path.Combine(dataDir, child)
+                If Directory.Exists(candidate) Then
+                    Using entries As IEnumerator(Of String) = Directory.EnumerateFileSystemEntries(candidate).GetEnumerator()
+                        entries.MoveNext()
+                    End Using
+                End If
+            Catch ex As UnauthorizedAccessException
+                Return True
+            Catch
+            End Try
+        Next
+        Return False
+    End Function
+
+    Private Function ContainsAny(text As String, ParamArray needles As String()) As Boolean
+        For Each needle As String In needles
+            If text.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 Then Return True
+        Next
+        Return False
     End Function
 
     Private Const MountedByFileDoMarker As String = "already mounted by FileDO"
@@ -83,20 +129,53 @@ Public Module DiskSharing
         Return holderOrReason.IndexOf(MountedByFileDoMarker, StringComparison.OrdinalIgnoreCase) >= 0
     End Function
 
-    ''' <summary>A worker reason in plain words where there is a plain way to say it; every other reason
-    ''' is returned as the worker worded it (see <see cref="UnavailableText"/>).</summary>
+    ''' <summary>A worker reason in plain localized words where the failure is known; any
+    ''' unrecognized reason is returned as the worker worded it (see <see cref="UnavailableText"/>).</summary>
     Public Function PlainReason(reason As String) As String
-        If Not IsMountedByFileDo(reason) Then Return If(reason, "")
-        Dim start As Integer = reason.IndexOf(MountedByFileDoMarker, StringComparison.OrdinalIgnoreCase) + MountedByFileDoMarker.Length
-        Dim rest As String = reason.Substring(start).TrimStart()
-        Dim drive As String = ""
-        If rest.StartsWith("at ", StringComparison.OrdinalIgnoreCase) Then
-            Dim endAt As Integer = rest.IndexOfAny({";"c, " "c}, 3)
-            drive = rest.Substring(3, If(endAt < 0, rest.Length, endAt) - 3).Trim().TrimEnd("."c)
+        If String.IsNullOrEmpty(reason) Then Return ""
+        If IsMountedByFileDo(reason) Then
+            Dim start As Integer = reason.IndexOf(MountedByFileDoMarker, StringComparison.OrdinalIgnoreCase) + MountedByFileDoMarker.Length
+            Dim rest As String = reason.Substring(start).TrimStart()
+            Dim drive As String = ""
+            If rest.StartsWith("at ", StringComparison.OrdinalIgnoreCase) Then
+                Dim endAt As Integer = rest.IndexOfAny({";"c, " "c}, 3)
+                drive = rest.Substring(3, If(endAt < 0, rest.Length, endAt) - 3).Trim().TrimEnd("."c)
+            End If
+            Return If(drive.Length > 0,
+                Localization.TF("Диск уже смонтирован в FileDO как {0}. Размонтируйте его в менеджере дисков FileDO и повторите.", drive),
+                Localization.T("Диск уже смонтирован в FileDO. Размонтируйте его в менеджере дисков FileDO и повторите."))
         End If
-        Return If(drive.Length > 0,
-            Localization.TF("Диск уже смонтирован в FileDO как {0}. Размонтируйте его в менеджере дисков FileDO и повторите.", drive),
-            Localization.T("Диск уже смонтирован в FileDO. Размонтируйте его в менеджере дисков FileDO и повторите."))
+        If ContainsAny(reason, "checking bundled FileDO", "disk sharing is starting") Then
+            Return Localization.T("Идёт проверка встроенного FileDO.. Подождите несколько секунд и нажмите «Повторить».")
+        End If
+        If ContainsAny(reason, "bundled FileDO predates disk sharing", "bundled FileDO lacks disk-sharing metadata") Then
+            Return Localization.T("Встроенный FileDO устарел и не поддерживает раздачу дисков. Обновите программу.")
+        End If
+        If ContainsAny(reason, "install the optional FileDO component", "bundled FileDO is missing") Then
+            Return Localization.T("Встроенный компонент FileDO не установлен. Установите его вместе с программой.")
+        End If
+        If ContainsAny(reason, "bundled FileDO checksum is missing", "invalid bundled FileDO checksum", "bundled FileDO SHA-256 mismatch", "bundled FileDO path contains a reparse point", "invalid bundled FileDO file") Then
+            Return Localization.T("Проверка целостности встроенного FileDO не пройдена. Переустановите программу.")
+        End If
+        If ContainsAny(reason, "service FileDO must be inside its Program Files installation") Then
+            Return Localization.T("В режиме службы встроенный FileDO должен находиться в папке Program Files.")
+        End If
+        If ContainsAny(reason, "disk sharing requires a LocalSystem holder", "machine autostart storage requires") Then
+            Return Localization.T("В режиме службы для подключения дисков нужна учётная запись LocalSystem, а не LocalService.")
+        End If
+        If IsStateAccessErrorText(reason) Then
+            Return Localization.T("Нет доступа к служебной папке дисков FileDO (осталась от другого режима работы).")
+        End If
+        If ContainsAny(reason, "bundled FileDO could not be started") Then
+            Return Localization.T("Не удалось запустить встроенный FileDO.")
+        End If
+        If ContainsAny(reason, "FileDO operation did not finish", "deadline exceeded", "context deadline") Then
+            Return Localization.T("Встроенный FileDO не ответил вовремя. Нажмите «Повторить».")
+        End If
+        If ContainsAny(reason, "invalid FileDO event stream", "unsupported FileDO event schema", "multiple FileDO result events", "FileDO exited unexpectedly", "FileDO did not report") Then
+            Return Localization.T("Встроенный FileDO завершился с ошибкой при проверке. Нажмите «Повторить».")
+        End If
+        Return reason
     End Function
 
     Public Async Function SendAsync(request As WorkerRequest, Optional pipeName As String = WorkerIpc.PipeName) As Task(Of WorkerResponse)

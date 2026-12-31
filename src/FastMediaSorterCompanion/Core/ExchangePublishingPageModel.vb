@@ -1,5 +1,7 @@
 Option Strict On
 
+Imports System.Collections.Generic
+Imports System.Linq
 Imports System.Threading
 Imports System.Threading.Tasks
 
@@ -25,6 +27,8 @@ Friend NotInheritable Class ExchangePublishingPageModel
 
     Private ReadOnly _agentSource As Func(Of ExchangeDeviceAgent)
     Private ReadOnly _copyText As Func(Of String, Boolean)
+    Private ReadOnly _personalActive As Func(Of Boolean)
+    Private ReadOnly _personalOpenNames As Func(Of IReadOnlyList(Of String))
     Private ReadOnly _fixture As ExchangePublishingFixture
     Private ReadOnly _gate As New Object()
 
@@ -40,10 +44,14 @@ Friend NotInheritable Class ExchangePublishingPageModel
     ''' <param name="agent">ExchangeDeviceHost.Current in the program; read on each call, may return Nothing.</param>
     ''' <param name="copyText">Puts a plain (not secret) text on the clipboard and says whether it worked; the window passes its one clipboard
     ''' door, so this class needs no control type. Nothing = <see cref="CopyEndpoint"/> always says False.</param>
-    Friend Sub New(agent As Func(Of ExchangeDeviceAgent), Optional copyText As Func(Of String, Boolean) = Nothing)
+    Friend Sub New(agent As Func(Of ExchangeDeviceAgent), Optional copyText As Func(Of String, Boolean) = Nothing,
+                   Optional personalActive As Func(Of Boolean) = Nothing,
+                   Optional personalOpenNames As Func(Of IReadOnlyList(Of String)) = Nothing)
         If agent Is Nothing Then Throw New ArgumentNullException(NameOf(agent))
         _agentSource = agent
         _copyText = copyText
+        _personalActive = personalActive
+        _personalOpenNames = personalOpenNames
     End Sub
 
     Private Sub New(fixture As ExchangePublishingFixture, copyText As Func(Of String, Boolean))
@@ -154,7 +162,8 @@ Friend NotInheritable Class ExchangePublishingPageModel
     Friend Function Model() As ExchangePublishModel
         If _fixture IsNot Nothing Then
             Return ExchangePublishModel.Build(_fixture.Configured, _fixture.Online, _fixture.Publish, _fixture.ThirdParty,
-                                              If(_fixture.Snapshot, ExchangePublishSnapshot.Empty))
+                                              If(_fixture.Snapshot, ExchangePublishSnapshot.Empty),
+                                              _fixture.PersonalActive, _fixture.PersonalOpenNames)
         End If
         Dim agent As ExchangeDeviceAgent = CurrentAgent()
         SyncLock _gate
@@ -163,11 +172,22 @@ Friend NotInheritable Class ExchangePublishingPageModel
         Dim status As ExchangeDeviceStatus = If(agent Is Nothing, Nothing, agent.GetStatus())
         Dim publisher As ExchangePublisher = If(agent Is Nothing, Nothing, agent.Publisher)
         Dim configured As Boolean = status IsNot Nothing AndAlso status.Configured AndAlso publisher IsNot Nothing
-        Dim online As Boolean = configured AndAlso status.State = ExchangeAgentState.Online
-        Dim publish As Boolean = configured AndAlso publisher.Settings.PublishShares()
-        Dim third As Boolean = configured AndAlso publisher.Settings.ThirdPartyPort()
-        Dim snapshot As ExchangePublishSnapshot = If(publisher Is Nothing, ExchangePublishSnapshot.Empty, publisher.Snapshot)
-        Return ExchangePublishModel.Build(configured, online, publish, third, snapshot)
+        If Not configured Then Return ExchangePublishModel.Build(False, False, False, False, ExchangePublishSnapshot.Empty)
+        Dim online As Boolean = status.State = ExchangeAgentState.Online
+        Dim publish As Boolean = publisher.Settings.PublishShares()
+        Dim third As Boolean = publisher.Settings.ThirdPartyPort()
+        Dim snapshot As ExchangePublishSnapshot = publisher.Snapshot
+        Dim isPersonal As Boolean = If(_personalActive IsNot Nothing, _personalActive.Invoke(), ServerFeatures.IsPersonalCircleActive())
+        Dim openNames As IReadOnlyList(Of String) = If(isPersonal, ReadPersonalOpenNames(), Array.Empty(Of String)())
+        Return ExchangePublishModel.Build(configured, online, publish, third, snapshot, isPersonal, openNames)
+    End Function
+
+    Private Function ReadPersonalOpenNames() As IReadOnlyList(Of String)
+        If _personalOpenNames IsNot Nothing Then Return If(_personalOpenNames.Invoke(), Array.Empty(Of String)())
+        Return PersonalOfferedManager.Current.OpenEntries().
+            Select(Function(e) e.DisplayCaption()).
+            Where(Function(n) Not String.IsNullOrWhiteSpace(n)).
+            ToArray()
     End Function
 
     Private Function CurrentSnapshot() As ExchangePublishSnapshot
@@ -369,5 +389,7 @@ Friend NotInheritable Class ExchangePublishingFixture
     Friend Property Online As Boolean = True
     Friend Property Publish As Boolean = True
     Friend Property ThirdParty As Boolean
+    Friend Property PersonalActive As Boolean
+    Friend Property PersonalOpenNames As IReadOnlyList(Of String) = Array.Empty(Of String)()
     Friend Property Snapshot As ExchangePublishSnapshot = ExchangePublishSnapshot.Empty
 End Class

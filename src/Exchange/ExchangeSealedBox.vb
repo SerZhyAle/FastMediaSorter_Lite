@@ -164,8 +164,8 @@ Friend NotInheritable Class ExchangeSealedBox
         Return Encoding.UTF8.GetString(w.ToArray())
     End Function
 
-    ''' <summary>False when the text is not JSON or lacks a member of the box (unknown extra members are ignored). An unknown
-    ''' `v` still parses: Open answers it as UnknownVersion.</summary>
+    ''' <summary>False when the text is not JSON, lacks a member of the box, has an empty `from` or `to`, or holds an invalid
+    ''' UTF-16 escape (unknown extra members are ignored). An unknown `v` still parses: Open answers it as UnknownVersion.</summary>
     Public Shared Function TryParse(json As String, ByRef box As ExchangeSealedBox) As Boolean
         box = Nothing
         If String.IsNullOrWhiteSpace(json) Then Return False
@@ -188,7 +188,7 @@ Friend NotInheritable Class ExchangeSealedBox
         Dim fromKey As String = Nothing
         Dim nonce As String = Nothing
         Dim ct As String = Nothing
-        If Not TryString(element, "from", fromId) OrElse Not TryString(element, "fromKey", fromKey) Then Return False
+        If Not TryString(element, "from", fromId) OrElse fromId.Length = 0 OrElse Not TryString(element, "fromKey", fromKey) Then Return False
         If Not TryString(element, "n", nonce) OrElse Not TryString(element, "ct", ct) Then Return False
         Dim keysElement As JsonElement
         If Not element.TryGetProperty("keys", keysElement) OrElse keysElement.ValueKind <> JsonValueKind.Array Then Return False
@@ -199,7 +199,7 @@ Friend NotInheritable Class ExchangeSealedBox
             Dim toId As String = Nothing
             Dim enc As String = Nothing
             Dim wk As String = Nothing
-            If Not TryString(item, "to", toId) OrElse Not TryString(item, "enc", enc) OrElse Not TryString(item, "wk", wk) Then Return False
+            If Not TryString(item, "to", toId) OrElse toId.Length = 0 OrElse Not TryString(item, "enc", enc) OrElse Not TryString(item, "wk", wk) Then Return False
             keys.Add(New ExchangeSealedBoxKey(toId, enc, wk))
         Next
         box = New ExchangeSealedBox(ver, fromId, fromKey, nonce, ct, keys)
@@ -209,8 +209,12 @@ Friend NotInheritable Class ExchangeSealedBox
     Private Shared Function TryString(element As JsonElement, name As String, ByRef value As String) As Boolean
         value = Nothing
         Dim p As JsonElement
-        If Not element.TryGetProperty(name, p) OrElse p.ValueKind <> JsonValueKind.String Then Return False
-        value = p.GetString()
+        Try
+            If Not element.TryGetProperty(name, p) OrElse p.ValueKind <> JsonValueKind.String Then Return False
+            value = p.GetString()
+        Catch ex As InvalidOperationException
+            Return False
+        End Try
         Return value IsNot Nothing
     End Function
 

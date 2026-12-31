@@ -82,7 +82,9 @@
 
     <!-- 03-F begin: Radio -->
     <DataTemplate DataType="{x:Type rows:RadioRowModel}">
+        <!-- The buttons take the focus; the list around them is not a stop and may have no caption. -->
         <ItemsControl ItemsSource="{Binding RadioOptions}"
+                      Focusable="False"
                       KeyboardNavigation.TabNavigation="Once"
                       AutomationProperties.AutomationId="{Binding Id}"
                       AutomationProperties.Name="{Binding PlainCaption}">
@@ -784,8 +786,12 @@
 
     <!-- 03-I begin: State -->
     <DataTemplate DataType="{x:Type rows:StateRowModel}">
-        <DockPanel LastChildFill="True">
+        <!-- The command is docked first so it gets its room; the tab indexes keep Tab on the caption link before it. -->
+        <DockPanel LastChildFill="True"
+                   KeyboardNavigation.TabNavigation="Local">
             <StackPanel DockPanel.Dock="Right"
+                        KeyboardNavigation.TabNavigation="Local"
+                        KeyboardNavigation.TabIndex="1"
                         Orientation="Horizontal"
                         VerticalAlignment="Center"
                         Visibility="{Binding RepairHost, Converter={StaticResource Rows.NullToVis}}">
@@ -796,7 +802,9 @@
                     </ContentPresenter.Content>
                 </ContentPresenter>
             </StackPanel>
-            <rows:RowLinePanel VerticalAlignment="Center">
+            <rows:RowLinePanel VerticalAlignment="Center"
+                               KeyboardNavigation.TabNavigation="Local"
+                               KeyboardNavigation.TabIndex="0">
                 <glyphs:KitGlyph x:Name="PART_StateMark"
                                  GlyphId="{Binding Mark}"
                                  Side="{DynamicResource Metric.Glyph}"
