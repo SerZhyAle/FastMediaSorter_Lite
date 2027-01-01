@@ -334,6 +334,12 @@ your signed-in session; they come with the Share Manager, with nothing else to d
 as a Windows service, and FileDO virtual-disk hosting, a capability of sharing; these are not part of
 the Store version - they are available from the project website and winget.
 
+Link your own computers, if you want to: with an account on an exchange server - your own or one you
+trust - a QR code, a link file or a 6-digit code joins them once. "My devices" in the viewer and in
+Share Manager then opens the folders of the other computer without passwords, copies files directly
+between two computers and starts video from a distance, while you choose which drives and folders are
+open. What passes through the exchange server is encrypted on your device; the server cannot open it.
+
 Optional on-image OCR translation recognizes text in a picture (fully offline, Tesseract) and overlays
 a translation using a provider you configure yourself - a local Ollama model or a LibreTranslate
 endpoint. OCR works without any network connection.
@@ -408,6 +414,13 @@ SFTP и SMB и очередью файловых операций между н�
 дисков FileDO - возможность раздачи; в версию из Store не входит ни то ни другое - всё это доступно
 на сайте проекта и через winget.
 
+По желанию свяжите свои компьютеры: нужна учётная запись на сервере обмена - вашем или том, которому
+вы доверяете, - а дальше хватит одного раза по QR-коду, файлу-ссылке или коду из 6 цифр. «Мои
+устройства» в просмотрщике и в Share Manager открывают папки другого компьютера без паролей, копируют
+файлы напрямую между двумя компьютерами и запускают видео на расстоянии, а вы выбираете, какие диски и
+папки открыты. Всё, что идёт через сервер обмена, шифруется на вашем устройстве, и сервер не может это
+открыть.
+
 Необязательный перевод текста прямо на картинке: распознавание полностью офлайн (Tesseract) и
 наложение перевода через выбранного вами провайдера - локальную модель Ollama или сервер
 LibreTranslate. Распознавание работает без интернета.
@@ -436,6 +449,8 @@ https://github.com/SerZhyAle/FastMediaSorter_Lite
 У 64-бітному переглядачі клацніть правою кнопкою на відео, аудіофайл або його теку та виберіть трансляцію. Share Manager надає файл .spres, QR-код або швидке посилання для імпорту в StreamsPlayer. Тека стає одним каналом трансляції із зафіксованим списком: оновлення замінює список, а відкликання вимикає посилання. HTTP-шлюз має власний перемикач, типово вимкнений. Кожен токен дає доступ лише для читання однієї трансляції, зазвичай на 24 години. HTTP не шифрується: передавайте документ конфіденційно та вмикайте доступ до інтернету лише за потреби.
 
 Діліться теками з телефоном: комплектна програма Share Manager перетворює цей ПК на приватний SFTP-сервер для вибраних тек, щоб Android-застосунок переглядав їх у домашній мережі Wi-Fi або через інтернет після одноразового підключення за QR-кодом. Спільний доступ вмикається виключно за вашим бажанням і залишається між вашими пристроями; нікуди назовні нічого не вивантажується. Роздача працює, поки ви ввійшли в систему. Share Manager також виконує файлові операції за розкладом - копіює, переносить, видаляє або архівує файли теки у визначений час у власному вікні без потреби роздавати теки. У того ж сімейства програм є серверна редакція, яка піднімає роздачу як службу Windows, і хостинг віртуальних дисків FileDO; у версію з Microsoft Store вони не входять - вони доступні на сайті проекту та через winget.
+
+За бажанням зв'яжіть свої комп'ютери: потрібен обліковий запис на сервері обміну - вашому або тому, якому ви довіряєте, - а далі досить одного разу за QR-кодом, файлом-посиланням або кодом із 6 цифр. «Мої пристрої» у переглядачі та в Share Manager відкривають теки іншого комп'ютера без паролів, копіюють файли напряму між двома комп'ютерами й запускають відео на відстані, а ви вибираєте, які диски й теки відкрито. Усе, що йде через сервер обміну, шифрується на вашому пристрої, і сервер не може це відкрити.
 
 Необов'язковий переклад тексту на зображенні розпізнає текст офлайн (Tesseract) і накладає переклад через провайдера, якого ви налаштуєте - локальну модель Ollama або сервер LibreTranslate. Розпізнавання працює без інтернету.
 
@@ -1050,49 +1065,61 @@ Del 键优先删除至回收站；U 键支持撤销包括重命名在内的最�
 开源软件，无需注册账户，无任何内置广告，无遥测追踪
 ```
 
-### What's new in this version (Store "release notes" field) - 26.12.4.1332 -> 26.12.20.1850
+### What's new in this version (Store "release notes" field) - 26.12.17.0023 -> 26.12.31.2145
 
 > This is the text for the submission's **"What's new in this version"** box - **capped at 1500
 > characters** counted after the line breaks become CRLF, as Partner Center counts them. EN is the primary;
 > RU and UK are those listings' copies. Keep it short: the Store shows only the first lines on the product
 > page, so the biggest, most visible changes come first. The next release replaces this block and starts from
-> 26.12.20.1850.
+> 26.12.31.2145. (26.12.20.1850 was never submitted to the Store, so this block covers it too.)
 > `Build-ListingData.ps1` enforces the cap and refuses to regenerate the CSV over it.
 
 **EN**
 ```
-- Photos and videos opened from Explorer appear sooner in the 64-bit viewer; a new switch on the Video settings page controls graphics-card preparation.
-- New: sorting checkpoints for local folders - save your place from the folder menu and return to it after sorting another folder or restarting.
-- The perspective background is drawn the same way on both sides of a photo, and the full-screen button now sits beside the window controls in the upper-right corner.
-- Scheduled file operations are kept in a shared profile folder and stay when settings are reset or a program is removed; existing entries copy over once on first start.
-- The Store package now registers FastMediaSorter_LITE.exe and FastMediaSorterCompanion.exe so other programs can start them and use their commands.
-- New command-line options for connecting to an exchange account and configuring external control without opening a window.
-- Fixed: translated text on a picture now matches the original text size, alignment and word spacing.
-- Fixed: attaching a phone's folder on mobile data, moving this PC between exchange accounts on the same server, remote device commands (volume, keep-awake, 15-second countdown), and Share Manager closing when publishing folders.
+- Large WEBP, HEIC, AVIF and JXL pictures open several times faster, long animated WEBP files play smoothly, and files opened from Explorer appear sooner.
+- The download is about 60 MB smaller.
+- New: sorting checkpoints - save your place in a local folder and return to it after sorting another folder or restarting.
+- New: drag the window by its picture, choose your own folder for temporary files, and open documents or archives found in a folder without pictures.
+- New: "My devices". Link your own computers on your exchange account with a QR code, a link file or a 6-digit code; they open each other's folders without passwords, and you choose what is open.
+- New: copy files directly between two of your computers; an interrupted transfer continues where it stopped.
+- Video and audio from another computer can start without a full download.
+- The first start shows the action buttons right away, and dialogs have a visible help button.
+- Scheduled operations: clearer previews, results and history; backups name every skipped item.
+- Fixed: windows and dialogs stay inside the screen at large display scales, and pinned toolbars no longer cover a fitted picture.
+- Fixed: rare freezes at start, and closing while the first thumbnails load is far less likely.
+- Fixed: translated text on a picture matches the size and alignment of the original.
 ```
 
 **RU**
 ```
-- Фото и видео, открытые из Проводника, появляются в 64-битном просмотрщике быстрее; новый переключатель на странице настроек «Видео» управляет подготовкой видеокарты.
-- Новое: контрольные точки сортировки для локальных папок - сохраните место из меню папки и вернитесь к нему после сортировки другой папки или перезапуска.
-- Перспективный фон теперь рисуется одинаково с обеих сторон фото, а кнопка полного экрана перенесена к кнопкам окна в правом верхнем углу.
-- Задачи по расписанию хранятся в общей папке профиля и сохраняются при сбросе настроек или удалении программы; существующие записи копируются один раз при первом запуске.
-- Пакет Store регистрирует имена FastMediaSorter_LITE.exe и FastMediaSorterCompanion.exe, чтобы другие программы могли их запускать и вызывать команды.
-- Новые команды для входа в учётную запись обмена и настройки внешнего управления без открытия окна.
-- Исправлено: переведённый текст на изображении теперь совпадает с оригиналом по размеру, выравниванию и интервалам между словами.
-- Исправлено: подключение папки телефона через мобильную сеть, смена учётной записи обмена на том же сервере, удалённые команды (громкость, не засыпать, отсчёт 15 секунд) и закрытие Share Manager при публикации папок.
+- Большие WEBP, HEIC, AVIF и JXL открываются в несколько раз быстрее, длинные анимированные WEBP идут плавно, а файлы из Проводника появляются скорее.
+- Загрузка стала меньше примерно на 60 МБ.
+- Новое: контрольные точки сортировки - сохраните место в локальной папке и вернитесь к нему после другой папки или перезапуска.
+- Новое: окно можно перетаскивать за картинку, выбрать свою папку для временных файлов и открыть документы или архивы в папке без картинок.
+- Новое: «Мои устройства». Свяжите свои компьютеры в учётной записи обмена QR-кодом, файлом-ссылкой или кодом из 6 цифр: они открывают папки друг друга без паролей, а вы решаете, что открыто.
+- Новое: прямое копирование между двумя вашими компьютерами; прерванная передача продолжается с места остановки.
+- Видео и аудио с другого компьютера могут начаться без полной загрузки.
+- При первом запуске сразу видны кнопки действий, а в окнах появилась кнопка справки.
+- Операции по расписанию: понятнее предпросмотр, итоги и история; копии называют каждый пропущенный файл.
+- Исправлено: окна не выходят за экран при крупном масштабе, закреплённые панели не закрывают картинку.
+- Исправлено: редкие зависания при запуске; закрытие программы при загрузке первых миниатюр стало намного менее вероятным.
+- Исправлено: перевод на картинке совпадает с оригиналом по размеру и выравниванию.
 ```
 
 **UK**
 ```
-- Фото й відео, відкриті з Провідника, з'являються у 64-бітному переглядачі швидше; новий перемикач на сторінці налаштувань «Відео» керує підготовкою відеокарти.
-- Нове: контрольні точки сортування для локальних папок - збережіть місце з меню папки й поверніться до нього після сортування іншої папки чи перезапуску.
-- Перспективний фон тепер малюється однаково з обох боків фото, а кнопку повного екрана перенесено до кнопок вікна у правому верхньому куті.
-- Операції за розкладом зберігаються у спільній папці профілю й залишаються після скидання налаштувань або видалення програми; наявні записи копіюються один раз під час першого запуску.
-- Пакет Store реєструє імена FastMediaSorter_LITE.exe та FastMediaSorterCompanion.exe, щоб інші програми могли їх запускати й викликати команди.
-- Нові команди для входу в обліковий запис обміну й налаштування зовнішнього керування без відкриття вікна.
-- Виправлено: перекладений текст на зображенні тепер збігається з оригіналом за розміром, вирівнюванням і проміжками між словами.
-- Виправлено: підключення папки телефона через мобільну мережу, зміна облікового запису обміну на тому самому сервері, віддалені команди (гучність, не засинати, відлік 15 секунд) і закриття Share Manager під час публікації папок.
+- Великі WEBP, HEIC, AVIF і JXL відкриваються в кілька разів швидше, довгі анімовані WEBP ідуть плавно, а файли з Провідника з'являються скоріше.
+- Завантаження стало меншим приблизно на 60 МБ.
+- Нове: контрольні точки сортування - збережіть місце в локальній теці й поверніться до нього після іншої теки чи перезапуску.
+- Нове: вікно можна перетягувати за картинку, вибрати свою теку для тимчасових файлів і відкрити документи або архіви в теці без картинок.
+- Нове: «Мої пристрої». Зв'яжіть свої комп'ютери в обліковому записі обміну QR-кодом, файлом-посиланням або кодом із 6 цифр: вони відкривають теки один одного без паролів, а ви вирішуєте, що відкрито.
+- Нове: пряме копіювання між двома вашими комп'ютерами; перервана передача продовжується з місця зупинки.
+- Відео й аудіо з іншого комп'ютера можуть початися без повного завантаження.
+- Під час першого запуску одразу видно кнопки дій, а у вікнах з'явилася кнопка довідки.
+- Операції за розкладом: зрозуміліші перегляд, підсумки та історія; копії називають кожен пропущений файл.
+- Виправлено: вікна не виходять за екран за великого масштабу, закріплені панелі не закривають картинку.
+- Виправлено: рідкісні зависання під час запуску; закриття програми під час завантаження перших мініатюр стало значно менш імовірним.
+- Виправлено: переклад на картинці збігається з оригіналом за розміром і вирівнюванням.
 ```
 
 > **The other ten languages** (DE, IT, ES, FR, PT-BR, AR, HI, BN, UR, ZH-HANS) carry the English
